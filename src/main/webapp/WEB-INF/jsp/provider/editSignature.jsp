@@ -30,61 +30,36 @@
 --%>
 
 <%--
-    Purpose: View and edit the authenticated provider's text signature.
-    Features: Escapes stored text, supports an existing NULL signature, and submits
-    explicit saves through the POST-only EnterSignature action.
-    Parameters: The session user identifies the provider; signature is the form
-    value. The request attribute refusedSignature holds a signature that the save
-    refused as too long; the form then shows it with the reason. CSRFGuard supplies
-    the token for the protected POST request.
+    Purpose: View and edit the text signature of the signed-in provider.
+    Features: Escapes the text; stores it only through a POST to /EnterSignature.
+    Parameters: None. ProviderSignatureController hands over stored (whether there is a signature
+    already, also an empty one), signature (the text in the box) and tooLong (the typed text was
+    refused and stands in the box again). CSRFGuard supplies the token for the protected POST request.
     @since 2026-09-17
 --%>
-
-<!-- add by caisi -->
-
-<!-- add by caisi end<style>* {border:1px solid black;}</style> -->
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-<%@ page import="io.github.carlos_emr.carlos.providers.data.*" %>
-
-<%@ page import="io.github.carlos_emr.carlos.providers.data.ProSignatureData" %>
-<%@ page import="io.github.carlos_emr.carlos.providers.pageUtil.ProEditSignature2Action" %>
-
-<%
-    if (session.getAttribute("user") == null)
-        response.sendRedirect(request.getContextPath() + "/logout.htm");
-    String curUser_no, userfirstname, userlastname;
-    curUser_no = (String) session.getAttribute("user");
-
-    ProSignatureData sig = new ProSignatureData();
-    String refusedSignature = (String) request.getAttribute(ProEditSignature2Action.REFUSED_SIGNATURE);
-%>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <link rel="stylesheet" type="text/css"
-              href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
-
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/encounter/encounterStyles.css" type="text/css"/>
         <title><fmt:message key="provider.editSignature.title"/></title>
-
     </head>
 
-    <body class="BodyStyle" vlink="#0000FF">
-    <!-- add by caisi -->
-
-    <!-- add by caisi end-->
-    <table class="MainTable" id="scrollNumber1" name="encounterTable">
+    <body class="BodyStyle">
+    <table class="MainTable" id="scrollNumber1" role="presentation">
         <tr class="MainTableTopRow">
             <td class="MainTableTopRowLeftColumn"><fmt:message key="provider.editSignature.msgPrefs"/></td>
             <td class="MainTableTopRowRightColumn">
-                <table class="TopStatusBar">
+                <table class="TopStatusBar" role="presentation">
                     <tr>
                         <td><fmt:message key="provider.editSignature.msgProviderSignature"/></td>
                         <td>&nbsp;</td>
@@ -95,26 +70,16 @@
         </tr>
         <tr>
             <td class="MainTableLeftColumn">&nbsp;</td>
-            <td class="MainTableRightColumn"><form action="${pageContext.request.contextPath}/EnterSignature" method="post">
-                <% if (refusedSignature != null) { %>
+            <td class="MainTableRightColumn"><form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/EnterSignature" method="post">
+                <c:if test="${tooLong}">
                 <p role="alert"><fmt:message key="provider.editSignature.msgTooLong"/></p>
-                <% } %>
+                </c:if>
                 <%-- No maxlength: a browser clips a pasted text to it without a word. --%>
-                <% boolean replaces = sig.hasSignature(curUser_no); %>
-                <label for="signature"><% if (replaces) { %><fmt:message key="provider.editSignature.msgEdit"/><% } else { %><fmt:message key="provider.editSignature.msgNew"/><% } %></label>
+                <label for="signature"><fmt:message key="${stored ? 'provider.editSignature.msgEdit' : 'provider.editSignature.msgNew'}"/></label>
                 <br>
-                <input type="text" name="signature" id="signature" size="40" value="<carlos:encode value='<%= refusedSignature == null && replaces ? sig.getSignature(curUser_no) : refusedSignature %>' context="htmlAttribute"/>" />
+                <input type="text" name="signature" id="signature" size="40" value="<carlos:encode value="${signature}" context="htmlAttribute"/>">
                 <br>
-                <!-- add by caisi -->
-
-                <!-- add by caisi end-->
-                <% if (replaces) { %>
-                <input type="submit"
-                       value="<fmt:message key="provider.editSignature.btnUpdate"/>"/>
-                <% } else { %>
-                <input type="submit"
-                       value="<fmt:message key="provider.editSignature.btnSubmit"/>"/>
-                <% } %>
+                <input type="submit" value="<fmt:message key="${stored ? 'provider.editSignature.btnUpdate' : 'provider.editSignature.btnSubmit'}"/>">
             </form></td>
         </tr>
         <tr>

@@ -1,0 +1,25 @@
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+.rx-favorite-template {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: #0000ee;
+    font: inherit;
+    text-decoration: underline;
+    text-align: left;
+    cursor: pointer;
+}
+
+.rx-side-menu-cell {
+    width: 10%;
+    height: 100%;
+    vertical-align: top;
+}
+
+.rx-allergies-add-link {
+    width: 200px;
+}

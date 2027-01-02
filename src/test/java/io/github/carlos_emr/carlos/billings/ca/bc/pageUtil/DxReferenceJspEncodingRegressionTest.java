@@ -41,9 +41,16 @@ class DxReferenceJspEncodingRegressionTest {
     void shouldEncodeDiagnosisAttributes_inDxReferenceOptions() throws IOException {
         String jsp = Files.readString(DX_REFERENCE_JSP, StandardCharsets.UTF_8);
 
+        String jspWithoutEncodedDx = jsp.replace("<carlos:encode value=\"${dx.dx}\"/>", "");
+
         assertThat(jsp)
-                .contains("quickPickDiagnostic('${carlos:forJavaScriptAttribute(dx.dx)}')")
+                .contains("data-on-click=\"billing.dxReference.pick\"")
+                .contains("data-dx=\"${carlos:forHtmlAttribute(dx.dx)}\"")
                 .contains("title=\"${carlos:forHtmlAttribute(dx.desc)}\"")
+                .contains("<carlos:encode value=\"${dx.dx}\"/>")
+                .contains("<carlos:script src=\"/js/billing/CA/BC/dxReference.js\"")
+                .doesNotContainIgnoringCase("onclick=");
+        assertThat(jspWithoutEncodedDx)
                 .doesNotContainPattern("\\$\\{\\s*dx\\.dx\\s*}")
                 .doesNotContainPattern("\\$\\{\\s*dx\\.desc\\s*}");
     }

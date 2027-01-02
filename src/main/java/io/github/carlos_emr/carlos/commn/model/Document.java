@@ -103,7 +103,7 @@ public class Document extends AbstractModel<Integer> implements Serializable {
     /**
      * The most characters the {@code docdesc} column holds: it is a utf8mb4 {@code VARCHAR(255)}, which counts
      * Unicode code points (an emoji is one character, two Java chars). MariaDB cuts a longer description off without
-     * a word when {@code sql_mode} is not strict, which it is not on a packaged install, so the actions that store a
+     * a word when {@code sql_mode} is not strict, which it is not on a packaged install, so the pages that store a
      * typed description refuse a longer one first. Change it only with the column.
      */
     public static final int DESCRIPTION_MAX_LENGTH = 255;

@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.integration.fhir.api.DHIR;
 import org.hl7.fhir.dstu3.model.Bundle;
+import org.springframework.stereotype.Service;
 
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -21,6 +22,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 
 /** The default JSSE context uses the deployment's trust store and client key store, including for mTLS. */
+@Service
 class DhirSubmissionService {
     private static final int MAX_BYTES = 1024 * 1024;
     private static final ObjectMapper JSON = new ObjectMapper();

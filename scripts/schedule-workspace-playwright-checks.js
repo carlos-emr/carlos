@@ -154,8 +154,8 @@ const VIEWPORT = { width: 1440, height: 1100 };
 
 /**
  * Collects every violation of an enforced Content-Security-Policy the document reports, before any
- * page script runs. The report-only policy Struts' csp interceptor adds to every action (its own
- * nonce, 'strict-dynamic'; staged in struts.xml) blocks nothing and is not the page's to satisfy,
+ * page script runs. The report-only policy BrowserPolicyInterceptor adds to every page (its own
+ * nonce, 'strict-dynamic') blocks nothing and is not the page's to satisfy,
  * so, as in lib/master-record-scripts.js, only an enforced violation counts.
  */
 function collectViolations() {

@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -54,6 +55,7 @@ class WorkFlowListJspIntegrationTest {
     @BeforeAll
     static void startServer() throws Exception {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_rx"), eq(SecurityInfoManager.READ), isNull())).thenReturn(true);
         when(security.getReadableDemographicIds(any(), any())).thenAnswer(call -> {
             Collection<Integer> readable = new LinkedHashSet<>(call.<Collection<Integer>>getArgument(1));
             readable.remove(LOCKED);
@@ -66,8 +68,11 @@ class WorkFlowListJspIntegrationTest {
         AppointmentManager appointments = mock(AppointmentManager.class);
         when(appointments.getNextAppointmentDate(anyInt())).thenReturn("");
         when(appointments.getNextAppointmentDate(11)).thenReturn("2026-03-01");
+        WorkFlowListViewModelAssembler assembler =
+                new WorkFlowListViewModelAssembler(workflows, security, patients, appointments);
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
+                .controller(WorkFlowListController.class, () -> new WorkFlowListController(assembler))
                 .grantRole("doctor", "r", security)
                 .bean(DemographicManager.class, patients)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
@@ -138,7 +143,7 @@ class WorkFlowListJspIntegrationTest {
             active.add(workflow);
         }
         when(workflows.findActiveByWorkflowType("RH")).thenReturn(active);
-        return server.render(PAGE, request -> {
+        return server.open("/oscarWorkflow/WorkFlowList").render(request -> {
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");
         }).assertOk().document();

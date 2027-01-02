@@ -36,14 +36,14 @@ import java.util.Vector;
 
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.Validations;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 public class EctValidationsBeanHandler {
 
     Vector validationsVector = new Vector();
-    private ValidationsDao dao = SpringUtils.getBean(ValidationsDao.class);
+    private final ValidationsDao dao;
 
-    public EctValidationsBeanHandler() {
+    public EctValidationsBeanHandler(ValidationsDao dao) {
+        this.dao = dao;
         init();
     }
 
@@ -112,8 +112,7 @@ public class EctValidationsBeanHandler {
 
     public EctValidationsBean getValidation(String val) {
         EctValidationsBean validation;
-        ValidationsDao dao = SpringUtils.getBean(ValidationsDao.class);
-        List<Validations> vs = dao.findByName(val);
+        List<Validations> vs = this.dao.findByName(val);
         if (vs.isEmpty()) {
             validation = new EctValidationsBean();
         } else {

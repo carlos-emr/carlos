@@ -21,9 +21,10 @@ import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -33,18 +34,21 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class MasterRecordAddressUnitTest extends CarlosWebTestBase {
     @TempDir Path folder;
     private Path archive;
     private MasterRecordAddressDirectory directory;
-    private final MasterRecordAddress2Action action = new MasterRecordAddress2Action();
+    private MasterRecordAddressController action;
 
     @BeforeEach
     void configure() {
         archive = folder.resolve("index.zip");
         directory = new MasterRecordAddressDirectory(archive);
         replaceSpringUtilsBean(MasterRecordAddressDirectory.class, directory);
+        action = newController(MasterRecordAddressController.class);
         setSessionAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", mockLoggedInInfo);
         mockRequest.setMethod("POST");
         allowPrivilege("_demographic", "w");
@@ -95,9 +99,9 @@ class MasterRecordAddressUnitTest extends CarlosWebTestBase {
     }
 
     @Test
-    void unavailableIndexReturnsAnExplicitFailureAndCanBeRetried() throws IOException {
+    void unavailableIndexReturnsAnExplicitFailureAndCanBeRetried() throws Exception {
         mockRequest.setParameter("term", "G1A1A1");
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        PageRequests.call(action, "suggest", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(503);
         create(Map.of("G1A", "missing version"));
         assertThatThrownBy(() -> directory.search("G1A1A1", null)).isInstanceOf(IOException.class);
@@ -109,30 +113,29 @@ class MasterRecordAddressUnitTest extends CarlosWebTestBase {
     }
 
     @Test
-    void lookupRequiresPostSessionAndWritePermission() throws IOException {
+    void lookupRequiresPostSessionAndWritePermission() throws Exception {
         mockRequest.setMethod("GET");
-        action.execute();
+        DeclaredMethods.refuse(action, "suggest", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         mockRequest.setMethod("POST");
         denyPrivilege("_demographic", "w");
-        action.execute();
-        assertThat(mockResponse.getStatus()).isEqualTo(403);
-        mockResponse.reset();
+        assertThatThrownBy(() -> PageRequests.answer(action, "suggest", mockSecurityInfoManager, mockRequest, mockResponse))
+                .isInstanceOf(SecurityException.class);
         allowPrivilege("_demographic", "w");
         mockSession.clearAttributes();
-        action.execute();
-        assertThat(mockResponse.getStatus()).isEqualTo(403);
+        assertThatThrownBy(() -> PageRequests.answer(action, "suggest", mockSecurityInfoManager, mockRequest, mockResponse))
+                .isInstanceOf(SecurityException.class);
         assertThat(mockResponse.getContentAsString()).isEmpty();
     }
 
     @Test
-    void lookupReturnsOnlyStructuredAddressDataAndBlocksCaching() throws IOException {
+    void lookupReturnsOnlyStructuredAddressDataAndBlocksCaching() throws Exception {
         sample();
-        action.execute();
+        PageRequests.call(action, "suggest", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         mockResponse.reset();
         mockRequest.setParameter("term", "G1A1A1");
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        PageRequests.call(action, "suggest", mockRequest, mockResponse);
         assertThat(mockResponse.getContentType()).startsWith("application/json");
         assertThat(mockResponse.getHeader("Cache-Control")).contains("no-store");
         assertThat(mockResponse.getContentAsString()).isEqualTo(

@@ -13,6 +13,8 @@
  */
 package io.github.carlos_emr.carlos.prescript;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.prescript.web.PatientSelectionController;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -20,8 +22,6 @@ import org.junit.jupiter.api.Test;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -31,40 +31,49 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("prescript")
 class RxPrintFlowRegressionTest {
 
-    private static final Path STRUTS_PRESCRIPTION_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts-prescription.xml");
     private static final Path PRINT_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/rx/Print.jsp");
     private static final Path CHOOSE_DRUG_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/rx/ChooseDrug.jsp");
+    private static final Path CHOOSE_DRUG_JS =
+            Path.of("src/main/webapp/js/rx/chooseDrug.js");
 
     @Test
     void shouldRoutePrintSearchAgainThroughRxSearchPatient() throws Exception {
         String printJsp = Files.readString(PRINT_JSP, StandardCharsets.UTF_8);
-        String struts = Files.readString(STRUTS_PRESCRIPTION_XML, StandardCharsets.UTF_8);
 
         assertThat(printJsp)
-                .contains("${pageContext.request.contextPath}/rx/searchPatient")
+                .contains("${carlos:forHtmlAttribute(pageContext.request.contextPath)}/rx/searchPatient")
                 .contains("type=\"text\" name=\"surname\"")
-                .contains("${pageContext.request.contextPath}/rx/ViewPrint")
+                .contains("${carlos:forHtmlAttribute(pageContext.request.contextPath)}/rx/ViewPrint")
                 .doesNotContain("SearchPatient.jsp")
                 .doesNotContain("type=\"checkbox\" name=\"surname\"")
-                .doesNotContain("${pageContext.request.contextPath}/rx/choosePatient\" method=\"post\"");
+                .doesNotContain("${pageContext.request.contextPath}/rx/choosePatient\" method=\"post\"")
+                .doesNotContain("${carlos:forHtmlAttribute(pageContext.request.contextPath)}/rx/choosePatient\" method=\"post\"");
 
-        assertThat(struts)
-                .contains("<action name=\"rx/searchPatient\" class=\"io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchPatient2Action\">")
-                .contains("<result name=\"success\">/WEB-INF/jsp/rx/Print.jsp</result>");
+        PageRoutes.Route searchPatient = PageRoutes.of("/rx/searchPatient");
+        assertThat(searchPatient.controllerType()).isEqualTo(PatientSelectionController.class);
+        assertThat(searchPatient.page()).isEqualTo("/WEB-INF/jsp/rx/Print.jsp");
     }
 
     @Test
     void shouldKeepIdBasedDrugInfoLookupOnBnPath() throws Exception {
         String chooseDrugJsp = Files.readString(CHOOSE_DRUG_JSP, StandardCharsets.UTF_8);
-        Matcher showDrugInfo = Pattern.compile("function ShowDrugInfo\\(drug\\) \\{(.*?)\\n\\s*\\}",
-                Pattern.DOTALL).matcher(chooseDrugJsp);
+        String chooseDrugJs = Files.readString(CHOOSE_DRUG_JS, StandardCharsets.UTF_8);
 
-        assertThat(showDrugInfo.find()).isTrue();
-        assertThat(showDrugInfo.group(1))
-                .contains("ShowDrugInfoBN(drug);")
+        assertThat(chooseDrugJsp)
+                .contains("/js/rx/chooseDrug.js")
+                .contains("<c:param name=\"BN\" value=\"${drug.pKey}\"/>")
+                .contains("data-on-click=\"rx-choose.info-bn\"")
+                .contains("data-drug=\"${carlos:forHtmlAttribute(drug.pKey)}\"")
+                .doesNotContain("<c:param name=\"GN\" value=\"${drug.pKey}\"/>")
+                .doesNotContain("drugInfo?GN=");
+
+        assertThat(chooseDrugJs)
+                .contains("'rx-choose.info-bn': function (control, event) {\n"
+                        + "            event.preventDefault();\n"
+                        + "            openDrugInfo('BN', control.dataset.drug);\n"
+                        + "        }")
                 .doesNotContain("drugInfo?GN=");
     }
 }

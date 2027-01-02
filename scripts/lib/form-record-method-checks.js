@@ -23,23 +23,27 @@ function formState(sql, patient) {
 
 /**
  * Validate the actual native request, including its rendered identities and answer. Update
- * (`submit=save`) redirects to its own saved form; Save & Exit (`submit=exit`) answers with the
- * completion page itself, which closes the window, so it has no redirect and no new form id.
+ * (`action='save'` -> `/form/SubmitForm`) redirects to its own saved form; Save & Exit
+ * (`action='exit'` -> `/form/SubmitFormAndExit`) answers with the completion page itself, which
+ * closes the window, so it has no redirect and no new form id.
  */
-function assertNativeFormPost(result, { patient, previousId, baseUrl, submit = 'save' }) {
-  const label = submit === 'exit' ? 'VT Save & Exit' : 'VT Update';
+function assertNativeFormPost(result, { patient, previousId, baseUrl, action = 'save' }) {
+  const isExit = action === 'exit';
+  const label = isExit ? 'VT Save & Exit' : 'VT Update';
   const address = new URL(result.url);
   const sent = new URLSearchParams(result.data);
-  const expected = new URL(h.appUrl(baseUrl, '/form/SubmitForm'));
+  const targetRoute = isExit ? '/form/SubmitFormAndExit' : '/form/SubmitForm';
+  const expected = new URL(h.appUrl(baseUrl, targetRoute));
   h.assert(result.method === 'POST' && address.origin === expected.origin && address.pathname === expected.pathname,
     `${label} did not use its native POST action`);
   for (const [name, value] of [['demographic_no', patient], ['value(formName)', 'VTForm'],
-    ['value(formId)', previousId], ['submit', submit]]) {
+    ['value(formId)', previousId]]) {
     h.assert(same(sent.getAll(name), [String(value)]), `${label} submitted a different or repeated form identity`);
   }
+  h.assert(sent.getAll('submit').length === 0, `${label} submitted a retired submit parameter`);
   h.assert(sent.getAll('CSRF-TOKEN').length > 0 && sent.getAll('CSRF-TOKEN').every(value => value && value === sent.get('CSRF-TOKEN')),
     `${label} omitted its rendered CSRF authority`);
-  if (submit === 'exit') {
+  if (isExit) {
     h.assert(result.status === 200 && Object.hasOwn(result.headers, h.APPLICATION_HEADER) && !result.headers.location,
       'The form-only native Save & Exit did not return its completion page from the application');
     return { parameters: sent, id: null };
@@ -68,9 +72,10 @@ function assertFormRefusal(result, { status, tokens = [], label = '' }) {
 }
 
 /** API refusals are not page-recorder allowances; always release the exact response. */
-async function requestFormRefusal(context, baseUrl, parameters, { method, status, tokens, setup = false }) {
+async function requestFormRefusal(context, baseUrl, parameters, { method, status, tokens, setup = false, action = 'save' }) {
   const values = new URLSearchParams(parameters);
-  const address = new URL(h.appUrl(baseUrl, setup ? '/form/SetupForm' : '/form/SubmitForm'));
+  const route = setup ? '/form/SetupForm' : (action === 'exit' ? '/form/SubmitFormAndExit' : '/form/SubmitForm');
+  const address = new URL(h.appUrl(baseUrl, route));
   const options = { method, maxRedirects: 0, failOnStatusCode: false };
   if (method === 'GET' || method === 'HEAD') address.search = values.toString();
   else options.form = Object.fromEntries(values);
@@ -83,14 +88,15 @@ async function requestFormRefusal(context, baseUrl, parameters, { method, status
   const response = await context.request.fetch(address.href, options);
   try {
     const result = { status: response.status(), headers: response.headers(), body: await response.text() };
-    assertFormRefusal(result, { status, tokens, label: `${method} ${setup ? 'SetupForm' : 'SubmitForm'}` });
+    const label = setup ? 'SetupForm' : (action === 'exit' ? 'SubmitFormAndExit' : 'SubmitForm');
+    assertFormRefusal(result, { status, tokens, label: `${method} ${label}` });
     return result;
   } finally { await response.dispose(); }
 }
 
 /**
  * One native save adds its exact form row, preserving all older rows. Only Save & Exit records
- * readings (`FrmForm2Action` writes measurements for `submit=exit` alone), so an Update passes no
+ * readings (`FrmFormController#submitAndExit`), so an Update passes no
  * `measurementId` and must leave every measurement unchanged; Save & Exit adds exactly that one.
  */
 function assertFormSaveDelta(before, after, { formId, measurementId = null }) {
@@ -239,7 +245,7 @@ async function checkFormRecordMethods(s, { fixture }) {
     h.assert(sql.value(`SELECT COUNT(*) FROM formVTForm WHERE ID=${openId} AND demographic_no=${open}
       AND provider_no=${q(login.providerNo)} AND ExerValue='150' AND ExerComments=${q(text)}`) === '1',
     'Native form-only save did not persist its exact form');
-    // Update saves the form alone; FrmForm2Action records readings only on Save & Exit.
+    // Update saves the form alone; FrmFormController records readings only on Save & Exit.
     h.assert(sql.value(`SELECT COUNT(*) FROM measurements WHERE demographicNo=${open} AND comments=${q(text)}`) === '0',
       'Native VT Update recorded a measurement; only Save & Exit records readings');
     const after = snapshot();
@@ -251,7 +257,7 @@ async function checkFormRecordMethods(s, { fixture }) {
     const before = snapshot();
     await page.locator('[name="value(ExerValue)"]').fill('150');
     await page.locator('[name="value(ExerComments)"]').fill(text);
-    const submitPath = new URL(h.appUrl(config.baseUrl, '/form/SubmitForm')).pathname;
+    const submitPath = new URL(h.appUrl(config.baseUrl, '/form/SubmitFormAndExit')).pathname;
     const posted = page.waitForResponse(answer => answer.request().method() === 'POST'
       && new URL(answer.url()).pathname === submitPath);
     posted.catch(() => {});
@@ -264,7 +270,7 @@ async function checkFormRecordMethods(s, { fixture }) {
     await response.finished();
     assertNativeFormPost({ url: response.url(), method: response.request().method(),
       data: response.request().postData() || '', status: response.status(), headers: response.headers() },
-    { patient: open, previousId, baseUrl: config.baseUrl, submit: 'exit' });
+    { patient: open, previousId, baseUrl: config.baseUrl, action: 'exit' });
     const forms = sql.rows(`SELECT ID FROM formVTForm WHERE demographic_no=${open}
       AND provider_no=${q(login.providerNo)} AND ExerValue='150' AND ExerComments=${q(text)}`);
     h.assert(forms.length === 1 && forms[0][0] !== previousId, 'Native Save & Exit did not persist its exact new form');
@@ -294,32 +300,31 @@ async function checkFormRecordMethods(s, { fixture }) {
           new URLSearchParams({ formName: 'VTForm', demographic_no: locked, formId: id }),
           { method: 'GET', status: 403, tokens: [seedText], setup: true });
         unchanged(before, 'Refused record-only VT setup');
-        for (const submit of ['save', 'exit']) {
+        for (const action of ['save', 'exit']) {
           const parameters = new URLSearchParams(payload);
           parameters.set('demographic_no', locked); parameters.set('value(formId)', id);
-          parameters.set('submit', submit);
-          const text = `${marker}-FORM-REFUSED-${id === '0' ? 'NEW' : 'STORED'}-${submit}`;
+          const text = `${marker}-FORM-REFUSED-${id === '0' ? 'NEW' : 'STORED'}-${action}`;
           parameters.set('value(ExerComments)', text);
           intents.push({ patient: locked, comment: text, value: '150' });
           await requestFormRefusal(reader.context, config.baseUrl, parameters,
-            { method: 'POST', status: 403, tokens: [seedText, text] });
+            { method: 'POST', status: 403, tokens: [seedText, text], action });
           unchanged(before, 'Refused record-only VT POST');
         }
       }
     });
     await s.step('GET HEAD and PUT cannot save or exit new or stored VTs even with valid form authority', async () => {
-      for (const method of ['GET', 'HEAD', 'PUT']) for (const id of ['0', openId]) for (const submit of ['save', 'exit']) {
+      for (const method of ['GET', 'HEAD', 'PUT']) for (const id of ['0', openId]) for (const action of ['save', 'exit']) {
         const before = snapshot();
-        const text = `${marker}-FORM-METHOD-${method}-${id === '0' ? 'NEW' : 'STORED'}-${submit}`;
+        const text = `${marker}-FORM-METHOD-${method}-${id === '0' ? 'NEW' : 'STORED'}-${action}`;
         // Keep GET/HEAD below proxy URI limits; all values come from the accepted native POST.
         const parameters = new URLSearchParams([...payload].filter(([name]) =>
           ['demographic_no', 'value(formName)', 'value(formId)', 'value(ExerValue)', 'value(ExerDate)',
-            'value(visitCod)', 'CSRF-TOKEN', 'submit'].includes(name)));
-        parameters.set('value(formId)', id); parameters.set('submit', submit);
+            'value(visitCod)', 'CSRF-TOKEN'].includes(name)));
+        parameters.set('value(formId)', id);
         parameters.set('value(ExerComments)', text);
         intents.push({ patient: open, comment: text, value: '150' });
         await requestFormRefusal(reader.context, config.baseUrl, parameters,
-          { method, status: 405, tokens: [text] });
+          { method, status: 405, tokens: [text], action });
         unchanged(before, 'Refused non-POST VT mutation');
       }
     });

@@ -3,7 +3,7 @@
 // consultation-appointment-time: the consultation request's appointment time around noon and midnight, and in
 // the printed referral.
 // The form shows one 24-hour time box (#appointmentTimeDisplay); its script (syncTimeToHiddenFields) posts the
-// time as a 12-hour hour, a minute and AM/PM, EctConsultationFormRequest2Action turns that back into a 24-hour
+// time as a 12-hour hour, a minute and AM/PM, ConsultationPostedDates turns that back into a 24-hour
 // time, EctConsultationFormRequestUtil splits the saved time into 12-hour parts again, and the reopened form
 // (initAppointmentTimeDisplay) and the PDF (ConsultationPDFCreator) are built from those parts.
 // User path: Schedule ▸ Consultations ▸ the patient's referral ▸ Appointment Date and Time ▸ Update, then
@@ -22,7 +22,7 @@ const { requirePoppler, pdfTextBuffer } = require('./lib/export-content-helpers'
 
 const { insertId } = h;
 const q = h.sqlString;
-const CONSULT_POST = /\/encounter\/RequestConsultation(?:\?|$)/;
+const PRINT_PREVIEW = /\/encounter\/RequestConsultationPrintPreview(?:\?|$)/;
 
 async function workflow(s) {
   const { sql, marker, patient, provider } = s;
@@ -91,7 +91,7 @@ async function workflow(s) {
   };
   // Every 12-hour time the PDF prints ("3:05 PM"), as written.
   const printedTimes = async form => {
-    const preview = form.waitForResponse(r => CONSULT_POST.test(r.url()) && r.request().method() === 'POST'
+    const preview = form.waitForResponse(r => PRINT_PREVIEW.test(r.url()) && r.request().method() === 'POST'
       && (r.headers()['content-type'] || '').includes('json'), { timeout: 60000 });
     await form.locator('input[name="printPreview"]').click();
     const reply = await (await preview).json();

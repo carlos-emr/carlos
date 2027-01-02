@@ -34,8 +34,9 @@ class CppMetadataEncodingUnitTest {
         Path root = Path.of(System.getProperty("basedir", System.getProperty("user.dir")));
         Path script = root.resolve("src/main/webapp/js/newCaseManagementView.js");
         String jsp = Files.readString(root.resolve("src/main/webapp/WEB-INF/jsp/casemgmt/viewNotes.jsp"));
-        assertThat(jsp).contains("val = SafeEncode.forUriComponent(cme.getValue());")
-                .contains("value='<%= strNoteExts %>' context=\"javaScriptAttribute\"");
+        String model = Files.readString(root.resolve("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CppBoxViewModel.java"));
+        assertThat(model).contains("val = SafeEncode.forUriComponent(cme.getValue());");
+        assertThat(jsp).contains("data-note-exts=\"${carlos:forHtmlAttribute(note.noteExts)}\"");
         String relationship = "sibling; 50% + review";
         String fields = "Treatment;" + SafeEncode.forUriComponent(value)
                 + ";Relationship;" + SafeEncode.forUriComponent(relationship) + ";Start Date;2024-05";
@@ -67,7 +68,7 @@ class CppMetadataEncodingUnitTest {
         extra.setKeyVal("Treatment");
         extra.setValue(value);
 
-        String text = CaseManagementViewAction.getNoteExt(1L, "Treatment", List.of(extra));
+        String text = CppNoteDetails.getNoteExt(1L, "Treatment", List.of(extra));
         assertThat(text).isEqualTo(value);
         var html = Jsoup.parse("<p>" + SafeEncode.forHtml(text) + "</p>");
         assertThat(html.selectFirst("p").wholeText()).isEqualTo(value);

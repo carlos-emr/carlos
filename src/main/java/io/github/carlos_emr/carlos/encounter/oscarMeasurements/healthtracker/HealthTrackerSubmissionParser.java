@@ -30,6 +30,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
 
 /**
  * Turns the Health Tracker's flat form-parameter map into typed
@@ -38,9 +40,9 @@ import java.util.function.Function;
  * <p>The parser is driven by the flowsheet, never by the request: it walks
  * {@link MeasurementFlowSheet#getMeasurementList()} and only looks for parameters
  * whose names it derived itself. A caller cannot therefore smuggle in a
- * measurement type that is not on the flowsheet the request named, which is the
- * property the legacy {@code FormUpdate2Action} relied on too.
+ * measurement type that is not on the flowsheet the request named.
  */
+@Component
 public class HealthTrackerSubmissionParser {
 
     private final EctMeasurementTypeBeanHandler measurementTypes;
@@ -49,12 +51,9 @@ public class HealthTrackerSubmissionParser {
      * @param measurementTypes lookup for {@code measurementType} rows; injected so
      *        tests can supply a stub instead of hitting the database
      */
+    @Autowired
     public HealthTrackerSubmissionParser(EctMeasurementTypeBeanHandler measurementTypes) {
         this.measurementTypes = measurementTypes;
-    }
-
-    public HealthTrackerSubmissionParser() {
-        this(new EctMeasurementTypeBeanHandler());
     }
 
     /**
@@ -68,7 +67,7 @@ public class HealthTrackerSubmissionParser {
      * and a value could be written under the wrong measurement type.
      *
      * <p>The transform is injective, which stripping characters is not.
-     * {@code EctAddMeasurementType2Action} accepts {@code ^[\\w\\s,.?]*$}, so an
+     * {@code MeasurementTypeForm} accepts {@code ^[\\w\\s,.?]*$}, so an
      * administrator can create both {@code FOO BAR} and {@code FOOBAR}; removing the
      * space would give them one field name, one posted parameter, and a value written
      * under whichever type was read last. Every character outside {@code [A-Za-z0-9]}

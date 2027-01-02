@@ -30,1168 +30,256 @@
 --%>
 <%--
     Purpose: Displays a patient's ticklers within the chart workflow.
-    Features: Pages and filters ticklers, opens attachments, and edits linked
-    clinical notes. Note saves POST to CaseManagementEntry; failed saves retain
-    the editor and display the localized failure message.
-    Parameters: demoview selects the patient; limit1/limit2 control paging;
-    ticklerview and the date fields filter results. parentAjaxId/updateParent
-    identify an optional owning chart panel to refresh.
+    Features: Renders ${page} (TicklerDemoMainViewModel) prepared by
+    TicklerWindowController and TicklerDemoMainViewModelAssembler, delegating
+    client behaviour to js/tickler/ticklerDemoMain.js.
     @since 2026-10-24 (POST note-save recovery)
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_tickler" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_tickler");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    String user_no = (String) session.getAttribute("user");
-    // URI-encoded once for the addresses of the attachment links below.
-    String userNoParam = SafeEncode.forUriComponent(user_no);
-    int nItems = 0;
-    String strLimit1 = "0";
-    String strLimit2 = "5";
-    if (request.getParameter("limit1") != null) strLimit1 = request.getParameter("limit1");
-    if (request.getParameter("limit2") != null) strLimit2 = request.getParameter("limit2");
-    String demoview = request.getParameter("demoview") == null ? "all" : request.getParameter("demoview");
-
-    // The POSITIVE demographic number the ViewTicklerDemoMain gate parsed from demoview
-    // and authorized (_tickler r for that patient, including _demographic$/_eChart$
-    // record locks), or null when demoview carries no patient context (absent, "all"
-    // or 0; a schedule tickler alert on an appointment with NO linked patient reaches
-    // this page as demoview=0 from infirmarydemographiclist.jspf). Only the gate's
-    // authorized id drives the queries below, never the raw request parameter. The
-    // tickler search binds it as a NON-NULL positional parameter
-    // (WHERE t.demographicNo = ?1), so with no patient context the page renders the
-    // empty list and omits the Add-Tickler button instead of failing with a 500.
-    Integer demoViewDemographicNo = null;
-    // JSPs compile below Java 16 (jspc), so no instanceof pattern variables here.
-    Object authorizedDemoView = request.getAttribute(PatientReadAccess.AUTHORIZED_PATIENT_ATTRIBUTE);
-    if (authorizedDemoView instanceof String) {
-        demoViewDemographicNo = Integer.valueOf((String) authorizedDemoView);
-    }
-
-//Retrieve encounter id for updating encounter navbar if info this page changes anything
-    String parentAjaxId;
-    if (request.getParameter("parentAjaxId") != null)
-        parentAjaxId = request.getParameter("parentAjaxId");
-    else if (request.getAttribute("parentAjaxId") != null)
-        parentAjaxId = (String) request.getAttribute("parentAjaxId");
-    else
-        parentAjaxId = "";
-
-    String updateParent;
-    if (request.getParameter("updateParent") != null)
-        updateParent = request.getParameter("updateParent");
-    else
-        updateParent = "false";
-%>
-<%@ page import="java.util.*,java.text.*, io.github.carlos_emr.*" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-<%@page import="io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.demographic.PatientReadAccess" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Tickler" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.TicklerComment" %>
-
-<%@ page import="io.github.carlos_emr.carlos.managers.TicklerManager" %>
-<%@ page import="io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService" %>
-<%@ page import="io.github.carlos_emr.carlos.documentManager.data.TicklerAttachmentData" %>
-<%@ page import="io.github.carlos_emr.carlos.lab.ca.on.*" %>
-<%@ page import="io.github.carlos_emr.carlos.lab.ca.on.LabResultData" %>
-<%
-    TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
-    ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-    OscarAppointmentDao appointmentDao = SpringUtils.getBean(OscarAppointmentDao.class);
-    DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-
-    TicklerAttachmentService ticklerAttachmentService = SpringUtils.getBean(TicklerAttachmentService.class);
-%>
-
-
-<%
-    String labReqVer = io.github.carlos_emr.CarlosProperties.getInstance().getProperty("onare_labreqver", "07");
-    if (labReqVer.equals("")) {
-        labReqVer = "07";
-    }
-%>
-
-<%
-    GregorianCalendar now = new GregorianCalendar();
-    int curYear = now.get(Calendar.YEAR);
-    int curMonth = (now.get(Calendar.MONTH) + 1);
-    int curDay = now.get(Calendar.DAY_OF_MONTH);
-%>
-<%
-    String ticklerview = request.getParameter("ticklerview") == null ? "A" : request.getParameter("ticklerview");
-    String xml_vdate = request.getParameter("xml_vdate") == null ? "" : request.getParameter("xml_vdate");
-    String xml_appointment_date = request.getParameter("xml_appointment_date") == null ? "8888-12-31" : request.getParameter("xml_appointment_date");
-%>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<fmt:message key="tickler.ticklerMain.errorNoteSaveFailed" var="ticklerNoteSaveFailed"/>
-
-<html>
-    <head>
+<fmt:message key="global.btnPrint" var="btnPrintLabel"/>
+<fmt:message key="tickler.ticklerDemoMain.btnCreateReport" var="btnCreateReportLabel"/>
+<fmt:message key="tickler.ticklerDemoMain.btnAddTickler" var="btnAddTicklerLabel"/>
+<fmt:message key="tickler.ticklerDemoMain.btnComplete" var="btnCompleteLabel"/>
+<fmt:message key="tickler.ticklerDemoMain.btnDelete" var="btnDeleteLabel"/>
+<fmt:message key="global.btnCancel" var="btnCancelLabel"/>
+<fmt:message key="global.save" var="btnSaveLabel"/>
+<fmt:message key="tickler.attachments.restricted" var="restrictedAttachmentLabel"/>
+<fmt:message key="tickler.ticklerMain.tooltipAddNote" var="tooltipAddNoteLabel"/>
+<fmt:message key="tickler.ticklerDemoMain.btnBegin" var="btnBeginLabel"/>
+<fmt:message key="tickler.ticklerDemoMain.btnEnd" var="btnEndLabel"/>
+<fmt:message key="tickler.ticklerMain.noteLabel" var="noteLabelText"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script src="<%=request.getContextPath()%>/library/jquery/jquery-3.7.1.min.js" type="text/javascript"></script>
-        <script src="<%=request.getContextPath()%>/library/jquery/jquery-compat.js" type="text/javascript"></script>
-        <script src="<%=request.getContextPath()%>/library/jquery/jquery-ui-1.14.2.min.js"></script>
-        <script src="<%=request.getContextPath()%>/js/ticklerNoteDialog.js"></script>
-        <link rel="stylesheet" href="<%=request.getContextPath()%>/library/jquery/jquery-ui-1.14.2.min.css">
-
-        <script>
-            document.addEventListener('DOMContentLoaded', function () {
-                jQuery("#note-form").dialog({
-                    autoOpen: false,
-                    height: 340,
-                    width: 450,
-                    modal: true,
-
-                    close: function () {
-
-                    }
-                });
-
-            });
-
-            function openNoteDialog(demographicNo, ticklerNo) {
-                document.getElementById('tickler_note_demographicNo').value = demographicNo;
-                document.getElementById('tickler_note_ticklerNo').value = ticklerNo;
-                resetTicklerNoteFields();
-
-                //is there an existing note?
-                jQuery.ajax({
-                    url: '<%=request.getContextPath()%>/CaseManagementEntry',
-                    data: {method: "ticklerGetNote", ticklerNo: document.getElementById('tickler_note_ticklerNo').value},
-                    async: false,
-                    dataType: 'json',
-                    success: function (data) {
-                        applyTicklerNoteFields(data, '<%=request.getContextPath()%>');
-                    },
-                    error: function (jqXHR, textStatus, errorThrown) {
-                        alert(errorThrown);
-                    }
-                });
-
-                jQuery("#note-form").dialog("open");
-            }
-
-            function closeNoteDialog() {
-                jQuery("#note-form").dialog("close");
-            }
-
-            function saveNoteDialog() {
-                //alert('not yet implemented');
-                jQuery.ajax({
-                    type: 'POST',
-                    url: '<%=request.getContextPath()%>/CaseManagementEntry',
-                    data: {
-                        method: "ticklerSaveNote",
-                        noteId: document.getElementById('tickler_note_noteId').value,
-                        value: document.getElementById('tickler_note').value,
-                        demographicNo: document.getElementById('tickler_note_demographicNo').value,
-                        ticklerNo: document.getElementById('tickler_note_ticklerNo').value
-                    },
-                    async: false,
-                    success: function (data) {
-                        jQuery("#note-form").dialog("close");
-                    },
-                    error: function (jqXHR) {
-                        const showFailure = () => alert('${carlos:forJavaScriptBlock(ticklerNoteSaveFailed)}');
-                        if (jqXHR.status === 409) reloadTicklerNoteAfterConflict('<%=request.getContextPath()%>', showFailure);
-                        else showFailure();
-                    }
-                });
-            }
-
-
-        </script>
-
-        <script type="text/javascript" src="<%=request.getContextPath()%>/js/global.js"></script>
-        <title><fmt:message key="tickler.ticklerDemoMain.title"/></title>
-        <script language="JavaScript">
-            <!--
-
-
-            function selectprovider(s) {
-                if (self.location.href.lastIndexOf("&providerview=") > 0) a = self.location.href.substring(0, self.location.href.lastIndexOf("&providerview="));
-                else a = self.location.href;
-                self.location.href = a + "&providerview=" + s.options[s.selectedIndex].value;
-            }
-
-            function openBrWindow(theURL, winName, features) {
-                window.open(theURL, winName, features);
-            }
-
-            function refresh() {
-                var u = self.location.href;
-                //if(u.lastIndexOf("view=1") > 0) {
-                //  self.location.href = u.substring(0,u.lastIndexOf("view=1")) + "view=0" + u.substring(eval(u.lastIndexOf("view=1")+6));
-                //} else {
-                self.location.reload();
-                //}
-            }
-
-            //-->
-        </script>
-        <script>
-            <fmt:message key="tickler.ticklerDemoMain.msgConfirmDelete" var="msgConfirmDelete"/>
-            var i18nConfirmDelete = '<carlos:encode value='<%= (String) pageContext.getAttribute("msgConfirmDelete") %>' context="javaScriptBlock"/>';
-
-            /**
-             * Asks before Delete changes the status of the ticked tasks (#5683). Returns false when the
-             * clinician dismisses the prompt, so the caller must not submit. With nothing ticked the
-             * server only redirects back (DbTicklerDemoMain2Action), so there is nothing to confirm.
-             */
-            function confirmDeleteSelected() {
-                var ml = document.ticklerform;
-                var len = ml.elements.length;
-                for (var i = 0; i < len; i++) {
-                    var e = ml.elements[i];
-                    if (e.name == "checkbox" && e.checked) return confirm(i18nConfirmDelete);
-                }
-                return true;
-            }
-
-            function Check(e) {
-                e.checked = true;
-                //Highlight(e);
-            }
-
-            function Clear(e) {
-                e.checked = false;
-                //Unhighlight(e);
-            }
-
-            function CheckAll() {
-                var ml = document.ticklerform;
-                var len = ml.elements.length;
-                for (var i = 0; i < len; i++) {
-                    var e = ml.elements[i];
-                    if (e.name == "checkbox") {
-                        Check(e);
-                    }
-                }
-                //ml.toggleAll.checked = true;
-            }
-
-            function ClearAll() {
-                var ml = document.ticklerform;
-                var len = ml.elements.length;
-                for (var i = 0; i < len; i++) {
-                    var e = ml.elements[i];
-                    if (e.name == "checkbox") {
-                        Clear(e);
-                    }
-                }
-                //ml.toggleAll.checked = false;
-            }
-
-            function Highlight(e) {
-                var r = null;
-                if (e.parentNode && e.parentNode.parentNode) {
-                    r = e.parentNode.parentNode;
-                } else if (e.parentElement && e.parentElement.parentElement) {
-                    r = e.parentElement.parentElement;
-                }
-                if (r) {
-                    if (r.className == "msgnew") {
-                        r.className = "msgnews";
-                    } else if (r.className == "msgold") {
-                        r.className = "msgolds";
-                    }
-                }
-            }
-
-            function Unhighlight(e) {
-                var r = null;
-                if (e.parentNode && e.parentNode.parentNode) {
-                    r = e.parentNode.parentNode;
-                } else if (e.parentElement && e.parentElement.parentElement) {
-                    r = e.parentElement.parentElement;
-                }
-                if (r) {
-                    if (r.className == "msgnews") {
-                        r.className = "msgnew";
-                    } else if (r.className == "msgolds") {
-                        r.className = "msgold";
-                    }
-                }
-            }
-
-            function AllChecked() {
-                ml = document.messageList;
-                len = ml.elements.length;
-                for (var i = 0; i < len; i++) {
-                    if (ml.elements[i].name == "Mid" && !ml.elements[i].checked) {
-                        return false;
-                    }
-                }
-                return true;
-            }
-
-            function Delete() {
-                var ml = document.messageList;
-                ml.DEL.value = "1";
-                ml.submit();
-            }
-
-            function SynchMoves(which) {
-                var ml = document.messageList;
-                if (which == 1) {
-                    ml.destBox2.selectedIndex = ml.destBox.selectedIndex;
-                } else {
-                    ml.destBox.selectedIndex = ml.destBox2.selectedIndex;
-                }
-            }
-
-            function SynchFlags(which) {
-                var ml = document.messageList;
-                if (which == 1) {
-                    ml.flags2.selectedIndex = ml.flags.selectedIndex;
-                } else {
-                    ml.flags.selectedIndex = ml.flags2.selectedIndex;
-                }
-            }
-
-            function SetFlags() {
-                var ml = document.messageList;
-                ml.FLG.value = "1";
-                ml.submit();
-            }
-
-            function Move() {
-                var ml = document.messageList;
-                var dbox = ml.destBox;
-                if (dbox.options[dbox.selectedIndex].value == "@NEW") {
-                    nn = window.prompt("<fmt:message key="tickler.ticklerDemoMain.msgFolderName"/>", "");
-                    if (nn == null || nn == "null" || nn == "") {
-                        dbox.selectedIndex = 0;
-                        ml.destBox2.selectedIndex = 0;
-                    } else {
-                        ml.NewFol.value = nn;
-                        ml.MOV.value = "1";
-                        ml.submit();
-                    }
-                } else {
-                    ml.MOV.value = "1";
-                    ml.submit();
-                }
-            }
-
-            function allYear() {
-                var newD = "8888-12-31";
-                var beginD = "1900-01-01"
-                document.serviceform.xml_appointment_date.value = newD;
-                document.serviceform.xml_vdate.value = beginD;
-            }
-
-            function setup() {
-
-                var parentId = "<carlos:encode value='<%= parentAjaxId %>' context="javaScriptBlock"/>";
-                var update = "<carlos:encode value='<%= updateParent %>' context="javaScriptBlock"/>";
-
-                // window.opener is null whenever this page is reached by direct navigation, a
-                // bookmark, or a browser that severs the opener (COOP, rel=noopener, popup
-                // blockers). Read it once and bail out before touching it, so the page still
-                // renders instead of throwing out of onload (#3731). The dead `var Url =
-                // window.opener.URLs` that used to sit here was the throw site; nothing read it.
-                var opener = window.opener;
-                if (!opener || opener.closed || update != "true") {
-                    return;
-                }
-
-                if (parentId != "") {
-                    // The opener is a same-origin CARLOS window, but it may have navigated away
-                    // from the encounter page that owns encForm, so the form may not be there.
-                    var encForm = opener.document.forms['encForm'];
-                    if (encForm && encForm.elements['reloadDiv']) {
-                        encForm.elements['reloadDiv'].value = parentId;
-                    }
-                    opener.updateNeeded = true;
-                } else {
-                    opener.location.reload();
-                }
-            }
-
-
-            function reportWindow(page) {
-                windowprops = "height=660, width=960, location=no, scrollbars=yes, menubars=no, toolbars=no, resizable=yes, top=0, left=0";
-                var popup = window.open(page, "labreport", windowprops);
-                popup.focus();
-            }
-        </script>
-        <style type="text/css">
-            <!--
-            A, BODY, INPUT, OPTION, SELECT, TABLE, TEXTAREA, TD, TR {
-                font-family: tahoma, sans-serif;
-                font-size: 11px;
-            }
-
-            .tickler-date-picker { background: none; border: 0; padding: 0; font: 11px tahoma, sans-serif; color: #0000ee; text-decoration: underline; cursor: pointer; }
-
-            TD.black {
-                font-weight: bold;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: #FFFFFF;
-                background-color: #666699;
-            }
-
-            TD.lilac {
-                font-weight: normal;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: #000000;
-                background-color: #EEEEFF;
-                padding-top: 4px;
-                padding-bottom: 4px;
-            }
-
-            TD.lilacRed {
-                font-weight: normal;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: red;
-                background-color: #EEEEFF;
-                padding-top: 4px;
-                padding-bottom: 4px;
-            }
-
-            TD.boldlilac {
-                font-weight: normal;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: #000000;
-                background-color: #EEEEFF;
-            }
-
-            TD.lilac A:link {
-                font-weight: normal;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: #000000;
-                background-color: #EEEEFF;
-            }
-
-            TD.lilac A:visited {
-                font-weight: normal;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: #000000;
-                background-color: #EEEEFF;
-            }
-
-            TD.lilac A:hover {
-                font-weight: normal;
-                color: #000000;
-                background-color: #CDCFFF;
-            }
-
-            TD.lilac A:focus {
-                font-weight: bold;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: white;
-                background-color: #666699;
-            }
-
-            TD.lilacRed A:link {
-                font-weight: normal;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: red;
-                background-color: #EEEEFF;
-            }
-
-            TD.lilacRed A:visited {
-                font-weight: normal;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: red;
-                background-color: #EEEEFF;
-            }
-
-            TD.lilacRed A:hover {
-                font-weight: normal;
-                color: red;
-                background-color: #CDCFFF;
-            }
-
-            TD.lilacRed A:focus {
-                font-weight: bold;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: white;
-                background-color: #666699;
-            }
-
-            TD.whiteRed {
-                font-weight: normal;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: red;
-                background-color: #FFFFFF;
-                padding-top: 4px;
-                padding-bottom: 4px;
-            }
-
-            TD.white {
-                font-weight: normal;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: #000000;
-                background-color: #FFFFFF;
-                padding-top: 4px;
-                padding-bottom: 4px;
-            }
-
-            TD.heading {
-                font-weight: bold;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: #FDCB03;
-                background-color: #666699;
-            }
-
-            H2 {
-                font-weight: bold;
-                font-size: 12pt;
-                font-family: verdana, arial, helvetica;
-                color: #000000;
-                background-color: #FFFFFF;
-            }
-
-            H3 {
-                font-weight: bold;
-                font-size: 10pt;
-                font-family: verdana, arial, helvetica;
-                color: #000000;
-                background-color: #FFFFFF;
-            }
-
-            H4 {
-                font-weight: normal;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: #000000;
-                background-color: #FFFFFF;
-            }
-
-            H6 {
-                font-weight: bold;
-                font-size: 7pt;
-                font-family: verdana, arial, helvetica;
-                color: #000000;
-                background-color: #FFFFFF;
-            }
-
-            A:link {
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: #336666;
-            }
-
-            A:visited {
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: #336666;
-            }
-
-            A:hover {
-                color: red;
-                background-color: #CDCFFF;
-            }
-
-            TD.cost {
-                font-weight: bold;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: red;
-                background-color: #FFFFFF;
-            }
-
-            TD.black A:link {
-                font-weight: bold;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: #FFFFFF;
-                background-color: #FFFFFF;
-            }
-
-            TD.black A:visited {
-                font-weight: bold;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: #FFFFFF;
-                background-color: #FFFFFF;
-            }
-
-            TD.black A:hover {
-                color: #FDCB03;
-                background-color: #FFFFFF;
-            }
-
-            TD.title {
-                font-weight: bold;
-                font-size: 10pt;
-                font-family: verdana, arial, helvetica;
-                color: #000000;
-                background-color: #FFFFFF;
-            }
-
-            TD.white A:link {
-                font-weight: normal;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: #000000;
-                background-color: #FFFFFF;
-            }
-
-            TD.white A:visited {
-                font-weight: normal;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: #000000;
-                background-color: #FFFFFF;
-            }
-
-            TD.white A:hover {
-                font-weight: normal;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: #000000;
-                background-color: #CDCFFF;
-            }
-
-            TD.white A:focus {
-                font-weight: bold;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: white;
-                background-color: #666699;
-            }
-
-            TD.whiteRed A:link {
-                font-weight: normal;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: red;
-                background-color: #FFFFFF;
-            }
-
-            TD.whiteRed A:visited {
-                font-weight: normal;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: red;
-                background-color: #FFFFFF;
-            }
-
-            TD.whiteRed A:hover {
-                font-weight: normal;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: red;
-                background-color: #CDCFFF;
-            }
-
-            TD.whiteRed A:focus {
-                font-weight: bold;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: white;
-                background-color: #666699;
-            }
-
-            #navbar {
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: #FDCB03;
-                background-color: #666699;
-            }
-
-            SPAN.navbar A:link {
-                font-weight: bold;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: #FFFFFF;
-                background-color: #666699;
-            }
-
-            SPAN.navbar A:visited {
-                font-weight: bold;
-                font-size: 8pt;
-                font-family: verdana, arial, helvetica;
-                color: #EFEFEF;
-                background-color: #666699;
-            }
-
-            SPAN.navbar A:hover {
-                color: #FDCB03;
-                background-color: #666699;
-            }
-
-            SPAN.bold {
-                font-weight: bold;
-                background-color: #666699;
-            }
-
-            .sbttn {
-                background: #EEEEFF;
-                border-bottom: 1px solid #104A7B;
-                border-right: 1px solid #104A7B;
-                border-left: 1px solid #AFC4D5;
-                border-top: 1px solid #AFC4D5;
-                color: #000066;
-                height: 19px;
-                text-decoration: none;
-                cursor: hand
-            }
-
-            .mbttn {
-                background: #D7DBF2;
-                border-bottom: 1px solid #104A7B;
-                border-right: 1px solid #104A7B;
-                border-left: 1px solid #AFC4D5;
-                border-top: 1px solid #AFC4D5;
-                color: #000066;
-                height: 19px;
-                text-decoration: none;
-                cursor: hand
-            }
-
-            -->
-        </style>
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/css/print.css"/>
-
-    </head>
-    <oscar:customInterface section="ticklerMain"/>
-    <body onload="setup();" bgcolor="#FFFFFF" text="#000000" leftmargin="0" rightmargin="0" topmargin="10">
-
-
-    <table width="100%" border="0" cellspacing="0" cellpadding="0">
-        <tr bgcolor="#000000">
-            <td height="40" width="10%" class="noprint"><input type='button' name='print'
-                                                               value=
-                                                                   <fmt:message key="global.btnPrint"/>
-                                                                       ' onClick=' window.print()' class="sbttn">
+    <title><fmt:message key="tickler.ticklerDemoMain.title"/></title>
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:stylesheet href="/css/print.css"/>
+    <carlos:stylesheet href="/css/tickler/ticklerDemoMain.css"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-ui-1.14.2.min.js" defer="defer"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/ticklerNoteDialog.js" defer="defer"/>
+    <carlos:script src="/js/tickler/ticklerDemoMain.js" defer="defer"/>
+    <c:if test="${not empty page.customScriptPath}">
+        <carlos:script src="${page.customScriptPath}" id="mainScript"
+                       hide-con-report="${page.customScriptHideConReport}"
+                       cardswipe="${page.customScriptCardswipe}"
+                       ocean-host="${page.customScriptOceanHost}" defer="defer"/>
+    </c:if>
+</head>
+<body>
+<div data-start="tickler.demoMain" data-settings="${carlos:forJsonAttribute(page.settings)}">
+    <table class="tickler-demo-table-full" role="presentation">
+        <tr class="tickler-demo-banner">
+            <td class="tickler-demo-banner-print noprint">
+                <input type="button" name="print" value="${carlos:forHtmlAttribute(btnPrintLabel)}"
+                       data-on-click="print-page" class="sbttn">
             </td>
-            <td width="90%" align="left">
-                <p><font face="Verdana, Arial, Helvetica, sans-serif"
-                         color="#FFFFFF"><b><font
-                        face="Arial, Helvetica, sans-serif" size="4"><fmt:message key="tickler.ticklerDemoMain.msgTitle"/></font></b></font></p>
+            <td class="tickler-demo-banner-title">
+                <p class="tickler-demo-banner-text"><fmt:message key="tickler.ticklerDemoMain.msgTitle"/></p>
             </td>
         </tr>
     </table>
-    <form name="serviceform" method="get" action="<%= request.getContextPath() %>/tickler/ViewTicklerDemoMain">
-        <table width="100%" border="0" bgcolor="#EEEEFF">
+
+    <form name="serviceform" method="get" action="${pageContext.request.contextPath}/tickler/ViewTicklerDemoMain">
+        <table class="tickler-demo-filter-bar" role="presentation">
             <tr class="noprint">
-                <td width="20%">
-                    <div align="right"><font
-                            face="Verdana, Arial, Helvetica, sans-serif" size="2" color="#333333"><b><fmt:message key="tickler.ticklerDemoMain.formMoveTo"/> </b> <select
-                            name="ticklerview">
-                        <option value="A" <%=ticklerview.equals("A") ? "selected" : ""%>><fmt:message key="tickler.ticklerDemoMain.formActive"/></option>
-                        <option value="C" <%=ticklerview.equals("C") ? "selected" : ""%>><fmt:message key="tickler.ticklerDemoMain.formCompleted"/></option>
-                        <option value="D" <%=ticklerview.equals("D") ? "selected" : ""%>><fmt:message key="tickler.ticklerDemoMain.formDeleted"/></option>
-                    </select> </font></div>
+                <td class="tickler-demo-filter-status">
+                    <label for="ticklerDemoViewSelect"><strong><fmt:message key="tickler.ticklerDemoMain.formMoveTo"/></strong></label>
+                    <select id="ticklerDemoViewSelect" name="ticklerview">
+                        <option value="A" ${page.ticklerView eq 'A' ? 'selected' : ''}><fmt:message key="tickler.ticklerDemoMain.formActive"/></option>
+                        <option value="C" ${page.ticklerView eq 'C' ? 'selected' : ''}><fmt:message key="tickler.ticklerDemoMain.formCompleted"/></option>
+                        <option value="D" ${page.ticklerView eq 'D' ? 'selected' : ''}><fmt:message key="tickler.ticklerDemoMain.formDeleted"/></option>
+                    </select>
                 </td>
-                <td width="30%">
-                    <div align="center"><input type="text" name="xml_vdate"
-                                               value="<carlos:encode value='<%= xml_vdate %>' context="htmlAttribute"/>"> <font size="1"
-                                                                             face="Arial, Helvetica, sans-serif"> <button type="button" class="tickler-date-picker"
-                            onClick="openBrWindow('<%= request.getContextPath() %>/billing/CA/ON/ViewBillingCalendarPopup?type=admission&amp;year=<%=curYear%>&amp;month=<%=curMonth%>','','width=300,height=300')"><fmt:message key="tickler.ticklerDemoMain.btnBegin"/>:</button></font></div>
+                <td class="tickler-demo-filter-begin">
+                    <input type="text" name="xml_vdate" value="${carlos:forHtmlAttribute(page.xmlVdate)}"
+                           aria-label="${carlos:forHtmlAttribute(btnBeginLabel)}">
+                    <button type="button" class="tickler-date-picker" data-on-click="tickler.openDatePicker"
+                            data-url="${carlos:forHtmlAttribute(page.beginCalendarUrl)}"><fmt:message key="tickler.ticklerDemoMain.btnBegin"/>:</button>
                 </td>
-                <td width="30%"><input type="text" name="xml_appointment_date"
-                                       value="<carlos:encode value='<%= xml_appointment_date %>' context="htmlAttribute"/>"> <font size="1"
-                                                                                face="Arial, Helvetica, sans-serif"><button type="button" class="tickler-date-picker"
-                        onClick="openBrWindow('<%= request.getContextPath() %>/billing/CA/ON/ViewBillingCalendarPopup?type=end&amp;year=<%=curYear%>&amp;month=<%=curMonth%>','','width=300,height=300')"><fmt:message key="tickler.ticklerDemoMain.btnEnd"/>:</button></font></td>
-                <td width="20%">
-                    <div align="right"><input type="hidden" name="demoview"
-                                              value="<carlos:encode value='<%= demoview %>' context="htmlAttribute"/>"> <input type="hidden" name="Submit"
-                                                                            value=""> <input type="hidden"
-                                                                                             name="parentAjaxId"
-                                                                                             value="<carlos:encode value='<%= parentAjaxId %>' context="htmlAttribute"/>">
-                        <input type="submit"
-                               value="<fmt:message key="tickler.ticklerDemoMain.btnCreateReport"/>"
-                               class="mbttn"
-                               onclick="document.forms['serviceform'].Submit.value='Create Report'; document.forms['serviceform'].submit();">
-                    </div>
+                <td class="tickler-demo-filter-end">
+                    <input type="text" name="xml_appointment_date" value="${carlos:forHtmlAttribute(page.xmlAppointmentDate)}"
+                           aria-label="${carlos:forHtmlAttribute(btnEndLabel)}">
+                    <button type="button" class="tickler-date-picker" data-on-click="tickler.openDatePicker"
+                            data-url="${carlos:forHtmlAttribute(page.endCalendarUrl)}"><fmt:message key="tickler.ticklerDemoMain.btnEnd"/>:</button>
+                </td>
+                <td class="tickler-demo-filter-submit">
+                    <input type="hidden" name="demoview" value="${carlos:forHtmlAttribute(page.demoview)}">
+                    <input type="hidden" name="Submit" value="">
+                    <input type="hidden" name="parentAjaxId" value="${carlos:forHtmlAttribute(page.parentAjaxId)}">
+                    <input type="submit" value="${carlos:forHtmlAttribute(btnCreateReportLabel)}"
+                           class="mbttn" data-on-click="tickler.createReport">
                 </td>
             </tr>
         </table>
     </form>
 
-    <form name="ticklerform" method="post" action="DbTicklerDemoMain">
+    <%-- Only the two buttons give the form an address that changes tasks, and they send it by script. --%>
+    <form name="ticklerform" method="post" action="ViewTicklerDemoMain" data-on-submit="tickler.blockImplicitSubmit">
         <%@ include file="/WEB-INF/jsp/tickler/ticklerStaleSelection.jspf" %>
-        <table bgcolor=#666699 border=0 cellspacing=0 width=100%>
-
-            <tr>
-                <td><input type="hidden" name="demoview" value="<carlos:encode value='<%= demoview %>' context="htmlAttribute"/>">
-                    <input type="hidden" name="parentAjaxId" value="<carlos:encode value='<%= parentAjaxId %>' context="htmlAttribute"/>">
-                    <input type="hidden" name="updateParent" value="true">
-                    <table border="0" cellpadding="0" cellspacing="0" width="100%">
-                        <TR bgcolor=#666699>
-                            <TD width="3%" class="noprint"><FONT FACE="verdana,arial,helvetica"
-                                                                 COLOR="#FFFFFF" SIZE="-2"><B></B></FONT></TD>
-                            <TD width="3%" class="noprint"><FONT FACE="verdana,arial,helvetica"
-                                                                 COLOR="#FFFFFF" SIZE="-2"><B></B></FONT></TD>
-                            <TD width="17%"><FONT FACE="verdana,arial,helvetica"
-                                                  COLOR="#FFFFFF" SIZE="-2"><B><fmt:message key="tickler.ticklerMain.msgDemographicName"/></B></FONT></TD>
-                            <TD width="8%"><FONT FACE="verdana,arial,helvetica"
-                                                 COLOR="#FFFFFF" SIZE="-2"><B><fmt:message key="tickler.ticklerMain.msgDoctorName"/></B></FONT></TD>
-                            <TD width="9%"><FONT FACE="verdana,arial,helvetica"
-                                                 COLOR="#FFFFFF" SIZE="-2"><B><fmt:message key="tickler.ticklerMain.msgDate"/></B></FONT></TD>
-                            <TD width="9%"><FONT FACE="verdana,arial,helvetica"
-                                                 COLOR="#FFFFFF" SIZE="-2"><B><fmt:message key="tickler.ticklerMain.msgCreationDate"/></B></FONT></TD>
-                            <TD width="6%"><FONT FACE="verdana,arial,helvetica"
-                                                 COLOR="#FFFFFF" SIZE="-2"><B><fmt:message key="tickler.ticklerMain.Priority"/></B></FONT></TD>
-                            <TD width="12%"><FONT FACE="verdana,arial,helvetica"
-                                                  COLOR="#FFFFFF" SIZE="-2"><B><fmt:message key="tickler.ticklerMain.taskAssignedTo"/></B></FONT></TD>
-
-                            <TD width="6%"><FONT FACE="verdana,arial,helvetica"
-                                                 COLOR="#FFFFFF" SIZE="-2"><B><fmt:message key="tickler.ticklerMain.msgStatus"/></B></FONT></TD>
-                            <TD width="39%"><FONT FACE="verdana,arial,helvetica"
-                                                  COLOR="#FFFFFF" SIZE="-2"><B><fmt:message key="tickler.ticklerMain.msgMessage"/></B></FONT></TD>
-                            <td COLOR="#FFFFFF" SIZE="-2" class="noprint">&nbsp;</td>
-                        </TR>
-                        <%
-                            String vGrantdate = "1980-01-07 00:00:00.0";
-                            DateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd hh:ss:mm.SSS", request.getLocale());
-
-
-                            String dateBegin = xml_vdate;
-                            String dateEnd = xml_appointment_date;
-                            String provider = "";
-                            String taskAssignedTo = "";
-
-                            if (dateEnd.compareTo("") == 0) dateEnd = "8888-12-31";
-                            if (dateBegin.compareTo("") == 0) dateBegin = "0001-01-01";
-
-                            // This query is demographic-scoped and binds a non-null id; with no
-                            // patient context there are no ticklers to show, so render the empty
-                            // list rather than crash on the null positional bind.
-                            List<Tickler> ticklers = demoViewDemographicNo == null
-                                    ? java.util.Collections.<Tickler>emptyList()
-                                    : ticklerManager.search_tickler_bydemo(loggedInInfo, demoViewDemographicNo, ticklerview, ConversionUtils.fromDateString(dateBegin), ConversionUtils.fromDateString(dateEnd));
-                            // One attachment query for the page and one name lookup per patient,
-                            // rather than a query and a lab/HRM/form reload for every row.
-                            java.util.Map<Integer, List<TicklerAttachmentData>> attachmentsByTickler =
-                                    ticklerAttachmentService.listAttachments(loggedInInfo, ticklers);
-                            String rowColour = "lilac";
-                            for (Tickler t : ticklers) {
-                                Demographic d = demographicDao.getDemographicById(t.getDemographicNo());
-                                Provider p = null;
-                                Provider assignedP = null;
-                                String providerNumber = d.getProviderNo();
-
-                                if (d != null && providerNumber != null && !providerNumber.isEmpty()) {
-                                    p = providerDao.getProvider(providerNumber);
-                                }
-                                if (t.getTaskAssignedTo().length() > 0) {
-                                    assignedP = providerDao.getProvider(t.getTaskAssignedTo());
-                                }
-
-                                nItems = nItems + 1;
-
-                                if (p == null) {
-                                    provider = "";
-                                } else {
-                                    provider = p.getFormattedName();
-                                }
-
-                                if (assignedP == null) {
-                                    taskAssignedTo = "";
-                                } else {
-                                    taskAssignedTo = assignedP.getFormattedName();
-                                }
-
-                                vGrantdate = t.getServiceDate() + " 00:00:00.0";
-                                java.util.Date grantdate = dateFormat.parse(vGrantdate);
-                                java.util.Date toDate = new java.util.Date();
-                                long millisDifference = toDate.getTime() - grantdate.getTime();
-
-                                long ONE_DAY_IN_MS = (1000 * 60 * 60 * 24);
-                                long daysDifference = millisDifference / (ONE_DAY_IN_MS);
-
-                                String numDaysUntilWarn = CarlosProperties.getInstance().getProperty("tickler_warn_period");
-                                long ticklerWarnDays = Long.parseLong(numDaysUntilWarn);
-                                boolean ignoreWarning = (ticklerWarnDays < 0);
-
-
-                                //Set the colour of the table cell
-                                String warnColour = "";
-                                if (!ignoreWarning && (daysDifference >= ticklerWarnDays)) {
-                                    warnColour = "Red";
-                                }
-
-                                if (rowColour.equals("lilac")) {
-                                    rowColour = "white";
-                                } else {
-                                    rowColour = "lilac";
-                                }
-
-                                String cellColour = rowColour + warnColour;
-                        %>
-
+        <input type="hidden" name="demoview" value="${carlos:forHtmlAttribute(page.demoview)}">
+        <input type="hidden" name="parentAjaxId" value="${carlos:forHtmlAttribute(page.parentAjaxId)}">
+        <input type="hidden" name="updateParent" value="true">
+        <table class="tickler-demo-list-frame">
+            <thead>
+                <tr class="tickler-demo-header-row">
+                    <th scope="col" class="tickler-demo-col-check noprint"></th>
+                    <th scope="col" class="tickler-demo-col-edit noprint"></th>
+                    <th scope="col" class="tickler-demo-col-name"><fmt:message key="tickler.ticklerMain.msgDemographicName"/></th>
+                    <th scope="col" class="tickler-demo-col-doctor"><fmt:message key="tickler.ticklerMain.msgDoctorName"/></th>
+                    <th scope="col" class="tickler-demo-col-service"><fmt:message key="tickler.ticklerMain.msgDate"/></th>
+                    <th scope="col" class="tickler-demo-col-created"><fmt:message key="tickler.ticklerMain.msgCreationDate"/></th>
+                    <th scope="col" class="tickler-demo-col-priority"><fmt:message key="tickler.ticklerMain.Priority"/></th>
+                    <th scope="col" class="tickler-demo-col-assigned"><fmt:message key="tickler.ticklerMain.taskAssignedTo"/></th>
+                    <th scope="col" class="tickler-demo-col-status"><fmt:message key="tickler.ticklerMain.msgStatus"/></th>
+                    <th scope="col" class="tickler-demo-col-message"><fmt:message key="tickler.ticklerMain.msgMessage"/></th>
+                    <th scope="col" class="noprint">&nbsp;</th>
+                </tr>
+            </thead>
+            <tbody>
+                <c:forEach items="${page.rows}" var="row">
+                    <tr>
+                        <td class="${carlos:forHtmlAttribute(row.cellClass)} noprint">
+                            <input type="checkbox" name="checkbox" value="${carlos:forHtmlAttribute(row.id)}"
+                                   data-rendered-status="${carlos:forHtmlAttribute(row.statusCode)}"
+                                   aria-label="${carlos:forHtmlAttribute(row.demographicName)}">
+                        </td>
+                        <td class="${carlos:forHtmlAttribute(row.cellClass)}">
+                            <c:if test="${not empty row.editUrl}">
+                                <a href="${carlos:forHtmlAttribute(row.editUrl)}" data-on-click="open-window"
+                                   data-window="attachment" data-window-size="800x600"><fmt:message key="tickler.ticklerMain.editTickler"/></a>
+                            </c:if>
+                        </td>
+                        <td class="${carlos:forHtmlAttribute(row.cellClass)}">
+                            <a href="${carlos:forHtmlAttribute(row.demographicUrl)}" data-on-click="open-window"
+                               data-window="attachment" data-window-size="800x600"><carlos:encode value="${row.demographicName}"/></a>
+                        </td>
+                        <td class="${carlos:forHtmlAttribute(row.cellClass)}"><carlos:encode value="${row.doctorName}"/></td>
+                        <td class="${carlos:forHtmlAttribute(row.cellClass)}"><carlos:encode value="${row.serviceDate}"/></td>
+                        <td class="${carlos:forHtmlAttribute(row.cellClass)}"><carlos:encode value="${row.updateDate}"/></td>
+                        <td class="${carlos:forHtmlAttribute(row.cellClass)}"><carlos:encode value="${row.priority}"/></td>
+                        <td class="${carlos:forHtmlAttribute(row.cellClass)}"><carlos:encode value="${row.assignedToName}"/></td>
+                        <td class="${carlos:forHtmlAttribute(row.cellClass)}"><carlos:encode value="${row.statusLabel}"/></td>
+                        <td class="${carlos:forHtmlAttribute(row.cellClass)}">
+                            <carlos:encode value="${row.message}"/>
+                            <c:forEach items="${row.attachments}" var="attachment">
+                                <c:choose>
+                                    <c:when test="${not empty attachment.url}">
+                                        <a href="${carlos:forHtmlAttribute(attachment.url)}" data-on-click="open-window"
+                                           data-window="labreport" data-window-size="960x660"
+                                           title="${carlos:forHtmlAttribute(attachment.displayName)}">ATT</a>
+                                    </c:when>
+                                    <c:when test="${attachment.viewable}">
+                                        <span title="${carlos:forHtmlAttribute(attachment.displayName)}">ATT</span>
+                                    </c:when>
+                                    <c:otherwise>
+                                        <span title="${carlos:forHtmlAttribute(restrictedAttachmentLabel)}">ATT</span>
+                                    </c:otherwise>
+                                </c:choose>
+                            </c:forEach>
+                        </td>
+                        <td class="${carlos:forHtmlAttribute(row.cellClass)} noprint">
+                            <button type="button" class="plain-button" data-on-click="tickler.openNote"
+                                    data-demographic-no="${carlos:forHtmlAttribute(row.demographicNo)}"
+                                    data-tickler-no="${carlos:forHtmlAttribute(row.id)}"
+                                    aria-label="${carlos:forHtmlAttribute(tooltipAddNoteLabel)}">
+                                <img class="tickler-demo-note-icon" src="${pageContext.request.contextPath}/images/notepad.gif" alt=""/>
+                            </button>
+                        </td>
+                    </tr>
+                    <c:forEach items="${row.comments}" var="comment">
                         <tr>
-                            <TD ROWSPAN="1" class="<%=cellColour%> noprint"><input
-                                    type="checkbox" name="checkbox"
-                                    value="<%=t.getId()%>"
-                                    data-rendered-status="<%= t.getStatus() == null ? "" : t.getStatus().name() %>"></TD>
-                            <TD ROWSPAN="1" class="<%=cellColour%>">
-                                <%if (Boolean.parseBoolean(CarlosProperties.getInstance().getProperty("tickler_edit_enabled"))) {%>
-                                <a href=#
-                                   onClick="popupPage(600,800, '<%= request.getContextPath() %>/tickler/ViewTicklerEdit?tickler_no=<%=t.getId()%>')"><fmt:message key="tickler.ticklerMain.editTickler"/></a>
-                                <% } %>
-                            </TD>
-                            <TD ROWSPAN="1" class="<%=cellColour%>"><a
-                                    href=#
-                                    onClick="popupPage(600,800,'<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=<%=t.getDemographicNo()%>')"><%= SafeEncode.forHtmlContent(d.getLastName()) %>
-                                ,<%= SafeEncode.forHtmlContent(d.getFirstName()) %>
-                            </a></TD>
-                            <TD ROWSPAN="1" class="<%=cellColour%>"><%= SafeEncode.forHtmlContent(provider) %>
-                            </TD>
-                            <TD ROWSPAN="1" class="<%=cellColour%>">
-                                <%
-                                    java.util.Date service_date = t.getServiceDate();
-                                    SimpleDateFormat dateFormat2 = new SimpleDateFormat("yyyy-MM-dd");
-                                    String service_date_str = dateFormat2.format(service_date);
-                                    out.print(service_date_str);
-                                %>
-                            </TD>
-                            <TD ROWSPAN="1" class="<%=cellColour%>">
-                                <%
-                                    service_date = t.getUpdateDate();
-                                    dateFormat2 = new SimpleDateFormat("yyyy-MM-dd");
-                                    service_date_str = dateFormat2.format(service_date);
-                                    out.print(service_date_str);
-                                %>
-                            </TD>
-                            <TD ROWSPAN="1" class="<%=cellColour%>"><%=t.getPriority()%>
-                            </TD>
-                            <TD ROWSPAN="1" class="<%=cellColour%>"><%= SafeEncode.forHtmlContent(taskAssignedTo) %>
-                            </TD>
-                            <TD ROWSPAN="1"
-                                class="<%=cellColour%>"><%=String.valueOf(t.getStatus()).equals("A") ? "Active" : String.valueOf(t.getStatus()).equals("C") ? "Completed" : String.valueOf(t.getStatus()).equals("D") ? "Deleted" : String.valueOf(t.getStatus())%>
-                            </TD>
-                            <TD ROWSPAN="1" class="<%=cellColour%>"><%=SafeEncode.forHtmlContent(t.getMessage())%>
-
-                                <%
-                                    // Attachments come from the ticklerdocs store (#3984). Lab rows carry
-                                    // their source so the right viewer opens; encounter forms need the
-                                    // form name, resolved once per patient, because the id alone cannot
-                                    // address a form. Types the reader may not open are not linked.
-                                    for (TicklerAttachmentData attachment : attachmentsByTickler.getOrDefault(t.getId(), java.util.Collections.<TicklerAttachmentData>emptyList())) {
-                                        String attachmentId = SafeEncode.forUriComponent(attachment.getDocumentId());
-                                        String href = null;
-                                        if (attachment.isViewable()) {
-                                            switch (attachment.getDocumentType()) {
-                                                case DOC:
-                                                    href = request.getContextPath() + "/documentManager/ManageDocument?method=display&doc_no=" + attachmentId
-                                                            + "&providerNo=" + userNoParam + "&searchProviderNo=" + userNoParam + "&status=";
-                                                    break;
-                                                case HRM:
-                                                    href = request.getContextPath() + "/hospitalReportManager/Display?id=" + attachmentId;
-                                                    break;
-                                                case EFORM:
-                                                    href = request.getContextPath() + "/eform/efmshowform_data?fdid=" + attachmentId;
-                                                    break;
-                                                case FORM:
-                                                    Integer formDemographicNo = t.getDemographicNo();
-                                                    String formName = attachment.getFormName();
-                                                    if (formName != null) {
-                                                        href = request.getContextPath() + "/form/forwardshortcutname?formname=" + SafeEncode.forUriComponent(formName)
-                                                                + "&demographic_no=" + SafeEncode.forUriComponent(String.valueOf(formDemographicNo))
-                                                                + "&formId=" + attachmentId;
-                                                    }
-                                                    break;
-                                                case LAB:
-                                                default:
-                                                    String labType = attachment.getLabType();
-                                                    String labQuery = "?segmentID=" + attachmentId + "&providerNo=" + userNoParam + "&searchProviderNo=" + userNoParam + "&status=";
-                                                    if (LabResultData.isMDS(labType)) {
-                                                        href = request.getContextPath() + "/oscarMDS/ViewSegmentDisplay" + labQuery;
-                                                    } else if (LabResultData.isCML(labType)) {
-                                                        href = request.getContextPath() + "/lab/CA/ON/ViewCMLDisplay" + labQuery;
-                                                    } else if (labType == null || LabResultData.isHL7TEXT(labType)) {
-                                                        href = request.getContextPath() + "/lab/CA/ALL/ViewLabDisplay" + labQuery;
-                                                    } else {
-                                                        href = request.getContextPath() + "/lab/CA/BC/ViewLabDisplay" + labQuery;
-                                                    }
-                                                    break;
-                                            }
-                                        }
-                                        if (href != null) {
-                                %>
-                                <a href="<carlos:encode value='<%= href %>' context="htmlAttribute"/>" onclick="reportWindow(this.href); return false;" title="<carlos:encode value='<%= attachment.getDisplayName() %>' context="htmlAttribute"/>">ATT</a>
-                                <%
-                                        } else if (attachment.isViewable()) {
-                                            // Which form it is cannot be told now. "No permission" would be wrong.
-                                %>
-                                <span title="<carlos:encode value='<%= attachment.getDisplayName() %>' context="htmlAttribute"/>">ATT</span>
-                                <%
-                                        } else {
-                                %>
-                                <span title="<fmt:message key="tickler.attachments.restricted"/>">ATT</span>
-                                <%
-                                        }
-                                    }
-                                %>
-
-
-                            </TD>
-                            <td ROWSPAN="1" class="<%=cellColour%> noprint">
-                                <a href="javascript:void(0)"
-                                   onClick="openNoteDialog('<%=t.getDemographicNo() %>','<%=t.getId() %>');return false;">
-                                    <img border="0" src="<%=request.getContextPath()%>/images/notepad.gif"/>
-                                </a>
-                            </td>
+                            <td class="tickler-demo-col-check ${carlos:forHtmlAttribute(comment.cellClass)}"></td>
+                            <td class="tickler-demo-comment-pad ${carlos:forHtmlAttribute(comment.cellClass)}"></td>
+                            <td class="${carlos:forHtmlAttribute(comment.cellClass)}"><carlos:encode value="${comment.providerName}"/></td>
+                            <td class="${carlos:forHtmlAttribute(comment.cellClass)}"></td>
+                            <td class="${carlos:forHtmlAttribute(comment.cellClass)}"><carlos:encode value="${comment.dateOrTime}"/></td>
+                            <td class="${carlos:forHtmlAttribute(comment.cellClass)}"></td>
+                            <td class="${carlos:forHtmlAttribute(comment.cellClass)}"></td>
+                            <td class="${carlos:forHtmlAttribute(comment.cellClass)}"></td>
+                            <td class="${carlos:forHtmlAttribute(comment.cellClass)}" colspan="3"><carlos:encode value="${comment.message}"/></td>
                         </tr>
-                        <%
-                            boolean ticklerEditEnabled = Boolean.parseBoolean(CarlosProperties.getInstance().getProperty("tickler_edit_enabled"));
-                            Set<TicklerComment> tcomments = t.getComments();
-                            if (ticklerEditEnabled && !tcomments.isEmpty()) {
-                                for (TicklerComment tc : tcomments) {
-                                    // Preserve historical comments even when the author no longer exists.
-                                    Provider commentProvider = tc.getProvider();
-                                    String commentProviderName = commentProvider == null ? ""
-                                            : SafeEncode.forHtmlContent(commentProvider.getLastName()) + ","
-                                              + SafeEncode.forHtmlContent(commentProvider.getFirstName());
-                        %>
-                        <tr>
-                            <td width="3%" ROWSPAN="1" class="<%=cellColour%>"></td>
-                            <td width="12%" ROWSPAN="1" class="<%=cellColour%>"></td>
-                            <td ROWSPAN="1" class="<%=cellColour%>"><%=commentProviderName%>
-                            </td>
-                            <td ROWSPAN="1" class="<%=cellColour%>"></td>
-                            <% if (tc.isUpdateDateToday()) { %>
-                            <td ROWSPAN="1" class="<%=cellColour%>"><%=tc.getUpdateTime(request.getLocale())%>
-                            </td>
-                            <% } else { %>
-                            <td ROWSPAN="1" class="<%=cellColour%>"><%=tc.getUpdateDate(request.getLocale())%>
-                            </td>
-                            <% } %>
-                            <td ROWSPAN="1" class="<%=cellColour%>"></td>
-                            <td ROWSPAN="1" class="<%=cellColour%>"></td>
-                            <td ROWSPAN="1" class="<%=cellColour%>"></td>
-                            <td ROWSPAN="1" class="<%=cellColour%>" colspan="3"><%=SafeEncode.forHtmlContent(tc.getMessage())%>
-                            </td>
-
-                        </tr>
-                        <% }
-                        }
-                        }
-
-                            if (nItems == 0) {
-                        %>
-                        <tr>
-                            <td colspan="8" class="white"><fmt:message key="tickler.ticklerDemoMain.msgNoMessages"/></td>
-                        </tr>
-                        <%
-                            }
-                            // May be null: demoview can carry no patient context (absent/0), and
-                            // even a positive id can reference a since-removed demographic. The
-                            // Add-Tickler button below, which pre-fills this patient, is rendered
-                            // only when this is non-null.
-                            Demographic d = demoViewDemographicNo == null ? null : demographicDao.getDemographicById(demoViewDemographicNo);
-                        %>
-                        <tr bgcolor=#FFFFFF class="noprint">
-                            <td colspan="11" class="white"><a id="checkAllLink" name="checkAllLink"
-                                                              href="javascript:CheckAll();"><fmt:message key="tickler.ticklerDemoMain.btnCheckAll"/></a> - <a
-                                    href="javascript:ClearAll();"><fmt:message key="tickler.ticklerDemoMain.btnClearAll"/></a> &nbsp; &nbsp; &nbsp;
-                                &nbsp; &nbsp; <% if (d != null) { %><input type="button" name="button"
-                                                     <c:set var="__enc_1"><carlos:encode value='<%= parentAjaxId %>' context="uriComponent"/></c:set>
-                                                     <c:set var="__enc_2"><carlos:encode value='<%= d.getChartNo() %>' context="uriComponent"/></c:set>
-                                                     <c:set var="__enc_3"><carlos:encode value='<%= d.getDisplayName() %>' context="uriComponent"/></c:set>
-                                                     value="<fmt:message key="tickler.ticklerDemoMain.btnAddTickler"/>"
-                                                     onClick="popupPage('400','600', '<%= request.getContextPath() %>/tickler/ViewAddTickler?updateParent=true&parentAjaxId=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>&bFirstDisp=false&messageID=null&demographic_no=<carlos:encode value='<%= String.valueOf(d.getDemographicNo()) %>' context="javaScriptAttribute"/>&chart_no=<carlos:encode value='${__enc_2}' context="javaScriptAttribute"/>&name=<carlos:encode value='${__enc_3}' context="javaScriptAttribute"/>')"
-                                                     class="sbttn"><% } %> <input type="hidden" name="submit_form"
-                                                                           value="">
-                                <%-- Deleted tasks remain part of the clinical record; no erase action. --%>
-                                <% if (ticklerview.compareTo("D") != 0) {%> <input type="button"
-                                                    value="<fmt:message key="tickler.ticklerDemoMain.btnComplete"/>"
-                                                    class="sbttn"
-                                                    onclick="document.forms['ticklerform'].submit_form.value='Complete'; document.forms['ticklerform'].submit();">
-                                <input type="button"
-                                       value="<fmt:message key="tickler.ticklerDemoMain.btnDelete"/>"
-                                       class="sbttn"
-                                       onclick="if (!confirmDeleteSelected()) return false; document.forms['ticklerform'].submit_form.value='Delete'; document.forms['ticklerform'].submit();">
-                                <%}%> <input type="button" name="button"
-                                             value="<fmt:message key="global.btnCancel"/>"
-                                             onClick="window.close()" class="sbttn"></td>
-                        </tr>
-                    </table>
-                </td>
-            </tr>
+                    </c:forEach>
+                </c:forEach>
+                <c:if test="${empty page.rows}">
+                    <tr>
+                        <td colspan="11" class="white"><fmt:message key="tickler.ticklerDemoMain.msgNoMessages"/></td>
+                    </tr>
+                </c:if>
+                <tr class="tickler-demo-actions-row noprint">
+                    <td colspan="11" class="white">
+                        <button type="button" id="checkAllLink" name="checkAllLink" class="link-button"
+                                data-on-click="tickler.checkAll"><fmt:message key="tickler.ticklerDemoMain.btnCheckAll"/></button>
+                        -
+                        <button type="button" class="link-button"
+                                data-on-click="tickler.clearAll"><fmt:message key="tickler.ticklerDemoMain.btnClearAll"/></button>
+                        &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                        <c:if test="${not empty page.addTicklerUrl}">
+                            <input type="button" name="button" value="${carlos:forHtmlAttribute(btnAddTicklerLabel)}"
+                                   data-on-click="tickler.openPopup" data-url="${carlos:forHtmlAttribute(page.addTicklerUrl)}"
+                                   data-window-size="600x400" class="sbttn">
+                        </c:if>
+                        <%-- Deleted tasks remain part of the clinical record; no erase action. --%>
+                        <c:if test="${page.showActionButtons}">
+                            <input type="button" value="${carlos:forHtmlAttribute(btnCompleteLabel)}"
+                                   class="sbttn" data-on-click="tickler.completeSelected">
+                            <input type="button" value="${carlos:forHtmlAttribute(btnDeleteLabel)}"
+                                   class="sbttn" data-on-click="tickler.deleteSelected">
+                        </c:if>
+                        <input type="button" name="button" value="${carlos:forHtmlAttribute(btnCancelLabel)}"
+                               data-on-click="close-window" class="sbttn">
+                    </td>
+                </tr>
+            </tbody>
         </table>
     </form>
 
-    <div id="note-form" title="Tickler Note">
+    <div id="note-form" title="Tickler Note" class="tickler-demo-hidden">
         <form>
-
-            <table>
-                <tbody>
-                <textarea id="tickler_note" name="tickler_note" style="width:100%;height:80%"></textarea>
-                <input type="hidden" name="tickler_note_demographicNo" id="tickler_note_demographicNo" value=""/>
-                <input type="hidden" name="tickler_note_ticklerNo" id="tickler_note_ticklerNo" value=""/>
-                <input type="hidden" name="tickler_note_noteId" id="tickler_note_noteId" value=""/>
-                </tbody>
-            </table>
+            <textarea id="tickler_note" name="tickler_note" class="tickler-demo-note-text"
+                      aria-label="${carlos:forHtmlAttribute(noteLabelText)}"></textarea>
+            <input type="hidden" name="tickler_note_demographicNo" id="tickler_note_demographicNo" value=""/>
+            <input type="hidden" name="tickler_note_ticklerNo" id="tickler_note_ticklerNo" value=""/>
+            <input type="hidden" name="tickler_note_noteId" id="tickler_note_noteId" value=""/>
             <%@ include file="ticklerNoteConflict.jspf" %>
             <br/>
-            <table>
+            <table role="presentation">
                 <tr>
                     <td>
-                        <a href="javascript:void()" onclick="saveNoteDialog();return false;">
-                            <img src="<%=request.getContextPath()%>/encounter/graphics/note-save.png"/>
-                        </a>
-                        <a href="javascript:void()" onclick="closeNoteDialog();return false;">
-                            <img src="<%=request.getContextPath()%>/encounter/graphics/system-log-out.png"/>
-                        </a>
+                        <button type="button" class="plain-button" data-on-click="tickler.saveNote"
+                                aria-label="${carlos:forHtmlAttribute(btnSaveLabel)}">
+                            <img src="${pageContext.request.contextPath}/encounter/graphics/note-save.png" alt=""/>
+                        </button>
+                        <button type="button" class="plain-button" data-on-click="tickler.closeNote"
+                                aria-label="${carlos:forHtmlAttribute(btnCancelLabel)}">
+                            <img src="${pageContext.request.contextPath}/encounter/graphics/system-log-out.png" alt=""/>
+                        </button>
                     </td>
-                    <td style="width:40%" nowrap="nowrap">
+                    <td class="tickler-demo-note-meta">
                         Date: <span id="tickler_note_obsDate"></span> rev <a id="tickler_note_revision_url"
-                                                                             href="javascript:void(0)" onClick=""><span
-                            id="tickler_note_revision"></span></a><br/>
+                            href="#" data-on-click="tickler.openNoteHistory"><span id="tickler_note_revision"></span></a><br/>
                         Editor: <span id="tickler_note_editor"></span>
                     </td>
                 </tr>
-
             </table>
-
         </form>
     </div>
 
-
-    <p><font face="Arial, Helvetica, sans-serif" size="2"> </font></p>
     <p class="noprint">
         <%@ include file="/WEB-INF/jsp/demographic/zfooterbackclose.jsp" %>
     </p>
-
-
-    </body>
+</div>
+</body>
 </html>

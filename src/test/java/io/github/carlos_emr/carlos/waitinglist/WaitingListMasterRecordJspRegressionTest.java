@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Source-level guards for issue #4229: the Master Record pages must take waiting-list
- * availability from {@code DemographicEdit2Action} (and so from
+ * availability from {@code DemographicEditController} (and so from
  * {@link WaitingListAvailabilityService}) instead of re-deriving it, and the
  * waiting-list pages must encode list names, notes and dates they print.
  *
@@ -56,6 +56,10 @@ class WaitingListMasterRecordJspRegressionTest {
     private static final Path DEMOGRAPHIC_JSP_DIR = Path.of("src/main/webapp/WEB-INF/jsp/demographic");
     private static final Path EDIT_JSP = DEMOGRAPHIC_JSP_DIR.resolve("edit.jsp");
     private static final Path EDIT_FORM_CLINICAL_JSP = DEMOGRAPHIC_JSP_DIR.resolve("edit-form-clinical.jsp");
+    private static final Path DEMOGRAPHIC_EDIT_CONTROLLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEditController.java");
+    private static final Path DEMOGRAPHIC_EDIT_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEditPageViewModelAssembler.java");
     private static final Path REPORT_INDEX_JSP = Path.of("src/main/webapp/WEB-INF/jsp/report/reportindex.jsp");
     private static final Path DISPLAY_WAITING_LIST_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/waitinglist/DisplayWaitingList.jsp");
@@ -80,26 +84,34 @@ class WaitingListMasterRecordJspRegressionTest {
     }
 
     @Test
-    @DisplayName("should show the Waiting List link from the action's availability decision")
-    void shouldGateTheWaitingListLink_onTheActionAttribute() throws IOException {
+    @DisplayName("should show the Waiting List link as the controller decided")
+    void shouldGateTheWaitingListLink_onTheControllersAttribute() throws IOException {
         String jsp = read(EDIT_JSP);
+        String controller = read(DEMOGRAPHIC_EDIT_CONTROLLER);
 
-        assertThat(jsp).contains("request.getAttribute(\"waitingListLinkVisible\")")
-                .contains("if (waitingListLinkVisible) {")
+        assertThat(jsp).contains("<c:if test=\"${requestScope.waitingListLinkVisible}\">")
+                .contains("/waitinglist/SetupDisplayPatientWaitingList?demographic_no=${carlos:forUriComponent(editPage.demographicNo)}")
                 .doesNotContain("WaitingList.getInstance()");
+        assertThat(controller)
+                .contains("model.addAttribute(\"waitingListLinkVisible\", waitingListAvailabilityService.hasCurrentLists());");
     }
 
     @Test
-    @DisplayName("should offer and enable exactly the lists the action supplies")
-    void shouldOfferTheActionSuppliedLists_inTheEditForm() throws IOException {
+    @DisplayName("should offer and enable exactly the lists the controller supplies")
+    void shouldOfferTheSuppliedLists_inTheEditForm() throws IOException {
         String jsp = read(EDIT_FORM_CLINICAL_JSP);
+        String controller = read(DEMOGRAPHIC_EDIT_CONTROLLER);
+        String assembler = read(DEMOGRAPHIC_EDIT_ASSEMBLER);
 
-        assertThat(jsp).contains("request.getAttribute(\"selectableWaitingLists\")")
-                .contains("String wLReadonly = selectableWaitingLists.isEmpty() ? \"readonly\" : \"\";")
-                .contains("for (WaitingListName wln : selectableWaitingLists)")
-                // The group lookup now lives in the action; the old inline cast threw a
+        assertThat(jsp).contains("<c:forEach items=\"${requestScope.selectableWaitingLists}\" var=\"wln\">")
+                .contains("${editPage.waitingListEditable ? '' : 'readonly'}")
+                // The controller looks up the group. Reading it in the page would throw a
                 // NullPointerException for a session without a provider preference.
                 .doesNotContain("waitingListNameDao.findCurrentByGroup(");
+        assertThat(controller)
+                .contains("model.addAttribute(\"selectableWaitingLists\", waitingListAvailabilityService.findSelectableLists(")
+                .contains("selectableWaitingLists(model),");
+        assertThat(assembler).contains("selectableWaitingLists != null && !selectableWaitingLists.isEmpty(),");
     }
 
     @Test
@@ -107,24 +119,36 @@ class WaitingListMasterRecordJspRegressionTest {
     void shouldEncodeWaitingListValues_inTheEditForm() throws IOException {
         String jsp = read(EDIT_FORM_CLINICAL_JSP);
 
-        assertThat(jsp).contains("<%=SafeEncode.forHtmlContent(wln.getName())%>")
-                .contains("value=\"<%=SafeEncode.forHtmlAttribute(wlnote)%>\"")
-                .contains("value=\"<%=SafeEncode.forHtmlAttribute(wlReferralDate)%>\"")
+        assertThat(jsp).contains("<carlos:encode value=\"${wln.name}\" context=\"html\"/>")
+                .contains("value=\"${carlos:forHtmlAttribute(wln.id)}\"")
+                .contains("value=\"${carlos:forHtmlAttribute(editPage.waitingListNote)}\"")
+                .contains("value=\"${carlos:forHtmlAttribute(editPage.waitingListReferralDate)}\"")
+                .doesNotContain(">${wln.name}")
                 .doesNotContain("<%=wln.getName()%>")
-                .doesNotContain("value=\"<%=wlnote%>\"");
+                .doesNotContain("value=\"${wln.id}\"")
+                .doesNotContain("value=\"${editPage.waitingListNote}\"")
+                .doesNotContain("value=\"${editPage.waitingListReferralDate}\"")
+                .doesNotContain("value=\"<%=wlnote%>\"")
+                .doesNotContain("value=\"<%=wlReferralDate%>\"");
     }
+
+    private static final Path REPORT_INDEX_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/report/gate/ReportIndexViewModelAssembler.java");
 
     @Test
     @DisplayName("should give the waiting-list management page a Report menu entry while the feature is on")
     void shouldLinkWaitingListManagement_fromTheReportIndex() throws IOException {
         String jsp = read(REPORT_INDEX_JSP);
-        int gate = jsp.indexOf("<oscar:oscarPropertiesCheck property=\"DEMOGRAPHIC_WAITING_LIST\" value=\"true\">");
+        String assembler = read(REPORT_INDEX_ASSEMBLER);
+        int gate = jsp.indexOf("<c:if test=\"${page.showWaitingList}\">");
         int link = jsp.indexOf("/waitinglist/SetupDisplayWaitingList");
 
         assertThat(gate).isNotNegative();
         assertThat(link).isGreaterThan(gate);
-        assertThat(jsp.substring(gate, link)).contains("objectName=\"_demographic\" rights=\"r\"");
         assertThat(jsp).contains("<fmt:message key=\"report.reportindex.btnWaiting\"/>");
+        assertThat(assembler)
+                .contains("properties.getProperty(\"DEMOGRAPHIC_WAITING_LIST\")")
+                .contains("\"_demographic\", SecurityInfoManager.READ");
     }
 
     @ParameterizedTest
@@ -135,7 +159,7 @@ class WaitingListMasterRecordJspRegressionTest {
         String jsp = read(path);
 
         assertThat(jsp).contains("<%@ taglib uri=\"carlos\" prefix=\"carlos\" %>")
-                .contains("<carlos:encode value='<%= name %>'/>")
-                .doesNotContain("<%=name%>");
+                .contains("<carlos:encode value=\"${list.name}\"/>")
+                .doesNotContain(">${list.name}", "name %>", "<%=name");
     }
 }

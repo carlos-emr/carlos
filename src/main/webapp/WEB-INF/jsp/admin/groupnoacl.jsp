@@ -28,95 +28,31 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-
-<%@ page import="java.util.*" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-
-
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.MyGroupDao" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.MyGroupAccessRestrictionDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.MyGroupAccessRestriction" %>
-<%
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    String providerNo = loggedInInfo.getLoggedInProviderNo();
-
-    MyGroupDao myGroupDao = SpringUtils.getBean(MyGroupDao.class);
-    ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-    MyGroupAccessRestrictionDao myGroupAccessRestrictionDao = SpringUtils.getBean(MyGroupAccessRestrictionDao.class);
-
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String curProvider_no = (String) session.getAttribute("user");
-
-    if (session.getAttribute("userrole") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-
-    List<String> groups = myGroupDao.getGroups();
-    List<Provider> providers = providerDao.getActiveProviders();
-
-
-    if (request.getParameter("method") != null && request.getParameter("method").equals("save") && "POST".equalsIgnoreCase(request.getMethod())) {
-        String chosen_group = request.getParameter("chosen_group");
-        String providerNos[] = request.getParameterValues("data");
-        List<MyGroupAccessRestriction> fordel = myGroupAccessRestrictionDao.findByGroupId(chosen_group);
-        for (MyGroupAccessRestriction m : fordel) {
-            myGroupAccessRestrictionDao.remove(m.getId());
-        }
-        if (providerNos != null) {
-            for (String providerNoTemp : providerNos) {
-                MyGroupAccessRestriction mgra = myGroupAccessRestrictionDao.findByGroupNoAndProvider(chosen_group, providerNoTemp);
-                if (mgra != null) {
-                    myGroupAccessRestrictionDao.remove(mgra.getId());
-                }
-
-                mgra = new MyGroupAccessRestriction();
-                mgra.setMyGroupNo(chosen_group);
-                mgra.setProviderNo(providerNoTemp);
-                // Who saved the change: the signed-in provider, not the provider being restricted.
-                mgra.setLastUpdateUser(providerNo);
-                myGroupAccessRestrictionDao.persist(mgra);
-            }
-        }
-    }
-
-    List<MyGroupAccessRestriction> restrictions = new ArrayList<MyGroupAccessRestriction>();
-    if (request.getParameter("chosen_group") != null && request.getParameter("chosen_group").length() > 0) {
-        restrictions = myGroupAccessRestrictionDao.findByGroupId(request.getParameter("chosen_group"));
-    }
-%>
+<carlos:scriptPolicy/>
 
 <html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/admin/groupnoacl.js" defer="defer"/>
         <title><fmt:message key="admin.groupacl.title"/></title>
-
-        <script>
-            function changeGroup() {
-                document.getElementById('method').value = 'setGroupNo';
-                document.getElementById('myform').submit();
-            }
-
-            function save_acl() {
-                document.getElementById('method').value = 'save';
-                document.getElementById('myform').submit();
-            }
-        </script>
     </head>
 
 
     <body topmargin="0" leftmargin="0" rightmargin="0">
 
-    <FORM id="myform" NAME="UPDATEPRE" METHOD="post" ACTION="${pageContext.request.contextPath}/admin/GroupNoAcl">
-        <input type="hidden" id="method" name="method"/>
+    <%-- The list of the groups stands between the boxes but belongs to this form: choosing a group only opens it. --%>
+    <form id="chooseGroup" method="get" action="${pageContext.request.contextPath}/admin/GroupNoAcl"></form>
+
+    <FORM id="myform" NAME="UPDATEPRE" METHOD="post" ACTION="${pageContext.request.contextPath}/admin/GroupNoAclSave">
+        <%-- The group whose boxes are shown, also when another one is chosen in the list meanwhile. --%>
+        <input type="hidden" name="chosen_group" value="<carlos:encode value='${chosenGroup}' context="htmlAttribute"/>"/>
 
         <table border=0 cellspacing=0 cellpadding=0 width="100%">
             <tr bgcolor="#486ebd">
@@ -142,50 +78,29 @@
                                     </font>
                                 </td>
                                 <td ALIGN="center">
-                                    <select id="chosen_group" name="chosen_group" onChange="changeGroup()">
+                                    <select id="chosen_group" name="chosen_group" form="chooseGroup" data-on-change="admin.chooseGroup">
                                         <option value=""></option>
-                                        <%
-                                            for (String group : groups) {
-                                                String selected = "";
-                                                if (group.equals(request.getParameter("chosen_group"))) {
-                                                    selected = " selected=\"selected\" ";
-                                                }
-                                        %>
-                                        <option value="<carlos:encode value='<%= group %>' context="htmlAttribute"/>" <%=selected%>><carlos:encode value='<%= group %>'/>
+                                        <c:forEach var="group" items="${access.groups}">
+                                        <option value="<carlos:encode value='${group}' context="htmlAttribute"/>" ${group eq chosenGroup ? 'selected="selected"' : ''}><carlos:encode value='${group}'/>
                                         </option>
-                                        <% } %>
-                                        <%
-                                            for (Provider provider : providers) {
-                                                String selected = "";
-                                                if (provider.getProviderNo().equals(request.getParameter("chosen_group"))) {
-                                                    selected = " selected=\"selected\" ";
-                                                }
-                                        %>
-                                        <option value="<carlos:encode value='<%= provider.getProviderNo() %>' context="htmlAttribute"/>" <%=selected%>><carlos:encode value='<%= provider.getFormattedName() %>'/>
+                                        </c:forEach>
+                                        <c:forEach var="provider" items="${access.providers}">
+                                        <option value="<carlos:encode value='${provider.providerNo}' context="htmlAttribute"/>" ${provider.providerNo eq chosenGroup ? 'selected="selected"' : ''}><carlos:encode value='${provider.formattedName}'/>
                                         </option>
-                                        <% } %>
+                                        </c:forEach>
                                     </select>
                                 </td>
                             </tr>
-                            <%
-                                int i = 0;
-                                for (Provider provider : providers) {
-                                    String selected = "";
-
-                                    if (hasRestriction(restrictions, provider.getProviderNo())) {
-                                        selected = " checked=\"checked\" ";
-                                    }
-
-                                    i++;
-                            %>
-                            <tr BGCOLOR="<%=i%2==0?"ivory":"white"%>">
-                                <td>&nbsp; <carlos:encode value='<%= provider.getLastName() %>'/>, <carlos:encode value='<%= provider.getFirstName() %>'/>
+                            <c:forEach var="provider" items="${access.providers}" varStatus="row">
+                            <tr BGCOLOR="${row.count % 2 == 0 ? 'ivory' : 'white'}">
+                                <td>&nbsp; <carlos:encode value='${provider.lastName}'/>, <carlos:encode value='${provider.firstName}'/>
                                 </td>
                                 <td ALIGN="center">
-                                    <input type="checkbox" name="data" <%=selected%>
-                                           value="<carlos:encode value='<%= provider.getProviderNo() %>' context="htmlAttribute"/>">
+                                    <input type="checkbox" name="data" ${access.restricted.contains(provider.providerNo) ? 'checked="checked"' : ''}
+                                           value="<carlos:encode value='${provider.providerNo}' context="htmlAttribute"/>">
+                                </td>
                             </tr>
-                            <% } %>
+                            </c:forEach>
 
                         </table>
 
@@ -198,9 +113,9 @@
         <table width="100%" BGCOLOR="#486ebd">
             <tr>
                 <TD align="center">
-                    <input type=button name="Submit" onClick="save_acl()"
+                    <input type="submit" name="Submit" ${empty chosenGroup ? 'disabled="disabled"' : ''}
                            value="<fmt:message key="admin.adminnewgroup.btnSubmit"/>"/>
-                    <INPUT TYPE="BUTTON" VALUE="<fmt:message key="global.btnClose"/>" onClick="window.top.close();">
+                    <INPUT TYPE="BUTTON" VALUE="<fmt:message key="global.btnClose"/>" data-on-click="admin.closeTopWindow">
                 </TD>
             </tr>
         </TABLE>
@@ -211,13 +126,3 @@
 
     </body>
 </html>
-<%!
-    public boolean hasRestriction(List<MyGroupAccessRestriction> restrictions, String providerNo) {
-        for (MyGroupAccessRestriction r : restrictions) {
-            if (r.getProviderNo().equals(providerNo)) {
-                return true;
-            }
-        }
-        return false;
-    }
-%>

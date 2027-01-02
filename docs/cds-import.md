@@ -516,7 +516,7 @@ a bitmap, OLE2 or ZIP header alone names no type, since other formats and text s
 other file, `bin` included, stays opaque and reviewed (`CDS_REPORT_MEDIA_UNRECOGNIZED_SOURCE_RETAINED`).
 
 HTML (`html`, `htm`, `text/html`) is recognised but never published as HTML. The document viewer
-(`ManageDocument2Action.display`) renders a `text/html` document as a live page in the CARLOS
+(`DocumentDisplayController`) renders a `text/html` document as a live page in the CARLOS
 origin, the behaviour a clinician's own upload relies on; script in a file from another system
 must not run there. An HTML file is therefore an opaque `application/octet-stream` document
 requiring review (`CDS_REPORT_HTML_RETAINED_OPAQUE`), which the browser downloads rather than

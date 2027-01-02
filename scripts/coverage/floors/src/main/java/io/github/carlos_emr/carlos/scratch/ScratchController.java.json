@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/scratch/ScratchController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 138,
+    "lines": 100.0,
+    "instructions": 97.82608695652173,
+    "branches": 89.42,
+    "sourceBlob": "7090248b6a1ec8a1e9c2591e4c25b9b9418c3caa"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

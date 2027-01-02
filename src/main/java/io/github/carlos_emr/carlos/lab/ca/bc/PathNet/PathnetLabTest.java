@@ -157,7 +157,17 @@ public class PathnetLabTest {
     }
 
     public void populateLab(String labid) {
-        PathnetResultsData data = new PathnetResultsData();
+        PathnetResultsData data = new PathnetResultsData(
+                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MessageDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MshDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObrDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObxDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7OrcDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.EFormDocsDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class));
         multiLabId = data.getMatchingLabs(labid);
         demographicNo = getDemographicNumByLabId(labid);
 

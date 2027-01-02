@@ -3,16 +3,23 @@ package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS21Dao;
-import io.github.carlos_emr.carlos.billings.ca.bc.MSP.GenTa2Action;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS22Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS23Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS25Dao;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.AccountReportComposer;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.AccountReportForm;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.RemittanceImportController;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanRemittanceImportService;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanReportFileService;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -37,6 +44,7 @@ import org.springframework.test.context.transaction.TestTransaction;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 
 /** Native date/decimal/report behavior against a fresh physical BC Flyway schema. */
 @Tag("integration")
@@ -265,32 +273,10 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
 
     /** The text of a PDF as the Accounting Reports page downloads it without dates, without its white space. */
     private String accountingPdf(String report) throws Exception {
-        var request = new MockHttpServletRequest("POST", "/billing/CA/BC/createBillingReportAction");
-        request.setParameter("rano", "95546");
-        var response = new MockHttpServletResponse();
-        var security = Mockito.mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
-        Mockito.when(security.hasPrivilege(Mockito.any(), Mockito.eq("_billing"), Mockito.eq("r"), Mockito.isNull())).thenReturn(true);
-        try (var context = Mockito.mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
-            context.when(ServletActionContext::getServletContext).thenReturn(request.getServletContext());
-            var action = new io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReport2Action();
-            org.springframework.test.util.ReflectionTestUtils.setField(action, "securityInfoManager", security);
-            action.setDocFormat("pdf");
-            action.setRepType(report);
-            action.setSelAccount("ALL");
-            action.setSelProv("ALL");
-            action.setSelPayee("81234");
-            action.setXml_vdate("");
-            action.setXml_appointment_date("");
-            for (var show : java.util.List.<java.util.function.Consumer<String>>of(action::setShowMSP, action::setShowPRIV,
-                    action::setShowWCB, action::setShowICBC)) {
-                show.accept("true");
-            }
-            action.execute();
-        }
-        assertThat(response.getStatus()).as(report).isEqualTo(200);
-        try (var pdf = org.apache.pdfbox.Loader.loadPDF(response.getContentAsByteArray())) {
+        var written = new java.io.ByteArrayOutputStream();
+        new AccountReportComposer().writePdf(new AccountReportForm("pdf", report, "ALL", "81234", "ALL", "", "",
+                true, true, true, true, "95546"), written);
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(written.toByteArray())) {
             return new org.apache.pdfbox.text.PDFTextStripper().getText(pdf).replaceAll("\\s+", "");
         }
     }
@@ -346,6 +332,15 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         return processFile(filename, summaries, records);
     }
 
+    /** The service as the application has it, with its transaction. */
+    private TeleplanRemittanceImportService importer(TeleplanS21Dao headers) {
+        var beans = applicationContext.getAutowireCapableBeanFactory();
+        var service = new TeleplanRemittanceImportService(headers, beans.getBean(TeleplanS00Dao.class),
+                beans.getBean(TeleplanS22Dao.class), beans.getBean(TeleplanS23Dao.class), beans.getBean(TeleplanS25Dao.class),
+                beans.getBean(TeleplanC12Dao.class), dao);
+        return (TeleplanRemittanceImportService) beans.applyBeanPostProcessorsAfterInitialization(service, "remittances");
+    }
+
     private MockHttpServletResponse processFile(String filename, TeleplanS21Dao headers, String... records) throws Exception {
         var response = new MockHttpServletResponse();
         Files.writeString(documents.resolve(filename), String.join("\r\n", records) + "\r\n");
@@ -353,12 +348,11 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         request.setAttribute("filename", filename);
         var properties = CarlosProperties.getInstance();
         Object previous = properties.setProperty("DOCUMENT_DIR", documents.toString());
-        try (var context = Mockito.mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
-            var importer = new GenTa2Action();
-            org.springframework.test.util.ReflectionTestUtils.setField(importer, "s21Dao", headers);
-            importer.execute();
+        try {
+            new RemittanceImportController(new TeleplanReportFileService(), importer(headers),
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.RemittanceViewModelAssembler.class),
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.bc.adjust.BillStatusViewModelAssembler.class))
+                    .importFetched(request, response);
             return response;
         } finally {
             if (previous == null) properties.remove("DOCUMENT_DIR");
@@ -737,12 +731,17 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         var writerProperties = CarlosProperties.getInstance();
         Object previous = writerProperties.setProperty("dataCenterId", "T9999");
         try {
-            new TeleplanSequenceDAO().saveUpdateSequence(lastSequence);
-            var writer = new TeleplanFileWriter();
-            writer.setDemographicManager(patients);
-            writer.setBillingmasterDAO(dao);
+            var propertyDao = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.PropertyDao.class);
+            new TeleplanSequenceDAO(propertyDao).saveUpdateSequence(lastSequence);
+            var writer = new TeleplanFileWriter(
+                    dao,
+                    patients,
+                    io.github.carlos_emr.carlos.utility.SpringUtils.getBean(BillingDao.class),
+                    io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao.class),
+                    io.github.carlos_emr.carlos.utility.SpringUtils.getBean(BillingServiceDao.class),
+                    propertyDao);
             var batch = writer.getSubmission(null, false, new ProviderData[]{provider}, "T9999");
-            batch.commitLog();
+            batch.commitLog(io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao.class));
             entityManager.flush();
             entityManager.clear();
             jdbc.update("UPDATE billingmaster SET billingstatus='B' WHERE billingmaster_no=?", MASTER);

@@ -2,12 +2,60 @@
 
 ## For New Files
 
-Check [NOTICE.md](../NOTICE.md#licence-of-each-file) and the applicable `REUSE.toml` for the
-component licence. The new JDBC connection factories, checkout logic, HikariCP bridge and
+### Which licence a new file gets
+
+Truly new work is under **AGPL-3.0-or-later**. If a file is derived from a file under the GPL, technically or in its
+creative expression, it is under **GPL-3.0-or-later**. That holds whether the notice of the source says
+"version 2 or any later version" or "version 3 or any later version". Notices of the first kind in this repository were
+changed to version 3, so most sources name version 3 today.
+
+What counts is where the content comes from, not whether git shows a new file.
+
+- **Truly new**: written for CARLOS and not along an older text. A class that only calls older code is new.
+- **Derived**: copied, moved, split off, merged, translated or rewritten along an older text. It stays derived when
+  names and form have changed and only the structure, the order of the steps, the texts or the SQL come from there.
+- A file with both kinds of content is under GPL-3.0-or-later as a whole.
+- A file derived from an AGPL file is under AGPL-3.0-or-later.
+- When in doubt, treat the file as derived.
+- Take nothing out of a file that allows GPL version 2 **only**. Leave the code in that file and ask the project owner.
+
+A derived file carries the original copyright notice in full, then the modification notice and the name of the file it
+comes from. If it comes from several files, it carries every notice that differs. Where CARLOS wrote a part of the file,
+CARLOS's own copyright line stands below the original one. The [short form](#header-of-a-truly-new-file) never takes the
+place of an original notice.
+
+Three examples:
+
+- `billings/ca/bc/service/BcBillingCodeService.java` searches diagnoses, service codes and referral doctors for a bill. The
+  class was newly written, but the search patterns and the way a description is changed come from
+  `billingDigNewSearch.jsp` and similar pages of McMaster University. It is under GPL-3.0-or-later with McMaster's notice.
+- `appointment/service/AppointmentSlotLockService.java` locks a time slot while somebody books it. It shares hardly a line
+  with `PageMonitoring2Action.java`, but takes the same steps in the same order. It is under GPL-3.0-or-later with
+  McMaster's notice.
+- `app/mvc/PageDispatcherServlet.java` and most of the package `app/mvc` were written for CARLOS against the interfaces of
+  Spring. They are under AGPL-3.0-or-later. `PageExceptionResolver.java` in the same package tells failures apart as the
+  older `CarlosExceptionMappingInterceptor.java` did, in the same order. It is under GPL-3.0-or-later with CARLOS's notice.
+
+[NOTICE.md](../NOTICE.md#licence-of-each-file) and the applicable `REUSE.toml` name the licence of the existing
+components. The new JDBC connection factories, checkout logic, HikariCP bridge and
 generated forwarding classes use `AGPL-3.0-or-later`. The inherited `CarlosDataSource` keeps
 its St. Michael's Hospital notice and `GPL-3.0-or-later` licence.
 
-The following header applies to new files under `GPL-3.0-or-later`.
+### Header of a truly new file
+
+This is the short form:
+
+```java
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+```
+
+### Header of a file derived from a CARLOS file under the GPL
+
+A file derived from a file of somebody else keeps that notice instead: see the
+[example below](#example---modified-mcmaster-file).
 
 ```java
 /**
@@ -33,26 +81,13 @@ The following header applies to new files under `GPL-3.0-or-later`.
  */
 ```
 
-### Accepted short form
-
-New files may instead carry the SPDX short form, which states the same licence and copyright
-holder in two lines and is what most files added since 2026 use:
-
-```java
-/*
- * SPDX-License-Identifier: GPL-3.0-or-later
- * Copyright (C) 2026 CARLOS Contributors
- */
-```
-
-For new CARLOS files under the AGPL, use `SPDX-License-Identifier: AGPL-3.0-or-later` in the
-short form. Choose one header per file. The
-short form is **only** for files CARLOS created. A file inherited from OSCAR or OpenO keeps its
-original notice in full (see below), and a short form must never replace an existing header.
+Many CARLOS files under the GPL carry only the short form with `GPL-3.0-or-later`. A file derived from one of them may do
+the same and adds the name of the file it comes from. The short form alone is **only** for content CARLOS wrote. It must
+never replace an existing header: a file inherited from OSCAR or OpenO keeps its original notice in full (see below).
 
 ### Files under `scripts/`
 
-New files in `scripts/` use **AGPL-3.0-or-later**, on one line after any `#!` line:
+Truly new files in `scripts/` use **AGPL-3.0-or-later**, on one line after any `#!` line:
 
 ```python
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
@@ -69,7 +104,8 @@ New pages in `docs/` use **CC BY 4.0**:
 <!-- Copyright (c) 2026 CARLOS Contributors -->
 ```
 
-Code samples in a page keep the licence of the code they come from.
+Code samples in a page keep the licence of the code they come from, and text taken over from an older page keeps the
+terms of that page.
 
 ## When Modifying Existing Files
 
@@ -84,6 +120,7 @@ When making **functional changes** (not just namespace changes) to existing file
 ```java
 /**
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -112,6 +149,7 @@ When making **functional changes** (not just namespace changes) to existing file
 ```java
 /**
  * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  * [GPL text preserved...]
  *
  * Originally written for Centre for Research on Inner City Health, St. Michael's Hospital.
@@ -124,7 +162,8 @@ When making **functional changes** (not just namespace changes) to existing file
 
 ## Guidelines
 
-1. **New files** use the CARLOS header for the component licence listed in `NOTICE.md`.
+1. **New files**: ask first [where the content comes from](#which-licence-a-new-file-gets). Truly new work is under the AGPL,
+   derived work under the GPL with the original notice.
 2. **Modified files**: Preserve copyright AND GPL version, update "written for", add modification notice
 3. **Namespace-only changes**: Do NOT add modification notices (documented in NOTICE.md)
 4. **Never remove**: Existing copyright notices (GPL requirement)

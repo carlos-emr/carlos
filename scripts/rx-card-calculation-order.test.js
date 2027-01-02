@@ -7,6 +7,9 @@ const vm = require('node:vm');
 const RxSigCard = require('../src/main/webapp/share/javascript/rx-sig-card');
 
 const jsp = require('./lib/read-rx-card-page')('src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp', 'utf8');
+const searchDrugJs = fs.readFileSync('src/main/webapp/js/rx/searchDrug.js', 'utf8');
+const modernSearchDrugJs = fs.readFileSync('src/main/webapp/js/carlosrx/searchDrug.js', 'utf8');
+const prescribeCardsJs = fs.readFileSync('src/main/webapp/js/rx/prescribeCards.js', 'utf8');
 
 function fixture() {
   const elements = new Map();
@@ -62,8 +65,11 @@ test('tabbing past an untouched renewal quantity preserves its exemption until a
   f.field('instructions').value = '1 drop OD x 7 days';
   f.field('set').dataset.unchangedRenewal = 'true';
   const cardJsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp', 'utf8');
-  assert.match(cardJsp, /data-unchanged-renewal="[^\n]*rx\.isUnchangedIssuedRenewal\(\)/);
-  assert.match(cardJsp, /onblur="commitRxQuantityOnBlur\(this, event\.relatedTarget\)"/);
+  const cardAssembler = fs.readFileSync('src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPrescribeViewModelAssembler.java', 'utf8');
+  assert.match(cardJsp, /data-unchanged-renewal="\$\{carlos:forHtmlAttribute\(card\.unchangedIssuedRenewal\)\}"/);
+  assert.match(cardAssembler, /rx\.isUnchangedIssuedRenewal\(\)/);
+  assert.match(cardJsp, /data-on-blur="rx-card\.quantity-blur"/);
+  assert.match(prescribeCardsJs, /'rx-card\.quantity-blur':[\s\S]*?window\.commitRxQuantityOnBlur\(control,\s*event\.relatedTarget\);/);
 
   f.context.commitRxQuantityOnBlur(quantity, {id: 'repeats_11'});
   f.context.commitRxQuantityOnBlur(quantity, {id: 'saveButton'});
@@ -329,10 +335,11 @@ test('a quantity response preserves a duration being typed before blur and keeps
   const duration = f.field('duration');
   duration.value = '7';
   const template = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp', 'utf8');
-  const durationTag = template.match(/<[^>]*id="duration_.*?onblur=[^>]*(?:>|$)/s)?.[0];
+  const durationTag = template.match(/<[^>]*id="duration_[\s\S]*?data-on-blur=[^>]*>/s)?.[0];
   assert.ok(durationTag);
-  const input = durationTag.match(/oninput="([^"]+)"/)?.[1];
-  if (input) vm.runInNewContext('(function(){' + input + '})', f.context).call(duration);
+  assert.match(durationTag, /data-on-input="rx-card\.text-input"/);
+  assert.match(prescribeCardsJs, /'rx-card\.text-input':[\s\S]*?window\.markRxTextInput\(control\);/);
+  f.context.markRxTextInput(duration);
   f.reply(f.requests[0], {duration: '14'});
   assert.equal(duration.value, '7');
   assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
@@ -599,7 +606,7 @@ function customStrengthFixture() {
   f.elements.set(name.id, name);
   f.field('set').querySelector = () => f.field('quantity');
   vm.runInNewContext(jsp.slice(jsp.indexOf('function saveCustomName('),
-    jsp.indexOf('function openSavedPrescriptionPreview(')), f.context);
+    jsp.indexOf('function initRxDrugSearch(')), f.context);
   f.field('instructions').value = 'Take 1000 mg BID x 7 days';
   f.context.parseIntr(f.field('instructions'));
   f.reply(f.requests[0], {takeMin: 2, takeMax: 2, duration: '7', calQuantity: '28'});
@@ -691,7 +698,8 @@ for (const amount of ['21', '28']) {
 
 test('a replacement card restores blocking policy warnings without a second calculation', () => {
   const f = fixture();
-  vm.runInNewContext(jsp.slice(jsp.indexOf('function calculateRxData('), jsp.indexOf('function Delete2(')), f.context);
+  f.context.window = f.context;
+  vm.runInNewContext(searchDrugJs.slice(searchDrugJs.indexOf('    function calculateRxData('), searchDrugJs.indexOf('    function delete2(')), f.context);
   f.field('rxCalculationStatus').dataset.policy = 'Clarify the dose frequency.';
   f.context.calculateRxData('11', '14', true);
   assert.equal(f.requests.length, 0);
@@ -718,7 +726,7 @@ test('typing and clearing a custom note title waits for the initial calculation 
     setAttribute: (key, val) => attrs.set(key, val), removeAttribute: key => attrs.delete(key)};
   f.context.reportRefusedRequest = () => { throw new Error('rename was refused'); };
   vm.runInNewContext(jsp.slice(jsp.indexOf('function saveCustomName('),
-    jsp.indexOf('function openSavedPrescriptionPreview(')), f.context);
+    jsp.indexOf('function initRxDrugSearch(')), f.context);
   f.context.updateQty(f.field('quantity'));
   f.context.saveCustomName(element);
   element.value = '';
@@ -745,8 +753,8 @@ test('typing and clearing a custom note title waits for the initial calculation 
 });
 
 test('renaming a medication waits for pending edits and verifies the replacement card before removing the old one', () => {
-  const start = jsp.indexOf('function changeDrugName(');
-  const end = jsp.indexOf('function clearStashDisplay(', start);
+  const start = searchDrugJs.indexOf('    function changeDrugName(');
+  const end = searchDrugJs.indexOf('    function clearStashDisplay(', start);
   const requests = [];
   const refusals = [];
   const parent = {insertBefore(card) { card.isConnected = true; }};
@@ -757,10 +765,11 @@ test('renaming a medication waits for pending edits and verifies the replacement
   const context = {ctx: '/carlos', jsMsg: {confirmChangeDrugName: 'Confirm'}, confirm: () => true,
     document: {getElementById: id => controls[id]}, URLSearchParams,
     DOMParser: class { parseFromString(raw) { const values = JSON.parse(raw); return {getElementById: id => values[id]}; }},
-    isStaleRxCalculationConflict: t => t.status === 409, showRxCalculationState() {}, renderRxStage() {},
+    isStaleRxCalculationConflict: t => t.status === 409, showRxCalculationState() {}, renderRxStage() {}, beginInsertedCards() {},
     reportRefusedRequest(t) { refusals.push(t.status); },
     CarlosAjax: {updater(target, url, callbacks) { requests.push(callbacks); }}};
-  vm.runInNewContext(jsp.slice(start, end), context);
+  context.window = context;
+  vm.runInNewContext(searchDrugJs.slice(start, end), context);
   context.changeDrugName('11', 'Original');
   assert.equal(requests.length, 0);
   card._rxCalculationPending = false;
@@ -795,7 +804,7 @@ test('custom drug names validate locally as they are typed and can be cleared on
   const attrs = new Map();
   const element = {id: 'drugName_11', dataset: {customNote: 'false'}, value: 'Null',
     setAttribute: (name, value) => attrs.set(name, value), removeAttribute: name => attrs.delete(name)};
-  vm.runInNewContext(jsp.slice(jsp.indexOf('function saveCustomName('), jsp.indexOf('function openSavedPrescriptionPreview(')), f.context);
+  vm.runInNewContext(jsp.slice(jsp.indexOf('function saveCustomName('), jsp.indexOf('function initRxDrugSearch(')), f.context);
   assert.equal(f.context.validateCustomName(element), false);
   assert.equal(attrs.get('aria-invalid'), 'true');
   element.value = 'Nulliparous';
@@ -1073,8 +1082,7 @@ test('sync parseIntr returns false on failure and updateProperty applies returne
 });
 
 test('a queued catalogue conversion waits for the focused dose and uses its acknowledgement in both editors', () => {
-  const modern = require('./lib/read-rx-card-page')('src/main/webapp/WEB-INF/jsp/carlosrx/SearchDrug.jsp');
-  for (const editor of [jsp, modern]) {
+  for (const editor of [searchDrugJs, modernSearchDrugJs]) {
     for (const accepted of [true, false]) {
       const submitted = [];
       const f = fixtureWithInlineEdits((_, options) => {
@@ -1088,7 +1096,8 @@ test('a queued catalogue conversion waits for the focused dose and uses its ackn
       f.context.CarlosAjax.updater = (_, url, options) => convert(url, options);
       f.context.confirm = () => true;
       f.context.URLSearchParams = URLSearchParams;
-      vm.runInNewContext(editor.slice(editor.indexOf('function changeDrugName('), editor.indexOf('function clearStashDisplay(')), f.context);
+      f.context.window = f.context;
+      vm.runInNewContext(editor.slice(editor.indexOf('    function changeDrugName('), editor.indexOf('    function clearStashDisplay(')), f.context);
       const product = {id: 'drugName_11', value: 'Custom', defaultValue: 'Original', isConnected: true, hasAttribute: () => false};
       f.elements.set(product.id, product);
       const dose = f.field('minimum');
@@ -1119,8 +1128,7 @@ test('a queued catalogue conversion waits for the focused dose and uses its ackn
 });
 
 test('restoring the original name before leaving the field cancels a queued conversion', () => {
-  const modern = require('./lib/read-rx-card-page')('src/main/webapp/WEB-INF/jsp/carlosrx/SearchDrug.jsp');
-  for (const editor of [jsp, modern]) {
+  for (const editor of [searchDrugJs, modernSearchDrugJs]) {
     const f = fixture();
     const product = {id: 'drugName_11', value: 'Custom', defaultValue: 'Original', isConnected: true,
       hasAttribute: () => false, matches: () => true};
@@ -1129,7 +1137,8 @@ test('restoring the original name before leaving the field cancels a queued conv
     f.elements.set(product.id, product);
     f.field('set').contains = el => el === product;
     f.context.confirm = () => assert.fail('unchanged product must retain its catalogue details');
-    vm.runInNewContext(editor.slice(editor.indexOf('function changeDrugName('), editor.indexOf('function clearStashDisplay(')), f.context);
+    f.context.window = f.context;
+    vm.runInNewContext(editor.slice(editor.indexOf('    function changeDrugName('), editor.indexOf('    function clearStashDisplay(')), f.context);
     f.context.updateQty(f.field('quantity'));
     f.context.changeDrugName('11', 'Original');
     f.context.document.activeElement = product;

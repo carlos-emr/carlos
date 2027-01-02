@@ -77,13 +77,13 @@ async function workflow(s) {
   });
 
   await s.step('selection stays disabled while the preferred list is loading', async () => {
-    const pattern = '**/rx/managePharmacy?method=getPharmacyFromDemographic*';
+    const pattern = '**/rx/patientPharmacies*';
     let release;
     const held = new Promise(resolve => { release = resolve; });
-    const started = rx.waitForRequest(request => request.url().includes('method=getPharmacyFromDemographic'),
+    const started = rx.waitForRequest(request => request.url().includes('/rx/patientPharmacies'),
       { timeout: 20000 });
     let writes = 0;
-    const countWrites = request => { if (request.url().includes('method=setPreferred')) writes++; };
+    const countWrites = request => { if (request.url().includes('/rx/setPreferredPharmacy')) writes++; };
     const hold = async route => { await held; await route.continue(); };
     rx.on('request', countWrites);
     await rx.route(pattern, hold);
@@ -164,17 +164,17 @@ async function workflow(s) {
 
   await s.step('rapid additions send one POST and preserve order until the refreshed list is ready', async () => {
     await reloaded(() => entry(b).locator('.prefUnlink').click());
-    const pattern = '**/rx/managePharmacy?method=setPreferred*';
+    const pattern = '**/rx/setPreferredPharmacy';
     let release;
     const held = new Promise(resolve => { release = resolve; });
     let writes = 0;
-    const countWrites = request => { if (request.url().includes('method=setPreferred')) writes++; };
+    const countWrites = request => { if (request.url().includes('/rx/setPreferredPharmacy')) writes++; };
     const hold = async route => { await held; await route.continue(); };
     rx.on('request', countWrites);
     await rx.route(pattern, hold);
     try {
       await Promise.all([
-        rx.waitForRequest(request => request.url().includes('method=setPreferred')),
+        rx.waitForRequest(request => request.url().includes('/rx/setPreferredPharmacy')),
         row(b).locator('.pharmacyName').click()
       ]);
       // Dispatch synchronously while the actual POST is held to exercise the
@@ -198,7 +198,7 @@ async function workflow(s) {
   await s.step('a committed addition with an unreadable response refreshes before the next selection', async () => {
     await reloaded(() => entry(b).locator('.prefUnlink').click());
     await reloaded(() => entry(a).locator('.prefUnlink').click());
-    const pattern = '**/rx/managePharmacy?method=setPreferred*';
+    const pattern = '**/rx/setPreferredPharmacy';
     let committed = 0;
     const loseResponse = async route => {
       const response = await route.fetch();
@@ -229,7 +229,7 @@ async function workflow(s) {
 
   await s.step('failed additions refresh the list before allowing a retry', async () => {
     await reloaded(() => entry(b).locator('.prefUnlink').click());
-    const pattern = '**/rx/managePharmacy?method=setPreferred*';
+    const pattern = '**/rx/setPreferredPharmacy';
     for (const body of ['null', '{invalid-json']) {
       const refuse = route => route.fulfill({ status: 200, contentType: 'application/json', body });
       await rx.route(pattern, refuse);

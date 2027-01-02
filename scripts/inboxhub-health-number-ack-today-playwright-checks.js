@@ -6,7 +6,7 @@
  * User path: Schedule ▸ Inbox (the Inboxhub, list mode) ▸ the search panel's Specific Patients ▸ Last Name and Health
  * Number ▸ Search; the toolbar's Acknowledged toggle; the search panel's Acknowledged status ▸ Search; last, the search
  * panel's Any provider.
- * What the page means (read from LabDataController and Hl7TextInfoDaoImpl): the Health Number criterion keeps a
+ * What the page means (read from InboxResultsLoader and Hl7TextInfoDaoImpl): the Health Number criterion keeps a
  * patient's lab when the patient's own health number contains it; the toggle shows the acknowledged results whose
  * acknowledgement (the routing row's time) is today; the search panel's Acknowledged status shows every acknowledged
  * result, older ones included; Any provider lists every provider's results, each lab once.

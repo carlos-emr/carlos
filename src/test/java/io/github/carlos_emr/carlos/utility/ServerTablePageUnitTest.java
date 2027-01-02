@@ -60,11 +60,11 @@ class ServerTablePageUnitTest {
         Map<String, String[]> parameters = new LinkedHashMap<>();
         parameters.put("method", new String[] {"searchByName"});
 
-        ServerTablePage.publish(request, page, "/admin/ManageBillingReferral", "get", parameters);
+        ServerTablePage.publish(request, page, "/admin/ManageBillingReferralSearch", "get", parameters);
         parameters.put("search", new String[] {"added after publish"});
 
         assertThat(request.getAttribute("serverTablePage")).isSameAs(page);
-        assertThat(request.getAttribute("serverTableAction")).isEqualTo("/carlos/admin/ManageBillingReferral");
+        assertThat(request.getAttribute("serverTableAction")).isEqualTo("/carlos/admin/ManageBillingReferralSearch");
         assertThat(request.getAttribute("serverTableMethod")).isEqualTo("get");
         Object published = request.getAttribute("serverTableParameters");
         assertThat(published).isInstanceOf(LinkedHashMap.class).isNotSameAs(parameters);

@@ -1,4 +1,4 @@
-<%@ page import="io.github.carlos_emr.CarlosProperties" %><%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %><%--
+<%--
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
@@ -35,12 +35,11 @@
  *
  * Administrative page that lets an authorized admin upload a zip archive of
  * form/eForm XML data for import into the CARLOS database. The upload form
- * posts to the "/form/xmlUpload" action (FrmXmlUpload2Action), which is
- * reached via this gated view served by ViewFormXmlUpload2Action.
+ * posts to /form/xmlUpload. FrmXmlUploadController shows this page and takes the file.
  *
  * Main Features:
  * - CSRF-protected multipart file upload form (zip archive, field name "file1")
- * - Renders Struts actionErrors from a prior failed import attempt
+ * - Shows the errors of an import that failed
  * - Inline tooltip warning about upload behavior (global.uploadWarningBody)
  *
  * Security Requirements:
@@ -72,19 +71,16 @@
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
 
-<% java.util.Properties oscarVariables = CarlosProperties.getInstance(); %>
 <%
-    if (session.getAttribute("user") == null)
+    if (session.getAttribute("user") == null) {
         response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String user_no;
-    user_no = (String) session.getAttribute("user");
-    String docdownload = oscarVariables.getProperty("project_home");
-    ;
-    session.setAttribute("homepath", docdownload);
-
+        return;
+    }
 %>
 <html>
     <head>
@@ -136,18 +132,11 @@
         <form action="${pageContext.request.contextPath}/form/xmlUpload" method="POST" enctype="multipart/form-data">
             <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
 
-            <% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><%= SafeEncode.forHtmlContent(error) %></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
+            <c:if test="${not empty actionErrors}">
+                <div class="action-errors">
+                    <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+                </div>
+            </c:if>
 
 
             Select data in zip format:<br />

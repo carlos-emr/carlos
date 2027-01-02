@@ -55,8 +55,11 @@ class CdsDocumentWsUnitTest extends CarlosSoapTestBase {
                         any(LoggedInInfo.class), eq("_edoc"), eq("r"), nullable(String.class)))
                 .thenReturn(true);
         registerMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class, security);
+        registerMock(io.github.carlos_emr.carlos.managers.ProgramManager2.class,
+                mock(io.github.carlos_emr.carlos.managers.ProgramManager2.class));
         var service = new DocumentWs();
         injectDependency(service, "documentManager", documents);
+        injectDependency(service, "securityInfoManager", security);
         return service;
     }
 

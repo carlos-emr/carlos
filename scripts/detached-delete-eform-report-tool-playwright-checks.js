@@ -130,7 +130,7 @@ async function workflow(s) {
     h.assert((await listRow().innerText()).includes(row[1]), 'The list does not show the stored report table name');
   });
 
-  const removeLink = () => listRow().locator('a', { hasText: '(Remove)' });
+  const removeLink = () => listRow().locator('button', { hasText: '(Remove)' });
 
   await s.step('(Remove) dismissed at the confirm changes nothing', async () => {
     const dialogs = await h.withExpectedDialogs(admin, () => removeLink().click(), { accept: false });

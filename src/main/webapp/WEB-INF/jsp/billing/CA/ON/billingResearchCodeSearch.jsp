@@ -23,38 +23,21 @@
 <%--
   Purpose: Supports billingResearchCodeSearch in the Ontario billing workflow.
   Expected request model data includes: codeSearchModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%
-    // ViewBillingResearchCodeSearch2Action enforces _billing r and assembles
-    // the view model with the IchppccodeDao lookup the JSP body used to
-    // perform. Defensive fallback: empty stub if forwarded here without the
-    // canonical action.
-    %>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingResearchCodeSearch.js" defer="defer"/>
     <title>Research Code Search</title>
-    <script LANGUAGE="JavaScript">
-        <!--
-        function CodeAttach(File0) {
-
-            self.close();
-            self.opener.document.serviceform.xml_research1.value = File0;
-            self.opener.document.serviceform.xml_research2.value = '';
-            self.opener.document.serviceform.xml_research3.value = '';
-        }
-
-        -->
-    </script>
-
 </head>
 
 <body bgcolor="#FFFFFF" text="#000000">
@@ -78,7 +61,7 @@
 
         <tr bgcolor="<carlos:encode value='${__color}' context='htmlAttribute'/>">
             <td width="12%"><font face="Arial, Helvetica, sans-serif"
-                                  size="2"><input type="checkbox" name="code_<carlos:encode value='${__row.code}' context='htmlAttribute'/>"><carlos:encode value="${__row.code}" context="html"/>
+                                  size="2"><input type="checkbox" id="selected${__rowStatus.index}" name="selected" value="<carlos:encode value='${__row.code}' context='htmlAttribute'/>"><label for="selected${__rowStatus.index}">${carlos:forHtml(__row.code)}</label>
             </font></td>
             <td width="88%"><font face="Arial, Helvetica, sans-serif"
                                   size="2"><carlos:encode value="${__row.description}" context="html"/>
@@ -94,16 +77,13 @@
         </c:if>
 
         <c:if test="${codeSearchModel.autoSelect}">
-        <script LANGUAGE="JavaScript">
-            <!--
-            CodeAttach('<carlos:encode value="${codeSearchModel.autoSelectCode}" context="javaScriptBlock"/>');
-            -->
-        </script>
+        <div data-start="billing.researchCodeSearch.autoSelect"
+             data-code="${carlos:forHtmlAttribute(codeSearchModel.autoSelectCode)}"></div>
         </c:if>
     </table>
-    <input type="submit" name="submit" value="Confirm"><input
+    <input type="submit" value="Confirm"><input
         type="button" name="cancel" value="Cancel"
-        onclick="javascript:window.close()">
+        data-on-click="close-window">
     <p></p>
 </form>
 </body>

@@ -26,12 +26,19 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValidation;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.apache.commons.validator.GenericValidator;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Validates a single {@link HealthTrackerEntry} and, when it passes, writes it to
@@ -43,15 +50,15 @@ import java.util.List;
  * {@code pattern}/{@code min}/{@code max} attributes the page renders are user
  * feedback only — this class is the authoritative check.
  */
+@Component
 public class HealthTrackerMeasurementPersister {
 
     /**
      * A failed validation, expressed as a resource-bundle key plus its arguments
      * rather than a formatted string.
      *
-     * <p>Formatting is deliberately left to the web layer: this class has no
-     * {@code ActionSupport} and therefore no {@code getText()}, and keeping it that
-     * way is what lets the save path be unit-tested without Struts.
+     * <p>Formatting is deliberately left to the web layer, which knows the user's
+     * language; that keeps the save path testable without a request.
      *
      * @param messageKey the {@code oscarResources} key (e.g. {@code errors.range})
      * @param arguments substitution arguments for that key
@@ -103,6 +110,7 @@ public class HealthTrackerMeasurementPersister {
         this.validation = validation;
     }
 
+    @Autowired
     public HealthTrackerMeasurementPersister(MeasurementDao measurementDao) {
         this(measurementDao, new EctValidation());
     }
@@ -112,19 +120,27 @@ public class HealthTrackerMeasurementPersister {
      *
      * @param entry the parsed form row
      * @param demographicNo the patient the Health Tracker page was opened for
-     * @param providerNo the logged-in provider, recorded as the measurement's author
+     * @param user the logged-in user, recorded as the measurement's author and in the audit log
      * @param appointmentNo the current appointment, or {@code 0} when the page was
      *        not opened from an appointment
      * @return the outcome; never {@code null}
      */
-    public EntryOutcome persist(HealthTrackerEntry entry, int demographicNo, String providerNo, int appointmentNo) {
-        return persist(entry, demographicNo, providerNo, appointmentNo,
-                validation.getValidationType(entry.measurementType(), entry.measuringInstruction()));
+    @Transactional
+    public EntryOutcome persist(HealthTrackerEntry entry, int demographicNo, LoggedInInfo user, int appointmentNo) {
+        return persist(entry, demographicNo, user.getLoggedInProviderNo(), appointmentNo,
+                validation.getValidationType(entry.measurementType(), entry.measuringInstruction()),
+                stored -> LogAction.addLogStrict(user, LogConst.ADD, LogConst.CON_MEASUREMENT,
+                        String.valueOf(stored.getId()), String.valueOf(demographicNo), null));
     }
 
     /** Uses the rules already resolved with the instruction, avoiding a second catalogue lookup. */
     public EntryOutcome persist(HealthTrackerEntry entry, int demographicNo, String providerNo, int appointmentNo,
                                 List<Validations> rules) {
+        return persist(entry, demographicNo, providerNo, appointmentNo, rules, _ -> { });
+    }
+
+    private EntryOutcome persist(HealthTrackerEntry entry, int demographicNo, String providerNo, int appointmentNo,
+                                 List<Validations> rules, Consumer<Measurement> audit) {
         List<ValidationFailure> failures = validate(entry, rules);
         if (!failures.isEmpty()) {
             return new EntryOutcome(false, failures);
@@ -141,7 +157,7 @@ public class HealthTrackerMeasurementPersister {
         measurement.setDataField(entry.value());
         measurement.setMeasuringInstruction(entry.measuringInstruction());
         // Stored exactly as entered, empty string included. Every other writer on
-        // this table (EctMeasurements2Action, WriteNewMeasurements) stores the raw
+        // this table (MeasurementEntryController, WriteNewMeasurements) stores the raw
         // parameter, and MeasurementDao.findMatching compares comments with exact
         // equality -- so normalizing "" to " " here would both introduce a
         // representation nothing else uses and make the duplicate check below miss
@@ -165,6 +181,7 @@ public class HealthTrackerMeasurementPersister {
         }
 
         measurementDao.persist(measurement);
+        audit.accept(measurement);
         return new EntryOutcome(true, List.of());
     }
 

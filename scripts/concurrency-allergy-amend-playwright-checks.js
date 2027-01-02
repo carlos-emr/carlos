@@ -5,7 +5,7 @@
  *
  * User path (both sessions of the shared test login): Schedule > Search > Master Record > E-Chart >
  * Allergies > the allergy's modify (pencil) link > change the severity > Add Allergy. An amendment is
- * "add a replacement, archive the original" (RxAddAllergy2Action, allergyToArchive). Session A and
+ * "add a replacement, archive the original" (RxAllergyController, allergyToArchive). Session A and
  * session B both open the allergy list while the original is active. A amends it (severity 1); B,
  * whose list still shows the original as active, amends it too (severity 3).
  *
@@ -80,7 +80,7 @@ async function workflow(s) {
   await s.step('session B amends the same allergy from its stale list', async () => {
     const mark = failureMark(s.recorder);
     const [response] = await Promise.all([
-      bPopup.waitForResponse(r => r.request().method() === 'POST' && /\/rx\/addAllergy2?$/.test(new URL(r.url()).pathname), { timeout: 20000 }),
+      bPopup.waitForResponse(r => r.request().method() === 'POST' && /\/rx\/addAllergy$/.test(new URL(r.url()).pathname), { timeout: 20000 }),
       amend(bPopup, original, '3'),
     ]);
     h.assert(response.status() < 500, `Session B's stale amendment answered HTTP ${response.status()}`);
@@ -95,7 +95,7 @@ async function workflow(s) {
         || /conflict|stale|no longer active|already (?:been )?(?:archived|amended|modified|changed)|(?:modified|changed|updated) (?:by|in) another/i.test(body),
       `Session B's stale amendment was refused with HTTP ${response.status()}, but not as a stale-edit conflict (expected 409/412 or a conflict message)`);
       await bPopup.waitForTimeout(500);
-      consumeExpectedFailure(s.recorder, mark, { status: response.status(), path: /\/rx\/addAllergy2?$/ });
+      consumeExpectedFailure(s.recorder, mark, { status: response.status(), path: /\/rx\/addAllergy$/ });
       return;
     }
     const stored = `SELECT COUNT(*) FROM allergies WHERE demographic_no=${patient} AND severity_of_reaction='3'`;
@@ -107,7 +107,7 @@ async function workflow(s) {
     const count = sql.value(active);
     h.assert(count === '1',
       `After two sessions amended the same allergy the chart carries ${count} active allergies with the same description and different severities. `
-      + 'RxAddAllergy2Action only checks that allergyToArchive belongs to the patient, not that it is still active, so the stale amendment adds a '
+      + 'RxAllergyController only checks that allergyToArchive belongs to the patient, not that it is still active, so the stale amendment adds a '
       + 'second active row and archiving the already-archived original is a silent no-op.');
   });
 }

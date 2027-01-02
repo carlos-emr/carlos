@@ -172,7 +172,10 @@ class CaseManagementPrintConcurrencyUnitTest {
             spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean("extPrintMeasurements")).thenReturn(extension);
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            new CaseManagementPrint().doPrint(login, patient, false, new String[]{Integer.toString(patient)},
+            new CaseManagementPrint(new CaseManagementPrint.Collaborators(
+                    manager, null, null, security, null, null,
+                    java.util.Map.of("extPrintMeasurements", extension),
+                    () -> null, () -> null, () -> null)).doPrint(login, patient, false, new String[]{Integer.toString(patient)},
                     false, false, false, false, false, false, null, null, request, bytes);
             try (var pdf = Loader.loadPDF(bytes.toByteArray())) {
                 return new Rendered(exclusive[0], new PDFTextStripper().getText(pdf));

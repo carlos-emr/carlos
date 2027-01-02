@@ -28,106 +28,74 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConTitlebar" %>
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<% java.util.Properties oscarVariables = CarlosProperties.getInstance(); %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.consult" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.consult");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%
-    ResourceBundle oscarR = LocaleUtils.getBundle(request.getLocale());
-
-    String transactionType = new String(oscarR.getString("encounter.oscarConsultationRequest.config.AddDepartment.addOperation"));
-    String id = null;
-    int whichType = 1;
-    if (request.getAttribute("upd") != null) {
-        transactionType = new String(oscarR.getString("encounter.oscarConsultationRequest.config.AddDepartment.updateOperation"));
-        whichType = 2;
-        id = (String) request.getAttribute("id");
-    }
-%>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<fmt:message var="operation" key="${empty page.id ? 'encounter.oscarConsultationRequest.config.AddDepartment.addOperation' : 'encounter.oscarConsultationRequest.config.AddDepartment.updateOperation'}"/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-        <title><%=transactionType%></title>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <title><carlos:encode value="${operation}"/></title>
     </head>
 
     <body>
     <div class="container-fluid">
         <div class="page-header-bar">
-            <h5 class="page-header-title"><%=transactionType%></h5>
+            <h5 class="page-header-title"><carlos:encode value="${operation}"/></h5>
         </div>
 
-<%
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-        <div class="action-errors">
-            <ul>
-                <% for (String error : actionErrors) { %>
-                    <li><carlos:encode value='<%= error %>' context="html"/></li>
-                <% } %>
-            </ul>
-        </div>
-<% } %>
+        <c:if test="${not empty actionErrors}">
+            <div class="action-errors">
+                <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+            </div>
+        </c:if>
 
         <div class="row">
             <div class="col-md-3 consult-sidebar">
-                <%
-                    EctConTitlebar titlebar = new EctConTitlebar(request);
-                    out.print(titlebar.estBar(request));
-                %>
+                <nav class="nav nav-pills flex-column">
+                    <c:forEach items="${page.navItems}" var="item">
+                        <a href="${carlos:forHtmlAttribute(item.href)}" class="nav-link${item.active ? ' active' : ''}"<c:if test="${item.active}"> aria-current="page"</c:if>><fmt:message key="${item.labelKey}"/></a>
+                    </c:forEach>
+                </nav>
             </div>
 
             <div class="col-md-9">
-                <%
-                    String added = (String) request.getAttribute("Added");
-                    if (added != null) {
-                %>
-                <div class="alert alert-success">
-                    <fmt:message key="encounter.oscarConsultationRequest.config.AddDepartment.msgDepartmentAdded">
-                        <%-- fmt:message does not escape its parameters; the name is user-entered. --%>
-                        <fmt:param value="<%= SafeEncode.forHtmlContent(added) %>" />
-                    </fmt:message>
-                </div>
-                <% } %>
+                <c:if test="${not empty page.added}">
+                    <div class="alert alert-success">
+                        <fmt:message key="encounter.oscarConsultationRequest.config.AddDepartment.msgDepartmentAdded" var="msgDepartmentAdded">
+                            <fmt:param value="${page.added}"/>
+                        </fmt:message>
+                        <carlos:encode value="${msgDepartmentAdded}"/>
+                    </div>
+                </c:if>
 
-                <form action="${pageContext.request.contextPath}/encounter/AddDepartment" method="post">
-                    <input type="hidden" name="id" id="id" value="<carlos:encode value='<%= id != null ? id : "" %>' context="htmlAttribute"/>"/>
+                <form action="${pageContext.request.contextPath}${empty page.id ? '/encounter/AddDepartment' : '/encounter/UpdateDepartment'}" method="post">
+                    <c:if test="${empty page.id and not empty page.submissionToken}">
+                        <input type="hidden" name="${carlos:forHtmlAttribute(page.submissionTokenParameter)}"
+                               value="${carlos:forHtmlAttribute(page.submissionToken)}"/>
+                    </c:if>
+                    <c:if test="${not empty page.id}">
+                        <input type="hidden" name="id" id="id" value="${carlos:forHtmlAttribute(page.id)}"/>
+                    </c:if>
                     <div class="row mb-3">
                         <div class="col-md-5">
                             <label for="name" class="form-label">Name</label>
-                            <input type="text" name="name" id="name" class="form-control" value="<carlos:encode value='${name}' context="htmlAttribute"/>"/>
+                            <input type="text" name="name" id="name" maxlength="255" class="form-control" value="${carlos:forHtmlAttribute(page.name)}"/>
                         </div>
                     </div>
                     <div class="row mb-3">
                         <div class="col-md-6">
                             <label for="annotation" class="form-label">Annotation</label>
-                            <textarea name="annotation" id="annotation" class="form-control" rows="3"><carlos:encode value='${annotation}' context="html"/></textarea>
+                            <textarea name="annotation" id="annotation" class="form-control" rows="3"><carlos:encode value="${page.annotation}"/></textarea>
                         </div>
                     </div>
-                    <input type="hidden" name="whichType" value="<%=whichType%>"/>
-                    <input type="submit" class="btn btn-primary" name="transType" value="<%=transactionType%>"/>
+                    <input type="submit" class="btn btn-primary" value="${carlos:forHtmlAttribute(operation)}"/>
                 </form>
             </div>
         </div>

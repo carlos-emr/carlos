@@ -29,7 +29,7 @@
  *
  * The camera opens the webcam in a dialog, takes a still and, once the user keeps it, files it in
  * the chart; "+" picks an image file and files that. Both POST multipart to
- * encounter/chartspace/photo, which stores a "photo" document (ChartSpacePhotoAction); the widget
+ * encounter/chartspace/photo, which stores a "photo" document (ChartSpacePhotoController); the widget
  * and the Documents box are then reloaded, so the new photo shows here and in Documents.
  *
  * Size: the box shares its column's height like any box (chartspace.js). It asks for the rows the
@@ -73,7 +73,7 @@
 
   /** Only the server's own document links are drawn: a path within the application. */
   function safePath(path) {
-    return typeof path === 'string' && /^\/documentManager\/ManageDocument\?/.test(path) ? path : '';
+    return typeof path === 'string' && /^\/documentManager\/ManageDocumentDisplay\?/.test(path) ? path : '';
   }
 
   /**
@@ -218,7 +218,7 @@
       if (response.status === 422) {
         throw new Error('unreadable');
       }
-      // Request errors that reject the upload before the action can store the document (404: no
+      // Request errors that refuse the upload before the document is stored (404: no
       // such patient).
       if ([400, 401, 403, 404, 405].indexOf(response.status) !== -1) {
         throw new Error('failed');

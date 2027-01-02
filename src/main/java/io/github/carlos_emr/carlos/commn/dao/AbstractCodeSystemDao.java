@@ -45,8 +45,6 @@ public interface AbstractCodeSystemDao<T extends AbstractCodeSystemModel<?>> ext
 
     public T findByCode(String code);
 
-    public AbstractCodeSystemModel<?> findByCodingSystem(String codingSystem);
-
     public static enum codingSystem {icd9, icd10, ichppccode, msp, SnomedCore}
 
     public static Class<?> getDaoName(codingSystem codeSystem) {

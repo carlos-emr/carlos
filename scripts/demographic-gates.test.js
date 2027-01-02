@@ -1,15 +1,14 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const { ROUTES, assertProtected } = require('./demographic-gates-playwright-checks');
+const { pageRoutes } = require('./lib/page-routes');
 test('every demographic gate probe names an actual release route', () => {
-  const xml = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/classes/struts-demographic.xml'), 'utf8');
-  assert.equal(new Set(ROUTES).size, 27);
-  const configured = [...xml.matchAll(/<action\b[^>]*\bname="demographic\/([^"]+)"[^>]*\bclass="[^"]*\.gate\.[^"]+"/g)]
-    .map(match => match[1]);
-  assert.deepEqual([...ROUTES].sort(), configured.sort(), 'Every demographic gate action must be probed');
+  assert.equal(new Set(ROUTES).size, 26);
+  const configured = pageRoutes()
+    .filter(route => route.address.startsWith('/demographic/View'))
+    .map(route => route.address.slice('/demographic/'.length));
+  assert.deepEqual([...ROUTES].sort(), configured.sort(), 'Every demographic gate must be probed');
 });
 test('gate assertion rejects silent success, missing routes, errors and external redirects', () => {
   const base = 'http://127.0.0.1:8080/carlos';

@@ -47,7 +47,7 @@ function fakePage({ fetchImpl, withStatusRegion = true } = {}) {
     const inserted = [];
     const form = fakeElement({
         id: 'RxAddAllergyForm',
-        action: 'https://emr.example/carlos/rx/addAllergy2',
+        action: 'https://emr.example/carlos/rx/addAllergy',
         firstChild: null,
         querySelector(selector) {
             if (selector === '.allergySaveStatus') return withStatusRegion ? statusRegion : (inserted[0] || null);
@@ -218,7 +218,7 @@ test('a 409 stale-amendment refusal keeps the entries and sends the clinician to
     assert.doesNotMatch(page.statusRegion.textContent, /changed or inactivated|second version/);
     assert.match(page.statusRegion.textContent, /review the patient\u2019s current allergies/);
     assert.equal(page.submitButton.disabled, false);
-    // Only /rx/addAllergy2's own 409 is the stale refusal; one after the redirect stays unconfirmed.
+    // Only /rx/addAllergy's own 409 is the stale refusal; one after the redirect stays unconfirmed.
     assert.match(dialogModule.saveFailureMessage(409, null, true), /^The allergy save could not be confirmed/);
 });
 
@@ -255,35 +255,40 @@ test('a start date must exist on the calendar, as a year, a year and month, or a
     }
 });
 
-// The blur checks of the form itself, run as AddReaction2.jsp defines them.
+// The blur checks of the form itself, run as js/rx/addReaction.js defines them.
 test('the form warns about an impossible start date but not about an age it already held', () => {
-    const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/AddReaction2.jsp'), 'utf8');
-    const start = source.indexOf('function checkStartDate()');
-    const end = source.indexOf('<%@ include file="/WEB-INF/jsp/common/rxAllergySubmit.jspf"', start);
-    assert.ok(start >= 0 && end > start);
-    const script = source.slice(start, end);
+    const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/AddReaction2.jsp'), 'utf8');
+    assert.match(jsp, /\/js\/rx\/addReaction\.js/);
+    assert.match(jsp, /data-on-blur="rx\.checkStartDate"/);
+    assert.match(jsp, /data-on-blur="rx\.checkAgeOfOnset"/);
+    const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/rx/addReaction.js'), 'utf8');
     const alerts = [];
+    const handlers = {};
     const field = (value, defaultValue) => ({ value, defaultValue, focus() {} });
-    const form = { startDate: field('', ''), ageOfOnset: field('', '') };
+    const win = {
+        CarlosAllergyDialog: dialogModule,
+        alert: (text) => alerts.push(text),
+    };
     const context = vm.createContext({
-        document: { forms: { RxAddAllergyForm: form } }, CarlosAllergyDialog: dialogModule,
-        alert: (text) => alerts.push(text), setTimeout: () => 0,
+        window: win,
+        document: { addEventListener() {} },
+        carlosPage: { start() {}, on(type, map) { handlers[type] = map; } },
+        setTimeout: () => 0,
     });
     vm.runInContext(script, context);
-    const warnings = (name, input, call) => {
+    const warnings = (action, input) => {
         alerts.length = 0;
-        form[name] = input;
-        vm.runInContext(call, context);
+        handlers.blur[action](input);
         return alerts.length;
     };
 
-    assert.equal(warnings('startDate', field('2024-02-30', ''), 'checkStartDate()'), 1, '30 February');
-    assert.equal(warnings('startDate', field('2024-02-29', ''), 'checkStartDate()'), 0, '29 February of a leap year');
-    assert.equal(warnings('startDate', field('2019', ''), 'checkStartDate()'), 0, 'a year');
-    assert.equal(warnings('startDate', field(' ', ''), 'checkStartDate()'), 0, 'no date');
-    assert.equal(warnings('ageOfOnset', field('abc', ''), 'checkAgeOfOnset()'), 1, 'typed text');
-    assert.equal(warnings('ageOfOnset', field('40s', '40s'), 'checkAgeOfOnset()'), 0, 'an imported age left as it was');
-    assert.equal(warnings('ageOfOnset', field('7', '40s'), 'checkAgeOfOnset()'), 0, 'a number');
+    assert.equal(warnings('rx.checkStartDate', field('2024-02-30', '')), 1, '30 February');
+    assert.equal(warnings('rx.checkStartDate', field('2024-02-29', '')), 0, '29 February of a leap year');
+    assert.equal(warnings('rx.checkStartDate', field('2019', '')), 0, 'a year');
+    assert.equal(warnings('rx.checkStartDate', field(' ', '')), 0, 'no date');
+    assert.equal(warnings('rx.checkAgeOfOnset', field('abc', '')), 1, 'typed text');
+    assert.equal(warnings('rx.checkAgeOfOnset', field('40s', '40s')), 0, 'an imported age left as it was');
+    assert.equal(warnings('rx.checkAgeOfOnset', field('7', '40s')), 0, 'a number');
 });
 
 test('a form rendered without a status region gets one, announced as an alert', async () => {
@@ -361,11 +366,12 @@ test('without fetch the allergy form is not taken over and posts the classic way
 
 test('a failed dialogue request names the step and what it means for the chart, never echoing the URL', () => {
     const cases = [
-        ['/carlos/rx/addReaction2', 403, /^The allergy details form could not be opened: the server refused the request \(HTTP 403\); your session may have ended\. Nothing was saved\.$/],
-        ['/carlos/rx/addReaction2?ID=0&name=%3Cscript%3E', 200, /^The allergy details form could not be opened: the server answered with an unexpected page/],
-        ['/carlos/rx/deleteAllergy2', 0, /^The allergy could not be inactivated: the server could not be reached\. Reload this page to check/],
-        ['/carlos/rx/searchAllergy2', 503, /Try a more specific search term or try again later/],
-        ['/carlos/rx/searchAllergy2', 500, /^The allergy search did not complete: the server answered HTTP 500\. Nothing was saved\.$/],
+        ['/carlos/rx/addReaction', 403, /^The allergy details form could not be opened: the server refused the request \(HTTP 403\); your session may have ended\. Nothing was saved\.$/],
+        ['/carlos/rx/addReaction?ID=0&name=%3Cscript%3E', 200, /^The allergy details form could not be opened: the server answered with an unexpected page/],
+        ['/carlos/rx/inactivateAllergy', 0, /^The allergy could not be inactivated: the server could not be reached\. Reload this page to check/],
+        ['/carlos/rx/reactivateAllergy', 409, /^The allergy could not be reactivated: the server answered HTTP 409\. Reload this page to check the allergy’s current status/],
+        ['/carlos/rx/searchAllergy', 503, /Try a more specific search term or try again later/],
+        ['/carlos/rx/searchAllergy', 500, /^The allergy search did not complete: the server answered HTTP 500\. Nothing was saved\.$/],
         ['/carlos/rx/unknown', 502, /^The allergy request did not complete: the server answered HTTP 502\. Reload this page/],
     ];
     for (const [url, status, expected] of cases) {
@@ -379,7 +385,7 @@ test('reportRequestFailure fills the page region as text and clearRequestFailure
     const page = fakePage({ fetchImpl: () => assert.fail('no save expected') });
     const dialog = dialogModule.create(page.win);
 
-    dialog.reportRequestFailure('/carlos/rx/addReaction2', 403);
+    dialog.reportRequestFailure('/carlos/rx/addReaction', 403);
     assert.match(page.requestRegion.textContent, /could not be opened/);
     assert.equal(page.requestRegion.style.display, 'block');
 
@@ -388,15 +394,14 @@ test('reportRequestFailure fills the page region as text and clearRequestFailure
     assert.equal(page.requestRegion.style.display, 'none');
 });
 
-// ShowAllergies2.jsp's own AJAX plumbing, run as the page defines it.
+// ShowAllergies2.jsp's AJAX plumbing, run as js/rx/showAllergies.js defines it.
 function loadAllergyPageScript() {
-    const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/ShowAllergies2.jsp'), 'utf8');
-    const start = source.indexOf('function paramHasNKDA(');
-    const end = source.indexOf('//--> Check if search field is empty.', start);
-    assert.ok(start > 0 && end > start, 'ShowAllergies2.jsp AJAX helpers not found');
+    const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/rx/showAllergies.js'), 'utf8');
+    const start = source.indexOf('var settings = {};');
+    const end = source.indexOf('carlosPage.start(', start);
+    assert.ok(start > 0 && end > start, 'showAllergies.js AJAX helpers not found');
     return source.slice(start, end)
-        .replace(/<%--[\s\S]*?--%>/g, '')
-        .replace(/\$\{ pageContext\.servletContext\.contextPath \}/g, '/carlos');
+        + '\nsettings = pageSettings;';
 }
 
 function allergyPageContext({ iNKDA = '0' } = {}) {
@@ -415,10 +420,19 @@ function allergyPageContext({ iNKDA = '0' } = {}) {
     const context = {
         $,
         jQuery: (selector, html) => ({ length: String(html).includes(`data-target="${selector}"`) ? 1 : 0, selector }),
-        document: { forms: { searchAllergy2: { iNKDA: { value: iNKDA }, hasDrugAllergy: { value: 'false' } } } },
+        document: {
+            forms: { searchAllergy2: { iNKDA: { value: iNKDA }, hasDrugAllergy: { value: 'false' } } },
+            getElementById: () => null,
+            addEventListener() {},
+        },
         location: { reload() { calls.reloads++; } },
         alert: (message) => calls.alerts.push(message),
-        paramNKDA: 'name=No Known Drug Allergies',
+        encodeURIComponent,
+        pageSettings: {
+            addReactionUrl: '/carlos/rx/addReaction',
+            nkdaParam: 'name=No Known Drug Allergies',
+            checkNkda: true,
+        },
         CarlosAllergyDialog: {
             reportRequestFailure(url, status) { calls.reports.push({ url, status }); },
             clearRequestFailure() { calls.cleared++; },
@@ -431,12 +445,12 @@ function allergyPageContext({ iNKDA = '0' } = {}) {
 test('the allergy page reports a refused dialogue request instead of spinning silently (#3355)', () => {
     const { context, calls } = allergyPageContext();
 
-    context.sendSearchRequest('/carlos/rx/addReaction2', 'ID=&type=8&name=PENICILLINS&atc=J01C', '#addAllergyDialogue');
+    context.sendSearchRequest('/carlos/rx/addReaction', 'ID=&type=8&name=PENICILLINS&atc=J01C', '#addAllergyDialogue');
     assert.equal(calls.ajax.length, 1);
     assert.equal(typeof calls.ajax[0].error, 'function', 'the dialogue request has no error handler');
     calls.ajax[0].error({ status: 403 });
 
-    assert.deepEqual(calls.reports, [{ url: '/carlos/rx/addReaction2', status: 403 }]);
+    assert.deepEqual(calls.reports, [{ url: '/carlos/rx/addReaction', status: 403 }]);
     assert.ok(calls.removedLoader > 0, 'the spinner was left turning');
     assert.deepEqual(calls.replaced, []);
 });
@@ -448,32 +462,43 @@ test('a class shortcut asks for the dialogue of an ATC class allergen, with no D
     context.addAtcClassAllergy('PENICILLINS', 'J01C', 'Penicillin');
 
     assert.equal(calls.ajax.length, 1);
-    assert.equal(calls.ajax[0].url, '/carlos/rx/addReaction2');
+    assert.equal(calls.ajax[0].url, '/carlos/rx/addReaction');
     assert.equal(calls.ajax[0].type, 'POST');
     assert.equal(calls.ajax[0].data, 'ID=&type=8&name=PENICILLINS&atc=J01C');
     assert.deepEqual(calls.highlighted, [{ selector: "input[value='Penicillin']", name: 'highLightButton' }]);
 });
 
-test('a class shortcut archives an active NKDA entry, as any drug allergy does', () => {
-    // ID=0 would read as a free-text allergen and leave "No Known Drug Allergies" active beside it.
+// The form itself offers to replace the entry, see carlosrx-nkda.test.js.
+test('a class shortcut opens the dialogue beside an active NKDA entry', () => {
     const { context, calls } = allergyPageContext({ iNKDA: '77' });
 
     context.addAtcClassAllergy('SULFONAMIDES', 'J01E', 'Sulfa');
 
-    assert.equal(calls.ajax[0].data, 'ID=&type=8&name=SULFONAMIDES&atc=J01E&nkdaId=77');
+    assert.equal(calls.ajax[0].data, 'ID=&type=8&name=SULFONAMIDES&atc=J01E');
 });
 
 test('the class shortcuts take their class codes from AllergyAtcClass and post no fixed DrugRef id', () => {
     const rx = path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx');
-    for (const page of ['ShowAllergies2.jsp', 'ChooseAllergy2.jsp']) {
+    const jsDir = path.join(__dirname, '../src/main/webapp/js/rx');
+    for (const [page, scriptName] of [['ShowAllergies2.jsp', 'showAllergies.js'], ['ChooseAllergy2.jsp', 'chooseAllergy.js']]) {
         const source = fs.readFileSync(path.join(rx, page), 'utf8');
+        const script = fs.readFileSync(path.join(jsDir, scriptName), 'utf8');
         // The ids the shortcuts used to post name other products in current DrugRef data (finding 215).
         assert.doesNotMatch(source, /44452|44159/, `${page} still posts a fixed DrugRef id`);
-        for (const shortcut of ['PENICILLINS', 'SULFONAMIDES']) {
-            for (const part of ['allergen', 'atcClass']) {
-                assert.ok(source.includes(`AllergyAtcClass.Shortcut.${shortcut}.${part}()`),
-                    `${page} does not render the ${shortcut} shortcut's ${part} from AllergyAtcClass`);
-            }
+        assert.doesNotMatch(script, /44452|44159/, `${scriptName} still posts a fixed DrugRef id`);
+        assert.match(source, /data-on-click="rx\.addPenicillinAllergy"/);
+        assert.match(source, /data-on-click="rx\.addSulfaAllergy"/);
+        assert.match(script, /settings\.penicillinAllergen/);
+        assert.match(script, /settings\.penicillinAtc/);
+        assert.match(script, /settings\.sulfaAllergen/);
+        assert.match(script, /settings\.sulfaAtc/);
+    }
+    const assembler = fs.readFileSync(path.join(__dirname,
+        '../src/main/java/io/github/carlos_emr/carlos/prescript/web/RxAllergyPageViewModelAssembler.java'), 'utf8');
+    for (const shortcut of ['PENICILLINS', 'SULFONAMIDES']) {
+        for (const part of ['allergen', 'atcClass']) {
+            const count = (assembler.split(`AllergyAtcClass.Shortcut.${shortcut}.${part}()`).length - 1);
+            assert.equal(count, 2, `RxAllergyPageViewModelAssembler must supply ${shortcut}.${part}() for both list and search`);
         }
     }
     // The dialogue form carries the class code, inside the form that rx-allergy-dialog.js posts whole.
@@ -491,17 +516,17 @@ test('the class shortcuts take their class codes from AllergyAtcClass and post n
 test('an answer without the dialogue fragment is reported and never replaces the container with nothing', () => {
     const { context, calls } = allergyPageContext();
 
-    context.sendSearchRequest('/carlos/rx/addReaction2', 'ID=0&type=0&name=X', '#addAllergyDialogue');
+    context.sendSearchRequest('/carlos/rx/addReaction', 'ID=0&type=0&name=X', '#addAllergyDialogue');
     calls.ajax[0].success('<html><body>Please log in</body></html>');
 
     assert.deepEqual(calls.replaced, [], 'replaceWith() with nothing would delete the dialogue container');
     assert.equal(calls.emptied, undefined, 'the open dialogue must keep its contents');
-    assert.deepEqual(calls.reports, [{ url: '/carlos/rx/addReaction2', status: 200 }]);
+    assert.deepEqual(calls.reports, [{ url: '/carlos/rx/addReaction', status: 200 }]);
 });
 
 test('a search response without the results fragment clears stale matches and allows retry', () => {
     const { context, calls } = allergyPageContext();
-    const url = '/carlos/rx/searchAllergy2';
+    const url = '/carlos/rx/searchAllergy';
     const target = '#searchResultsContainer';
     const results = '<td data-target="#searchResultsContainer">Match</td>';
     const loginPage = '<html><body>Please log in</body></html>';
@@ -528,17 +553,17 @@ test('a search response without the results fragment clears stale matches and al
 test('a usable answer is rendered and clears an earlier failure; a failed inactivation does not reload', () => {
     const { context, calls } = allergyPageContext();
 
-    context.sendSearchRequest('/carlos/rx/addReaction2', 'ID=0&type=0&name=X', '#addAllergyDialogue');
+    context.sendSearchRequest('/carlos/rx/addReaction', 'ID=0&type=0&name=X', '#addAllergyDialogue');
     calls.ajax[0].success('<td id="addAllergyDialogue" data-target="#addAllergyDialogue"></td>');
     assert.equal(calls.replaced.length, 1);
     assert.equal(calls.replaced[0].selector, '#addAllergyDialogue');
     assert.equal(calls.cleared, 1);
     assert.equal(calls.reloads, 0);
 
-    context.sendSearchRequest('/carlos/rx/deleteAllergy2', 'ID=5&demographicNo=7&action=delete', '.Step1Text');
+    context.sendSearchRequest('/carlos/rx/inactivateAllergy', 'ID=5&demographicNo=7', '.Step1Text');
     calls.ajax[1].success('<html>login</html>');
     assert.equal(calls.reloads, 0, 'a reload would wipe the failure the clinician needs to see');
-    assert.deepEqual(calls.reports.at(-1), { url: '/carlos/rx/deleteAllergy2', status: 200 });
+    assert.deepEqual(calls.reports.at(-1), { url: '/carlos/rx/inactivateAllergy', status: 200 });
 
     calls.ajax[1].success('<td class="Step1Text" data-target=".Step1Text"></td>');
     assert.equal(calls.reloads, 1);
@@ -553,7 +578,7 @@ test('page-supplied messages are used, with {0} filled in, and English covers an
         msgOpenFormFailed: '???rx.allergyDialog.msgOpenFormFailed???',
     };
     assert.equal(dialogModule.saveFailureMessage(403, french), 'Allergie NON enregistrée : le serveur a refusé la demande (HTTP 403).');
-    assert.equal(dialogModule.requestFailureMessage('/carlos/rx/addReaction2', 403, french),
+    assert.equal(dialogModule.requestFailureMessage('/carlos/rx/addReaction', 403, french),
         'The allergy details form could not be opened: le serveur a refusé la demande (HTTP 403). Nothing was saved.',
         'a missing bundle key (???key???) must fall back to English, not be shown');
 
@@ -581,11 +606,36 @@ test('the script, allergyDialog.jspf and every locale bundle carry the same mess
     const jspf = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/allergyDialog.jspf'), 'utf8');
     const fetched = [...jspf.matchAll(/<fmt:message key="rx\.allergyDialog\.(\w+)" var="rxAllergy(\w+)"\/>/g)];
     assert.deepEqual(fetched.map(([, key]) => key).sort(), names, 'allergyDialog.jspf fetches a different message set');
+    assert.ok(jspf.includes('<carlos:script src="/share/javascript/rx-allergy-dialog-messages.js"'),
+        'allergyDialog.jspf does not load rx-allergy-dialog-messages.js via <carlos:script>');
+    assert.ok(!jspf.includes('<script'), 'allergyDialog.jspf should not contain an inline <script> tag');
+    assert.ok(!jspf.includes('carlos:forJavaScript'), 'allergyDialog.jspf must not double-encode messages');
     for (const [, key, variable] of fetched) {
         assert.equal(`msg${variable.replace(/^Msg/, '')}`, key, `${key} is read into the wrong variable`);
-        assert.ok(jspf.includes(`${key}: '\${carlos:forJavaScript(rxAllergy${variable})}'`),
-            `${key} is not published JavaScript-encoded under its own name`);
+        const attr = `data-${key.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`)}`;
+        assert.ok(jspf.includes(`${attr}="\${rxAllergy${variable}}"`),
+            `${key} is not published as raw EL attribute ${attr}`);
     }
+    const messagesScript = fs.readFileSync(
+        path.join(__dirname, '../src/main/webapp/share/javascript/rx-allergy-dialog-messages.js'), 'utf8');
+    const dataset = {};
+    for (const name of names) {
+        dataset[name] = `msg:${name}`;
+    }
+    const win = {};
+    vm.runInNewContext(messagesScript, {
+        window: win,
+        document: { currentScript: { dataset } },
+    });
+    assert.deepEqual({ ...win.CarlosAllergyDialogMessages }, dataset,
+        'rx-allergy-dialog-messages.js did not copy every message from dataset');
+    const presetWin = { CarlosAllergyDialogMessages: { msgReasonRefused: 'custom' } };
+    vm.runInNewContext(messagesScript, {
+        window: presetWin,
+        document: { currentScript: { dataset } },
+    });
+    assert.equal(presetWin.CarlosAllergyDialogMessages.msgReasonRefused, 'custom',
+        'rx-allergy-dialog-messages.js must preserve pre-set keys');
 
     const english = readBundle('en');
     assert.deepEqual(english, dialogModule.DEFAULT_MESSAGES, 'the built-in English drifted from oscarResources_en.properties');
@@ -601,7 +651,7 @@ test('the script, allergyDialog.jspf and every locale bundle carry the same mess
 
 test('a failed allergy search clears previous matches and permits a retry', () => {
     const { context, calls } = allergyPageContext();
-    const url = '/carlos/rx/searchAllergy2';
+    const url = '/carlos/rx/searchAllergy';
     const target = '#searchResultsContainer';
     context.sendSearchRequest(url, 'searchString=Synthetic', target);
     calls.ajax[0].error({ status: 503 });

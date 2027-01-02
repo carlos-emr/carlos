@@ -288,7 +288,7 @@ public class OneIdGrantEnforcementService {
     /**
      * Evaluates a Direct ONE ID primary session on every request. Its short transactions complete
      * <em>before</em> the filter calls {@code chain.doFilter} so no DB transaction is ever held open
-     * across downstream Struts/servlet execution.
+     * while the rest of the request runs.
      *
      * @param request  HttpServletRequest incoming request
      * @param response HttpServletResponse current response

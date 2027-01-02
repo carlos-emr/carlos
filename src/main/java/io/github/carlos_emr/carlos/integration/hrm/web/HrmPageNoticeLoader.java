@@ -9,6 +9,7 @@ import io.github.carlos_emr.carlos.integration.hrm.dao.HrmSftpConfigDao;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailability;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -34,10 +35,12 @@ public final class HrmPageNoticeLoader {
 
     /**
      * @param securityInfoManager SecurityInfoManager decides who administers HRM
+     * @param alertEventDao       HrmAlertEventDao optional alert counter DAO (nullable when HRM is disabled)
+     * @param configDao           HrmSftpConfigDao optional configuration DAO (nullable when HRM is disabled)
      */
-    public HrmPageNoticeLoader(SecurityInfoManager securityInfoManager) {
-        this(securityInfoManager, new HrmFeatureAvailability(), HrmAdminSupport.optionalBean(HrmAlertEventDao.class),
-                HrmAdminSupport.optionalBean(HrmSftpConfigDao.class));
+    public HrmPageNoticeLoader(SecurityInfoManager securityInfoManager, HrmAlertEventDao alertEventDao,
+            HrmSftpConfigDao configDao) {
+        this(securityInfoManager, new HrmFeatureAvailability(), alertEventDao, configDao);
     }
 
     HrmPageNoticeLoader(
@@ -59,13 +62,13 @@ public final class HrmPageNoticeLoader {
      */
     public void loadOpenAlerts(HttpServletRequest request, LoggedInInfo loggedInInfo) {
         if (alertEventDao == null || !featureAvailability.isOntarioDeployment()
-                || !HrmAdminSupport.hasAdminPrivilege(securityInfoManager, loggedInInfo, SecurityInfoManager.READ)) {
+                || !HrmAdminRight.has(securityInfoManager, loggedInInfo, SecurityInfoManager.READ)) {
             return;
         }
         try {
             request.setAttribute(COUNT_ATTR, alertEventDao.countUnacknowledged());
         } catch (RuntimeException e) {
-            MiscUtils.getLogger().warn("Unable to count open HRM alerts: {}", e.getClass().getSimpleName());
+            MiscUtils.getLogger().warn("Unable to count open HRM alerts{}", LogSafe.exceptionTrace(e));
         }
     }
 
@@ -83,7 +86,8 @@ public final class HrmPageNoticeLoader {
         try {
             request.setAttribute(FETCH_ATTR, configDao.findSingleton().filter(HrmSftpConfig::isEnabled).isPresent());
         } catch (RuntimeException e) {
-            MiscUtils.getLogger().warn("Unable to read the HRM settings: {}", e.getClass().getSimpleName());
+            MiscUtils.getLogger().warn("Unable to read the HRM settings{}", LogSafe.exceptionTrace(e));
         }
     }
+
 }

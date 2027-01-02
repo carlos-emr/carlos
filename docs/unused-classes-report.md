@@ -56,7 +56,7 @@ Checked all 230 candidate classes for 30+ annotation patterns:
 | `AppointmentProviderAdminDayUIBean` | JSP scriptlet import in 2 files |
 | `CaisiUtil` | JSP scriptlet import (`infirmaryviewprogramlist.jspf`) |
 | `VisitReportData` | JSP scriptlet import (`oscarReportVisit_vr.jspf`) |
-| `BatchBillingDaoImpl` | `@Repository` - interface consumed by `BatchBill2Action` |
+| `BatchBillingDaoImpl` | `@Repository` - interface consumed by `BatchBillController` |
 | `CSSStylesDaoImpl` | `@Repository` - interface consumed by `ManageCSS2Action` |
 | `DefaultNoteService` | `@Component` - sole impl of `NoteService` (4 consumers) |
 | `DrugLookUpManager` | `@Service` - sole impl of `DrugLookUp` (3 consumers) |
@@ -98,10 +98,10 @@ These `*MergedDemographicDaoImpl` classes extend parent DAOs that have NO `@Repo
 
 | Class | `@Repository` Name | Interface Provided | Active Consumers |
 |-------|--------------------|--------------------|-----------------|
-| `ConsultationRequestMergedDemographicDaoImpl` | `consultationRequestDao` | `ConsultationRequestDao` | `EFormUtil`, `ConsultationAttach`, `EctConsultationFormRequest2Action` |
+| `ConsultationRequestMergedDemographicDaoImpl` | `consultationRequestDao` | `ConsultationRequestDao` | `EFormUtil`, `ConsultationAttach`, `EctConsultationFormRequestController` |
 | `DocumentResultsMergedDemographicDaoImpl` | `documentResultsDao` | `DocumentResultsDao` | `CommonLabResultData`, `InboxManagerImpl` |
 | `DrugMergedDemographicDaoImpl` | `drugDao` | `DrugDao` | `CaisiIntegratorUpdateTask`, `CaseManagementManagerImpl` |
-| `PreventionMergedDemographicDaoImpl` | `preventionDaoImpl` | `PreventionDao` | `CaisiIntegratorUpdateTask`, `OscarChartPrinter`, `PreventionData`, `AddPrevention2Action` |
+| `PreventionMergedDemographicDaoImpl` | `preventionDaoImpl` | `PreventionDao` | `CaisiIntegratorUpdateTask`, `OscarChartPrinter`, `PreventionData`, `AddPreventionController` |
 
 ---
 

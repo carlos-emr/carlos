@@ -22,300 +22,158 @@
 --%>
 <%--
   Page role: Renders `providersearchresults.jsp` for the administration area.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<!DOCTYPE html>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" buffer="none" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
-<fmt:setBundle basename="oscarResources"/>
-
-
-<%@ page import="java.util.*" buffer="none" %>
-<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
-<%@ page import="io.github.carlos_emr.carlos.admin.service.ProviderSearchNavigation" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.ProviderData" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderDataDao" %>
-
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    // Deny by default: read on either object admits on its own, as ViewProviderSearchResults2Action
-    // does before forwarding here. The former single check asked for the legacy "*" right,
-    // which only full access holds, so the delegated user administrators that the gate and
-    // the Administration menu admit were sent to the security error page.
-    boolean authed = false;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r">
-    <%authed = true; %>
-</security:oscarSec>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.userAdmin" rights="r">
-    <%authed = true; %>
-</security:oscarSec>
-<%
-    if (!authed) {
-        response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.userAdmin");
-        return;
-    }
-%>
-
-
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="global.i18n.datatablescode" var="dtLang"/>
+<fmt:message key="admin.providersearchresults.iconTitle" var="searchIconTitle"/>
+<fmt:message key="admin.search.btnSubmit" var="searchBtnTitle"/>
+<c:set var="ctx" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <meta charset="UTF-8">
+        <link rel="icon" href="${ctx}/images/favicon.ico"/>
         <title><fmt:message key="admin.providersearchresults.title"/></title>
-        <link href="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css" rel="stylesheet">
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-        <!-- Bootstrap 2.3.1 -->
-
-        <script src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
-        <script src="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
-
-        <script>
-            function setfocus() {
-                document.searchprovider.keyword.focus();
-                document.searchprovider.keyword.select();
-            }
-
-            function onsub() {
-                var keyword = document.searchprovider.keyword.value;
-                var keywordLowerCase = keyword.toLowerCase();
-                document.searchprovider.keyword.value = keywordLowerCase;
-
-            }
-        </script>
-        <script>
-            jQuery(document).ready(function () {
-                jQuery('#tblResults').DataTable({
-                    "language": {
-                        "url": "<%=request.getContextPath() %>/library/DataTables/i18n/<fmt:message key="global.i18n.datatablescode"/>.json"
-                    }
-                });
-            });
-        </script>
-    <link rel="stylesheet" href="<%=request.getContextPath() %>/css/fontawesome-all.min.css">
-
+        <carlos:stylesheet href="/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"/>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+        <carlos:stylesheet href="/css/admin/providerSearch.css"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js" defer="defer"/>
+        <carlos:script src="/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/dataTable.js" defer="defer"/>
+        <carlos:script src="/js/admin/providersearchrecordshtm.js" defer="defer"/>
     </head>
 
-    <%
-        //Defaults
-        String strOffset = "0";
-        String strLimit = "10000";
-
-        //OFFSET
-        if (request.getParameter("limit1") != null)
-            strOffset = request.getParameter("limit1");
-        //LIMIT
-        if (request.getParameter("limit2") != null)
-            strLimit = request.getParameter("limit2");
-
-        String keyword = request.getParameter("keyword") != null ? request.getParameter("keyword") : "";
-        String orderBy = request.getParameter("orderby");
-        String searchMode = request.getParameter("search_mode");
-        if (searchMode == null)
-            searchMode = "search_name";
-        if (orderBy == null)
-            orderBy = "last_name";
-
-        String searchStatus = ("All".equalsIgnoreCase(request.getParameter("search_status")) ? null : request.getParameter("search_status"));
-
-        int offset = Integer.parseInt(strOffset);
-        int limit = Integer.parseInt(strLimit);
-    %>
-    <body onLoad="setfocus()">
-
+    <body>
     <h4>
-        <i class="fa-solid fa-magnifying-glass" title="<fmt:message key='admin.providersearchresults.iconTitle'/>"></i>&nbsp;<fmt:message key="admin.providersearchresults.description"/></h4>
+        <i class="fa-solid fa-magnifying-glass" title="${carlos:forHtmlAttribute(searchIconTitle)}"></i>&nbsp;<fmt:message key="admin.providersearchresults.description"/></h4>
 
-    <form method="post" action="${pageContext.request.contextPath}/admin/ViewProviderSearchResults" name="searchprovider" onsubmit="return onsub()">
+    <form method="post" action="${ctx}/admin/ViewProviderSearchResults"
+          name="searchprovider" data-on-submit="admin.providerSearch.lowercaseKeyword">
         <div class="card card-body bg-body-tertiary">
-            <table style="width:100%">
+            <table class="provider-search-results-card-table" role="presentation">
                 <tr>
-                    <td rowspan="2" style="text-align:right; vertical-align:middle">
-                        <b class="blue-text"><i><fmt:message key="admin.search.formSearchCriteria"/></i>
+                    <td rowspan="2" class="provider-search-results-label">
+                        <b class="blue-text"><i><fmt:message key="admin.search.formSearchCriteria"/></i></b>
                     </td>
-                    <td style="white-space: nowrap;">
-                        <input type="radio" <%=searchMode.equals("search_name")?"checked":""%> name="search_mode"
-                               value="search_name" onclick="document.forms['searchprovider'].keyword.focus();">
+                    <td class="provider-search-results-option">
+                        <input type="radio" ${page.searchMode eq 'search_name' ? 'checked' : ''} name="search_mode"
+                               value="search_name" data-on-click="admin.providerSearch.focusKeyword">
                         <fmt:message key="admin.providersearch.formLastName"/>
                     </td>
-                    <td style="white-space: nowrap;">
-                        <input type="radio"    <%=searchMode.equals("search_providerno")?"checked":""%>
-                               name="search_mode"
-                               value="search_providerno" onclick="document.forms['searchprovider'].keyword.focus();">
+                    <td class="provider-search-results-option">
+                        <input type="radio" ${page.searchMode eq 'search_providerno' ? 'checked' : ''} name="search_mode"
+                               value="search_providerno" data-on-click="admin.providerSearch.focusKeyword">
                         <fmt:message key="admin.provider.formProviderNo"/>
                     </td>
-                    <td style="white-space: nowrap;">
-                        <input type="radio" name="search_status" value="All" <%=searchStatus == null ? "checked" : ""%>>
+                    <td class="provider-search-results-option">
+                        <input type="radio" name="search_status" value="All" ${page.searchStatus eq null ? 'checked' : ''}>
                         <fmt:message key="admin.providersearch.formAllStatus"/>
                         <br/>
-                        <input type="radio" name="search_status"
-                               value="1" <%="1".equals(searchStatus) ? "checked" : ""%>>
+                        <input type="radio" name="search_status" value="1" ${page.searchStatus eq '1' ? 'checked' : ''}>
                         <fmt:message key="admin.providersearch.formActiveStatus"/>
                         <br/>
-                        <input type="radio" name="search_status"
-                               value="0" <%="0".equals(searchStatus) ? "checked" : ""%>>
+                        <input type="radio" name="search_status" value="0" ${page.searchStatus eq '0' ? 'checked' : ''}>
                         <fmt:message key="admin.providersearch.formInactiveStatus"/>
                     </td>
-                    <td style="vertical-align:middle; text-align:left" rowspan="2">
+                    <td class="provider-search-results-keyword-cell" rowspan="2">
                         <div class="input-group">
-                            <input type="text" name="keyword" class="form-control" maxlength="100"
-                                   style="height:24px">
-                            <button type="submit" name="button" class="btn btn-secondary" style="height:24px"><i
-                                    class="fa-solid fa-magnifying-glass" title="<fmt:message key="admin.search.btnSubmit"/>"></i>
+                            <input type="text" name="keyword" class="form-control provider-search-results-keyword-input"
+                                   maxlength="100" data-start="focus-and-select">
+                            <button type="submit" name="button" class="btn btn-secondary provider-search-results-submit"><i
+                                    class="fa-solid fa-magnifying-glass" title="${carlos:forHtmlAttribute(searchBtnTitle)}"></i>
                             </button>
                         </div>
                         <input type="hidden" name="orderby" value="last_name">
                         <input type="hidden" name="limit1" value="0">
                         <input type="hidden" name="limit2" value="10000">
-
                     </td>
                 </tr>
             </table>
         </div>
     </form>
 
-    <table>
+    <table role="presentation">
         <tr>
-            <td style="text-align:left"><i><fmt:message key="admin.search.keywords"/></i>
-                : <carlos:encode value='<%= keyword %>' context="html"/>
+            <td class="provider-search-summary-cell"><i><fmt:message key="admin.search.keywords"/></i>
+                : <carlos:encode value="${page.keyword}"/>
             </td>
         </tr>
     </table>
 
-    <table id="tblResults" style="width:100%" class="table table-hover table-striped table-sm">
+    <c:if test="${page.failed}">
+        <p>failed!!!</p>
+    </c:if>
+
+    <table id="tblResults" class="table table-hover table-striped table-sm provider-search-results-table"
+           data-start="data-table"
+           data-language='{"url": "${ctx}/library/DataTables/i18n/${carlos:forUriComponent(dtLang)}.json"}'>
         <thead>
         <tr>
-            <th style="text-align:center; width:10%">
-                <fmt:message key="admin.providersearchresults.ID"/></th>
-            <th style="text-align:center; width:20%; white-space: nowrap;">
+            <th class="provider-search-col-id"><fmt:message key="admin.providersearchresults.ID"/></th>
+            <th class="provider-search-col-name">
                 <fmt:message key="admin.provider.formLastName"/>,&nbsp;
                 <fmt:message key="admin.provider.formFirstName"/></th>
-            <th style="text-align:center; width:10%"><fmt:message key="admin.provider.formProviderNo"/></th>
-            <th style="text-align:center; width:18%">
-                <fmt:message key="admin.provider.formSpecialty"/></th>
-            <th style="text-align:center; width:14%">
-                <fmt:message key="admin.provider.formTeam"/></th>
-            <th style="text-align:center; width:4%">
-                <fmt:message key="admin.provider.formSex"/></th>
-            <th style="text-align:center; width:14%">
-                <fmt:message key="admin.providersearchresults.phone"/></th>
-            <th style="text-align:center; width:10%">
-                <fmt:message key="admin.provider.formStatus"/></th>
+            <th class="provider-search-col-provider-no"><fmt:message key="admin.provider.formProviderNo"/></th>
+            <th class="provider-search-col-specialty"><fmt:message key="admin.provider.formSpecialty"/></th>
+            <th class="provider-search-col-team"><fmt:message key="admin.provider.formTeam"/></th>
+            <th class="provider-search-col-sex"><fmt:message key="admin.provider.formSex"/></th>
+            <th class="provider-search-col-phone"><fmt:message key="admin.providersearchresults.phone"/></th>
+            <th class="provider-search-col-status"><fmt:message key="admin.provider.formStatus"/></th>
         </tr>
         </thead>
         <tbody>
-        <%
-            List<ProviderData> providerList = null;
-            ProviderDataDao providerDao = SpringUtils.getBean(ProviderDataDao.class);
-            UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
-            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-            boolean filterTargets = !targetValidator.isSuperAdmin(loggedInInfo);
-            int scanOffset = offset;
-            boolean hasMorePages = false;
-
-            if (searchMode.equals("search_name") || searchMode.equals("search_providerno")) {
-                if (!filterTargets) {
-                    providerList = searchMode.equals("search_name")
-                            ? providerDao.findByProviderName(keyword, searchStatus, limit, offset, orderBy)
-                            : providerDao.findByProviderNo(keyword, searchStatus, limit, offset, orderBy);
-                    hasMorePages = providerList != null && providerList.size() == limit;
-                    scanOffset = offset + limit;
-                } else {
-                    List<ProviderData> filtered = new ArrayList<>();
-                    int maxBatches = 10;
-                    for (int batch = 0; batch < maxBatches && filtered.size() < limit; batch++) {
-                        List<ProviderData> pageRows = searchMode.equals("search_name")
-                                ? providerDao.findByProviderName(keyword, searchStatus, limit, scanOffset, orderBy)
-                                : providerDao.findByProviderNo(keyword, searchStatus, limit, scanOffset, orderBy);
-                        if (pageRows == null || pageRows.isEmpty()) {
-                            hasMorePages = false;
-                            break;
-                        }
-                        List<String> candidateIds = new ArrayList<>(pageRows.size());
-                        for (ProviderData row : pageRows) {
-                            candidateIds.add(row.getId());
-                        }
-                        Set<String> allowedIds = targetValidator.filterAdministrableProviderNos(loggedInInfo, candidateIds);
-                        int consumed = 0;
-                        for (ProviderData row : pageRows) {
-                            consumed++;
-                            if (allowedIds.contains(row.getId())) {
-                                filtered.add(row);
-                                if (filtered.size() == limit) {
-                                    break;
-                                }
-                            }
-                        }
-                        scanOffset += consumed;
-                        hasMorePages = consumed < pageRows.size() || pageRows.size() == limit;
-                        if (pageRows.size() < limit) {
-                            break;
-                        }
-                    }
-                    providerList = filtered;
-                }
-            }
-
-            boolean toggleLine = false;
-            int nItems = 0;
-
-            if (providerList == null) {
-                out.println("failed!!!");
-            } else {
-
-                for (ProviderData provider : providerList) {
-                    toggleLine = !toggleLine;
-                    nItems++;
-        %>
-        <!-- getPractionerNo() getPractitionerNoType() getFormattedName() getComments() getBillingNo() getTitle() getEmail() getOhipNo() getAddress() -->
+        <c:forEach items="${page.rows}" var="provider">
         <tr>
-            <td style="text-align:center"><a
-                    href='${pageContext.request.contextPath}/admin/ViewProviderUpdateProvider?keyword=<carlos:encode value='<%= provider.getId() %>' context="uriComponent"/>'><carlos:encode value='<%= provider.getId() %>' context="html"/>
-            </a></td>
-            <td><carlos:encode value='<%= (provider.getLastName() == null ? "" : provider.getLastName()) + ", " + (provider.getFirstName() == null ? "" : provider.getFirstName()) %>' context="html"/>
-            </td>
-            <td style="text-align:center"><carlos:encode value='<%= provider.getOhipNo() == null ? "" : provider.getOhipNo() %>' context="html"/>
-            </td>
-            <td><carlos:encode value='<%= provider.getSpecialty() == null ? "" : provider.getSpecialty() %>' context="html"/>
-            </td>
-            <td><carlos:encode value='<%= provider.getTeam() == null ? "" : provider.getTeam() %>' context="html"/>
-            </td>
-            <td style="text-align:center"><carlos:encode value='<%= provider.getSex() == null ? "" : provider.getSex() %>' context="html"/>
-            </td>
-            <td><carlos:encode value='<%= provider.getPhone() == null ? "" : provider.getPhone() %>' context="html"/>
-            </td>
-            <td><%= (provider.getStatus() != null) ? ("1".equals(provider.getStatus()) ? "Active" : "Inactive") : "" %>
-            </td>
+            <td class="provider-search-cell-center"><a
+                    href="${ctx}/admin/ViewProviderUpdateProvider?keyword=${carlos:forUriComponent(provider.providerNo)}"><carlos:encode value="${provider.providerNo}"/></a></td>
+            <td><carlos:encode value="${provider.fullName}"/></td>
+            <td class="provider-search-cell-center"><carlos:encode value="${provider.ohipNo}"/></td>
+            <td><carlos:encode value="${provider.specialty}"/></td>
+            <td><carlos:encode value="${provider.team}"/></td>
+            <td class="provider-search-cell-center"><carlos:encode value="${provider.sex}"/></td>
+            <td><carlos:encode value="${provider.phone}"/></td>
+            <td><c:choose>
+                <c:when test="${provider.status eq '1'}"><fmt:message key="admin.provider.formStatusActive"/></c:when>
+                <c:when test="${provider.status ne null}"><fmt:message key="admin.provider.formStatusInactive"/></c:when>
+            </c:choose></td>
         </tr>
-        <%
-                }
-            }
-        %>
+        </c:forEach>
         </tbody>
     </table>
 
     <br>
-    <%
-        ProviderSearchNavigation navigation = ProviderSearchNavigation.at(offset, limit, request.getParameter("pageStarts"));
-        int nLastPage = navigation.previousOffset();
-        String searchStatusQ = (searchStatus != null) ? "&search_status=" + SafeEncode.forUriComponent(searchStatus) : "";
-        if (nLastPage >= 0) {
-    %> <a
-            href="${pageContext.request.contextPath}/admin/ViewProviderSearchResults?keyword=<carlos:encode value='<%= keyword %>' context="uriComponent"/>&search_mode=<carlos:encode value='<%= searchMode %>' context="uriComponent"/><%= searchStatusQ %>&orderby=<carlos:encode value='<%= orderBy %>' context="uriComponent"/>&limit1=<%=nLastPage%>&limit2=<%=limit%>&pageStarts=<%=SafeEncode.forUriComponent(navigation.previousHistory())%>"><fmt:message key="admin.providersearchresults.btnLastPage"/></a> | <%
-        }
-        if (hasMorePages && scanOffset > offset) {
-    %> <a
-            href="${pageContext.request.contextPath}/admin/ViewProviderSearchResults?keyword=<carlos:encode value='<%= keyword %>' context="uriComponent"/>&search_mode=<carlos:encode value='<%= searchMode %>' context="uriComponent"/><%= searchStatusQ %>&orderby=<carlos:encode value='<%= orderBy %>' context="uriComponent"/>&limit1=<%=scanOffset%>&limit2=<%=limit%>&pageStarts=<%=SafeEncode.forUriComponent(navigation.nextHistory())%>"><fmt:message key="admin.providersearchresults.btnNextPage"/></a> <%
-        }
-    %>
-    <p><fmt:message key="admin.providersearchresults.msgClickForEditing"/></p>
-    </center>
+    <div class="provider-search-wrapper">
+        <c:if test="${page.hasPrevious}">
+            <c:choose>
+                <c:when test="${page.searchStatus ne null}">
+                    <a href="${ctx}/admin/ViewProviderSearchResults?keyword=${carlos:forUriComponent(page.keyword)}&amp;search_mode=${carlos:forUriComponent(page.searchMode)}&amp;search_status=${carlos:forUriComponent(page.searchStatus)}&amp;orderby=${carlos:forUriComponent(page.orderBy)}&amp;limit1=${carlos:forUriComponent(page.previousOffset)}&amp;limit2=${carlos:forUriComponent(page.limit)}&amp;pageStarts=${carlos:forUriComponent(page.previousHistory)}"><fmt:message key="admin.providersearchresults.btnLastPage"/></a>
+                </c:when>
+                <c:otherwise>
+                    <a href="${ctx}/admin/ViewProviderSearchResults?keyword=${carlos:forUriComponent(page.keyword)}&amp;search_mode=${carlos:forUriComponent(page.searchMode)}&amp;orderby=${carlos:forUriComponent(page.orderBy)}&amp;limit1=${carlos:forUriComponent(page.previousOffset)}&amp;limit2=${carlos:forUriComponent(page.limit)}&amp;pageStarts=${carlos:forUriComponent(page.previousHistory)}"><fmt:message key="admin.providersearchresults.btnLastPage"/></a>
+                </c:otherwise>
+            </c:choose> |
+        </c:if>
+        <c:if test="${page.hasNext}">
+            <c:choose>
+                <c:when test="${page.searchStatus ne null}">
+                    <a href="${ctx}/admin/ViewProviderSearchResults?keyword=${carlos:forUriComponent(page.keyword)}&amp;search_mode=${carlos:forUriComponent(page.searchMode)}&amp;search_status=${carlos:forUriComponent(page.searchStatus)}&amp;orderby=${carlos:forUriComponent(page.orderBy)}&amp;limit1=${carlos:forUriComponent(page.nextOffset)}&amp;limit2=${carlos:forUriComponent(page.limit)}&amp;pageStarts=${carlos:forUriComponent(page.nextHistory)}"><fmt:message key="admin.providersearchresults.btnNextPage"/></a>
+                </c:when>
+                <c:otherwise>
+                    <a href="${ctx}/admin/ViewProviderSearchResults?keyword=${carlos:forUriComponent(page.keyword)}&amp;search_mode=${carlos:forUriComponent(page.searchMode)}&amp;orderby=${carlos:forUriComponent(page.orderBy)}&amp;limit1=${carlos:forUriComponent(page.nextOffset)}&amp;limit2=${carlos:forUriComponent(page.limit)}&amp;pageStarts=${carlos:forUriComponent(page.nextHistory)}"><fmt:message key="admin.providersearchresults.btnNextPage"/></a>
+                </c:otherwise>
+            </c:choose>
+        </c:if>
+        <p><fmt:message key="admin.providersearchresults.msgClickForEditing"/></p>
+    </div>
     </body>
 </html>

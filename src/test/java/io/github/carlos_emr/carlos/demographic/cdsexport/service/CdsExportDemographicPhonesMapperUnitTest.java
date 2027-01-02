@@ -197,7 +197,7 @@ class CdsExportDemographicPhonesMapperUnitTest {
     @Test
     void shouldAccountForTheRowsAMasterRecordSaveWrites_andCarryAPopulatedUnsupportedValue()
             throws Exception {
-        // D5: DemographicUpdate2Action saves one demographicExt row per key the form lists, with a
+        // D5: DemographicUpdateController saves one demographicExt row per key the form lists, with a
         // NULL or empty value for each blank field, and edit-form-clinical.jsp posts
         // rxInteractionWarningLevel "0" ("Not specified") for a patient without a level. An
         // empty row states nothing; the "0" is what the chart stores and is carried (it was

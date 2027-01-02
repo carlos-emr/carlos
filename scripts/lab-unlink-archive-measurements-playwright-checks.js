@@ -122,7 +122,7 @@ async function workflow(s) {
       h.assert(resp.status() === 200, `ViewLabDisplay returned HTTP ${resp.status()}`);
       await h.assertNotErrorPage(page, 'ViewLabDisplay before unlink');
 
-      const unlinkBtn = page.locator('input[onclick*="unlinkDemographic"]').first();
+      const unlinkBtn = page.locator('[data-on-click="lab.unlink"], input[onclick*="unlinkDemographic"]').first();
       await unlinkBtn.waitFor({ state: 'visible' });
 
       // labDisplay reloads immediately after fetch resolves, which drops the pre-reload XHR body from

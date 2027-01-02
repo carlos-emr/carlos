@@ -26,14 +26,15 @@
 package io.github.carlos_emr.carlos.lab.service;
 
 import java.util.List;
+import java.util.Objects;
 
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -67,15 +68,10 @@ public class ProviderLinkingRulesService {
     private final PropertyDao propertyDao;
     private final SecurityInfoManager securityInfoManager;
 
-    /** Compatibility constructor for callers predating database coordination. */
-    public ProviderLinkingRulesService(PropertyDao propertyDao, SecurityInfoManager securityInfoManager) {
-        this(propertyDao, securityInfoManager, null);
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public ProviderLinkingRulesService(PropertyDao propertyDao, SecurityInfoManager securityInfoManager,
                                        ProviderLabRoutingDao coordination) {
-        this.coordination = coordination;
+        this.coordination = Objects.requireNonNull(coordination, "coordination must not be null");
         this.propertyDao = propertyDao;
         this.securityInfoManager = securityInfoManager;
     }
@@ -106,8 +102,7 @@ public class ProviderLinkingRulesService {
 
         // Serialize first saves even when no property row exists. The reserved negative key
         // shares the existing database coordination table without colliding with report IDs.
-        (coordination != null ? coordination : SpringUtils.getBean(ProviderLabRoutingDao.class))
-                .lockRoutingReport(ProviderLabRoutingDao.PROVIDER_LINKING_RULES_LOCK);
+        coordination.lockRoutingReport(ProviderLabRoutingDao.PROVIDER_LINKING_RULES_LOCK);
         String value = Boolean.toString(enabled);
         // A current locking read sees the preceding writer even under REPEATABLE_READ.
         List<Property> rows = propertyDao.findByNameForUpdate(Property.PROPERTY_KEY.provider_linking_rules.name())

@@ -104,7 +104,7 @@ class SonarPathTraversalExclusionPolicyUnitTest {
      */
     private static final Map<String, String> CALLER_VALIDATED = Map.of(
             "documentManager/IncomingDocumentPublication.java",
-            "ManageDocument2Action and IncomingDocUtil validate both paths (validateChildPath, validatePath)"
+            "ManageDocumentController and IncomingDocUtil validate both paths (validateChildPath, validatePath)"
                     + " before calling move(); the class Javadoc makes that the caller's contract");
 
     /** A call to (or static import of) a PathValidationUtils helper, not a mention in a comment. */
@@ -242,7 +242,7 @@ class SonarPathTraversalExclusionPolicyUnitTest {
         // reviewed. Under the retired package glob it was suppressed; it must not be now.
         String fixture = MAIN_SOURCE_ROOT + CARLOS_PACKAGE + packageName + "/Issue5316UnvalidatedPathFixture.java";
         String nestedFixture = MAIN_SOURCE_ROOT + CARLOS_PACKAGE + packageName
-                + "/nested/web/Issue5316UnvalidatedPath2Action.java";
+                + "/nested/web/Issue5316UnvalidatedPathController.java";
 
         String retiredGlob = "**/" + packageName + "/**/*.java";
         assertThat(sonarMatches(retiredGlob, fixture)).as("the retired glob hid this fixture").isTrue();
@@ -257,7 +257,7 @@ class SonarPathTraversalExclusionPolicyUnitTest {
     void shouldLeaveEFormPdfServletVisible_afterTemplateFix() {
         // The eForm PDF servlet opened a template named by a request parameter without validating
         // it, and the retired eform package glob hid that. It is fixed now and stays under the rule.
-        String servlet = MAIN_SOURCE_ROOT + CARLOS_PACKAGE + "eform/util/EFormPDFServlet.java";
+        String servlet = MAIN_SOURCE_ROOT + CARLOS_PACKAGE + "eform/util/EFormPdfRenderer.java";
         assertThat(projectBase.resolve(servlet)).exists();
         assertThat(sonarMatches("**/eform/**/*.java", servlet)).isTrue();
         assertThat(matchingPathCriteria(servlet)).isEmpty();
@@ -265,10 +265,10 @@ class SonarPathTraversalExclusionPolicyUnitTest {
 
     @ParameterizedTest(name = "safe fixture {0}")
     @ValueSource(strings = {
-            "eform/actions/DisplayImage2Action.java",
-            "documentManager/actions/ManageDocument2Action.java",
+            "eform/actions/DisplayImageController.java",
+            "documentManager/actions/ManageDocumentController.java",
             "lab/ca/all/util/Utilities.java",
-            "integration/mcedt/mailbox/Upload2Action.java",
+            "integration/mcedt/mailbox/OutboxFile.java",
             "billings/ca/on/service/OnMohFileTransferService.java",
             "utility/PathValidationUtils.java"})
     @DisplayName("should keep known PathValidationUtils-guarded files quiet")

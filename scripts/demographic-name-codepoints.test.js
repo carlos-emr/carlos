@@ -15,11 +15,45 @@ const limitsByClass = {Demographic: limitsOf('Demographic'), DemographicCust: li
 const fragment = fs.readFileSync(path.join(__dirname,'../src/main/webapp/WEB-INF/jspf/demographic-field-length-limits.jspf'),'utf8');
 assert.match(fragment, /\/js\/demographic\/field-length-limits\.js/);
 const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/demographic/field-length-limits.js'), 'utf8');
+const expectedLimits = {
+  'last-name': ['Demographic', 'LAST_NAME_MAX_LENGTH'],
+  'first-name': ['Demographic', 'FIRST_NAME_MAX_LENGTH'],
+  'middle-names': ['Demographic', 'MIDDLE_NAMES_MAX_LENGTH'],
+  'name-used': ['Demographic', 'ALIAS_MAX_LENGTH'],
+  'pronouns': ['Demographic', 'PRONOUN_MAX_LENGTH'],
+  'gender': ['Demographic', 'GENDER_MAX_LENGTH'],
+  'address': ['Demographic', 'ADDRESS_MAX_LENGTH'],
+  'city': ['Demographic', 'CITY_MAX_LENGTH'],
+  'year-of-birth': ['Demographic', 'YEAR_OF_BIRTH_MAX_LENGTH'],
+  'residential-address': ['Demographic', 'RESIDENTIAL_ADDRESS_MAX_LENGTH'],
+  'residential-city': ['Demographic', 'RESIDENTIAL_CITY_MAX_LENGTH'],
+  'postal': ['Demographic', 'POSTAL_MAX_LENGTH'],
+  'residential-postal': ['Demographic', 'RESIDENTIAL_POSTAL_MAX_LENGTH'],
+  'email': ['Demographic', 'EMAIL_MAX_LENGTH'],
+  'hin': ['Demographic', 'HIN_MAX_LENGTH'],
+  'ver': ['Demographic', 'VER_MAX_LENGTH'],
+  'sin': ['Demographic', 'SIN_MAX_LENGTH'],
+  'chart-no': ['Demographic', 'CHART_NO_MAX_LENGTH'],
+  'r-doctor': ['Demographic', 'REFERRING_DOCTOR_INPUT_MAX_LENGTH'],
+  'r-doctor-ohip': ['Demographic', 'REFERRING_DOCTOR_OHIP_INPUT_MAX_LENGTH'],
+  'alert': ['DemographicCust', 'ALERT_MAX_LENGTH'],
+  'cust3': ['DemographicCust', 'ALERT_MAX_LENGTH'],
+  'waiting-list-note': ['WaitingList', 'NOTE_MAX_LENGTH'],
+};
+assert.match(fragment, /<carlos:script\s+src="\/js\/demographic\/field-length-limits\.js"/);
+assert.doesNotMatch(fragment, /<%(?![-@])/);
 const dataset = { demographicCodePointLimitMessage: 'Maximum {0} characters.' };
-for (const [,field,model,limit] of fragment.matchAll(/data-([\w-]+)="<%= (?:io\.github\.carlos_emr\.carlos\.commn\.model\.)?(Demographic|DemographicCust|WaitingList)\.([A-Z_]+) %>"/g)) {
+const seenFields = new Set();
+for (const [, field, rawValue] of fragment.matchAll(/data-([a-z][a-z0-9-]*)="(\d+)"/g)) {
+  const mapping = expectedLimits[field];
+  assert.ok(mapping, `Unexpected literal field limit attribute: data-${field}`);
+  const [model, limit] = mapping;
   assert.ok(Number.isInteger(limitsByClass[model][limit]), `Unknown ${model} field limit: ${limit}`);
-  dataset[field.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())] = String(limitsByClass[model][limit]);
+  assert.equal(Number(rawValue), limitsByClass[model][limit], `data-${field} drifted from ${model}.${limit}`);
+  seenFields.add(field);
+  dataset[field.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())] = rawValue;
 }
+assert.deepEqual([...seenFields].sort(), Object.keys(expectedLimits).sort());
 // Runs the fragment against one fake field and returns it with its listeners and attributes.
 const applyTo = (fieldName, initial) => {
   const handlers={}; const formHandlers={}; const attributes={};

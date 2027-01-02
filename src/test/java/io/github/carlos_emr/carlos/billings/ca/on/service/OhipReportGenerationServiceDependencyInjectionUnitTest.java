@@ -31,7 +31,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import java.util.Collections;
 import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
@@ -59,9 +58,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * Behavioral tests for {@link OhipReportGenerationService} — the orchestrator
  * for OHIP claim batch generation. The earlier shape was a single
  * {@code assertNotNull(service)} smoke that would pass through any refactor;
- * this replaces it with the early-return guards, the SIMULATION-rejection
- * contract on {@code generateReport}, the hybrid-billing toggle, and the
- * input-validation messages emitted by {@code generateSimulation}.
+ * this replaces it with the early-return guards and the hybrid-billing toggle.
  *
  * <p>The full happy path is covered indirectly through the integration
  * surface; here we pin the guards that have to hold or money-moving
@@ -129,24 +126,12 @@ class OhipReportGenerationServiceDependencyInjectionUnitTest {
     }
 
     @Test
-    void shouldRejectMissingSession_beforeLegacyPreviewOrBillingWrites() {
+    void shouldRejectMissingSession_beforeBillingWrites() {
         var request = new MockHttpServletRequest();
         request.setParameter("monthCode", "A");
         request.setParameter("providers", "all");
-        assertThatThrownBy(() -> service.generateSimulation(request)).isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> service.generateReport(loggedInInfo, request, OhipReportGenerationService.Mode.SOLO_REPORT))
                 .isInstanceOf(SecurityException.class);
-        verifyNoInteractions(billActivityDao, providerDao, billingDao, billingDetailDao);
-    }
-
-    @Test
-    void shouldRejectSimulationMode_onGenerateReport() {
-        MockHttpServletRequest request = authenticatedRequest();
-
-        assertThatThrownBy(() -> service.generateReport(loggedInInfo, request, OhipReportGenerationService.Mode.SIMULATION))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("generateSimulation");
-
         verifyNoInteractions(billActivityDao, providerDao, billingDao, billingDetailDao);
     }
 
@@ -173,22 +158,7 @@ class OhipReportGenerationServiceDependencyInjectionUnitTest {
     }
 
     @Test
-    void shouldFlagInvalidProviderBillingCode_onGenerateSimulation() {
-        // Provider billing code must be 6 chars (PROVIDER_BILLINGNO_LENGTH).
-        // A short value should land an error in the SimulationResult.errorMsg
-        // without throwing, so the JSP can render the message to the operator.
-        MockHttpServletRequest request = authenticatedRequest();
-        request.setParameter("providers", "abc");  // 3 chars, not 6
-        when(providerDao.getActiveProviders()).thenReturn(Collections.emptyList());
-
-        OhipReportGenerationService.SimulationResult result = service.generateSimulation(request);
-
-        assertThat(result.errorMsg()).contains("billing code is not correct");
-        assertThat(result.htmlPreview()).isEmpty();
-    }
-
-    @Test
-    void shouldRefuseOutOfScopeLegacyPreviewAndGeneration_beforeQueryingClaimsOrWritingFiles() {
+    void shouldRefuseAProviderOutOfScope_beforeQueryingClaimsOrWritingFiles() {
         var request = authenticatedRequest();
         request.setParameter("monthCode", "A");
         request.setParameter("providers", "803602");
@@ -199,14 +169,13 @@ class OhipReportGenerationServiceDependencyInjectionUnitTest {
         when(reviews.getTeamProviderBillingStr("803601")).thenReturn(List.of(
                 new ProviderDropdownEntry("803601", "FAKE", "Biller", "803601", "0000", "00")));
 
-        assertThatThrownBy(() -> service.generateSimulation(request)).isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> service.generateReport(loggedInInfo, request, OhipReportGenerationService.Mode.SOLO_REPORT))
                 .isInstanceOf(SecurityException.class);
         verifyNoInteractions(providerDao, billingDao, billingDetailDao, billActivityDao);
     }
 
     @Test
-    void shouldProcessOnlyTheAllowedProvider_whenLegacySimulationAndGenerationSelectAll() {
+    void shouldProcessOnlyTheAllowedProvider_whenAllAreSelected() {
         var request = authenticatedRequest();
         request.setParameter("monthCode", "A");
         request.setParameter("providers", "all");
@@ -222,14 +191,12 @@ class OhipReportGenerationServiceDependencyInjectionUnitTest {
         other.setOhipNo("654321");
         when(providerDao.getActiveProviders()).thenReturn(List.of(other, allowed));
         var extract = mock(OhipClaimExtractService.class);
-        when(extract.getHtmlValue()).thenReturn("allowed-preview");
         var scopedService = new OhipReportGenerationService(billActivityDao, providerDao, billingDao,
                 billingDetailDao, () -> extract, mock(org.springframework.transaction.PlatformTransactionManager.class), security, reviews, outputFilenames);
 
-        assertThat(scopedService.generateSimulation(request).htmlPreview()).isEqualTo("allowed-preview");
         assertThat(scopedService.generateReport(loggedInInfo, request, OhipReportGenerationService.Mode.SOLO_REPORT)).isEmpty();
-        verify(extract, times(2)).setProviderNo("123456");
-        verify(extract, times(2)).dbQueryForProvider("803601");
+        verify(extract).setProviderNo("123456");
+        verify(extract).dbQueryForProvider("803601");
         verify(extract, org.mockito.Mockito.never()).dbQuery();
         verify(extract, org.mockito.Mockito.never()).setProviderNo("654321");
     }

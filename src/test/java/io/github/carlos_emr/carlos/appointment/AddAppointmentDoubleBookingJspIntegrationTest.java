@@ -13,22 +13,22 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
+import io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWriteController;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentCardSaveService;
+import io.github.carlos_emr.carlos.appointment.web.AddAppointmentViewModelAssembler;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
-import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.RScheduleDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
-import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
-import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -67,23 +67,23 @@ class AddAppointmentDoubleBookingJspIntegrationTest {
         toDo.setColor("#FDFEC7");
         AppointmentStatusDao statuses = mock(AppointmentStatusDao.class);
         when(statuses.findActive()).thenReturn(List.of(toDo));
+        AddAppointmentViewModelAssembler addAssembler = new AddAppointmentViewModelAssembler(
+                mock(DemographicCustDao.class),
+                mock(ProviderDao.class),
+                mock(DemographicDao.class),
+                mock(EncounterFormDao.class),
+                APPOINTMENTS,
+                mock(SiteDao.class),
+                mock(AppointmentTypeDao.class),
+                statuses,
+                mock(LookupListManager.class),
+                mock(ScheduleDateDao.class),
+                mock(RScheduleDao.class));
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
                 .grantRole("doctor", "x", security)
-                .bean(OscarAppointmentDao.class, APPOINTMENTS)
-                .bean(AppointmentStatusDao.class, statuses)
-                .bean(AppointmentTypeDao.class, mock(AppointmentTypeDao.class))
-                .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
-                .bean(DemographicDao.class, mock(DemographicDao.class))
-                .bean(DemographicManager.class, mock(DemographicManager.class))
-                .bean(EncounterFormDao.class, mock(EncounterFormDao.class))
-                .bean(LookupListManager.class, mock(LookupListManager.class))
-                .bean(MyGroupDao.class, mock(MyGroupDao.class))
-                .bean(ProgramManager.class, mock(ProgramManager.class))
-                .bean(ProviderDao.class, mock(ProviderDao.class))
-                .bean(ProviderManager.class, mock(ProviderManager.class))
-                .bean(SiteDao.class, mock(SiteDao.class))
-                .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
+                .controller(ViewAppointmentWriteController.class,
+                        () -> new ViewAppointmentWriteController(addAssembler, mock(AppointmentCardSaveService.class)))
                 .start();
     }
 
@@ -108,7 +108,7 @@ class AddAppointmentDoubleBookingJspIntegrationTest {
         other.setName(otherName);
         when(APPOINTMENTS.search_appt(any(), eq(USER), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(List.of(other));
-        Document page = server.request(PAGE).parameter("bFirstDisp", "true").parameter("provider_no", USER)
+        Document page = server.open("/appointment/addappointment").parameter("bFirstDisp", "true").parameter("provider_no", USER)
                 .parameter("year", "2027").parameter("month", "2").parameter("day", "2")
                 .parameter("start_time", "18:30").parameter("duration", "15")
                 .render(AddAppointmentDoubleBookingJspIntegrationTest::signIn).assertOk().document();

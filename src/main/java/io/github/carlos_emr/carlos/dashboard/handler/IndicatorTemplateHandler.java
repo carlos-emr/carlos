@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import org.w3c.dom.Document;
+import org.w3c.dom.NodeList;
 
 /**
  * Converts a XML IndicatorTemplate string into several formats:
@@ -76,17 +77,32 @@ public class IndicatorTemplateHandler {
     private String validationMessage;
     private boolean validXML;
     private LoggedInInfo loggedInInfo;
+    private final ExcludeDemographicHandler excludeDemographicHandler;
 
     /**
      * Requires the proper IndicatorXMLTemplateSchema.xsd schema file to be set
      */
     public IndicatorTemplateHandler() {
+        this.excludeDemographicHandler = null;
         // default
         setSchema();
     }
 
     public IndicatorTemplateHandler(LoggedInInfo loggedInInfo, byte[] bytearray) {
+        this(loggedInInfo, bytearray, null);
+    }
+
+    /**
+     * Parses and validates an indicator template XML payload with user and exclusion lookup collaborators.
+     *
+     * @param loggedInInfo LoggedInInfo the active user context
+     * @param bytearray byte[] the raw XML template bytes
+     * @param excludeDemographicHandler ExcludeDemographicHandler handler for resolving excluded patients, or {@code null}
+     */
+    public IndicatorTemplateHandler(LoggedInInfo loggedInInfo, byte[] bytearray,
+                                    ExcludeDemographicHandler excludeDemographicHandler) {
         this.loggedInInfo = loggedInInfo;
+        this.excludeDemographicHandler = excludeDemographicHandler;
         setSchema();
         read(bytearray);
     }
@@ -95,6 +111,7 @@ public class IndicatorTemplateHandler {
      * Requires the proper IndicatorXMLTemplateSchema.xsd schema file to be set
      */
     public IndicatorTemplateHandler(byte[] bytearray) {
+        this.excludeDemographicHandler = null;
         setSchema();
         read(bytearray);
     }
@@ -133,7 +150,8 @@ public class IndicatorTemplateHandler {
         setIndicatorTemplateDocument(bytearray);
 
         if (isValidXML()) {
-            IndicatorTemplateXML indicatorTemplateXML = new IndicatorTemplateXML(loggedInInfo, getIndicatorTemplateDocument());
+            IndicatorTemplateXML indicatorTemplateXML = new IndicatorTemplateXML(
+                    loggedInInfo, getIndicatorTemplateDocument(), excludeDemographicHandler);
             setIndicatorTemplateXML(indicatorTemplateXML);
             setIndicatorTemplateEntity(indicatorTemplateEntityFromXML(getIndicatorTemplateXML()));
         }
@@ -166,6 +184,12 @@ public class IndicatorTemplateHandler {
     private void setIndicatorTemplateXML(IndicatorTemplateXML indicatorTemplateXML) {
         indicatorTemplateXML.setTemplate(new String(this.bytearray));
         this.indicatorTemplateXML = indicatorTemplateXML;
+    }
+
+    /** The name by which the shared outcomes dashboard knows the metric, or {@code null}. */
+    public String getSharedMetricSetName() {
+        NodeList names = getIndicatorTemplateDocument().getElementsByTagName("sharedMetricSetName");
+        return names.getLength() == 0 ? null : names.item(0).getTextContent();
     }
 
     public Schema getSchema() {

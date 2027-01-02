@@ -52,63 +52,114 @@ test('toolbar copies a preset, keeps trusted typing and clears a stale recipient
 test('consultation specialist selection and Add Recipient keep the raw fax and name without the phone script', () => {
     const fax = field(''), recipient = field('');
     const hidden = [], cells = [];
+    const table = {appendChild() {}};
     let select;
-    function jQuery(selector) {
-        if (selector === '#searchHealthCareTeamInput') return recipient;
+    function element(tag) {
         return {
-            attr(attributes) {
-                if (selector === '<input>') hidden.push(attributes);
-                return this;
-            },
-            text(value) {
-                if (selector === '<td>') cells.push(value);
-                return this;
-            },
-            addClass() {return this;}, append() {return this;}, on() {return this;}
+            tag,
+            dataset: {},
+            children: [],
+            appendChild(child) {
+                this.children.push(child);
+                if (child.tag === 'input' && child.type === 'hidden') hidden.push(child);
+                if (child.tag === 'td') cells.push(child.textContent);
+                return child;
+            }
         };
     }
-    const context = {window: {}, document: {getElementById: () => fax}, jQuery, updateFaxButton() {}};
+    const elements = {
+        copytoSpecialistFax: fax,
+        searchHealthCareTeamInput: recipient,
+        addFaxRecipient: table
+    };
+    const jQuery = selector => {
+        if (selector === '#searchHealthCareTeamInput') return recipient;
+        return {length: 0};
+    };
+    recipient.length = 1;
     recipient.autocomplete = options => {select = options.select;};
-    const jsp = consultation + 'ConsultationFormRequest.jsp';
-    vm.runInNewContext(block(jsp, 'function AddOtherFaxProvider()', 'function removeRecipient(')
-        + block(jsp, 'jQuery("#searchHealthCareTeamInput").autocomplete({', '// Event listener for letterhead'), context);
+    const context = {
+        window: {},
+        document: {
+            getElementById: id => elements[id] || null,
+            createElement: element,
+            createTextNode: text => ({text})
+        },
+        pageJQuery: jQuery,
+        settings: {contactSearchUrl: '/contacts', messages: {removeButtonLabel: 'remove'}},
+        updateFaxButton() {}
+    };
+    vm.runInNewContext(
+        block('js/encounter/carlosConsultationFormRequest.js', 'function setCopyFax(', 'function switchProvider(')
+        + block('js/encounter/carlosConsultationFormSpecialists.js', 'function initContactSearchAutocomplete(', 'function updateEFormLink('),
+        context
+    );
+    context.initContactSearchAutocomplete();
     select({preventDefault() {}}, {item: {contact: {fax: raw, lastName: name, firstName: 'Test'}}});
     assert.equal(fax.value, raw);
-    context.AddOtherFaxProvider();
-    assert.deepEqual(cells, [name + ', Test', raw]);
+    context.addOtherFaxProvider();
+    assert.deepEqual(cells, [name + ', Test', raw, undefined]);
     assert.equal(hidden.length, 1);
     assert.equal(hidden[0].name, 'faxRecipients');
     assert.deepEqual(JSON.parse(hidden[0].value), {name: name + ', Test', fax: raw});
     assert.equal(fax.value, '');
     assert.equal(recipient.value, '');
-    context.AddOtherFaxProvider();
+    context.addOtherFaxProvider();
     assert.equal(hidden.length, 1);
 });
 
 test('cover Add Recipient assigns the exact copy to both native form fields without the phone script', () => {
-    const nodes = new Map();
-    function $(selector) {
-        if (!nodes.has(selector)) {
+    const coverJsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/fax/CoverPage.jsp'), 'utf8');
+    assert.match(coverJsp, /<carlos:script\s+src="\/js\/fax\/coverPage\.js"/);
+    const elements = new Map();
+    const getOrCreate = id => {
+        if (!elements.has(id)) {
             const node = field('');
-            node[0] = node;
-            node.click = callback => {node.run = callback;};
-            node.append = node.attr = () => node;
-            nodes.set(selector, node);
+            node.className = '';
+            node.classList = {add() {}, remove() {}, toggle() {}};
+            node.children = [];
+            node.attributes = {};
+            node.setAttribute = (k, v) => { node.attributes[k] = v; };
+            node.append = (...items) => { node.children.push(...items); };
+            node.focus = () => {};
+            elements.set(id, node);
         }
-        return nodes.get(selector);
-    }
+        return elements.get(id);
+    };
+    const makeElement = tag => {
+        const el = field('');
+        el.tagName = tag.toUpperCase();
+        el.className = '';
+        el.children = [];
+        el.attributes = {};
+        el.setAttribute = (k, v) => { el.attributes[k] = v; };
+        el.append = (...items) => { el.children.push(...items); };
+        return el;
+    };
     const fax = raw + '"\\<memo>\t&';
-    $('#additionalRecipient_name').val(name);
-    $('#additionalRecipient_fax').val(fax);
-    vm.runInNewContext(block('WEB-INF/jsp/fax/CoverPage.jsp', '$("#additionalRecipient_fax_btn").click(',
-        '/*\n         * Validate the form'), {$, window: {}});
-    $('#additionalRecipient_fax_btn').run();
+    getOrCreate('additionalRecipient_name').value = name;
+    getOrCreate('additionalRecipient_fax').value = fax;
+    const context = {
+        document: {getElementById: getOrCreate, createElement: makeElement},
+        window: {},
+    };
+    vm.runInNewContext(block('js/fax/coverPage.js',
+        "const addBtn = document.getElementById('additionalRecipient_fax_btn');",
+        '\n        if ($ && $.validator)'), context);
+    getOrCreate('additionalRecipient_fax_btn').dispatchEvent({type: 'click'});
+    const hidden = [];
+    const collect = node => {
+        if (node.tagName === 'INPUT' && node.type === 'hidden') hidden.push(node);
+        for (const child of node.children || []) collect(child);
+    };
+    collect(getOrCreate('fax-additional-recipients'));
     for (const key of ['faxRecipients', 'copyToRecipients']) {
-        const fragment = $('<input type="hidden" name="' + key + '"/>').val();
-        assert.deepEqual(JSON.parse('{' + fragment + '}'), {name, fax});
+        const input = hidden.find(el => el.name === key);
+        assert.ok(input, `Missing hidden field ${key}`);
+        assert.deepEqual(JSON.parse('{' + input.value + '}'), {name, fax});
     }
-    assert.equal($('#additionalRecipient_fax').val(), '');
-    assert.equal($('#additionalRecipient_name').val(), '');
+    assert.equal(getOrCreate('additionalRecipient_fax').value, '');
+    assert.equal(getOrCreate('additionalRecipient_name').value, '');
 });
 
 test('directory selection fills both fields and signals both changes without the phone script', () => {
@@ -128,13 +179,15 @@ test('the CPSO picker fills the chosen physician and closes its list without the
     const fields = {};
     for (const id of ['firstName', 'lastName', 'address', 'phone', 'fax']) fields[id] = field('');
     const physician = {firstName: 'Test', lastName: name, address: 'Clinic', phone: raw, fax: raw};
-    const row = {data: () => physician, on(events, callback) {this.choose = callback;}};
-    let hidden = false;
-    const context = {row, window: {}, container: {hide() {hidden = true;}},
-        document: {getElementById: id => fields[id]}, $: key => key === row ? row : fields[key.slice(1)]};
-    vm.runInNewContext(block(consultation + 'config/AddSpecialist.jsp',
-        "row.on('click keypress',", 'container.append(row);'), context);
-    row.choose({type: 'click'});
+    const classes = new Set(['is-visible']);
+    const resultsContainer = {classList: {remove(cls) { classes.delete(cls); }}};
+    const context = {window: {}, document: {getElementById: id => fields[id]}};
+    const addSpecialistJs = 'js/encounter/carlosAddSpecialist.js';
+    vm.runInNewContext(block(addSpecialistJs, 'function applyPhysician(', 'function renderCpsoRow('), context);
+    const renderRow = block(addSpecialistJs, 'function renderCpsoRow(', 'function initCpsoSearch(');
+    assert.match(renderRow, /row\.addEventListener\('click',\s*\(\)\s*=>\s*applyPhysician\(physician,\s*resultsContainer\)\);/);
+    assert.match(renderRow, /if \(event\.key === 'Enter'\)[\s\S]*applyPhysician\(physician,\s*resultsContainer\);/);
+    context.applyPhysician(physician, resultsContainer);
     for (const id of Object.keys(fields)) assert.equal(fields[id].value, physician[id]);
-    assert.equal(hidden, true);
+    assert.equal(classes.has('is-visible'), false);
 });

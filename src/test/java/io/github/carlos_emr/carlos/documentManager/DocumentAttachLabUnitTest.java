@@ -41,7 +41,12 @@ class DocumentAttachLabUnitTest extends CarlosUnitTestBase {
         eforms = createAndRegisterMock(EFormDataDao.class);
         transactions = createAndRegisterMock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        attachments = new DocumentAttach(42, false);
+        attachments = new DocumentAttach(42, false, collaborators(null));
+    }
+
+    private DocumentAttach.Collaborators collaborators(AttachmentSelectionAccess access) {
+        return new DocumentAttach.Collaborators(
+                consultDocs, eformDocs, access, null, transactions, consults, null, null, eforms, routing, null, null);
     }
 
     private void consultOwner(int patient) {
@@ -179,7 +184,7 @@ class DocumentAttachLabUnitTest extends CarlosUnitTestBase {
     void shouldRejectNonHl7BeforeWrites_whenOceanCannotCarryLabSource() {
         consultOwner(42);
         routed("MDS", 7, 42);
-        DocumentAttach ocean = new DocumentAttach(42, true);
+        DocumentAttach ocean = new DocumentAttach(42, true, collaborators(null));
         assertThatThrownBy(() -> ocean.attachToConsult(new String[]{"MDS:7"}, DocumentType.LAB, "provider", 12))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Ocean");
         verify(consultDocs, never()).persist(any());
@@ -194,7 +199,7 @@ class DocumentAttachLabUnitTest extends CarlosUnitTestBase {
         when(consultDocs.findByRequestIdDocTypeForUpdate(12, "D")).thenReturn(List.of(existing));
         when(access.validate(eq(info), eq(DocumentType.DOC), eq(42), any(), any()))
                 .thenThrow(new IllegalArgumentException("Attachment does not belong to this patient"));
-        DocumentAttach secured = new DocumentAttach(info, 42, false);
+        DocumentAttach secured = new DocumentAttach(info, 42, false, collaborators(access));
         assertThatThrownBy(() -> secured.attachToConsult(new String[]{"8"}, DocumentType.DOC, "provider", 12))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(existing.getDeleted()).isNull();
@@ -210,8 +215,9 @@ class DocumentAttachLabUnitTest extends CarlosUnitTestBase {
         var info = new LoggedInInfo();
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(info, "_lab", "r", "42")).thenReturn(canRead);
-        registerMock(AttachmentSelectionAccess.class, new AttachmentSelectionAccess(security, null, null, null, null));
-        var secured = new DocumentAttach(info, 42, false);
+        var access = new AttachmentSelectionAccess(security, null, null, null, null);
+        registerMock(AttachmentSelectionAccess.class, access);
+        var secured = new DocumentAttach(info, 42, false, collaborators(access));
         // A page opened before the upgrade may still submit its old placeholder.
         String[] selection = {"RESTRICTED"};
         assertThatThrownBy(() -> secured.attachToEForm(selection, DocumentType.LAB, "provider", 12))
@@ -229,7 +235,7 @@ class DocumentAttachLabUnitTest extends CarlosUnitTestBase {
         EFormDocs existing = new EFormDocs(12, 7, "D", "provider");
         when(eformDocs.findByFdidIdDocTypeForUpdate(12, "D")).thenReturn(List.of(existing));
         when(access.validate(info, DocumentType.DOC, 42, List.of("7"), List.of("7"))).thenReturn(false);
-        new DocumentAttach(info, 42, false).attachToEForm(new String[]{"7"}, DocumentType.DOC, "provider", 12);
+        new DocumentAttach(info, 42, false, collaborators(access)).attachToEForm(new String[]{"7"}, DocumentType.DOC, "provider", 12);
         verify(eformDocs, never()).persist(any());
         verify(eformDocs, never()).merge(any());
         assertThat(existing.getDeleted()).isNull();

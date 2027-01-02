@@ -26,7 +26,7 @@ const h = require('./playwright-harness');
 const bc = require('./bc-billing-fixture');
 const { seedAppointment } = require('./gap-billing-support');
 
-/** The provider-scoped property rows BC Billing Preferences saves (SaveBillingPreferences2Action). */
+/** The provider-scoped property rows BC Billing Preferences saves (BillingPreferencesService). */
 const PREFERENCE_PROPERTIES = ['default_billing_form', 'default_billing_provider', 'bc_default_service_location',
   'invoice_payee_info', 'invoice_payee_display_clinic', 'auto_populate_refer'];
 
@@ -127,16 +127,20 @@ function bcBillingWrites(s, targets, providerNo) {
     { label: 'Receive Payment (receivePaymentAction)', route: 'billing/CA/BC/receivePaymentAction',
       params: params({ billNo: bill.billingNo, billingmasterNo: bill.billingmasterNo, amountReceived: '1.00', paymentMethod: '1', isRefund: 'false' }),
       snapshot: owned },
-    { label: 'the WCB form Save and Close (formwcb)', route: 'billing/CA/BC/formwcb',
-      params: params({ demographic_no: patient, wcbFormId: '', bNewForm: '1', w_lname: marker, w_fname: 'Workflow', saveAndClose: 'Save and Close' }),
+    { label: 'the WCB form Save and Close (formwcbSaveAndClose)', route: 'billing/CA/BC/formwcbSaveAndClose',
+      params: params({ demographic_no: patient, wcbFormId: '', w_lname: marker, w_fname: 'Workflow' }),
       snapshot: wcb },
-    { label: 'the WCB correction Submit (billingTeleplanCorrectionWCB)', route: 'billing/CA/BC/billingTeleplanCorrectionWCB',
-      params: params({ billingNo: bill.billingNo, billing_no: bill.billingNo, id: '', demographicNumber: patient, w_lname: marker, submit: 'Submit' }),
+    { label: 'the WCB correction Submit (billingTeleplanCorrectionWCBSave)', route: 'billing/CA/BC/billingTeleplanCorrectionWCBSave',
+      params: params({ billingNo: bill.billingNo, id: '', demographicNumber: patient, w_lname: marker }),
       snapshot: () => `${owned()}#${wcb()}` },
+    { label: 'Adjust Bill Settle Bill (reprocessBillSettle)', route: 'billing/CA/BC/reprocessBillSettle',
+      params: params({ billingmasterNo: bill.billingmasterNo, locationVisit: '00' }), snapshot: owned },
+    { label: 'Bill Status Settle (reprocessBillSettleSelected)', route: 'billing/CA/BC/reprocessBillSettleSelected',
+      params: params({ billCheck: `${bill.billingNo}_${bill.billingmasterNo}` }), snapshot: owned },
     { label: 'Manage Billing Codes Add Code (billingAddCode)', route: 'billing/CA/BC/billingAddCode',
-      params: params({ code: codes.added, desc: `${marker} added`, value: '1.00', whereTo: '' }), snapshot: fee },
-    { label: "Manage Billing Codes' fee save (billingEditCode)", route: 'billing/CA/BC/billingEditCode',
-      params: params({ method: 'ajaxCodeUpdate', id: codes.feeId, val: '99.99', codeId: codes.feeId }), snapshot: fee },
+      params: params({ code: codes.added, desc: `${marker} added`, value: '1.00' }), snapshot: fee },
+    { label: "Manage Billing Codes' fee save (billingEditCodeSave)", route: 'billing/CA/BC/billingEditCodeSave',
+      params: params({ id: codes.feeId, val: '99.99', codeId: codes.feeId }), snapshot: fee },
     { label: 'Manage Private Bill Delete (DeletePrivateCode)', route: 'billing/CA/BC/DeletePrivateCode',
       params: params({ code: codes.feeId }), snapshot: fee },
     { label: 'the association editor Save (saveAssocAction)', route: 'billing/CA/BC/saveAssocAction',

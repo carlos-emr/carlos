@@ -52,9 +52,9 @@ import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.eform.EFormRoleAccess;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctViewConsultationRequestsUtil;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEForm2Action;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.operation.HistoryMarkResolver.Mark;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
@@ -244,7 +244,7 @@ class ListBlockLoadersUnitTest {
 
         private EctViewConsultationRequestsUtil requests(List<String> ids, List<String> services, List<String> specialists,
                                                          List<String> dates, List<String> statuses) {
-            EctViewConsultationRequestsUtil util = new EctViewConsultationRequestsUtil();
+            EctViewConsultationRequestsUtil util = new EctViewConsultationRequestsUtil(null, null, null, null);
             util.ids = ids;
             util.service = services;
             util.vSpecialist = specialists;
@@ -333,10 +333,10 @@ class ListBlockLoadersUnitTest {
         @Test
         @DisplayName("should list each started form by its latest row, most recent first, flagging a requisition without a report")
         void shouldListStartedForms_mostRecentFirst() {
-            site.register("Rourke 2017", "../form/formrourke2017complete.jsp?demographic_no=", "formRourke", 1);
-            site.register("Lab Req 2007", "../form/formlabreq07.jsp?demographic_no=", "formLabReq07", 2);
-            site.register("Never started", "../form/formannual.jsp?demographic_no=", "formUnused", 3);
-            site.register("Link only", "../form/formchf.jsp?demographic_no=", "", 4);
+            site.register("Rourke 2017", "../form/formDischargeSummary.jsp?demographic_no=", "formRourke", 1);
+            site.register("Lab Req 2007", "../form/formcounsellorassessment.jsp?demographic_no=", "formLabReq07", 2);
+            site.register("Never started", "../form/formreceptionassessment.jsp?demographic_no=", "formUnused", 3);
+            site.register("Link only", "../form/formselect.jsp?demographic_no=", "", 4);
             site.row(2, "formRourke", 5, "2024-02-02", "101", null);
             site.row(2, "formLabReq07", 6, "2025-01-01", "101", null);
             site.row(2, "formLabReq07", 7, "2025-03-03", "101", null);
@@ -481,8 +481,8 @@ class ListBlockLoadersUnitTest {
             when(security.getRoles(info)).thenReturn(List.of(doctor));
             List<EFormData> forms = List.of(eform(2, "Restricted", "FAKE note", "doctor", false));
             List<EFormData> allowed = List.of(eform(1, "Intake", "FAKE visit", null, false));
-            try (MockedStatic<EctDisplayEForm2Action> box = mockStatic(EctDisplayEForm2Action.class)) {
-                box.when(() -> EctDisplayEForm2Action.filterRoles(forms, "999998", List.of("doctor"))).thenReturn(allowed);
+            try (MockedStatic<EFormRoleAccess> roles = mockStatic(EFormRoleAccess.class)) {
+                roles.when(() -> EFormRoleAccess.filterRoles(forms, "999998", List.of("doctor"))).thenReturn(allowed);
 
                 assertThat(new EFormBlockLoader.LegacyEFormReads(security).allowedFor(forms, info)).isSameAs(allowed);
             }

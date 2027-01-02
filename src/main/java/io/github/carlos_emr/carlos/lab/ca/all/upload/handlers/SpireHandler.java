@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
+import io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
@@ -51,23 +52,31 @@ public class SpireHandler implements MessageHandler {
 
     Logger logger = MiscUtils.getLogger();
 
+    @Override
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
+        throw new IllegalStateException("MessageUploader and RepeatedLabReport must be supplied");
+    }
+
+    @Override
+    public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr,
+                        MessageUploader messageUploader, RepeatedLabReport repeatedLabReport,
+                        PhsStarHandlerFactory phsStarHandlerFactory) {
 
         int i = 0;
         try {
             ArrayList<String> messages = Utilities.separateMessages(fileName);
             for (i = 0; i < messages.size(); i++) {
                 String msg = messages.get(i);
-                if (RepeatedLabReport.isStored(loggedInInfo, "Spire", msg)) {
+                if (repeatedLabReport.isStored(loggedInInfo, "Spire", msg)) {
                     // A duplicate is skipped, not the rest of the file (#7002): the messages
                     // after it are other results and still have to be filed.
                     continue;
                 }
-                MessageUploader.routeReport(loggedInInfo, serviceName, "Spire", msg, fileId);
+                messageUploader.routeReport(loggedInInfo, serviceName, "Spire", msg, fileId);
 
             }
         } catch (Exception e) {
-            MessageUploader.clean(fileId);
+            messageUploader.clean(fileId);
             logger.error("Could not upload message: {}", LogSafe.exceptionTrace(e));
             return null;
         }

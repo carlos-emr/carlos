@@ -101,7 +101,7 @@ DrugRef's Holbrook data (`fetch("interactions_byATC", atcCodes)`). Issue #4506 r
 that the page never asked.
 
 - **Flow.** Whenever a card is staged or removed (and on load), `share/javascript/rx-interaction-warnings.js`
-  requests `GET rx/interactionWarnings?demographicNo=N` (`RxInteractionWarnings2Action`). The server checks
+  requests `GET rx/interactionWarnings?demographicNo=N` (`RxInteractionWarningsController`). The server checks
   every staged drug's ATC code against the other staged drugs and the patient's current medications
   (`RxInteractionWarningService`) and answers JSON; the page fills the card's `major_/moderate_/minor_/unknown_<randomId>`
   marker, with the effect, evidence and DrugRef's comment in the tooltip. Interactions among current

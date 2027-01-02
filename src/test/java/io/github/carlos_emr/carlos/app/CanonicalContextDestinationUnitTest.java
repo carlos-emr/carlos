@@ -26,7 +26,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
@@ -38,25 +37,22 @@ import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockFilterConfig;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockServletContext;
+import org.springframework.ui.ExtendedModelMap;
 
-import io.github.carlos_emr.carlos.login.Login2Action;
-import io.github.carlos_emr.carlos.login.Logout2Action;
+import io.github.carlos_emr.carlos.login.LoginMessages;
+import io.github.carlos_emr.carlos.login.LogoutController;
 import io.github.carlos_emr.carlos.login.OAuthData;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
-import io.github.carlos_emr.carlos.login.gate.BaseLoginPageView2Action;
 import io.github.carlos_emr.carlos.sec.LoginFilter;
 import io.github.carlos_emr.carlos.sec.UnauthenticatedRejectionResolver;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -65,12 +61,13 @@ import io.github.carlos_emr.carlos.utility.UserActivityFilter;
 import io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResource;
 import io.github.carlos_emr.carlos.webserv.oauth.RequestToken;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Verifies canonical context-path handling and safe local destination resolution across
- * {@link ContainerRequestPath} and the 9 context-derived destination components:
+ * {@link ContainerRequestPath} and the context-derived destination components:
  * {@link UnauthenticatedRejectionResolver}, {@link LoginFilter}, {@link UserActivityFilter},
- * {@link Login2Action}, {@link BaseLoginPageView2Action},
- * {@link AuthorizeResource}, {@link LogoutBroadcastFilter}, and {@link Logout2Action}.
+ * {@link LoginMessages}, {@link AuthorizeResource}, {@link LogoutBroadcastFilter}, and {@link LogoutController}.
  *
  * @since 2026-12-06
  */
@@ -141,7 +138,7 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
         assertThat(ContainerRequestPath.stripPathParameters("/a;x=1/b;y=2")).isEqualTo("/a/b");
 
         // Cover null FilterConfig branches on filters
-        new LoginFilter().init(null);
+        new LoginFilter(mock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class)).init(null);
         new UserActivityFilter().init(null);
         new LogoutBroadcastFilter().init(null);
     }
@@ -166,11 +163,10 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
         io.github.carlos_emr.carlos.security.AccountLivenessResolver liveness =
                 mock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class);
         when(liveness.isLoginLive(42)).thenReturn(false);
-        registerMock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class, liveness);
 
         MockServletContext sc = new MockServletContext();
         sc.setContextPath("/carlos");
-        LoginFilter filter = new LoginFilter();
+        LoginFilter filter = new LoginFilter(liveness);
         filter.init(new MockFilterConfig(sc));
 
         MockHttpServletRequest request = new MockHttpServletRequest(sc, "GET", "/carlos/provider/providercontrol");
@@ -213,48 +209,17 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should use canonical context path in Login2Action loginFailedRedirectUrl")
-    void shouldUseConfiguredContext_inLogin2Action() {
+    @DisplayName("should use canonical context path in LoginMessages loginFailedRedirectUrl")
+    void shouldUseConfiguredContext_inLoginMessages() {
         MockServletContext sc = new MockServletContext();
         sc.setContextPath("/carlos");
         MockHttpServletRequest request = new MockHttpServletRequest(sc, "POST", "/carlos/login");
         request.setContextPath("//evil.example");
 
-        assertThat(Login2Action.loginFailedRedirectUrl(request, "login.errorAccountLocked"))
+        assertThat(LoginMessages.loginFailedRedirectUrl(request, "login.errorAccountLocked"))
                 .isEqualTo("/carlos/loginfailed?errorCode=login.errorAccountLocked");
-        assertThat(Login2Action.loginFailedRedirectUrl(request, "Invalid"))
+        assertThat(LoginMessages.loginFailedRedirectUrl(request, "Invalid"))
                 .isEqualTo("/carlos/loginfailed?errorCode=login.errorUnableToProcess");
-    }
-
-    @Test
-    @DisplayName("should use canonical context path in BaseLoginPageView2Action and SelectFacility2Action")
-    void shouldUseConfiguredContext_inLoginGateActions() throws Exception {
-        MockServletContext sc = new MockServletContext();
-        sc.setContextPath("/carlos");
-        MockHttpServletRequest request = new MockHttpServletRequest(sc, "GET", "/carlos/select_facility");
-        request.setContextPath("//evil.example");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        BaseLoginPageView2Action gate = new BaseLoginPageView2Action() {
-            @Override
-            protected String requiredSessionAttribute() {
-                return "user";
-            }
-        };
-
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(request);
-            struts.when(ServletActionContext::getResponse).thenReturn(response);
-
-            assertThat(gate.execute()).isEqualTo(ActionSupport.NONE);
-            assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
-
-            MockHttpServletRequest postReq = new MockHttpServletRequest(sc, "POST", "/carlos/select_facility");
-            postReq.setContextPath("//evil.example");
-            MockHttpServletResponse postResp = new MockHttpServletResponse();
-            struts.when(ServletActionContext::getRequest).thenReturn(postReq);
-            struts.when(ServletActionContext::getResponse).thenReturn(postResp);
-        }
     }
 
     @Test
@@ -328,8 +293,8 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should use canonical context path for cookie deletion in Logout2Action")
-    void shouldUseConfiguredContext_inLogout2Action() throws Exception {
+    @DisplayName("should use canonical context path for cookie deletion in LogoutController")
+    void shouldUseConfiguredContext_inLogoutController() throws Exception {
         MockServletContext sc = new MockServletContext();
         sc.setContextPath("/carlos");
         MockHttpServletRequest request = new MockHttpServletRequest(sc, "POST", "/carlos/logout");
@@ -337,18 +302,13 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
         request.setCookies(new Cookie("JSESSIONID", "abc"));
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(request);
-            struts.when(ServletActionContext::getResponse).thenReturn(response);
+        assertThat(newController(LogoutController.class).logout(request, response, new ExtendedModelMap()))
+                .isEqualTo("redirect:/index");
 
-            Logout2Action action = new Logout2Action();
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
-
-            List<String> paths = java.util.Arrays.stream(response.getCookies())
-                    .map(Cookie::getPath)
-                    .toList();
-            assertThat(paths).containsExactly("/carlos", "/");
-        }
+        List<String> paths = java.util.Arrays.stream(response.getCookies())
+                .map(Cookie::getPath)
+                .toList();
+        assertThat(paths).containsExactly("/carlos", "/");
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {

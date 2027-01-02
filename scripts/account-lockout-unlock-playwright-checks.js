@@ -15,7 +15,7 @@
  * The shared test account is never submitted on the login form: all probes use a second browser
  * context and owned throwaway usernames only. This check requires username-based locking
  * (login_lock=true), multisites=on and the test administrator's site-access privacy permission:
- * UnLock2Action scopes the list only with all three, so the manifest runs it in the multisite
+ * UnLockController scopes the list only with all three, so the manifest runs it in the multisite
  * profile. Any failure
  * after probing releases only these owned usernames before the browser closes. Cleanup never
  * unlocks a client address or clears the global login registry.
@@ -123,15 +123,15 @@ async function workflow(s) {
     const navigated = admin.waitForEvent('framenavigated', { predicate: candidate => candidate === frame, timeout: 20000 });
     navigated.catch(() => {});
     const posted = admin.waitForRequest(request => request.method() === 'POST'
-      && new URL(request.url()).pathname.endsWith('/admin/UnLock'), { timeout: 20000 });
+      && new URL(request.url()).pathname.endsWith('/admin/UnLockAccount'), { timeout: 20000 });
     posted.catch(() => {});
-    await frame.locator('input[name="submit"]').click();
+    await frame.locator('form[name="baseurl"] input[type="submit"]').click();
     submittedUnlock = (await posted).postData();
     await navigated;
     await frame.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
     return (await frame.locator('.alert-success').innerText({ timeout: 10000 }).catch(() => '')).replace(/\s+/g, ' ').trim();
   }
-  // UnLock2Action removes the entry on a POST before it renders the page, so this works even
+  // UnLockController removes the entry on a POST before it renders the page, so this works even
   // when rendering the Unlock page fails. The XHR goes through the admin page, where CSRFGuard's
   // hijacked XMLHttpRequest adds the session token. A key that is not locked is a no-op.
   async function releaseOwnLocks() {
@@ -141,10 +141,10 @@ async function workflow(s) {
     for (const key of [username, ...deniedFixtures.map(item => item.username)]) {
       const status = await admin.evaluate(({ url, key }) => new Promise(resolve => {
         const xhr = new XMLHttpRequest();
-        xhr.open('POST', url);
+        xhr.open('POST', `${url}Account`);
         xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
         xhr.onloadend = () => resolve(xhr.status);
-        xhr.send(new URLSearchParams({ userName: key, submit: 'Unlock' }).toString());
+        xhr.send(new URLSearchParams({ userName: key }).toString());
       }), { url, key });
       console.log(`  Release POST for an owned throwaway username answered HTTP ${status}`);
     }
@@ -268,13 +268,13 @@ async function workflow(s) {
       async function replayFor(target) {
         const form = Object.fromEntries(new URLSearchParams(submittedUnlock));
         form.userName = target;
-        return s.context.request.post(h.appUrl(config.baseUrl, '/admin/UnLock'), {
+        return s.context.request.post(h.appUrl(config.baseUrl, '/admin/UnLockAccount'), {
           form, headers: { Referer: frame.url(), Origin: new URL(config.baseUrl).origin },
         });
       }
       const replay = await replayFor(username);
       h.assert(replay.status() === 200 && (await replay.text()).includes('Account was not in the lock list'),
-        'The captured form/CSRF replay did not reach the action harmlessly');
+        'The captured form/CSRF replay did not reach the controller harmlessly');
       await expectValue(sql, `SELECT COUNT(*) FROM log WHERE action='unlock' AND content='adminUnlock' AND contentId=${user}
         AND provider_no=${h.sqlString(s.provider)}`, '1', 'Replay wrote another unlock audit');
       for (const denied of deniedFixtures) {

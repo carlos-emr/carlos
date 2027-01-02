@@ -329,7 +329,7 @@ final class CdsExportCareCaptureFixture {
         return row(Plan.MEASUREMENTS_CURRENT.table(), id, fields);
     }
 
-    /** EctDeleteData2Action's archive of an observation deleted in error. */
+    /** MeasurementHistoryController's archive of an observation deleted in error. */
     static CdsExportCapturedTextRowDto deleted(long id, long original) {
         var fields = new HashMap<String, String>();
         Plan.MEASUREMENTS_DELETED.columns().forEach(column -> fields.put(column, null));

@@ -38,7 +38,7 @@ import io.github.carlos_emr.carlos.utility.CachedDateFormats;
 
 /**
  * The text form of a chart note's encounter (observation) date, as the eChart note editor shows it
- * in its {@code observation_date} field and posts it back to {@link CaseManagementEntry2Action}.
+ * in its {@code observation_date} field and posts it back to {@link CaseManagementEntryController}.
  *
  * <p><b>Why one fixed form.</b> The field round-trips through the browser: the server renders the
  * stored date into it, the clinician may change it with the calendar, and the save parses it again.

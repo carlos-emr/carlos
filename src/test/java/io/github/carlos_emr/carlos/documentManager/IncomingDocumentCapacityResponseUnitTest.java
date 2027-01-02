@@ -21,7 +21,7 @@ class IncomingDocumentCapacityResponseUnitTest {
         request.setContextPath("/carlos");
         request.setMethod("POST");
         request.setParameter("method", "addIncomingDocument");
-        request.setParameter("pdfAction", "DeletePage");
+        request.setParameter("degrees", "-90");
         return request;
     }
 
@@ -33,17 +33,16 @@ class IncomingDocumentCapacityResponseUnitTest {
         request.setParameter("pdfExtractPageNumber", "2,4");
         request.setParameter("flagproviders", "10", "20");
         var response = new MockHttpServletResponse();
-        var writer = new StringWriter();
-        IncomingDocumentCapacityResponse.pageEditBusy(request, response, writer, "1", "Fax", "2");
-        var html = Jsoup.parse(writer.toString());
+        IncomingDocumentCapacityResponse.pageEditBusy(request, response, "IncomingDocsDeletePage", "1", "Fax", "2");
+        var html = Jsoup.parse(response.getContentAsString());
         assertThat(response.getStatus()).isEqualTo(503);
-        assertThat(html.select("form").attr("action")).isEqualTo("/carlos/documentManager/ViewIncomingDocs");
+        assertThat(html.select("form").attr("action")).isEqualTo("/carlos/documentManager/IncomingDocsDeletePage");
         assertThat(html.select("form").attr("data-accepted")).isEqualTo("false");
         assertThat(html.select("input[name=sourceRevision]").val()).isEqualTo("a".repeat(64));
         assertThat(html.select("input[name=CSRF-TOKEN]").val()).isEqualTo("token");
-        assertThat(html.select("input[name=pdfAction]").val()).isEqualTo("DeletePage");
+        assertThat(html.select("input[name=degrees]").val()).isEqualTo("-90");
         assertThat(html.select("input[name=flagproviders]").eachAttr("value")).containsExactly("10", "20");
-        assertThat(html.select("a").attr("href")).doesNotContain("pdfAction", "sourceRevision");
+        assertThat(html.select("a").attr("href")).doesNotContain("degrees", "sourceRevision");
         assertThat(html.select("a").attr("id")).isEqualTo("incoming-page-edit-cancel");
         assertThat(html.select("script").attr("src")).isEqualTo("/carlos/js/incomingDocumentPageEditWait.js");
     }
@@ -102,7 +101,7 @@ class IncomingDocumentCapacityResponseUnitTest {
         IncomingDocumentCapacityResponse.filingBusy(request, response);
         var html = Jsoup.parse(response.getContentAsString());
         assertThat(response.getStatus()).isEqualTo(503);
-        assertThat(html.select("form").attr("action")).isEqualTo("/carlos/documentManager/ManageDocument");
+        assertThat(html.select("form").attr("action")).isEqualTo("/carlos/documentManager/ManageDocumentAddIncoming");
         assertThat(html.select("input[name=documentDescription]").val()).isEqualTo(request.getParameter("documentDescription"));
         assertThat(html.select("input[name=flagproviders]").eachAttr("value")).containsExactly("10", "20");
         assertThat(html.select("input[name=CSRF-TOKEN]").val()).isEqualTo("private-token");
@@ -186,7 +185,7 @@ class IncomingDocumentCapacityResponseUnitTest {
     void unreadablePageCountPreservesPriorErrorWithoutAutomaticReplay() throws Exception {
         var request = request();
         request.setMethod("POST");
-        request.setParameter("pdfAction", "DeletePage");
+        request.setParameter("degrees", "-90");
         var response = new MockHttpServletResponse();
         var writer = new java.io.StringWriter();
         IncomingDocumentCapacityResponse.pageCountFailed(request, response, writer, "1", "File", "2", "1", "Edit <failed>");

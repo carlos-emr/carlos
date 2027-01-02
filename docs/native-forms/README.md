@@ -1,15 +1,28 @@
 # Configurable native forms in CARLOS
 
 **Form-independent generic engine (`io.github.carlos_emr.carlos.form.engine.*`).** See the [engine handoff](engine-handoff.md), [acceptance protocol](engine-acceptance.md), [specification](spec/README.md), and [61-workflow worklist](engine-workflows.md). The generic engine supports JSON-only package installation, generic and mapped/continued storage (`common/V1.0.59.104__native_form_store.sql`), eChart notices for inaccessible history, dedicated read-only FHIR export (`FormLifecycle.export`), and an acyclic subpackage architecture (`contract`, `status`, `plan`, `expression`, `spec`, `compiler`, `store`, `catalog`, `availability`, `history`, `operation`, `lifecycle`, `report`, `web`) with zero Spring `@Lazy` proxies.
-**[Release qualification in progress](release-2026.08.md).** The synthetic catalogue contains 60 candidate workflows. The earlier Rourke 2009 Ontario and BC pilot (now retired in favour of the generic engine) ran in a separate copy of CARLOS. See the [49-workflow trial](release-trials.md) for save, reopen and migration results. Keep each original implementation available until independent clinical and migration review. This work excludes eForms.
+**[Release qualification in progress](release-2026.08.md).** The synthetic catalogue contains 60 candidate workflows. The earlier Rourke 2009 Ontario and BC pilot (now retired in favour of the generic engine) ran in a separate copy of CARLOS. See the [49-workflow trial](release-trials.md) for save, reopen and migration results. On `claude/fervent-wozniak-c3t9dk`, the owner overrode the earlier legacy-form parity hold for 99 covered hardcoded JSP forms (see [Legacy JSP form retirement decision](#legacy-jsp-form-retirement-decision-claudefervent-wozniak-c3t9dk) below); the three uncovered clinical forms remain kept. This work excludes eForms.
 
-See the [FHIR definition and required layout](standards.md), [per-form specifications](specifications.md) and [every Rourke 2017 and BC-AR 2020 screen](visual-parity.md). The data repositories contain 61 primary Questionnaires and six alternate presentations. None is cleared for retirement.
+See the [FHIR definition and required layout](standards.md), [per-form specifications](specifications.md) and [every Rourke 2017 and BC-AR 2020 screen](visual-parity.md). The data repositories contain 61 primary Questionnaires and six alternate presentations. Historically none was cleared for retirement prior to the owner decision recorded below.
 
 For the existing candidate, see the [implementation and acceptance plan](implementation.md), [61-form capability review](capabilities.md), [JavaScript dependency audit](dependencies.md) and [migration matrix](matrix.md). The [2017 visit grid](rourke-2017.md) and [six BC antenatal screens](bc-ar-2020.md) have separate storage and print checks.
 
 The [earlier qualification report](qualification.md) covers the first twelve forms. The [earlier verification report](verification.md) records the initial three-form baseline.
 
 See the [Stable 2026 differences register](stable-2026-differences.md) for confirmed defect corrections, restorations of working behaviour, unresolved differences and the 61-workflow screen inventory.
+
+## Legacy JSP form retirement decision (`claude/fervent-wozniak-c3t9dk`)
+
+On `claude/fervent-wozniak-c3t9dk`, the owner overrode the earlier legacy-form parity hold and retired **99 covered legacy hardcoded form JSPs** (plus their orphaned CSS/JS assets and retired controllers, services, and `Frm*Record` classes) onto `form/engine` with `carlos-forms` and `carlos-forms-rourke` packages installed via `carlos-ctl forms install`.
+
+- **Uninstalled and retired requests (`RemovedForms`):** requests targeting uninstalled package-backed forms or retired legacy form addresses and save/workflow/print POSTs are answered cleanly by `io.github.carlos_emr.carlos.form.engine.web.RemovedForms` with an **HTTP 503** explanation (`FormExplanation.of(...)` / `FormExplanation.notSaved(...)`), recorded via `FormAudit.Event.UNAVAILABLE`. No PHI or raw caller input is reflected; only registered site form labels or inventory source keys are resolved.
+- **14 files kept under `WEB-INF/jsp/form/`:**
+  - **3 uncovered clinical forms (4 JSPs):** `formDischargeSummary.jsp` and `formDischargeSummaryPrint.jsp`, `formcounsellorassessment.jsp`, and `formreceptionassessment.jsp`.
+  - **4 support JSPs:** `formSaved.jsp`, `formselect.jsp`, `formXmlUpload.jsp`, and `formXmlUploadSuccess.jsp`.
+  - **6 generic engine templates (`form/engine/**`):** `export-forms.jsp`, `form.jsp`, `handlers.jsp`, `history.jsp`, `printed-end.jspf`, and `unavailable.jsp`.
+- **Kept static stylesheet:** `form/bcArStyle.css` remains under `src/main/webapp/form/` because `WEB-INF/jsp/admin/securityupdatesecurity.jsp` still loads `<carlos:stylesheet href="/form/bcArStyle.css"/>` (`arStyle.css`, `form-completion.js`, `formcounsellorassessment.css`, `print.css`, and `VTForm.xml` also remain under `src/main/webapp/form/`).
+- **Kept pure-JPA storage classes pending CI test removal:** `BCAR2020FormSaveService`, `Growth0To36FormService`, `Growth0To36FormValues`, `RehabStudyFormService`, `RehabStudyForms`, `RehabStudyFormType`, and `RehabStudyFormValues` remain temporarily until an owner patch removes the three pinned legacy-writer MariaDB tests from `.github/workflows/maven-project.yml` and `scripts/ci/verify-mariadb-dao-reports.py`. `FormBPMHDaoPersistenceIntegrationTest` stays because it tests the kept `FormBPMH` entity and DAO.
+- **QA holds unchanged:** Classic Chart (`CaseManagementView.jsp`), Legacy Rx (`rx/*`), Legacy Schedule (`provider/*` / `schedule/*`), BC `billing` table (`Billing`/`BillingDao`), InboxHub plus the 13 shared `oscarMDS/` pages and shared `mds/` infrastructure, and `mcedt/mailbox/` remain kept.
 
 ## Scope and inputs
 
@@ -72,7 +85,7 @@ The [Rourke 2017 and BC-AR 2020 history trial](import-validation.md) checked ten
 4. Add verified resumable copy checkpoints with count and keyed value checks at every boundary. Stop on missing or extra rows and non-preserving coercions. Simulate interruption between a parent and its related data. Retry from a consistent snapshot and verify unchanged prior versions, no duplicates, correct next IDs and no orphan flags. Compare decoded values as well as bytes where encoding differs.
 5. Run a complete P0–P7 clinic rehearsal on synthetic copies. Verify both chart and report access post-import, then append one changed field and compare all untouched data. Restore backup to a clean system and repeat. Check intended package inventory, exact releases and history readability during upgrade and health checks. There is no licence activation command. Use the matching CLI and application packages for these three form families.
 
-The [five-profile storage test](storage/README.md) exercises cloned MariaDB tables and common columns. See [results](storage/results.json) for exclusions. It cannot establish CARLOS importer success. Keep existing instances in legacy mode permanently unless a later, explicit and reversible migration is approved.
+The [five-profile storage test](storage/README.md) exercises cloned MariaDB tables and common columns. See [results](storage/results.json) for exclusions. It cannot establish CARLOS importer success. Outside the owner-approved retirement of covered legacy JSP forms on `claude/fervent-wozniak-c3t9dk` (above), keep existing instances in legacy mode permanently unless a later, explicit and reversible migration is approved.
 
 ## Verification and retirement gate
 

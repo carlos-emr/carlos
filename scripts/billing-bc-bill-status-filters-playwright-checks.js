@@ -52,7 +52,7 @@ async function workflow(s) {
     const footer = await table.locator('tfoot').innerText();
     h.assert(await table.locator('th[aria-sort], th:first-child a, th:last-child a').count() === 0,
       'Bill Status pre-sorted the list or made a selection/action column sortable');
-    h.assert(await table.locator('a[href*="setDemographic"]').count() === (patientColumn ? 3 : 0),
+    h.assert(await table.locator('a[data-on-click="billing.bc.billStatus.setDemographic"]').count() === (patientColumn ? 3 : 0),
       'The patient links do not match the Bill Status layout');
     await table.locator('#checkAll').check();
     h.assert(await ids() === Object.values(bills).map(b => `${b.billingNo}_${b.billingmasterNo}`).sort().join(','),

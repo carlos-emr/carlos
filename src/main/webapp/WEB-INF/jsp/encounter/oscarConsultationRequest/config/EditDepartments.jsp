@@ -28,42 +28,19 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.consult" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.consult");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DepartmentDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Department" %>
-<%@page import="java.util.List" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConTitlebar" %>
-<%
-    DepartmentDao departmentDao = SpringUtils.getBean(DepartmentDao.class);
-    List<Department> Departments = departmentDao.findAll();
-%>
-
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/encounter/carlosConsultationConfig.js" defer="defer"/>
         <title>Edit Departments</title>
     </head>
 
@@ -73,33 +50,28 @@
             <h5 class="page-header-title">Edit Departments</h5>
         </div>
 
-<%
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-        <div class="action-errors">
-            <ul>
-                <% for (String error : actionErrors) { %>
-                    <li><carlos:encode value='<%= error %>' context="html"/></li>
-                <% } %>
-            </ul>
-        </div>
-<% } %>
+        <c:if test="${not empty actionErrors}">
+            <div class="action-errors">
+                <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+            </div>
+        </c:if>
 
         <div class="row">
             <div class="col-md-3 consult-sidebar">
-                <%
-                    EctConTitlebar titlebar = new EctConTitlebar(request);
-                    out.print(titlebar.estBar(request));
-                %>
+                <nav class="nav nav-pills flex-column">
+                    <c:forEach items="${page.navItems}" var="item">
+                        <a href="${carlos:forHtmlAttribute(item.href)}" class="nav-link${item.active ? ' active' : ''}"<c:if test="${item.active}"> aria-current="page"</c:if>><fmt:message key="${item.labelKey}"/></a>
+                    </c:forEach>
+                </nav>
             </div>
 
             <div class="col-md-9">
                 <p><fmt:message key="encounter.oscarConsultationRequest.config.EditDepartments.msgClickOn"/></p>
 
-                <form action="${pageContext.request.contextPath}/encounter/EditDepartments" method="post">
-                    <button type="submit" class="btn btn-danger mb-3" name="delete" value="Delete"
-                           onclick="return confirm('Are you sure you want to delete the selected departments?');"><fmt:message key="encounter.oscarConsultationRequest.config.EditSpecialists.btnDeleteSpecialist"/></button>
+                <form action="${pageContext.request.contextPath}/encounter/DeleteDepartments" method="post">
+                    <button type="submit" class="btn btn-danger mb-3"
+                            data-on-click="encounter.config.confirmDelete"
+                            data-confirm-message="Are you sure you want to delete the selected departments?"><fmt:message key="encounter.oscarConsultationRequest.config.EditDepartments.btnDeleteDepartment"/></button>
                     <table class="table table-sm table-hover table-bordered">
                         <thead>
                             <tr>
@@ -108,16 +80,12 @@
                             </tr>
                         </thead>
                         <tbody>
-                            <%
-                                for (Department i : Departments) {
-                                    String contextPath = request.getContextPath();
-                                    String url = contextPath + "/encounter/EditDepartments?id=" + i.getId();
-                            %>
-                            <tr>
-                                <td><input type="checkbox" name="specialists" value="<%=i.getId()%>"></td>
-                                <td><a href="<%= url %>"><carlos:encode value='<%= i.getName() %>' context="html"/></a></td>
-                            </tr>
-                            <% } %>
+                            <c:forEach items="${page.departments}" var="department">
+                                <tr>
+                                    <td><input type="checkbox" name="specialists" value="${carlos:forHtmlAttribute(department.id)}"></td>
+                                    <td><a href="${carlos:forHtmlAttribute(department.editUrl)}"><carlos:encode value="${department.name}"/></a></td>
+                                </tr>
+                            </c:forEach>
                         </tbody>
                     </table>
                 </form>

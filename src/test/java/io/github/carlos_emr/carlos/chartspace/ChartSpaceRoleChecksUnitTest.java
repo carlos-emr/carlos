@@ -37,8 +37,8 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEconsult2Action;
 import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
+import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
@@ -54,6 +54,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
+import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * Unit tests for {@link ChartSpaceRoleChecks#legacy} (#4349) on release/2026.08: the checks run the
@@ -185,6 +186,7 @@ class ChartSpaceRoleChecksUnitTest {
 
     private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
     private final MeasurementGroupStyleDao groups = mock(MeasurementGroupStyleDao.class);
+    private final ObjectProvider<ContextualLaunchService> launchService = mock();
 
     private List<ChartSpaceAddActions.Choice> additions(String id, ChartSpaceBlockData data) {
         ChartSpaceBlockLoader loader = mock(ChartSpaceBlockLoader.class);
@@ -193,7 +195,7 @@ class ChartSpaceRoleChecksUnitTest {
     }
 
     private List<ChartSpaceAddActions.Choice> additions(ChartSpaceBlockLoader loader, ChartSpaceBlockData data) {
-        return new ChartSpaceAddActions(security, appointments, groups)
+        return new ChartSpaceAddActions(security, appointments, groups, launchService)
                 .forBlock(loader, new ChartSpaceBlockContext(login, 2, null, 5), data);
     }
 
@@ -267,7 +269,8 @@ class ChartSpaceRoleChecksUnitTest {
         assertThat(additions("messenger", empty).getFirst().path()).isEqualTo("/messenger/SendDemoMessage?demographic_no=2");
         assertThat(additions("familyDoctor", empty).getFirst().path()).isEqualTo("/demographic/DemographicEdit?demographic_no=2");
         assertThat(additions("diseaseRegistry", empty).getFirst().path()).endsWith("?demographicNo=2&providerNo=999998&quickList=");
-        assertThat(additions("dsAlerts", empty).getFirst().path()).endsWith("&provider_no=999998&demographic_no=2&parentAjaxId=Guidelines");
+        assertThat(additions("dsAlerts", empty).getFirst().path())
+                .isEqualTo("/encounter/decisionSupport/guidelineList?provider_no=999998&demographic_no=2&parentAjaxId=Guidelines");
     }
 
     @Test
@@ -285,7 +288,7 @@ class ChartSpaceRoleChecksUnitTest {
             when(site.getProperty("inboxmnger", "")).thenReturn("yes");
             when(site.getProperty("DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM", "true")).thenReturn("false");
             assertThat(additions("documents", empty).getFirst().path()).endsWith("FileUpload?method=newupload&demographic_no=2");
-            assertThat(additions("careTeam", empty).getFirst().path()).endsWith("Contact?method=manage&demographic_no=2");
+            assertThat(additions("careTeam", empty).getFirst().path()).endsWith("/demographic/Contact?demographic_no=2");
         }
     }
 
@@ -293,22 +296,22 @@ class ChartSpaceRoleChecksUnitTest {
     void shouldOfferEconsultOnlyWhenConfiguredAndWritable() {
         var empty = RowBlockDto.of(List.of());
         when(security.hasPrivilegeReadOnly(login, "_eChart", "w", "2")).thenReturn(true);
-        try (var launch = mockStatic(EctDisplayEconsult2Action.class)) {
-            launch.when(EctDisplayEconsult2Action::isLaunchConfigured).thenReturn(true);
-            assertThat(additions("econsults", empty)).isEmpty();
-            when(security.hasPrivilegeReadOnly(login, "_con", "w", "2")).thenReturn(true);
-            assertThat(additions("econsults", empty)).extracting(ChartSpaceAddActions.Choice::path)
-                    .containsExactly("/econsult?demographicNo=2");
-            launch.when(EctDisplayEconsult2Action::isLaunchConfigured).thenReturn(false);
-            assertThat(additions("econsults", empty)).isEmpty();
-        }
+        ContextualLaunchService launch = mock(ContextualLaunchService.class);
+        when(launchService.getObject()).thenReturn(launch);
+        when(launch.isEnabled()).thenReturn(true);
+        assertThat(additions("econsults", empty)).isEmpty();
+        when(security.hasPrivilegeReadOnly(login, "_con", "w", "2")).thenReturn(true);
+        assertThat(additions("econsults", empty)).extracting(ChartSpaceAddActions.Choice::path)
+                .containsExactly("/econsult?demographicNo=2");
+        when(launch.isEnabled()).thenReturn(false);
+        assertThat(additions("econsults", empty)).isEmpty();
     }
 
     @Test
     void shouldCheckTheIssueOverride_whenOfferingTheHistoryEditor() {
         var cpp = mock(CppNoteBlockLoader.class);
         when(cpp.issueCode()).thenReturn("SocHistory");
-        var actions = new ChartSpaceAddActions(security, appointments, groups);
+        var actions = new ChartSpaceAddActions(security, appointments, groups, launchService);
         var context = new ChartSpaceBlockContext(login, 2);
         var empty = RowBlockDto.of(List.of());
         when(security.hasPrivilegeReadOnly(login, "_eChart", "w", "2")).thenReturn(true);

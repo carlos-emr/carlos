@@ -30,7 +30,6 @@ import jakarta.persistence.EntityManager;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -41,14 +40,15 @@ import org.springframework.beans.factory.config.DependencyDescriptor;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
-import org.springframework.core.type.filter.AssignableTypeFilter;
+import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.stereotype.Controller;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The engine as the application starts it: every component is found by the scan of {@code spring_managers.xml}, and Struts
- * builds the actions by constructor. A real Hibernate factory supplies the persistence contexts. Other external
+ * The engine as the application starts it: every component is found by the scan of {@code spring_managers.xml}, and the
+ * page controllers are built by constructor. A real Hibernate factory supplies the persistence contexts. Other external
  * services are mocked, so a missing or ambiguous part of the engine fails here before server startup.
  */
 @Tag("unit")
@@ -99,18 +99,19 @@ class EngineWiringUnitTest {
             }
         });
 
-        for (Class<?> part : Set.of(FormLifecycle.class, FormCatalog.class, FormHistory.class, FormAudit.class)) assertThat(context.getBeansOfType(part)).as(part.getName()).hasSize(1);
+        for (Class<?> part : Set.of(FormLifecycle.class, FormCatalog.class, FormHistory.class, FormAudit.class, FormExportService.class)) assertThat(context.getBeansOfType(part)).as(part.getName()).hasSize(1);
         // The name in web.xml.
         assertThat(context.getBean("nativeFormAddresses")).isInstanceOf(NativeFormAddressFilter.class);
 
         var actions = new ClassPathScanningCandidateComponentProvider(false);
-        actions.addIncludeFilter(new AssignableTypeFilter(ActionSupport.class));
+        actions.addIncludeFilter(new AnnotationTypeFilter(Controller.class));
         var built = new TreeSet<String>();
         for (var action : actions.findCandidateComponents(ENGINE)) {
             Object instance = context.getAutowireCapableBeanFactory().autowire(Class.forName(action.getBeanClassName()), AutowireCapableBeanFactory.AUTOWIRE_CONSTRUCTOR, false);
             built.add(instance.getClass().getSimpleName());
         }
-        assertThat(built).contains("NativeForm2Action", "NativeFormSave2Action", "NativeFormDraft2Action", "NativeFormInvoke2Action", "NativeFormReport2Action",
-                "NativeFormAsset2Action", "NativeFormExport2Action");
+        assertThat(built).contains("NativeFormController", "NativeFormSaveController", "NativeFormDraftController", "NativeFormInvokeController", "NativeFormReportController",
+                "NativeFormAssetController", "NativeFormExportController", "ExportFormsController", "NativeFormWindowController", "NativeHistoryController",
+                "NativeHandlersController");
     }
 }

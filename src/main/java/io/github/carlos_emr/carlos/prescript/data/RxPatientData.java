@@ -29,7 +29,6 @@
 
 package io.github.carlos_emr.carlos.prescript.data;
 
-import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
@@ -43,16 +42,12 @@ import org.apache.commons.lang3.builder.ToStringBuilder;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.DiseasesDao;
-import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Diseases;
-import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 public class RxPatientData {
     private static Logger logger = MiscUtils.getLogger();
@@ -64,20 +59,6 @@ public class RxPatientData {
 
     private RxPatientData() {
         // prevent instantiation
-    }
-
-    /* Patient Search */
-
-    public static Patient[] PatientSearch(LoggedInInfo loggedInInfo, String surname, String firstName) {
-
-        Patient[] arr = {};
-        List<Patient> patients = new ArrayList<Patient>();
-        List<Demographic> demographics = demographicManager().searchDemographic(loggedInInfo, surname + "," + firstName);
-        for (Demographic demographic : demographics) {
-            Patient p = new Patient(demographic);
-            patients.add(p);
-        }
-        return patients.toArray(arr);
     }
 
     /* Patient Information */
@@ -161,7 +142,6 @@ public class RxPatientData {
     public static class Patient {
         private Demographic demographic = null;
         private final AllergyDao allergyDao = SpringUtils.getBean(AllergyDao.class);
-        private PartialDateDao partialDateDao = (PartialDateDao) SpringUtils.getBean(PartialDateDao.class);
 
         public Patient(Demographic demographic) {
             this.demographic = demographic;
@@ -243,29 +223,6 @@ public class RxPatientData {
             else return "";
         }
 
-        /**
-         * Finds an allergy only when it belongs to this patient.
-         *
-         * @param id allergy identifier
-         * @return the allergy when found and owned by this patient; {@code null} when the
-         *         allergy does not exist or belongs to a different patient
-         */
-        public Allergy getAllergy(int id) {
-            Allergy allergy = allergyDao.find(id);
-            if (allergy == null) {
-                return null;
-            }
-            if (allergy.getDemographicNo() != getDemographicNo()) {
-                MiscUtils.getLogger().warn("Blocked cross-patient allergy access: demographicNo={} sessionDemographicNo={}",
-                        allergy.getDemographicNo(), getDemographicNo());
-                return null;
-            }
-            PartialDate pd = partialDateDao.getPartialDate(PartialDate.ALLERGIES, allergy.getId(), PartialDate.ALLERGIES_STARTDATE);
-            if (pd != null) allergy.setStartDateFormat(pd.getFormat());
-
-            return allergy;
-        }
-
         public Allergy[] getAllergies(LoggedInInfo loggedInInfo) {
             Integer demographicNo = getDemographicNo();
             List<Allergy> allergies = allergyDao.findAllergies(demographicNo);
@@ -276,71 +233,6 @@ public class RxPatientData {
         public Allergy[] getActiveAllergies() {
             List<Allergy> allergies = allergyDao.findActiveAllergies(getDemographicNo());
             return allergies.toArray(new Allergy[allergies.size()]);
-        }
-
-        public void addAllergy(java.util.Date entryDate, Allergy allergy) {
-            // One transaction: the two DAOs commit separately otherwise, and a failure of the
-            // partial-date write would leave a committed allergy row that an idempotent retry
-            // (#3488) would then insert a second time.
-            new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
-                    .executeWithoutResult(status -> persistAllergy(entryDate, allergy));
-        }
-
-        /** Writes the allergy and its partial date; callers supply the transaction. */
-        private void persistAllergy(java.util.Date entryDate, Allergy allergy) {
-            allergy.setEntryDate(entryDate);
-            allergyDao.persist(allergy);
-            partialDateDao.setPartialDate(PartialDate.ALLERGIES, allergy.getId(), PartialDate.ALLERGIES_STARTDATE, allergy.getStartDateFormat());
-        }
-
-        /**
-         * Records {@code replacement} as the amendment of this patient's allergy {@code originalId}:
-         * the original is archived and the replacement added in one transaction, and only while the
-         * original is still active. A form opened before someone else amended or inactivated the
-         * same allergy therefore cannot add a second active version of it (issue #4410); the caller
-         * is told so instead, and nothing is written.
-         *
-         * @param entryDate the replacement's entry date
-         * @param replacement the new version of the allergy, not yet persisted
-         * @param originalId the allergy being amended
-         * @return true when the original was archived and the replacement added; false, with
-         *         nothing written, when the original is no longer an active allergy of this patient
-         */
-        public boolean amendActiveAllergy(java.util.Date entryDate, Allergy replacement, int originalId) {
-            Boolean amended = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
-                    .execute(status -> {
-                        // Archive first: the conditional UPDATE is the arbiter between two
-                        // concurrent amendments, and losing it must leave no replacement behind.
-                        if (allergyDao.archiveIfActive(originalId, getDemographicNo()) != 1) {
-                            return Boolean.FALSE;
-                        }
-                        persistAllergy(entryDate, replacement);
-                        return Boolean.TRUE;
-                    });
-            return Boolean.TRUE.equals(amended);
-        }
-
-        private boolean setAllergyArchive(int allergyId, boolean archive) {
-            Allergy allergy = allergyDao.find(allergyId);
-            if (allergy == null) {
-                return false;
-            }
-            if (allergy.getDemographicNo() != getDemographicNo()) {
-                MiscUtils.getLogger().warn("Blocked cross-patient allergy archive: demographicNo={} sessionDemographicNo={}",
-                        allergy.getDemographicNo(), getDemographicNo());
-                return false;
-            }
-            allergy.setArchived(archive);
-            allergyDao.merge(allergy);
-            return true;
-        }
-
-        public boolean deleteAllergy(int allergyId) {
-            return (setAllergyArchive(allergyId, true));
-        }
-
-        public boolean activateAllergy(int allergyId) {
-            return (setAllergyArchive(allergyId, false));
         }
 
         public Diseases[] getDiseases() {
@@ -379,7 +271,6 @@ public class RxPatientData {
         public String toString() {
             return new ToStringBuilder(this)
                     .append("demographic", demographic)
-                    .append("partialDateDao", partialDateDao)
                     .toString();
         }
     }

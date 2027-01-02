@@ -1,0 +1,115 @@
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
+ *
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * Modifications by CARLOS Contributors, 2026: extracted from encounter print JSPs.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/* CSS 2.1 styles only: echarthistoryprint.jsp is also rendered to PDF without :where() or JS. */
+body.encounter-print-body {
+    margin: 0;
+}
+
+body.encounter-print-body a:visited {
+    color: #0000FF;
+}
+
+.encounter-print-actions {
+    text-align: left;
+}
+
+.encounter-print-bar {
+    width: 7in;
+}
+
+.encounter-print-table {
+    border-collapse: collapse;
+    width: 7in;
+    padding-left: 3px;
+}
+
+.encounter-print-header-left {
+    text-align: left;
+    height: 34px;
+    font-weight: bold;
+}
+
+.encounter-print-header-right {
+    text-align: right;
+    height: 34px;
+    font-weight: bold;
+}
+
+.encounter-print-editor-header-left {
+    text-align: left;
+    height: 34px;
+    font-weight: bold;
+    border-left: 2px solid #A9A9A9;
+    border-bottom: 2px solid #A9A9A9;
+    border-top: 2px solid #A9A9A9;
+}
+
+.encounter-print-editor-header-right {
+    text-align: right;
+    height: 34px;
+    font-weight: bold;
+    border-bottom: 2px solid #A9A9A9;
+    border-right: 2px solid #A9A9A9;
+    border-top: 2px solid #A9A9A9;
+}
+
+.encounter-print-frame {
+    border-left: 2px solid #A9A9A9;
+    border-right: 2px solid #A9A9A9;
+    border-bottom: 2px solid #A9A9A9;
+    vertical-align: top;
+}
+
+.encounter-print-full {
+    width: 100%;
+}
+
+.encounter-print-third {
+    width: 33%;
+}
+
+.encounter-print-half {
+    width: 50%;
+}
+
+.encounter-print-cell {
+    vertical-align: top;
+    text-align: left;
+}
+
+.encounter-print-cell-top {
+    vertical-align: top;
+}
+
+.encounter-print-pre {
+    font-size: 8pt;
+}

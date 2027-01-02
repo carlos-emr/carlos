@@ -197,7 +197,7 @@ class CdsExportMedicationFieldReconcilerUnitTest {
 
     @Test
     void shouldExportAnImportedPrescriptionArchivedInCarlos_asNoLongerCurrent() throws Exception {
-        // RxDeleteRx2Action.setDrugDelete and Discontinue, RxManagerImpl.discontinue/archiveDrug:
+        // RxSavedDrugService.delete and discontinue, RxManagerImpl.discontinue/archiveDrug:
         // archived 1 with its reason and date, on the imported row itself.
         for (var reason :
                 List.of(
@@ -232,7 +232,7 @@ class CdsExportMedicationFieldReconcilerUnitTest {
     @Test
     void shouldCarryAnOptionSetOnAnImportedPrescription_withoutHoldingOrChangingItsElements()
             throws Exception {
-        // RxHideCpp2Action (hide_cpp) and a REST prescribe's script link, on the imported row.
+        // RxSavedDrugService (hide_cpp) and a REST prescribe's script link, on the imported row.
         var unchanged = reconcile(fixture(baseline(), numbers(), true));
         assertThat(unchanged.currentSource()).isNull();
         assertThat(unchanged.archived()).isNull();

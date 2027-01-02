@@ -14,7 +14,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.managers.TicklerManagerImpl;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
-import io.github.carlos_emr.carlos.tickler.pageUtil.TicklerEditVersion;
+import io.github.carlos_emr.carlos.tickler.service.TicklerEditVersion;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;

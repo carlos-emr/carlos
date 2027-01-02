@@ -26,7 +26,6 @@ package io.github.carlos_emr.carlos.eform.util;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -58,12 +57,18 @@ public final class EFormLegacyLayout {
         }
     }
 
-    /** The blank template is the authority even when a saved instance has a synthetic doctype. */
-    public static String templateHtml(String fid) {
+    /**
+     * The blank template is the authority even when a saved instance has a synthetic doctype.
+     *
+     * @param fid      String the template identifier
+     * @param eFormDao EFormDao used to load the template
+     * @return String the stored template HTML, or {@code null} when absent
+     */
+    public static String templateHtml(String fid, EFormDao eFormDao) {
         if (fid == null || fid.isBlank()) {
             return null;
         }
-        var template = SpringUtils.getBean(EFormDao.class).findById(ConversionUtils.fromIntString(fid));
+        var template = eFormDao.findById(ConversionUtils.fromIntString(fid));
         return template == null ? null : template.getFormHtml();
     }
 

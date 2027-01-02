@@ -44,7 +44,6 @@ import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.QueueCache;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import io.github.carlos_emr.carlos.prevention.Prevention;
@@ -64,6 +63,9 @@ public class PreventionManager {
 
     @Autowired
     private PreventionDS pf = null;
+
+    @Autowired
+    private PropertyDao propertyDao = null;
 
 
     public String getWarnings(LoggedInInfo loggedInInfo, String demo) {
@@ -94,7 +96,7 @@ public class PreventionManager {
                     Map.Entry me = (Map.Entry) i.next();
 
                     k = "[" + me.getKey() + "=" + me.getValue() + "]";
-                    boolean prevCheck = PreventionManager.isPrevDisabled(me.getKey().toString());
+                    boolean prevCheck = isPrevDisabled(me.getKey().toString());
                     if (prevCheck == false) {
                         ret = ret + k;
                     }
@@ -119,14 +121,14 @@ public class PreventionManager {
     }
 
 
-    public static String checkNames(String k) {
+    public String checkNames(String k) {
         String rebuilt = "";
         Pattern pattern = Pattern.compile("(\\[)(.*?)(\\])");
         Matcher matcher = pattern.matcher(k);
 
         while (matcher.find()) {
             String[] key = matcher.group(2).split("=");
-            boolean prevCheck = PreventionManager.isPrevDisabled(key[0]);
+            boolean prevCheck = isPrevDisabled(key[0]);
 
             if (prevCheck == false) {
                 rebuilt = rebuilt + "[" + key[1] + "]";
@@ -137,10 +139,9 @@ public class PreventionManager {
     }
 
 
-    public static boolean isDisabled() {
+    public boolean isDisabled() {
         String getStatus = "";
-        PropertyDao propDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
-        List<Property> pList = propDao.findByName("hide_prevention_stop_signs");
+        List<Property> pList = propertyDao.findByName("hide_prevention_stop_signs");
 
         Iterator<Property> i = pList.iterator();
 
@@ -160,10 +161,9 @@ public class PreventionManager {
     }
 
 
-    public static boolean isCreated() {
+    public boolean isCreated() {
         String getStatus = "";
-        PropertyDao propDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
-        List<Property> pList = propDao.findByName("hide_prevention_stop_signs");
+        List<Property> pList = propertyDao.findByName("hide_prevention_stop_signs");
 
         Iterator<Property> i = pList.iterator();
 
@@ -181,10 +181,9 @@ public class PreventionManager {
 
     }
 
-    public static boolean isPrevDisabled(String name) {
+    public boolean isPrevDisabled(String name) {
         String getStatus = "";
-        PropertyDao propDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
-        List<Property> pList = propDao.findByName("hide_prevention_stop_signs");
+        List<Property> pList = propertyDao.findByName("hide_prevention_stop_signs");
 
         Iterator<Property> i = pList.iterator();
 

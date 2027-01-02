@@ -45,9 +45,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpServletResponseWrapper;
 
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
-
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc.DocumentType;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RequestNegotiation;
@@ -80,10 +77,8 @@ public class FormTransportContainer {
      * Includes a form route and captures the rendered HTML without allowing nested response
      * operations to modify the caller's servlet response.
      *
-     * <p>The Struts response context is temporarily replaced with a capturing wrapper while the
-     * include runs, then restored before this constructor returns or throws. Nested redirects,
-     * errors, headers, cookies, and content length changes are captured locally and do not leak to
-     * the caller response.</p>
+     * <p>The route writes to a capturing wrapper. Nested redirects, errors, headers, cookies, and
+     * content length changes are captured locally and do not leak to the caller response.</p>
      *
      * @param response caller response that must remain uncommitted during nested form rendering
      * @param request caller request used to dispatch the internal form route
@@ -97,18 +92,7 @@ public class FormTransportContainer {
         responseWrapper = new CapturingResponseWrapper(response);
 
         String forwardPath = formPath != null ? formPath : FORM_FORWARD_PATH;
-        ActionContext actionContext = ActionContext.getContext();
-        HttpServletResponse previousResponse = actionContext == null ? null : ServletActionContext.getResponse();
-        if (actionContext != null) {
-            ServletActionContext.setResponse(responseWrapper);
-        }
-        try {
-            request.getRequestDispatcher(forwardPath).include(request, responseWrapper);
-        } finally {
-            if (actionContext != null) {
-                ServletActionContext.setResponse(previousResponse);
-            }
-        }
+        request.getRequestDispatcher(forwardPath).include(request, responseWrapper);
         if (responseWrapper.isUnrenderableStatus()) {
             throw new ServletException("Form rendering failed with HTTP status " + responseWrapper.getStatus());
         }

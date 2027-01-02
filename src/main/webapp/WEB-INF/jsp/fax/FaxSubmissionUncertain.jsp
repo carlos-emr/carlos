@@ -5,12 +5,13 @@
     Parameters: none; text is fixed and localized, not derived from request data.
     @since 2026-09-12
 --%>
-<%@ page contentType="text/html; charset=UTF-8" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="<carlos:encode value='${pageContext.request.locale.toLanguageTag()}' context="htmlAttribute"/>">
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.toLanguageTag())}">
 <head>
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
     <title><fmt:message key="consultation.fax.uncertain.title"/></title>

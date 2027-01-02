@@ -28,13 +28,14 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title><fmt:message key="oneid.status.title"/></title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="bg-light">
 <main class="container py-5" style="max-width: 560px;">

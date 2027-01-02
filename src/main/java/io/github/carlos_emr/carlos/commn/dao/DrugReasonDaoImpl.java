@@ -120,6 +120,14 @@ public class DrugReasonDaoImpl extends AbstractDaoImpl<DrugReason> implements Dr
     }
 
 
+    @Override
+    public int archiveIfActive(int id, String archivedReason) {
+        return entityManager.createQuery("update DrugReason r set r.archivedFlag = true, r.archivedReason = :reason"
+                + " where r.id = :id and r.archivedFlag = false")
+                .setParameter("reason", archivedReason).setParameter("id", id).executeUpdate();
+    }
+
+
     public List<DrugReason> getReasonsByIcd9CodeAndDemographicNo(String icd9Code, Integer demographicNo) {
         String sqlCommand = "select x from DrugReason x where x.codingSystem=?1 and x.code= ?2 and x.demographicNo = ?3 and x.archivedFlag = ?4";
 

@@ -32,20 +32,20 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%-- Row Three: Encounter notes, template autocomplete, consumption, action buttons --%>
 <div class="encounter-card card mb-1" id="rowThree">
     <div class="card-header d-flex align-items-center">
         <div class="flex-grow-1 d-flex align-items-center gap-2">
             <%-- Encounter history link --%>
-            <a href="#"
-               onclick="popupPage(600,700,'<fmt:message key="encounter.Index.popupPage2Window"/>','${ctx}/report/ViewReportecharthistory?demographic_no=${bean.demographicNo}');return false;">
+            <a href="${carlos:forHtmlAttribute(ctx)}/report/ViewReportecharthistory?demographic_no=${carlos:forUriComponent(bean.demographicNo)}"
+               data-on-click="encounter.open-popup"
+               data-popup-height="600"
+               data-popup-width="700"
+               data-window-name="<fmt:message key='encounter.Index.popupPage2Window'/>">
                 <fmt:message key="global.encounter"/>:
                 <carlos:encode value='${bean.patientLastName}' context="html"/>,
                 <carlos:encode value='${bean.patientFirstName}' context="html"/>
@@ -54,12 +54,15 @@
             <%-- Split chart link --%>
             <c:if test="${hasSplitChart}">
                 &nbsp;&nbsp;&nbsp;
-                <a href="#" onclick="showpic('splitChartLayer','splitChartId');" id="splitChartId"><fmt:message key="encounter.rowThree.splitChart"/></a>
+                <button type="button" class="plain-button" id="splitChartId"
+                        data-on-click="encounter.show-split-chart"
+                        data-layer="splitChartLayer"
+                        data-anchor="splitChartId"><fmt:message key="encounter.rowThree.splitChart"/></button>
             </c:if>
 
-            <%-- Template autocomplete input (Scriptaculous Autocompleter initialized in encounter.js loader()) --%>
+            <%-- Template autocomplete input (initialized in encounter.js loader()) --%>
             <input id="enTemplate" tabindex="6" autocomplete="off" size="25" type="text" value=""
-                   onkeypress="return grabEnterGetTemplate(event)"/>
+                   data-on-keypress="encounter.template-keypress"/>
             <div class="enTemplate_name_auto_complete" id="enTemplate_list" style="display: none"></div>
             <input type="hidden" name="enInput"/>
         </div>
@@ -68,19 +71,19 @@
         <div class="d-flex align-items-center gap-1 me-2" style="font-size: 9px; font-variant: small-caps; font-weight: bold;">
             <span>${carlos:forHtml(consumption)}%</span>
             <div style="width: 80px; height: 12px; background-color: white; border: 1px solid #ccc; border-radius: 2px; overflow: hidden;">
-                <div style="width: <carlos:encode value='${consumption}' context="htmlAttribute"/>%; height: 100%; background-color: <carlos:encode value='${consumptionColor}' context="htmlAttribute"/>;" ></div>
+                <div style="width: <carlos:encode value='${consumption}' context="htmlAttribute"/>%; height: 100%; background-color: <carlos:encode value='${consumptionColor}' context="htmlAttribute"/>;"></div>
             </div>
         </div>
 
         <%-- Resize controls --%>
         <div class="resize-controls">
-            <a href="javascript:rowThreeX();" title="<fmt:message key="encounter.Index.tooltipClose"/>"><fmt:message key="encounter.Index.x"/></a> |
-            <a href="javascript:rowThreeSmall();" title="<fmt:message key="encounter.Index.tooltipSmall"/>"><fmt:message key="encounter.Index.s"/></a> |
-            <a href="javascript:rowThreeNormal();" title="<fmt:message key="encounter.Index.tooltipNormal"/>"><fmt:message key="encounter.Index.n"/></a> |
-            <a href="javascript:rowThreeMedium();" title="<fmt:message key="encounter.Index.tooltipMedium"/>"><fmt:message key="encounter.Index.m"/></a> |
-            <a href="javascript:rowThreeLarge();" title="<fmt:message key="encounter.Index.tooltipLarge"/>"><fmt:message key="encounter.Index.l"/></a> |
-            <a href="javascript:rowThreeFull();" title="<fmt:message key="encounter.Index.tooltipFull"/>"><fmt:message key="encounter.Index.f"/></a> |
-            <a href="javascript:reset();" title="<fmt:message key="encounter.Index.tooltipReset"/>"><fmt:message key="encounter.Index.r"/></a>
+            <button type="button" class="plain-button" data-on-click="encounter.row-resize" data-action="rowThreeX" title="<fmt:message key='encounter.Index.tooltipClose'/>"><fmt:message key="encounter.Index.x"/></button> |
+            <button type="button" class="plain-button" data-on-click="encounter.row-resize" data-action="rowThreeSmall" title="<fmt:message key='encounter.Index.tooltipSmall'/>"><fmt:message key="encounter.Index.s"/></button> |
+            <button type="button" class="plain-button" data-on-click="encounter.row-resize" data-action="rowThreeNormal" title="<fmt:message key='encounter.Index.tooltipNormal'/>"><fmt:message key="encounter.Index.n"/></button> |
+            <button type="button" class="plain-button" data-on-click="encounter.row-resize" data-action="rowThreeMedium" title="<fmt:message key='encounter.Index.tooltipMedium'/>"><fmt:message key="encounter.Index.m"/></button> |
+            <button type="button" class="plain-button" data-on-click="encounter.row-resize" data-action="rowThreeLarge" title="<fmt:message key='encounter.Index.tooltipLarge'/>"><fmt:message key="encounter.Index.l"/></button> |
+            <button type="button" class="plain-button" data-on-click="encounter.row-resize" data-action="rowThreeFull" title="<fmt:message key='encounter.Index.tooltipFull'/>"><fmt:message key="encounter.Index.f"/></button> |
+            <button type="button" class="plain-button" data-on-click="encounter.row-resize" data-action="reset" title="<fmt:message key='encounter.Index.tooltipReset'/>"><fmt:message key="encounter.Index.r"/></button>
         </div>
     </div>
     <div class="card-body">
@@ -89,70 +92,52 @@
     </div>
 </div>
 
-<%-- One submit per rendering of the editor. A double click posted it twice: the first post saved,
-     and the second, made from the revision the first had just replaced, was refused as a
-     conflicting edit, so the window showed the concurrency page instead of closing (issue #4673). --%>
-<script>
-    function submitEncounterOnce(action) {
-        var form = document.forms['encForm'];
-        if (form.dataset.submitted === 'true') {
-            return;
-        }
-        form.dataset.submitted = 'true';
-        form.btnPressed.value = action;
-        form.submit();
-    }
-</script>
-
 <%-- Action buttons --%>
 <div class="encounter-actions d-flex justify-content-between align-items-center">
     <div>
         <input type="hidden" name="subject" value="<carlos:encode value='${bean.reason}' context="htmlAttribute"/>">
         <c:if test="${consumption >= 50}">
             <input type="submit" name="buttonPressed" value="Split Chart"
-                   class="btn btn-sm btn-secondary" onclick="return onSplit();">
+                   class="btn btn-sm btn-secondary" data-on-click="encounter.split-chart"/>
         </c:if>
     </div>
     <div class="d-flex gap-1 align-items-center">
-
-
         <input type="button" class="btn btn-sm btn-secondary"
-               value="<fmt:message key="global.btnPrint"/>"
-               onclick="document.forms['encForm'].btnPressed.value='Save'; popupPage(700, 960, 'print', '${ctx}/encounter/ViewEncounterPrint?demographicNo=${carlos:forJavaScriptAttribute(carlos:forUriComponent(bean.demographicNo))}&amp;echartid=${carlos:forJavaScriptAttribute(carlos:forUriComponent(bean.EChartId))}');"/>
+               value="<fmt:message key='global.btnPrint'/>"
+               data-on-click="encounter.print-encounter"
+               data-print-url="${carlos:forHtmlAttribute(ctx)}/encounter/ViewEncounterPrint?demographicNo=${carlos:forUriComponent(bean.demographicNo)}&amp;echartid=${carlos:forUriComponent(bean.EChartId)}"/>
 
-        <input type="hidden" name="btnPressed" value="">
+        <input type="hidden" name="btnPressed" value=""/>
 
-        <%-- Save/Sign buttons - security controlled --%>
-        <security:oscarSec roleName="<%=roleName$%>" objectName="_eChart" rights="w">
-            <% if (!bPrincipalControl || (bPrincipalControl && bPrincipalDisplay)) { %>
+        <%-- Save/Sign buttons - gated by prepared EL flags (fail-closed when absent) --%>
+        <c:if test="${canWriteEChart and (not bPrincipalControl or bPrincipalDisplay)}">
             <input type="button" class="btn btn-sm btn-primary"
-                   value="<fmt:message key="encounter.Index.btnSave"/>"
-                   onclick="submitEncounterOnce('Save');">
+                   value="<fmt:message key='encounter.Index.btnSave'/>"
+                   data-on-click="encounter.submit-once" data-action="Save"/>
             <input type="button" class="btn btn-sm btn-primary"
-                   value="<fmt:message key="encounter.Index.btnSignSave"/>"
-                   onclick="submitEncounterOnce('Sign,Save and Exit');">
-            <oscar:oscarPropertiesCheck property="billregion" value="BC">
+                   value="<fmt:message key='encounter.Index.btnSignSave'/>"
+                   data-on-click="encounter.submit-once" data-action="Sign,Save and Exit"/>
+            <c:if test="${isBcRegion}">
                 <input type="button" class="btn btn-sm btn-primary"
-                       value="<fmt:message key="encounter.Index.btnSignSaveBill"/>"
-                       onclick="submitEncounterOnce('Sign,Save and Bill');">
-            </oscar:oscarPropertiesCheck>
-            <security:oscarSec roleName="<%=roleName$%>" objectName="_eChart.verifyButton" rights="w">
+                       value="<fmt:message key='encounter.Index.btnSignSaveBill'/>"
+                       data-on-click="encounter.submit-once" data-action="Sign,Save and Bill"/>
+            </c:if>
+            <c:if test="${canVerifyEChart}">
                 <input type="button" class="btn btn-sm btn-primary"
-                       value="<fmt:message key="encounter.Index.btnSign"/>"
-                       onclick="submitEncounterOnce('Verify and Sign');">
-            </security:oscarSec>
-            <% } %>
-        </security:oscarSec>
+                       value="<fmt:message key='encounter.Index.btnSign'/>"
+                       data-on-click="encounter.submit-once" data-action="Verify and Sign"/>
+            </c:if>
+        </c:if>
 
         <input type="button" class="btn btn-sm btn-secondary" name="buttonPressed"
-               value="<fmt:message key="global.btnExit"/>"
-               onclick="if (closeEncounterWindow()) {submitEncounterOnce('Exit');}">
+               value="<fmt:message key='global.btnExit'/>"
+               data-on-click="encounter.exit"/>
 
         <%-- Hidden form state fields --%>
-        <input type="hidden" name="rowOneSize" value="<carlos:encode value='${rowOneSize}' context="htmlAttribute"/>">
-        <input type="hidden" name="rowTwoSize" value="<carlos:encode value='${rowTwoSize}' context="htmlAttribute"/>">
-        <input type="hidden" name="presBoxSize" value="<carlos:encode value='${presBoxSize}' context="htmlAttribute"/>">
-        <input type="hidden" name="rowThreeSize" value="<carlos:encode value='${rowThreeSize}' context="htmlAttribute"/>">
+        <input type="hidden" name="rowOneSize" value="<carlos:encode value='${rowOneSize}' context="htmlAttribute"/>"/>
+        <input type="hidden" name="rowTwoSize" value="<carlos:encode value='${rowTwoSize}' context="htmlAttribute"/>"/>
+        <input type="hidden" name="presBoxSize" value="<carlos:encode value='${presBoxSize}' context="htmlAttribute"/>"/>
+        <input type="hidden" name="rowThreeSize" value="<carlos:encode value='${rowThreeSize}' context="htmlAttribute"/>"/>
         <input type="hidden" name="status" value="t"/>
         <input type="hidden" name="appointment_no" value="<carlos:encode value='${bean.appointmentNo}' context="htmlAttribute"/>"/>
     </div>
@@ -160,8 +145,5 @@
 
 <%-- Auto-submit on split chart save --%>
 <c:if test="${bSplit}">
-    <script>
-        document.forms['encForm'].btnPressed.value = 'Save';
-        document.forms['encForm'].submit();
-    </script>
+    <div id="encounterSplitAutoSubmit" data-start="encounter.split-auto-submit" hidden="hidden"></div>
 </c:if>

@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.dashboard.factory;
 
 import java.util.Date;
 import java.util.List;
+import java.util.function.Supplier;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.beans.BeanUtils;
@@ -38,6 +39,7 @@ import io.github.carlos_emr.carlos.commn.model.Dashboard;
 import io.github.carlos_emr.carlos.commn.model.IndicatorTemplate;
 import io.github.carlos_emr.carlos.dashboard.display.beans.DashboardBean;
 import io.github.carlos_emr.carlos.dashboard.display.beans.PanelBean;
+import io.github.carlos_emr.carlos.dashboard.handler.IndicatorQueryHandler;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -55,19 +57,35 @@ public class DashboardBeanFactory {
     private DashboardBean dashboardBean;
     private List<IndicatorTemplate> indicatorTemplates;
     private Dashboard dashboardEntity;
+    private final Supplier<IndicatorQueryHandler> indicatorQueryHandlerSupplier;
 
     /**
      * Parameters cannot be null or empty. This will work if the Indicator Templates are pre-set into the
      * DashboardEntity Object.
      */
     public DashboardBeanFactory(LoggedInInfo loggedInInfo, Dashboard dashboardEntity) {
-        this(loggedInInfo, dashboardEntity, null);
+        this(loggedInInfo, dashboardEntity, null, null);
     }
 
     /**
      * Additional IndicatorTemplates parameter incase they are not preset in the Dashboard Entity.
      */
     public DashboardBeanFactory(LoggedInInfo loggedInInfo, Dashboard dashboardEntity, List<IndicatorTemplate> indicatorTemplates) {
+        this(loggedInInfo, dashboardEntity, indicatorTemplates, null);
+    }
+
+    /**
+     * Builds a dashboard bean with optional explicit templates and a supplier for per-query indicator handlers.
+     *
+     * @param loggedInInfo LoggedInInfo the active user context
+     * @param dashboardEntity Dashboard the dashboard entity to convert
+     * @param indicatorTemplates List&lt;IndicatorTemplate&gt; optional template list overriding entity indicators
+     * @param indicatorQueryHandlerSupplier Supplier&lt;IndicatorQueryHandler&gt; supplier for prototype query handlers, or {@code null}
+     */
+    public DashboardBeanFactory(LoggedInInfo loggedInInfo, Dashboard dashboardEntity,
+                                List<IndicatorTemplate> indicatorTemplates,
+                                Supplier<IndicatorQueryHandler> indicatorQueryHandlerSupplier) {
+        this.indicatorQueryHandlerSupplier = indicatorQueryHandlerSupplier;
 
         logger.info("Building Dashboard: " + dashboardEntity.getName());
 
@@ -122,7 +140,7 @@ public class DashboardBeanFactory {
      */
     private void setPanelBeans(DashboardBean dashboardBean, List<IndicatorTemplate> indicatorTemplates) {
         if (indicatorTemplates != null && !indicatorTemplates.isEmpty()) {
-            PanelBeanFactory panelBeanFactory = new PanelBeanFactory(indicatorTemplates);
+            PanelBeanFactory panelBeanFactory = new PanelBeanFactory(indicatorTemplates, indicatorQueryHandlerSupplier);
             List<PanelBean> panelBeans = panelBeanFactory.getPanelBeans();
             dashboardBean.setPanelBeans(panelBeans);
         } else {

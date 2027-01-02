@@ -69,7 +69,7 @@ async function workflow(s) {
     h.assert(await surface.locator(`${scope}input[name="hrmNo"]:checked`).count() === 0, 'A version was selected without an existing attachment');
   };
   await s.step('consultation picker uses dated version labels and preserves the current report and unchecked defaults', async () => {
-    // previewDocs is an AJAX fragment whose scripts use the consultation page's jQuery.
+    // The attachment window is an AJAX fragment whose scripts use the consultation page's jQuery.
     // Exercise its real Manage Attachments dialog, rather than navigating to the fragment.
     const referrals = ownedReferrals(s);
     const reason = `${marker} version picker`;

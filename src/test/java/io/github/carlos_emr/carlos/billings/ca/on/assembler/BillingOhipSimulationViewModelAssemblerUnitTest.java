@@ -25,9 +25,11 @@ package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.ProviderDropdownEntry;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingProviderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnLookupService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnProviderScope;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingReviewLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OhipClaimFileService;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOhipSimulationViewModel;
+import io.github.carlos_emr.carlos.billings.ca.on.web.OhipSimulationForm;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import static org.mockito.Mockito.mockStatic;
@@ -36,7 +38,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectFactory;
-import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -51,6 +52,8 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("billing")
 class BillingOhipSimulationViewModelAssemblerUnitTest {
+
+    private static final BillingOnProviderScope UNLIMITED = new BillingOnProviderScope(false, false, false);
 
     @Test
     void shouldEncodeProviderErrorLines_beforeAppendingToLegacyPreviewRows() {
@@ -76,7 +79,7 @@ class BillingOhipSimulationViewModelAssemblerUnitTest {
 
         BillingOhipSimulationViewModel model = new BillingOhipSimulationViewModelAssembler(
                 reviewLoader, lookupService, ohipClaimFileFactory)
-                .assemble(new MockHttpServletRequest(), loggedInInfo, false, false, false);
+                .assemble(loggedInInfo, UNLIMITED);
 
         assertThat(model.getProviders()).containsExactly(
                 new BillingOhipSimulationViewModel.ProviderOption("999998", "Last", "First"));
@@ -90,10 +93,6 @@ class BillingOhipSimulationViewModelAssemblerUnitTest {
         @SuppressWarnings("unchecked")
         ObjectFactory<OhipClaimFileService> ohipClaimFileFactory = mock(ObjectFactory.class);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("submit", "Create Report");
-        request.setParameter("providers", "all");
-        request.setParameter("xml_appointment_date", "2026-05-01");
 
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         when(reviewLoader.getProviderBillingStr()).thenReturn(List.of(
@@ -106,9 +105,32 @@ class BillingOhipSimulationViewModelAssemblerUnitTest {
         when(claimFileService.getBigTotal()).thenReturn(BigDecimal.ZERO);
 
         new BillingOhipSimulationViewModelAssembler(reviewLoader, lookupService, ohipClaimFileFactory)
-                .assemble(request, loggedInInfo, false, false, false);
+                .simulate(new OhipSimulationForm("all", null, "2026-05-01", null, null), loggedInInfo, UNLIMITED, "");
 
         verify(claimFileService).setProviderNo("999998");
+    }
+
+    @Test
+    @DisplayName("should still report the claims of a provider who was made inactive after the list was read, with the reason why no file can be made")
+    void shouldReportTheClaims_whenTheProviderIsNotActiveAnyMore() {
+        BillingReviewLoader reviewLoader = mock(BillingReviewLoader.class);
+        BillingOnLookupService lookupService = mock(BillingOnLookupService.class);
+        OhipClaimFileService claimFileService = mock(OhipClaimFileService.class);
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        when(reviewLoader.getProviderBillingStr()).thenReturn(List.of(
+                new ProviderDropdownEntry("999998", "Last", "First", "123456", "1234", "01")));
+        when(claimFileService.getRecordCount()).thenReturn(1);
+        when(claimFileService.getHtmlValue()).thenReturn("FAKE claim");
+        when(claimFileService.getErrorMsg()).thenReturn("one<br>");
+        when(claimFileService.getErrorFatalMsg()).thenReturn("");
+        when(claimFileService.getBigTotal()).thenReturn(BigDecimal.ONE);
+
+        var preview = new BillingOhipSimulationViewModelAssembler(reviewLoader, lookupService, () -> claimFileService)
+                .simulate(formFor("999998"), loggedInInfo, UNLIMITED, "").getPreview();
+
+        assertThat(preview.bodyMarkup()).isEqualTo("FAKE claim");
+        verify(claimFileService).appendErrorMsg("The provider (999998) is not active, so no claim file can be made.<br>");
     }
 
     @Test
@@ -121,17 +143,15 @@ class BillingOhipSimulationViewModelAssemblerUnitTest {
                 new ProviderDropdownEntry("101", "FAKE", "Doctor", "010100", "0000", "00")));
         ObjectFactory<OhipClaimFileService> factory = () -> { throw new AssertionError("unexpected claim read"); };
         var assembler = new BillingOhipSimulationViewModelAssembler(reviews, lookup, factory);
-        var request = new MockHttpServletRequest();
-        request.setParameter("submit", "Create Report");
         try (var settings = mockStatic(IsPropertiesOn.class)) {
             for (boolean multisites : List.of(false, true)) {
                 settings.when(IsPropertiesOn::isMultisitesEnable).thenReturn(multisites);
-                request.setParameter("providers", "102");
-                assertThat(assembler.assemble(request, login, true, multisites, false).getPreview().errorMessages())
+                var scope = new BillingOnProviderScope(true, multisites, false);
+                assertThat(assembler.simulate(formFor("102"), login, scope, "").getPreview().errorMessages())
                         .containsExactly("Select an available provider to simulate.");
             }
-            request.setParameter("providers", "all");
-            assertThat(assembler.assemble(request, login, true, true, false).getPreview().errorMessages()).isNotEmpty();
+            assertThat(assembler.simulate(formFor("all"), login, new BillingOnProviderScope(true, true, false), "")
+                    .getPreview().errorMessages()).isNotEmpty();
         }
         verifyNoInteractions(lookup);
     }
@@ -148,18 +168,18 @@ class BillingOhipSimulationViewModelAssemblerUnitTest {
         ObjectFactory<OhipClaimFileService> factory = () -> { throw new AssertionError("unexpected claim read"); };
         var assembler = new BillingOhipSimulationViewModelAssembler(reviews, lookup, factory);
 
-        var allRequest = new MockHttpServletRequest();
-        allRequest.setParameter("submit", "Create Report");
-        allRequest.setParameter("providers", "all");
-        assertThat(assembler.assemble(allRequest, login, true, false, false).getPreview().errorMessages())
+        var ownTeam = new BillingOnProviderScope(true, false, false);
+        assertThat(assembler.simulate(formFor("all"), login, ownTeam, "").getPreview().errorMessages())
                 .containsExactly("Select an available provider to simulate.");
 
-        var nullProviderRequest = new MockHttpServletRequest();
-        nullProviderRequest.setParameter("submit", "Create Report");
-        assertThat(assembler.assemble(nullProviderRequest, login, true, false, false).getPreview().errorMessages())
+        assertThat(assembler.simulate(formFor(null), login, ownTeam, "").getPreview().errorMessages())
                 .containsExactly("Select an available provider to simulate.");
 
         verifyNoInteractions(lookup);
+    }
+
+    private static OhipSimulationForm formFor(String provider) {
+        return new OhipSimulationForm(provider, null, null, null, null);
     }
 
     private static BillingProviderDto provider(String providerNo) {

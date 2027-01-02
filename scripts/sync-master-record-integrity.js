@@ -11,13 +11,12 @@ const web = join(main, 'webapp');
 const pages = [
   'edit.jsp', 'add.jsp', 'edit-form-personal.jsp', 'edit-form-clinical.jsp',
   'edit-view.jsp', 'add-form-personal.jsp', 'add-form-clinical.jsp', 'record-labels.jspf',
-  'displayHealthCareTeam.jsp', 'manageHealthCareTeam.jsp', 'manageFirstNationsModule.jsp',
+  'displayHealthCareTeam.jsp', 'manageHealthCareTeam.jsp',
   'displayFirstNationsModule.jsp', 'zdemographicfulltitlesearch.jsp', 'demographicswipe.jsp',
   'zdemographicswipe.jsp', 'addnewdemographicswipe.jsp', 'demographicaddarecord.jsp', 'footer.jsp',
   'demographicupdatearecord.jsp', 'addEditContact.jsp', 'addEditProfessionalContact.jsp', 'close.jsp',
   'record-calendar-language.jspf', 'record-policy.jspf', 'record-extension.jspf',
   '../includes/global-head.jspf', '../../jspf/carlos-phone-input.jspf',
-  '../../jspf/demographic-field-length-limits.jspf',
 ];
 
 function digest(asset) {
@@ -43,7 +42,7 @@ function pinScript(file, tag, attributes) {
   if (!src) throw new Error(file + ' contains an inline script');
   const asset = src.replace(/^(?:\$\{[^}]+\}|<%=.*?%>)\//, '');
   if (asset === 'csrfguard') return tag; // Session-dependent servlet.
-  if (asset === 'demographic/ViewDemographicEditDemographicJs?asset=extension'
+  if (asset === 'demographic/DemographicExtensionScript'
       && attributes.includes('integrity="${carlos:forHtmlAttribute(recordScripts.extensionIntegrity)}"')) return tag;
   if (!/^[\w./-]+\.js$/.test(asset) || asset.includes('..')) throw new Error(file + ' has unknown asset ' + asset);
   return tag.replace(/\s+integrity="[^"]*"/, '')

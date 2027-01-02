@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewUpdateFormController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 56,
+    "lines": 62.5,
+    "instructions": 59.07,
+    "branches": 64.29,
+    "sourceBlob": "fab39170e284b7e6e4e4876d765cb2396d6dda2f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

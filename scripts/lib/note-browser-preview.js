@@ -8,8 +8,7 @@ async function waitForNotePreview(page, timeout = 20000) {
     const preview = document.querySelector('#docdisp iframe')?.contentDocument;
     if (preview?.readyState !== 'complete' || preview.URL === 'about:blank') return false;
     const url = new URL(preview.URL);
-    return url.pathname.endsWith('/CaseManagementEntry')
-      && url.searchParams.get('method') === 'displayNotes'
+    return url.pathname.endsWith('/CaseManagementEntryDisplayNotes')
       && url.searchParams.get('notes2print') === document.querySelector('#encounterlist').value;
   }, null, { timeout });
 }

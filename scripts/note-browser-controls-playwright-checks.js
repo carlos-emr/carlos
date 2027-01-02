@@ -4,7 +4,7 @@
  * The note browser's sort, view and Print controls never submit its form to the GET-only gate
  * (issue #4368).
  *
- * casemgmt/ViewNoteBrowser (ViewClinical2Action) answers GET and HEAD only, and the page's
+ * casemgmt/ViewNoteBrowser (ChartWindowController) answers GET and HEAD only, and the page's
  * DisplayDoc form names it as its action. A control that submits that form (the old
  * <input type="image"> Print control, or a filter handler calling form.submit()) replaces the
  * note browser with a 405 page.
@@ -36,12 +36,12 @@ const {
   requirePoppler, pdfText,
   directory, ownedPdfDocuments, seedOwnedPdfDocuments, removeOwnedPdfDocuments, assertOwnedPdfDocumentsRemoved,
 } = require('./lib/stored-pdf-documents');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 const TIMEOUT = 20000;
 const GATE = '/casemgmt/ViewNoteBrowser';
 
-const isEntry = method => r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
-  && new URLSearchParams(r.request().postData() || '').get('method') === method;
+const isEntry = method => r => isNotePost(r.request(), method);
 
 /*
  * Dates chosen so each sort gives a different order (EDocUtil.EDocSort, all DESC):
@@ -234,12 +234,11 @@ async function workflow(s) {
     const order = await listedOrder();
     const pagesBefore = new Set(s.context.pages());
     // Chrome can attribute the download to the opener before the popup is observable.
-    const downloaded = watchChartPrintDownload(s.context, h.appUrl(s.config.baseUrl, '/CaseManagementEntry'), { timeout: TIMEOUT });
+    const downloaded = watchChartPrintDownload(s.context, h.appUrl(s.config.baseUrl, '/CaseManagementEntryPrint'), { timeout: TIMEOUT });
     try {
       const [response] = await Promise.all([
         s.context.waitForEvent('response', { predicate: r => r.request().isNavigationRequest()
-          && new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
-          && new URL(r.url()).searchParams.get('method') === 'print', timeout: TIMEOUT }),
+          && new URL(r.url()).pathname.endsWith('/CaseManagementEntryPrint'), timeout: TIMEOUT }),
         notes.locator('#imgPrintEncounter').click(),
       ]);
       const printUrl = new URL(response.url());

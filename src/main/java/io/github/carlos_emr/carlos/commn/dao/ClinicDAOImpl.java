@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
@@ -47,6 +48,8 @@ import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * @author Jason Gallagher
@@ -109,6 +112,13 @@ public class ClinicDAOImpl extends AbstractDaoImpl<Clinic> implements ClinicDAO 
             return Clinic.copyOf(result);
         }
         return result;
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Override
+    public Clinic getClinicForUpdate() {
+        return entityManager.createQuery("select c from Clinic c", Clinic.class)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList().stream().findFirst().orElse(null);
     }
 
     @CacheEvict(value = CacheConfig.CLINIC, allEntries = true)

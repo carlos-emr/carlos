@@ -7,13 +7,13 @@
  * Nothing else drives this page.
  *
  * User path: Schedule ▸ Administration ▸ Billing ▸ Settle Paid Claims (billing/CA/BC/ViewSettleBG, in the
- * #dynamic-content iframe) ▸ Submit (POST settled=false to the same route) ▸ "BG claim adjustment completed".
+ * #dynamic-content iframe) ▸ Submit (POST billing/CA/BC/SettleBG) ▸ "BG claim adjustment completed".
  * Asserted: the menu item opens the settle form; the same request as a GET or HEAD is refused with 405 and settles
  * nothing; Submit says the claims were settled, writes one internal adjustment
  * (payment type 10) for exactly the FAKE claim's underpayment and marks its bill line settled (S); a second Submit
  * from the menu writes nothing more.
  *
- * The action is clinic-wide, so the check runs only where it can own every claim it touches: the preflight SKIPs when
+ * The page is clinic-wide, so the check runs only where it can own every claim it touches: the preflight SKIPs when
  * any BG payment line already exists, and right before each Submit the check asserts that the FAKE claim is the only
  * bill line in status E with a BG payment.
  *
@@ -30,6 +30,7 @@ const { runWorkflow } = require('./lib/workflow-session');
 
 const TIMEOUT = 60000;
 const MENU_ROUTE = '/billing/CA/BC/ViewSettleBG';
+const SETTLE_ROUTE = '/billing/CA/BC/SettleBG';
 const BG = "'BG' IN (s.t_exp1, s.t_exp2, s.t_exp3, s.t_exp4, s.t_exp5, s.t_exp6, s.t_exp7)";
 // $33.70 billed, $20.00 paid: the page must adjust the $13.70 difference.
 const BILLED = '33.70';
@@ -38,7 +39,7 @@ const OWING = '13.70';
 /** The step labels; one place, so the script and the manifest agree. */
 const STEP = {
   open: 'Administration ▸ Billing ▸ Settle Paid Claims opens the settle form',
-  getRefused: 'a GET or HEAD asking to settle (settled=false) is refused with 405 and settles nothing',
+  getRefused: 'a GET or HEAD of the address that settles is refused with 405 and settles nothing',
   settle: "Submit adjusts the FAKE claim's BG underpayment and settles its bill line",
   again: 'a second Submit adjusts nothing more',
 };
@@ -140,7 +141,7 @@ async function workflow(s) {
   const submit = async (frame) => {
     assertOnlyOwnClaim();
     const [response] = await Promise.all([
-      admin.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(MENU_ROUTE), { timeout: TIMEOUT }),
+      admin.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(SETTLE_ROUTE), { timeout: TIMEOUT }),
       frame.locator('form input[type="submit"][name="Continue"]').click(),
     ]);
     h.assert(response.status() === 200, `Submit answered HTTP ${response.status()}`);
@@ -160,15 +161,15 @@ async function workflow(s) {
 
   // Only Submit's POST settles; the same request as a link (a GET) or a HEAD must not (#4439 task 7).
   await s.step(STEP.getRefused, async () => {
-    const url = new URL(`${MENU_ROUTE.slice(1)}?settled=false`, `${s.config.baseUrl.href.replace(/\/$/, '')}/`).toString();
+    const url = new URL(SETTLE_ROUTE.slice(1), `${s.config.baseUrl.href.replace(/\/$/, '')}/`).toString();
     for (const method of ['GET', 'HEAD']) {
       assertOnlyOwnClaim();
       const before = sql.value(`SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=${rows.master}`);
       const response = await authenticatedProbe(s, url, { method, maxRedirects: 0, failOnStatusCode: false });
-      h.assert(response.status() === 405, `A ${method} with settled=false answered HTTP ${response.status()}, not 405`);
+      h.assert(response.status() === 405, `A ${method} of ${SETTLE_ROUTE} answered HTTP ${response.status()}, not 405`);
       await h.assertRefused(s, { response, table: 'billing_history', where: `billingmaster_no=${rows.master}`, before,
-        label: `a ${method} with settled=false` });
-      h.assert(lineStatus() === 'E', `A ${method} with settled=false moved the FAKE claim's bill line to ${lineStatus()}`);
+        label: `a ${method} of ${SETTLE_ROUTE}` });
+      h.assert(lineStatus() === 'E', `A ${method} of ${SETTLE_ROUTE} moved the FAKE claim's bill line to ${lineStatus()}`);
     }
   });
 

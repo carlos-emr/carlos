@@ -27,7 +27,6 @@ import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.util.NativeQueryValues;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.PersistenceException;
@@ -433,10 +432,7 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
     }
 
     private SystemPreferencesDao resolveSystemPreferencesDao() {
-        if (systemPreferencesDao != null) {
-            return systemPreferencesDao;
-        }
-        return SpringUtils.getBean(SystemPreferencesDao.class);
+        return systemPreferencesDao;
     }
 
     private static String formatDateOnly(Date date) {

@@ -1,0 +1,104 @@
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ */
+
+/* Links - CARLOS primary blue */
+a { color: var(--carlos-primary); }
+a:hover { color: #28619a; }
+
+.tickler-add-container { max-width: 860px; }
+.tickler-label-col { width: 35%; }
+.tickler-value-col { width: 65%; }
+.tickler-hidden { display: none; }
+.tickler-bold-link { font-weight: bold; }
+.tickler-site-option-default { background-color: white; }
+.tickler-pref-inline { display: inline-block; }
+
+/* Tickler attachments (#3984): the picker dialog styles itself; these cover the
+   Manage Attachments row and the jQuery UI close control it repurposes. */
+.attachments-cell { white-space: nowrap; }
+#attachmentNames { white-space: normal; margin-top: 6px; font-size: 12px; }
+#attachmentNames .attachment-group-heading { font-weight: 600; margin-top: 4px; }
+#attachmentNames ul { list-style: none; margin: 2px 0 4px; padding-left: 1.2em; }
+#attachmentNames li { padding: 1px 0; }
+.ui-dialog { font-size: small !important; z-index: 1060; }
+.ui-widget-overlay { z-index: 1055; }
+.save-and-close-button {
+    width: auto !important;
+    height: auto !important;
+    background-color: var(--carlos-primary) !important;
+    color: #fff !important;
+    border: none !important;
+    border-radius: 4px !important;
+    padding: 0.35rem 0.75rem !important;
+    font-size: 0.8rem !important;
+    white-space: nowrap;
+}
+.save-and-close-button:hover { opacity: 0.85 !important; }
+
+.tickler-label {
+    color: var(--carlos-primary);
+    font-weight: 600;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+/* Quick-pick date grid - CARLOS tokens */
+.tickler-quick-pick-display {
+    margin: 5px 0;
+    font-size: 0.9em;
+    color: #337ab7;
+    min-height: 1.5em;
+}
+#quickPickDateOptions {
+    display: block !important;
+    margin-top: 6px;
+}
+#quickPickDateOptions > div {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 4px;
+}
+#quickPickDateOptions button {
+    background-color: var(--carlos-bg-light);
+    border: 1px solid var(--carlos-border);
+    color: var(--carlos-text);
+    font-size: 11px;
+    padding: 3px 6px;
+    cursor: pointer;
+    border-radius: 3px;
+    text-decoration: none;
+}
+#quickPickDateOptions button:hover {
+    background-color: var(--carlos-primary);
+    color: #fff;
+}
+
+/* Action bar */
+.action-bar-bottom {
+    background: var(--carlos-bg-light);
+    border-top: 1px solid var(--carlos-border);
+    padding: 10px 15px;
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}

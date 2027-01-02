@@ -2,36 +2,41 @@
     Copyright (c) 2026 CARLOS Contributors.
     SPDX-License-Identifier: AGPL-3.0-or-later
 --%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <ul>
-    <% for (Map.Entry<String, List<MedicationTimeline.Course>> product : products.entrySet()) { %>
+    <c:forEach var="product" items="${timelineView.products}">
         <li>
-            <label for="timeline-product-<carlos:encode value='<%= Integer.toString(product.getValue().getFirst().id()) %>' context="htmlAttribute"/>">
-                <input id="timeline-product-<carlos:encode value='<%= Integer.toString(product.getValue().getFirst().id()) %>' context="htmlAttribute"/>" type="checkbox" <% if (selected.contains(product.getKey())) { %>checked<% } %> name="drug"
-                       value="<carlos:encode value='<%= product.getKey() %>' context="htmlAttribute"/>"/>
-                <strong><carlos:encode value='<%= product.getValue().getFirst().name() %>' context="html"/></strong>
+            <label for="timeline-product-${carlos:forHtmlAttribute(product.firstId)}">
+                <input id="timeline-product-${carlos:forHtmlAttribute(product.firstId)}" type="checkbox" ${product.selected ? 'checked' : ''} name="drug"
+                       value="${carlos:forHtmlAttribute(product.key)}"/>
+                <strong><carlos:encode value="${product.name}" context="html"/></strong>
             </label>
-            <% for (MedicationTimeline.Course course : product.getValue()) { %>
+            <c:forEach var="course" items="${product.courses}">
                 <div style="margin: 0.25em 0 0.5em 1.75em">
-                    <% if (course.kind() == MedicationTimeline.Kind.INTERVAL) { %>
-                        <carlos:encode value='<%= course.first().toString() %>' context="html"/>&nbsp;&ndash;&nbsp;<carlos:encode value='<%= course.last().toString() %>' context="html"/>
-                    <% } else { %>
-                        &#9679;
-                        <% if (course.kind() == MedicationTimeline.Kind.START) { %><fmt:message key="oscarRx.timeline.start"/>
-                        <% } else if (course.kind() == MedicationTimeline.Kind.END) { %><fmt:message key="oscarRx.timeline.end"/>
-                        <% } else if (course.kind() == MedicationTimeline.Kind.WRITTEN) { %><fmt:message key="oscarRx.timeline.written"/>
-                        <% } else { %><fmt:message key="oscarRx.timeline.single"/><% } %>
-                        <carlos:encode value='<%= course.first().toString() %>' context="html"/>
-                    <% } %>
-                    <% if (course.archived()) { %>
-                        &middot; <fmt:message key="carlosrx.print.archived"/>
-                    <% } else if (course.importedStatus() != null) { %>
-                        &middot; <carlos:encode value='<%= course.importedStatus() %>' context="html"/>
-                    <% } %>
-                    &middot; <carlos:encode value='<%= course.directions() %>' context="html"/>
+                    <c:choose>
+                        <c:when test="${course.interval}">
+                            <carlos:encode value="${course.firstDate}" context="html"/>&nbsp;&ndash;&nbsp;<carlos:encode value="${course.lastDate}" context="html"/>
+                        </c:when>
+                        <c:otherwise>
+                            &#9679;
+                            <fmt:message key="${course.kindKey}"/>
+                            <carlos:encode value="${course.firstDate}" context="html"/>
+                        </c:otherwise>
+                    </c:choose>
+                    <c:choose>
+                        <c:when test="${course.archived}">
+                            &middot; <fmt:message key="carlosrx.print.archived"/>
+                        </c:when>
+                        <c:when test="${course.importedStatus != null}">
+                            &middot; <carlos:encode value="${course.importedStatus}" context="html"/>
+                        </c:when>
+                    </c:choose>
+                    &middot; <carlos:encode value="${course.directions}" context="html"/>
                 </div>
-            <% } %>
+            </c:forEach>
         </li>
-    <% } %>
+    </c:forEach>
 </ul>

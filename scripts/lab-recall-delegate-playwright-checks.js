@@ -2,8 +2,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * lab-recall-delegate — a provider's lab recall settings and the lab Recall button they drive:
- *   Schedule ▸ Preferences ▸ Lab Recall Settings (setProviderStaleDate?method=viewLabRecall, POST
- *   method=saveLabRecallPrefs) ▸ delegate, message subject, "assign the tickler to the delegate",
+ *   Schedule ▸ Preferences ▸ Lab Recall Settings (viewLabRecallPreferences, POST
+ *   saveLabRecallPreferences) ▸ delegate, message subject, "assign the tickler to the delegate",
  *   tickler priority ▸ Submit; then Schedule ▸ Inbox ▸ the lab's row ▸ Recall, which opens a message to
  *   the delegate (messenger/SendDemoMessage?…&recall) and a tickler form (tickler/ForwardDemographicTickler
  *   ?docType=HL7&docId=<lab>&…&recall) for the lab's patient.
@@ -149,12 +149,11 @@ async function workflow(s, { delegateIdentity, beforeRecall, sendRecall } = {}) 
 
   const prefs = await s.popup(s.schedule, s.schedule.getByTitle(/Edit your personal setting/i).first(), 'preferences');
   async function openSettings(label) {
-    const link = prefs.locator('a[href*="method=viewLabRecall"]').first();
+    const link = prefs.locator('a[href$="/viewLabRecallPreferences"]').first();
     await revealAuditLink(prefs, link, TIMEOUT);
     const settings = await s.popup(prefs, link, label);
     await settings.waitForLoadState('networkidle', { timeout: TIMEOUT }).catch(() => {});
-    h.assert(h.pathOnly(settings.url()).endsWith('/setProviderStaleDate')
-      && new URL(settings.url()).searchParams.get('method') === 'viewLabRecall', 'The Lab Recall Settings link did not open its own page');
+    h.assert(h.pathOnly(settings.url()).endsWith('/viewLabRecallPreferences'), 'The Lab Recall Settings link did not open its own page');
     h.assert(await settings.locator('select[name="labRecallDelegate.value"]').count() === 1, 'The Lab Recall Settings page has no delegate list');
     return settings;
   }
@@ -221,12 +220,12 @@ async function workflow(s, { delegateIdentity, beforeRecall, sendRecall } = {}) 
     const settings = await openSettings('lab-recall-settings-crafted');
     // The page lists only active providers, so this is the same form POST with the delegate swapped.
     const answer = await settings.evaluate(async ({ refused }) => {
-      const params = new URLSearchParams(new FormData(document.querySelector('form[action$="/setProviderStaleDate"]')));
+      const params = new URLSearchParams(new FormData(document.querySelector('form[action$="/saveLabRecallPreferences"]')));
       params.set('labRecallDelegate.value', refused);
-      const response = await fetch(document.querySelector('form[action$="/setProviderStaleDate"]').action, {
+      const response = await fetch(document.querySelector('form[action$="/saveLabRecallPreferences"]').action, {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: params.toString(), credentials: 'same-origin',
       });
-      // The action answers a refused delegate with its own banner page, which a CSRF or session refusal would not render.
+      // The server answers a refused delegate with its own banner page, which a CSRF or session refusal would not render.
       const body = await response.text();
       return { status: response.status, hasToken: params.has('CSRF-TOKEN') && params.get('CSRF-TOKEN') !== '', banner: body.includes('id="AlertBanner"') };
     }, { refused: refusedDelegate });
@@ -248,7 +247,7 @@ async function workflow(s, { delegateIdentity, beforeRecall, sendRecall } = {}) 
     await inbox.waitForLoadState('networkidle', { timeout: 45000 }).catch(() => {});
     const row = inbox.locator(`tr[data-segment-id="${labNo}"][data-lab-type="HL7"]`).first();
     await row.waitFor({ state: 'attached', timeout: 45000 });
-    const lab = await s.popup(inbox, row.locator('a[onclick*="reportWindow"]').first(), label);
+    const lab = await s.popup(inbox, row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(), label);
     await lab.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     h.assert((await lab.locator('body').innerText()).includes(accession), 'The lab display is not the owned lab');
     return lab;

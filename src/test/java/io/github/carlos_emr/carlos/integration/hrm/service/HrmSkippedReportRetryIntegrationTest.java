@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.integration.hrm.service;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -44,7 +45,7 @@ import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmRemoteFilenameValidat
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClient;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpException;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmAdminConfigViewModel;
-import io.github.carlos_emr.carlos.integration.hrm.web.ViewHrmConfig2Action;
+import io.github.carlos_emr.carlos.integration.hrm.web.HrmConfigController;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
@@ -61,13 +62,13 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Predicate;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -79,8 +80,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
@@ -88,6 +87,7 @@ import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.ui.ExtendedModelMap;
 
 /**
  * Polls a pretend hospital server with the real poll history, credential vault and skip list, to show
@@ -136,6 +136,7 @@ class HrmSkippedReportRetryIntegrationTest {
     private TransactionTemplate transaction;
     private EntityManager entities;
     private HrmSftpConfigDao configDao;
+    private SecurityInfoManager security;
     private HrmAlertEventDao alertDao;
     private HrmPollRunDao runDao;
     private HrmCredentialVaultService vault;
@@ -189,8 +190,8 @@ class HrmSkippedReportRetryIntegrationTest {
 
         admin = mock(LoggedInInfo.class);
         when(admin.getLoggedInProviderNo()).thenReturn("999998");
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
-        when(security.hasPrivilege(eq(admin), eq("_admin.hrm"), eq("w"), isNull())).thenReturn(true);
+        security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(eq(admin), eq("_admin.hrm"), anyString(), isNull())).thenReturn(true);
         when(security.hasPrivilege(eq(admin), eq("_hrm"), eq("r"), isNull())).thenReturn(true);
         provider = mock(LoggedInInfo.class);
         when(provider.getLoggedInProviderNo()).thenReturn("999997");
@@ -800,18 +801,18 @@ class HrmSkippedReportRetryIntegrationTest {
     }
 
     @Test
-    void shouldReachEveryAlert_throughThePagesOfTheConfiguration() throws Exception {
+    void shouldReachEveryAlert_throughThePagesOfTheConfiguration() {
         for (int number = 0; number < 120; number++) {
             alert("DECRYPT_FAILURE");
         }
 
         List<Long> seen = new ArrayList<>();
-        for (int page = 1; page <= 3; page++) {
-            configuration(String.valueOf(page)).openAlerts().forEach(alert -> seen.add(alert.id()));
+        for (long page = 1; page <= 3; page++) {
+            configuration(page).openAlerts().forEach(alert -> seen.add(alert.id()));
         }
 
         assertThat(seen).hasSize(120).doesNotHaveDuplicates();
-        for (String beyond : List.of("4", "99999999999", "0", "-1", "FAKE", "")) {
+        for (Long beyond : Arrays.asList(4L, 99999999999L, 0L, -1L, null)) {
             assertThat(configuration(beyond).openAlerts()).as("page " + beyond).isNotEmpty();
         }
     }
@@ -882,18 +883,11 @@ class HrmSkippedReportRetryIntegrationTest {
         }
     }
 
-    private HrmAdminConfigViewModel configuration(String alertsPage) throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/admin/ViewHrmConfig");
-        request.setParameter("alertsPage", alertsPage);
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), admin);
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
-        when(security.hasPrivilege(eq(admin), eq("_admin.hrm"), anyString(), isNull())).thenReturn(true);
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
-            new ViewHrmConfig2Action(security, new HrmFeatureAvailability(() -> "ON"), null, runDao, alertDao).execute();
-        }
-        return (HrmAdminConfigViewModel) request.getAttribute(ViewHrmConfig2Action.VIEW_MODEL_ATTR);
+    private HrmAdminConfigViewModel configuration(Long alertsPage) {
+        ExtendedModelMap model = new ExtendedModelMap();
+        newController(HrmConfigController.class, security, vault, orchestrator, runDao, alertDao)
+                .show(null, null, alertsPage, admin, model);
+        return (HrmAdminConfigViewModel) model.get("hrmAdminConfig");
     }
 
     /** Polls every half hour while the server cannot be reached. */

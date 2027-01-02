@@ -12,6 +12,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { after, before, test } = require('node:test');
 const { launchTestChromium } = require('./lib/test-chromium');
+const { pageRoute } = require('./lib/page-routes');
 
 const web = path.join(__dirname, '../src/main/webapp');
 const scripts = {
@@ -61,10 +62,12 @@ async function withEditor(setup, run) {
       const html = (body) => route.fulfill({ contentType: 'text/html', body });
       requests.push(url.pathname + url.search);
       if (name === 'letter') {
-        const initialise = `<script src="editor.js"></script>
+        const editorSource = setup.withoutImageHelper ? '../eform/displayImage.do?imagefile=editControl2.js' : 'editor.js';
+        const initialise = `<script src="${editorSource}"></script>
           <script>cfg_layout = '${setup.headEditor ? '[attach]' : ''}[edit-area]'; cfg_isrc = '../eform/displayImage.do?imagefile=';
             cfg_filesrc = cfg_isrc; insertEditControl();</script>`;
         return html(`<!DOCTYPE html><html><head>${Object.keys(scripts).slice(0, 4)
+          .filter((file) => !setup.withoutImageHelper || file !== 'image.js')
           .map((file) => `<script src="${file}"></script>`).join('')}${setup.headEditor ? initialise : ''}</head><body>
           <form name="RichTextLetter" action="/carlos/eform/addEForm?demographic_no=17" method="post">
           <input type="hidden" id="demographicNo" value="17"><input id="subject" name="subject">
@@ -74,6 +77,15 @@ async function withEditor(setup, run) {
           <select id="template"><option value="">Templates</option></select>
           <script>var ImgArray = []; window.maximize = () => {}; window.updateAttached = () => {}; window.setDirtyFlag = () => {};</script>
           ${setup.headEditor ? '<div id="edit-controllers"></div>' : initialise}</form></body></html>`);
+      }
+      if (setup.withoutImageHelper && url.pathname === '/carlos/eform/displayImage.do'
+          && url.searchParams.get('imagefile') === 'editControl2.js') {
+        return route.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(web + scripts['editor.js']) });
+      }
+      if (setup.withoutImageHelper && url.pathname === '/carlos/library/eforms/imageControl.js') {
+        if (setup.helperFailure === 'missing') { return route.fulfill({ status: 404 }); }
+        if (setup.helperFailure === 'empty') { return route.fulfill({ contentType: 'text/javascript', body: '' }); }
+        return route.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(web + scripts['image.js']) });
       }
       if (scripts[name]) {
         return route.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(web + scripts[name]) });
@@ -99,11 +111,13 @@ async function withEditor(setup, run) {
       return route.fulfill({ status: 404, contentType: 'text/html', body: '' });
     });
     await page.goto('http://carlos.invalid/carlos/eform/letter');
+    const storedLetter = await page.locator('#Letter').inputValue();
     await page.evaluate(() => Start());
-    await page.waitForFunction(() => !measurementHistoryStillLoading());
+    if (setup.helperFailure) { await page.locator('#rtl-image-helper-status').waitFor({ state: 'visible' }); }
+    else { await page.waitForFunction(() => !measurementHistoryStillLoading()); }
     const editor = page.frameLocator('#edit');
     await run({
-      page, editor, requests,
+      page, editor, requests, storedLetter,
       pictures: () => editor.locator('img').evaluateAll((images) => images.map((image) =>
         new URL(image.src).searchParams.get('imagefile'))),
       markers: () => editor.locator('[data-carlos-stamp]').count(),
@@ -137,6 +151,34 @@ test('an imported head initializer mounts the editor and paperclip inside the le
     assert.equal(await page.locator('#edit-controllers [title="Attach"]').count(), 1);
   });
 });
+
+test('an imported letter without the image helper restores its saved text and picture', async () => {
+  const letter = '<p>FAKE saved letter</p><img src="${oscar_image_path}logo.png">';
+  await withEditor({ headEditor: true, withoutImageHelper: true, letter, files: ['logo.png'] },
+    async ({ page, editor, requests, loaded }) => {
+      assert.equal(requests.filter((path) => path.split('?')[0] === '/carlos/library/eforms/imageControl.js').length, 1);
+      assert.equal(await page.locator('#edit-controllers [title="Attach"]').count(), 1);
+      assert.equal(await editor.locator('p').textContent(), 'FAKE saved letter');
+      await loaded('logo.png');
+      assert.equal(await page.evaluate(() => editControlContents('edit')),
+        '<p>FAKE saved letter</p><img src="../eform/displayImage.do?imagefile=logo.png">');
+    });
+});
+
+for (const helperFailure of ['missing', 'empty']) {
+  test(`an imported letter cannot overwrite its saved text when the image helper is ${helperFailure}`, async () => {
+    const letter = '<p>FAKE original letter</p>';
+    await withEditor({ headEditor: true, withoutImageHelper: true, letter, helperFailure },
+      async ({ page, requests, storedLetter }) => {
+        assert.equal(storedLetter, escapeHtml(letter));
+        assert.match(await page.locator('#rtl-image-helper-status').textContent(), /could not be loaded/);
+        assert.equal(await page.evaluate(() => measurementHistoryStillLoading()), true);
+        await assert.rejects(page.evaluate(() => editControlContents('edit')), /still loading/);
+        assert.equal(await page.locator('#Letter').inputValue(), storedLetter);
+        assert.equal(requests.some((url) => url.includes('efmformrtl_templates')), false);
+      });
+  });
+}
 
 const CLOSING = { 'closing.rtl': '<p>FAKE letter</p>##_ClosingSalutation##', 'plain.rtl': '<p>FAKE note</p>' };
 
@@ -412,6 +454,5 @@ test('the addressee search says so when the user may not search for consultants'
 });
 
 test('the addressee search asks for a route that exists', () => {
-  const routes = fs.readFileSync(path.join(web, 'WEB-INF/classes/struts-eform.xml'), 'utf8');
-  assert.match(routes, /<action name="eform\/searchLetterAddressee" class="[\w.]+\.LetterAddresseeSearch2Action"\/>/);
+  assert.match(pageRoute('/eform/searchLetterAddressee').controller, /\.LetterAddresseeSearchController$/);
 });

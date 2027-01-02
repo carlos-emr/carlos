@@ -320,7 +320,7 @@ class ResponseSanitizationFilterUnitTest {
             String body = "HTTP Status 500 - Internal Server Error\n\n"
                     + "java.lang.NullPointerException\n"
                     + "\tat io.github.carlos_emr.carlos.tickler.TicklerManager.getTicklers(TicklerManager.java:123)\n"
-                    + "\tat io.github.carlos_emr.carlos.tickler.pageUtil.AddTickler2Action.execute(AddTickler2Action.java:45)\n"
+                    + "\tat io.github.carlos_emr.carlos.tickler.pageUtil.AddTicklerController.execute(AddTicklerController.java:45)\n"
                     + "Caused by: java.lang.IllegalStateException: something bad\n"
                     + "\t... 42 more\n";
             assertThat(ResponseSanitizationFilter.containsStackTrace(body)).isTrue();
@@ -797,7 +797,7 @@ class ResponseSanitizationFilterUnitTest {
         @Test
         @DisplayName("should pass through successful PDF output stream")
         void shouldPassThroughSuccessfulPdf_whenWrittenThroughOutputStream() throws Exception {
-            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/Download/report.pdf");
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/servlet/BackupDownload/report.pdf");
             MockHttpServletResponse response = new MockHttpServletResponse();
             byte[] pdfBytes = "%PDF-1.7\nbody".getBytes(StandardCharsets.UTF_8);
 
@@ -910,7 +910,7 @@ class ResponseSanitizationFilterUnitTest {
         @Test
         @DisplayName("should drop entity headers when replacing stack trace body")
         void shouldDropEntityHeaders_whenReplacingStackTraceBody() throws Exception {
-            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/Download/report.pdf");
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/servlet/BackupDownload/report.pdf");
             MockHttpServletResponse response = new MockHttpServletResponse();
             FilterChain chain = (req, res) -> {
                 HttpServletResponse httpRes = (HttpServletResponse) res;

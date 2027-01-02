@@ -315,19 +315,19 @@ class EFormRenderCompletenessReportUnitTest {
         surfaceOutputShapes.put(
                 "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormSavedRenderResponse.java", "\"%s\"");
         surfaceOutputShapes.put(
-                "src/main/java/io/github/carlos_emr/carlos/fax/action/Fax2Action.java", "\"%s\"");
+                "src/main/java/io/github/carlos_emr/carlos/fax/action/FaxController.java", "\"%s\"");
         surfaceOutputShapes.put(
-                "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentPreview2Action.java",
+                "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/EFormPreviewController.java",
                 "\"%s\"");
         surfaceOutputShapes.put(
                 "src/main/webapp/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp", "${%s}");
         surfaceOutputShapes.put(
                 "src/main/webapp/WEB-INF/jsp/fax/EFormMissingContent.jsp", "${%s}");
-        // The consumer of DocumentPreview2Action's JSON. Omitting it from this list is why
+        // The consumer of EFormPreviewController's JSON. Omitting it from this list is why
         // providerStampMissing was fixed on the producer and stayed missing on the page the
         // clinician actually reads.
         surfaceOutputShapes.put(
-                "src/main/webapp/WEB-INF/jsp/documentManager/attachDocument.jsp", "data.%s");
+                "src/main/webapp/js/documentManager/attachDocument.js", "data.%s");
 
         for (Map.Entry<String, String> surface : surfaceOutputShapes.entrySet()) {
             String source = Files.readString(Path.of(surface.getKey()), StandardCharsets.UTF_8);
@@ -348,12 +348,10 @@ class EFormRenderCompletenessReportUnitTest {
         // Every consumer of EformContentUnavailableException must be an offer surface above or an
         // explicitly-listed non-offer consumer. A NEW consumer failing here is the point: the
         // providerStampMissing gap happened because a surface simply was not on the list.
-        // Saved-form retries can discover changed omissions. All three actions must use the
+        // Saved-form retries can discover changed omissions. The page composer must use the
         // complete shared disclosure above, including after capacity or consent expiry.
         List<String> delegatedOfferConsumers = List.of(
-                "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddEForm2Action.java",
-                "src/main/java/io/github/carlos_emr/carlos/eform/actions/DownloadEFormPdf2Action.java",
-                "src/main/java/io/github/carlos_emr/carlos/eform/actions/SaveEFormAsEDoc2Action.java");
+                "src/main/java/io/github/carlos_emr/carlos/eform/actions/EFormResultPageComposer.java");
         for (String consumer : delegatedOfferConsumers) {
             assertThat(Files.readString(Path.of(consumer), StandardCharsets.UTF_8))
                     .describedAs("%s must delegate omission disclosure to the complete shared surface", consumer)

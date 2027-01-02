@@ -4,24 +4,25 @@
  */
 package io.github.carlos_emr.carlos.eform;
 
-import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.eform.service.EFormImageLibraryService;
+import io.github.carlos_emr.carlos.eform.web.EFormImageLibraryController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.ui.ConcurrentModel;
+import java.nio.charset.StandardCharsets;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+
 
 /** Run as an unprivileged user to exercise real filesystem access refusal. */
 @Tag("integration")
@@ -43,20 +44,15 @@ class EFormImageUploadFilesystemIntegrationTest extends CarlosUnitTestBase {
         var originalPermissions=posix && exists ? Files.getPosixFilePermissions(destination) : null;
         boolean unreadable="Linux".equals(System.getProperty("os.name")) && exists && !Files.isReadable(destination);
         boolean allowed=!exists || Files.isWritable(destination) && !unreadable;
-        Path upload=Files.writeString(scratch.resolve("upload.png"),"FAKE replacement image");
-        var request=new MockHttpServletRequest("POST","/carlos/eform/imageUpload");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),new LoggedInInfo());
-        var security=mock(SecurityInfoManager.class);registerMock(SecurityInfoManager.class,security);
-        when(security.hasPrivilege(any(),eq("_admin.eform"),eq("w"),isNull())).thenReturn(true);
-        try(var servlet=mockStatic(ServletActionContext.class);var folders=mockStatic(ImageUpload2Action.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
-            folders.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
-            var action=new ImageUpload2Action();action.setImage(upload.toFile());action.setImageFileName("owned.png");
-            assertEquals(allowed?"success":"error",action.execute());
-            assertEquals(allowed?"uploaded":null,request.getAttribute("status"));
-            assertEquals(!allowed,!action.getActionErrors().isEmpty());
-            if(unreadable)assertTrue(action.getActionErrors().stream().anyMatch(message -> message.contains("read and write access")));
+        var upload=new MockMultipartFile("image","owned.png","image/png","FAKE replacement image".getBytes(StandardCharsets.UTF_8));
+        var messages=PageRequests.messages();
+        var model=new ConcurrentModel();
+        try(var folders=mockStatic(EFormImageFolder.class)) {
+            folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
+            new EFormImageLibraryController(new EFormImageLibraryService(null)).upload(upload,messages,model);
+            assertEquals(allowed?"uploaded":null,model.getAttribute("status"));
+            assertEquals(!allowed,messages.hasErrors());
+            if(unreadable)assertTrue(messages.errors().stream().anyMatch(message -> message.contains("read and write access")));
         }
         if(originalPermissions!=null)assertEquals(originalPermissions,Files.getPosixFilePermissions(destination));
         if(posix && !Files.isReadable(destination))Files.setPosixFilePermissions(destination,

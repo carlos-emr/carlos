@@ -45,6 +45,9 @@ public interface ClinicDAO extends AbstractDao<Clinic> {
 
     public Clinic getClinic();
 
+    /** The clinic as it is stored now, locked until the end of the transaction of the caller; {@code null} if there is none. */
+    Clinic getClinicForUpdate();
+
     public void save(Clinic clinic);
 
 }

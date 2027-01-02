@@ -40,27 +40,39 @@ class NoteBrowserJspSecurityRegressionTest {
 
     private static final Path NOTE_BROWSER = Path.of(
             "src/main/webapp/WEB-INF/jsp/casemgmt/noteBrowser.jsp");
+    private static final Path NOTE_BROWSER_JS = Path.of(
+            "src/main/webapp/js/casemgmt/noteBrowser.js");
+    private static final Path CHART_WINDOW_CONTROLLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ChartWindowController.java");
+    private static final Path NOTE_BROWSER_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteBrowserViewModelAssembler.java");
 
     @Test
     @DisplayName("should not mutate documents directly from request parameters")
     void shouldNotMutateDocumentsDirectly_fromRequestParameters() throws Exception {
         String jsp = Files.readString(NOTE_BROWSER);
+        String assembler = Files.readString(NOTE_BROWSER_ASSEMBLER);
 
         assertThat(jsp)
+                .doesNotContain("EDocUtil.deleteDocument(")
+                .doesNotContain("EDocUtil.undeleteDocument(")
+                .doesNotContain("EDocUtil.refileDocument(");
+        assertThat(assembler)
                 .doesNotContain("EDocUtil.deleteDocument(")
                 .doesNotContain("EDocUtil.undeleteDocument(")
                 .doesNotContain("EDocUtil.refileDocument(");
     }
 
     @Test
-    @DisplayName("should post document mutations to dedicated note browser actions")
-    void shouldPostDocumentMutations_toDedicatedActions() throws Exception {
+    @DisplayName("should post document mutations to dedicated note browser addresses")
+    void shouldPostDocumentMutations_toDedicatedAddresses() throws Exception {
         String jsp = Files.readString(NOTE_BROWSER);
+        String js = Files.readString(NOTE_BROWSER_JS);
 
         assertThat(jsp).containsIgnoringCase("<form name=\"DisplayDoc\" method=\"post\"");
-        assertMutationFunctionPostsTo(jsp, "DeleteDoc", "/casemgmt/NoteBrowserDocumentDelete");
-        assertMutationFunctionPostsTo(jsp, "UnDeleteDoc", "/casemgmt/NoteBrowserDocumentUndelete");
-        assertMutationFunctionPostsTo(jsp, "RefileDoc", "/casemgmt/NoteBrowserDocumentRefile");
+        assertMutationFunctionPostsTo(js, "DeleteDoc", "/casemgmt/NoteBrowserDocumentDelete");
+        assertMutationFunctionPostsTo(js, "UnDeleteDoc", "/casemgmt/NoteBrowserDocumentUndelete");
+        assertMutationFunctionPostsTo(js, "RefileDoc", "/casemgmt/NoteBrowserDocumentRefile");
     }
 
     /**
@@ -94,7 +106,7 @@ class NoteBrowserJspSecurityRegressionTest {
         assertThat(print.find()).as("the Print control is a <button id=\"imgPrintEncounter\">").isTrue();
         assertThat(print.group())
                 .contains("type=\"button\"")
-                .contains("onclick=\"PrintEncounter();\"")
+                .contains("data-on-click=\"casemgmt.noteBrowser.printEncounter\"")
                 .doesNotContain("submit");
     }
 
@@ -107,26 +119,31 @@ class NoteBrowserJspSecurityRegressionTest {
         return jsp.substring(start, end);
     }
 
-    private void assertMutationFunctionPostsTo(String jsp, String functionName, String actionPath) {
+    private void assertMutationFunctionPostsTo(String js, String functionName, String actionPath) {
         Pattern mutationPostPattern = Pattern.compile(
                 "function\\s+" + Pattern.quote(functionName) + "\\s*\\(\\)\\s*\\{"
-                        + "(?s:.*?)document\\.DisplayDoc\\.action\\s*=\\s*'[^']*"
+                        + "(?s:.*?)document\\.DisplayDoc\\.action\\s*=\\s*contextPath\\s*\\+\\s*'[^']*"
                         + Pattern.quote(actionPath)
                         + "'(?s:.*?)document\\.DisplayDoc\\.submit\\s*\\(\\s*\\)",
                 Pattern.MULTILINE);
 
-        assertThat(mutationPostPattern.matcher(jsp).find()).isTrue();
+        assertThat(mutationPostPattern.matcher(js).find()).isTrue();
     }
 
     @Test
     void documentListIsDomainAndStoredOwnerFilteredBeforeRendering() throws Exception {
-        String jsp = Files.readString(NOTE_BROWSER);
-        assertThat(jsp).contains("DocumentListAccess.mayReadPatient(")
+        String controller = Files.readString(CHART_WINDOW_CONTROLLER);
+        String assembler = Files.readString(NOTE_BROWSER_ASSEMBLER);
+        assertThat(controller)
+                .contains("return \"redirect:/logoutPage\";")
+                .contains("securityInfoManager.isAllowedAccessToPatientRecord(user, patientNumber)")
+                .contains("return \"redirect:/noRights.html\";");
+        assertThat(assembler)
+                .contains("DocumentListAccess.mayReadPatient(")
                 .contains("if (canReadDocuments) {")
                 .contains("DocumentListAccess.readableDocuments(")
-                .contains("canReadDocuments ? EDocUtil.getDoctypes(")
-                .contains("documentSecurity.isAllowedAccessToPatientRecord(loggedInInfo, patientNumber)");
-        assertThat(jsp.indexOf("if (canReadDocuments) {")).isLessThan(jsp.indexOf("EDocUtil.listDocs("));
+                .contains("EDocUtil.getDoctypes(");
+        assertThat(assembler.indexOf("if (canReadDocuments) {")).isLessThan(assembler.indexOf("EDocUtil.listDocs("));
     }
 
 }

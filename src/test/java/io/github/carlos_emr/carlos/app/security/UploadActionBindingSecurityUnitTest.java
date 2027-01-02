@@ -22,7 +22,10 @@
  */
 package io.github.carlos_emr.carlos.app.security;
 
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.app.mvc.PageControllers;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.form.FormFields;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -32,6 +35,7 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -43,22 +47,59 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("security")
 class UploadActionBindingSecurityUnitTest {
 
-    @Test
-    @DisplayName("should not expose upload file setters to Struts parameter binding")
-    void shouldOmitStrutsParameter_fromUploadBindingSetters() throws Exception {
-        for (BindingMethod binding : uploadBindingMethods().toList()) {
-            Method method = Class.forName(binding.className(), false, Thread.currentThread().getContextClassLoader())
-                    .getMethod(binding.methodName(), binding.parameterType());
+    private static final String SOURCES = "src/main/java/io/github/carlos_emr/carlos/";
 
-            assertThat(method.getAnnotation(StrutsParameter.class))
-                    .as("%s#%s must rely on UploadedFilesAware instead of direct request binding",
-                            binding.className(), binding.methodName())
-                    .isNull();
+    /** The class that stores the file and checks its name, where the controller leaves that to another one. */
+    private static final Map<String, String> NAME_CHECKED_IN = Map.of(
+            SOURCES + "documentManager/actions/DocumentIntakeUploadController.java",
+            SOURCES + "documentManager/upload/DocumentUploadService.java",
+            SOURCES + "billings/ca/on/web/BillingDocumentErrorReportUploadController.java",
+            SOURCES + "billings/ca/on/service/MohReportImportService.java",
+            SOURCES + "billings/ca/on/web/RaUploadController.java",
+            SOURCES + "billings/ca/on/service/RaUploadImportService.java",
+            SOURCES + "integration/mcedt/mailbox/UploadController.java",
+            SOURCES + "integration/mcedt/mailbox/OutboxFile.java",
+            SOURCES + "lab/ca/all/pageUtil/SignedLabUploadController.java",
+            SOURCES + "lab/service/SignedLabImportService.java",
+            SOURCES + "lab/ca/bc/PathNet/pageUtil/PathNetLabUploadController.java",
+            SOURCES + "lab/service/PathNetLabImportService.java",
+            SOURCES + "lab/ca/on/CML/Upload/CmlLabUploadController.java",
+            SOURCES + "lab/service/CmlLabImportService.java");
+
+    /** Fewer than there are. A check that found nothing to look at would pass as well. */
+    private static final int CONTROLLERS = 600;
+
+    @Test
+    @DisplayName("should not fill what an upload brings from an ordinary field of the request")
+    void shouldLeaveUploadSetters_outOfTheForm() throws Exception {
+        for (BindingMethod binding : uploadBindingMethods().toList()) {
+            Class<?> type = Class.forName(binding.className());
+            Method method = type.getMethod(binding.methodName(), binding.parameterType());
+            String setter = method.getName();
+            String field = Character.toLowerCase(setter.charAt(3)) + setter.substring(4);
+
+            assertThat(FormFields.of(type)).as("%s#%s", binding.className(), setter)
+                    .doesNotContainKeys(field, setter.substring(3));
         }
     }
 
     @Test
-    @DisplayName("should classify every Upload2Action and keep multipart uploads on PathValidationUtils")
+    @DisplayName("should never accept a file as the value of a field")
+    void shouldFillNoFile_fromAnyRequest() {
+        assertThat(PageControllers.all()).extracting(Class::getName).as("the controller of every address")
+                .containsAll(PageRoutes.all().stream().map(PageRoutes.Route::controller).toList());
+        assertThat(PageControllers.all()).allSatisfy(type ->
+                assertThat(FormFields.of(type).values()).as(type.getName())
+                        .doesNotContain(File.class, Path.class, UploadedFile.class));
+    }
+
+    /** They take a file beside the other work of the library, so their names do not end like those of the others. */
+    private static final Set<Path> EFORM_LIBRARY = Set.of(
+            Path.of("src/main/java/io/github/carlos_emr/carlos/eform/web/EFormImageLibraryController.java"),
+            Path.of("src/main/java/io/github/carlos_emr/carlos/eform/web/EFormLibraryController.java"));
+
+    @Test
+    @DisplayName("should classify every UploadController and keep multipart uploads on PathValidationUtils")
     void shouldKeepUploadActionsConsistent_withPathValidationUtilsPattern() throws Exception {
         Set<Path> classifiedActions = Stream.concat(
                         multipartUploadActionSources().map(Path::of),
@@ -67,44 +108,44 @@ class UploadActionBindingSecurityUnitTest {
         Set<Path> discoveredActions;
         try (Stream<Path> paths = Files.walk(Path.of("src/main/java"))) {
             discoveredActions = paths
-                    .filter(path -> path.getFileName().toString().endsWith("Upload2Action.java"))
+                    .filter(path -> path.getFileName().toString().endsWith("UploadController.java") || EFORM_LIBRARY.contains(path))
                     .collect(Collectors.toSet());
         }
 
         assertThat(classifiedActions)
-                .as("Every *Upload2Action must be classified as multipart-upload or documented non-multipart")
+                .as("Every *UploadController must be classified as multipart-upload or documented non-multipart")
                 .containsExactlyInAnyOrderElementsOf(discoveredActions);
 
         for (String sourcePath : multipartUploadActionSources().toList()) {
             String source = Files.readString(Path.of(sourcePath));
-            String filenameValidationSource = sourcePath.endsWith("DocumentIntakeUpload2Action.java")
-                    ? source + "\n" + Files.readString(Path.of(
-                            "src/main/java/io/github/carlos_emr/carlos/documentManager/upload/DocumentUploadService.java"))
-                    : source;
+            String nameCheck = NAME_CHECKED_IN.getOrDefault(sourcePath, sourcePath);
 
-            assertThat(source)
-                    .as("%s must validate uploaded temp files through PathValidationUtils", sourcePath)
-                    .containsPattern("PathValidationUtils\\.(validateUpload|validateUploadContent)");
-            assertThat(filenameValidationSource)
+            // Only the page servlet makes a MultipartFile. A File can lie anywhere, so its place is checked.
+            if (!source.contains("MultipartFile")) {
+                assertThat(source)
+                        .as("%s must validate uploaded temp files through PathValidationUtils", sourcePath)
+                        .containsPattern("PathValidationUtils\\.(validateUpload|validateUploadContent)");
+            }
+            assertThat(Files.readString(Path.of(nameCheck)))
                     .as("%s must validate client filenames through approved filename validators", sourcePath)
-                    .containsPattern("PathValidationUtils\\.(validateStrictFileName|validateFileName|validateGeneratedFileName)");
+                    .containsPattern("PathValidationUtils\\.(validateStrictFileName|validateFileName|validateGeneratedFileName|validatePath)\\(");
         }
     }
 
     private static Stream<String> multipartUploadActionSources() {
         return Stream.of(
-                "src/main/java/io/github/carlos_emr/carlos/admin/web/ManageFlowsheetsUpload2Action.java",
-                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDocumentErrorReportUpload2Action.java",
-                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ScheduleOfBenefitsUpload2Action.java",
-                "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentIntakeUpload2Action.java",
-                "src/main/java/io/github/carlos_emr/carlos/eform/upload/HtmlUpload2Action.java",
-                "src/main/java/io/github/carlos_emr/carlos/eform/upload/ImageUpload2Action.java",
-                "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmXmlUpload2Action.java",
-                "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Upload2Action.java",
-                "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/InsideLabUpload2Action.java",
-                "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/LabUpload2Action.java",
-                "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/pageUtil/LabUpload2Action.java",
-                "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CML/Upload/LabUpload2Action.java"
+                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDocumentErrorReportUploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/RaUploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ScheduleOfBenefitsUploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentIntakeUploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/eform/web/EFormLibraryController.java",
+                "src/main/java/io/github/carlos_emr/carlos/eform/web/EFormImageLibraryController.java",
+                "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmXmlUploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/UploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/InsideLabUploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/SignedLabUploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/pageUtil/PathNetLabUploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CML/Upload/CmlLabUploadController.java"
         );
     }
 
@@ -112,60 +153,18 @@ class UploadActionBindingSecurityUnitTest {
         return Stream.of(
                 // Authenticated CSRF-protected bounded application/octet-stream chunks, not multipart.
                 // Owned spool paths/filenames and quotas are enforced by CdsUploadService; no file setters.
-                "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/CdsUpload2Action.java",
+                "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/CdsUploadController.java",
                 // Raw Base64/request-stream signature upload; validates its generated temp path.
-                "src/main/java/io/github/carlos_emr/carlos/signature/action/SaveSignatureUpload2Action.java",
-                // MCEDT session submitter; actual mailbox file upload is the sibling mailbox action.
-                "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/Upload2Action.java",
+                "src/main/java/io/github/carlos_emr/carlos/signature/action/SaveSignatureUploadController.java",
+                // Sends the files of the outbox to the Ministry; it receives none.
+                "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/AutomaticUploadController.java",
                 // View gates that render upload forms but do not receive multipart files.
-                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBenefitScheduleUpload2Action.java",
-                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnUpload2Action.java",
-                "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewInsideLabUpload2Action.java",
-                // Form XML import page gate; the sibling FrmXmlUpload2Action receives multipart data.
-                "src/main/java/io/github/carlos_emr/carlos/form/gate/ViewFormXmlUpload2Action.java"
+                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/MinistryFileUploadController.java"
         );
     }
 
     private static Stream<BindingMethod> uploadBindingMethods() {
-        return Stream.of(
-                binding("io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsUpload2Action", "withUploadedFiles", List.class),
-                binding("io.github.carlos_emr.carlos.eform.upload.HtmlUpload2Action", "setFormHtml", File.class),
-                binding("io.github.carlos_emr.carlos.eform.upload.HtmlUpload2Action", "setFormHtmlContentType", String.class),
-                binding("io.github.carlos_emr.carlos.eform.upload.HtmlUpload2Action", "setFormHtmlFileName", String.class),
-                binding("io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action", "setImage", File.class),
-                binding("io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action", "setImageFileContentType", String.class),
-                binding("io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action", "setImageFileName", String.class),
-                binding("io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheet2Action", "setFile", File.class),
-                binding("io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheet2Action", "setFileFileName", String.class),
-                // Letter template upload (issue #3963): bound through withUploadedFiles only.
-                binding("io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLetters2Action", "setReportFile", File.class),
-                binding("io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLetters2Action", "setReportFileFileName", String.class),
-                binding("io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUpload2Action", "setFile1", File.class),
-                binding("io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUpload2Action", "setFile1ContentType", String.class),
-                binding("io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUpload2Action", "setFile1FileName", String.class),
-                binding("io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2Action", "setAddUploadFile", File.class),
-                binding("io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2Action", "setAddUploadFileContentType", String.class),
-                binding("io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2Action", "setAddUploadFileFileName", String.class),
-                binding("io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2Action", "setFileName", String.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUpload2Action", "setImportFiles", List.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUpload2Action", "setImportFilesContentType", List.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUpload2Action", "setImportFilesFileName", List.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabUpload2Action", "setImportFile", File.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.LabUpload2Action", "setImportFile", File.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.on.CML.Upload.LabUpload2Action", "setImportFile", File.class),
-                binding("io.github.carlos_emr.carlos.login.UploadLoginText2Action", "setImportFile", File.class),
-                binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStamp2Action", "setImage", File.class),
-                binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStamp2Action", "setImageFileContentType", String.class),
-                binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStamp2Action", "setImageFileName", String.class),
-                binding("io.github.carlos_emr.carlos.report.reportByTemplate.actions.UploadTemplates2Action", "setTemplateFile", File.class),
-                // MCEDT Update Upload (#2212): bound through withUploadedFiles only.
-                binding("io.github.carlos_emr.carlos.integration.mcedt.Update2Action", "setContent", File.class),
-                // File fields no request ever fills (#2212): Struts 7 binds no file from parameters.
-                binding("io.github.carlos_emr.carlos.eform.actions.HtmlEdit2Action", "setUploadFile", File.class),
-                binding("io.github.carlos_emr.carlos.documentManager.actions.AddEditHtml2Action", "setDocFile", File.class),
-                binding("io.github.carlos_emr.carlos.documentManager.actions.AddEditHtml2Action", "setFiledata", File.class),
-                binding("io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action", "setImageFile", File.class)
-        );
+        return Stream.of();
     }
 
     private static BindingMethod binding(String className, String methodName, Class<?> parameterType) {

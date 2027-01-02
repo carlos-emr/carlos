@@ -22,11 +22,11 @@ async function workflow(s) {
     h.assert(sql.value(`SELECT drug_form FROM drugs WHERE drugid=${drug}`)==='Capsule','The first edit was not saved');
     await second.locator('select[name="drugForm"]').selectOption('Powder');
     const mark=failureMark(s.recorder);
-    const [refused]=await Promise.all([second.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/rx/ViewUpdateForm')),second.getByRole('button',{name:'submit',exact:true}).click()]);
+    const [refused]=await Promise.all([second.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/rx/updateDrugForm')),second.getByRole('button',{name:'submit',exact:true}).click()]);
     h.assert(refused.status()===409,'A stale editor overwrote the first edit');
     await second.getByRole('alert').filter({hasText:'changed after you opened it'}).waitFor();
     await second.waitForLoadState('networkidle');
-    consumeExpectedFailure(s.recorder,mark,{status:409,method:'POST',path:/\/rx\/ViewUpdateForm$/});
+    consumeExpectedFailure(s.recorder,mark,{status:409,method:'POST',path:/\/rx\/updateDrugForm$/});
     h.assert(await second.locator('select[name="drugForm"]').inputValue()==='Capsule','The conflict did not display the stored clinical form');
     h.assert((await second.locator('body').textContent()).includes('Powder'),'The rejected choice was not shown separately');
     h.assert(sql.value(`SELECT drug_form FROM drugs WHERE drugid=${drug}`)==='Capsule','The stale edit changed the clinical row');

@@ -31,7 +31,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -54,7 +53,7 @@ import io.github.carlos_emr.carlos.commn.model.ProviderInboxItem;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision;
-import io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutation2Action;
+import io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutationController;
 import io.github.carlos_emr.carlos.documentManager.mutation.DocumentPageMutationCommand.Operation;
 import io.github.carlos_emr.carlos.documentManager.mutation.DocumentPageMutationCommand.PageSelection;
 import io.github.carlos_emr.carlos.documentManager.mutation.StoredDocumentPdfStagingService.StagedPdfResult;
@@ -74,7 +73,6 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.encryption.AccessPermission;
 import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -82,7 +80,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -91,6 +88,8 @@ import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Clean-room unit tests for stored-document page split, rotation, first-page removal,
@@ -164,15 +163,15 @@ class StoredDocumentPageMutationCleanRoomUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRejectInvalidAndOverflowPageSelections_whileAcceptingSignedMultiplesOf90() {
-        assertThat(StoredDocumentPageMutation2Action.parsePageSelections(null)).isNull();
-        assertThat(StoredDocumentPageMutation2Action.parsePageSelections(new String[0])).isNull();
-        assertThat(StoredDocumentPageMutation2Action.parsePageSelections(new String[] {"0,90"})).isNull();
-        assertThat(StoredDocumentPageMutation2Action.parsePageSelections(new String[] {"01,90"})).isNull();
-        assertThat(StoredDocumentPageMutation2Action.parsePageSelections(new String[] {"1,45"})).isNull();
-        assertThat(StoredDocumentPageMutation2Action.parsePageSelections(new String[] {"9999999999,90"})).isNull();
-        assertThat(StoredDocumentPageMutation2Action.parsePageSelections(new String[] {"1, 90"})).isNull();
+        assertThat(StoredDocumentPageMutationController.parsePageSelections(null)).isNull();
+        assertThat(StoredDocumentPageMutationController.parsePageSelections(new String[0])).isNull();
+        assertThat(StoredDocumentPageMutationController.parsePageSelections(new String[] {"0,90"})).isNull();
+        assertThat(StoredDocumentPageMutationController.parsePageSelections(new String[] {"01,90"})).isNull();
+        assertThat(StoredDocumentPageMutationController.parsePageSelections(new String[] {"1,45"})).isNull();
+        assertThat(StoredDocumentPageMutationController.parsePageSelections(new String[] {"9999999999,90"})).isNull();
+        assertThat(StoredDocumentPageMutationController.parsePageSelections(new String[] {"1, 90"})).isNull();
 
-        List<PageSelection> valid = StoredDocumentPageMutation2Action.parsePageSelections(
+        List<PageSelection> valid = StoredDocumentPageMutationController.parsePageSelections(
                 new String[] {"2,-90", "1,0", "2,180"});
         assertThat(valid).containsExactly(
                 new PageSelection(2, -90),
@@ -182,27 +181,22 @@ class StoredDocumentPageMutationCleanRoomUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRejectDuplicateSourceRevisionWith409() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/documentManager/SplitDocument");
-        request.setParameter("method", "rotate90");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/documentManager/RotateDocument");
+        request.setParameter("degrees", "90");
         request.setParameter("document", "42");
         request.addParameter("sourceRevision", "a".repeat(64));
         request.addParameter("sourceRevision", "a".repeat(64));
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> ctx = mockStatic(ServletActionContext.class)) {
-            ctx.when(ServletActionContext::getRequest).thenReturn(request);
-            ctx.when(ServletActionContext::getResponse).thenReturn(response);
+        StoredDocumentPageMutationController action = newController(StoredDocumentPageMutationController.class);
+        action.rotate(request, response);
 
-            StoredDocumentPageMutation2Action action = new StoredDocumentPageMutation2Action();
-            action.execute();
-
-            assertThat(response.getStatus()).isEqualTo(409);
-            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-            JsonNode body = JSON.readTree(response.getContentAsString());
-            assertThat(body.get("sourceChanged").asBoolean()).isTrue();
-            assertThat(body.get("accepted").asBoolean()).isFalse();
-        }
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        JsonNode body = JSON.readTree(response.getContentAsString());
+        assertThat(body.get("sourceChanged").asBoolean()).isTrue();
+        assertThat(body.get("accepted").asBoolean()).isFalse();
     }
 
     @Test

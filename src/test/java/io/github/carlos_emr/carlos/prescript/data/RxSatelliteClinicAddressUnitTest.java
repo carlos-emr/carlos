@@ -59,7 +59,6 @@ class RxSatelliteClinicAddressUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().remove(KEYS[i]);
         }
         siteDao = mock(SiteDao.class);
-        registerMock(SiteDao.class, siteDao);
     }
 
     @AfterEach
@@ -154,7 +153,7 @@ class RxSatelliteClinicAddressUnitTest extends CarlosUnitTestBase {
         site.setFax("7055552222");
         when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(site));
 
-        List<String> blocks = RxSatelliteClinicAddress.blocksFor("999998", "Tel", "Fax");
+        List<String> blocks = RxSatelliteClinicAddress.blocksFor(siteDao, "999998", "Tel", "Fax");
 
         assertThat(blocks).containsExactly(RxSatelliteClinicAddress.html("", "North Site", "2 North Ave", "Barrie", "ON",
                 "L4M 1A1", "705-555-1111", "705-555-2222", "Tel", "Fax"));
@@ -172,7 +171,7 @@ class RxSatelliteClinicAddressUnitTest extends CarlosUnitTestBase {
         // A shorter list reads as blank instead of failing the whole page.
         CarlosProperties.getInstance().setProperty("clinicSatelliteFax", "9055550003");
 
-        List<String> blocks = RxSatelliteClinicAddress.blocksFor("999998", "Tel", "Fax");
+        List<String> blocks = RxSatelliteClinicAddress.blocksFor(siteDao, "999998", "Tel", "Fax");
 
         assertThat(blocks).containsExactly(
                 RxSatelliteClinicAddress.html("", "East", "1 East St", "Ajax", "ON", "L1S 1A1", "9055550001", "9055550003", "Tel", "Fax"),
@@ -182,6 +181,6 @@ class RxSatelliteClinicAddressUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should offer no blocks when neither sites nor satellite properties are configured")
     void shouldOfferNothing_whenNoSatelliteSourceConfigured() {
-        assertThat(RxSatelliteClinicAddress.blocksFor("999998", "Tel", "Fax")).isEmpty();
+        assertThat(RxSatelliteClinicAddress.blocksFor(siteDao, "999998", "Tel", "Fax")).isEmpty();
     }
 }

@@ -27,7 +27,7 @@ The integrator is the SOAP-based inter-EMR data sharing system. It consists of:
 | Item | Why it stays |
 |------|-------------|
 | `applicationContextCaisi.xml` | Contains zero integrator beans — all PMModule/core |
-| `caisicore/*.jsp` | Used by `SystemMessage2Action`, `IssueAdmin2Action`, etc. |
+| `caisicore/*.jsp` | Used by `SystemMessage2Action`, `IssueAdminController`, etc. |
 | `caisi/CaisiUtil.java` | Generic query-string utility |
 | `caisi/IsModuleLoadTag.java` | Generic JSP module-load tag |
 | `caisi/OscarMenuExtension.java` | Generic menu extension interface |
@@ -133,21 +133,21 @@ if (loggedInInfo.getCurrentFacility().isIntegratorEnabled()) {
 
 ### Files to Modify
 
-1. `encounter/pageUtil/EctDisplayAllergy2Action.java`
-2. `encounter/pageUtil/EctDisplayRx2Action.java`
-3. `encounter/pageUtil/EctDisplayPrevention2Action.java`
-4. `encounter/pageUtil/EctDisplayIssues2Action.java`
+1. `encounter/pageUtil/EctDisplayAllergyController.java`
+2. `encounter/pageUtil/EctDisplayRxController.java`
+3. `encounter/pageUtil/EctDisplayPreventionController.java`
+4. `encounter/pageUtil/EctDisplayIssuesController.java`
 5. `encounter/pageUtil/EctDisplayIssuesAction.java`
-6. `encounter/pageUtil/EctDisplayResolvedIssues2Action.java`
+6. `encounter/pageUtil/EctDisplayResolvedIssuesController.java`
 7. `encounter/pageUtil/EctDisplayResolvedIssuesAction.java`
 8. `encounter/pageUtil/EctDisplayLabAction2.java`
-9. `encounter/pageUtil/EctDisplayLabAction22Action.java`
-10. `encounter/pageUtil/EctDisplayDocs2Action.java`
-11. `encounter/pageUtil/EctDisplayMeasurements2Action.java`
+9. `encounter/pageUtil/EctDisplayLabController.java`
+10. `encounter/pageUtil/EctDisplayDocsController.java`
+11. `encounter/pageUtil/EctDisplayMeasurementsController.java`
 12. `encounter/data/EctFormData.java`
 13. `encounter/oscarMeasurements/bean/EctMeasurementsDataBeanHandler.java`
-14. `encounter/oscarMeasurements/pageUtil/EctSetupDisplayHistory2Action.java`
-15. `encounter/oscarMeasurements/pageUtil/EctSetupHistoryIndex2Action.java`
+14. `encounter/oscarMeasurements/pageUtil/EctSetupDisplayHistoryController.java`
+15. `encounter/oscarMeasurements/pageUtil/EctSetupHistoryIndexController.java`
 
 ### Approach for Each File
 
@@ -192,7 +192,7 @@ make clean && make install --run-tests
 5. **`casemgmt/service/CaseManagementPrint.java`**
    - Remove integrator references in print service
 
-6. **`casemgmt/web/CaseManagementView2Action.java`**
+6. **`casemgmt/web/CaseManagementViewController.java`**
    - Remove remote issue/note display code
 
 7. **`prevention/PreventionData.java`** (10+ integrator imports)
@@ -230,18 +230,18 @@ make clean && make install --run-tests
 
 1. `rx/StaticScriptBean.java` — remote drug display
 2. `prescript/pageUtil/AllergyHelperBean.java` — remote allergy display
-3. `prescript/pageUtil/RxShowAllergy2Action.java` — integrator conditionals
+3. `prescript/pageUtil/RxShowAllergyController.java` — integrator conditionals
 4. `prescription/util/DrugrefUtil.java` — integrator drug reference
 5. `documentManager/EDocUtil.java` — remote document utility
-6. `documentManager/actions/ManageDocument2Action.java` — remote documents
-7. `documentManager/actions/AddEditDocument2Action.java` — ConformanceTestHelper
+6. `documentManager/actions/ManageDocumentController.java` — remote documents
+7. `documentManager/actions/AddEditDocumentController.java` — ConformanceTestHelper
 8. `web/DemographicSearchHelper.java` — remote demographic search
 9. `form/FrmLabReq07Record.java` — integrator facility lookup
 10. `form/FrmLabReq10Record.java` — integrator facility lookup
 11. `lab/ca/all/web/LabDisplayHelper.java` — remote lab display
 12. `lab/ca/on/CommonLabResultData.java` — Ontario remote lab integration
-13. `messenger/pageUtil/ImportDemographic2Action.java` — integrator import
-14. `messenger/pageUtil/MsgViewMessage2Action.java` — integrator message view
+13. `messenger/pageUtil/ImportDemographicController.java` — integrator import
+14. `messenger/pageUtil/MsgViewMessageController.java` — integrator message view
 15. `messenger/tld/MsgNewMessageTag.java` — integrator message check
 16. `webserv/rest/DemographicService.java` — remote demographic REST
 17. `webserv/rest/PatientDetailStatusService.java` — integrator status
@@ -705,7 +705,7 @@ src/main/java/.../PMmodule/web/admin/            # PMModule admin
 src/main/java/.../PMmodule/task/                 # PMModule scheduled tasks
 src/main/java/.../www/SystemMessage2Action.java  # Admin action
 src/main/java/.../www/OrganizationMessage2Action.java  # Admin action
-src/main/java/.../www/IssueAdmin2Action.java     # Admin action
+src/main/java/.../www/IssueAdminController.java     # Admin action
 src/main/java/.../commn/dao/FacilityMessage*     # Used by OrganizationMessage
 src/main/java/.../commn/dao/CaisiAccessType*     # Used by RoleCache
 src/main/java/.../commn/dao/CaisiFormData*       # CAISI forms

@@ -19,10 +19,9 @@
 --%>
 <%--
   The page of every native form. It knows no form: js/native-form/runtime.js builds the title bar, the pages and the
-  actions in <main> from the data block. The page has no inline script or style, see the policy in NativeForm2Action.
+  actions in <main> from the data block. The page has no inline script or style, see the policy in PageHeaders.
 
-  Request attributes: nativeForm (FormPage) from form/native, whose JSON is already escaped for a script element, and
-  confidentiality, see printed-end.jspf.
+  Request attribute: page (FormPage) from form/native. Its JSON is already escaped for a script element.
 
   Every script is pinned to its exact content. The module links load all parts of the runtime at once and pin them too,
   because the integrity of a script does not cover what it imports. NativeFormViewsUnitTest checks the list; after a
@@ -34,10 +33,10 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <!doctype html>
-<html lang="${carlos:forHtmlAttribute(requestScope.nativeForm.language())}">
+<html lang="${carlos:forHtmlAttribute(requestScope.page.language())}">
 <head>
     <meta charset="utf-8">
-    <title><carlos:encode value="${requestScope.nativeForm.title()}"/></title>
+    <title><carlos:encode value="${requestScope.page.title()}"/></title>
     <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico">
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/native-form/form.css?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-oSHLZm6U3l+F2RWD1aGR9fOYpHHy9pIZ/mV0fxH6EJziAPM61QTGjBNX5AdKygr0">
@@ -62,10 +61,10 @@
 </head>
 <body class="native-form-page">
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
-<header class="native-form-patient${requestScope.nativeForm.isPatientPrinted() ? '' : ' d-print-none'}" id="native-form-patient"><oscar:nameage demographicNo="${requestScope.nativeForm.patient()}"/></header>
+<header class="native-form-patient${requestScope.page.isPatientPrinted() ? '' : ' d-print-none'}" id="native-form-patient"><oscar:nameage demographicNo="${requestScope.page.patient()}"/></header>
 <main id="native-form"></main>
 <%@ include file="/WEB-INF/jsp/form/engine/printed-end.jspf" %>
-<noscript><p class="alert alert-warning m-3"><carlos:encode value="${requestScope.nativeForm.noScript()}"/></p></noscript>
-<script type="application/json" id="native-form-data">${requestScope.nativeForm.json()}</script>
+<noscript><p class="alert alert-warning m-3"><carlos:encode value="${requestScope.page.noScript()}"/></p></noscript>
+<script type="application/json" id="native-form-data">${requestScope.page.json()}</script>
 </body>
 </html>

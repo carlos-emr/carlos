@@ -29,19 +29,23 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ConsultationRequestExtKey;
-import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsult2Action;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEconsult2Action;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEconsultController;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -52,8 +56,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -61,10 +63,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * Clean-room unit tests for the superseded OTN eConsult classes
  * ({@link ConsultationRequestExtKey}, {@link OtnEconsult}, {@link OtnEconsultConverter},
- * {@link EConsult2Action}, and {@link EctDisplayEconsult2Action}) using synthetic {@code FAKE-*}
+ * {@link EConsultController}, and {@link EctDisplayEconsultController}) using synthetic {@code FAKE-*}
  * fixtures only.
  *
  * @since 2026-12-21
@@ -75,7 +80,6 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
 
     @AfterEach
     void tearDown() {
-        ActionContext.clear();
         io.github.carlos_emr.carlos.utility.SpringUtils.setBeanFactory(null);
     }
 
@@ -146,7 +150,10 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
     void shouldEnforcePrivilegesAndRedirectThroughContextualLaunchAndOneIdStepUp() throws Exception {
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         ContextualLaunchService launch = mock(ContextualLaunchService.class);
-        EConsult2Action action = new EConsult2Action(sec, launch, mock(DemographicDao.class));
+        CaseManagementManager programs = mock(CaseManagementManager.class);
+        when(programs.isClientInProgramDomain("999998", "1001")).thenReturn(true);
+        EConsultController action = new EConsultController(sec, new SmartFeatureAvailability(() -> "ON"), providerOf(launch),
+                programs, mock(DemographicDao.class));
 
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/econsult");
         req.setContextPath("/carlos");
@@ -156,14 +163,11 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         req.getSession().setAttribute(SessionConstants.LOGGED_IN_PROVIDER, info.getLoggedInProvider());
         req.getSession().setAttribute(info.LOGGED_IN_INFO_KEY, info);
 
-        ActionContext.of().bind();
-        ServletActionContext.setRequest(req);
-        ServletActionContext.setResponse(resp);
+        req.setParameter("demographicNo", "1001");
 
         // Missing _con r privilege throws SecurityException
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq(null))).thenReturn(false);
-        action.setDemographicNo("1001");
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.call(action, "launch", req, resp)).isInstanceOf(SecurityException.class);
 
         // Granted _con r (global + per-patient) + _demographic r, STEP_UP_REQUIRED -> renders CSRF-protected stepUp JSP
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq(null))).thenReturn(true);
@@ -171,13 +175,12 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
         // Per-patient _con$1001 denied -> throws SecurityException (HIGH-6)
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(false);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.call(action, "launch", req, resp)).isInstanceOf(SecurityException.class);
 
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(true);
         when(launch.prepareLaunch(any(), any(), any())).thenReturn(
                 ContextualLaunchResult.stepUpRequired(OneIdReturnDestination.ECONSULT_RESUME, "NO_ACTIVE_GRANT"));
-        String stepUpResult = action.execute();
-        assertThat(stepUpResult).isEqualTo("stepUp");
+        assertThat(PageRequests.call(action, "launch", req, resp)).isEqualTo("launch/econsultResume");
         assertThat(resp.getRedirectedUrl()).isNull();
         assertThat(req.getAttribute("econsultResumeStatus")).isEqualTo("STEP_UP_REQUIRED");
         assertThat(req.getAttribute("econsultStepUpDestination")).isEqualTo("ECONSULT_RESUME");
@@ -185,20 +188,17 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
 
         // READY -> redirects directly to validated HTTPS OTNhub launch URL
         MockHttpServletResponse readyResp = new MockHttpServletResponse();
-        ServletActionContext.setResponse(readyResp);
         when(launch.prepareLaunch(any(), any(), any())).thenReturn(
                 ContextualLaunchResult.ready(
                         "https://otnhub.example.test/econsult?launch=opaque", "opaque",
                         Instant.parse("2026-12-21T07:10:00Z"), "topic-1", "uao-1"));
-        action.execute();
+        PageRequests.call(action, "launch", req, readyResp);
         assertThat(readyResp.getRedirectedUrl()).isEqualTo("https://otnhub.example.test/econsult?launch=opaque");
 
         // Unsupported HTTP method PUT -> 405 Method Not Allowed
         MockHttpServletRequest putReq = new MockHttpServletRequest("PUT", "/carlos/econsult");
         MockHttpServletResponse putResp = new MockHttpServletResponse();
-        ServletActionContext.setRequest(putReq);
-        ServletActionContext.setResponse(putResp);
-        action.execute();
+        DeclaredMethods.refuse(action, "launch", putReq, putResp);
         assertThat(putResp.getStatus()).isEqualTo(405);
     }
 
@@ -269,24 +269,21 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         req.getSession(true).setAttribute(SessionConstants.LOGGED_IN_SECURITY, info.getLoggedInSecurity());
         req.getSession().setAttribute(SessionConstants.LOGGED_IN_PROVIDER, info.getLoggedInProvider());
         req.getSession().setAttribute(info.LOGGED_IN_INFO_KEY, info);
-        ActionContext.of().bind();
-        ServletActionContext.setRequest(req);
-        ServletActionContext.setResponse(new MockHttpServletResponse());
 
-        EctDisplayEconsult2Action action = new EctDisplayEconsult2Action(sec, consultMgr);
+        EctDisplayEconsultController action = newController(EctDisplayEconsultController.class, sec, consultMgr);
         EctSessionBean bean = new EctSessionBean();
         bean.demographicNo = "1001";
 
         // Item 4: denied when _con r for demographicNo fails -> returns false with 0 calls to consultationManager
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(false);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
-        assertThat(action.getInfo(bean, req, new NavBarDisplayDAO())).isFalse();
+        assertThat(action.getInfo(bean, req, PageRequests.messages(), new NavBarDisplayDAO())).isFalse();
         org.mockito.Mockito.verify(consultMgr, org.mockito.Mockito.never()).getEconsultDocuments(any(), org.mockito.ArgumentMatchers.anyInt());
 
         // Item 4: denied when #3903 isAllowedAccessToPatientRecord fails -> returns false with 0 calls to consultationManager
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(false);
-        assertThat(action.getInfo(bean, req, new NavBarDisplayDAO())).isFalse();
+        assertThat(action.getInfo(bean, req, PageRequests.messages(), new NavBarDisplayDAO())).isFalse();
         org.mockito.Mockito.verify(consultMgr, org.mockito.Mockito.never()).getEconsultDocuments(any(), org.mockito.ArgumentMatchers.anyInt());
 
         // Authorized via _con r (demoNo), isAllowedAccessToPatientRecord and the rights to open a document -> renders encoded title
@@ -301,7 +298,7 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         when(consultMgr.getEconsultDocuments(any(), eq(1001))).thenReturn(List.of(doc));
 
         NavBarDisplayDAO dao = new NavBarDisplayDAO();
-        boolean ok = action.getInfo(bean, req, dao);
+        boolean ok = action.getInfo(bean, req, PageRequests.messages(), dao);
         assertThat(ok).isTrue();
         assertThat(action.getCmd()).isEqualTo("eConsult");
         assertThat(dao.getItem(0).getTitle())

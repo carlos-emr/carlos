@@ -26,7 +26,7 @@ const SPRING_FORWARD = [
   { rule: 'south-eastern Australia', day: '2026-10-04', next: '2026-10-05' },
 ];
 
-const DATE_ERROR = /End date is greater than start date/i;
+const DATE_ERROR = /End date is before start date/i;
 
 async function workflow(s) {
   const page = await s.context.newPage();

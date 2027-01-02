@@ -22,28 +22,26 @@
 --%>
 <%--
   Purpose: Supports billingOBECEA in the Ontario billing workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%--
     billingOBECEA.jsp (view) - Ontario EDT OBEC Response Report Generator.
-    Rendered by BillingDocumentErrorReportUpload2Action on the "error" result
+    Shown by BillingDocumentErrorReportUploadController after a failure,
     so the operator can re-upload an OBEC response file. Auth and any
-    project_home / homepath wiring is handled upstream by the action and
+    project_home / homepath wiring is handled upstream by the controller and
     by CarlosProperties; this view is purely presentational.
     @since 2006
 --%>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
 
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 
         <title>EDT OBEC Response Report Generator</title>
     </head>

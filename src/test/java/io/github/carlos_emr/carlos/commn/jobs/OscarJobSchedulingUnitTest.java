@@ -5,7 +5,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.OscarJob;
 import io.github.carlos_emr.carlos.commn.model.OscarJobType;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,7 +22,6 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -120,7 +118,7 @@ class OscarJobSchedulingUnitTest {
         var futures = OscarJobExecutingManager.getFutures();
         futures.put(job.getId(), previous);
         try {
-            assertThat(OscarJobUtils.scheduleJob(job)).isFalse();
+            assertThat(OscarJobUtils.scheduleJob(job, mock(ProviderDao.class), mock(TaskScheduler.class))).isFalse();
             verify(previous).cancel(false);
             assertThat(futures).doesNotContainKey(job.getId());
         } finally {
@@ -128,11 +126,7 @@ class OscarJobSchedulingUnitTest {
         }
     }
 
-    private static boolean schedule(OscarJob job, TaskScheduler scheduler, ProviderDao providers) throws Exception {
-        try (var beans = mockStatic(SpringUtils.class)) {
-            beans.when(() -> SpringUtils.getBean(TaskScheduler.class)).thenReturn(scheduler);
-            beans.when(() -> SpringUtils.getBean(ProviderDao.class)).thenReturn(providers);
-            return OscarJobUtils.scheduleJob(job);
-        }
+    private static boolean schedule(OscarJob job, TaskScheduler scheduler, ProviderDao providers) {
+        return OscarJobUtils.scheduleJob(job, providers, scheduler);
     }
 }

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -48,7 +49,7 @@ class DhdrRxLinksJspRegressionUnitTest {
 
     private static final Path JSP_ROOT = Path.of("src/main/webapp/WEB-INF/jsp");
     private static final String PLACEHOLDER = "<oscar:oscarPropertiesCheck property=\"billregion\" value=\"ON\">"
-            + "<span id=\"dhdrRxLinks\" hidden></span></oscar:oscarPropertiesCheck>";
+            + "<span id=\"dhdrRxLinks\" hidden=\"hidden\"></span></oscar:oscarPropertiesCheck>";
     private static final Pattern EL = Pattern.compile("\\$\\{([^}]*)}");
 
     private static String read(String relative) throws IOException {
@@ -72,21 +73,19 @@ class DhdrRxLinksJspRegressionUnitTest {
     @DisplayName("should load the links script deferred and after the Rx patient context")
     void shouldLoadScript_afterRxPatientContext() throws IOException {
         String page = read("rx/SearchDrug3.jsp");
-        String include = "<script src=\"${ctx}/share/javascript/dhdr/dhdr-rx-links.js\" defer></script>";
+        String include = "<carlos:script src=\"/share/javascript/dhdr/dhdr-rx-links.js\" defer=\"defer\"/>";
 
         assertThat(page.indexOf(include)).isGreaterThan(page.indexOf("/share/javascript/rx-patient-context.js"));
         assertThat(page.indexOf("/share/javascript/rx-patient-context.js")).isPositive();
     }
 
     @Test
-    @DisplayName("should map dhdr/rxLinks to its action and the fragment")
-    void shouldMapRoute_toFragment() throws IOException {
-        String struts = Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-integration.xml"),
-                StandardCharsets.UTF_8);
+    @DisplayName("should map dhdr/rxLinks to its controller and the fragment")
+    void shouldMapRoute_toFragment() {
+        PageRoutes.Route links = PageRoutes.of("/dhdr/rxLinks");
 
-        assertThat(struts).contains("<action name=\"dhdr/rxLinks\" "
-                + "class=\"io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrRxLinks2Action\">")
-                .contains("<result name=\"success\">/WEB-INF/jsp/dhdr/rxLinks.jsp</result>");
+        assertThat(links.controllerType()).isEqualTo(DhdrPageController.class);
+        assertThat(links.page()).isEqualTo("/WEB-INF/jsp/dhdr/rxLinks.jsp");
     }
 
     @Test

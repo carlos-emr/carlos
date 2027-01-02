@@ -43,7 +43,9 @@ class DocumentPatientLinkProgramAccessUnitTest extends CarlosUnitTestBase {
         when(info.getLoggedInProviderNo()).thenReturn("999998");
     }
 
-    private void authorize() {DocumentPatientLink.requireAccess(info, 42, security, links);}
+    private void authorize() {
+        DocumentPatientLink.requireAccess(info, 42, security, links, routes, documents, queues, programs);
+    }
     private ProgramProvider program(int id) {ProgramProvider p = new ProgramProvider(); p.setProgramId((long) id); return p;}
 
     @Test void inaccessibleProgramIsDeniedEvenWithoutPatientLinks() {
@@ -120,7 +122,8 @@ class DocumentPatientLinkProgramAccessUnitTest extends CarlosUnitTestBase {
         when(routes.findByLabNoAndLabType(42, "DOC")).thenReturn(List.of(new PatientLabRouting(42, "DOC", 10)));
         when(security.isAllowedAccessToPatientRecord(info, 10)).thenReturn(true);
         assertThatCode(this::authorize).doesNotThrowAnyException();
-        assertThatThrownBy(() -> DocumentPatientLink.requireAccess(secondSession, 42, security, links))
+        assertThatThrownBy(() -> DocumentPatientLink.requireAccess(
+                secondSession, 42, security, links, routes, documents, queues, programs))
                 .isInstanceOf(SecurityException.class).hasMessageContaining("patient record");
         verify(security).isAllowedAccessToPatientRecord(secondSession, 10);
         verify(routes, times(2)).findByLabNoAndLabType(42, "DOC");
@@ -192,7 +195,8 @@ class DocumentPatientLinkProgramAccessUnitTest extends CarlosUnitTestBase {
         when(queues.getQueueFromDocument(42)).thenReturn(List.of(queue(7, "A")));
         when(security.hasPrivilege(info, "_queue.7", SecurityInfoManager.READ, (String) null)).thenReturn(true);
         authorize();
-        assertThatThrownBy(() -> DocumentPatientLink.requireAccess(otherSession, 42, security, links))
+        assertThatThrownBy(() -> DocumentPatientLink.requireAccess(
+                otherSession, 42, security, links, routes, documents, queues, programs))
                 .isInstanceOf(SecurityException.class).hasMessageContaining("source document queue");
         when(queues.getQueueFromDocument(42)).thenReturn(List.of(queue(8, "A")));
         assertThatThrownBy(this::authorize).isInstanceOf(SecurityException.class);

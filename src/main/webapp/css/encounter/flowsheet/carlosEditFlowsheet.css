@@ -1,0 +1,86 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+.table tbody tr:hover td,
+.table tbody tr:hover th {
+    background-color: #FFFFAA;
+}
+
+.action-head {
+    width: 60px !important;
+}
+
+.action-icon {
+    padding-right: 10px;
+    opacity: 0.6;
+}
+
+.action-icon:hover {
+    opacity: 1;
+}
+
+.action-icon-inherited {
+    opacity: 0.4;
+}
+
+.action-icon-locked {
+    opacity: 0.6;
+}
+
+.mode-toggle {
+    font-size: 14px;
+    padding-left: 10px;
+    font-weight: normal;
+}
+
+#scrollToTop {
+    position: fixed;
+    display: none;
+    bottom: 30px;
+    right: 15px;
+}
+
+.select-measurement {
+    font-size: 16px;
+    width: 250px;
+}
+
+.month-range {
+    width: 100px !important;
+}
+
+.rule-text {
+    width: 100px !important;
+}
+
+.list-title {
+    padding-top: 10px;
+    padding-right: 12px;
+}
+
+#myTab {
+    margin-top: 10px;
+}
+
+.measurement-select {
+    width: 450px;
+}
+
+.patient-header-spacer {
+    height: 60px;
+}
+
+.custom-list-card {
+    min-width: 240px;
+}
+
+.flowsheet-xml-export {
+    display: none;
+}
+
+@media print {
+    .DoNotPrint {
+        display: none;
+    }
+}

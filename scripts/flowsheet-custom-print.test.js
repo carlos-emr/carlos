@@ -12,11 +12,9 @@ const { after, before, beforeEach, afterEach, test } = require('node:test');
 const { launchTestChromium } = require('./lib/test-chromium');
 
 const web = path.join(__dirname, '../src/main/webapp');
-const source = fs.readFileSync(path.join(web, 'WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp'), 'utf8');
-const pageScript = source.match(/<script type="text\/javascript">([\s\S]*?)<\/script>/)[1]
-  .replace(/<%[\s\S]*?%>/g, '').replace(/<carlos:encode [^>]*\/>/g, '');
-const libraries = ['jquery-3.7.1.min.js', 'jquery-compat.js']
-  .map((name) => fs.readFileSync(path.join(web, 'library/jquery', name), 'utf8'));
+const libraries = ['library/jquery/jquery-3.7.1.min.js', 'library/jquery/jquery-compat.js', 'js/carlosPage.js']
+  .map((name) => fs.readFileSync(path.join(web, name), 'utf8'));
+const pageScript = fs.readFileSync(path.join(web, 'js/encounter/flowsheet/carlosTemplateFlowsheetPrint.js'), 'utf8');
 const ITEMS = ['A1C', 'BP', 'LDL'];
 let browser;
 let page;
@@ -27,12 +25,15 @@ afterEach(async () => { await page?.close(); });
 beforeEach(async () => {
   page = await browser.newPage();
   page.on('pageerror', (error) => assert.fail(error));
-  await page.setContent(`<form id="flowsheetPrintForm"><input type="checkbox" id="select-all-chk">Select All
-    ${ITEMS.map((item) => `<input type="checkbox" name="printHP" id="printHP${item}" value="${item}">
-      <div id="refine-results-${item}" style="display:none"><select id="refineSelect-${item}"><option value="all"></select></div>`).join('')}
-    </form>`);
+  await page.setContent(`<div id="printFlowsheetBody" data-start="flowsheetPrint.init" data-settings='{"activeView":"all"}'>
+    <form id="flowsheetPrintForm" data-on-submit="flowsheetPrint.submit">
+    <input type="checkbox" id="select-all-chk" data-on-click="flowsheetPrint.selectAll">Select All
+    ${ITEMS.map((item) => `<input type="checkbox" name="printHP" id="printHP${item}" value="${item}" data-on-click="flowsheetPrint.toggleItem">
+      <div id="refine-results-${item}" style="display:none"><select id="refineSelect-${item}" data-measure="${item}" data-on-change="flowsheetPrint.changeStyle"><option value="all"></select></div>`).join('')}
+    </form></div>`);
   for (const library of libraries) await page.addScriptTag({ content: library });
   await page.addScriptTag({ content: `window.flatpickr = function () {};${pageScript}` });
+  await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded')));
 });
 
 const selected = () => page.evaluate(() => new FormData(document.forms[0]).getAll('printHP'));

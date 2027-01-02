@@ -28,52 +28,34 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-%>
-<%@ page import="java.util.*" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="encounter.Measurements.msgSelectMeasurementGroup"/></title>
-
-        <script type="text/javascript">
-            function set(target) {
-                document.forms[0].forward.value = target;
-            };
-        </script>
-
+        <carlos:stylesheet href="/css/encounterStyles.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
     </head>
 
-    <body class="BodyStyle" vlink="#0000FF">
-    <!--  -->
-    <% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><%= error %></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
+    <body class="BodyStyle">
+    <c:if test="${not empty actionErrors}">
+        <div class="action-errors">
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+        </div>
+    </c:if>
     <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/EditMeasurementStyle" method="post">
-        <table class="MainTable" id="scrollNumber1" name="encounterTable">
+        <table class="MainTable" id="scrollNumber1" role="presentation">
             <tr class="MainTableTopRow">
                 <td class="MainTableTopRowLeftColumn"><fmt:message key="encounter.Measurements.msgMeasurements"/></td>
-                <td class="MainTableTopRowRightColumn" width="400">
-                    <table class="TopStatusBar">
+                <td class="MainTableTopRowRightColumn" style="width:400px;">
+                    <table class="TopStatusBar" role="presentation">
                         <tr>
                             <td><fmt:message key="encounter.oscarMeasurements.MeasurementsAction.modifyMeasurementStyleBtn"/></td>
                         </tr>
@@ -83,57 +65,52 @@
             <tr>
                 <td class="MainTableLeftColumn"></td>
                 <td class="MainTableRightColumn">
-                    <table border=0 cellspacing=4 width=800>
+                    <table role="presentation" style="border-spacing:4px; width:800px;">
                         <tr>
                             <td>
-                                <table>
-                                    <tr>
-                                        <td>
+                                <table role="presentation">
                                     <tr>
                                         <td align="left"><fmt:message key="encounter.oscarMeasurements.SelectMeasurementGroup.msgCurrentStyleSheet"/>
-                                            ${carlos:forHtml(groupName)}: <c:if test="${not empty css}">
-                                                ${carlos:forHtml(css)}
+                                            <carlos:encode value="${page.groupName}"/>: <c:if test="${not empty page.css}">
+                                                <carlos:encode value="${page.css}"/>
                                             </c:if></td>
+                                    </tr>
                                     <tr>
                                         <td><fmt:message key="encounter.oscarMeasurements.SelectMeasurementGroup.msgChangeTo"/>:
-                                            <select name="styleSheet" style="width:250">
-                                                <c:forEach var="allStyleSheet" items="${allStyleSheets}">
-                                                    <option value="${allStyleSheet.cssId}">
-                                                            ${allStyleSheet.styleSheetName}
+                                            <select name="styleSheet" style="width:250px;"
+                                                    aria-label="<fmt:message key='encounter.oscarMeasurements.SelectMeasurementGroup.msgChangeTo'/>">
+                                                <c:forEach var="allStyleSheet" items="${page.allStyleSheets}">
+                                                    <option value="${carlos:forHtmlAttribute(allStyleSheet.cssId)}">
+                                                        <carlos:encode value="${allStyleSheet.styleSheetName}"/>
                                                     </option>
                                                 </c:forEach>
                                             </select></td>
                                     </tr>
-                        </tr>
-                        <tr>
-                            <td>
-                                <table>
                                     <tr>
-                                        <input type="hidden" name="forward" value="error"/>
-                                        <td><input type="button" name="Button"
-                                                   value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.okBtn"/>"
-                                                   onclick="set('type');submit();"/></td>
-                                        <td><input type="button" name="Button"
-                                                   value="<fmt:message key="global.btnCancel"/>"
-                                                   onClick="window.close()"></td>
-                                        <input type="hidden" name="groupName"
-                                               value="${carlos:forHtmlAttribute(groupName)}"/>
+                                        <td>
+                                            <table role="presentation">
+                                                <tr>
+                                                    <td><input type="submit"
+                                                               value="<fmt:message key='encounter.oscarMeasurements.MeasurementsAction.okBtn'/>"/></td>
+                                                    <td><input type="button" name="Button"
+                                                               value="<fmt:message key='global.btnCancel'/>"
+                                                               data-on-click="close-window"></td>
+                                                </tr>
+                                            </table>
+                                            <input type="hidden" name="groupName"
+                                                   value="${carlos:forHtmlAttribute(page.groupName)}"/>
+                                        </td>
                                     </tr>
                                 </table>
                             </td>
                         </tr>
+                    </table>
                 </td>
             </tr>
-        </table>
-        </td>
-        </tr>
-        </table>
-        </td>
-        </tr>
-        <tr>
-            <td class="MainTableBottomRowLeftColumn"></td>
-            <td class="MainTableBottomRowRightColumn"></td>
-        </tr>
+            <tr>
+                <td class="MainTableBottomRowLeftColumn"></td>
+                <td class="MainTableBottomRowRightColumn"></td>
+            </tr>
         </table>
     </form>
     </body>

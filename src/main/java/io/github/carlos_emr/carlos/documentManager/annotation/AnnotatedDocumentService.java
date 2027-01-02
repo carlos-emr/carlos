@@ -26,21 +26,13 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.documentManager.DocumentDescription;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
-import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
-import io.github.carlos_emr.carlos.commn.model.OscarLog;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.support.TransactionTemplate;
-import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
@@ -109,18 +101,44 @@ public class AnnotatedDocumentService {
 
     private final SecurityInfoManager securityInfoManager;
     private final AnnotatedDocumentComposer composer;
+    private final AnnotatedDocumentPersister persister;
+    private final CtlDocumentDao ctlDocumentDao;
+    private final io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao patientLabRoutingDao;
+    private final io.github.carlos_emr.carlos.commn.dao.DocumentDao documentDao;
+    private final io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao queueDocumentLinkDao;
+    private final io.github.carlos_emr.carlos.managers.ProgramManager2 programManager2;
+    private final NioFileManager nioFileManager;
     private final String webappRoot;
 
     /**
+     * @param securityInfoManager SecurityInfoManager privilege and patient-access evaluator
+     * @param composer AnnotatedDocumentComposer PDFBox annotation composer
+     * @param persister AnnotatedDocumentPersister Spring-managed transactional filing boundary
+     * @param ctlDocumentDao CtlDocumentDao document-to-patient link DAO
+     * @param nioFileManager NioFileManager hardened temporary-file staging manager
      * @param webappRoot absolute path of the exploded web application, used to locate the
      *                   bundled DejaVu font. Supplied by the caller because this class is
      *                   deliberately free of any servlet dependency.
      */
     public AnnotatedDocumentService(SecurityInfoManager securityInfoManager,
                                     AnnotatedDocumentComposer composer,
+                                    AnnotatedDocumentPersister persister,
+                                    CtlDocumentDao ctlDocumentDao,
+                                    io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao patientLabRoutingDao,
+                                    io.github.carlos_emr.carlos.commn.dao.DocumentDao documentDao,
+                                    io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao queueDocumentLinkDao,
+                                    io.github.carlos_emr.carlos.managers.ProgramManager2 programManager2,
+                                    NioFileManager nioFileManager,
                                     String webappRoot) {
         this.securityInfoManager = securityInfoManager;
         this.composer = composer;
+        this.persister = persister;
+        this.ctlDocumentDao = ctlDocumentDao;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+        this.documentDao = documentDao;
+        this.queueDocumentLinkDao = queueDocumentLinkDao;
+        this.programManager2 = programManager2;
+        this.nioFileManager = nioFileManager;
         this.webappRoot = webappRoot;
     }
 
@@ -151,8 +169,8 @@ public class AnnotatedDocumentService {
             throw new SecurityException("missing required sec object (_edoc)");
         }
 
-        DocumentPatientLink.requireAccess(loggedInInfo, sourceDocNo, securityInfoManager,
-                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class));
+        DocumentPatientLink.requireAccess(loggedInInfo, sourceDocNo, securityInfoManager, ctlDocumentDao,
+                patientLabRoutingDao, documentDao, queueDocumentLinkDao, programManager2);
         EDoc source = EDocUtil.getDoc(String.valueOf(sourceDocNo));
         if (source == null || StringUtils.isBlank(source.getFileName())) {
             throw new IllegalArgumentException("The document could not be found.");
@@ -228,41 +246,11 @@ public class AnnotatedDocumentService {
     /** Files both document rows and the audit together, removing bytes only after a confirmed rollback. */
     int fileCopy(EDoc copy, Path target, int patientNo, LoggedInInfo info) {
         try {
-            TransactionTemplate tx = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
-            tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-            java.util.concurrent.atomic.AtomicBoolean commitStarted = new java.util.concurrent.atomic.AtomicBoolean();
-            return tx.execute(status -> {
-                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override
-                    public void beforeCommit(boolean readOnly) { commitStarted.set(true); }
-
-                    @Override
-                    public void afterCompletion(int completion) {
-                        if (completion == STATUS_ROLLED_BACK && !commitStarted.get()) {
-                            try {
-                                Files.deleteIfExists(target);
-                            } catch (IOException failure) {
-                                logger.error("Could not remove rolled-back annotated document ({})",
-                                        failure.getClass().getSimpleName());
-                            }
-                        }
-                    }
-                });
-                int id = Integer.parseInt(EDocUtil.addDocumentSQL(copy));
-                OscarLog audit = new OscarLog();
-                audit.setProviderNo(info.getLoggedInProviderNo());
-                audit.setAction(LogConst.ADD);
-                audit.setContent(LogConst.CON_DOCUMENT);
-                audit.setContentId(String.valueOf(id));
-                audit.setIp(info.getIp());
-                if (patientNo > 0) audit.setDemographicId(patientNo);
-                SpringUtils.getBean(OscarLogDao.class).persist(audit);
-                return id;
-            });
+            return persister.fileCopy(copy, target, patientNo, info);
         } catch (RuntimeException failure) {
             // Do not delete on a lost commit acknowledgement: the row may reference these bytes.
             logger.error("Annotated document filing outcome could not be confirmed ({})",
-                    failure.getClass().getSimpleName());
+                    LogSafe.sanitize(failure.getClass().getSimpleName()));
             throw new FilingException();
         }
     }
@@ -281,7 +269,7 @@ public class AnnotatedDocumentService {
      * Reads a stored document's true page count, bounded like every other parse of untrusted
      * input.
      *
-     * <p>Static because the view gate needs the number before it has any reason to build a
+     * <p>Static because the page needs the number before it has any reason to build a
      * composing service; it resolves the file through the same validated document directory
      * the save path uses.
      *
@@ -387,7 +375,7 @@ public class AnnotatedDocumentService {
      * world-readable copy of a clinical PDF for the length of the composition.
      */
     private Path createPrivateWorkingCopy(Path source) throws IOException {
-        Path copy = nioFileManager().createTempFileFrom("carlos-annotate-src.pdf", source);
+        Path copy = nioFileManager.createTempFileFrom("carlos-annotate-src.pdf", source);
         try {
             Files.setPosixFilePermissions(copy, PosixFilePermissions.fromString("rw-------"));
         } catch (UnsupportedOperationException notPosix) {
@@ -395,10 +383,6 @@ public class AnnotatedDocumentService {
             logger.debug("Filesystem does not support POSIX permissions on the staging copy");
         }
         return copy;
-    }
-
-    private NioFileManager nioFileManager() {
-        return SpringUtils.getBean(NioFileManager.class);
     }
 
     // IMPROPER_UNICODE: case-insensitive comparison of the stored content type against "application/pdf", an ASCII protocol/domain

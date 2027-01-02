@@ -32,7 +32,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Renders the six Ontario billing pages whose partial-result warning 72fedd972c50 (#6305) changed,
- * with the request each action leaves when its loader failed and when it did not.
+ * with the request each controller leaves when its loader failed and when it did not.
  *
  * <p>None of these pages declares a page encoding, so Jasper reads them as ISO-8859-1. Each
  * banner's dash used to be the raw UTF-8 bytes of an em dash, which that reading turned into
@@ -96,7 +96,7 @@ class BillingOnPartialResultBannersJspIntegrationTest {
                         "RA import failed \u2014 see server log for details.", "table.report-print-table",
                         request -> {
                             request.setAttribute("onGenRAModel", OnRaViewModel.builder().build());
-                            // What ViewGenRa2Action sets when OnRaImportService reports a failed import.
+                            // What RemittanceAdviceController sets when OnRaImportService reports a failed import.
                             request.setAttribute("raImportFailed", Boolean.TRUE);
                         },
                         request -> request.setAttribute("onGenRAModel", OnRaViewModel.builder().build()))),
@@ -299,7 +299,7 @@ class BillingOnPartialResultBannersJspIntegrationTest {
     void shouldEncodeTheStoredName_whenTheInboxAlreadyHeldADifferentReport() throws Exception {
         JspRenderServer.RenderedPage page = server.render(PAGES + "billingEAreport.jsp", request -> {
             request.setAttribute("ReportName", "Claim File Rejection Report");
-            // What BillingDocumentErrorReportUpload2Action sets when the inbox name held another file.
+            // What BillingDocumentErrorReportUploadController sets when the inbox name held another file.
             request.setAttribute("reportInboxNameTaken", "<img src=x>X1234.001");
         }).assertOk();
 

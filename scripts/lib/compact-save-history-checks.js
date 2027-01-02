@@ -7,6 +7,7 @@ const { signIn } = require('./authz-read-probe');
 const { waitForNavbars } = require('../echart-navbar-modules-playwright-checks');
 const { readPatientState } = require('../echart-two-patient-isolation-playwright-checks');
 const { waitUntil } = require('./concurrency-support');
+const { isNotePost, noteAddress } = require('./chart-note-addresses');
 const q = h.sqlString;
 const positive = value => /^[1-9]\d*$/.test(String(value));
 const NOTE = '#caseManagementEntryForm textarea[name="caseNote_note"]';
@@ -16,11 +17,11 @@ const LOCK_COLUMNS = 'id,provider_no,demographic_no,note_id,session_id,ip_addres
 
 function assertCompactIdentity(request, { baseUrl, patient, provider, note, token }) {
   const actual = new URL(request.url());
-  const expected = new URL(h.appUrl(baseUrl, '/CaseManagementEntry'));
+  const expected = new URL(h.appUrl(baseUrl, noteAddress('saveBeforeSwitch')));
   const body = new URLSearchParams(request.postData() || '');
   h.assert(request.method() === 'POST' && actual.origin === expected.origin && actual.pathname === expected.pathname,
     'The compact-save witness is not the native application POST');
-  for (const [key, value] of Object.entries({ method: 'ajaxsave', nId: note, demographicNo: patient, providerNo: provider })) {
+  for (const [key, value] of Object.entries({ nId: note, demographicNo: patient, providerNo: provider })) {
     h.assert(body.getAll(key).length > 0 && body.getAll(key).every(item => item === String(value)),
       `The native compact save changed its ${key}`);
   }
@@ -41,11 +42,11 @@ function assertSelectedLockAdvance(before, after, { selectedId, otherId, revisio
 
 function assertNativeRelease(request, { baseUrl, patient, provider, note, token }) {
   const url = new URL(request.url());
-  const target = new URL(h.appUrl(baseUrl, '/CaseManagementEntry'));
+  const target = new URL(h.appUrl(baseUrl, noteAddress('releaseNoteLock')));
   const body = new URLSearchParams(request.postData() || '');
   h.assert(request.method() === 'POST' && url.origin === target.origin && url.pathname === target.pathname,
     'Native lock retirement is not the application POST');
-  for (const [key, value] of Object.entries({ method: 'releaseNoteLock', demographicNo: patient, providerNo: provider, noteId: note })) {
+  for (const [key, value] of Object.entries({ demographicNo: patient, providerNo: provider, noteId: note })) {
     h.assert(body.getAll(key).length > 0 && body.getAll(key).every(item => item === String(value)),
       `Native lock retirement changed its ${key}`);
   }
@@ -270,9 +271,7 @@ async function checkCompactSaveAndIssueHistory(s, { fixture }) {
   // the two editors hold distinct locks as they did when each program listed only its own note.
   const selectOwnNote = async (index, note) => {
     if (await charts[index].locator('#caseManagementEntryForm [name="noteId"]').inputValue() !== note.id) {
-      const response = charts[index].waitForResponse(response => response.request().method() === 'POST'
-        && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-        && new URLSearchParams(response.request().postData() || '').get('method') === 'edit');
+      const response = charts[index].waitForResponse(response => isNotePost(response.request(), 'edit'));
       const dialogs = await h.withExpectedDialogs(charts[index], async () => {
         await charts[index].locator(`#edit${note.id}`).click();
         h.assert((await response).status() === 200, 'The owned note did not open in its native editor');
@@ -298,8 +297,8 @@ async function checkCompactSaveAndIssueHistory(s, { fixture }) {
       tokens.push(await page.locator('#caseManagementEntryForm input[name="chartContext"]').inputValue());
       await selectOwnNote(charts.length - 1, [a, b][charts.length - 1]);
     }
-    const historyUrl = (patient, issueIds, token) => h.appUrl(config.baseUrl, `/CaseManagementEntry?${new URLSearchParams({
-      method: 'issuehistory', demographicNo: patient, issueIds, ...(token ? { chartContext: token } : {}),
+    const historyUrl = (patient, issueIds, token) => h.appUrl(config.baseUrl, `/CaseManagementEntryIssueHistory?${new URLSearchParams({
+      demographicNo: patient, issueIds, ...(token ? { chartContext: token } : {}),
     })}`);
     const apiHistory = async (context, patient, issueIds, token) => {
       const before = JSON.stringify(state());
@@ -314,7 +313,7 @@ async function checkCompactSaveAndIssueHistory(s, { fixture }) {
       const before = JSON.stringify(state());
       const responsePromise = reader.context.waitForEvent('response', { predicate: response => {
         const url = new URL(response.url());
-        return url.pathname.endsWith('/CaseManagementEntry') && url.searchParams.get('method') === 'issuehistory'
+        return url.pathname.endsWith('/CaseManagementEntryIssueHistory')
           && url.searchParams.get('issueIds') === catalog && url.searchParams.get('chartContext') === tokens[index];
       }, timeout: 30000 }); responsePromise.catch(() => {});
       const [page] = await Promise.all([reader.context.waitForEvent('page', { timeout: 30000 }),
@@ -378,11 +377,11 @@ async function checkCompactSaveAndIssueHistory(s, { fixture }) {
       a.texts.add(text.trim()); await charts[0].locator(NOTE).fill(text);
       await charts[0].evaluate(() => clearAutoSaveTimer());
       let held;
-      const endpoint = new URL(h.appUrl(config.baseUrl, '/CaseManagementEntry'));
+      const endpoint = new URL(h.appUrl(config.baseUrl, noteAddress('saveBeforeSwitch')));
       const isEndpoint = url => url.origin === endpoint.origin && url.pathname === endpoint.pathname;
       const intercept = route => {
         const request = route.request();
-        if (request.frame().page() !== charts[0] || new URLSearchParams(request.postData() || '').get('method') !== 'ajaxsave') return route.fallback();
+        if (request.frame().page() !== charts[0]) return route.fallback();
         h.assert(!held, 'The first editor submitted duplicate compact saves'); held = route;
       };
       let completed = false;
@@ -391,9 +390,7 @@ async function checkCompactSaveAndIssueHistory(s, { fixture }) {
       await reader.context.route(isEndpoint, intercept);
       try {
         const dialogs = await h.withExpectedDialogs(charts[0], async () => {
-          const pending = charts[0].waitForResponse(response => response.request().method() === 'POST'
-            && new URL(response.url()).pathname === endpoint.pathname
-            && new URLSearchParams(response.request().postData() || '').get('method') === 'ajaxsave');
+          const pending = charts[0].waitForResponse(response => isNotePost(response.request(), 'saveBeforeSwitch'));
           pending.catch(() => {});
           await charts[0].locator('#newNoteImg').click();
           await waitUntil(() => held, 'the actual A compact-save request', 30000);
@@ -444,9 +441,7 @@ async function checkCompactSaveAndIssueHistory(s, { fixture }) {
           h.assert(JSON.stringify(sql.rows(`SELECT * FROM casemgmt_note WHERE note_id=${a.id}`)) === originalA
             && JSON.stringify(sql.rows(`SELECT * FROM casemgmt_note WHERE note_id=${b.id}`)) === originalB,
           'Compact save changed a historical A row or the other editor note');
-          const retired = charts[0].waitForResponse(response => response.request().method() === 'POST'
-            && new URL(response.url()).pathname === endpoint.pathname
-            && new URLSearchParams(response.request().postData() || '').get('method') === 'releaseNoteLock');
+          const retired = charts[0].waitForResponse(response => isNotePost(response.request(), 'releaseNoteLock'));
           retired.catch(() => {});
           await held.fulfill({ response: upstream }); completed = true;
           const saved = await pending; await saved.finished();
@@ -484,9 +479,7 @@ async function checkCompactSaveAndIssueHistory(s, { fixture }) {
       const bText = `${await charts[1].locator(NOTE).inputValue()}\n${marker}-full-owned-B H&P + retained`;
       b.texts.add(bText); await charts[1].locator(NOTE).fill(bText);
       await charts[1].evaluate(() => clearAutoSaveTimer());
-      const [saved] = await Promise.all([charts[1].waitForResponse(response => response.request().method() === 'POST'
-        && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-        && new URLSearchParams(response.request().postData() || '').get('method') === 'save'), charts[1].locator('#saveImg').first().click()]);
+      const [saved] = await Promise.all([charts[1].waitForResponse(response => isNotePost(response.request(), 'save')), charts[1].locator('#saveImg').first().click()]);
       await saved.finished();
       h.assert(saved.status() === 200 && Object.hasOwn(saved.headers(), h.APPLICATION_HEADER), 'The untouched B lock no longer allows its native full Save');
       await charts[1].waitForFunction(previous => {
@@ -518,8 +511,8 @@ async function checkCompactSaveAndIssueHistory(s, { fixture }) {
           && (row[3] === '0' || sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE note_id=${row[3]}
             AND demographic_no=${patients[0].id} AND provider_no=${q(writer.providerNo)}`) === '1')), 'Compact/history cleanup acquired an unrelated lock');
         for (const row of before.locks) {
-          const response = await reader.context.request.post(h.appUrl(config.baseUrl, '/CaseManagementEntry'), {
-            form: { method: 'releaseNoteLock', demographicNo: patients[0].id, providerNo: writer.providerNo,
+          const response = await reader.context.request.post(h.appUrl(config.baseUrl, noteAddress('releaseNoteLock')), {
+            form: { demographicNo: patients[0].id, providerNo: writer.providerNo,
               noteId: row[3], chartContext: tokens[0], 'CSRF-TOKEN': await charts[0].evaluate(() => window.CarlosAjax?.getCsrfToken()) }, maxRedirects: 0 });
           try { h.assert(response.status() === 200 && Object.hasOwn(response.headers(), h.APPLICATION_HEADER), 'Owned compact/history lock release was not acknowledged'); }
           finally { await response.dispose(); }

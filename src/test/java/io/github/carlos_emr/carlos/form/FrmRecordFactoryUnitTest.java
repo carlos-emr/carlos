@@ -57,41 +57,48 @@ class FrmRecordFactoryUnitTest {
     class AllowedFormClassesWhitelist {
 
         @Test
-        @DisplayName("should contain all expected form class suffixes")
-        void shouldContainAllExpectedFormClassSuffixes() {
+        @DisplayName("should contain only the active form class suffixes")
+        void shouldContainOnlyActiveFormClassSuffixes() {
             assertThat(FrmRecordFactory.ALLOWED_FORM_CLASSES)
+                    .containsExactlyInAnyOrder(
+                            "CounsellorAssessment",
+                            "DischargeSummary",
+                            "ReceptionAssessment"
+                    );
+        }
+
+        @Test
+        @DisplayName("should retain retired legacy form suffixes for explanation")
+        void shouldRetainRetiredLegacyFormSuffixes() {
+            assertThat(FrmRecordFactory.RETIRED_FORM_CLASSES)
                     .contains(
                             "2MinWalk", "AdfV2", "Alpha", "Annual", "AnnualV2",
                             "BCAR", "BCAR2007", "BCAR2012", "BCAR2020",
                             "BCBirthSumMo2008", "BCBrithSumMo", "BCClientChartChecklist",
                             "BCHP", "BCINR", "BCNewBorn", "BCNewBorn2008",
                             "CESD", "Caregiver", "Consultant", "CostQuestionnaire",
-                            "Counseling", "CounsellorAssessment", "DischargeSummary",
-                            "Falls", "GripStrength", "Growth0_36", "GrowthChart",
+                            "Counseling", "Falls", "GripStrength", "Growth0_36", "GrowthChart",
                             "HomeFalls", "ImmunAllergy", "IntakeInfo", "InternetAccess",
                             "Invoice", "LabReq", "LabReq07", "LabReq10",
                             "LateLifeFDIDisability", "LateLifeFDIFunction",
                             "MMSE", "MentalHealth", "MentalHealthForm1",
                             "MentalHealthForm14", "MentalHealthForm42",
                             "PalliativeCare", "PeriMenopausal",
-                            "PositionHazard", "ReceptionAssessment", "RhImmuneGlobulin",
+                            "PositionHazard", "RhImmuneGlobulin",
                             "SF36", "SF36Caregiver", "SatisfactionScale",
                             "SelfAdministered", "SelfAssessment", "SelfEfficacy",
                             "SelfManagement", "TreatmentPref", "chf"
-                    );
+                    )
+                    .doesNotContainAnyElementsOf(FrmRecordFactory.ALLOWED_FORM_CLASSES);
         }
 
         @Test
         @DisplayName("should name a record class that exists for every allowed form")
         void shouldNameExistingRecordClass_forEveryAllowedForm() {
-            // ALPHA was offered by the Forms menu with no FrmAlphaRecord behind it, so its page threw for
-            // every patient (issue #4590). An allowed name with no class is the same defect.
             for (String allowed : FrmRecordFactory.ALLOWED_FORM_CLASSES) {
                 var clinicalForm = ClinicalForms.forFormClass(allowed);
-                String className = "Growth0_36".equals(allowed) ? Growth0To36Form.class.getName()
-                        : RehabStudyForms.forFormClass(allowed).isPresent() ? RehabStudyForm.class.getName()
-                        : clinicalForm.isPresent() && !clinicalForm.get().dedicatedRecordClass()
-                                ? ClinicalForm.class.getName()
+                String className = clinicalForm.isPresent() && !clinicalForm.get().dedicatedRecordClass()
+                        ? ClinicalForm.class.getName()
                         : "io.github.carlos_emr.carlos.form.Frm" + allowed + "Record";
                 assertThatCode(() -> Class.forName(className, false, getClass().getClassLoader()))
                         .as(className)
@@ -100,17 +107,22 @@ class FrmRecordFactoryUnitTest {
         }
 
         @Test
-        @DisplayName("should resolve ALPHA to its form record")
-        void shouldResolveAlphaToFormRecord_forAlphaFormClass() {
-            assertThat(FrmRecordFactory.ALLOWED_FORM_CLASSES).contains("Alpha");
-            assertThat(ClinicalForms.forFormClass("Alpha")).isPresent();
-            assertThat(FrmRecord.class.isAssignableFrom(ClinicalForm.class)).isTrue();
+        @DisplayName("should return null for every retired form class")
+        void shouldReturnNull_forEveryRetiredFormClass() {
+            for (String retired : FrmRecordFactory.RETIRED_FORM_CLASSES) {
+                assertThat(FrmRecordFactory.isRetired(retired)).isTrue();
+                assertThat(factory.factory(retired)).as(retired).isNull();
+            }
+            assertThat(FrmRecordFactory.isRetired("Ecares")).isFalse();
+            assertThat(FrmRecordFactory.isRetired(null)).isFalse();
         }
 
         @Test
         @DisplayName("should not be modifiable at runtime")
         void shouldNotBeModifiable_atRuntime() {
             assertThatThrownBy(() -> FrmRecordFactory.ALLOWED_FORM_CLASSES.add("ShouldNotBeAllowed"))
+                    .isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(() -> FrmRecordFactory.RETIRED_FORM_CLASSES.add("ShouldNotBeAllowed"))
                     .isInstanceOf(UnsupportedOperationException.class);
         }
     }

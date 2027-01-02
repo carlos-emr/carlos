@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const {validateFilingRequest, createFilingForwarder, createFilingBusyRecorder, cleanupFiling} = require('./lib/incoming-filing-capacity-check');
 const owned = {name: 'FAKE-PW123.pdf', patient: '123', description: 'FAKE-PW123 incoming filing', revision: 'a'.repeat(64)};
 function request(extra = {}, header = 'bounded-v1', method = 'POST') {
-  const body = new URLSearchParams({method: 'addIncomingDocument', pdfName: owned.name, demog: owned.patient,
+  const body = new URLSearchParams({pdfName: owned.name, demog: owned.patient,
     documentDescription: owned.description, queueId: '1', pdfDir: 'File', 'CSRF-TOKEN': 'secret', sourceRevision: owned.revision, ...extra});
   return {postData: () => body.toString(), method: () => method, headers: () => ({'x-carlos-incoming-filing': header})};
 }
@@ -199,7 +199,7 @@ test('a changed request after a proven busy response never reaches the server', 
   assert.throws(() => f.guard.assertCleanup());
 });
 test('strict recorder removes only individually observed validated busy entries', () => {
-  const endpoint = 'https://fixture.invalid/documentManager/ManageDocument';
+  const endpoint = 'https://fixture.invalid/documentManager/ManageDocumentAddIncoming';
   const entry = () => ({label: 'owned-page', status: 503, method: 'POST', url: endpoint, contentType: 'application/json'});
   const old = entry(), unrelated = entry();
   const oldConsole = {label: 'owned-page', type: 'error', location: {url: endpoint}, text: 'Failed to load resource: 503'};
@@ -214,7 +214,7 @@ test('strict recorder removes only individually observed validated busy entries'
   assert.deepEqual(recorder.consoleIssues, [oldConsole]);
 });
 test('missing, duplicate and additional console busy evidence fails visibly', () => {
-  const endpoint = 'https://fixture.invalid/documentManager/ManageDocument';
+  const endpoint = 'https://fixture.invalid/documentManager/ManageDocumentAddIncoming';
   const recorder = {badResponses: [], consoleIssues: []};
   const ledger = createFilingBusyRecorder(recorder, endpoint), req = request();
   ledger.expect(req); assert.throws(() => ledger.expect(req)); assert.throws(() => ledger.finish(1));

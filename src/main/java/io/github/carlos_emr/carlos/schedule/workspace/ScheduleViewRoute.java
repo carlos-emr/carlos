@@ -110,7 +110,7 @@ public final class ScheduleViewRoute {
 
     /**
      * Whether the login is an ER clerk. That role has a landing page of its own in place of a schedule
-     * ({@code providercontrol.jsp}), so neither schedule opens for it, whatever else its role may read.
+     * ({@code ProviderScheduleController}), so neither schedule opens for it, whatever else its role may read.
      *
      * @param securityInfoManager the login's roles
      * @param loggedInInfo        the login
@@ -119,6 +119,22 @@ public final class ScheduleViewRoute {
     public static boolean erClerk(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo) {
         return OscarRoleObjectPrivilege.hasExactActiveRole(
                 securityInfoManager, loggedInInfo, UserRoleUtils.Roles.er_clerk.name());
+    }
+
+    /**
+     * Whether the login's schedule may open in the workspace: it reads appointments and the schedule asked for, and is
+     * no ER clerk. The Preferences page asks this too, so that it offers the choice only where the choice is followed.
+     *
+     * @param securityInfoManager the login's rights and roles
+     * @param loggedInInfo        the login
+     * @param scheduleObject      {@code _day} or {@code _month}, the schedule asked for
+     * @return {@code true} when the schedule may open there
+     */
+    public static boolean mayOpenWorkspace(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo,
+                                           String scheduleObject) {
+        return !erClerk(securityInfoManager, loggedInInfo)
+                && securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)
+                && securityInfoManager.hasPrivilege(loggedInInfo, scheduleObject, "r", null);
     }
 
     /**
@@ -159,7 +175,7 @@ public final class ScheduleViewRoute {
 
     /**
      * @param request a schedule request
-     * @return {@code true} for the bare landing request ({@code providercontrol.jsp} answers it by
+     * @return {@code true} for the bare landing request ({@code ProviderScheduleController} answers it by
      *         redirecting to today with the clinic's {@code default_schedule_viewall}): no date,
      *         {@code displaymode} or {@code dboperation}
      */

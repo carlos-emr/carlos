@@ -32,17 +32,25 @@ import jakarta.servlet.http.HttpSession;
  * {@code POST /oneId/backchannelLogout}, and {@code GET /oneId/logoutReturn}).
  *
  * <p>Wrapping these requests ahead of {@code CSRFGuard}, {@code LogoutBroadcastFilter},
- * {@code LoginFilter}, and Struts guarantees that neither downstream filters nor the action stack
+ * {@code LoginFilter}, and the page servlet guarantees that neither downstream filters nor a page
  * can accidentally mint an anonymous {@code HttpSession} or emit {@code Set-Cookie: JSESSIONID=...}
  * that would overwrite a clinician's {@code SameSite=Lax} session cookie during a cross-site
  * {@code form_post} or passive logout return.</p>
+ *
+ * <p>Code that can do without a session asks for {@code getSession(false)}, which finds none here.
+ * The servlet contract promises a session to everyone who asks for a new one, so such a call ends
+ * with an exception that says why there is none, and never with {@code null}.</p>
  *
  * @since 2026-12-05
  */
 public class SessionCreationForbiddenRequestWrapper extends HttpServletRequestWrapper {
 
+    private static final String NO_SESSION_HERE =
+            "This ONE ID address is answered without a session: a new one would replace the session cookie of the person"
+            + " who is signed in. Code that can do without a session asks for getSession(false)";
+
     /**
-     * Wraps {@code request} so all session creation and lookup calls return {@code null}.
+     * Wraps {@code request} so that nobody finds, creates or renames a session through it.
      *
      * @param request HttpServletRequest underlying servlet request
      */
@@ -50,13 +58,18 @@ public class SessionCreationForbiddenRequestWrapper extends HttpServletRequestWr
         super(request);
     }
 
+    /** @throws IllegalStateException always: this call never answers {@code null}, and a session must not be made */
     @Override
     public HttpSession getSession() {
-        return null;
+        throw new IllegalStateException(NO_SESSION_HERE);
     }
 
+    /** @throws IllegalStateException if {@code create} is set, for the same reason as {@link #getSession()} */
     @Override
     public HttpSession getSession(boolean create) {
+        if (create) {
+            throw new IllegalStateException(NO_SESSION_HERE);
+        }
         return null;
     }
 

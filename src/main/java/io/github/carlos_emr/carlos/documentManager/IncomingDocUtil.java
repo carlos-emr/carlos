@@ -53,14 +53,10 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
-import java.util.ResourceBundle;
 import java.util.Set;
 
-import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
-import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -88,6 +84,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public final class IncomingDocUtil {
     private static final String INCOMING_DOCUMENT_DIR_PROPERTY = "INCOMINGDOCUMENT_DIR";
+    private static final Set<String> FOLDERS = Set.of("Fax", "Mail", "File", "Refile");
     private static final Logger logger = MiscUtils.getLogger();
     /**
      * Validates that a request-controlled path segment is exactly one path
@@ -98,12 +95,14 @@ public final class IncomingDocUtil {
         return PathValidationUtils.validatePathComponent(pathComponent, label);
     }
 
+    /** Whether a queue has a folder of this name. */
+    public static boolean isFolder(String pdfDir) {
+        return pdfDir != null && FOLDERS.contains(pdfDir);
+    }
+
     private static String validateIncomingDocumentDir(String pdfDir) {
         String validatedPdfDir = validatePathComponent(pdfDir, "pdfDir");
-        if (validatedPdfDir.equals("Fax")
-                || validatedPdfDir.equals("Mail")
-                || validatedPdfDir.equals("File")
-                || validatedPdfDir.equals("Refile")) {
+        if (isFolder(validatedPdfDir)) {
             return validatedPdfDir;
         }
         throw new IllegalArgumentException("Invalid pdfDir: must be one of Fax, Mail, File, or Refile");
@@ -326,10 +325,9 @@ public final class IncomingDocUtil {
         // every such uploaded document unresolvable — viewer, page count, rotate, delete.
         pdfName = validatePathComponent(pdfName, "pdfName");
 
-        // Component validation preserves the name but, unlike the normalizing validator this
-        // replaced, carries no extension allowlist. Queue contents are PDFs only (the listing
-        // filter and the upload action both enforce that), so keep the dangerous-extension
-        // door shut here rather than letting request-supplied names name anything else.
+        // Component validation preserves the name but carries no extension allowlist. Queue
+        // contents are PDFs only (the listing filter and the upload page both enforce that),
+        // so a request-supplied name may not name anything else.
         if (!pdfName.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
             throw new FileValidationException("Incoming document names must end in .pdf");
         }
@@ -929,8 +927,7 @@ public final class IncomingDocUtil {
                 try {
                     destinationLease = IncomingDocumentMutationLock.reserveNewFile(validatedExtractFile, extractBaseDir);
                 } catch (FileAlreadyExistsException e) {
-                    throw new Exception("A document named " + extractFileName
-                            + " is already in this queue. File or delete it, then extract again.", e);
+                    throw new ExtractNameTakenException(extractFileName, e);
                 }
                 // The extract stays private until both PDF writers have closed successfully.
                 // Hold its queue-name lease through publication/rollback so another filer
@@ -1164,119 +1161,9 @@ public final class IncomingDocUtil {
         } else {
             success = f.delete();
             if (!success) {
-                throw new Exception("Error in deleting file:" + filePathName);
+                throw new Exception("Error in deleting file: " + myPdfName);
             }
         }
-    }
-
-    /**
-     * Returns the user's preferred incoming document queue, defaulting to "1".
-     * Only an explicit selection changes the stored preference.
-     *
-     * @param user_no String the provider number of the current user
-     * @param selectedQueue String the user's queue selection, or null to use the stored preference
-     * @return String the active queue identifier
-     */
-    public static String getAndSetIncomingDocQueue(String user_no, String selectedQueue) {
-        UserPropertyDAO preferences = SpringUtils.getBean(UserPropertyDAO.class);
-        if (selectedQueue != null) {
-            preferences.selectIncomingDocumentQueue(user_no, selectedQueue);
-            return selectedQueue;
-        }
-        UserProperty preference = preferences.findIncomingDocumentQueue(user_no);
-        return preference == null || preference.getValue() == null ? "1" : preference.getValue();
-    }
-
-    /**
-     * Gets and persists the user's preferred document viewing format (PDF or Image).
-     * Defaults to "Pdf" if no preference is stored.
-     *
-     * @param user_no String the provider number of the current user
-     * @param selectedImageType String the selected view type ("Pdf" or "Image"), or null to use stored preference
-     * @return String the active view type ("Pdf" or "Image")
-     */
-    public static String getAndSetViewDocumentAs(String user_no, String selectedImageType) {
-
-        String imageType;
-
-        UserPropertyDAO pref = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
-        UserProperty up = pref.getProp(user_no, UserProperty.VIEW_DOCUMENT_AS);
-
-        if (up == null) {
-            up = new UserProperty();
-            up.setName(UserProperty.VIEW_DOCUMENT_AS);
-            up.setProviderNo(user_no);
-        }
-
-        if (selectedImageType == null) {
-            if (up.getValue() == null || up.getValue().equals("Pdf")) {
-                imageType = "Pdf";
-            } else {
-                imageType = "Image";
-            }
-        } else {
-            imageType = selectedImageType;
-        }
-
-        if (up.getValue() == null || !(up.getValue().equals(imageType))) {
-            up.setValue(imageType);
-            pref.saveProp(up);
-        }
-        return imageType;
-    }
-
-    /**
-     * Gets and persists the user's preferred document entry mode. Defaults to "Normal"
-     * if no preference is stored.
-     *
-     * @param user_no String the provider number of the current user
-     * @param selectedEntryMode String the selected entry mode, or null to use stored preference
-     * @return String the active entry mode
-     */
-    public static String getAndSetEntryMode(String user_no, String selectedEntryMode) {
-
-        String entryMode;
-
-        UserPropertyDAO pref = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
-        UserProperty up = pref.getProp(user_no, UserProperty.INCOMING_DOCUMENT_ENTRY_MODE);
-
-        if (up == null) {
-            up = new UserProperty();
-            up.setName(UserProperty.INCOMING_DOCUMENT_ENTRY_MODE);
-            up.setProviderNo(user_no);
-        }
-
-        if (selectedEntryMode == null) {
-            if (up.getValue() == null) {
-                entryMode = "Normal";
-            } else {
-                entryMode = up.getValue();
-            }
-        } else {
-            entryMode = selectedEntryMode;
-        }
-
-        if (up.getValue() == null || !(up.getValue().equals(entryMode))) {
-            up.setValue(entryMode);
-            pref.saveProp(up);
-        }
-        return entryMode;
-    }
-
-    /** Page actions {@link #doPagesAction} dispatches; any other nonempty name is a no-op there. */
-    private static final Set<String> PAGE_ACTIONS = Set.of(
-            "Rotate90", "Rotate180", "RotateM90", "RotateAll90", "RotateAll180", "RotateAllM90",
-            "DeletePage", "DeletePDF", "ExtractPagePDF");
-
-    /**
-     * Reports whether {@code pdfAction} names a page action {@link #doPagesAction} performs.
-     * Request boundaries use this to reject unknown names with 400 instead of silently ignoring them.
-     *
-     * @param pdfAction String the requested action name; may be null
-     * @return boolean true only for one of the nine supported action names (case-sensitive)
-     */
-    public static boolean isSupportedPageAction(String pdfAction) {
-        return pdfAction != null && PAGE_ACTIONS.contains(pdfAction);
     }
 
     /** Source-lease or shared-parser admission timed out before mutation; no edit was accepted. */
@@ -1285,136 +1172,43 @@ public final class IncomingDocUtil {
         private PageEditAdmissionBusyException(BoundedPdfTask.BusyException cause) { super(cause); }
     }
 
-    /** HTTP edits pin the viewed bytes while waiting for the same lease used by filing. */
+    /** The extracted pages would replace another document of the queue. The message tells the user what to do. */
+    public static final class ExtractNameTakenException extends IOException {
+        private static final long serialVersionUID = 1L;
+        private ExtractNameTakenException(String name, FileAlreadyExistsException cause) {
+            super("A document named " + name + " is already in this queue. File or delete it, then extract again.", cause);
+        }
+    }
+
+    /** A change of the pages of a queued document. */
+    @FunctionalInterface
+    public interface PageEdit {
+        void make() throws Exception;
+    }
+
+    /**
+     * Makes a change only if the document still has the content that the user has seen. No other change and no filing
+     * can come between the check and the change.
+     *
+     * @param sourceRevision the content that the user has seen, see {@link StoredDocumentRevision}
+     * @throws PageEditAdmissionBusyException if the document was in use for too long; nothing was changed
+     * @throws StoredDocumentRevision.ConflictException if the content is another one now
+     */
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "Validated queue path builders and mutation lease enforce canonical queue containment")
-    public static void doPagesAction(String pdfAction, String queueIdStr, String pdfDir, String pdfName,
-                                     String pdfPageNumber, String pdfExtractPageNumber, Locale locale,
-                                     String sourceRevision) throws Exception {
-        if (pdfAction == null || pdfAction.trim().isEmpty()) return;
-        File directory = new File(getIncomingDocumentFilePath(queueIdStr, pdfDir));
-        File source = new File(getIncomingDocumentFilePathName(queueIdStr, pdfDir, pdfName));
+    public static void editViewed(String queueId, String pdfDir, String pdfName, String sourceRevision, PageEdit edit)
+            throws Exception {
+        File directory = new File(getIncomingDocumentFilePath(queueId, pdfDir));
+        File source = new File(getIncomingDocumentFilePathName(queueId, pdfDir, pdfName));
         IncomingDocumentMutationLock.Lease admitted;
         try {
             admitted = IncomingDocumentMutationLock.acquire(source, directory);
         } catch (BoundedPdfTask.BusyException busy) {
-            // This particular refusal is before the dispatcher and all mutation work.
             throw new PageEditAdmissionBusyException(busy);
         }
         try (IncomingDocumentMutationLock.Lease lease = admitted) {
             StoredDocumentRevision.requireMatch(lease.source().toPath(), sourceRevision);
-            // The synchronous mutators re-enter this lease; no waiter can change the source
-            // between the revision check and the completed edit.
-            doPagesAction(pdfAction, queueIdStr, pdfDir, pdfName, pdfPageNumber, pdfExtractPageNumber, locale);
-        }
-    }
-
-    /**
-     * Dispatches a PDF page manipulation action based on the action name string.
-     * Supports single-page rotation, all-page rotation, page deletion, PDF deletion,
-     * and page extraction.
-     *
-     * @param pdfAction String the action to perform (Rotate90, Rotate180, RotateM90,
-     *                  RotateAll90, RotateAll180, RotateAllM90, DeletePage, DeletePDF, ExtractPagePDF)
-     * @param queueIdStr String the incoming document queue identifier
-     * @param pdfDir String the subdirectory type (Fax, Mail, File, or Refile)
-     * @param pdfName String the PDF filename
-     * @param pdfPageNumber String the 1-based page number for single-page operations
-     * @param pdfExtractPageNumber String comma-separated page specification for extraction
-     * @param locale Locale for localized error messages
-     * @throws Exception if the requested action fails, with a localized error message
-     */
-    public static void doPagesAction(String pdfAction, String queueIdStr, String pdfDir, String pdfName, String pdfPageNumber, String pdfExtractPageNumber, Locale locale) throws Exception {
-        if (pdfAction == null || pdfAction.trim().isEmpty()) {
-            return;
-        }
-
-        String filePathName = getIncomingDocumentFilePathName(queueIdStr, pdfDir, pdfName);
-        ResourceBundle props = ResourceBundle.getBundle("oscarResources", locale);
-        int degree = 0;
-
-        // Action naming: "M" prefix means "minus" (counter-clockwise rotation),
-        // e.g., RotateM90 = rotate -90 degrees. "All" prefix applies to every page.
-        if (pdfAction.equals("Rotate180")
-                || pdfAction.equals("Rotate90")
-                || pdfAction.equals("RotateM90")) {
-
-            if (pdfAction.equals("Rotate180")) {
-                degree = 180;
-            } else if (pdfAction.equals("Rotate90")) {
-                degree = 90;
-            } else if (pdfAction.equals("RotateM90")) {
-                degree = -90;
-            }
-            try {
-                rotatePage(queueIdStr, pdfDir, pdfName, pdfPageNumber, degree);
-            } catch (BoundedPdfTask.BusyException | PageEditAdmissionBusyException busy) {
-                throw busy;
-            } catch (Exception e) {
-                MiscUtils.getLogger().error("Error", e);
-                throw new Exception(filePathName + " : " + props.getString("dms.incomingDocs.cannotRotatePage") + pdfPageNumber);
-            }
-        }
-
-        if (pdfAction.equals("RotateAll180")
-                || pdfAction.equals("RotateAll90")
-                || pdfAction.equals("RotateAllM90")) {
-
-            if (pdfAction.equals("RotateAll180")) {
-                degree = 180;
-            } else if (pdfAction.equals("RotateAll90")) {
-                degree = 90;
-            } else if (pdfAction.equals("RotateAllM90")) {
-                degree = -90;
-            }
-            try {
-                rotateAlPages(queueIdStr, pdfDir, pdfName, degree);
-            } catch (BoundedPdfTask.BusyException | PageEditAdmissionBusyException busy) {
-                throw busy;
-            } catch (Exception e) {
-                MiscUtils.getLogger().error("Error", e);
-                throw new Exception(filePathName + " : " + props.getString("dms.incomingDocs.cannotRotateAllPages"));
-            }
-        }
-
-
-        if (pdfAction.equals("DeletePage")) {
-            try {
-                deletePage(queueIdStr, pdfDir, pdfName, pdfPageNumber);
-            } catch (BoundedPdfTask.BusyException | PageEditAdmissionBusyException busy) {
-                throw busy;
-            } catch (Exception e) {
-                MiscUtils.getLogger().error("Error", e);
-                throw new Exception(filePathName + " : " + props.getString("dms.incomingDocs.cannotDeletePage") + pdfPageNumber);
-            }
-        }
-
-        if (pdfAction.equals("DeletePDF")) {
-            try {
-                DeletePDF(queueIdStr, pdfDir, pdfName);
-            } catch (BoundedPdfTask.BusyException | PageEditAdmissionBusyException busy) {
-                throw busy;
-            } catch (Exception e) {
-                MiscUtils.getLogger().error("Error", e);
-                throw new Exception(props.getString("dms.incomingDocs.cannotDelete") + filePathName);
-            }
-        }
-
-        if (pdfAction.equals("ExtractPagePDF")) {
-            try {
-                extractPage(queueIdStr, pdfDir, pdfName, pdfExtractPageNumber);
-            } catch (BoundedPdfTask.BusyException | PageEditAdmissionBusyException busy) {
-                throw busy;
-            } catch (Exception e) {
-                logger.error("Incoming document extraction failed: {}", LogSafe.exceptionTrace(e));
-                // An occupied extract name is the one failure the user can fix themselves; its
-                // message names only the queue file they are already looking at.
-                if (e.getCause() instanceof FileAlreadyExistsException) {
-                    throw e;
-                }
-                // Filesystem exceptions may contain patient document names. Keep the
-                // visible error localized and the log free of exception messages.
-                throw new Exception(props.getString("dms.incomingDocs.cannotExtractPage"));
-            }
+            // The change takes the same lease again, which this thread already has.
+            edit.make();
         }
     }
 }

@@ -7,24 +7,20 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportMeasurementTypes;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedConstruction;
 
 /**
  * A flowsheet export embeds the definition of each measurement type it can load, so that the
@@ -46,8 +42,6 @@ class FlowsheetMeasurementTypeExportUnitTest extends CarlosUnitTestBase {
             + " isDate=\"false\" isNumeric=\"true\" regularExp=\"^[0-9]+$\" maxLength=\"12\" minLength=\"1\" />";
 
     private MeasurementTemplateFlowSheetConfig config;
-    private MockedConstruction<ImportMeasurementTypes> importMeasurementTypes;
-    private MockedConstruction<EctMeasurementTypeBeanHandler> lookups;
     private EctMeasurementTypesBean loaded;
 
     @BeforeEach
@@ -55,6 +49,7 @@ class FlowsheetMeasurementTypeExportUnitTest extends CarlosUnitTestBase {
         var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         config = constructor.newInstance();
+        config.setMeasurementTypeImportService(mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.class));
         registerMock(DemographicManager.class, mock(DemographicManager.class));
         var validations = createAndRegisterMock(ValidationsDao.class);
         var rule = new Validations();
@@ -73,22 +68,10 @@ class FlowsheetMeasurementTypeExportUnitTest extends CarlosUnitTestBase {
         loaded.setTypeDisplayName("FAKE <display> name");
         loaded.setMeasuringInstrc("FAKE instruction");
         loaded.setValidationName("FAKE full rule");
-        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class);
-        lookups = mockConstruction(EctMeasurementTypeBeanHandler.class,
-                (handler, context) -> when(handler.getMeasurementType(any())).thenReturn(loaded));
-    }
-
-    @AfterEach
-    void closeConstructionMocks() {
-        try {
-            if (lookups != null) {
-                lookups.close();
-            }
-        } finally {
-            if (importMeasurementTypes != null) {
-                importMeasurementTypes.close();
-            }
-        }
+        var lookups = mock(EctMeasurementTypeBeanHandler.class);
+        when(lookups.getMeasurementType(any())).thenReturn(loaded);
+        config.setMeasurementTypeBeanHandler(lookups);
+        config.setValidationsDao(validations);
     }
 
     @Test

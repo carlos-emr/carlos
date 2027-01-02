@@ -132,7 +132,7 @@ async function uploadAs(s, type, filePath, fileName) {
   try {
     await popup.locator('#uploadForm').waitFor({ state: 'visible', timeout: 20000 });
     await popup.locator('#importFiles').setInputFiles(filePath);
-    // The popup lists a fixed set of lab types and PHS is not one of them, but InsideLabUpload2Action
+    // The popup lists a fixed set of lab types and PHS is not one of them, but InsideLabUploadController
     // accepts any registered handler name in `type`, so an authenticated `_lab` writer can post it.
     // Offer the option in the page so the real form, token and multipart upload carry the request.
     await popup.locator('#type').evaluate((select, value) => {

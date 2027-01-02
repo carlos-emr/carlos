@@ -104,4 +104,21 @@ class LegacyLabInboxDaoUnitTest {
                 .anySatisfy(sql -> assertThat(sql)
                         .contains("obx.abnormal_flags IN ('A', 'AA', 'H', 'HH', 'L', 'LL', '<', '>')"));
     }
+
+    @Test
+    void shouldReturnEmptyList_whenPaginationOffsetOverflowsInt() {
+        EntityManager entityManager = mock(EntityManager.class);
+        when(entityManager.createNativeQuery(anyString())).thenAnswer(invocation -> {
+            Query query = mock(Query.class);
+            when(query.setParameter(anyString(), any())).thenReturn(query);
+            when(query.getResultList()).thenReturn(List.of("hl7_msh"));
+            return query;
+        });
+        LegacyLabInboxDao dao = new LegacyLabInboxDao();
+        ReflectionTestUtils.setField(dao, "entityManager", entityManager);
+        Filter filter = new Filter("", "", "", false, true, "999998", "A", "all",
+                "", "", DateSearchType.SERVICE_OBSERVATION);
+
+        assertThat(dao.findPage(Source.PATHNET, filter, null, null, Integer.MAX_VALUE, 20)).isEmpty();
+    }
 }

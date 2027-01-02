@@ -29,35 +29,14 @@
 
 --%>
 
-<%@ taglib uri="carlos" prefix="carlos" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.SecRole" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.SecRoleDao" %>
-<%@page import="java.util.*" %>
-
-
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="admin.fixRolesOnNotes.title"/></title>
@@ -66,57 +45,26 @@
 
 <h2><fmt:message key="admin.fixRolesOnNotes.heading"/></h2>
 
-
-<%
-
-    String action = request.getParameter("action");
-
-    SecRoleDao roleDao = SpringUtils.getBean(SecRoleDao.class);
-    List<SecRole> roles = roleDao.findAll();
-%>
-
-
 <ul>
     <li><fmt:message key="admin.fixRolesOnNotes.item.one"/></li>
     <li><fmt:message key="admin.fixRolesOnNotes.item.two"/></li>
     <li><fmt:message key="admin.fixRolesOnNotes.item.three"/></li>
 </ul>
-</h4>
 
-<%if (action == null || !"run".equals(action)) { %>
-<form action="<%=request.getContextPath()%>/admin/FixRolesOnNotes" method="post">
-    <fmt:message key="admin.fixRolesOnNotes.chooseRole"/> <select name="role_to">
-    <%
-        for (SecRole role : roles) {
-    %>
-    <option value="<carlos:encode value='<%= String.valueOf(role.getId()) %>' context="htmlAttribute"/>"><carlos:encode value='<%= role.getName() %>'/>
-    </option>
-    <%} %>
-</select>
-    <input type="hidden" name="action" value="run"/>
-    <input type="submit" value="<fmt:message key='admin.fixRolesOnNotes.run'/>"/>
-</form>
-<%
-} else {
-    String roleTo = request.getParameter("role_to");
-    String error = "";
-    if (roleTo == null || "0".equals(roleTo)) {
-        error = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale()).getString("admin.fixRolesOnNotes.errorRole");
-    }
-
-    CaseManagementNoteDAO noteDao = SpringUtils.getBean(CaseManagementNoteDAO.class);
-    if (error.isEmpty() && roles.stream().anyMatch(role -> role.getId().toString().equals(roleTo))) {
-        noteDao.replaceUnassignedReporterRole(Integer.parseInt(roleTo));
-    } else {
-        throw new IllegalArgumentException("Invalid reporter role");
-    }
-
-
-%>
-<!-- fix here -->
-<H2><fmt:message key="admin.fixRolesOnNotes.fixed"/></H2>
-<%
-    }
-%>
+<c:choose>
+    <c:when test="${fixed}">
+        <h2><fmt:message key="admin.fixRolesOnNotes.fixed"/></h2>
+    </c:when>
+    <c:otherwise>
+        <form action="${pageContext.request.contextPath}/admin/FixRolesOnNotesRun" method="post">
+            <fmt:message key="admin.fixRolesOnNotes.chooseRole"/> <select name="role_to">
+            <c:forEach var="role" items="${roles}">
+                <option value="<carlos:encode value='${role.id}' context="htmlAttribute"/>"><carlos:encode value='${role.name}'/></option>
+            </c:forEach>
+            </select>
+            <input type="submit" value="<fmt:message key='admin.fixRolesOnNotes.run'/>"/>
+        </form>
+    </c:otherwise>
+</c:choose>
 </body>
 </html>

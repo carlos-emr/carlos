@@ -25,19 +25,6 @@
     <uri>carlos</uri>
 
     <tag>
-        <description>Includes the viewer of one inbox item. An item that is refused, missing or broken throws and leaves
-            the rest of the page alone. Every attribute except page is sent to the viewer as a request parameter.</description>
-        <name>inboxItem</name>
-        <tag-class>io.github.carlos_emr.carlos.documentManager.inbox.InboxItemIncludeTag</tag-class>
-        <body-content>empty</body-content>
-        <attribute>
-            <name>page</name>
-            <required>true</required>
-            <rtexprvalue>false</rtexprvalue>
-        </attribute>
-        <dynamic-attributes>true</dynamic-attributes>
-    </tag>
-    <tag>
         <description>Redisplay the authorized patient editor after a refused phone change.</description>
         <name>patientPhonePostback</name>
         <tag-class>io.github.carlos_emr.carlos.demographic.pageUtil.DemographicPhonePostback</tag-class>
@@ -83,6 +70,64 @@
             <rtexprvalue>true</rtexprvalue>
             <type>java.lang.String</type>
         </attribute>
+    </tag>
+
+    <tag>
+        <description>Shows a list of texts to the user, encoded. Draws nothing when the list is empty or missing.</description>
+        <name>messages</name>
+        <tag-class>io.github.carlos_emr.carlos.utility.tld.MessageListTag</tag-class>
+        <body-content>empty</body-content>
+        <attribute>
+            <name>value</name>
+            <required>true</required>
+            <rtexprvalue>true</rtexprvalue>
+            <type>java.util.Collection</type>
+        </attribute>
+        <attribute>
+            <description>The errors of the fields, to show them in the same list.</description>
+            <name>fields</name>
+            <required>false</required>
+            <rtexprvalue>true</rtexprvalue>
+            <type>java.util.Map</type>
+        </attribute>
+        <attribute>
+            <name>cssClass</name>
+            <required>true</required>
+        </attribute>
+    </tag>
+
+    <tag>
+        <description>Links a script file of the application with its integrity value. src is the path below the
+            application. Every other attribute goes into the HTML.</description>
+        <name>script</name>
+        <tag-class>io.github.carlos_emr.carlos.utility.tld.LinkedFileTag$Script</tag-class>
+        <body-content>empty</body-content>
+        <attribute>
+            <name>src</name>
+            <required>true</required>
+            <rtexprvalue>true</rtexprvalue>
+        </attribute>
+        <dynamic-attributes>true</dynamic-attributes>
+    </tag>
+    <tag>
+        <description>Links a style sheet of the application with its integrity value. href is the path below the
+            application. Every other attribute goes into the HTML.</description>
+        <name>stylesheet</name>
+        <tag-class>io.github.carlos_emr.carlos.utility.tld.LinkedFileTag$Stylesheet</tag-class>
+        <body-content>empty</body-content>
+        <attribute>
+            <name>href</name>
+            <required>true</required>
+            <rtexprvalue>true</rtexprvalue>
+        </attribute>
+        <dynamic-attributes>true</dynamic-attributes>
+    </tag>
+    <tag>
+        <description>Declares that the page has all its scripts in files. The browser runs no other. Stands before the
+            first output of a whole page.</description>
+        <name>scriptPolicy</name>
+        <tag-class>io.github.carlos_emr.carlos.utility.tld.ScriptPolicyTag</tag-class>
+        <body-content>empty</body-content>
     </tag>
 
     <!-- ============================================================
@@ -246,9 +291,33 @@
         <function-signature>java.lang.String value(java.lang.Object)</function-signature>
     </function>
     <function>
+        <description>The sort key of a report cell that is only known as a text: its type and its value.</description>
+        <name>reportSortKey</name>
+        <function-class>io.github.carlos_emr.carlos.utility.TableSortValues</function-class>
+        <function-signature>io.github.carlos_emr.carlos.utility.TableSortValues$Key reportKey(java.lang.Object)</function-signature>
+    </function>
+    <function>
         <description>Ten-character lowercase hex cache-busting token derived from BuildInfo (changes with every build).</description>
         <name>assetVersion</name>
         <function-class>io.github.carlos_emr.carlos.utility.BuildInfo</function-class>
         <function-signature>java.lang.String assetVersion()</function-signature>
+    </function>
+    <function>
+        <description>A value of the page model as JSON for a script, encoded for a quoted HTML attribute.</description>
+        <name>forJsonAttribute</name>
+        <function-class>io.github.carlos_emr.carlos.utility.tld.JsonAttribute</function-class>
+        <function-signature>java.lang.String of(java.lang.Object)</function-signature>
+    </function>
+    <function>
+        <description>Address of a script or style sheet for the browser: ${carlos:fileAddress(pageContext, '/js/x.js')}.</description>
+        <name>fileAddress</name>
+        <function-class>io.github.carlos_emr.carlos.utility.tld.StaticFiles</function-class>
+        <function-signature>java.lang.String address(jakarta.servlet.jsp.PageContext, java.lang.String)</function-signature>
+    </function>
+    <function>
+        <description>Integrity value of a script or style sheet: ${carlos:fileIntegrity(pageContext, '/js/x.js')}.</description>
+        <name>fileIntegrity</name>
+        <function-class>io.github.carlos_emr.carlos.utility.tld.StaticFiles</function-class>
+        <function-signature>java.lang.String integrity(jakarta.servlet.jsp.PageContext, java.lang.String)</function-signature>
     </function>
 </taglib>

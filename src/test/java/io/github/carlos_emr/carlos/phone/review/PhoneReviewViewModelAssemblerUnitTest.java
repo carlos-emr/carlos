@@ -135,7 +135,15 @@ class PhoneReviewViewModelAssemblerUnitTest {
         assertThat(model.waiting()).isEqualTo(18);
         assertThat(model.noRun()).isFalse();
         String menu = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf"));
-        assertThat(menu).contains("PhoneStorageState.waitingCount()", "/admin/phoneReview?method=view");
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/admin/web/AdministrationIndexViewModelAssembler.java"));
+        assertThat(assembler).containsSubsequence(
+                "new AdministrationIndexViewModel(",
+                "canSeeSystemManagement,",
+                "PhoneStorageState.waitingCount(),");
+        assertThat(menu).contains(
+                "<c:if test=\"${page.phoneWaiting gt 0}\">(<carlos:encode value=\"${page.phoneWaiting}\"/>)</c:if>",
+                "/admin/phoneReview\"");
     }
 
     @Test void shouldEncodeAllArchiveTextAndLinks() throws Exception {
@@ -144,7 +152,9 @@ class PhoneReviewViewModelAssemblerUnitTest {
                 "<script>", "", null, null), "");
         assertThat(page.finish(null).rows().getFirst().detail()).isEqualTo("<script>");
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/phoneReview.jsp"));
-        assertThat(jsp).contains("<c:out value=\"${row.before()}\"/>", "<c:out value=\"${row.after()}\"/>",
-                "<c:out value=\"${row.detail()}\"/>", "<carlos:encode value='${row.source()}' context='htmlAttribute'/>");
+        assertThat(jsp).contains("<carlos:encode value=\"${row.before()}\"/>",
+                "<carlos:encode value=\"${row.after()}\"/>",
+                "<carlos:encode value=\"${row.detail()}\"/>",
+                "<carlos:encode value='${row.source()}' context='htmlAttribute'/>");
     }
 }

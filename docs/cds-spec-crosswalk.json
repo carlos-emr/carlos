@@ -38048,7 +38048,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTemporalReadService.java",
           "src/main/java/io/github/carlos_emr/carlos/managers/AllergyManagerImpl.java",
@@ -38091,7 +38091,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
         ],
@@ -38124,7 +38124,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Appointment.java"
         ],
@@ -38158,7 +38158,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementInfo.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
@@ -38192,7 +38192,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java"
         ],
@@ -38226,7 +38226,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java",
           "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java"
@@ -38261,7 +38261,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java"
         ],
@@ -38301,7 +38301,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Contact.java"
         ],
@@ -38336,7 +38336,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java"
         ],
@@ -38371,7 +38371,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java"
         ],
@@ -38406,7 +38406,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/ProfessionalContact.java"
         ],
@@ -38440,7 +38440,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java"
         ],
@@ -38476,7 +38476,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java#getMiddleNames"
         ],
@@ -38512,7 +38512,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/PharmacyInfo.java"
         ],
@@ -38554,7 +38554,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java"
         ],
@@ -38595,7 +38595,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java"
         ],
@@ -38627,7 +38627,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java"
         ],
@@ -38662,7 +38662,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java"
         ],
@@ -38695,7 +38695,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
@@ -38727,7 +38727,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java"
         ],
@@ -38757,7 +38757,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
@@ -38789,7 +38789,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
@@ -38821,7 +38821,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java"
         ],
@@ -38851,7 +38851,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
@@ -38892,7 +38892,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java",
           "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java"
@@ -38921,7 +38921,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp"
         ],
         "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -38963,7 +38963,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
         ],
@@ -39012,7 +39012,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java",
           "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java"
@@ -39054,7 +39054,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDateService.java"
         ],
@@ -39104,7 +39104,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp"
         ],
         "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -39134,7 +39134,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsLaboratoryReadService.java"
         ],
@@ -39165,7 +39165,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
@@ -39200,7 +39200,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
@@ -39233,12 +39233,11 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
           "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
-          "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java",
-          "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupForm2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
           "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java"
         ],
@@ -39278,7 +39277,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
@@ -39318,7 +39317,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
@@ -39351,7 +39350,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
           "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
@@ -39373,7 +39372,7 @@
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapperUnitTest.java#shouldExportAnArchivedPrescriptionAsNoLongerCurrent_byItsArchiveReason",
           "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxUniquePrescriptionsUnitTest.java",
-          "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxInteractionWarnings2ActionUnitTest.java",
+          "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxInteractionWarningsControllerUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummaryUnitTest.java"
         ],
         "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
@@ -39410,7 +39409,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
         ],
@@ -39454,12 +39453,11 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
           "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
-          "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java",
-          "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupForm2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
         ],
         "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -39495,7 +39493,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
@@ -39528,7 +39526,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
@@ -39567,7 +39565,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
@@ -39623,13 +39621,12 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
           "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
-          "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
-          "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java",
           "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java",
           "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java",
@@ -39651,7 +39648,6 @@
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverIntegrationTest.java",
           "src/test/java/io/github/carlos_emr/carlos/utility/DoseTextUnitTest.java#shouldWritePlainDecimal_forFloatDose",
-          "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeBaselineCodecUnitTest.java#shouldRequireReconciliation_whenTheStoredBaselineIsJsonNull",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java#shouldRequireQuantityReview_whenAUnitlessCurrentAmountContradictsTheStandard",
@@ -39664,7 +39660,6 @@
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverUnitTest.java#shouldVerifyOlderSources_whenOrdersForTheSameProductOverlap",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverUnitTest.java#shouldKeepTheOriginalDispensingEvidence_whenALongTermToggleCopiesAnOrder",
           "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionPatientIsolationUnitTest.java#shouldVerifyInheritedUnitsFromTheOwningChart_whenReadingPatientMedications",
-          "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java#shouldCheckArchivedImportEvidence_whenAddingANativeRenewalToBpmh",
           "src/test/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09MedicationUnitTest.java#shouldKeepTheTwoRecordedUnitRoles_whenReadingTheWireMessage",
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java#shouldPreserveUnexposedFields_whenRenamingAnOwnedWholeQuantityFavorite",
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java#shouldKeepTheDispensingUnitAndIngredients_whenEditingOnlyTheLegacyFavoriteAmount",
@@ -39698,12 +39693,12 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTemporalReadService.java",
-          "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java",
-          "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupForm2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java",
+          "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/ChartMedications.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java",
           "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
@@ -39711,7 +39706,10 @@
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java",
           "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java",
-          "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java"
+          "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java",
+          "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashSaveService.java",
+          "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSubmittedCardsValidator.java",
+          "src/main/java/io/github/carlos_emr/carlos/prescript/service/RxSavedDrugService.java"
         ],
         "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
         "tests": [
@@ -39722,8 +39720,7 @@
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
           "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataImportedRefillsUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummaryUnitTest.java",
-          "src/test/java/io/github/carlos_emr/carlos/form/pageUtil/FrmFormPatientIsolationUnitTest.java",
-          "src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2ActionTitleUnitTest.java",
+          "src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxControllerTitleUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTemporalUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalPersisterUnitTest.java#shouldRefuseUnrepresentableNativeDatesInCompletePreflight_beforeAnyClinicalDaoWrite",
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
@@ -39731,13 +39728,12 @@
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java#shouldRequireAnEndDate_whenTheImportedRenewalHasNoRepresentableTreatmentCourse",
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java#shouldHonorClearedDuration_whenCopyingADetailedFavorite",
           "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataRenewalDefaultsIntegrationTest.java#shouldIssueFromAStoredFavoriteWithoutLosingItsCourse",
-          "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionWriteIsolationUnitTest.java#shouldIssueTheUnchangedFavoriteCourseFromTheLegacyForm",
-          "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionWriteIsolationUnitTest.java#shouldKeepEveryDraftUnchanged_whenALegacyFavoriteStillNeedsAnEndDate",
-          "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionCardCorrectionUnitTest.java#shouldRefuseAnUnusableFavoriteEndAndAllowRetryOnTheSameDraft",
+          "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerCardCorrectionUnitTest.java#shouldLeaveStoredFavoriteCourseUnchangedOnBlur",
+          "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerCardCorrectionUnitTest.java#shouldKeepEveryCardUnchanged_whenAFavoriteOnTheSecondCardNeedsAnEndDate",
+          "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerCardCorrectionUnitTest.java#shouldRefuseAnUnusableFavoriteEndAndAllowRetryOnTheSameDraft",
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java#shouldRefuseAnUnchangedRenewal_whenSingleDrugWriteReceivesItsPrompt",
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java#shouldRequireAnEndDate_whenUpdatingAnIncompleteImportedRenewal",
-          "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataRenewalDefaultsUnitTest.java#shouldUseTheMitteSupplyAfterClearingAFavoriteCourseToZero",
-          "scripts/rx-legacy-editor-form.test.js#legacy favorite keeps its recorded course and asks for an end date when its length is unknown"
+          "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataRenewalDefaultsUnitTest.java#shouldUseTheMitteSupplyAfterClearingAFavoriteCourseToZero"
         ],
         "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
       },
@@ -39757,7 +39753,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Document.java"
         ],
@@ -39789,7 +39785,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Document.java"
         ],
@@ -39821,7 +39817,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Document.java"
         ],
@@ -39853,7 +39849,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
         ],
@@ -39883,7 +39879,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
         ],
@@ -39913,7 +39909,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp"
         ],
         "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -39941,7 +39937,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp"
         ],
         "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -39969,7 +39965,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
         ],
@@ -39999,7 +39995,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp"
         ],
         "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -40027,7 +40023,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp"
         ],
         "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -40073,7 +40069,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp"
         ],
         "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -40111,7 +40107,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
         ],
@@ -40141,7 +40137,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp"
         ],
         "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -40169,7 +40165,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp"
         ],
         "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -40197,7 +40193,7 @@
         "original": "Immutable accepted XML bytes are retained. Each original XML character value/attribute (XML line-end/entity processing already applied) or decoded binary is separately addressed by indexed XPath, namespace, ordinal and type in cds_import_field; large values use hash-bound spool offsets. Logical whitespace/corrections are separate. Source category view and original-value download remain protected.",
         "reader": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
         ],
@@ -40211,8 +40207,8 @@
         "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
       }
     },
-    "scope": "Reachable leaf/attribute/choice contract of the two pinned wire XSDs, shared by explicitly selected PCON-2024-02 and OntarioMD-5.2 logical profiles; documentary review is not certification of all CDS-S logical requirements. Reviewed path groups distinguish native projections from protected generic source preservation. Native projection eligibility can be conditional, as described. On 2026-11-05, Codex independently reviewed the FrmSetupForm2Action reader update for PR #5602: the ongoing-concerns prefill changed, while the reviewed medication dose, pharmacy-instruction and timing mappings and their getDrugList/medicationLine reader behavior remain unchanged. On 2026-11-10, the shared CPP archive and authored PersonalHistory residual contract, sealed-payload defaults and receiving importer were reviewed together with native export round-trip evidence. This documents conditional CARLOS extensions, not standard receiver support for those extensions.",
-    "sha256": "5482254daa0b9b00dd220ec0a8da3fba57f213e66899b28761bb06ef7cf74ad1"
+    "scope": "Reachable leaf/attribute/choice contract of the two pinned wire XSDs, shared by explicitly selected PCON-2024-02 and OntarioMD-5.2 logical profiles; documentary review is not certification of all CDS-S logical requirements. Reviewed path groups distinguish native projections from protected generic source preservation. Native projection eligibility can be conditional, as described. On 2026-11-05, Codex independently reviewed the FrmSetupFormController reader update for PR #5602: the ongoing-concerns prefill changed, while the reviewed medication dose, pharmacy-instruction and timing mappings and their getDrugList/medicationLine reader behavior remain unchanged. On 2026-11-10, the shared CPP archive and authored PersonalHistory residual contract, sealed-payload defaults and receiving importer were reviewed together with native export round-trip evidence. This documents conditional CARLOS extensions, not standard receiver support for those extensions. On 2027-01-02, RxWriteScriptController.java line 102 dropped params=\"!parameterValue\" after retiring RxRetiredEditorController (DEF-206); medication parsing, quantity, and prescribing reader behavior remain unchanged.",
+    "sha256": "83e29f4152224d87ee9d9fa48133684f1268b1cdfc5ed1b3b7686045cc437d1b"
   },
   "root": "cds:OmdCds",
   "schemas": [

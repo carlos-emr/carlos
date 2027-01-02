@@ -32,7 +32,7 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayForm2Action;
+import io.github.carlos_emr.carlos.encounter.pageUtil.StartedFormMarkResolver;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
@@ -45,7 +45,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 /**
  * Data logic of the ChartSpace Forms block (#4349).
  *
- * <p>Lists the started forms of the legacy eChart's Forms box ({@link EctDisplayForm2Action}): one
+ * <p>Lists the started forms of the legacy eChart's Forms box ({@code EctDisplayFormController}): one
  * row per form the patient has, dated and opened by its newest record, undated first and then most
  * recently edited first. A lab requisition with no report linked yet is flagged
  * {@link RowFlag#NO_REPORT} (the legacy {@code *name*}), one of which nobody knows it
@@ -65,8 +65,8 @@ public class FormBlockLoader implements ChartSpaceBlockLoader {
     private final Marks marks;
 
     @Autowired
-    public FormBlockLoader(SecurityInfoManager securityInfoManager, FormHistory history) {
-        this(securityInfoManager, history, EctDisplayForm2Action::mark);
+    public FormBlockLoader(SecurityInfoManager securityInfoManager, FormHistory history, StartedFormMarkResolver marks) {
+        this(securityInfoManager, history, marks::mark);
     }
 
     /** Test seam: {@code marks} replaces the lookup of linked reports. */

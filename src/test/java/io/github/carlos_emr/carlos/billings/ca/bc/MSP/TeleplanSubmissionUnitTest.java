@@ -29,10 +29,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanSubmissionLinkDao;
+import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -53,7 +56,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 /** Regression tests for the legacy billing-ID CSV embedded in submission diagnostics. */
 @Tag("unit")
 @Tag("billing")
-class TeleplanSubmissionUnitTest extends CarlosUnitTestBase {
+class TeleplanSubmissionUnitTest {
     @Test
     void shouldKeepTheLegacyEmptySubmission_whenConstructedWithoutAFile() {
         var submission = new TeleplanSubmission();
@@ -103,7 +106,12 @@ class TeleplanSubmissionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRecordEachFilesOwnPractitioners_whenCommittingTheBatch() {
-        registerMock(BillingmasterDAO.class, org.mockito.Mockito.mock(BillingmasterDAO.class));
+        TeleplanSubmission.BatchDaos daos = new TeleplanSubmission.BatchDaos(
+                org.mockito.Mockito.mock(BillActivityDao.class),
+                org.mockito.Mockito.mock(BillingmasterDAO.class),
+                org.mockito.Mockito.mock(LogTeleplanTxDao.class),
+                org.mockito.Mockito.mock(TeleplanSubmissionLinkDao.class),
+                org.mockito.Mockito.mock(PropertyDao.class));
         var claimLines = new java.util.LinkedHashSet<>(List.of("22222"));
         var reportSections = new java.util.LinkedHashSet<>(List.of("11111", "22222"));
         var submission = new TeleplanSubmission("msp", "html", 3, new ArrayList<>(), new ArrayList<>(),
@@ -113,7 +121,7 @@ class TeleplanSubmissionUnitTest extends CarlosUnitTestBase {
              MockedConstruction<TeleplanLogDAO> logs = mockConstruction(TeleplanLogDAO.class);
              MockedConstruction<TeleplanSubmissionLinkDAO> links = mockConstruction(TeleplanSubmissionLinkDAO.class);
              MockedConstruction<TeleplanSequenceDAO> sequence = mockConstruction(TeleplanSequenceDAO.class)) {
-            var batch = submission.prepareBatch("HL0001", "L", "1", "100001");
+            var batch = submission.prepareBatch("HL0001", "L", "1", "100001", daos);
             assertThat(batch.name()).isEqualTo("HL0001");
             assertThat(batch.claim()).isEqualTo("msp");
             assertThat(batch.report()).isEqualTo("html");
@@ -142,9 +150,15 @@ class TeleplanSubmissionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldDeferMarkingBills_untilThePublisherAcceptsTheBatch() {
-        BillingmasterDAO masters = createAndRegisterMock(BillingmasterDAO.class);
+        BillingmasterDAO masters = org.mockito.Mockito.mock(BillingmasterDAO.class);
+        TeleplanSubmission.BatchDaos daos = new TeleplanSubmission.BatchDaos(
+                org.mockito.Mockito.mock(BillActivityDao.class),
+                masters,
+                org.mockito.Mockito.mock(LogTeleplanTxDao.class),
+                org.mockito.Mockito.mock(TeleplanSubmissionLinkDao.class),
+                org.mockito.Mockito.mock(PropertyDao.class));
         var batch = submission(new ArrayList<>(List.of("41")), new ArrayList<>(List.of("123")));
-        batch.prepareBatch("HL0001", "L", "1", "100001");
+        batch.prepareBatch("HL0001", "L", "1", "100001", daos);
         verifyNoInteractions(masters);
     }
 
@@ -155,7 +169,7 @@ class TeleplanSubmissionUnitTest extends CarlosUnitTestBase {
                 BigDecimal.TEN, entries, 1);
         try (var logs = mockConstruction(TeleplanLogDAO.class);
              var sequence = mockConstruction(TeleplanSequenceDAO.class)) {
-            batch.commitLog();
+            batch.commitLog(org.mockito.Mockito.mock(LogTeleplanTxDao.class));
             verify(logs.constructed().getFirst()).save(org.mockito.ArgumentMatchers.same(entries));
             assertThat(sequence.constructed()).isEmpty();
         }

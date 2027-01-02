@@ -53,6 +53,12 @@ public interface MyGroupDao extends AbstractDao<MyGroup> {
 
     String getDefaultBillingForm(String myGroupNo);
 
+    /** Makes a billing form the default of every member of a group. Everything else in the rows stays. */
+    void setDefaultBillingForm(String groupNo, String billingForm);
+
+    /** Leaves the members of a group that have this billing form as their default without a default. */
+    void clearDefaultBillingForm(String groupNo, String billingForm);
+
     List<Provider> search_groupprovider(String groupNo);
 
     List<MyGroup> search_mygroup(String groupNo);

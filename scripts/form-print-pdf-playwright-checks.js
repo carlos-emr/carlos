@@ -17,31 +17,21 @@
  * and explains why the clinician must print from the packaged form.
  *
  * WHY THIS CHECK EXISTS (issue #3735). Printing a lab requisition from the
- * chart answered an error page instead of the form. Three separate breaks sat
- * on the one path, and each produced a different status, which is why the issue
- * reads as several bugs at once:
+ * chart answered an error page instead of the form, with the record already
+ * saved. The path has two places that can fail without a word:
  *
  *   1. The lab requisition JSPs post submit="printall" while the rest of the
- *      forms post "printAll". FrmRecordHelp.findActionValue() looked the token
- *      up in an exact-case set, answered "failure", and "failure" is a mapped
- *      Struts result pointing at the error page -- HTTP 500, after the record
- *      had already been saved.
- *   2. Even spelled canonically, Frm2Action returned createActionURL()'s
- *      Struts 1 style forward ("printAll?demographic_no=1&formId=6") as the
- *      Struts 2 RESULT NAME. Nothing is called that, so the request ended as
- *      "No result defined for action ...".
- *   3. With the result resolving, it forwards to /form/createpdf -- a servlet
- *      declared in web.xml. The Struts filters are mapped for FORWARD as well
- *      as REQUEST and struts.action.extension is empty, so that path was
- *      resolved as an action and answered 404 before reaching the servlet.
+ *      forms post "printAll". FrmRecordHelp.findActionValue() has to know both.
+ *   2. The answer is a forward to /form/createpdf, a servlet of its own that
+ *      web.xml declares: no controller may take that address.
  *
  * The original form must return the CARLOS refusal (HTTP 422) even if the clinic
  * has a local PDF and layout. Check the POST response across the form and its
  * popup so an empty window or a generic error cannot pass for that refusal.
  *
  * WHY A LAB REQUISITION. It is the form the issue was reported against, and it
- * is one of the seven that send the lowercase token, so it exercises all three
- * breaks. A form that sends "printAll" would miss the first.
+ * is one of the seven that send the lowercase token. A form that sends
+ * "printAll" would miss the first.
  *
  * ENTERED THE WAY A CLINICIAN ENTERS IT: login, Search, the patient's Master
  * Record, E-Chart, then the chart's own Forms menu entry for the requisition
@@ -198,7 +188,7 @@ async function cleanup() {
 async function formMenuUrl(chartPage, formName, which = 'blank') {
   return chartPage.evaluate(([name, wanted]) => {
     for (const anchor of document.querySelectorAll('a')) {
-      // THE LABEL CAN BE DECORATED. EctDisplayForm2Action wraps a started Lab Req 2007 in
+      // THE LABEL CAN BE DECORATED. EctDisplayFormController wraps a started Lab Req 2007 in
       // asterisks when no lab report is linked to it, so the raw text of that entry reads
       // "*Lab Req 2007*". Strip the decoration before comparing rather than matching the
       // raw text, so the menu's own presentation cannot decide whether this check runs.

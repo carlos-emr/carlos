@@ -124,7 +124,7 @@ WHERE d.demographic_no IS NULL OR p.demographic_no IS NULL
    OR d.demographic_no <> p.demographic_no;
 ```
 
-The existing requested-patient gate tests cover the retained patient-scoped wrappers. Qualification must additionally exercise their effective Struts entry points and normal prescribing/allergy/favourite navigation, with two patient tabs and denied access.
+The existing requested-patient gate tests cover the retained patient-scoped wrappers. Qualification must additionally exercise their real page addresses and normal prescribing/allergy/favourite navigation, with two patient tabs and denied access.
 
 ## Validation surfaces
 

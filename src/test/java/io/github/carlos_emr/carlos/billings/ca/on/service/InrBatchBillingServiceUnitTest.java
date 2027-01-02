@@ -1,19 +1,18 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GNU Affero General Public License.
+ * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Affero General Public License
+ * modify it under the terms of the GNU General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
+ * GNU General Public License for more details.
  *
- * You should have received a copy of the GNU Affero General Public License
+ * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -22,334 +21,212 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import java.util.ResourceBundle;
+import java.util.TreeSet;
 
-import jakarta.servlet.http.HttpServletResponse;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
+import org.springframework.transaction.TransactionDefinition;
 
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
-import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingInrReportViewModelAssembler;
-import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingInrReportViewModel;
+import io.github.carlos_emr.carlos.billings.ca.on.service.InrBatchBillingService.BillWriter;
+import io.github.carlos_emr.carlos.billings.ca.on.validator.InrBillingServiceDateValidator;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
-import io.github.carlos_emr.carlos.utility.FormSubmissionGuard.Scope;
-import io.github.carlos_emr.carlos.utility.FormSubmissionGuard.Verdict;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.mockito.InOrder;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/**
- * Unit tests for {@link InrBatchBillingService}, the token, lock, same-day check and transaction
- * shared by both INR Batch Billing generate actions (#7154 A8). The actions' own tests cover what
- * each writes per row; here the writer only records what it was asked to bill.
- *
- * @since 2026-12-10
- */
-@DisplayName("InrBatchBillingService")
 @Tag("unit")
 @Tag("billing")
-class InrBatchBillingServiceUnitTest extends CarlosUnitTestBase {
+@DisplayName("Billing the chosen INR rows")
+class InrBatchBillingServiceUnitTest {
 
-    private static final String FINISHED = "finished";
+    private static final String TODAY = "2026-04-26";
 
-    private final BillingInrDao billingInrDao = mock(BillingInrDao.class);
-    private final BillingInrReportViewModelAssembler assembler = mock(BillingInrReportViewModelAssembler.class);
-    private final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
-    private final List<List<Integer>> billed = new ArrayList<>();
-    private final List<String> normalizedDates = new ArrayList<>();
-    private final List<String> finishes = new ArrayList<>();
-    private RecordingTransactionManager transactions;
-    private InrBatchBillingService service;
-    private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
+    private final BillingInrDao inrRows = mock(BillingInrDao.class);
+    private final RecordingTransactionManager transactions = new RecordingTransactionManager();
+    private final InrBatchBillingService service = new InrBatchBillingService(inrRows, transactions);
+    private final FormSubmissionGuard.Claim claim = InrRowFixture.claim();
+    private final List<Integer> billed = new ArrayList<>();
 
-    @BeforeEach
-    void setUpRequest() {
-        transactions = new RecordingTransactionManager();
-        service = new InrBatchBillingService(billingInrDao, assembler, transactions);
-        request = new MockHttpServletRequest("POST", "/billing/CA/ON/ViewInrOnGenINRbilling");
-        response = new MockHttpServletResponse();
-        request.setParameter(FormSubmissionGuard.PARAMETER,
-                FormSubmissionGuard.issue(request.getSession(), Scope.INR_BATCH, null));
-        request.setParameter("xml_appointment_date", "2026-04-26");
+    private String bill(String serviceDate, Integer... ids) {
+        return bill(serviceDate, (row, day) -> billed.add(row.billing().getId()), ids);
     }
 
-    private String generate() {
-        return service.generate(request, response, loggedInInfo, (rows, date) -> {
-            billed.add(rows.stream().map(row -> row.billing().getId()).toList());
-            normalizedDates.add(date.toString());
-        }, () -> {
-            finishes.add(FINISHED);
-            return FINISHED;
-        });
+    private String bill(String serviceDate, BillWriter writer, Integer... ids) {
+        return service.bill(new TreeSet<>(List.of(ids)), serviceDate, Locale.CANADA, claim, writer);
     }
 
-    @Test
-    void shouldPassTheCanonicalDateToTheWriter_whenTheFormDateIsUnpadded() {
-        request.setParameter("xml_appointment_date", "2026-5-7");
-        select(7);
-        lock(7, "N", null);
-
-        assertThat(generate()).isEqualTo(FINISHED);
-        assertThat(normalizedDates).containsExactly("2026-05-07");
-    }
-
-    @Test
-    void shouldRefuseTheBatch_whenTheServiceDateIsNotOnTheCalendar() {
-        request.setParameter("xml_appointment_date", "2026-2-30");
-        select(7);
-        lock(7, "N", null);
-
-        assertThat(generate()).isEqualTo(InrBatchBillingService.REFUSED_RESULT);
-        assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(billed).isEmpty();
-    }
-
-    @Test
-    void shouldRefuseEveryRow_whenOneSelectedRowWasRemoved() {
-        lock(3, "N", null);
-        select(3, 7);
-
-        assertUnavailable();
-    }
-
-    @Test
-    void shouldRefuseEveryRow_whenOneSelectedRowWasSoftDeleted() {
-        lock(3, "N", null);
-        lock(7, "D", null);
-        select(3, 7);
-
-        assertUnavailable();
-    }
-
-    @Test
-    void shouldRefuseEveryRow_whenOneSelectedRowHasNoChart() {
-        lock(3, "N", null);
-        lock(7, "N", null);
-        when(billingInrDao.search_inrbilling_dt_billno(7)).thenReturn(List.of());
-        select(3, 7);
-
-        assertUnavailable();
-    }
-
-    private void assertUnavailable() {
-        stubRefusalPage();
-
-        assertThat(generate()).isEqualTo(InrBatchBillingService.REFUSED_RESULT);
-        assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(refusalMessage()).contains("7").contains("Nothing was billed.");
-        assertThat(billed).isEmpty();
-        assertThat(transactions.rollbacks).isEqualTo(1);
-        assertThat(transactions.commits).isZero();
-        assertThat(tokenVerdict()).isEqualTo(Verdict.PROCEED);
-    }
-
-    private void select(int... ids) {
-        for (int id : ids) {
-            request.setParameter("inrbilling" + id, "on");
-        }
-    }
-
-    private BillingInr lock(int id, String status, String lastBilled) {
+    /** @param lastBilled the day on which the row was last billed, or {@code null} */
+    private BillingInr store(int id, String status, String lastBilled) {
         BillingInr row = new BillingInr();
         row.setId(id);
         row.setStatus(status);
         row.setCreateDateTime(ConversionUtils.fromDateString(lastBilled));
-        when(billingInrDao.findForUpdate(id)).thenReturn(row);
-        when(billingInrDao.search_inrbilling_dt_billno(id))
-                .thenReturn(java.util.Collections.singletonList(new Object[]{row, new Demographic()}));
+        when(inrRows.findForUpdate(id)).thenReturn(row);
+        when(inrRows.search_inrbilling_dt_billno(id))
+                .thenReturn(Collections.singletonList(new Object[] {row, new Demographic()}));
         return row;
     }
 
-    private BillingInrReportViewModel stubRefusalPage() {
-        BillingInrReportViewModel page = BillingInrReportViewModel.builder().build();
-        when(assembler.assembleAfterRefusal(same(request), same(loggedInInfo), any())).thenReturn(page);
-        return page;
-    }
+    @Test
+    void shouldBillTheRows_inAscendingOrder() {
+        BillingInr lastMonth = store(12, "A", "2026-03-26");
+        BillingInr fresh = store(3, "O", null);
 
-    private String refusalMessage() {
-        ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
-        verify(assembler).assembleAfterRefusal(same(request), same(loggedInInfo), message.capture());
-        return message.getValue();
-    }
+        assertThat(bill(TODAY, 12, 3)).isNull();
 
-    private Verdict tokenVerdict() {
-        return FormSubmissionGuard.attempt(request.getSession(), request.getParameter(FormSubmissionGuard.PARAMETER),
-                Scope.INR_BATCH, null, 0).verdict();
+        assertThat(billed).containsExactly(3, 12);
+        InOrder locks = inOrder(inrRows);
+        locks.verify(inrRows).findForUpdate(3);
+        locks.verify(inrRows).findForUpdate(12);
+        for (BillingInr row : List.of(fresh, lastMonth)) {
+            verify(inrRows).merge(row);
+            assertThat(InrBillingServiceDateValidator.lastBilledDay(row)).isEqualTo(LocalDate.of(2026, 4, 26));
+        }
     }
 
     @Test
-    void shouldBillTheSelectedRowsOnceInAscendingOrder_whenNoneWasBilledOnTheServiceDate() {
-        lock(3, "O", null);
-        lock(12, "A", "2026-03-26");
-        select(12, 3);
-        request.setParameter("inrbilling", "on");
-        request.setParameter("inrbillingABC", "on");
-        request.setParameter("not_inr_at_all", "x");
+    void shouldBillThemAll_inOneTransaction() {
+        store(3, "O", null);
+        store(12, "O", null);
 
-        String result = generate();
+        bill(TODAY, 3, 12);
 
-        assertThat(result).isEqualTo(FINISHED);
-        assertThat(billed).containsExactly(List.of(3, 12));
-        InOrder order = inOrder(billingInrDao);
-        order.verify(billingInrDao).findForUpdate(3);
-        order.verify(billingInrDao).findForUpdate(12);
         assertThat(transactions.begun).isEqualTo(1);
         assertThat(transactions.commits).isEqualTo(1);
-        assertThat(tokenVerdict()).isEqualTo(Verdict.ALREADY_SAVED);
+        assertThat(transactions.lastIsolationLevel).isEqualTo(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        assertThat(claim.canRetry()).isFalse();
     }
 
     @Test
-    void shouldEndAsTheFirstPostDid_whenTheSameRenderingIsPostedAgain() {
-        lock(7, "O", null);
-        select(7);
+    void shouldBillOnTheTypedDay_whenItsMonthHasOneDigit() {
+        store(7, "O", null);
+        List<LocalDate> days = new ArrayList<>();
 
-        generate();
-        String second = generate();
+        bill("2026-5-7", (row, day) -> days.add(day), 7);
 
-        assertThat(second).isEqualTo(FINISHED);
-        assertThat(finishes).hasSize(2);
-        assertThat(billed).hasSize(1);
-        verify(billingInrDao, times(1)).findForUpdate(7);
-        assertThat(transactions.begun).isEqualTo(1);
+        assertThat(days).containsExactly(LocalDate.of(2026, 5, 7));
     }
 
     @Test
-    void shouldRefuseAsStale_whenNoTokenIsPosted() {
-        select(7);
-        request.removeParameter(FormSubmissionGuard.PARAMETER);
+    void shouldKeepTheEarlierDate_whenARowIsBilledAgain() {
+        store(7, "A", "2026-03-26");
 
-        String result = generate();
+        bill(TODAY, 7);
 
-        assertThat(result).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
-        assertThat(request.getAttribute("formSubmissionMessageKey")).isEqualTo("global.formSubmission.stale");
+        verify(inrRows).recordBilledDate(7, LocalDate.of(2026, 3, 26));
+        verify(inrRows).recordBilledDate(7, LocalDate.of(2026, 4, 26));
+    }
+
+    @Test
+    void shouldWriteNothing_whenNoRowIsChosen() {
+        assertThat(bill(TODAY)).isNull();
+
         assertThat(billed).isEmpty();
-        assertThat(finishes).isEmpty();
-        verifyNoInteractions(billingInrDao, assembler);
-        assertThat(transactions.begun).isZero();
+        verifyNoInteractions(inrRows);
     }
 
     @Test
-    void shouldRefuseAsStale_whenTheTokenIsUnknown() {
-        select(7);
-        request.setParameter(FormSubmissionGuard.PARAMETER, "not-issued");
+    void shouldRollBackEverything_whenABillCannotBeWritten() {
+        store(7, "O", null);
 
-        String result = generate();
+        assertThatThrownBy(() -> bill(TODAY, (row, day) -> {
+            throw new IllegalStateException("no space");
+        }, 7)).isInstanceOf(IllegalStateException.class).hasMessage("no space");
 
-        assertThat(result).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
-        assertThat(request.getAttribute("formSubmissionMessageKey")).isEqualTo("global.formSubmission.stale");
-        assertThat(billed).isEmpty();
-        verifyNoInteractions(billingInrDao, assembler);
-        assertThat(transactions.begun).isZero();
+        assertThat(transactions.rollbacks).isEqualTo(1);
+        assertThat(claim.canRetry()).isTrue();
     }
 
-    @Test
-    void shouldRefuseAsUnconfirmed_whenTheFirstSubmissionRecordedNoOutcome() {
-        select(7);
-        try (FormSubmissionGuard.Claim first = FormSubmissionGuard.attempt(request.getSession(),
-                request.getParameter(FormSubmissionGuard.PARAMETER), Scope.INR_BATCH, null, 0).claim()) {
-            first.storageStarted();
+    @Nested
+    @DisplayName("Refusing them all")
+    class Refusing {
+
+        private void assertRefused(String refusal, String reason) {
+            assertThat(refusal).isEqualTo(reason);
+            assertThat(billed).isEmpty();
+            verify(inrRows, never()).recordBilledDate(anyInt(), any());
+            assertThat(transactions.rollbacks).isEqualTo(1);
+            assertThat(claim.canRetry()).isTrue();
         }
 
-        String result = generate();
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"2026-2-30", "tomorrow"})
+        void shouldAskForADate_whenThereIsNone(String serviceDate) {
+            store(7, "O", null);
 
-        assertThat(result).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
-        assertThat(request.getAttribute("formSubmissionMessageKey")).isEqualTo("global.formSubmission.unconfirmed");
-        assertThat(billed).isEmpty();
-        verifyNoInteractions(billingInrDao, assembler);
-    }
+            assertRefused(bill(serviceDate, 7),
+                    "Enter a service date before generating INR billing. Nothing was billed.");
+        }
 
-    @Test
-    void shouldRefuseTheWholeBatch_whenOneRowWasBilledOnTheServiceDate() {
-        lock(3, "O", null);
-        lock(7, "A", "2026-04-26");
-        BillingInrReportViewModel page = stubRefusalPage();
-        select(3, 7);
+        @Test
+        void shouldSayWhy_inTheLanguageOfThePage() {
+            String refusal = service.bill(new TreeSet<>(List.of(7)), "", Locale.CANADA_FRENCH, claim, (row, day) -> { });
 
-        String result = generate();
+            assertRefused(refusal, ResourceBundle.getBundle("oscarResources", Locale.CANADA_FRENCH)
+                    .getString("billing.inr.serviceDateMissing"));
+        }
 
-        assertThat(result).isEqualTo(InrBatchBillingService.REFUSED_RESULT);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
-        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-        assertThat(request.getAttribute("reportInrModel")).isSameAs(page);
-        assertThat(refusalMessage()).isEqualTo("1 of the 2 selected INR rows were already billed on this service"
-                + " date. Nothing was billed. Select the rows still to bill and"
-                + " generate again.");
-        assertThat(billed).isEmpty();
-        assertThat(finishes).isEmpty();
-        assertThat(transactions.rollbacks).isEqualTo(1);
-        assertThat(transactions.commits).isZero();
-        assertThat(tokenVerdict()).isEqualTo(Verdict.PROCEED);
-    }
+        @Test
+        void shouldCountTheRows_thatWereLastBilledOnThatDate() {
+            store(3, "O", null);
+            store(7, "A", TODAY);
 
-    @Test
-    void shouldRefuseTheBatch_whenNoServiceDateIsPosted() {
-        stubRefusalPage();
-        select(7);
-        request.removeParameter("xml_appointment_date");
+            assertRefused(bill(TODAY, 3, 7), "1 of the 2 selected INR rows were already billed on this service date."
+                    + " Nothing was billed. Select the rows still to bill and generate again.");
+        }
 
-        String result = generate();
+        @Test
+        void shouldCountTheRows_thatWereBilledOnThatDateAndLater() {
+            store(7, "A", "2026-05-26");
+            when(inrRows.hasBilledDate(7, LocalDate.of(2026, 4, 26))).thenReturn(true);
 
-        assertThat(result).isEqualTo(InrBatchBillingService.REFUSED_RESULT);
-        assertThat(refusalMessage()).isEqualTo("Enter a service date before generating INR billing. Nothing was billed.");
-        verify(billingInrDao, never()).findForUpdate(anyInt());
-        assertThat(billed).isEmpty();
-        assertThat(transactions.rollbacks).isEqualTo(1);
-    }
+            assertRefused(bill(TODAY, 7), "1 of the 1 selected INR rows were already billed on this service date."
+                    + " Nothing was billed. Select the rows still to bill and generate again.");
+        }
 
-    @Test
-    void shouldRollBackAndFreeTheToken_whenTheWriterFails() {
-        lock(7, "O", null);
-        select(7);
+        @Test
+        void shouldNameTheRows_thatWereDeletedMeanwhile() {
+            store(3, "O", null);
+            store(5, "D", null);
 
-        assertThatThrownBy(() -> service.generate(request, response, loggedInInfo, (ids, date) -> {
-            throw new IllegalStateException("synthetic writer failure");
-        }, () -> FINISHED)).isInstanceOf(IllegalStateException.class).hasMessage("synthetic writer failure");
+            assertRefused(bill(TODAY, 3, 5, 7), "The selected INR rows with these numbers are no longer available: 5, 7."
+                    + " Nothing was billed. Review the selection and try again.");
+        }
 
-        assertThat(transactions.rollbacks).isEqualTo(1);
-        assertThat(transactions.commits).isZero();
-        assertThat(tokenVerdict()).isEqualTo(Verdict.PROCEED);
-    }
+        @Test
+        void shouldNameTheRows_whosePatientHasNoChart() {
+            store(3, "O", null);
+            store(9, "O", null);
+            when(inrRows.search_inrbilling_dt_billno(9)).thenReturn(List.of());
 
-    @Test
-    void shouldFinishWithoutWriting_whenNoRowIsSelected() {
-        String result = generate();
-
-        assertThat(result).isEqualTo(FINISHED);
-        assertThat(billed).isEmpty();
-        verifyNoInteractions(billingInrDao, assembler);
-        assertThat(transactions.commits).isEqualTo(1);
-    }
-
-    @Test
-    void shouldRefuseASelection_whenNoneOfItsRowsCanBeLocked() {
-        select(7);
-
-        assertUnavailable();
+            assertRefused(bill(TODAY, 3, 9), "The selected INR rows with these numbers are no longer available: 9."
+                    + " Nothing was billed. Review the selection and try again.");
+        }
     }
 }

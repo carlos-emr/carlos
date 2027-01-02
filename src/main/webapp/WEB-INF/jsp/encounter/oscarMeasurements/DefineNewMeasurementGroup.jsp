@@ -28,42 +28,38 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-%>
-<%@ page import="java.util.*" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-<link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
-<html>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="encounter.Measurements.msgDefineNewMeasurementGroup"/></title>
+        <carlos:stylesheet href="/css/encounterStyles.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/encounter/measurements/carlosMeasurementGroups.js" defer="defer"/>
     </head>
 
-    <body class="BodyStyle" vlink="#0000FF">
-    <% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><%= error %></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
-    <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/DefineNewMeasurementGroup" onsubmit="return validateForm()" method="post">
-        <table class="MainTable" id="scrollNumber1" name="encounterTable">
+    <body class="BodyStyle">
+    <c:if test="${not empty actionErrors}">
+        <div class="action-errors">
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+        </div>
+    </c:if>
+    <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/DefineNewMeasurementGroup"
+          method="post"
+          data-on-submit="measurements.defineGroup.validate"
+          data-empty-message="Please enter a group name">
+        <table class="MainTable" id="scrollNumber1" role="presentation">
             <tr class="MainTableTopRow">
                 <td class="MainTableTopRowLeftColumn"><fmt:message key="encounter.Measurements.msgMeasurements"/></td>
-                <td class="MainTableTopRowRightColumn" width="400">
-                    <table class="TopStatusBar">
+                <td class="MainTableTopRowRightColumn" style="width:400px;">
+                    <table class="TopStatusBar" role="presentation">
                         <tr>
                             <td><fmt:message key="encounter.Measurements.msgDefineNewMeasurementGroup"/></td>
                         </tr>
@@ -73,42 +69,42 @@
             <tr>
                 <td class="MainTableLeftColumn"></td>
                 <td class="MainTableRightColumn">
-                    <table border=0 cellspacing=4 width=800>
+                    <table role="presentation" style="border-spacing:4px; width:800px;">
                         <tr>
                             <td>
-                                <table>
-                                    <tr>
-                                        <td>
+                                <table role="presentation">
                                     <tr>
                                         <td align="left"><fmt:message key="encounter.oscarMeasurements.addMeasurementGroup.createNewMeasurementGroupName"/>
                                         </td>
                                     </tr>
                                     <tr>
-                                        <td><input type="text" name="groupName" size="35" /></td>
+                                        <td><input type="text" name="groupName" size="35"
+                                                   aria-label="<fmt:message key='encounter.oscarMeasurements.addMeasurementGroup.createNewMeasurementGroupName'/>"/></td>
                                     </tr>
                                     <tr>
                                         <td align="left"><fmt:message key="encounter.oscarMeasurements.addMeasurementGroup.selectStyleSheet"/>
                                         </td>
                                     </tr>
                                     <tr>
-                                        <td><select name="styleSheet" style="width:250">
+                                        <td><select name="styleSheet" style="width:250px;"
+                                                    aria-label="<fmt:message key='encounter.oscarMeasurements.addMeasurementGroup.selectStyleSheet'/>">
                                             <option value=""></option>
-                                            <c:forEach var="allStyleSheet" items="${allStyleSheets}">
-                                                <option value="${allStyleSheet.cssId}">
-                                                        ${allStyleSheet.styleSheetName}
+                                            <c:forEach var="allStyleSheet" items="${page.allStyleSheets}">
+                                                <option value="${carlos:forHtmlAttribute(allStyleSheet.cssId)}">
+                                                    <carlos:encode value="${allStyleSheet.styleSheetName}"/>
                                                 </option>
                                             </c:forEach>
                                         </select></td>
                                     </tr>
                                     <tr>
                                         <td>
-                                            <table>
+                                            <table role="presentation">
                                                 <tr>
                                                     <td><input type="button" name="Button"
-                                                               value="<fmt:message key="global.btnClose"/>"
-                                                               onClick="window.close()"></td>
+                                                               value="<fmt:message key='global.btnClose'/>"
+                                                               data-on-click="close-window"></td>
                                                     <td><input type="submit" name="submit"
-                                                               value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.continueBtn"/>"/>
+                                                               value="<fmt:message key='encounter.oscarMeasurements.MeasurementsAction.continueBtn'/>"/>
                                                     </td>
                                                 </tr>
                                             </table>
@@ -126,15 +122,5 @@
             </tr>
         </table>
     </form>
-
-    <script type="text/javascript">
-        function validateForm() {
-            var a = document.forms[0]["groupName"].value;
-            if (a == null || a == "") {
-                alert("Please enter a group name");
-                return false;
-            }
-        }
-    </script>
     </body>
 </html>

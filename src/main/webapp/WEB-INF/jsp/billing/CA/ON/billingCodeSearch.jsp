@@ -23,46 +23,20 @@
 <%--
   Purpose: Supports billingCodeSearch in the Ontario billing workflow.
   Expected request model data includes: codeSearchModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%
-    // ViewBillingCodeSearch2Action enforces _billing r and assembles the
-    // view model with the BillingServiceDao lookup + nameF validation
-    // the JSP body used to perform inline. Defensive fallback: empty stub
-    // if forwarded here without the canonical action.
-    %>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingCodeConfirm.js" defer="defer"/>
     <title>Service Code Search</title>
-    <script LANGUAGE="JavaScript">
-        <!--
-        function CodeAttach(File0) {
-            <c:choose>
-                <c:when test="${codeSearchModel.hasNameF}">
-            // The assembler allows only legacy identifier paths or the exact
-            // indexed service-code field syntax used by the billing forms.
-            self.opener.${codeSearchModel.nameFSafe} = File0;
-                </c:when>
-                <c:otherwise>
-            self.opener.document.serviceform.xml_other1.value = File0;
-            self.opener.document.serviceform.xml_other2.value = "";
-            self.opener.document.serviceform.xml_other3.value = "";
-                </c:otherwise>
-            </c:choose>
-            self.close();
-        }
-
-        -->
-    </script>
-
 </head>
 
 <body bgcolor="#FFFFFF" text="#000000" topmargin="0" leftmargin="0"
@@ -76,28 +50,30 @@
     </tr>
 </table>
 <form name="servicecode" id="servicecode" method="post"
-      action="${pageContext.request.contextPath}/billing/CA/ON/BillingCodeUpdate">
-    <table width="600" border="1">
+      action="${pageContext.request.contextPath}/billing/CA/ON/BillingCodeConfirm">
+    <c:if test="${codeSearchModel.hasNameFRaw}"><input type="hidden" name="nameF" value="<carlos:encode value='${codeSearchModel.nameFRaw}' context='htmlAttribute'/>"/></c:if>
+</form>
+    <table id="servicecodes" width="600" border="1">
         <tr bgcolor="#CCCCFF">
-            <td width="12%"><b><font face="Arial, Helvetica, sans-serif"
-                                     size="2">Code</font></b></td>
-            <td width="88%"><b><font face="Arial, Helvetica, sans-serif"
-                                     size="2">Description</font></b></td>
+            <th scope="col" width="12%" style="text-align: left"><font face="Arial, Helvetica, sans-serif"
+                                     size="2">Code</font></th>
+            <th scope="col" width="88%" style="text-align: left"><font face="Arial, Helvetica, sans-serif"
+                                     size="2">Description</font></th>
         </tr>
 
         <c:forEach var="__row" items="${codeSearchModel.rows}" varStatus="__rowStatus">
             <c:set var="__color" value="${__rowStatus.index % 2 == 0 ? '#FFFFFF' : '#EEEEFF'}"/>
         <tr bgcolor="<carlos:encode value='${__color}' context='htmlAttribute'/>">
             <td width="12%"><font face="Arial, Helvetica, sans-serif"
-                                  size="2"><input type="checkbox" name="code_<carlos:encode value='${__row.code}' context='htmlAttribute'/>" <c:if test="${__row.preChecked}">checked</c:if>>
-                <carlos:encode value="${__row.code}" context="html"/>
+                                  size="2"><input type="checkbox" form="servicecode" id="selected${__rowStatus.index}" name="selected" value="<carlos:encode value='${__row.code}' context='htmlAttribute'/>" <c:if test="${__row.preChecked}">checked</c:if>>
+                <label for="selected${__rowStatus.index}">${carlos:forHtml(__row.code)}</label>
             </font></td>
             <td width="88%"><font face="Arial, Helvetica, sans-serif"
-                                  size="2"><input type="hidden" name="codedesc_<carlos:encode value='${__row.code}' context='htmlAttribute'/>"
-                                                  value="<carlos:encode value='${__row.description}' context='htmlAttribute'/>"><input type="text" name="<carlos:encode value='${__row.code}' context='htmlAttribute'/>"
-                                                                                value="<carlos:encode value='${__row.description}' context='htmlAttribute'/>" size="50"><input
-                    type="submit"
-                    name="update" value="update <carlos:encode value='${__row.code}' context='htmlAttribute'/>"></font></td>
+                                  size="2"><form method="post" action="${pageContext.request.contextPath}/billing/CA/ON/BillingCodeUpdate"><input
+                    type="hidden" name="code" value="<carlos:encode value='${__row.code}' context='htmlAttribute'/>"><input
+                    type="text" name="description" aria-label="<carlos:encode value='${__row.code}' context='htmlAttribute'/>"
+                    value="<carlos:encode value='${__row.description}' context='htmlAttribute'/>" size="50"><input
+                    type="submit" value="update <carlos:encode value='${__row.code}' context='htmlAttribute'/>"></form></font></td>
         </tr>
         </c:forEach>
 
@@ -108,17 +84,16 @@
         </tr>
         </c:if>
 
-        <c:if test="${codeSearchModel.autoSelect}">
-        <script LANGUAGE="JavaScript">
-            <!--
-            CodeAttach('<carlos:encode value="${codeSearchModel.autoSelectCode}" context="javaScriptBlock"/>');
-            -->
-        </script>
-        </c:if>
     </table>
-    <input type="submit" name="update" value="Confirm"><input
+    <c:if test="${codeSearchModel.autoSelect}">
+        <div data-start="billing.codeConfirm"
+             data-first="${carlos:forHtmlAttribute(codeSearchModel.autoSelectCode)}"
+             data-second=""
+             data-third=""
+             data-target="${carlos:forHtmlAttribute(codeSearchModel.nameFSafe)}"></div>
+    </c:if>
+    <input type="submit" form="servicecode" value="Confirm"><input
         type="button" name="cancel" value="Cancel"
-        onclick="javascript:window.close()"> <c:if test="${codeSearchModel.hasNameFRaw}"><input type="hidden" name="nameF" value="<carlos:encode value='${codeSearchModel.nameFRaw}' context='htmlAttribute'/>"/></c:if>
-</form>
+        data-on-click="close-window">
 </body>
 </html>

@@ -1,0 +1,90 @@
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+body { padding-top: 8px; padding-bottom: 90px; }
+
+#tracker-bar { position: sticky; top: 0; z-index: 900; }
+
+#main { max-width: 1400px; }
+
+.history-strip {
+    display: flex;
+    flex-direction: row;
+    gap: 4px;
+    overflow-x: auto;
+    padding: 4px 8px;
+}
+
+.history-entry { flex: 0 0 auto; text-align: center; }
+.history-value {
+    flex: 0 0 auto;
+    min-width: 92px;
+    text-align: center;
+    border-radius: 4px;
+    padding: 2px 4px;
+    cursor: pointer;
+}
+.history-value:hover { background-color: #FFFFAA; }
+.history-value .value { font-size: 18px; line-height: 1.1; margin: 0; }
+.history-value .observed { font-size: 10px; line-height: 1.2; }
+.history-value .indicator { height: 6px; border-radius: 2px; margin-top: 2px; }
+.history-value .indicator-label { font-size: 9px; font-weight: 600; letter-spacing: .5px; }
+
+.sparkline { vertical-align: middle; }
+
+.prevention-value { flex: 0 0 auto; min-width: 110px; text-align: center; }
+
+.chart-wrap { position: relative; height: 220px; width: 100%; }
+
+.measurement-label { font-weight: 600; }
+
+.save-all {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 950;
+    padding: 8px 16px;
+    text-align: right;
+    border-top: 1px solid var(--bs-border-color);
+    background: var(--bs-body-bg);
+    opacity: 0.55;
+}
+.save-all:hover, .save-all:focus-within { opacity: 1; }
+
+#scrollToTop { position: fixed; display: none; bottom: 80px; right: 18px; z-index: 960; }
+
+.input-error { border-color: #e56717 !important; box-shadow: 0 0 6px rgba(229,103,23,0.6) !important; }
+.input-success { border-color: #62c462 !important; }
+.options-error { color: #bd362f; }
+
+.DoNotScreen { display: none; }
+
+@media print {
+    .DoNotPrint { display: none !important; }
+    .save-all, #tracker-bar, #scrollToTop { display: none !important; }
+    body { padding-bottom: 0; }
+}

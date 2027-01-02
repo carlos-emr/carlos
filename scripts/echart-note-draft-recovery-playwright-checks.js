@@ -18,7 +18,7 @@
  * chart again. Save.
  *
  * Asserted, in order, on an owned FAKE patient:
- *   1. Typing autosaves, and the autosave POST (CaseManagementEntry method=autosave, the draft text in
+ *   1. Typing autosaves, and the autosave POST (CaseManagementEntrySaveDraft, the draft text in
  *      its body) answers 200 and leaves exactly one casemgmt_tmpsave row for this patient and provider
  *      holding the typed text (the harness waits for the POST; there is no fixed sleep).
  *      After that acknowledgement, append text and immediately try reload and window close. Staying
@@ -53,6 +53,7 @@ const { throwawayLoginFixture } = require('./lib/throwaway-login-fixture');
 const { openSecondSession, failureMark } = require('./lib/concurrency-support');
 const { releaseChartLocks } = require('./lib/chart-lock-cleanup');
 const { openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
+const { isLeavingBeacon, isNotePost } = require('./lib/chart-note-addresses');
 
 const TIMEOUT = 20000;
 const NOTE = '#caseManagementEntryForm textarea[name="caseNote_note"]';
@@ -62,8 +63,7 @@ const TAKEOVER_PROMPT = /^You have started to edit this note in another window a
 
 /** The draft autosave the note editor POSTs after typing. */
 function isAutosave(request) {
-  return request.method() === 'POST' && /\/CaseManagementEntry(\?|$)/.test(request.url())
-    && new URLSearchParams(request.postData() || '').get('method') === 'autosave';
+  return isNotePost(request, 'saveDraft');
 }
 const autosavedNote = request => new URLSearchParams(request.postData() || '').get('note') || '';
 const normalise = text => text.replace(/\r\n/g, '\n').trim();
@@ -79,7 +79,7 @@ function consumeUnloadBeacons(recorder, mark) {
   for (let i = recorder.requestFailures.length - 1; i >= mark.failures; i--) {
     const entry = recorder.requestFailures[i];
     if (entry.resourceType === 'ping' && /ERR_ABORTED/.test(entry.errorText || '')
-        && new URL(entry.url).pathname.endsWith('/CaseManagementEntry')
+        && isLeavingBeacon(entry.url)
         && typeof entry.navigatedAway === 'function' && entry.navigatedAway()) {
       recorder.requestFailures.splice(i, 1);
     }
@@ -379,8 +379,7 @@ async function workflow(s) {
     h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}`) === '0',
       'A note existed before Save, so the row Save wrote cannot be told');
     const [response] = await Promise.all([
-      recoveredChart.waitForResponse(r => r.request().method() === 'POST' && /\/CaseManagementEntry/.test(r.url())
-        && new URLSearchParams(r.request().postData() || '').get('method') === 'save', { timeout: AUTOSAVE_WAIT_MS }),
+      recoveredChart.waitForResponse(r => isNotePost(r.request(), 'save'), { timeout: AUTOSAVE_WAIT_MS }),
       recoveredChart.locator('#saveImg').first().click({ timeout: TIMEOUT }),
     ]);
     h.assert(response.status() < 400, `Save answered HTTP ${response.status()}`);

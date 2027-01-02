@@ -26,15 +26,12 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.carlos_emr.carlos.billings.ca.on.dto.BatchBillingRow;
 import io.github.carlos_emr.carlos.commn.dao.BatchBillingDAO;
 import io.github.carlos_emr.carlos.commn.model.BatchBilling;
 
 /**
- * Atomic per-row removal of {@code batch_billing} rows for a list of
- * (demographic, service-code) pairs. {@code @Transactional} so a
- * mid-loop {@link RuntimeException} (stale row, FK constraint, concurrent
- * edit) rolls back every prior remove rather than silently desyncing
- * the queue from the operator's UI.
+ * Takes entries out of the batch billing list, all or none.
  *
  * @since 2026-04-30
  */
@@ -48,41 +45,41 @@ public class BatchBillingRemovalService {
         this.batchBillingDAO = batchBillingDAO;
     }
 
-    /** One row per (demographicNo, serviceCode). */
-    public record Row(int demographicNo, String serviceCode) { }
-
     /**
-     * Thrown by {@link #removeAll(List)} when a {@code (demographicNo,
-     * serviceCode)} lookup returns an empty list. Carries the offending
-     * {@link Row} so the action layer can surface it to the operator
-     * instead of NPEing on {@code .get(0)}.
+     * A selected entry is no longer in the list, removed in another window for example. The message goes into the log and
+     * names the row by its place only.
      */
     public static class RemovalRowMissingException extends RuntimeException {
         private static final long serialVersionUID = 1L;
-        private final Row row;
-        public RemovalRowMissingException(Row row) {
-            super("BatchBilling row not found for demographicNo=" + row.demographicNo()
-                    + " serviceCode=" + row.serviceCode());
-            this.row = row;
+
+        private final int rowNumber;
+        private final int rowCount;
+
+        /** @param rowNumber the place of the row among the selected ones, counted from 1 */
+        public RemovalRowMissingException(int rowNumber, int rowCount) {
+            super("Nothing removed: row " + rowNumber + " of " + rowCount + " is no longer in the batch billing list");
+            this.rowNumber = rowNumber;
+            this.rowCount = rowCount;
         }
-        public Row row() {
-            return row;
+
+        public int rowNumber() {
+            return rowNumber;
+        }
+
+        public int rowCount() {
+            return rowCount;
         }
     }
 
-    /**
-     * Atomically remove every BatchBilling row matched by the given
-     * (demographicNo, serviceCode) lookups. Any throw rolls back the
-     * entire batch.
-     */
-    public void removeAll(List<Row> rows) {
-        for (Row row : rows) {
+    /** @throws RemovalRowMissingException when an entry is no longer in the list; nothing is removed then */
+    public void removeAll(List<BatchBillingRow> rows) {
+        for (int index = 0; index < rows.size(); index++) {
+            BatchBillingRow row = rows.get(index);
             List<BatchBilling> matches = batchBillingDAO.find(row.demographicNo(), row.serviceCode());
             if (matches == null || matches.isEmpty()) {
-                throw new RemovalRowMissingException(row);
+                throw new RemovalRowMissingException(index + 1, rows.size());
             }
-            BatchBilling target = matches.get(0);
-            batchBillingDAO.remove(target.getId());
+            batchBillingDAO.remove(matches.get(0).getId());
         }
     }
 }

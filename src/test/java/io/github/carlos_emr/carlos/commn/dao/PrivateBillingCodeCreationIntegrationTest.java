@@ -4,6 +4,8 @@ package io.github.carlos_emr.carlos.commn.dao;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingPercLimit;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodePersister;
+import io.github.carlos_emr.carlos.billings.ca.on.web.PrivateServiceCodeForm;
+import io.github.carlos_emr.carlos.billings.ca.on.web.ServiceCodeForm;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.SecObjectName;
@@ -107,9 +109,8 @@ class PrivateBillingCodeCreationIntegrationTest {
         return (BillingServiceDao) proxy.getProxy();
     }
 
-    private static ServiceCodePersister.PrivateCodeMutationResult add(EntityManager em, String description) {
-        return service(em).saveOrDeletePrivateCode(new ServiceCodePersister.PrivateCodeMutationRequest(
-                "Save", "add_FAKE", "FAKE", description, "31.50", "2026-05-01", "0"));
+    private static ServiceCodePersister.PrivateCodeResult add(EntityManager em, String description) {
+        return service(em).addPrivateCode(new PrivateServiceCodeForm("FAKE", "FAKE", description, "31.50", "2026-05-01", "0"));
     }
 
     private static List<BillingService> rows() {
@@ -121,8 +122,7 @@ class PrivateBillingCodeCreationIntegrationTest {
     void shouldKeepOneOriginalRow_whenTheAddSubmissionIsRetried() {
         assertThat(write(em -> add(em, "First save")).message()).contains("is added.");
         var retry = write(em -> add(em, "Retry must not replace this"));
-        assertThat(retry.alert()).isEqualTo("error");
-        assertThat(retry.action()).isEqualTo("search");
+        assertThat(retry.alert()).isEqualTo("danger");
         assertThat(rows()).singleElement().satisfies(row -> {
             assertThat(row.getServiceCode()).isEqualTo("_FAKE");
             assertThat(row.getDescription()).isEqualTo("First save");
@@ -163,7 +163,7 @@ class PrivateBillingCodeCreationIntegrationTest {
             try {
                 // Leave headroom above H2's 10-second lock wait, especially after rollback.
                 var secondResult = second.get(20, TimeUnit.SECONDS);
-                assertThat(secondResult.alert()).isEqualTo(rollBackFirst ? "info" : "error");
+                assertThat(secondResult.alert()).isEqualTo(rollBackFirst ? "info" : "danger");
             } catch (java.util.concurrent.ExecutionException conflict) {
                 if (rollBackFirst || !snapshot) throw conflict;
                 // MariaDB snapshot isolation can refuse the stale transaction instead of returning rows.
@@ -211,17 +211,15 @@ class PrivateBillingCodeCreationIntegrationTest {
     @Test
     void shouldLeaveNormalDatedHistoryAndPrivateUpdatesWorking() {
         write(em -> {
-            ServiceCodePersister persister = service(em);
-            persister.addCodeByStr("FAKE", "First fee", "10.00", "0.00", "2026-01-01", "0");
-            persister.addCodeByStr("FAKE", "Later fee", "20.00", "0.00", "2026-05-01", "0");
+            service(em).addEntry(plainFee("First fee", "2026-01-01"));
+            service(em).addEntry(plainFee("Later fee", "2026-05-01"));
             add(em, "Private fee");
             return null;
         });
-        write(em -> service(em).saveOrDeletePrivateCode(new ServiceCodePersister.PrivateCodeMutationRequest(
-                "Save", "edit_FAKE", "FAKE", "Updated private fee", "41.50", "2026-06-01", "0")));
-        var historical = write(em -> service(em).saveOrAdd(new ServiceCodePersister.AddEditServiceCodeRequest(
-                "Save", "add_FAKE", "_FAKE", null, "Historical private fee", "11.00", "0.00",
-                "2026-01-01", "9999-12-31", false, "-1", null, null)));
+        write(em -> service(em).savePrivateCode(
+                new PrivateServiceCodeForm("FAKE", "FAKE", "Updated private fee", "41.50", "2026-06-01", "0")));
+        var historical = write(em -> service(em).addEntry(new ServiceCodeForm("_FAKE", "_FAKE", null,
+                "Historical private fee", "11.00", "0.00", "2026-01-01", "9999-12-31", false, "-1", null, null)));
         assertThat(historical.alert()).isEqualTo("success");
         assertThat(rows()).hasSize(4);
         assertThat(rows().stream().filter(row -> "FAKE".equals(row.getServiceCode())).toList())
@@ -229,6 +227,11 @@ class PrivateBillingCodeCreationIntegrationTest {
         assertThat(rows().stream().filter(row -> "_FAKE".equals(row.getServiceCode())).toList())
                 .extracting(BillingService::getDescription)
                 .containsExactly("Updated private fee", "Historical private fee");
+    }
+
+    private static ServiceCodeForm plainFee(String description, String issueDate) {
+        return new ServiceCodeForm("FAKE", "FAKE", null, description, "10.00", "", issueDate, "9999-12-31", false, "-1",
+                null, null);
     }
 
     @ParameterizedTest
@@ -266,7 +269,7 @@ class PrivateBillingCodeCreationIntegrationTest {
             assertThatThrownBy(() -> second.get(350, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
             commitFirst.countDown();
             assertThat(first.get(10, TimeUnit.SECONDS)).isEqualTo("success");
-            assertThat(second.get(10, TimeUnit.SECONDS)).isEqualTo(moveOlderRow ? "danger" : "error");
+            assertThat(second.get(10, TimeUnit.SECONDS)).isEqualTo("danger");
             write(em -> {
                 assertThat(feesAt(em, targetDate)).isEqualTo(1);
                 assertThat(limitsAt(em, targetDate)).singleElement().satisfies(limit -> {
@@ -313,7 +316,7 @@ class PrivateBillingCodeCreationIntegrationTest {
         var refusal = write(em -> submitDatedFee(em, edit, id, invalidDate, "6", "8"));
         assertThat(refusal.alert()).isEqualTo("danger");
         assertThat(refusal.message()).contains("issued date");
-        assertThat(refusal.action()).isEqualTo(edit ? "editW911A" : "addW911A");
+        assertThat(refusal.searchedCode()).isEqualTo("W911A");
         assertThat(refusal.prop().getProperty("billingservice_date")).isEqualTo(invalidDate);
         assertThat(refusal.prop().getProperty("min")).isEqualTo("6");
         if (edit) {
@@ -366,9 +369,9 @@ class PrivateBillingCodeCreationIntegrationTest {
 
     private static ServiceCodePersister.AddEditServiceCodeResult submitDatedFee(EntityManager em, boolean move,
             String id, String date, String min, String max) {
-        return service(em).saveOrAdd(new ServiceCodePersister.AddEditServiceCodeRequest(
-                move ? "Save" : "Add Service Code", move ? "editW911A" : "addW911A", "W911A", id,
-                "FAKE dated fee", "", "1", date, "9999-12-31", false, "-1", min, max));
+        ServiceCodeForm form = new ServiceCodeForm("W911A", "W911A", id == null ? null : Integer.valueOf(id),
+                "FAKE dated fee", "", "1", date, "9999-12-31", false, "-1", min, max);
+        return move ? service(em).saveEntry(form) : service(em).addEntry(form);
     }
 
     private static long feesAt(EntityManager em, String date) {

@@ -36,8 +36,8 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Integration tests for {@link ReportConfigDao} covering create,
- * findByReportIdAndNameAndCaptionAndTableNameAndSave, and findByReportIdAndSaveAndGtOrderNo.
+ * Integration tests for {@link ReportConfigDao} covering create and
+ * findByReportIdAndNameAndCaptionAndTableNameAndSave.
  *
  * <p>Migrated from legacy {@code ReportConfigDaoTest} (JUnit 4 / DaoTestFixtures).</p>
  *
@@ -161,67 +161,6 @@ public class ReportConfigDaoIntegrationTest extends CarlosTestBase {
 
             assertThat(result).hasSize(3);
             assertThat(result).containsExactly(rc4, rc6, rc8);
-        }
-    }
-
-    @Nested
-    @DisplayName("findByReportIdAndSaveAndGtOrderNo")
-    class FindByReportIdAndSaveAndGtOrderNo {
-
-        @Test
-        @Tag("search")
-        @DisplayName("should return configs matching reportId and save with orderNo >= threshold")
-        void shouldReturnMatchingConfigs_withGtOrderNo() throws Exception {
-            int reportId1 = 101, reportId2 = 202;
-            int orderNo1 = 111, orderNo2 = 222;
-            String save1 = "alpha", save2 = "bravo";
-
-            ReportConfig rc1 = new ReportConfig();
-            EntityDataGenerator.generateTestDataForModelClass(rc1);
-            rc1.setReportId(reportId2);
-            rc1.setSave(save1);
-            rc1.setOrderNo(orderNo1);
-            dao.persist(rc1);
-
-            ReportConfig rc2 = new ReportConfig();
-            EntityDataGenerator.generateTestDataForModelClass(rc2);
-            rc2.setReportId(reportId1);
-            rc2.setSave(save1);
-            rc2.setOrderNo(orderNo1);
-            dao.persist(rc2);
-
-            ReportConfig rc3 = new ReportConfig();
-            EntityDataGenerator.generateTestDataForModelClass(rc3);
-            rc3.setReportId(reportId1);
-            rc3.setSave(save2);
-            rc3.setOrderNo(orderNo1);
-            dao.persist(rc3);
-
-            ReportConfig rc4 = new ReportConfig();
-            EntityDataGenerator.generateTestDataForModelClass(rc4);
-            rc4.setReportId(reportId1);
-            rc4.setSave(save1);
-            rc4.setOrderNo(orderNo2);
-            dao.persist(rc4);
-
-            ReportConfig rc5 = new ReportConfig();
-            EntityDataGenerator.generateTestDataForModelClass(rc5);
-            rc5.setReportId(reportId1);
-            rc5.setSave(save1);
-            rc5.setOrderNo(orderNo1);
-            dao.persist(rc5);
-
-            ReportConfig rc6 = new ReportConfig();
-            EntityDataGenerator.generateTestDataForModelClass(rc6);
-            rc6.setReportId(reportId1);
-            rc6.setSave(save1);
-            rc6.setOrderNo(orderNo1);
-            dao.persist(rc6);
-
-            List<ReportConfig> result = dao.findByReportIdAndSaveAndGtOrderNo(reportId1, save1, orderNo1);
-
-            assertThat(result).hasSize(4);
-            assertThat(result).containsExactly(rc4, rc2, rc5, rc6);
         }
     }
 }

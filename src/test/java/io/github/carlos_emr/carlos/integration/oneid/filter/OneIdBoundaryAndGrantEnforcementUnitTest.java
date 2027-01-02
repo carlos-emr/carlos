@@ -68,6 +68,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.MockedStatic;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -81,6 +82,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -173,9 +175,7 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         assertThat(wrapped).isInstanceOf(SessionCreationForbiddenRequestWrapper.class);
         assertThat(wrapped.getAttribute(OneIdAuthorizationFlowService.ATTR_CAPTURED_FORM_POST_BODY))
                 .isEqualTo("code=oidc-auth-code&state=oidc-state".getBytes(StandardCharsets.UTF_8));
-        assertThat(wrapped.getSession()).isNull();
-        assertThat(wrapped.getSession(true)).isNull();
-        assertThatThrownBy(wrapped::changeSessionId).isInstanceOf(IllegalStateException.class);
+        assertThatNobodyGetsASession(wrapped);
         assertThat(wrapped.getParameter("code")).isEqualTo("oidc-auth-code");
         assertThat(wrapped.getParameter("state")).isEqualTo("oidc-state");
         assertThat(wrapped.getParameter("token")).isNull();
@@ -195,7 +195,17 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         filter.doFilter(logoutRetReq, new MockHttpServletResponse(), (req, resp) -> seenLogout.set((HttpServletRequest) req));
         assertThat(seenLogout.get()).isInstanceOf(SessionCreationForbiddenRequestWrapper.class);
         assertThat(seenLogout.get().getParameter("code")).isNull();
-        assertThat(seenLogout.get().getSession(true)).isNull();
+        assertThatNobodyGetsASession(seenLogout.get());
+    }
+
+    /** A clinician may be signed in: the request says that there is no session, and refuses to make or rename one. */
+    private static void assertThatNobodyGetsASession(HttpServletRequest request) {
+        assertThat(request.getSession(false)).isNull();
+        // null here would be an answer that the servlet contract rules out: the caller fails later, at another place.
+        assertThatThrownBy(request::getSession).isInstanceOf(IllegalStateException.class).hasMessageContaining("getSession(false)");
+        assertThatThrownBy(() -> request.getSession(true)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("getSession(false)");
+        assertThatThrownBy(request::changeSessionId).isInstanceOf(IllegalStateException.class);
     }
 
     @ParameterizedTest
@@ -413,7 +423,7 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
     @DisplayName("should execute zero SQL on ordinary password sessions in OneIdGrantEnforcementFilter")
     void shouldExecuteZeroSql_onOrdinaryPasswordSessions() throws Exception {
         OneIdGrantEnforcementService mockService = mock(OneIdGrantEnforcementService.class);
-        OneIdGrantEnforcementFilter filter = new OneIdGrantEnforcementFilter(mockService);
+        OneIdGrantEnforcementFilter filter = grantEnforcement(mockService);
 
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/provider/providercontrol");
         req.setContextPath("/carlos");
@@ -440,7 +450,7 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         req.setCookies(new Cookie(OneIdAssuranceCookie.cookieName(DEPLOY_ID), OneIdAssuranceCookie.mintValue()));
 
         MockHttpServletResponse resp = new MockHttpServletResponse();
-        OneIdGrantEnforcementFilter filter = new OneIdGrantEnforcementFilter(enforcementService);
+        OneIdGrantEnforcementFilter filter = grantEnforcement(enforcementService);
         AtomicBoolean chainCalled = new AtomicBoolean(false);
         filter.doFilter(req, resp, (r, s) -> chainCalled.set(true));
 
@@ -451,7 +461,7 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should invalidate revoked Direct ONE ID on SessionHeartbeat and allow heartbeat action to run")
+    @DisplayName("should invalidate revoked Direct ONE ID on SessionHeartbeat and let the heartbeat page answer")
     void shouldInvalidateAndAllowHeartbeat_whenDirectGrantRevoked() throws Exception {
         String rawHandle = "revoked-direct-handle";
         String handleSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(rawHandle));
@@ -464,7 +474,7 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         session.setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, rawHandle);
 
         MockHttpServletResponse resp = new MockHttpServletResponse();
-        OneIdGrantEnforcementFilter filter = new OneIdGrantEnforcementFilter(enforcementService);
+        OneIdGrantEnforcementFilter filter = grantEnforcement(enforcementService);
         AtomicBoolean chainCalled = new AtomicBoolean(false);
         filter.doFilter(req, resp, (r, s) -> chainCalled.set(true));
 
@@ -564,7 +574,7 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest click = clickWith("active-direct-handle");
         AtomicBoolean served = new AtomicBoolean(false);
 
-        new OneIdGrantEnforcementFilter(enforcementService)
+        grantEnforcement(enforcementService)
                 .doFilter(click, new MockHttpServletResponse(), (r, s) -> served.set(true));
 
         assertThat(served.get()).isTrue();
@@ -614,7 +624,7 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse answer = new MockHttpServletResponse();
         AtomicBoolean served = new AtomicBoolean(false);
 
-        new OneIdGrantEnforcementFilter(enforcementService).doFilter(click, answer, (r, s) -> served.set(true));
+        grantEnforcement(enforcementService).doFilter(click, answer, (r, s) -> served.set(true));
 
         assertThat(answer.getStatus()).isEqualTo(503);
         assertThat(answer.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -632,7 +642,7 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         consent.setRequestURI("/carlos/oauth2/consent");
         AtomicBoolean served = new AtomicBoolean(false);
 
-        new OneIdGrantEnforcementFilter(enforcementService)
+        grantEnforcement(enforcementService)
                 .doFilter(consent, new MockHttpServletResponse(), (r, s) -> served.set(true));
 
         assertThat(served).isTrue();
@@ -775,5 +785,10 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilegeReadOnly(any(), eq(OneIdPrivileges.USE), eq("r"), eq(null)))
                 .thenReturn(true);
         return grant;
+    }
+
+    private static OneIdGrantEnforcementFilter grantEnforcement(OneIdGrantEnforcementService service) {
+        var beans = new StaticListableBeanFactory(Map.of("oneIdGrantEnforcementService", service));
+        return new OneIdGrantEnforcementFilter(beans.getBeanProvider(OneIdGrantEnforcementService.class));
     }
 }

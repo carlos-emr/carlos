@@ -22,45 +22,39 @@
 
     SPDX-License-Identifier: GPL-3.0-or-later
 --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.email" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.email");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
+<c:set var="ctx" value="${pageContext.request.contextPath}" scope="page"/>
+<fmt:message key="admin.manageEmails.noData" var="manageEmailsNoDataText"/>
+<fmt:message key="admin.manageEmails.fetchFailed" var="manageEmailsFetchFailedText"/>
+<fmt:message key="admin.manageEmails.resolveConfirm" var="manageEmailsResolveConfirmText"/>
+<fmt:message key="admin.manageEmails.status.RESOLVED" var="manageEmailsResolvedText"/>
+<fmt:message key="admin.manageEmails.resolveError" var="manageEmailsResolveErrorText"/>
+<fmt:message key="admin.manageEmails.serverError" var="manageEmailsServerErrorText"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
 
     <title><fmt:message key="admin.manageEmails.title"/></title>
     <meta name="viewport" content="width=device-width,initial-scale=1.0">
-    <c:set var="ctx" value="${ pageContext.request.contextPath }" scope="page"/>
-    <link href="${ctx}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css"/>
-    <link href="${ctx}/library/jquery/jquery-ui-1.14.2.min.css" rel="stylesheet" type="text/css"/>
-    <link href="${ctx}/library/flatpickr/flatpickr.min.css" rel="stylesheet" type="text/css"/>
-    <link href="${ctx}/css/fontawesome-all.min.css" rel="stylesheet">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css" type="text/css"/>
+    <carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css" type="text/css"/>
+    <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css" type="text/css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
 
-    <script type="text/javascript" src="${ctx}/library/jquery/jquery-3.7.1.min.js"></script>
-    <script type="text/javascript" src="${ctx}/library/jquery/jquery.validate-1.21.0.min.js"></script>
-    <script type="text/javascript" src="${ctx}/library/jquery/jquery-ui-1.14.2.min.js"></script>
-    <script type="text/javascript" src="${ctx}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-    <script type="text/javascript" src="${ctx}/library/flatpickr/flatpickr.min.js"></script>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery.validate-1.21.0.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-ui-1.14.2.min.js" defer="defer"/>
+    <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+    <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/admin/emailStatusResults.js" defer="defer"/>
+    <carlos:script src="/js/admin/manageEmails.js" defer="defer"/>
 
     <style type="text/css">
         .search-email-menu {
@@ -172,138 +166,27 @@
         }
     </style>
 
-    <script type="text/javascript">
-        const manageEmailsNoData = "<fmt:message key='admin.manageEmails.noData'/>";
-        const manageEmailsFetchFailed = "<fmt:message key='admin.manageEmails.fetchFailed'/>";
-        const manageEmailsResolveConfirm = "<fmt:message key='admin.manageEmails.resolveConfirm'/>";
-        const manageEmailsResolved = "<fmt:message key='admin.manageEmails.status.RESOLVED'/>";
-        const manageEmailsResolveError = "<fmt:message key='admin.manageEmails.resolveError'/>";
-        const manageEmailsServerError = "<fmt:message key='admin.manageEmails.serverError'/>";
-
-        $(document).ready(function () {
-            var searchDemoUrl = "${ctx}/demographic/SearchDemographic";
-            $("#autocompletedemo").autocomplete({
-                source: function (req, res) {
-                    $.ajax({
-                        url: searchDemoUrl,
-                        type: 'POST',
-                        data: { jqueryJSON: 'true', activeOnly: 'true', term: req.term },
-                        success: function (data) { res(data); },
-                        error: function () { res([]); }
-                    });
-                },
-                minLength: 2,
-
-                change: function (event, ui) {
-                    if (!ui.item) {
-                        $("#demographic_no").val("");
-                    }
-                },
-                focus: function (event, ui) {
-                    $("#autocompletedemo").val(ui.item.label);
-                    return false;
-                },
-                select: function (event, ui) {
-                    $("#autocompletedemo").val(ui.item.label);
-                    $("#demographic_no").val(ui.item.value);
-                    return false;
-                }
-            });
-
-            $("#emailSearchForm").submit(function (event) {
-                event.preventDefault();
-
-                const searchData = $(this).serialize();
-                const url = $(this).attr("action");
-
-                const post = $.post(url, searchData);
-                post.done(function (resultdata) {
-                    HideSpin();
-                    if (resultdata && resultdata.trim() !== "") {
-                        $("#results").empty().append(resultdata);
-                        document.querySelectorAll('#results [data-bs-toggle="popover"]').forEach(function(el) { new bootstrap.Popover(el); });
-                    } else {
-                        $("#results").empty().append("<p>" + manageEmailsNoData + "</p>");
-                    }
-                });
-
-                post.fail(function (jqXHR, textStatus, errorThrown) {
-                    HideSpin();
-                    alert(manageEmailsFetchFailed);
-                });
-
-                return false;
-            });
-        });
-
-        function resolve(emailLogId) {
-            const answer = confirm(manageEmailsResolveConfirm);
-            if (!answer) {
-                return false;
-            }
-
-            ShowSpin(true);
-
-            const url = $("#emailSearchForm").attr("action");
-            const data = "method=setResolved&logId=" + emailLogId;
-
-            $.ajax({
-                url: url,
-                method: 'POST',
-                data: data,
-                dataType: 'json',
-                success: function (data) {
-                    if (!data || data.resolvedLogId !== String(emailLogId)) {
-                        HideSpin();
-                        alert(manageEmailsServerError);
-                        return;
-                    }
-                    $('#emailStatus' + emailLogId).removeClass('status-tag-failed status-tag-unconfirmed').addClass('status-tag-resolved');
-                    $('#cardBody' + emailLogId).removeClass('vertical-status-divider-failed vertical-status-divider-unconfirmed').addClass('vertical-status-divider-resolved');
-                    $("#btnResolve" + emailLogId).remove();
-                    $("#deliveryNote" + emailLogId).remove();
-                    $('#emailStatus' + emailLogId).text(manageEmailsResolved);
-                    HideSpin();
-                },
-                error: function (xhr, status, error) {
-                    HideSpin();
-                    if (xhr.responseJSON) {
-                        alert(xhr.responseJSON.errorMessage);
-                    } else {
-                        alert(manageEmailsServerError);
-                    }
-                }
-            });
-        }
-
-        function resend(emailLogId) {
-            const form = document.getElementById("resendEmailForm");
-            form.elements.namedItem("logId").value = emailLogId;
-            form.requestSubmit();
-        }
-
-        function resetForm() {
-            // A form reset does not touch hidden fields, so the patient of the last search has to be cleared here.
-            $("#demographic_no").val("");
-            $("#emailSearchForm").trigger("reset");
-            $("#results").empty();
-            return false;
-        }
-    </script>
+</head>
 
 <body>
 <jsp:include page="/WEB-INF/jsp/includes/spinner.jspf" flush="true"/>
 
-<div id="bodyrow" class="container-fluid">
+<div id="bodyrow" class="container-fluid"
+     data-start="admin.manageEmails"
+     data-search-demo-url="${ctx}/demographic/SearchDemographic"
+     data-resolve-url="${ctx}/admin/ManageEmailsResolve"
+     data-no-data="${carlos:forHtmlAttribute(manageEmailsNoDataText)}"
+     data-fetch-failed="${carlos:forHtmlAttribute(manageEmailsFetchFailedText)}"
+     data-resolve-confirm="${carlos:forHtmlAttribute(manageEmailsResolveConfirmText)}"
+     data-resolved="${carlos:forHtmlAttribute(manageEmailsResolvedText)}"
+     data-resolve-error="${carlos:forHtmlAttribute(manageEmailsResolveErrorText)}"
+     data-server-error="${carlos:forHtmlAttribute(manageEmailsServerErrorText)}">
     <div id="bodycolumn" class="col-sm-12">
 
-        <form id="resendEmailForm" action="${ctx}/admin/ManageEmails" method="post" target="_blank">
-            <input type="hidden" name="method" value="resendEmail">
+        <form id="resendEmailForm" action="${ctx}/admin/ManageEmailsResend" method="post" target="_blank">
             <input type="hidden" name="logId">
         </form>
-        <form id="emailSearchForm" action="${ctx}/admin/ManageEmails" onsubmit="ShowSpin(true);">
-
-            <input type="hidden" name="method" value="fetchEmails"/>
+        <form id="emailSearchForm" action="${ctx}/admin/ManageEmailsSearch" method="post" data-on-submit="admin.manageEmails.search">
             <fieldset class="search-email-menu border px-3 pb-3">
                 <legend class="float-none w-auto p-2"><fmt:message key="admin.manageEmails.searchLegend"/></legend>
                 <div class="row">
@@ -333,9 +216,9 @@
                     <div class="col-sm-8 mb-3">
                         <label for="senderEmailAddress"><fmt:message key="admin.manageEmails.sender"/></label>
                         <select class="form-select" name="senderEmailAddress" id="senderEmailAddress">
-                            <option value="-1"><fmt:message key="admin.manageEmails.all"/></option>
+                            <option value=""><fmt:message key="admin.manageEmails.all"/></option>
                             <c:forEach items="${ senderAccountList }" var="senderAccount">
-                                <option value="${ senderAccount.senderEmail }">
+                                <option value="${carlos:forHtmlAttribute(senderAccount.senderEmail)}">
                                     ${carlos:forHtml(senderAccount.senderFirstName)} ${carlos:forHtml(senderAccount.senderLastName)} (${carlos:forHtml(senderAccount.senderEmail)})
                                 </option>
                             </c:forEach>
@@ -344,9 +227,9 @@
                     <div class="col-sm-4 mb-3">
                         <label for="emailStatus"><fmt:message key="admin.manageEmails.status"/></label>
                         <select class="form-select" name="emailStatus" id="emailStatus">
-                            <option value="-1"><fmt:message key="admin.manageEmails.all"/></option>
+                            <option value=""><fmt:message key="admin.manageEmails.all"/></option>
                             <c:forEach items="${ emailStatusList }" var="status">
-                                <option value="${ status }">
+                                <option value="${carlos:forHtmlAttribute(status)}">
                                     <fmt:message key="admin.manageEmails.status.${status}"/>
                                 </option>
                             </c:forEach>
@@ -360,7 +243,7 @@
                             <fmt:message key="admin.manageEmails.fetch"/>
                         </button>
                         <button class="btn btn-secondary btn-md" value="<fmt:message key='global.reset'/>" type="reset"
-                                onclick="return resetForm();">
+                                data-on-click="admin.manageEmails.reset">
                             <span class="btn-label"><i class="fa-solid fa-repeat"></i></span>
                             <fmt:message key="global.reset"/>
                         </button>
@@ -380,8 +263,5 @@
     </div>    <!-- body column -->
 </div> <!-- body row -->
 
-<script language="javascript">
-    flatpickr("#dateBegin", {dateFormat: "Y-m-d", allowInput: true});
-    flatpickr("#dateEnd", {dateFormat: "Y-m-d", allowInput: true});
-</script>
 </body>
+</html>

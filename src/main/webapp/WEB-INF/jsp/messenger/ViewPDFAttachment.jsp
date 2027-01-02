@@ -28,118 +28,52 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
 <%--
-/**
- * PDF Attachment File Listing Interface
- *
- * This JSP page provides an interface for viewing and downloading individual PDF files
- * from message attachments. It displays a list of PDF files contained within an
- * attachment and allows users to download specific files by clicking download buttons.
- *
- * Main Features:
- * - Displays list of PDF files extracted from attachment data
- * - Individual download buttons for each PDF file
- * - Integration with PDF attachment processing system
- * - Simple table-based interface for file selection
- *
- * Security Requirements:
- * - Requires "_msg" object read permissions via security taglib
- * - User session validation and role-based access control
- * - Validates msgSessionBean presence and validity
- *
- * Request Attributes:
- * - PDFAttachment: XML/data string containing PDF file information
- * - attId: the message the list belongs to; the download form posts it back
- *
- * Session Dependencies:
- * - msgSessionBean: Required for attachment context (validity check only)
- * - Nothing about the message: the list used to be kept in session "PDFAttachment", which the
- *   download read, so the last viewer opened in any window decided the document (issue #4673)
- *
- * Processing:
- * 1. Extracts PDF file titles from attachment data using Doc2PDF utility
- * 2. Displays files in table format with download buttons
- * 3. Submits selected file ID to ViewPDFFile action for download
- *
- * Form Integration:
- * - Posts to ViewPDFFile action with file_id and attId (the message) parameters; the
- *   download reads the PDFs from that message, so the page never carries them
- *
- * @since 2003
- */
+  ViewPDFAttachment.jsp - Lists stored PDF attachments for a message and posts downloads.
+
+  View model: MessagePdfAttachmentViewModel (request attribute "page") prepared by
+  MessageAttachmentController#showPdfList. Does not require msgSessionBean (DEF-188).
+  Client behavior lives in /js/messenger/viewPdfAttachment.js.
+
+  @since 2003
 --%>
-
-
-
-<%@ page import="io.github.carlos_emr.carlos.util.*" %>
-<%@ page import="java.util.*" %>
-
-<%@ page import="io.github.carlos_emr.carlos.util.Doc2PDF" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_msg" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_msg");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-<c:if test="${empty msgSessionBean}">
-    <c:redirect url="/index"/>
-</c:if>
-<c:if test="${not empty msgSessionBean}">
-    <c:set var="bean" value="${msgSessionBean}" scope="page"/>
-    <c:if test="${bean.valid == 'false'}">
-        <c:redirect url="/index"/>
-    </c:if>
-</c:if>
-
+<fmt:message key="global.btnClose" var="closeLabel"/>
+<fmt:message key="messenger.ViewPDFAttachment.btnDownload" var="downloadLabel"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="${pageContext.request.locale.language}">
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <meta charset="UTF-8">
-    <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-
-    <%
-        // This message's PDF attachment list. It stays on this page: the download names the
-        // message (attId below). It used to be copied into the session, so a download from this
-        // window returned a document of whichever message another viewer window opened last,
-        // possibly another patient's (issue #4673).
-        String pdfAttch = (String) request.getAttribute("PDFAttachment");
-    %>
-
+    <meta charset="UTF-8"/>
     <title><fmt:message key="messenger.ViewPDFAttachment.title"/></title>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:stylesheet href="/share/css/global.css"/>
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:stylesheet href="/css/messenger/messengerCommon.css"/>
+    <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/messenger/messengerCommon.js" defer="defer"/>
+    <carlos:script src="/js/messenger/viewPdfAttachment.js" defer="defer"/>
 </head>
-<fmt:message key="global.btnClose" var="closeLabel"/>
 <body>
 <div class="container-fluid px-2 py-2">
 
-    <%-- Alert banner — hidden by default, shown via JS on error --%>
     <div id="jsAlertBanner"
-         class="alert alert-danger alert-dismissible"
-         style="display:none"
+         class="alert alert-danger alert-dismissible msg-alert-banner-hidden"
          role="alert">
         <span id="jsAlertText"></span>
         <button type="button"
                 class="btn-close"
-                onclick="this.closest('.alert').style.display='none'"
-                aria-label="${closeLabel}"></button>
+                data-on-click="messenger.dismissAlert"
+                aria-label="${carlos:forHtmlAttribute(closeLabel)}"></button>
     </div>
 
-    <%-- Page header bar --%>
     <div class="page-header-bar d-flex align-items-center justify-content-between py-2 mb-2 border-bottom"
          id="header">
         <div class="d-flex align-items-center gap-2">
@@ -147,55 +81,47 @@
             <span class="fw-semibold"><fmt:message key="messenger.CreateMessage.msgMessenger"/></span>
         </div>
         <div class="d-flex align-items-center gap-3">
-            <a href="<%=request.getContextPath()%>/encounter/ViewAbout" target="_blank" rel="noopener" class="small text-decoration-none">
+            <a href="${pageContext.request.contextPath}/encounter/ViewAbout" target="_blank" rel="noopener" class="small text-decoration-none">
                 <fmt:message key="global.about"/>
             </a>
-            <a href="<%=request.getContextPath()%>/encounter/ViewLicense" target="_blank" rel="noopener" class="small text-decoration-none">
+            <a href="${pageContext.request.contextPath}/encounter/ViewLicense" target="_blank" rel="noopener" class="small text-decoration-none">
                 <fmt:message key="global.license"/>
             </a>
         </div>
     </div>
 
     <div class="bg-light border rounded p-2">
-
-        <%-- Close button --%>
         <div class="mb-2">
             <button type="button"
                     class="btn btn-outline-secondary btn-sm"
-                    onclick="javascript:top.window.close()">
+                    data-on-click="messenger.closeTopWindow">
                 <i class="fa-regular fa-circle-xmark" aria-hidden="true"></i>
                 <fmt:message key="messenger.ViewPDFAttachment.btnCloseAttachment"/>
             </button>
         </div>
 
-
         <form action="${pageContext.request.contextPath}/messenger/ViewPDFFile" method="post">
             <table class="table table-sm table-bordered">
-
-                            <% 
-                                // Extract PDF file titles from attachment data
-                                Vector attVector = Doc2PDF.getXMLTagValue(pdfAttch, "TITLE" ); 
-                            %>
-                            <% for ( int i = 0 ; i < attVector.size(); i++) { %>
+                <c:forEach items="${page.titles}" var="title" varStatus="status">
                     <tr>
-                        <td><%= SafeEncode.forHtml(org.apache.commons.text.StringEscapeUtils.unescapeXml((String) attVector.get(i))) %>
-                        </td>
+                        <td>${carlos:forHtml(title)}</td>
                         <td>
-                          <button type="submit"
-                                  class="btn btn-success"
-                                  onclick="document.forms[0].file_id.value = <%=i%>"
-                                  title="<fmt:message key='messenger.ViewPDFAttachment.btnDownload'/>"
-                                  aria-label="<fmt:message key='messenger.ViewPDFAttachment.btnDownload'/>">
-                              <i class="fa fa-download" aria-hidden="true"></i>
-                              <span class="visually-hidden"><fmt:message key="messenger.ViewPDFAttachment.btnDownload"/></span>
-                           </button></td>
+                            <button type="submit"
+                                    class="btn btn-success"
+                                    data-file-id="${status.index}"
+                                    data-on-click="messenger.downloadPdf"
+                                    title="${carlos:forHtmlAttribute(downloadLabel)}"
+                                    aria-label="${carlos:forHtmlAttribute(downloadLabel)}">
+                                <i class="fa fa-download" aria-hidden="true"></i>
+                                <span class="visually-hidden"><fmt:message key="messenger.ViewPDFAttachment.btnDownload"/></span>
+                            </button>
+                        </td>
                     </tr>
-                            <% }  %>
-                    </table>
-                        <input type="hidden" name="file_id" id="file_id"/>
-                        <input type="hidden" name="chartPatientNo" value="<%= SafeEncode.forHtmlAttribute(request.getParameter("chartPatientNo")) %>"/>
-                        <input type="hidden" name="attId" value="<%= SafeEncode.forHtmlAttribute((String) request.getAttribute("attId")) %>"/>
-
+                </c:forEach>
+            </table>
+            <input type="hidden" name="file_id" id="file_id"/>
+            <input type="hidden" name="chartPatientNo" value="${carlos:forHtmlAttribute(page.chartPatientNo)}"/>
+            <input type="hidden" name="attId" value="${carlos:forHtmlAttribute(page.attId)}"/>
         </form>
     </div>
 </div>

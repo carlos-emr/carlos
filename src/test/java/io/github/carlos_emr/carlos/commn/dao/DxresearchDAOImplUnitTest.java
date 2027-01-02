@@ -87,7 +87,7 @@ class DxresearchDAOImplUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldUseGregorianIsoDates_whenServerFormatLocaleIsThai() {
         var patients = mock(DemographicDao.class);
-        registerMock(DemographicDao.class, patients);
+        dao.setDemographicDao(patients);
         var patient = mock(io.github.carlos_emr.carlos.commn.model.Demographic.class);
         when(patients.getClientByDemographicNo(4174)).thenReturn(patient);
         when(patient.getProviderNo()).thenReturn("999998");
@@ -105,6 +105,20 @@ class DxresearchDAOImplUnitTest extends CarlosUnitTestBase {
             assertThat(row.getStrUpdateDate()).isEqualTo("2024-05-06 07:08:09");
         } finally {
             Locale.setDefault(Locale.Category.FORMAT, previous);
+        }
+    }
+
+    @Test
+    void shouldInitializeInMinimalSpringContext_whenOptionalCollaboratorDaosAreAbsent() {
+        try (var context = new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+            context.getBeanFactory().registerSingleton(
+                    "entityManagerFactory", mock(jakarta.persistence.EntityManagerFactory.class));
+            context.register(DxresearchDAOImpl.class);
+            context.refresh();
+
+            DxresearchDAOImpl minimalDao = context.getBean(DxresearchDAOImpl.class);
+            assertThat(minimalDao).isNotNull();
+            assertThat(minimalDao.getDescription("icd9", "401")).isNull();
         }
     }
 

@@ -24,7 +24,13 @@ class TicklerPatientDiscoveryEndpointTest extends CarlosRestTestBase {
     @Mock DemographicDao patients;
     @Override protected Object getServiceBean() {
         var service=new TicklerWebService(); injectDependency(service,"securityInfoManager",security);
-        injectDependency(service,"ticklerManager",ticklers); return service;
+        injectDependency(service,"ticklerManager",ticklers);
+        injectDependency(service,"providerDao",mock(ProviderDao.class));
+        injectDependency(service,"demographicDao",patients);
+        injectDependency(service,"ticklerDocsDao",mock(TicklerDocsDao.class));
+        injectDependency(service,"programDao",mock(ProgramDao.class));
+        injectDependency(service,"ticklerAttachmentService",mock(io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService.class));
+        return service;
     }
     @BeforeEach void setupDiscovery() {
         when(security.hasPrivilege(mockLoggedInInfo,"_tickler","r",(String)null)).thenReturn(true);

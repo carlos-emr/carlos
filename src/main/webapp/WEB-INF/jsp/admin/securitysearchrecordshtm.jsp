@@ -28,110 +28,60 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
+<%--
+    Purpose: Search security (login) records form.
+    Access is enforced by LoginRecordController#showSearch (_admin or _admin.userAdmin read).
+    @since 2001
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-
-    boolean isSiteAccessPrivacy = false;
-    // Deny by default: read on either object admits on its own, as ViewSecuritySearchRecordsHtm2Action
-    // does before forwarding here. The former single check asked for the legacy "*" right,
-    // which only full access holds, so the delegated user administrators that the gate and
-    // the Administration menu admit were sent to the security error page.
-    boolean authed = false;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r">
-    <%authed = true; %>
-</security:oscarSec>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.userAdmin" rights="r">
-    <%authed = true; %>
-</security:oscarSec>
-<%
-    if (!authed) {
-        response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.userAdmin");
-        return;
-    }
-%>
-
-
-<security:oscarSec objectName="_site_access_privacy" roleName="<%=roleName$%>" rights="r" reverse="false">
-    <%isSiteAccessPrivacy = true; %>
-</security:oscarSec>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
         <title><fmt:message key="admin.securitysearchrecordshtm.title"/></title>
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css">
-        <script LANGUAGE="JavaScript">
-            <!--
-
-            function setfocus() {
-                document.searchprovider.keyword.focus();
-                document.searchprovider.keyword.select();
-            }
-
-            function onsub() {
-                // check input data in the future
-            }
-
-            function upCaseCtrl(ctrl) {
-                ctrl.value = ctrl.value.toUpperCase();
-            }
-
-            //-->
-        </script>
+        <carlos:stylesheet href="/web.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
     </head>
 
-    <body onLoad="setfocus()" topmargin="0" leftmargin="0" rightmargin="0">
-    <center>
-        <table border="0" cellspacing="0" cellpadding="0" width="100%">
-            <tr bgcolor="#486ebd">
-
-                <th align="CENTER"><font face="Helvetica" color="#FFFFFF">
-                    <fmt:message key="admin.securitysearchrecordshtm.description"/></font></th>
+    <body style="margin-top: 0; margin-left: 0; margin-right: 0;">
+    <div style="text-align: center;">
+        <table style="border: 0; border-spacing: 0; width: 100%;" role="presentation">
+            <tr style="background-color: #486ebd;">
+                <th style="text-align: center;"><span style="font-family: Helvetica, Arial, sans-serif; color: #FFFFFF;">
+                    <fmt:message key="admin.securitysearchrecordshtm.description"/></span></th>
             </tr>
         </table>
 
+        <form method="post" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/SecuritySearchResults" name="searchprovider">
+            <table style="border: 0; border-spacing: 0; width: 100%; background-color: #C4D9E7;" role="presentation">
+                <tr style="vertical-align: top;">
+                    <td rowspan="2" style="text-align: right; vertical-align: middle;"><span style="font-family: Verdana, sans-serif; color: #0000FF; font-weight: bold; font-style: italic;"><fmt:message key="admin.securitysearchrecordshtm.msgCriteria"/></span></td>
+                    <td style="white-space: nowrap;"><span style="font-size: x-small; font-family: Verdana, sans-serif; color: #0000FF;">
+                        <label><input type="radio" name="search_mode" value="search_username">
+                        <fmt:message key="admin.securityrecord.formUserName"/></label></span></td>
 
-        <table cellspacing="0" cellpadding="2" width="100%" border="0"
-               BGCOLOR="#C4D9E7">
-
-            <form method="post" action="${pageContext.request.contextPath}/admin/SecuritySearchResults" name="searchprovider"
-                  onsubmit="return onsub()">
-                <tr valign="top">
-                    <td rowspan="2" align="right" valign="middle"><font
-                            face="Verdana" color="#0000FF"><b><i><fmt:message key="admin.securitysearchrecordshtm.msgCriteria"/></i></b></font></td>
-                    <td nowrap><font size="1" face="Verdana" color="#0000FF">
-                        <input type="radio" name="search_mode" value="search_username">
-                        <fmt:message key="admin.securityrecord.formUserName"/></font></td>
-
-                    <td nowrap><font size="1" face="Verdana" color="#0000FF">
-                        <input type="radio" checked name="search_mode"
-                               value="search_providerno"> <fmt:message key="admin.securityrecord.formProviderNo"/></font></td>
-                    <td valign="middle" rowspan="2" ALIGN="left"><input type="text"
-                                                                        NAME="keyword" SIZE="17" MAXLENGTH="100"> <INPUT
-                            TYPE="hidden" NAME="orderby" VALUE="user_name">
-
-                        <INPUT TYPE="hidden" NAME="limit1" VALUE="0"> <INPUT
-                                TYPE="hidden" NAME="limit2" VALUE="10"><INPUT
-                                TYPE="SUBMIT" NAME="button"
-                                VALUE="<fmt:message key="admin.securitysearchrecordshtm.btnSearch"/>"
-                                SIZE="17"></td>
+                    <td style="white-space: nowrap;"><span style="font-size: x-small; font-family: Verdana, sans-serif; color: #0000FF;">
+                        <label><input type="radio" checked name="search_mode" value="search_providerno">
+                        <fmt:message key="admin.securityrecord.formProviderNo"/></label></span></td>
+                    <td rowspan="2" style="vertical-align: middle; text-align: left;">
+                        <input type="text" name="keyword" size="17" maxlength="100" data-start="focus-and-select" aria-label="<fmt:message key='admin.securitysearchrecordshtm.msgCriteria'/>">
+                        <input type="hidden" name="orderby" value="user_name">
+                        <input type="hidden" name="limit1" value="0">
+                        <input type="hidden" name="limit2" value="10">
+                        <input type="submit" name="button" value="<fmt:message key='admin.securitysearchrecordshtm.btnSearch'/>">
+                    </td>
                 </tr>
                 <tr>
-                    <td nowrap><font size="1" face="Verdana" color="#0000FF"><fmt:message key="admin.securitysearchrecordshtm.reserved"/> </font></td>
-                    <td nowrap><font size="1" face="Verdana" color="#0000FF">
-                    </font></td>
-
+                    <td style="white-space: nowrap;"><span style="font-size: x-small; font-family: Verdana, sans-serif; color: #0000FF;"><fmt:message key="admin.securitysearchrecordshtm.reserved"/></span></td>
+                    <td style="white-space: nowrap;"></td>
                 </tr>
-            </form>
-        </table>
-
-    </center>
+            </table>
+        </form>
+    </div>
     </body>
 </html>

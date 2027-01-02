@@ -9,6 +9,7 @@ import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
+import io.github.carlos_emr.carlos.prevention.web.DhirReviewViewModelAssembler;
 import io.github.carlos_emr.carlos.test.browser.SmokeDriverService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -54,7 +55,9 @@ class DhirReviewJspBrowserIntegrationTest {
             try {
                 Path web=Files.createDirectories(directory.resolve("web"));
                 for (String file : List.of("WEB-INF/jsp/prevention/review.jsp", "WEB-INF/jsp/prevention/flowsheetCompletion.jspf",
-                        "WEB-INF/security.tld", "WEB-INF/carlos-tag.tld")) {
+                        "WEB-INF/carlos-tag.tld", "share/css/OscarStandardLayout.css", "css/carlosPage.css",
+                        "css/prevention/review.css", "js/carlosPage.js",
+                        "js/prevention/flowsheetCompletion.js")) {
                     copy(Path.of("src/main/webapp").resolve(file), web.resolve(file));
                 }
                 Path jstl = Path.of(jakarta.servlet.jsp.jstl.core.Config.class.getProtectionDomain()
@@ -65,14 +68,19 @@ class DhirReviewJspBrowserIntegrationTest {
                 var scanner=new StandardJarScanner();scanner.setScanClassPath(false);context.setJarScanner(scanner);
                 context.addServletContainerInitializer(new JasperInitializer(),null);
                 Tomcat.addServlet(context,"jsp",new JspServlet());context.addServletMappingDecoded("*.jsp","jsp");
+                var reviewAssembler = new DhirReviewViewModelAssembler(
+                        SpringUtils.getBean(CanadianVaccineCatalogueManager.class));
                 Tomcat.addServlet(context,"review",new HttpServlet() {
                     @Override protected void doGet(HttpServletRequest request,HttpServletResponse response) throws java.io.IOException,jakarta.servlet.ServletException {
                         if(request.getRequestURI().endsWith("control")) {
                             response.setContentType("text/html;charset=UTF-8");response.getWriter().write("<script>window.__dhirInjected=1</script>");return;
                         }
                         var session=request.getSession();session.setAttribute("userrole","doctor");session.setAttribute("user","FAKE");
-                        LoggedInInfo.setLoggedInInfoIntoSession(session,mock(LoggedInInfo.class));
-                        request.setAttribute("bundle",bundle());request.setAttribute("demographicNo","42");request.setAttribute("preventionId",7);
+                        LoggedInInfo clinician = mock(LoggedInInfo.class);
+                        LoggedInInfo.setLoggedInInfoIntoSession(session,clinician);
+                        request.setAttribute("page", reviewAssembler.assemble(
+                                clinician, bundle(request.getParameter("dates")), 7, "42",
+                                session.getAttribute("oneIdEmail") != null));
                         if ("true".equals(request.getParameter("completed"))) {
                             request.setAttribute("completedPrevention", Map.of(
                                     "patient", "42", "provider", "99", "type", "Inf", "date", "2026-10-03"));
@@ -92,6 +100,7 @@ class DhirReviewJspBrowserIntegrationTest {
                     assertThat(browser.executeScript("return document.characterSet")).isEqualTo("UTF-8");
                     assertThat(browser.executeScript("return document.querySelector('script[data-patient]')")).isNull();
                     assertCompletionBeforeDhirDecision(browser);
+                    assertReviewDates(browser, origin);
                 }
             } finally {try {tomcat.stop();tomcat.destroy();} finally {ReflectionTestUtils.setField(SpringUtils.class,"beanFactory",previous);}}
         }
@@ -126,6 +135,39 @@ class DhirReviewJspBrowserIntegrationTest {
     }
 
     private static void copy(Path from,Path to) throws Exception {Files.createDirectories(to.getParent());Files.copy(from,to,StandardCopyOption.REPLACE_EXISTING);}
+    private static void assertReviewDates(RenderBrowser browser, String origin) {
+        for (String dates : List.of("legacyMessage", "storedDose", "jdbcTimestamp", "missingDose")) {
+            browser.get(origin + "/fixture/review?dates=" + dates);
+            assertThat(browser.executeScript("return document.title")).as(dates)
+                    .isEqualTo("CARLOS Prevention Review Screen");
+            assertThat(browser.executeScript("return document.querySelector('input[name=uuid]').value"))
+                    .as(dates).isEqualTo(BUNDLE_ID);
+            String review = (String) browser.executeScript("return document.body.innerText");
+            if ("missingDose".equals(dates)) {
+                assertThat(review).contains("Missing required immunization date");
+                assertThat(browser.executeScript("return document.querySelector('input[value=Submit]').disabled"))
+                        .isEqualTo(true);
+            } else {
+                assertThat(review).as(dates).doesNotContain("Missing required immunization date");
+            }
+        }
+    }
+
+    private static Bundle bundle(String dates) {
+        Bundle bundle = bundle();
+        if (dates == null) return bundle;
+        MessageHeader message = (MessageHeader) bundle.getEntryFirstRep().getResource();
+        Immunization dose = (Immunization) bundle.getEntry().getLast().getResource();
+        switch (dates) {
+            case "legacyMessage" -> message.setTimestamp(new java.sql.Date(message.getTimestamp().getTime()));
+            case "storedDose" -> dose.setDate(new java.sql.Date(dose.getDate().getTime()));
+            case "jdbcTimestamp" -> message.setTimestamp(new java.sql.Timestamp(message.getTimestamp().getTime()));
+            case "missingDose" -> dose.setDate(null);
+            default -> throw new IllegalArgumentException("Unknown date fixture");
+        }
+        return bundle;
+    }
+
     private static Bundle bundle() {
         var bundle=new Bundle();bundle.setId(BUNDLE_ID);
         var header=new MessageHeader();header.setAuthor(new Reference("Practitioner/1"));header.setSender(new Reference().setDisplay(PAYLOAD));

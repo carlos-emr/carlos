@@ -29,14 +29,38 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.RemittanceController;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingBatchHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingProviderDto;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileWriteException;
+import io.github.carlos_emr.carlos.billings.ca.on.service.MohReportImportService;
+import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
+import io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUploadController;
+import io.github.carlos_emr.carlos.billings.ca.on.web.OnMohLReportController;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 
 /** Architecture guard coverage for the Ontario billing review-findings refactor boundaries. */
 @DisplayName("Ontario billing review finding architecture checks")
@@ -59,30 +83,40 @@ class BillingOntarioReviewFindingsArchitectureTest {
         }
     }
 
+    /** The same exceptions as in OntarioBillingRoutesTest, thrown where Ontario's own pages say nothing useful. */
+    @ParameterizedTest
+    @ValueSource(classes = {BillingValidationException.class, BillingFileWriteException.class, BillingDataLoadException.class})
+    void shouldKeepOntarioErrorPages_outOfBcBilling(Class<? extends Exception> failure) throws Exception {
+        RemittanceController controller = mock(RemittanceController.class);
+        when(controller.chooseFile()).thenThrow(failure.getConstructor(String.class).newInstance("FAKE detail"));
+
+        MockHttpServletResponse response = answerOf(controller);
+
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/errorpage.jsp");
+        assertThat(response.getStatus()).isEqualTo(500);
+    }
+
     @Test
-    void shouldKeepBillingStrutsPackage_fromExposingOntarioGlobalMappingsToBcActions() throws Exception {
-        String struts = Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-billing.xml"));
+    void shouldShowTheSharedRefusalPage_forAMissingRightInBcBilling() throws Exception {
+        RemittanceController controller = mock(RemittanceController.class);
+        when(controller.chooseFile()).thenThrow(new SecurityException("missing required sec object (_billing)"));
 
-        int billingPackage = struts.indexOf("<package name=\"billing\"");
-        int billingOnPackage = struts.indexOf("<package name=\"billing-on\"");
-        assertThat(billingPackage).isGreaterThanOrEqualTo(0);
-        assertThat(billingOnPackage).isGreaterThan(billingPackage);
-        String sharedBillingPackage = struts.substring(billingPackage, billingOnPackage);
+        MockHttpServletResponse response = answerOf(controller);
 
-        // The shared package may hold only the refusal mapping every module package has (a SecurityException
-        // renders the shared refusal page); Ontario's own typed mappings stay in billing-on.
-        assertThat(globalBlock(sharedBillingPackage, "global-results"))
-                .isEqualTo("<result name=\"securityError\">/WEB-INF/jsp/error/securityError.jsp</result>");
-        assertThat(globalBlock(sharedBillingPackage, "global-exception-mappings"))
-                .isEqualTo("<exception-mapping exception=\"java.lang.SecurityException\" result=\"securityError\"/>");
-        assertThat(sharedBillingPackage)
-                .doesNotContain("billingValidationError")
-                .doesNotContain("BillingValidationException")
-                .doesNotContain("BillingDataLoadException")
-                .doesNotContain("billingFileWriteError")
-                .doesNotContain("billingDataLoadError")
-                .doesNotContain("/WEB-INF/jsp/billing/CA/ON/billingValidationError.jsp")
-                .doesNotContain("/WEB-INF/jsp/billing/CA/ON/billingFileWriteError.jsp");
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/securityError.jsp");
+        assertThat(response.getStatus()).isEqualTo(403);
+    }
+
+    private static MockHttpServletResponse answerOf(RemittanceController controller) throws Exception {
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("billregion", "")).thenReturn("BC");
+        SecurityInfoManager everyRight = mock(SecurityInfoManager.class);
+        when(everyRight.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        try (PageServletFixture pages = PageServletFixture.with(everyRight, RemittanceController.class, () -> controller);
+             MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            return pages.send(pages.signedIn("GET", "/billing/CA/BC/ViewBillingTA"));
+        }
     }
 
     @Test
@@ -180,41 +214,41 @@ class BillingOntarioReviewFindingsArchitectureTest {
     }
 
     @Test
-    void shouldKeepStrutsFiltersForwardEnabled_forDocumentUploadCompatibility() throws Exception {
-        String webXml = Files.readString(Path.of("src/main/webapp/WEB-INF/web.xml"));
+    void shouldAnswerForwardsBetweenPages_forDocumentUploadCompatibility(@TempDir Path directory) throws Exception {
+        // A servlet answers forwards as well as requests; a filter would have to name FORWARD.
+        assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/web.xml")))
+                .containsSubsequence("<servlet-mapping>", "<servlet-name>pages</servlet-name>", "<url-pattern>/</url-pattern>",
+                        "</servlet-mapping>");
+        Path inbox = Files.createDirectory(directory.resolve("FAKE-inbox"));
+        Files.writeString(inbox.resolve("LEES0001.123"), "FAKE outside use report");
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        OnMohLReportController report = mock(OnMohLReportController.class);
+        when(report.show(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+            Object name = call.<HttpServletRequest>getArgument(3).getAttribute("filename");
+            call.<HttpServletResponse>getArgument(4).getWriter().write("The page for " + name);
+            return null;
+        });
+        CarlosProperties properties = CarlosProperties.getInstance();
+        Object before = properties.setProperty("ONEDT_INBOX", inbox.toString());
 
-        assertThat(filterMappingFor(webXml, "struts2-prepare"))
-                .contains("<dispatcher>FORWARD</dispatcher>");
-        assertThat(filterMappingFor(webXml, "struts2-execute"))
-                .contains("<dispatcher>FORWARD</dispatcher>");
-    }
+        try (JspRenderServer server = JspRenderServer.builder(directory)
+                .bean(SecurityInfoManager.class, rights)
+                .controller(BillingDocumentErrorReportUploadController.class,
+                        () -> new BillingDocumentErrorReportUploadController(
+                                new MohReportImportService(null, null, null, null, null)))
+                .controller(OnMohLReportController.class, () -> report).start()) {
+            JspRenderServer.RenderedPage page = server.open("/oscarBilling/DocumentErrorReportOpen").post()
+                    .parameter("filename", "LEES0001.123").render(request -> { });
 
-    /** The contents of the package's one {@code <element>} block, comments dropped and whitespace between tags removed. */
-    private static String globalBlock(String packageXml, String element) {
-        int start = packageXml.indexOf("<" + element + ">");
-        assertThat(start).as("%s block", element).isGreaterThanOrEqualTo(0);
-        assertThat(packageXml.indexOf("<" + element + ">", start + 1)).as("a second %s block", element).isNegative();
-        int end = packageXml.indexOf("</" + element + ">", start);
-        return packageXml.substring(start + element.length() + 2, end)
-                .replaceAll("(?s)<!--.*?-->", "")
-                .replaceAll(">\\s+<", "><")
-                .trim();
-    }
-
-    private static String filterMappingFor(String webXml, String filterName) {
-        String filterNameElement = "<filter-name>" + filterName + "</filter-name>";
-        int searchFrom = 0;
-        while (true) {
-            int mappingStart = webXml.indexOf("<filter-mapping>", searchFrom);
-            assertThat(mappingStart)
-                    .as("filter mapping for %s", filterName)
-                    .isGreaterThanOrEqualTo(0);
-            int mappingEnd = webXml.indexOf("</filter-mapping>", mappingStart);
-            String mapping = webXml.substring(mappingStart, mappingEnd + "</filter-mapping>".length());
-            if (mapping.contains(filterNameElement)) {
-                return mapping;
+            assertThat(page.status()).isEqualTo(200);
+            assertThat(page.body()).isEqualTo("The page for LEES0001.123");
+        } finally {
+            if (before == null) {
+                properties.remove("ONEDT_INBOX");
+            } else {
+                properties.setProperty("ONEDT_INBOX", (String) before);
             }
-            searchFrom = mappingEnd + "</filter-mapping>".length();
         }
     }
 }

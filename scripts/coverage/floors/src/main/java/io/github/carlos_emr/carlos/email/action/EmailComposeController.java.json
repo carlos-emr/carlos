@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/email/action/EmailComposeController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 126,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "5c5b4bf465a9090c75458677b5e06ba924f2caba"
+  },
+  "evidenceSha256": "9be684212b6abf20b126b708057f13c8387c97ba362e24bf2da53b0f9915a330"
+}

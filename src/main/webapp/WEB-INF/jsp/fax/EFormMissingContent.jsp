@@ -19,42 +19,43 @@
 
     CARLOS EMR Project
     https://github.com/carlos-emr/carlos
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
 <%--
     EFormMissingContent.jsp — informed approval for an incomplete eForm render.
 
     Purpose:
-      Shown by Fax2Action.prepareFax when required resources, layout, signature content, or timer
+      Shown by FaxController.prepare when required resources, layout, signature content, or timer
       behavior could not be represented. The page shows sanitized issue categories before the
       clinician may approve the exact incomplete render.
 
     Behaviour:
-      The approval action submits a one-time exact-issue capability and re-runs prepareFax. "Cancel"
+      The approval action submits a one-time exact-issue capability and prepares the fax again. "Cancel"
       returns to the prior page. Security and renderer-integrity failures remain non-overridable.
 
     Access control:
-      Reached only as an internal forward from Fax2Action.prepareFax, which enforces the _fax READ
+      Reached only as an internal forward from FaxController.prepare, which enforces the _fax READ
       security object before returning this result.
 
     @since 2026-07-23
 --%>
-<%@ page contentType="text/html; charset=UTF-8" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
 <head>
     <meta charset="UTF-8">
     <title><fmt:message key="fax.eformMissingContent.title"/></title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css">
-    <style>
-        body { padding: 2rem; }
-        .missing-content-card { max-width: 640px; margin: 0 auto; }
-    </style>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/fax/eformMissingContent.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/fax/eformMissingContent.js" defer="defer"/>
 </head>
 <body>
 <div class="card missing-content-card">
@@ -91,9 +92,9 @@
                              cap, a count above the list size means repeats of the shown lines, not
                              hidden distinct errors. --%>
                         <c:if test="${fn:length(severeConsoleErrorDetails) ge 10 and severeConsoleErrors > fn:length(severeConsoleErrorDetails)}">
-                            <li><fmt:message key="eform.renderIssue.severeConsoleErrorsMore">
+                            <li><fmt:message key="eform.renderIssue.severeConsoleErrorsMore" var="severeConsoleErrorsMoreMsg">
                                 <fmt:param value="${severeConsoleErrors - fn:length(severeConsoleErrorDetails)}"/>
-                            </fmt:message></li>
+                            </fmt:message><carlos:encode value="${severeConsoleErrorsMoreMsg}"/></li>
                         </c:if>
                     </ul>
                 </li>
@@ -104,55 +105,33 @@
             <li><fmt:message key="eform.renderIssue.labDecisionSupportStubbed"/>: <fmt:message key="${labDecisionSupportStubbed ? 'eform.renderIssue.yes' : 'eform.renderIssue.no'}"/></li>
         </ul>
         <div class="d-flex gap-2 mt-3">
-            <form id="approve-incomplete-eform-fax" method="post" action="${pageContext.request.contextPath}/fax/faxAction">
-                <input type="hidden" name="method" value="prepareFax">
-                <input type="hidden" name="transactionType" value="<carlos:encode value="${transactionType}" context="htmlAttribute"/>">
-                <input type="hidden" name="transactionId" value="<carlos:encode value="${transactionId}" context="htmlAttribute"/>">
-                <input type="hidden" name="demographicNo" value="<carlos:encode value="${demographicNo}" context="htmlAttribute"/>">
-                <input type="hidden" name="recipient" value="<carlos:encode value="${recipient}" context="htmlAttribute"/>">
-                <input type="hidden" name="recipientFaxNumber" value="<carlos:encode value="${recipientFaxNumber}" context="htmlAttribute"/>">
-                <input type="hidden" name="letterheadFax" value="<carlos:encode value="${letterheadFax}" context="htmlAttribute"/>">
-                <input type="hidden" name="renderApproval" value="<carlos:encode value="${renderApproval}" context="htmlAttribute"/>">
+            <form id="approve-incomplete-eform-fax" method="post"
+                  action="${pageContext.request.contextPath}/fax/PrepareFax"
+                  data-start="fax.eform-missing-content">
+                <input type="hidden" name="transactionType" value="${carlos:forHtmlAttribute(transactionType)}">
+                <input type="hidden" name="transactionId" value="${carlos:forHtmlAttribute(transactionId)}">
+                <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(demographicNo)}">
+                <input type="hidden" name="recipient" value="${carlos:forHtmlAttribute(recipient)}">
+                <input type="hidden" name="recipientFaxNumber" value="${carlos:forHtmlAttribute(recipientFaxNumber)}">
+                <input type="hidden" name="letterheadFax" value="${carlos:forHtmlAttribute(letterheadFax)}">
+                <input type="hidden" name="renderApproval" value="${carlos:forHtmlAttribute(renderApproval)}">
                 <fmt:message key="fax.eformMissingContent.btnApproveAndFax" var="approveAndFaxLabel"/>
                 <fmt:message key="fax.eformMissingContent.btnPreparingFax" var="preparingFaxLabel"/>
-                <button type="submit" class="btn btn-warning" data-submitting-label="<carlos:encode value="${preparingFaxLabel}" context="htmlAttribute"/>">
+                <button type="submit" class="btn btn-warning" data-submitting-label="${carlos:forHtmlAttribute(preparingFaxLabel)}">
                     <span class="approval-button-label"><carlos:encode value="${approveAndFaxLabel}" context="htmlContent"/></span>
                     <span class="spinner-border spinner-border-sm d-none" aria-hidden="true"></span>
                 </button>
             </form>
             <output id="approve-incomplete-eform-fax-status" class="visually-hidden" aria-live="polite" form="approve-incomplete-eform-fax"></output>
-            <form id="cancel-incomplete-eform-fax" method="post" action="${pageContext.request.contextPath}/fax/faxAction">
-                <input type="hidden" name="method" value="cancelStagedEFormFax">
-                <input type="hidden" name="transactionId" value="<carlos:encode value="${transactionId}" context="htmlAttribute"/>">
-                <input type="hidden" name="demographicNo" value="<carlos:encode value="${demographicNo}" context="htmlAttribute"/>">
-                <input type="hidden" name="renderApproval" value="<carlos:encode value="${renderApproval}" context="htmlAttribute"/>">
+            <form id="cancel-incomplete-eform-fax" method="post" action="${pageContext.request.contextPath}/fax/CancelStagedEFormFax">
+                <input type="hidden" name="transactionId" value="${carlos:forHtmlAttribute(transactionId)}">
+                <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(demographicNo)}">
+                <input type="hidden" name="renderApproval" value="${carlos:forHtmlAttribute(renderApproval)}">
                 <fmt:message key="fax.eformMissingContent.btnCancel" var="cancelFaxLabel"/>
                 <button type="submit" class="btn btn-secondary"><carlos:encode value="${cancelFaxLabel}" context="htmlContent"/></button>
             </form>
         </div>
     </div>
 </div>
-<script>
-    (() => {
-        const form = document.getElementById("approve-incomplete-eform-fax");
-        const status = document.getElementById("approve-incomplete-eform-fax-status");
-        if (!form || !status) {
-            return;
-        }
-        form.addEventListener("submit", (event) => {
-            if (form.dataset.submitting === "true") {
-                event.preventDefault();
-                return;
-            }
-            form.dataset.submitting = "true";
-            const submit = form.querySelector("button[type=\"submit\"]");
-            submit.disabled = true;
-            submit.querySelector(".approval-button-label").textContent = submit.dataset.submittingLabel;
-            submit.querySelector(".spinner-border").classList.remove("d-none");
-            status.textContent = submit.dataset.submittingLabel;
-            status.classList.remove("visually-hidden");
-        });
-    })();
-</script>
 </body>
 </html>

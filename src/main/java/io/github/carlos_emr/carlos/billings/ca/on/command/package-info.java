@@ -22,8 +22,8 @@
 /**
  * Typed input commands for Ontario billing write and validation workflows.
  *
- * <p>Commands are request-derived value objects. They cross from the Struts
- * action layer into validators and services, but they do not perform
+ * <p>Commands are request-derived value objects. They cross from the
+ * controllers into validators and services, but they do not perform
  * persistence, rendering, or request access themselves.</p>
  *
  * @since 2026-04-28

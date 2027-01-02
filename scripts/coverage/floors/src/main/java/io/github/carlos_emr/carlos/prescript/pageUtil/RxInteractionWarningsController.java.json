@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxInteractionWarningsController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 73,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "56f44c0169e19f4b294ea8fdc519f32f1ab1441e"
+  },
+  "evidenceSha256": "82ce66d8126c13f0e2bf43277dad7b52fe7dd3ede14f25934ad7bcf4b6ea9869"
+}

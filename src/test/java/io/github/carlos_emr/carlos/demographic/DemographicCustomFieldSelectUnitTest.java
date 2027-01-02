@@ -230,10 +230,11 @@ class DemographicCustomFieldSelectUnitTest {
 
     @Test
     void shouldRecognizeSelectsInBothColumns_whenTheMarkupIsUpperCase() throws Exception {
-        String form = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/demographic/edit-form-clinical.jsp"));
+        String support = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicFormSupport.java"));
         String template = "<SELECT name=FAKE_field><OPTION>A</OPTION><OPTION>B</OPTION></SELECT>";
 
-        assertThat(form).contains("containsSelect(propDemoExtForm[k])", "containsSelect(propDemoExtForm[k + 1])");
+        assertThat(support).contains("containsSelect(template)", "markSaved(template, rawSaved)");
         assertThat(DemographicCustomFieldSelect.containsSelect(template)).isTrue();
         assertThat(DemographicCustomFieldSelect.containsSelect("<input title='<select>'>")).isFalse();
         assertThat(posted(DemographicCustomFieldSelect.markSaved(template, "B"))).isEqualTo("B");

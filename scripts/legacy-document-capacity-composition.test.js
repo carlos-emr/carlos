@@ -8,8 +8,8 @@ const {createInjectedResponseEvidence} = require('./lib/injected-response-eviden
 const {observeStoredPreviewCapacity} = require('./lib/stored-preview-capacity-check');
 
 const label = 'legacy-document-capacity';
-const endpoint = 'https://local/carlos/documentManager/ManageDocument';
-const url = endpoint + '?method=viewDocPage&doc_no=42&curPage=2';
+const root = 'https://local/carlos/documentManager/';
+const url = root + 'ManageDocumentViewPage?doc_no=42&curPage=2';
 const nativeBusy = {'content-type': 'text/html;charset=UTF-8', 'retry-after': '1', 'cache-control': 'no-store'};
 function fixture() {
   const page = new EventEmitter(), recorder = createRecorder(), injectedRequests = new WeakSet();
@@ -17,7 +17,7 @@ function fixture() {
   wireStrictPage(page, label, recorder, {baseline: []});
   const injected = createInjectedResponseEvidence(recorder, label);
   page.on('response', response => injected.observe(response));
-  const native = observeStoredPreviewCapacity({page, endpoint, documentId: '42', label, recorder, injectedRequests});
+  const native = observeStoredPreviewCapacity({page, root, documentId: '42', label, recorder, injectedRequests});
   function request() {
     return {url: () => url, method: () => 'GET', resourceType: () => 'fetch', postData: () => null,
       failure: () => ({errorText: 'net::ERR_CONNECTION_RESET'})};
@@ -90,7 +90,7 @@ test('a native transport failure is not hidden by a synthetic request at the sam
 
 test('synthetic exclusions must be exact request identities rather than a URL allowlist', () => {
   const page = new EventEmitter();
-  assert.throws(() => observeStoredPreviewCapacity({page, endpoint, documentId: '42', label,
+  assert.throws(() => observeStoredPreviewCapacity({page, root, documentId: '42', label,
     recorder: createRecorder(), injectedRequests: new Set([url])}), /exact request identities/);
 });
 

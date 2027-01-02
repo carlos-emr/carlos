@@ -35,7 +35,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
  *
  * <p>Each list offers the active providers of one role. The provider a patient is assigned to
  * may no longer be one of them: a physician who has left the clinic is inactive, and an MRP need
- * not hold the doctor role. The edit form posts every field and {@link DemographicUpdate2Action}
+ * not hold the doctor role. The edit form posts every field and {@link DemographicUpdateController}
  * stores what was posted, so a list that did not carry the assigned provider showed its blank
  * option and the next save, made for any reason, cleared the assignment without telling the
  * user. A list built here always carries the assigned provider as an option of its own.</p>

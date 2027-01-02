@@ -21,15 +21,15 @@
   https://github.com/carlos-emr/carlos
 --%>
 <%--
-  The page on the way to eConsult. EConsult2Action (/econsult) shows it when ONE ID must be connected
-  or its organization chosen (econsultResumeStatus), when the window has come back from ONE ID and
-  can go on (status CONTINUE; the button asks /econsult for the launch, so nothing is prepared while
-  the page waits), and when the patient could not be set in Ontario Health's context service or the
-  clinician signed in without MFA (econsultErrorCategory says why, econsultMissingItems names what the
-  chart, the user's own record or the server's settings lack). It names the patient. Its script notes
-  the launch in the window before the window leaves for ONE ID.
-  EConsultResume2Action (/econsult/resume, where ONE ID returns the window) shows it with the status
-  CONNECTED and no patient: the script then sends the window back to its own patient's launch.
+  The page on the way to eConsult. EConsultController (/econsult) shows it when ONE ID must be connected
+  or its organization chosen (econsultResumeStatus), and when the patient could not be set in Ontario
+  Health's context service or the clinician signed in without MFA (econsultErrorCategory says why,
+  econsultMissingItems names what the chart, the user's own record or the server's settings lack).
+  /econsultContinue shows it when the window has come back from ONE ID and can go on (status CONTINUE;
+  the button asks /econsult for the launch, so nothing is prepared while the page waits). It names the
+  patient. Its script notes the launch in the window before the window leaves for ONE ID.
+  EConsultLaunchController (/econsult/resume, where ONE ID returns the window) shows it with the status
+  CONNECTED and no patient: the script then sends the window to /econsultContinue for its own patient.
   @since 2026-12-21
 --%>
 <%@ page contentType="text/html; charset=UTF-8" session="false" %>
@@ -38,15 +38,16 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setLocale value="${econsultResumeLocale}"/>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!doctype html>
 <html lang="${carlos:forHtmlAttribute(econsultResumeLocale.language)}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="smart.launch.resume.title"/></title>
-    <link rel="stylesheet" href="<c:url value='/library/bootstrap/5.3.8/css/bootstrap.min.css'/>">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     <script src="<c:url value='/csrfguard'/>"></script>
-    <script defer src="<c:url value='/share/javascript/econsult-resume.js'/>"></script>
+    <carlos:script src="/share/javascript/econsult-resume.js" defer="defer"/>
 </head>
 <body class="bg-light">
 <main id="econsultLaunch" class="container py-5"
@@ -102,7 +103,7 @@
         </c:when>
         <c:when test="${econsultResumeStatus eq 'CONNECTED'}">
             <div id="econsultResume" data-max-age-minutes="15"
-                 data-econsult-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/econsult">
+                 data-econsult-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/econsultContinue">
                 <div id="econsultResumeWaiting" class="alert alert-info" role="status">
                     <fmt:message key="smart.launch.resume.returning"/>
                 </div>

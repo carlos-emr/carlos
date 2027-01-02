@@ -22,10 +22,10 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 --%>
 <%--
-  Purpose: Shows an Ontario MOH "L"-series XML report as the HTML that the server built from it.
-  Paired action: OnMohLReport2Action populates mohLReportHtml, optional mohLReportError, pageLang.
+  Purpose: Shows an Ontario MOH "L"-series XML report rendered from the structured mohLReport model.
+  Paired action: OnMohLReportController populates mohLReport, optional mohLReportError, pageLang.
   One error banner shows when the file could not be read (mohLReportError) or when no report could be
-  built from it (no mohLReportHtml). The report needs no script in the browser.
+  built from it (no mohLReport). The report needs no script in the browser.
   @since 2026-12-19
 --%>
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
@@ -35,6 +35,7 @@
 
 <fmt:setBundle basename="oscarResources"/>
 
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(not empty pageLang ? pageLang : pageContext.request.locale.language)}">
 <head>
@@ -42,9 +43,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
     <title>CARLOS Ontario MOH Report</title>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/billing.css">
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/extractedFromPages.css">
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/billing-on-moh-lreport.css">
+    <carlos:stylesheet href="/billing/CA/ON/billing.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:stylesheet href="/css/billing-on-moh-lreport.css"/>
+    <carlos:script src="/js/billing-on-moh-lreport-print.js" defer="defer"/>
 </head>
 <body class="BodyStyle">
 <header class="noprint mb-3 p-2 border-bottom">
@@ -61,17 +63,108 @@
             </div>
         </c:when>
         <c:otherwise>
-            <c:if test="${empty mohLReportHtml}">
+            <c:if test="${empty mohLReport}">
                 <div id="MOHreportError" class="alert alert-danger" role="alert">
                     Unable to display this Ontario MOH XML report. The report data or stylesheet could not be processed.
                 </div>
             </c:if>
-            <%-- Markup from BillingMohReportHtmlComposer, which has escaped every value of the report. --%>
-            <div id="MOHreport">${mohLReportHtml}</div>
+            <div id="MOHreport"><c:if test="${not empty mohLReport}"><article class="moh-report moh-report-${carlos:forHtmlAttribute(mohLReport.kind)}">
+                <c:if test="${not empty mohLReport.title or not empty mohLReport.metadata}">
+                    <header class="moh-report-header">
+                        <h1><carlos:encode value="${mohLReport.title}" context="html"/></h1>
+                        <dl class="moh-report-meta">
+                            <c:forEach var="field" items="${mohLReport.metadata}">
+                                <dt><carlos:encode value="${field.label}" context="html"/></dt>
+                                <dd><carlos:encode value="${field.value}" context="html"/></dd>
+                            </c:forEach>
+                        </dl>
+                    </header>
+                </c:if>
+                <c:forEach var="group" items="${mohLReport.groups}">
+                    <section class="moh-report-group">
+                        <c:if test="${group.hasDetails}">
+                            <h2>Group Details</h2>
+                            <dl class="moh-report-meta">
+                                <c:forEach var="field" items="${group.details}">
+                                    <dt><carlos:encode value="${field.label}" context="html"/></dt>
+                                    <dd><carlos:encode value="${field.value}" context="html"/></dd>
+                                </c:forEach>
+                            </dl>
+                        </c:if>
+                        <c:forEach var="provider" items="${group.providers}">
+                            <section class="moh-report-provider">
+                                <c:if test="${provider.hasDetails}">
+                                    <h3>Physician</h3>
+                                    <dl class="moh-report-meta">
+                                        <c:forEach var="field" items="${provider.details}">
+                                            <dt><carlos:encode value="${field.label}" context="html"/></dt>
+                                            <dd><carlos:encode value="${field.value}" context="html"/></dd>
+                                        </c:forEach>
+                                    </dl>
+                                </c:if>
+                                <c:if test="${mohLReport.kind eq 'ou' and not empty provider.serviceRows}">
+                                    <table class="moh-report-table">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Patient</th>
+                                                <th scope="col">Health Number</th>
+                                                <th scope="col">Birth Date</th>
+                                                <th scope="col">Sex</th>
+                                                <th scope="col">Service Date</th>
+                                                <th scope="col">Service Code</th>
+                                                <th scope="col">Service Description</th>
+                                                <th scope="col" class="moh-report-numeric">Amount</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <c:forEach var="row" items="${provider.serviceRows}">
+                                                <tr>
+                                                    <td><carlos:encode value="${row.patientName}" context="html"/></td>
+                                                    <td><carlos:encode value="${row.healthNumber}" context="html"/></td>
+                                                    <td><carlos:encode value="${row.birthDate}" context="html"/></td>
+                                                    <td><carlos:encode value="${row.sex}" context="html"/></td>
+                                                    <td><carlos:encode value="${row.serviceDate}" context="html"/></td>
+                                                    <td><carlos:encode value="${row.serviceCode}" context="html"/></td>
+                                                    <td><carlos:encode value="${row.serviceDescription}" context="html"/></td>
+                                                    <td class="moh-report-numeric"><carlos:encode value="${row.amount}" context="html"/></td>
+                                                </tr>
+                                            </c:forEach>
+                                        </tbody>
+                                    </table>
+                                </c:if>
+                                <c:if test="${mohLReport.kind ne 'ou' and (not empty provider.memberRows or provider.memberTotal ne null)}">
+                                    <table class="moh-report-table">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Member Type</th>
+                                                <th scope="col" class="moh-report-numeric">Total</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <c:forEach var="row" items="${provider.memberRows}">
+                                                <tr>
+                                                    <td><carlos:encode value="${row.memberType}" context="html"/></td>
+                                                    <td class="moh-report-numeric"><carlos:encode value="${row.total}" context="html"/></td>
+                                                </tr>
+                                            </c:forEach>
+                                        </tbody>
+                                        <c:if test="${provider.memberTotal ne null}">
+                                            <tfoot>
+                                                <tr>
+                                                    <th scope="row">Total Enrolment</th>
+                                                    <td class="moh-report-numeric"><carlos:encode value="${provider.memberTotal}" context="html"/></td>
+                                                </tr>
+                                            </tfoot>
+                                        </c:if>
+                                    </table>
+                                </c:if>
+                            </section>
+                        </c:forEach>
+                    </section>
+                </c:forEach>
+            </article></c:if></div>
         </c:otherwise>
     </c:choose>
 </main>
-
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/billing-on-moh-lreport-print.js" defer></script>
 </body>
 </html>

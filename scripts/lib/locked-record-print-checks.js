@@ -110,12 +110,12 @@ async function checkLockedRecordPrints(s, { fixture }) {
   await checkNativeNoteLocks(s, { fixture, patients, notes, readLogin: login, snapshot });
 
   const routes = [
-    { path: '/CaseManagementEntry', method: 'displayNotes', type: 'html' },
-    { path: '/CaseManagementEntry', method: 'print', type: 'pdf' },
+    { path: '/CaseManagementEntryDisplayNotes', type: 'html' },
+    { path: '/CaseManagementEntryPrint', type: 'pdf' },
     { path: '/OscarChartPrint', type: 'pdf' },
   ];
   const address = (route, parameters) => {
-    const query = new URLSearchParams({ ...(route.method ? { method: route.method } : {}),
+    const query = new URLSearchParams({
       notes2print: notes[1], printCPP: 'false', printRx: 'false',
       printLabs: 'false', printPreventions: 'false', printAllergies: 'false' });
     for (const [name, value] of parameters) {
@@ -163,7 +163,7 @@ async function checkLockedRecordPrints(s, { fixture }) {
           const headers = allowed.headers();
           const bytes = await allowed.body();
           h.assert(allowed.status() === 200 && Object.hasOwn(headers, h.APPLICATION_HEADER),
-            `${route.method || route.path}: the open print control was not served by the application`);
+            `${route.path}: the open print control was not served by the application`);
           if (route.type === 'html') {
             h.assert(/text\/html\s*;\s*charset=UTF-8/i.test(headers['content-type'] || ''),
               'The HTML note print does not declare UTF-8');
@@ -177,15 +177,15 @@ async function checkLockedRecordPrints(s, { fixture }) {
               && html.includes('&amp;') && !html.includes(clinicalTokens[0]),
             'The HTML note print lost UTF-8/literal markup or included the other patient');
           } else {
-            assertOwnPdf(bytes, headers, 1, route.method || route.path);
+            assertOwnPdf(bytes, headers, 1, route.path);
           }
         } finally { await allowed.dispose(); }
-        unchanged(before, `${route.method || route.path} allowed read`);
+        unchanged(before, `${route.path} allowed read`);
         const denied = await read(reader, address(route,
           [['demographicNo', lockedPatient], ['notes2print', notes[0]]]));
-        try { await refuse(denied, 403, route.method || route.path); }
+        try { await refuse(denied, 403, route.path); }
         finally { await denied.dispose(); }
-        unchanged(before, `${route.method || route.path} denied read`);
+        unchanged(before, `${route.path} denied read`);
       } finally { await reader.context.close(); }
     }
   });
@@ -206,9 +206,9 @@ async function checkLockedRecordPrints(s, { fixture }) {
         const before = state();
         for (const [label, parameters] of invalid) {
           const response = await read(reader, address(route, parameters));
-          try { await refuse(response, 400, `${route.method || route.path} ${label}`); }
+          try { await refuse(response, 400, `${route.path} ${label}`); }
           finally { await response.dispose(); }
-          unchanged(before, `${route.method || route.path} ${label}`);
+          unchanged(before, `${route.path} ${label}`);
         }
       } finally { await reader.context.close(); }
     }

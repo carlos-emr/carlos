@@ -12,7 +12,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProvid
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
-import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplay2Action;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportController;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel;
 import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
@@ -32,7 +32,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,6 +44,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -161,15 +162,11 @@ class HrmUnreadableReportListUnitTest {
     private boolean openedAsTooLarge(int id) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/hospitalReportManager/Display");
         request.setParameter("id", String.valueOf(id));
-        try (var servlet = Mockito.mockStatic(ServletActionContext.class);
-             var session = Mockito.mockStatic(LoggedInInfo.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
-            new HrmReportDisplay2Action(security, documents, patients, providers, null).execute();
-        }
-        assertThat(((HrmReportDisplayViewModel) request.getAttribute(HrmReportDisplay2Action.VIEW_MODEL_ATTR))
-                .reportUnparseable()).isTrue();
-        return Boolean.TRUE.equals(request.getAttribute("hrmReportTooLarge"));
+        ExtendedModelMap model = new ExtendedModelMap();
+        new HrmReportController(security, documents, patients, null, null, null)
+                .show(request, new MockHttpServletResponse(), user, model);
+        assertThat(((HrmReportDisplayViewModel) model.get("hrmReportViewModel")).reportUnparseable()).isTrue();
+        return Boolean.TRUE.equals(model.get("hrmReportTooLarge"));
     }
 
     @Test
@@ -378,7 +375,11 @@ class HrmUnreadableReportListUnitTest {
     }
 
     private Collection<LabResultData> inboxRows() {
-        return new HRMResultsData().populateHRMdocumentsResultsData(user, "999998", "N", null, null, false, 0, 20);
+        return new HRMResultsData(new HRMResultsData.Collaborators(
+                demographics, providers, patients, documents, security,
+                new HrmVersionService(documents, patients, security),
+                new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class))))
+                .populateHRMdocumentsResultsData(user, "999998", "N", null, null, false, 0, 20);
     }
 
     private void report(int id, String description, Integer patient, boolean fileExists) throws Exception {

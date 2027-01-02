@@ -131,13 +131,20 @@ const server = http.createServer(async (req, res) => {
     assert.ok(/<a id="trigger"\s+href="#">/.test(shortcutJsp), 'the service-date trigger is a link');
     assert.ok(/<textarea name="billDate" [^>]*readonly>/.test(shortcutJsp), 'the service dates go in a read-only textarea');
     assert.ok(!/id="billDate"/.test(shortcutJsp), 'the page names its date box without an id, as this case models');
-    const shortcutStart = shortcutJsp.indexOf('var MA = [];');
-    const shortcutEnd = shortcutJsp.indexOf('//]]>', shortcutStart);
-    assert.ok(shortcutStart >= 0 && shortcutEnd > shortcutStart, 'the service-date script is missing');
+    assert.ok(/<carlos:script src="\/js\/carlosPage\.js"/.test(shortcutJsp), 'the page loads carlosPage.js');
+    assert.ok(/<carlos:script src="\/js\/billing\/CA\/ON\/billingShortcutPg1\.js"/.test(shortcutJsp),
+      'the page loads billingShortcutPg1.js');
+    assert.ok(/data-start="billing\.shortcut\.pg1"/.test(shortcutJsp), 'the page starts billing.shortcut.pg1');
+    const shortcutJsPath = path.join(web, 'js/billing/CA/ON/billingShortcutPg1.js');
+    const shortcutJs = fs.readFileSync(shortcutJsPath, 'utf8');
+    assert.ok(shortcutJs.includes('var MA = [];') && shortcutJs.includes('inputField: "billDate"'),
+      'the service-date script is missing');
     const shortcut = await browser.newPage();
     const shortcutErrors = [];
     shortcut.on('pageerror', error => shortcutErrors.push(error.message));
-    await shortcut.setContent('<form name="titlesearch"><b id="label">Billing</b> <a id="trigger" href="#">[Service Date]</a><br>'
+    await shortcut.setContent('<div id="billingShortcutPg1Config" hidden data-start="billing.shortcut.pg1" '
+      + 'data-context-path="" data-rma-enabled="false"></div>'
+      + '<form name="titlesearch"><b id="label">Billing</b> <a id="trigger" href="#">[Service Date]</a><br>'
       + '<textarea name="billDate" cols="11" rows="5" readonly></textarea></form>');
     await shortcut.addStyleTag({path:path.join(web, 'library/flatpickr/flatpickr.min.css')});
     await shortcut.addScriptTag({path:path.join(web, 'library/flatpickr/flatpickr.min.js')});
@@ -145,7 +152,8 @@ const server = http.createServer(async (req, res) => {
     // The page loads its calendar lang file too; the legacy date formatter reads its day names.
     await shortcut.addScriptTag({path:path.join(web, 'share/calendar/lang/calendar-en.js')});
     await shortcut.addScriptTag({path:path.join(web, 'share/calendar/calendar-setup.js')});
-    await shortcut.addScriptTag({content:shortcutJsp.slice(shortcutStart, shortcutEnd)});
+    await shortcut.addScriptTag({path:path.join(web, 'js/carlosPage.js')});
+    await shortcut.addScriptTag({path:shortcutJsPath});
     const shortcutOpen = () => shortcut.locator('.flatpickr-calendar.open').count();
     await shortcut.locator('#trigger').click();
     assert.equal(await shortcutOpen(), 1, 'the service-date trigger opens the calendar');

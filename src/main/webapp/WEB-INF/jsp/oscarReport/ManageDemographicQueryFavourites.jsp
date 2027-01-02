@@ -27,36 +27,24 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin.reporting" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin.reporting");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-
+<%--
+    ManageDemographicQueryFavourites.jsp
+    Purpose: Lists saved demographic report queries for deletion.
+    Data (from DemographicReportController):
+    - savedQueries: list of saved query favourites (id, name).
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%@ page import="io.github.carlos_emr.carlos.report.data.RptSearchData,java.util.*" %>
-<%
-    RptSearchData searchData = new RptSearchData();
-    java.util.ArrayList queryArray = searchData.getQueryTypes();
-%>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
         <title>Manage Saved Demographic Queries</title>
     </head>
@@ -75,23 +63,19 @@
         </div>
 
         <form action="${pageContext.request.contextPath}/report/DeleteDemographicReport" method="post">
-            <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"/>
             <table class="table table-sm table-striped" style="font-size:13px;">
-                <%
-                    for (int i = 0; i < queryArray.size(); i++) {
-                        RptSearchData.SearchCriteria sc = (RptSearchData.SearchCriteria) queryArray.get(i);
-                        String qId = sc.id;
-                        String qName = sc.queryName;
-                %>
-                <tr>
-                    <td style="width:30px;"><input type="checkbox" name="queryFavourite" value="<carlos:encode value='<%= qId %>' context="htmlAttribute"/>"/></td>
-                    <td><carlos:encode value='<%= qName %>' context="html"/></td>
-                </tr>
-                <%}%>
+                <c:forEach var="savedQuery" items="${savedQueries}">
+                    <tr>
+                        <td style="width:30px;">
+                            <input type="checkbox" name="queryFavourite" value="${carlos:forHtmlAttribute(savedQuery.id)}"/>
+                        </td>
+                        <td>${carlos:forHtmlContent(savedQuery.name)}</td>
+                    </tr>
+                </c:forEach>
             </table>
             <div style="padding:5px 0;">
                 <input type="submit" value="Delete Selected" class="btn btn-sm btn-danger"/>
-                <a href="<%= request.getContextPath() %>/oscarReport/ViewReportDemographicReport" class="btn btn-sm btn-secondary">Cancel</a>
+                <a href="${pageContext.request.contextPath}/oscarReport/ViewReportDemographicReport" class="btn btn-sm btn-secondary">Cancel</a>
             </div>
         </form>
 

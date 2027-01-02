@@ -28,250 +28,37 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%-- ========== PAGE IMPORTS ========== --%>
-
-<%@ page import="java.util.*" %>
-
-<%@ page import="io.github.carlos_emr.carlos.lab.ca.on.*" %>
-<%@ page import="io.github.carlos_emr.carlos.util.*" %>
-
-<%@ page import="io.github.carlos_emr.carlos.lab.ca.all.util.CumulativeLabValuesComparator" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.xml.tree.*" %>
-
-<%@ page import="java.io.InputStream" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.lab.ca.on.CommonLabTestValues" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.PatientRecordAccess" %>
-<%@ page import="io.github.carlos_emr.carlos.demographic.PatientReadAccess" %>
-
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
-
-
-<%-- ========== TAGLIB DECLARATIONS ========== --%>
-<%@ taglib uri="jakarta.tags.core"      prefix="c"   %>
-<%@ taglib uri="jakarta.tags.fmt"       prefix="fmt" %>
-<%@ taglib uri="jakarta.tags.functions" prefix="fn"  %>
-<%@ taglib uri="carlos"                 prefix="carlos" %>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld"  prefix="oscar"    %>
-<%@ taglib uri="/WEB-INF/security.tld"   prefix="security" %>
-
-<%-- ========== SECURITY CHECK ========== --%>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_lab" rights="r" reverse="<%=true%>">
-    <%authed = false;%>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_lab");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%-- ========== BUSINESS LOGIC ========== --%>
-<%
-    String demographic_no = request.getParameter("demographic_no");
-    final Integer patient;
-    try {
-        patient = Integer.valueOf(demographic_no);
-        if (patient <= 0) throw new IllegalArgumentException("Invalid patient");
-    } catch (IllegalArgumentException invalidPatient) {
-        response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-        return;
-    }
-    SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    PatientRecordAccess.require(security, loggedInInfo, demographic_no, "_lab", "r");
-    PatientReadAccess.requirePatient(security, loggedInInfo, patient, "_lab", SecurityInfoManager.READ);
-
-    LinkedHashMap<String, String> nameMap = new LinkedHashMap<>();
-    List<String> idList = new ArrayList<>();
-    Map<String, LinkedHashMap<String, Hashtable>> measIdMap = new HashMap<>();
-    List<Hashtable<String, String>> dateList = new ArrayList<>();
-
-    try {
-        XmlDocument doc;
-        try (InputStream is = application.getResource("/WEB-INF/measurements.xml").openStream()) {
-            XmlTreeParser saxParser = io.github.carlos_emr.carlos.utility.XmlUtils.createSecureXmlTreeParser();
-            doc = saxParser.parse(is);
-        }
-
-        XmlElement root = doc.getRootElement();
-        List items = root.getChildren();
-
-        for (int i = 0; i < items.size(); i++) {
-            XmlElement elem = (XmlElement) items.get(i);
-            String loinc_code = elem.getAttributeValue("loinc_code");
-            String name       = elem.getAttributeValue("name");
-
-            if (!loinc_code.equalsIgnoreCase("NULL")) {
-                LinkedHashMap<String, Hashtable> idMap = new LinkedHashMap<>();
-                ArrayList labList = CommonLabTestValues.findValuesByLoinc(demographic_no, loinc_code);
-                for (int j = 0; j < labList.size(); j++) {
-                    Hashtable h  = (Hashtable) labList.get(j);
-                    String date  = (String) h.get("date");
-                    String id    = (String) h.get("lab_no");
-                    String key   = id + "|" + date;
-                    idMap.putIfAbsent(key, h);
-                    if (!idList.contains(key)) {
-                        idList.add(key);
-                        Hashtable<String, String> dateIdHash = new Hashtable<>();
-                        dateIdHash.put("date", date);
-                        dateIdHash.put("id",   id);
-                        dateIdHash.put("key",  key);
-                        dateList.add(dateIdHash);
-                    }
-                }
-                if (!labList.isEmpty()) {
-                    measIdMap.put(loinc_code, idMap);
-                    nameMap.put(loinc_code, name);
-                }
-            } else if (nameMap.isEmpty() && !"NULL".equalsIgnoreCase(name)) {
-                nameMap.put("NULL" + i, name);
-            } else if (!nameMap.isEmpty()) {
-                String[] nameMapKeys = nameMap.keySet().toArray(new String[0]);
-                String lastKey = nameMapKeys[nameMapKeys.length - 1];
-                if (lastKey.startsWith("NULL") && ("NULL".equalsIgnoreCase(name) || !nameMap.get(lastKey).equalsIgnoreCase("NULL"))) {
-                    nameMap.remove(lastKey);
-                    if (nameMapKeys.length > 1) {
-                        lastKey = nameMapKeys[nameMapKeys.length - 2];
-                        if (nameMap.get(lastKey) != null && nameMap.get(lastKey).equalsIgnoreCase("NULL") && name.equalsIgnoreCase("NULL")) {
-                            nameMap.remove(lastKey);
-                        }
-                    }
-                }
-                nameMap.put("NULL" + i, name);
-            }
-        }
-
-        if (!nameMap.isEmpty()) {
-            String[] nameMapKeys = nameMap.keySet().toArray(new String[0]);
-            if (nameMapKeys[nameMapKeys.length - 1].startsWith("NULL")) {
-                nameMap.remove(nameMapKeys[nameMapKeys.length - 1]);
-            }
-        }
-
-    } catch (Exception ex) {
-        MiscUtils.getLogger().error("Error loading cumulative lab values", ex);
-    }
-
-    CumulativeLabValuesComparator comp = new CumulativeLabValuesComparator();
-    Collections.sort(dateList, comp);
-
-    // Pre-format column header dates once so the view stays scriptlet-free
-    for (Hashtable<String, String> dateEntry : dateList) {
-        String rawDate   = dateEntry.get("date");
-        Date   labDate   = UtilDateUtilities.StringToDate(rawDate, "yyyy-MM-dd HH:mm:ss");
-        String formatted = (labDate != null) ? UtilDateUtilities.DateToString(labDate, "dd MMM yy") : rawDate;
-        dateEntry.put("formattedDate", formatted);
-    }
-
-    // Build a flat, view-friendly row list: one map per data or section-header row
-    List<Map<String, Object>> tableRows = new ArrayList<>();
-    for (Map.Entry<String, String> entry : nameMap.entrySet()) {
-        String loincCode = entry.getKey();
-        String testName  = entry.getValue();
-        Map<String, Object> row = new HashMap<>();
-        row.put("loincCode",  loincCode);
-        row.put("testName",   testName);
-        row.put("isSection",  loincCode.startsWith("NULL"));
-
-        if (!loincCode.startsWith("NULL")) {
-            LinkedHashMap<String, Hashtable> idMap = measIdMap.get(loincCode);
-            String latestVal  = "";
-            String latestDate = "";
-            String latestAbn  = "N";
-            if (idMap != null && !idMap.isEmpty()) {
-                Hashtable ht = idMap.get(idMap.keySet().iterator().next());
-                latestVal  = StringUtils.noNull((String) ht.get("result"));
-                latestDate = StringUtils.noNull((String) ht.get("date"));
-                latestAbn  = StringUtils.noNull((String) ht.get("abn"));
-                if (latestDate.length() >= 10) {
-                    latestDate = latestDate.substring(0, 10);
-                }
-            }
-            row.put("latestVal",  StringUtils.maxLenString(latestVal, 9, 8, "..."));
-            row.put("latestDate", latestDate);
-            row.put("latestAbn",  latestAbn);
-
-            // One cell map per dated column, in sorted date order
-            List<Map<String, String>> cells = new ArrayList<>();
-            for (Hashtable<String, String> dateEntry : dateList) {
-                String collection = dateEntry.get("key");
-                String cellVal = "";
-                String cellAbn = "N";
-                if (idMap != null) {
-                    Hashtable ht = idMap.get(collection);
-                    if (ht != null) {
-                        cellVal = StringUtils.noNull((String) ht.get("result"));
-                        cellAbn = StringUtils.noNull((String) ht.get("abn"));
-                    }
-                }
-                Map<String, String> cell = new HashMap<>();
-                cell.put("val", StringUtils.maxLenString(cellVal, 9, 8, "..."));
-                cell.put("abn", cellAbn);
-                cells.add(cell);
-            }
-            row.put("cells", cells);
-        }
-        tableRows.add(row);
-    }
-
-    pageContext.setAttribute("demographicNo", demographic_no);
-    pageContext.setAttribute("dateList",      dateList);
-    pageContext.setAttribute("tableRows",     tableRows);
-    pageContext.setAttribute("ctx",           request.getContextPath());
-    pageContext.setAttribute("providerNo",    session.getAttribute("user"));
-%>
-
-<%-- ========== BUNDLE (single, pre-DOCTYPE) ========== --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="lab.cumulativeLab3.unknownFlag" var="unknownFlag"/>
-
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="${pageContext.request.locale.language}">
+<html lang="${pageContext.response.locale.language}">
 <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <meta charset="UTF-8">
+    <link rel="icon" href="${ctx}/images/favicon.ico"/>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <title><fmt:message key="lab.cumulativeLab3.pageTitle"/></title>
-    <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-
-    <style>
-        body { padding: 0.75rem; }
-        /* Prevent column text from wrapping — lab values are compact */
-        #cumulativeLabTable th,
-        #cumulativeLabTable td { white-space: nowrap; font-size: 0.8rem; }
-        /* Section-header rows (e.g. "Hematology") */
-        .lab-section-header > td {
-            font-weight: 600;
-            background-color: #e8eaf6;
-            padding: 0.2rem 0.4rem;
-        }
-        /* Abnormal value highlighting */
-        td.abn-Y, td.abn-H { color: #d32f2f; font-weight: 600; }
-        td.abn-A, td.abn-L { color: #e65100; font-weight: 600; }
-        .dataTables_wrapper .dataTables_filter,
-        .dataTables_wrapper .dataTables_info,
-        .dataTables_wrapper .dataTables_paginate { font-size: 0.8rem; }
-    </style>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:stylesheet href="/share/css/searchBox.css"/>
+    <carlos:stylesheet href="/share/css/global.css"/>
+    <carlos:stylesheet href="/share/css/transitions.css"/>
+    <carlos:stylesheet href="/css/lab/cumulativeLabValues3.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
 </head>
 <body>
-
 <div class="d-flex align-items-center justify-content-between mb-2 pb-2 border-bottom">
-    <span class="fw-semibold small">
-        <oscar:nameage demographicNo="${carlos:forHtmlAttribute(demographicNo)}"/>
-    </span>
+    <span class="fw-semibold small"><carlos:encode value="${page.patientNameAge}"/></span>
     <span class="small text-muted">
-        <a href="<%=request.getContextPath()%>/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a>
+        <a href="${ctx}/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a>
         &nbsp;|&nbsp;
-        <a href="<%=request.getContextPath()%>/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a>
+        <a href="${ctx}/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a>
     </span>
 </div>
 
@@ -281,64 +68,51 @@
     </p>
     <table id="cumulativeLabTable" class="table table-sm table-bordered table-hover">
         <thead class="table-light">
-            <tr>
-                <th><fmt:message key="lab.cumulativeLab3.colTest"/></th>
-                <th><fmt:message key="lab.cumulativeLab3.colLatestValue"/></th>
-                <th><fmt:message key="lab.cumulativeLab3.colLastDone"/></th>
-                <c:forEach items="${dateList}" var="dateEntry">
-                    <th>
-                        <a href="#"
-                           data-seg-id="${carlos:forHtmlAttribute(dateEntry['id'])}"
-                           title="${carlos:forHtmlAttribute(dateEntry['date'])}"
-                           data-provider-no="${carlos:forHtmlAttribute(providerNo)}"
-                           onclick="reportWindow('${carlos:forJavaScriptAttribute(ctx)}/lab/CA/ALL/ViewLabDisplay?segmentID=' + this.dataset.segId + '&amp;providerNo=' + this.dataset.providerNo); return false;">
-                            ${carlos:forHtml(dateEntry['formattedDate'])}
-                        </a>
-                    </th>
-                </c:forEach>
-            </tr>
+        <tr>
+            <th scope="col"><fmt:message key="lab.cumulativeLab3.colTest"/></th>
+            <th scope="col"><fmt:message key="lab.cumulativeLab3.colLatestValue"/></th>
+            <th scope="col"><fmt:message key="lab.cumulativeLab3.colLastDone"/></th>
+            <c:forEach items="${page.dateHeaders}" var="dateEntry">
+                <th scope="col">
+                    <a href="${carlos:forHtmlAttribute(dateEntry.reportUrl)}"
+                       data-seg-id="${carlos:forHtmlAttribute(dateEntry.id)}"
+                       title="${carlos:forHtmlAttribute(dateEntry.rawDate)}"
+                       data-on-click="open-window"
+                       data-window="labreport"
+                       data-window-size="960x660">
+                        <carlos:encode value="${dateEntry.formattedDate}"/>
+                    </a>
+                </th>
+            </c:forEach>
+        </tr>
         </thead>
         <tbody>
-            <c:forEach items="${tableRows}" var="row">
-                <c:choose>
-                    <c:when test="${row['isSection']}">
-                        <c:choose>
-                            <c:when test="${row['testName'] eq 'NULL'}">
-                                <tr class="lab-section-header">
-                                    <td colspan="${3 + fn:length(dateList)}">&nbsp;</td>
-                                </tr>
-                            </c:when>
-                            <c:otherwise>
-                                <tr class="lab-section-header">
-                                    <td colspan="${3 + fn:length(dateList)}">${carlos:forHtml(row['testName'])}</td>
-                                </tr>
-                            </c:otherwise>
-                        </c:choose>
-                    </c:when>
-                    <c:otherwise>
-                        <tr>
-                            <td>${carlos:forHtml(row['testName'])}</td>
-                            <td class="abn-${carlos:forHtmlAttribute(row['latestAbn'])}">${carlos:forHtml(row['latestVal'])}<c:if test="${row['latestAbn'] eq 'U'}"> <abbr title="${carlos:forHtmlAttribute(unknownFlag)}">?</abbr></c:if></td>
-                            <td>${carlos:forHtml(row['latestDate'])}</td>
-                            <c:forEach items="${row['cells']}" var="cell">
-                                <td class="abn-${carlos:forHtmlAttribute(cell['abn'])}">${carlos:forHtml(cell['val'])}<c:if test="${cell['abn'] eq 'U'}"> <abbr title="${carlos:forHtmlAttribute(unknownFlag)}">?</abbr></c:if></td>
-                            </c:forEach>
-                        </tr>
-                    </c:otherwise>
-                </c:choose>
-            </c:forEach>
+        <c:forEach items="${page.rows}" var="row">
+            <c:choose>
+                <c:when test="${row.section}">
+                    <tr class="lab-section-header">
+                        <td colspan="${carlos:forHtmlAttribute(page.columnCount)}">
+                            <c:choose>
+                                <c:when test="${row.blankSection}">&nbsp;</c:when>
+                                <c:otherwise><carlos:encode value="${row.testName}"/></c:otherwise>
+                            </c:choose>
+                        </td>
+                    </tr>
+                </c:when>
+                <c:otherwise>
+                    <tr>
+                        <td><carlos:encode value="${row.testName}"/></td>
+                        <td class="abn-${carlos:forHtmlAttribute(row.latestAbn)}"><carlos:encode value="${row.latestValue}"/><c:if test="${row.latestUnknownFlag}"> <abbr title="${carlos:forHtmlAttribute(unknownFlag)}">?</abbr></c:if></td>
+                        <td><carlos:encode value="${row.latestDate}"/></td>
+                        <c:forEach items="${row.cells}" var="cell">
+                            <td class="abn-${carlos:forHtmlAttribute(cell.abn)}"><carlos:encode value="${cell.value}"/><c:if test="${cell.unknownFlag}"> <abbr title="${carlos:forHtmlAttribute(unknownFlag)}">?</abbr></c:if></td>
+                        </c:forEach>
+                    </tr>
+                </c:otherwise>
+            </c:choose>
+        </c:forEach>
         </tbody>
     </table>
 </div>
-
-<script>
-
-    function reportWindow(page) {
-        var props = 'height=660,width=960,location=no,scrollbars=yes,menubar=no,toolbar=no,resizable=yes,top=0,left=0';
-        var popup = window.open(page, 'labreport', props);
-        if (popup) { popup.focus(); }
-    }
-</script>
-
 </body>
 </html>

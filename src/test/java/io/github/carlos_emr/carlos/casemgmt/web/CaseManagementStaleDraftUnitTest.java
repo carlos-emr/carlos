@@ -4,16 +4,14 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -25,8 +23,11 @@ import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
@@ -36,9 +37,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -49,7 +48,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * A draft whose note was revised after the draft was stored can no longer be saved: the save of an
@@ -75,7 +73,6 @@ class CaseManagementStaleDraftUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager security;
     private LoggedInInfo login;
     private CarlosProperties properties;
-    private Map<String, Object> forms;
     private CaseManagementTmpSave draft;
     private CaseManagementNote older;
     private CaseManagementNote newest;
@@ -85,6 +82,11 @@ class CaseManagementStaleDraftUnitTest extends CarlosUnitTestBase {
         manager = createAndRegisterMock(CaseManagementManager.class);
         locks = createAndRegisterMock(CasemgmtNoteLockDao.class);
         createAndRegisterMock(OscarAppointmentDao.class);
+        createAndRegisterMock(SecObjPrivilegeDao.class);
+        createAndRegisterMock(SystemPreferencesDao.class);
+        createAndRegisterMock(ProgramDao.class);
+        registerMock(org.springframework.transaction.PlatformTransactionManager.class,
+                new io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager());
         security = createAndRegisterMock(SecurityInfoManager.class);
         login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
@@ -100,7 +102,6 @@ class CaseManagementStaleDraftUnitTest extends CarlosUnitTestBase {
         properties = mock(CarlosProperties.class);
         when(properties.getProperty(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
         when(properties.isPropertyActive("encounter.empty_new_note")).thenReturn(true);
-        forms = new HashMap<>();
 
         request = new MockHttpServletRequest("POST", "/carlos/CaseManagementEntry");
         request.setContextPath("/carlos");
@@ -297,6 +298,41 @@ class CaseManagementStaleDraftUnitTest extends CarlosUnitTestBase {
         assertNoDraftShown();
     }
 
+    /** "New Note" of the classic chart: the page cannot show a draft beside the note, so the draft itself is opened. */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 501})
+    void shouldOpenTheWaitingDraft_whenTheClassicChartAsksForANewNote(int noteOfTheDraft) throws Exception {
+        draft.setNoteId(noteOfTheDraft);
+        when(manager.getNewerRevision(draft)).thenReturn(null);
+        request.setParameter("note_edit", "new");
+        request.setParameter("resumeDraft", "true");
+
+        CaseManagementEntryFormBean editor = openChart();
+
+        assertThat(editor.getCaseNote_note()).isEqualTo(DRAFT_TEXT);
+        assertThat(editor.getCaseNote().getId()).isEqualTo(noteOfTheDraft == 0 ? null : 501L);
+        assertThat(editor.isRestoredDraftPending()).isTrue();
+        assertThat(request.getAttribute("encounterDraftId")).isEqualTo(42);
+        verify(manager, never()).deleteTmpSave(any(), any(), any());
+        verify(manager, never()).discardTmpSave(any(), any(), any(), anyInt());
+    }
+
+    @Test
+    void shouldOpenANewNote_whenNoDraftWaitsForTheClassicChart() throws Exception {
+        when(manager.getTmpSave(PROVIDER, PATIENT, PROGRAM)).thenReturn(null);
+        CaseManagementNote unsigned = note(777L, PROVIDER, false, "FAKE unsigned visit note");
+        when(manager.getLastSaved(PROGRAM, PATIENT, PROVIDER)).thenReturn(unsigned);
+        request.setParameter("note_edit", "new");
+        request.setParameter("resumeDraft", "true");
+
+        CaseManagementEntryFormBean editor = openChart();
+
+        assertThat(editor.getCaseNote().getId()).isNull();
+        assertThat(editor.getCaseNote_note()).isEmpty();
+        assertThat(request.getAttribute("newNote")).isEqualTo("true");
+        assertNothingRestored(editor);
+    }
+
     private void assertNothingRestored(CaseManagementEntryFormBean editor) {
         assertThat(editor.isRestoredDraftPending()).isFalse();
         assertThat(editor.selectedDraftId()).isNull();
@@ -335,22 +371,17 @@ class CaseManagementStaleDraftUnitTest extends CarlosUnitTestBase {
     }
 
     private CaseManagementEntryFormBean openChart() throws Exception {
-        CaseManagementEntry2Action action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
-        action.request = request;
-        action.response = response;
-        action.caseManagementMgr = manager;
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", locks);
-        ReflectionTestUtils.setField(action, "securityInfoManager", security);
-        action.withSession(forms);
-        doReturn("FAKE-Last, FAKE-First").when(action).getDemoName(anyString());
-        doReturn("40").when(action).getDemoAge(anyString());
-        doReturn("1986-01-01").when(action).getDemoDOB(anyString());
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementView2Action.class)) {
+        // The issue list of the page has tests of its own; the note and its text are not built there.
+        when(manager.getDemoName(anyString())).thenReturn("FAKE-Last, FAKE-First");
+        when(manager.getDemoAge(anyString())).thenReturn("40");
+        when(manager.getDemoDOB(anyString())).thenReturn("1986-01-01");
+        CaseManagementEntryController action = newController(CaseManagementEntryController.class, manager, locks, security,
+                mock(CaseManagementIssueListLoader.class));
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
-            assertThat(action.edit()).isEqualTo("view");
+            assertThat(action.edit(request, response)).isEqualTo("casemgmt/CaseManagementEntry");
         }
-        return (CaseManagementEntryFormBean) forms.get(ChartProgramContext.formKey(request, PATIENT));
+        return (CaseManagementEntryFormBean) session.getAttribute(ChartProgramContext.formKey(request, PATIENT));
     }
 
     private CaseManagementNote note(long id, String provider, boolean signed, String text) {

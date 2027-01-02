@@ -6,19 +6,27 @@ package io.github.carlos_emr.carlos.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.RBTGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.RBTGroup;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.managers.RBTGroupManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads;
+import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportObjectGeneric;
+import io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateGroupsController;
+import io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateLibraryController;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.jsp.tagext.TagSupport;
 import java.nio.file.Path;
 import java.util.List;
 import org.jsoup.nodes.Document;
@@ -30,7 +38,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.transaction.PlatformTransactionManager;
+
 
 /**
  * Renders the six Report by Template pages, each the way its route's action leaves the request,
@@ -47,17 +58,13 @@ import org.junit.jupiter.params.provider.ValueSource;
  * the packaged checks never looked at layout. Computed styles (the bar's {@code position},
  * {@code overflow-x}, print hiding) need a browser and are outside this render test.</p>
  *
- * <p>The fixture has no Struts, so the {@code /struts-tags} URI that {@code addEditTemplate.jsp}
- * declares is mapped by a test TLD to {@link NoActionErrorsTag}, which renders nothing, as
- * {@code <s:if test="hasActionErrors()">} does when the action reported no error. The pages' data
- * comes from a mocked {@link ReportTemplatesDao}, read through the real {@code ReportManager}, and
- * a mocked {@link RBTGroupManager}; none of the classes the pages run keeps a {@code SpringUtils}
- * bean in a static field. Public, because Jasper's generated page code names the nested tag
- * handler.</p>
+ * <p>The pages' data comes from a mocked {@link ReportTemplatesDao}, read through the real
+ * {@code ReportManager}, and a mocked {@link RBTGroupManager}; none of the classes the pages run
+ * keeps a {@code SpringUtils} bean in a static field.</p>
  */
 @Tag("integration")
 @Tag("report")
-public class ReportByTemplateLayoutJspIntegrationTest {
+class ReportByTemplateLayoutJspIntegrationTest {
     private static final String DIRECTORY = "/WEB-INF/jsp/oscarReport/reportByTemplate/";
     private static final String STYLESHEET = "/oscarReport/reportByTemplate/reportByTemplateLayout.css";
     private static final String CONTEXT = JspRenderServer.CONTEXT_PATH;
@@ -67,41 +74,16 @@ public class ReportByTemplateLayoutJspIntegrationTest {
     private static final String TITLE = "FAKE <i>Template</i> & Co";
     private static final String DESCRIPTION = "FAKE description";
     private static final String GROUP = "FAKE Group";
+    private static final String GROUP_WITH_A_DELETED_TEMPLATE = "FAKE Group with a deleted template";
     private static final String RESULT_TABLE = "<table class=\"reportTable\"><thead><tr><th>FAKE column</th></tr></thead>"
             + "<tbody><tr><td>FAKE value</td></tr></tbody></table>";
-
-    /** Maps the {@code /struts-tags} URI of addEditTemplate.jsp to the stand-in below. */
-    private static final String STRUTS_TAGS_STAND_IN = """
-            <?xml version="1.0" encoding="UTF-8" ?>
-            <taglib xmlns="http://java.sun.com/xml/ns/javaee"
-                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                    xsi:schemaLocation="http://java.sun.com/xml/ns/javaee http://java.sun.com/xml/ns/javaee/web-jsptaglibrary_2_1.xsd"
-                    version="2.1">
-                <tlib-version>1.0</tlib-version>
-                <short-name>s</short-name>
-                <uri>/struts-tags</uri>
-                <tag>
-                    <name>if</name>
-                    <tag-class>%1$s</tag-class>
-                    <body-content>JSP</body-content>
-                    <attribute>
-                        <name>test</name>
-                        <required>true</required>
-                        <rtexprvalue>false</rtexprvalue>
-                    </attribute>
-                </tag>
-                <tag>
-                    <name>actionerror</name>
-                    <tag-class>%1$s</tag-class>
-                    <body-content>empty</body-content>
-                </tag>
-            </taglib>
-            """.formatted(NoActionErrorsTag.class.getName());
 
     @TempDir
     static Path directory;
     private static JspRenderServer server;
     private static final LoggedInInfo DELEGATED_AUTHOR = loggedInAs("999997");
+    private static final LoggedInInfo OUTSIDER = loggedInAs("999996");
+    private static final ReportTemplatesDao TEMPLATES = mock(ReportTemplatesDao.class);
 
     private static LoggedInInfo loggedInAs(String providerNo) {
         LoggedInInfo info = new LoggedInInfo();
@@ -123,42 +105,62 @@ public class ReportByTemplateLayoutJspIntegrationTest {
         template.setSequence(Boolean.FALSE);
         template.setActive(1);
         template.setUuid("FAKE-template-uuid");
-        ReportTemplatesDao templates = mock(ReportTemplatesDao.class);
-        when(templates.findActive()).thenReturn(List.of(template));
-        when(templates.find((Object) TEMPLATE_NUMBER)).thenReturn(template);
+        when(TEMPLATES.findActive()).thenReturn(List.of(template));
+        when(TEMPLATES.find((Object) TEMPLATE_NUMBER)).thenReturn(template);
 
-        RBTGroup member = new RBTGroup();
-        member.setGroupName(GROUP);
-        member.setTemplateId(TEMPLATE_NUMBER);
         RBTGroupManager groups = mock(RBTGroupManager.class);
         when(groups.getTemplateGroups(any())).thenReturn(List.of(GROUP));
-        when(groups.getGroup(any(), any())).thenReturn(List.of(member));
+        when(groups.getGroup(any(), eq(GROUP))).thenReturn(List.of(member(GROUP, TEMPLATE_NUMBER)));
+        when(groups.getGroup(any(), eq(GROUP_WITH_A_DELETED_TEMPLATE))).thenReturn(List.of(
+                member(GROUP_WITH_A_DELETED_TEMPLATE, 0), member(GROUP_WITH_A_DELETED_TEMPLATE, TEMPLATE_NUMBER),
+                member(GROUP_WITH_A_DELETED_TEMPLATE, 8)));
 
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         io.github.carlos_emr.carlos.model.security.Secuserrole adminRole = new io.github.carlos_emr.carlos.model.security.Secuserrole();
         adminRole.setRoleName("admin");
-        when(security.getRoles(any())).thenReturn(List.of(adminRole));
-        when(security.hasPrivilegeReadOnly(any(), org.mockito.ArgumentMatchers.eq("_admin"),
-                org.mockito.ArgumentMatchers.eq(SecurityInfoManager.WRITE), org.mockito.ArgumentMatchers.isNull()))
-                .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR);
+        when(security.getRoles(any())).thenAnswer(call -> call.getArgument(0) == OUTSIDER ? List.of() : List.of(adminRole));
+        when(security.hasPrivilegeReadOnly(any(), eq("_admin"),
+                eq(SecurityInfoManager.WRITE), isNull()))
+                .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR && call.getArgument(0) != OUTSIDER);
 
-        when(security.hasPrivilegeReadOnly(any(), org.mockito.ArgumentMatchers.eq("_admin"),
-                org.mockito.ArgumentMatchers.eq(SecurityInfoManager.READ), org.mockito.ArgumentMatchers.isNull()))
-                .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR);
+        when(security.hasPrivilegeReadOnly(any(), eq("_admin"),
+                eq(SecurityInfoManager.READ), isNull()))
+                .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR && call.getArgument(0) != OUTSIDER);
         when(security.hasPrivilegeReadOnly(org.mockito.ArgumentMatchers.same(DELEGATED_AUTHOR),
-                org.mockito.ArgumentMatchers.eq("_admin.reporting"),
-                org.mockito.ArgumentMatchers.eq(SecurityInfoManager.WRITE), org.mockito.ArgumentMatchers.isNull()))
+                eq("_admin.reporting"),
+                eq(SecurityInfoManager.WRITE), isNull()))
                 .thenReturn(true);
+
+        when(security.hasPrivilege(any(), eq("_admin"),
+                eq(SecurityInfoManager.WRITE), isNull()))
+                .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR && call.getArgument(0) != OUTSIDER);
+
+        when(security.hasPrivilege(any(), eq("_admin"), eq(SecurityInfoManager.READ), isNull()))
+                .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR && call.getArgument(0) != OUTSIDER);
+        when(security.hasPrivilege(any(), eq("_report"), eq(SecurityInfoManager.READ), isNull()))
+                .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR && call.getArgument(0) != OUTSIDER);
+        ReportManager templates = new ReportManager(TEMPLATES, mock(RBTGroupDao.class), security,
+                mock(PlatformTransactionManager.class));
 
         server = JspRenderServer.builder(directory)
                 .jsp(DIRECTORY + "homePage.jsp", DIRECTORY + "addEditTemplate.jsp", DIRECTORY + "reportConfiguration.jsp",
                         DIRECTORY + "viewTemplate.jsp", DIRECTORY + "resultReport.jsp", DIRECTORY + "templateGroups.jsp",
                         STYLESHEET)
-                .file("/WEB-INF/struts-tags-stand-in.tld", STRUTS_TAGS_STAND_IN)
+                .controller(ReportTemplateLibraryController.class,
+                        () -> new ReportTemplateLibraryController(templates, groups, security))
+                .controller(ReportTemplateGroupsController.class,
+                        () -> new ReportTemplateGroupsController(groups, templates, security))
                 .grantRole("admin", "x", security)
-                .bean(ReportTemplatesDao.class, templates)
+                .bean(ReportTemplatesDao.class, TEMPLATES)
                 .bean(RBTGroupManager.class, groups)
                 .start();
+    }
+
+    private static RBTGroup member(String group, int template) {
+        RBTGroup member = new RBTGroup();
+        member.setGroupName(group);
+        member.setTemplateId(template);
+        return member;
     }
 
     @AfterAll
@@ -170,10 +172,11 @@ public class ReportByTemplateLayoutJspIntegrationTest {
 
     @Test
     void shouldLinkToTemplateEditing_whenTheLibraryOpensForADelegatedAuthor() throws Exception {
-        Document html = server.render(DIRECTORY + "homePage.jsp", request -> {
-            signIn(request);
-            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), DELEGATED_AUTHOR);
-        }).assertOk().document();
+        Document html = server.open("/oscarReport/reportByTemplate/ViewHomePage")
+                .render(request -> {
+                    signIn(request);
+                    LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), DELEGATED_AUTHOR);
+                }).assertOk().document();
 
         assertThat(html.select("#rbtTable a[href$='ViewAddEditTemplate?templateid=" + TEMPLATE_ID + "']").text())
                 .isEqualTo(TITLE);
@@ -188,7 +191,7 @@ public class ReportByTemplateLayoutJspIntegrationTest {
         Document html = render(page).assertOk().document();
 
         List<Element> layout = html.select("link").stream()
-                .filter(link -> (CONTEXT + STYLESHEET).equals(link.attr("href"))).toList();
+                .filter(link -> link.attr("href").startsWith(CONTEXT + STYLESHEET)).toList();
         assertThat(layout).hasSize(1);
         assertThat(layout.get(0).attr("rel")).isEqualTo("stylesheet");
         assertThat(layout.get(0).parent()).isSameAs(html.head());
@@ -242,8 +245,45 @@ public class ReportByTemplateLayoutJspIntegrationTest {
         assertThat(region.attr("tabindex")).isEqualTo("0");
         assertThat(region.select("table.reportTable td").text()).isEqualTo("FAKE value");
         // Keep the export result while the page is cached for back/forward navigation.
-        assertThat(html.body().attr("onpagehide")).isEqualTo("if (!event.persisted) clearSession()");
+        assertThat(html.body().attr("data-start")).isEqualTo("rbt.result");
+        assertThat(html.body().attr("data-clear-session-url"))
+                .isEqualTo(CONTEXT + "/oscarReport/reportByTemplate/ViewClearSession");
         assertThat(html.body().hasAttr("onunload")).isFalse();
+    }
+
+    /** One form for a query, with an address for each kind of file. */
+    @Test
+    void shouldNameTheAddressOfEachFile_onTheResultPage() throws Exception {
+        Document html = server.render(DIRECTORY + "resultReport.jsp", request -> {
+            signIn(request);
+            request.setAttribute("rbtCanAuthor", true);
+            request.setAttribute("rbtCanViewGroups", true);
+            request.setAttribute("reportobject", new ReportObjectGeneric(TEMPLATE_ID, TITLE, DESCRIPTION));
+            request.setAttribute("sql", "SELECT 1");
+            request.setAttribute("resultsethtml", RESULT_TABLE);
+            request.setAttribute(ReportCsvDownloads.TOKEN_ATTRIBUTE, "FAKE-token");
+            request.setAttribute(ReportCsvDownloads.DOWNLOADS_ATTRIBUTE, List.of(true));
+            request.setAttribute("reportResult",
+                    io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateResultViewModel.from(request));
+        }).assertOk().document();
+
+        Element form = html.select("form:has(input[name=resultToken])").first();
+        assertThat(form.attr("method")).isEqualTo("post");
+        assertThat(form.attr("action")).isEqualTo(CONTEXT + "/oscarReport/reportByTemplate/ReportResultExportCsv");
+        assertThat(form.select("input[value='Export to CSV']").hasAttr("formaction")).isFalse();
+        assertThat(form.select("input[value='Export to XLSX']").attr("formaction"))
+                .isEqualTo(CONTEXT + "/oscarReport/reportByTemplate/ReportResultExportSpreadsheet");
+        assertThat(form.select("input[type=hidden]").eachAttr("name")).contains("resultToken", "resultIndex", "templateid");
+    }
+
+    @Test
+    void shouldTellThatTheServiceIsGone_onTheAddressOfTheExport() throws Exception {
+        Document html = server.open("/oscarReport/reportByTemplate/exportTemplateAction").parameter("templateid", TEMPLATE_ID)
+                .render(ReportByTemplateLayoutJspIntegrationTest::signIn).assertOk().document();
+
+        assertThat(html.select(".alert").text())
+                .contains("The K2A export service has been discontinued and is no longer available");
+        assertThat(html.select("h3").text()).contains(TITLE);
     }
 
     @Test
@@ -251,6 +291,8 @@ public class ReportByTemplateLayoutJspIntegrationTest {
         String error = "FAKE <b onmouseover=x>group</b> & \"name\" already exists";
 
         JspRenderServer.RenderedPage page = server.render(DIRECTORY + "templateGroups.jsp", request -> {
+            request.setAttribute("rbtCanAuthor", true);
+            request.setAttribute("rbtCanViewGroups", true);
             request.setAttribute("rbtGroups", List.of(GROUP));
             request.setAttribute("errormsg", error);
         }).assertOk();
@@ -264,21 +306,146 @@ public class ReportByTemplateLayoutJspIntegrationTest {
         assertThat(render("templateGroups.jsp").assertOk().document().select("div.alert-danger[role=alert]")).isEmpty();
     }
 
+    /** The group has no row of its own, only the one of its template. */
+    @Test
+    void shouldShowTheTemplate_whenItIsTheOnlyRowOfTheGroup() throws Exception {
+        Document html = openGroup(GROUP);
+
+        assertThat(html.select("#groupData tbody tr").eachText()).containsExactly(TITLE + " " + DESCRIPTION);
+        assertThat(html.select("#groupData form[action$='/actions/remFromGroup'] input[name=tid]").eachAttr("value"))
+                .containsExactly(TEMPLATE_ID);
+    }
+
+    @Test
+    void shouldOfferToRemoveATemplate_thatHasBeenDeleted() throws Exception {
+        Document html = openGroup(GROUP_WITH_A_DELETED_TEMPLATE);
+
+        assertThat(html.select("#groupData tbody tr").eachText()).containsExactly(TITLE + " " + DESCRIPTION,
+                "Error in retrieving template. The template may have been deleted.");
+        assertThat(html.select("#groupData form[action$='/actions/remFromGroup'] input[name=tid]").eachAttr("value"))
+                .containsExactly(TEMPLATE_ID, "8");
+    }
+
+    @Test
+    void shouldShowTheOtherGroups_whenTheGroupHasBeenDeleted() throws Exception {
+        Document html = openGroup("FAKE Group of yesterday");
+
+        assertThat(html.select("div.alert-danger[role=alert]").text())
+                .isEqualTo("This Report by Template group no longer exists");
+        assertThat(html.select("#groupListTbl tbody tr td:first-child").eachText()).containsExactly(GROUP);
+    }
+
+    private static Document openGroup(String group) throws Exception {
+        return server.open("/oscarReport/reportByTemplate/actions/tempInGroup").parameter("groupName", group)
+                .render(ReportByTemplateLayoutJspIntegrationTest::signIn).assertOk().document();
+    }
+
+    /** The servlet refuses an empty file before the upload action runs; only the page can say why. */
+    @Test
+    void shouldSayWhyAFileWasRefused_onTheEditor() throws Exception {
+        Document html = server.open("/oscarReport/reportByTemplate/uploadNewTemplate")
+                .file("templateFile", "FAKE <b>empty.xml", "text/xml", "")
+                .render(ReportByTemplateLayoutJspIntegrationTest::signIn).assertOk().document();
+
+        assertThat(html.select("div.alert-danger[role=alert] > ul.errorMessage > li").eachText())
+                .containsExactly("The file \"FAKE <b>empty.xml\" is empty.");
+        assertThat(html.select("ul.errorMessage b")).isEmpty();
+        assertThat(render("addEditTemplate.jsp").assertOk().document().select("ul.errorMessage")).isEmpty();
+    }
+
+    @Test
+    void shouldShowTheTextOfARefusedFile_toBePutRight() throws Exception {
+        String xml = "<report-list><report title=\"FAKE A &amp; B\"></report></report-list>";
+
+        Document html = server.open("/oscarReport/reportByTemplate/uploadNewTemplate")
+                .file("templateFile", "report-template.xml", "text/xml", xml)
+                .render(ReportByTemplateLayoutJspIntegrationTest::signIn).assertOk().document();
+
+        assertThat(html.select("div.alert-danger").text()).contains("Error: Attribute 'description' missing in <report> tag");
+        assertThat(html.select("form[action$=/addTemplate] textarea[name=xmltext]").eachText()).containsExactly(xml);
+        assertThat(html.select("#uploadReportXml")).isEmpty();
+    }
+
+    /** Each form of the editor names the operation in its address. */
+    @ParameterizedTest
+    @CsvSource({"'','',uploadNewTemplate,Upload & Add,Add Template", "'',1,addTemplate,Save,Add Template",
+            "7,'',uploadChangedTemplate,Upload & Edit,Edit : FAKE <i>Template</i> & Co FAKE description",
+            "7,1,updateTemplate,Save,Edit : FAKE <i>Template</i> & Co FAKE description"})
+    void shouldPostToTheAddressOfTheOperation_fromTheEditor(String template, String asText, String operation, String button,
+            String heading) throws Exception {
+        Document html = server.open("/oscarReport/reportByTemplate/ViewAddEditTemplate").parameter("templateid", template)
+                .parameter("opentext", asText).render(ReportByTemplateLayoutJspIntegrationTest::signIn).assertOk().document();
+
+        Element form = html.selectFirst("form[method=post]");
+        assertThat(form.attr("action")).isEqualTo(CONTEXT + "/oscarReport/reportByTemplate/" + operation);
+        assertThat(form.select("input[type=submit]").first().attr("value")).isEqualTo(button);
+        assertThat(form.select("input[name=action]")).isEmpty();
+        assertThat(html.select("h3").text()).isEqualTo(heading);
+        assertThat(form.select("textarea[name=xmltext]")).hasSize(asText.isEmpty() ? 0 : 1);
+        if (!template.isEmpty()) {
+            assertThat(form.select("input[name=templateid]").attr("value")).isEqualTo(TEMPLATE_ID);
+        }
+    }
+
+    @Test
+    void shouldPostTheDeletion_fromTheConfigurationOfATemplate() throws Exception {
+        Document html = render("reportConfiguration.jsp").assertOk().document();
+        Element deleteLink = html.selectFirst("[data-on-click='rbt.config.delete']");
+        assertThat(deleteLink).isNotNull();
+        assertThat(deleteLink.attr("data-template-id")).isEqualTo(TEMPLATE_ID);
+        assertThat(deleteLink.attr("data-delete-url"))
+                .isEqualTo(CONTEXT + "/oscarReport/reportByTemplate/deleteTemplate");
+        String js = java.nio.file.Files.readString(
+                Path.of("src/main/webapp/js/report/reportTemplateConfig.js"),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(js).contains("window.carlosPostForm(deleteUrl, {templateid: templateId});");
+    }
+
+    /** The controller refuses an unauthorized user before reading the template. */
+    @Test
+    void shouldLeaveTemplateAlone_whenUserHasNoRight() throws Exception {
+        clearInvocations(TEMPLATES);
+
+        JspRenderServer.RenderedPage page = server.open("/oscarReport/reportByTemplate/ViewAddEditTemplate")
+                .parameter("templateid", TEMPLATE_ID)
+                .render(request -> {
+                    signIn(request);
+                    request.getSession().setAttribute("userrole", "receptionist");
+                    LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), OUTSIDER);
+                });
+
+        assertThat(page.status()).isEqualTo(403);
+        verifyNoInteractions(TEMPLATES);
+    }
+
     /** Renders a page with the request its route's action leaves. */
     private static JspRenderServer.RenderedPage render(String page) throws Exception {
         String jsp = DIRECTORY + page;
         return switch (page) {
-            case "reportConfiguration.jsp", "viewTemplate.jsp" -> server.request(jsp)
+            case "homePage.jsp" -> server.open("/oscarReport/reportByTemplate/ViewHomePage")
+                    .render(ReportByTemplateLayoutJspIntegrationTest::signIn);
+            case "addEditTemplate.jsp" -> server.open("/oscarReport/reportByTemplate/ViewAddEditTemplate")
+                    .render(ReportByTemplateLayoutJspIntegrationTest::signIn);
+            case "reportConfiguration.jsp" -> server.open("/oscarReport/reportByTemplate/ViewReportConfiguration")
+                    .parameter("templateid", TEMPLATE_ID)
+                    .render(ReportByTemplateLayoutJspIntegrationTest::signIn);
+            case "viewTemplate.jsp" -> server.open("/oscarReport/reportByTemplate/ViewViewTemplate")
                     .parameter("templateid", TEMPLATE_ID)
                     .render(ReportByTemplateLayoutJspIntegrationTest::signIn);
             case "resultReport.jsp" -> server.render(jsp, request -> {
                 signIn(request);
+                request.setAttribute("rbtCanAuthor", true);
+                request.setAttribute("rbtCanViewGroups", true);
                 request.setAttribute("reportobject", new ReportObjectGeneric(TEMPLATE_ID, TITLE, DESCRIPTION));
                 request.setAttribute("sql", "SELECT 1");
                 request.setAttribute("resultsethtml", RESULT_TABLE);
+                request.setAttribute("reportResult",
+                        io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateResultViewModel.from(request));
             });
             case "templateGroups.jsp" -> server.render(jsp, request -> {
                 signIn(request);
+                request.setAttribute("rbtCanAuthor", true);
+                request.setAttribute("rbtCanViewGroups", true);
                 request.setAttribute("rbtGroups", List.of(GROUP));
             });
             default -> server.render(jsp, ReportByTemplateLayoutJspIntegrationTest::signIn);
@@ -290,23 +457,5 @@ public class ReportByTemplateLayoutJspIntegrationTest {
         request.getSession().setAttribute("userrole", "admin");
         request.getSession().setAttribute("user", "999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInAs("999998"));
-    }
-
-    /**
-     * Stand-in for Struts' {@code <s:if>} and {@code <s:actionerror/>} on addEditTemplate.jsp:
-     * renders nothing, as they do when the action reported no error.
-     */
-    public static final class NoActionErrorsTag extends TagSupport {
-        private static final long serialVersionUID = 1L;
-
-        /** The OGNL test, {@code hasActionErrors()}; there is no action here, so it is false. */
-        public void setTest(String test) {
-            // Nothing to evaluate without Struts.
-        }
-
-        @Override
-        public int doStartTag() {
-            return SKIP_BODY;
-        }
     }
 }

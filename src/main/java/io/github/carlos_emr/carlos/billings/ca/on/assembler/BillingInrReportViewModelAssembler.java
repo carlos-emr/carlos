@@ -109,12 +109,8 @@ public class BillingInrReportViewModelAssembler {
         CarlosProperties props = CarlosProperties.getInstance();
         String clinicView = nullToEmpty(props.getProperty("clinic_view"));
         String clinicNo = nullToEmpty(props.getProperty("clinic_no"));
-        boolean newOnBilling = "true".equals(props.getProperty("isNewONbilling", ""));
         String contextPath = nullToEmpty(request.getContextPath());
-        String inrBillingActionUrl = contextPath
-                + (newOnBilling
-                ? "/billing/CA/ON/ViewInrOnGenINRbilling"
-                : "/billing/CA/ON/ViewInrGenINRbilling");
+        String inrBillingActionUrl = contextPath + "/billing/CA/ON/ViewInrOnGenINRbilling";
 
         GregorianCalendar now = new GregorianCalendar();
         int curYear = now.get(Calendar.YEAR);

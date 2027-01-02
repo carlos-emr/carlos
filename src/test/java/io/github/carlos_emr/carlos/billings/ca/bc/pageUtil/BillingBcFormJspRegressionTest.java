@@ -31,6 +31,8 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -51,8 +53,11 @@ class BillingBcFormJspRegressionTest {
     private static final Path BILLING_BC_JSP = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingBC.jsp");
     private static final Path BILL_RECEIPT_JSP = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/billReceipt.jsp");
     private static final Path BILLING_VIEW_JSP = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingView.jsp");
-    private static final Path STRUTS_BILLING_XML = Path.of("src/main/webapp/WEB-INF/classes/struts-billing.xml");
     private static final Path WCB_CLOSE_JSP = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/wcbClose.jsp");
+
+    private static final Path BILLING_BC_JS = Path.of("src/main/webapp/js/billing/CA/BC/billingBC.js");
+    private static final Path BILLING_BC_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingBcFormViewModelAssembler.java");
 
     private static String read(Path path) throws IOException {
         return Files.readString(path, StandardCharsets.UTF_8);
@@ -61,20 +66,21 @@ class BillingBcFormJspRegressionTest {
     /**
      * Issue #4716: nothing stores {@code BillingCreateBillingForm} in the session any more, and the
      * Payment Method list read it unguarded, so every open of the bill form answered HTTP 500. The
-     * page builds the form when the session has none, before any use of it.
+     * assembler builds the form when the session has none, before any use of it.
      */
     @Test
     @DisplayName("should build the bill form when the session has none, before its first use")
     void shouldBuildForm_whenSessionHasNone() throws IOException {
-        String page = read(BILLING_BC_JSP);
+        String assembler = read(BILLING_BC_ASSEMBLER);
 
-        assertThat(page).containsSubsequence(
-                "BillingCreateBillingForm thisForm = (BillingCreateBillingForm) request.getSession().getAttribute(\"BillingCreateBillingForm\");",
+        assertThat(assembler).containsSubsequence(
+                "thisForm = (BillingCreateBillingForm) session.getAttribute(\"BillingCreateBillingForm\");",
                 "if (thisForm == null) {",
                 "thisForm = new BillingCreateBillingForm();",
-                "thisForm.setXml_provider(",
-                "\"Pri\".equalsIgnoreCase(thisForm.getXml_billtype())");
-        assertThat(page).doesNotContain("if (thisForm != null) {");
+                "populateFormDefaults(",
+                "form.setXml_provider(bean.getBillingProvider());",
+                "\"Pri\".equalsIgnoreCase(billType)");
+        assertThat(assembler).doesNotContain("if (thisForm != null) {");
     }
 
     /**
@@ -85,11 +91,12 @@ class BillingBcFormJspRegressionTest {
     @DisplayName("should give the bill form the name and id its scripts use")
     void shouldNameForm_asItsScriptsAddressIt() throws IOException {
         String page = read(BILLING_BC_JSP);
+        String script = read(BILLING_BC_JS);
 
-        assertThat(page).contains("document.BillingCreateBillingForm.xml_billtype")
-                .contains("jQuery(\"#bcBillingForm\").validate(")
-                .contains("<form name=\"BillingCreateBillingForm\" id=\"bcBillingForm\"")
+        assertThat(page).contains("<form name=\"BillingCreateBillingForm\" id=\"bcBillingForm\"")
                 .doesNotContain("style=\"bcBillingForm\"");
+        assertThat(script).contains("document.BillingCreateBillingForm.xml_billtype")
+                .contains("$('#bcBillingForm').validate(");
     }
 
     /**
@@ -104,7 +111,7 @@ class BillingBcFormJspRegressionTest {
         assertThat(Pattern.compile("<select[^>]*\\bid=\"xml_billtype\"[^>]*\\bname=\"xml_billtype\"", Pattern.DOTALL)
                 .matcher(page).find()).as("the bill type select has a name").isTrue();
         assertThat(page).doesNotContain("property=\"xml_billtype\"")
-                .contains("<option value=\"Pri\" <%= \"Pri\".equals(formBillType) ? \"selected\" : \"\" %>>Private</option>");
+                .contains("<option value=\"Pri\" ${bcForm.billType eq 'Pri' ? 'selected' : ''}>Private</option>");
     }
 
     /**
@@ -116,8 +123,8 @@ class BillingBcFormJspRegressionTest {
     void shouldShowComputedDefaults_inTheFields() throws IOException {
         String page = read(BILLING_BC_JSP);
 
-        assertThat(page).contains("id=\"xml_appointment_date\" value=\"<carlos:encode value='<%= thisForm.getXml_appointment_date() %>' context=\"htmlAttribute\"/>\"")
-                .contains("billphysician[j].getProviderNo().equals(thisForm.getXml_provider()) ? \"selected\" : \"\"");
+        assertThat(page).contains("id=\"xml_appointment_date\" value=\"${carlos:forHtmlAttribute(bcForm.serviceDate)}\"")
+                .contains("<option value=\"${carlos:forHtmlAttribute(physician.providerNo)}\" ${physician.selected ? 'selected' : ''}>");
     }
 
     /**
@@ -129,12 +136,12 @@ class BillingBcFormJspRegressionTest {
     @Test
     @DisplayName("should list the patient's WCB forms through their action, once")
     void shouldListWcbForms_throughTheirActionOnce() throws IOException {
-        assertThat(read(BILLING_BC_JSP)).doesNotContain("\"wcbForms.jsp")
+        assertThat(read(BILLING_BC_JSP)).doesNotContain("\"wcbForms.jsp");
+        assertThat(read(BILLING_BC_JS)).doesNotContain("\"wcbForms.jsp")
                 .containsSubsequence(
                         "function toggleWCB() {",
-                        "if (jQuery(\"#wcbForms\").children().length === 0) {",
-                        "callReplacementWebService(\"<%= request.getContextPath() %>/billing/CA/BC/ViewWcbForms<%=wcb%>\", 'wcbForms');");
-        assertThat(read(STRUTS_BILLING_XML)).contains("<action name=\"billing/CA/BC/ViewWcbForms\"");
+                        "if (window.jQuery('#wcbForms').children().length === 0) {",
+                        "callReplacementWebService(config.ctx + '/billing/CA/BC/ViewWcbForms' + config.wcbQuery, 'wcbForms');");
     }
 
     /**
@@ -158,7 +165,7 @@ class BillingBcFormJspRegressionTest {
 
         assertThat(page).containsSubsequence(
                 "<form action=\"${pageContext.request.contextPath}/billing/CA/BC/UpdateBilling\" method=\"post\">",
-                "<input type=\"hidden\" name=\"billingNo\" id=\"billingNo\" value=\"${carlos:forHtmlAttribute(billingViewBean.billingNo)}\"/>");
+                "<input type=\"hidden\" name=\"billingNo\" id=\"billingNo\" value=\"${carlos:forHtmlAttribute(billView.numbers[0])}\"/>");
     }
 
     /**
@@ -170,21 +177,22 @@ class BillingBcFormJspRegressionTest {
     @Test
     @DisplayName("should show the updated invoice's own whole receipt after Update Invoice")
     void shouldRedirectToUpdatedInvoice_afterUpdateInvoice() throws IOException {
-        String xml = read(STRUTS_BILLING_XML);
-        Matcher mapping = Pattern.compile(
-                "<action name=\"billing/CA/BC/UpdateBilling\"[^>]*>(.*?)</action>", Pattern.DOTALL).matcher(xml);
-        assertThat(mapping.find()).isTrue();
-
-        assertThat(mapping.group(1).replaceAll("(?s)<!--.*?-->", ""))
-                .contains("<result name=\"success\" type=\"redirect\">${receiptView}</result>");
+        // BcReceiptControllerUnitTest shows where the update redirects to.
+        assertThat(PageRoutes.of("/billing/CA/BC/UpdateBilling").controllerType())
+                .isEqualTo(BcReceiptController.class);
         assertThat(read(BILL_RECEIPT_JSP)).containsSubsequence(
                 "<form action=\"${pageContext.request.contextPath}/billing/CA/BC/UpdateBilling\" method=\"post\">",
-                "<c:forEach var=\"receiptBillingNo\" items=\"${requestScope.receiptBillingNos}\">",
+                "<c:forEach var=\"receiptBillingNo\" items=\"${billView.numbers}\">",
                 "<input type=\"hidden\" name=\"receiptBillingNo\" value=\"${carlos:forHtmlAttribute(receiptBillingNo)}\"/>");
         for (Path page : new Path[]{BILL_RECEIPT_JSP, BILLING_VIEW_JSP}) {
-            assertThat(read(page)).as(page.toString())
-                    .contains("(BillingViewBean) request.getAttribute(\"billingViewBean\")")
-                    .doesNotContain("findAttribute(\"billingViewBean\")");
+            String content = read(page);
+            assertThat(Pattern.compile("\\$\\{[^}]*\\bbillView\\.").matcher(content).find())
+                    .as(page + " reads billView via EL")
+                    .isTrue();
+            assertThat(content).as(page.toString())
+                    .doesNotContain("findAttribute(\"billView\")")
+                    .doesNotContain("getAttribute(\"billView\")")
+                    .doesNotContain("sessionScope");
         }
     }
 
@@ -196,8 +204,7 @@ class BillingBcFormJspRegressionTest {
     @DisplayName("should list a refused Continue's reasons as text")
     void shouldListRefusalReasons_asText() throws IOException {
         assertThat(read(BILLING_BC_JSP))
-                .contains("java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute(\"actionErrors\");")
-                .contains("<li><%= SafeEncode.forHtmlContent(error) %></li>")
+                .contains("<carlos:messages value=\"${actionErrors}\" cssClass=\"errorMessage\"/>")
                 .doesNotContain("<li><%= error %></li>");
     }
 

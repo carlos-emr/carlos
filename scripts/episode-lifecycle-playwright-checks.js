@@ -19,7 +19,7 @@ async function workflow(s) {
   let chart;
   let editor;
   let id;
-  const row = () => chart.locator(`a[onclick*="episode.id=${id}"]`).first();
+  const row = () => chart.locator(`a[onclick*="/EpisodeEdit?id=${id}'"]`).first();
   const state = () => `SELECT CONCAT(description,'|',status,'|',DATE(startDate),'|',COALESCE(DATE(endDate),''))
     FROM Episode WHERE id=${id} AND demographicNo=${patient}`;
   async function save() {
@@ -72,7 +72,7 @@ async function workflow(s) {
   });
   await s.step('completing without an end date is refused without changing the stored episode', async () => {
     await edit();
-    await editor.locator('select[name="episode.status"]').selectOption('Complete');
+    await editor.locator('select[name="status"]').selectOption('Complete');
     const dialogs = await withExpectedDialogs(editor, () => editor.locator('input[type="submit"]').click());
     assert(dialogs.length === 1 && dialogs[0].type === 'alert' && /end date/i.test(dialogs[0].text),
       'Completed episode without an end date did not show validation');
@@ -85,23 +85,23 @@ async function workflow(s) {
     await editor.locator('#description').fill(`${marker}-EDIT`);
     await editor.locator('#endDate').fill('2026-02-03');
     await editor.locator('#endDate').press('Tab');
-    await editor.locator('select[name="episode.status"]').selectOption('Complete');
+    await editor.locator('select[name="status"]').selectOption('Complete');
     await save();
     await expectValue(sql, state(), `${marker}-EDIT|Complete|2026-01-02|2026-02-03`, 'Completed episode lost fields');
     await row().waitFor({ state: 'detached' });
   });
   await s.step('completed episode can be reopened and deleted with history retained', async () => {
-    // LeftNavBarDisplay.jsp renders the module heading as <h3><a onclick="popupPage(..., '/Episode?method=list...')">.
-    const list = await s.popup(chart, chart.locator('#episode h3 a[onclick*="/Episode?method=list"]').first(), 'episode-list');
+    // LeftNavBarDisplay.jsp renders the module heading as <h3><a onclick="popupPage(..., '/Episode?demographicNo=...')">.
+    const list = await s.popup(chart, chart.locator('#episode h3 a[onclick*="/Episode?demographicNo="]').first(), 'episode-list');
     const link = list.getByRole('link', { name: `${marker}-EDIT`, exact: true });
     await link.click();
     editor = list;
-    assert(await editor.locator('select[name="episode.status"]').inputValue() === 'Complete', 'Completed status did not reopen');
-    await editor.locator('select[name="episode.status"]').selectOption('Current');
+    assert(await editor.locator('select[name="status"]').inputValue() === 'Complete', 'Completed status did not reopen');
+    await editor.locator('select[name="status"]').selectOption('Current');
     await save();
     await row().waitFor({ state: 'visible' });
     await edit();
-    await editor.locator('select[name="episode.status"]').selectOption('Deleted');
+    await editor.locator('select[name="status"]').selectOption('Deleted');
     await save();
     await expectValue(sql, state(), `${marker}-EDIT|Deleted|2026-01-02|2026-02-03`, 'Deleted episode history was lost');
     await row().waitFor({ state: 'detached' });

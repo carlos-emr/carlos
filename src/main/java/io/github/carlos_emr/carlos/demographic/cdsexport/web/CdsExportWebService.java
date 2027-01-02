@@ -38,6 +38,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Service;
+import org.springframework.validation.BindingResult;
 
 /**
  * Export HTTP boundary: finite errors and explicit scalar projections never serialize clinical
@@ -46,13 +47,50 @@ import org.springframework.stereotype.Service;
 @Service
 public class CdsExportWebService {
     private static final Logger LOG = LogManager.getLogger(CdsExportWebService.class);
-    public static final int API_VERSION = 1;
+    /** The number of the contract with the page. A page that names another one is told to load again. */
+    public static final int API_VERSION = 2;
     public static final String API_HEADER = "X-CARLOS-CDS-Export-API-Version";
+    /** Says that the page asks by itself, so that the request does not prolong the session. */
+    static final String BACKGROUND = "autoRefresh";
     private static final ObjectMapper JSON = new ObjectMapper();
     private final CdsExportAccessService access;
 
     public CdsExportWebService(CdsExportAccessService access) {
         this.access = access;
+    }
+
+    /** What an address answers an operator whose request is accepted. */
+    @FunctionalInterface
+    interface Answer {
+        Map<String, ?> to(LoggedInInfo actor) throws Exception;
+    }
+
+    void answer(HttpServletRequest request, HttpServletResponse response, SecurityInfoManager security,
+            Set<String> accepted, Answer answer) throws IOException {
+        answer(request, response, security, accepted, null, answer);
+    }
+
+    /**
+     * Answers with JSON, a refusal and a failure as well. The rights come first, then the number of the
+     * contract, so that an old page learns that it has to load again, and then the parameters.
+     *
+     * @param accepted Set the parameters this address knows; any other one and a repeated one are refused
+     * @param problems BindingResult what could not be read into the form, or {@code null} without a form
+     */
+    void answer(HttpServletRequest request, HttpServletResponse response, SecurityInfoManager security,
+            Set<String> accepted, BindingResult problems, Answer answer) throws IOException {
+        try {
+            var actor = authorize(request, security);
+            parameters(request, accepted, false);
+            String background = request.getParameter(BACKGROUND);
+            if (background != null && !Set.of("true", "false").contains(background)
+                    || problems != null && problems.hasErrors()) {
+                throw new IllegalArgumentException("CDS_EXPORT_PARAMETERS_INVALID");
+            }
+            json(response, 200, answer.to(actor));
+        } catch (Exception failure) {
+            failure(response, failure);
+        }
     }
 
     public LoggedInInfo authorize(HttpServletRequest request, SecurityInfoManager security) {
@@ -116,7 +154,8 @@ public class CdsExportWebService {
     public void parameters(HttpServletRequest request, Set<String> accepted, boolean page) {
         String[] versions = request.getParameterValues("apiVersion");
         if (!(page && versions == null)
-                && (versions == null || versions.length != 1 || !"1".equals(versions[0]))) {
+                && (versions == null || versions.length != 1
+                        || !Integer.toString(API_VERSION).equals(versions[0]))) {
             throw new IllegalArgumentException("CDS_EXPORT_CLIENT_REFRESH_REQUIRED");
         }
         request.getParameterMap()
@@ -141,13 +180,13 @@ public class CdsExportWebService {
         response.setContentType("application/json");
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
-        response.setHeader(API_HEADER, "1");
+        response.setHeader(API_HEADER, Integer.toString(API_VERSION));
         JSON.writeValue(response.getOutputStream(), envelope);
     }
 
     public void failure(HttpServletResponse response, Exception failure) throws IOException {
         LOG.error("CDS_EXPORT_REQUEST_FAILED {}", LogSafe.exceptionTrace(failure));
-        // A partial or flushed binary/JSON response must never enter Struts error rendering.
+        // An error page must never follow a partial or flushed binary/JSON response.
         if (response.isCommitted()) return;
         clearForError(response);
         Refusal refusal = refusal(failure);
@@ -205,7 +244,7 @@ public class CdsExportWebService {
             response.setContentType("text/html");
             response.setHeader("Cache-Control", "no-store");
             response.setHeader("X-Content-Type-Options", "nosniff");
-            response.setHeader(API_HEADER, "1");
+            response.setHeader(API_HEADER, Integer.toString(API_VERSION));
             response.getWriter()
                     .write(
                             "<!DOCTYPE html><html lang=\""

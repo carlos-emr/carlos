@@ -28,181 +28,46 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<!DOCTYPE HTML>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-<%
-    String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
-
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.PropertyDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Property" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData" %>
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@ page import="io.github.carlos_emr.carlos.clinic.ClinicData" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.SystemPreferences" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao" %>
-<%@ page import="java.util.*" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-<% boolean canSaveBillingSettings = false; %>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w">
-    <% canSaveBillingSettings = true; %>
-</security:oscarSec>
-<jsp:useBean id="dataBean" class="java.util.Properties"/>
-<%!
-    PropertyDao propertyDao = SpringUtils.getBean(PropertyDao.class);
-    BillingFormData billingFormData = new BillingFormData();
-    SystemPreferencesDao systemPreferencesDao = SpringUtils.getBean(SystemPreferencesDao.class);
-%>
-<%
-
-
-    String billRegion = CarlosProperties.getInstance().getProperty("billregion", "").trim();
-    List<String> billingSettingsKeys = Arrays.asList("auto_populate_refer", "bc_default_service_location", "default_billing_form");
-
-    /*
-     * Save on page reload.
-     * TODO: not really the best method, but will work until there is time to refactor.
-     */
-    if (canSaveBillingSettings && "Save".equals(request.getParameter("dboperation"))
-            && "POST".equals(request.getMethod()) && "BC".equals(billRegion)) {
-
-        request.setAttribute("success", false);
-
-        // save billing settings into Properties table.
-        for (String key : billingSettingsKeys) {
-            List<Property> property = propertyDao.findGlobalByName(key);
-            String newValue = request.getParameter(key);
-
-            if (property.isEmpty()) {
-                Property newProperty = new Property();
-                newProperty.setName(key);
-                newProperty.setValue(newValue);
-                propertyDao.persist(newProperty);
-            } else {
-                for (Property p : property) {
-                    p.setValue(newValue);
-                    propertyDao.merge(p);
-                }
-            }
-        }
-
-        // save invoice-only system settings (explicit allowlist)
-        SystemPreferences.GENERAL_SETTINGS_KEYS[] invoiceSettingsKeys = {
-                SystemPreferences.GENERAL_SETTINGS_KEYS.invoice_custom_clinic_info,
-                SystemPreferences.GENERAL_SETTINGS_KEYS.invoice_use_custom_clinic_info
-        };
-        for (SystemPreferences.GENERAL_SETTINGS_KEYS key : invoiceSettingsKeys) {
-            // do not override the enumerator!
-            String newValue = request.getParameter(key.name());
-            SystemPreferences currentValue = systemPreferencesDao.findPreferenceByName(key);
-            if (currentValue == null) {
-                SystemPreferences systemPreferences = new SystemPreferences();
-                systemPreferences.setName(key.name());
-                systemPreferences.setValue(newValue);
-                systemPreferences.setUpdateDate(new Date());
-                systemPreferencesDao.persist(systemPreferences);
-            } else {
-                // if the custom clinic info is set to off then the info should not be saved
-                if (key.equals(SystemPreferences.GENERAL_SETTINGS_KEYS.invoice_custom_clinic_info)
-                        && !"on".equals(request.getParameter(SystemPreferences.GENERAL_SETTINGS_KEYS.invoice_use_custom_clinic_info.name()))) {
-                    continue;
-                }
-                currentValue.setValue(newValue);
-                currentValue.setUpdateDate(new Date());
-                systemPreferencesDao.merge(currentValue);
-            }
-        }
-
-        request.setAttribute("success", true);
-    }
-
-
-    for (String key : billingSettingsKeys) {
-        List<Property> properties = propertyDao.findGlobalByName(key);
-        if (!properties.isEmpty() && properties.getFirst().getName() != null && properties.getFirst().getValue() != null) {
-            dataBean.setProperty(properties.getFirst().getName(), properties.getFirst().getValue());
-        }
-    }
-
-    List<SystemPreferences> preferences = systemPreferencesDao.findPreferencesByNames(SystemPreferences.GENERAL_SETTINGS_KEYS.class);
-    for (SystemPreferences preference : preferences) {
-        dataBean.setProperty(preference.getName(), preference.getValue());
-    }
-
-    pageContext.setAttribute("clinicData", new ClinicData());
-%>
-
-<html>
-    <head>
+<fmt:message key="global.save" var="saveLabel"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE HTML>
+<html lang="${pageContext.response.locale.language}">
+<head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <title><fmt:message key="admin.billingSettings.title"/></title>
-        <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
+    <title><fmt:message key="admin.billingSettings.title"/></title>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/admin/billingSettings.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/admin/billingSettings.js" defer="defer"/>
+</head>
 
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-        <script type="text/javascript" src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
-        <script>
-            function hasScrollbar(element_id) {
-                var elem = document.getElementById(element_id);
-                if (elem.clientHeight < elem.scrollHeight) {
-                    document.getElementById("warning_text").style.visibility = "visible";
-                } else {
-                    document.getElementById("warning_text").style.visibility = "hidden";
-                }
-            }
+<body vlink="#0000FF" class="BodyStyle">
 
-            function setClinicInfo() {
-                let useCustom = document.getElementById('invoice_use_custom_clinic_info');
-                let clinicInfo = document.getElementById('invoice_custom_clinic_info');
-                clinicInfo.disabled = useCustom === null || !useCustom.checked;
-            }
-        </script>
-    </head>
-
-    <body vlink="#0000FF" class="BodyStyle">
-
-    <h4><fmt:message key="admin.billingSettings.heading"/></h4>
-    <form name="billingSettingsForm" method="post" action="${pageContext.request.contextPath}/admin/BillingSettings">
-
-        <input type="hidden" name="dboperation" value="">
-        <fieldset <%= canSaveBillingSettings ? "" : "disabled" %>>
-        <table id="displaySettingsTable" class="table table-bordered table-striped table-hover table-sm">
-            <tbody>
-            <oscar:oscarPropertiesCheck property="billregion" value="BC">
+<h4><fmt:message key="admin.billingSettings.heading"/></h4>
+<c:if test="${ontarioBilling}">
+    <p><fmt:message key="admin.billingSettings.noOptions"/></p>
+</c:if>
+<c:if test="${not empty settings}">
+    <form name="billingSettingsForm" method="post" action="${pageContext.request.contextPath}/admin/BillingSettingsSave">
+        <fieldset <c:if test="${not maySave}">disabled</c:if>>
+            <table id="displaySettingsTable" class="table table-bordered table-striped table-hover table-sm">
+                <tbody>
                 <tr>
                     <td><fmt:message key="admin.billingSettings.autoPopulateRefer"/>:</td>
                     <td>
                         <div class="form-check form-check-inline">
-                            <input class="form-check-input" id="auto_populate_refer-true" type="radio" value="true" name="auto_populate_refer"
-                                    <%=(dataBean.getProperty("auto_populate_refer", "false").equals("true")) ? "checked" : ""%> />
+                            <input class="form-check-input" id="auto_populate_refer-true" type="radio" value="true"
+                                   name="auto_populate_refer" <c:if test="${settings.autoPopulateReferrer}">checked</c:if>/>
                             <label class="form-check-label" for="auto_populate_refer-true"><fmt:message key="global.yes"/></label>
                         </div>
                         <div class="form-check form-check-inline">
-                            <input class="form-check-input" id="auto_populate_refer-false" type="radio" value="false" name="auto_populate_refer"
-                                    <%=(dataBean.getProperty("auto_populate_refer", "false").equals("false")) ? "checked" : ""%> />
+                            <input class="form-check-input" id="auto_populate_refer-false" type="radio" value="false"
+                                   name="auto_populate_refer" <c:if test="${not settings.autoPopulateReferrer}">checked</c:if>/>
                             <label class="form-check-label" for="auto_populate_refer-false"><fmt:message key="global.no"/></label>
                         </div>
                     </td>
@@ -211,25 +76,12 @@
                     <td><label for="bc_default_service_location"><fmt:message key="admin.billingSettings.defaultServiceLocation"/></label></td>
                     <td>
                         <select id="bc_default_service_location" name="bc_default_service_location">
-                            <%
-                                List<BillingFormData.BillingVisit> billingVisits = billingFormData.getVisitType(billRegion);
-                                String defaultServiceLocation = dataBean.getProperty("bc_default_service_location", "");
-                                if (StringUtils.isNullOrEmpty(defaultServiceLocation)) {
-                                    // Get the visittype property
-                                    defaultServiceLocation = CarlosProperties.getInstance().getProperty("visittype");
-                                }
-
-                                // this captures and modifies any legacy codes that may be still hanging around
-                                if (defaultServiceLocation.contains("|")) {
-                                    defaultServiceLocation = defaultServiceLocation.split("\\|")[0].trim();
-                                }
-
-                                for (BillingFormData.BillingVisit billingVisit : billingVisits) {
-                            %>
-                            <option value="<carlos:encode value='<%= billingVisit.getVisitType() %>' context="htmlAttribute"/>" <%= billingVisit.getVisitType().equalsIgnoreCase(defaultServiceLocation) ? "selected" : ""%>>
-                                <carlos:encode value='<%= billingVisit.getDescription() %>' context="html"/>
-                            </option>
-                            <% } %>
+                            <c:forEach var="location" items="${serviceLocations}">
+                                <option value="${carlos:forHtmlAttribute(location.visitType)}"
+                                        <c:if test="${location.visitType.equalsIgnoreCase(settings.serviceLocation)}">selected</c:if>>
+                                    <carlos:encode value="${location.description}"/>
+                                </option>
+                            </c:forEach>
                         </select>
                     </td>
                 </tr>
@@ -237,21 +89,12 @@
                     <td><label for="default_billing_form"><fmt:message key="admin.billingSettings.defaultBillingForm"/></label></td>
                     <td>
                         <select id="default_billing_form" name="default_billing_form">
-                            <%
-                                BillingFormData.BillingForm[] billformlist = billingFormData.getFormList();
-                                String currentSelection = CarlosProperties.getInstance().getProperty("default_view");
-                                String currentUserSetting = dataBean.getProperty("default_billing_form");
-                                // current user setting overrides the carlos properties setting
-                                if (currentUserSetting != null && !currentUserSetting.isEmpty()) {
-                                    currentSelection = currentUserSetting;
-                                }
-                                currentSelection = currentSelection.trim();
-                                for (BillingFormData.BillingForm billingForm : billformlist) {
-                            %>
-                            <option value="<carlos:encode value='<%= billingForm.getFormCode() %>' context="htmlAttribute"/>" <%= billingForm.getFormCode().equalsIgnoreCase(currentSelection) ? "selected" : "" %> >
-                                <carlos:encode value='<%= billingForm.getDescription() %>' context="html"/>
-                            </option>
-                            <% } %>
+                            <c:forEach var="form" items="${billingForms}">
+                                <option value="${carlos:forHtmlAttribute(form.formCode)}"
+                                        <c:if test="${form.formCode.equalsIgnoreCase(settings.billingForm)}">selected</c:if>>
+                                    <carlos:encode value="${form.description}"/>
+                                </option>
+                            </c:forEach>
                         </select>
                     </td>
                 </tr>
@@ -260,42 +103,28 @@
                     <td>
                         <div class="form-check">
                             <input type="checkbox" class="form-check-input" id="invoice_use_custom_clinic_info"
-                                   name="invoice_use_custom_clinic_info"
-                                   onclick="setClinicInfo()" ${ "on" eq dataBean["invoice_use_custom_clinic_info"] ? "checked" : ""} />
+                                   name="invoice_use_custom_clinic_info" value="true"
+                                   data-on-change="admin.billingSettings.toggleCustomClinicInfo"
+                                   <c:if test="${settings.customClinicInfo}">checked</c:if>/>
                             <label class="form-check-label" for="invoice_use_custom_clinic_info"><fmt:message key="admin.billingSettings.useCustom"/></label>
                         </div>
 
                         <br>
-                        <textarea style="resize: none;" rows="5" id="invoice_custom_clinic_info"
+                        <textarea class="billing-settings-clinic-info" rows="5" id="invoice_custom_clinic_info"
                                   name="invoice_custom_clinic_info" maxlength="250"
-                            ${empty dataBean["invoice_use_custom_clinic_info"] ? "disabled" : ""} >${carlos:forHtmlContent("on" eq dataBean["invoice_use_custom_clinic_info"] ? dataBean["invoice_custom_clinic_info"] : clinicData.label)}</textarea>
+                                  <c:if test="${not settings.customClinicInfo}">disabled</c:if>><carlos:encode value="${settings.customClinicInfo ? settings.clinicInfo : clinicAddress}"/></textarea>
                     </td>
                 </tr>
-            </oscar:oscarPropertiesCheck>
-
-            <oscar:oscarPropertiesCheck property="billregion" value="ON">
-                <tr>
-                    <td><fmt:message key="admin.billingSettings.noOptions"/></td>
-                </tr>
-            </oscar:oscarPropertiesCheck>
-            </tbody>
-        </table>
+                </tbody>
+            </table>
         </fieldset>
-        <oscar:oscarPropertiesCheck property="billregion" value="BC">
-            <security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w">
-                <input type="button"
-                       onclick="document.forms['billingSettingsForm'].dboperation.value='Save'; document.forms['billingSettingsForm'].submit();"
-                       name="saveBillingSettings" value="<fmt:message key='global.save'/>"/>
-            </security:oscarSec>
-        </oscar:oscarPropertiesCheck>
-        <%
-            Boolean success = (Boolean) request.getAttribute("success");
-            if (success != null && success) {
-        %>
-        <span style="color:green;"><fmt:message key="admin.billingSettings.saved"/></span>
-        <%
-            }
-        %>
+        <c:if test="${maySave}">
+            <input type="submit" value="${carlos:forHtmlAttribute(saveLabel)}"/>
+        </c:if>
+        <c:if test="${saved}">
+            <span class="billing-settings-saved"><fmt:message key="admin.billingSettings.saved"/></span>
+        </c:if>
     </form>
-    </body>
+</c:if>
+</body>
 </html>

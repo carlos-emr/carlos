@@ -24,12 +24,17 @@
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
+import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAssignmentRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import jakarta.servlet.ServletContext;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
@@ -106,7 +111,7 @@ public final class HRMUtil {
         if (parsed == null) {
             return null;
         }
-        HrmDisplayNameResolver.ResolvedLabels labels = HrmDisplayNameResolver.resolve(doc, parsed);
+        HrmDisplayNameResolver.ResolvedLabels labels = resolveDisplayLabels(doc, parsed);
         doc.setDisplayName(labels.displayName());
         return doc;
     }
@@ -383,8 +388,13 @@ public final class HRMUtil {
         HRMReportAccess.requireReport(securityInfoManager, toDemoDao, loggedInInfo, hrmId);
 
         NioFileManager nioFileManager = SpringUtils.getBean(NioFileManager.class);
+        HRMDocumentDao hrmDocumentDao = SpringUtils.getBean(HRMDocumentDao.class);
+        HtmlPdfRenderService htmlPdfRenderService = SpringUtils.getBean(HtmlPdfRenderService.class);
+        ServletContext servletContext = optionalBean(ServletContext.class);
         try (ByteArrayOutputStream pdfBytes = new ByteArrayOutputStream()) {
-            HRMPDFCreator pdfCreator = new HRMPDFCreator(pdfBytes, hrmId, loggedInInfo);
+            HRMPDFCreator pdfCreator = new HRMPDFCreator(pdfBytes, hrmId, loggedInInfo,
+                    new HRMPDFCreator.Collaborators(securityInfoManager, toDemoDao, hrmDocumentDao,
+                            new ConvertToEdoc.Services(nioFileManager, htmlPdfRenderService, servletContext)));
             pdfCreator.printPdf();
             return nioFileManager.saveTempFile("temporaryPDF" + System.currentTimeMillis(), pdfBytes);
         } catch (IOException | PDFGenerationException e) {
@@ -413,9 +423,23 @@ public final class HRMUtil {
         return (list == null || list.isEmpty()) ? null : list.get(0);
     }
 
+    private static HrmDisplayNameResolver.ResolvedLabels resolveDisplayLabels(HRMDocument doc, HRMReport report) {
+        return HrmDisplayNameResolver.resolve(doc, report,
+                optionalBean(HrmReportSubClassAssignmentRepository.class),
+                optionalBean(HrmFacilitySubClassRuleRepository.class));
+    }
+
+    private static <T> T optionalBean(Class<T> type) {
+        try {
+            return SpringUtils.getBean(type);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
     private static HashMap<String, Object> buildDocumentRow(
             HRMDocument doc, HRMReport report, Map<Integer, HRMCategory> categoriesById, Locale locale) {
-        HrmDisplayNameResolver.ResolvedLabels labels = HrmDisplayNameResolver.resolve(doc, report);
+        HrmDisplayNameResolver.ResolvedLabels labels = resolveDisplayLabels(doc, report);
         String categoryName = resolveCategoryName(doc, categoriesById);
 
         HashMap<String, Object> row = new HashMap<>();

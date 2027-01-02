@@ -30,8 +30,13 @@
 
 package io.github.carlos_emr.carlos.providers.bean;
 
+import java.io.Serial;
+import java.io.Serializable;
 
-public class ProviderNameBean {
+public class ProviderNameBean implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     String providerName;
     String providerID;

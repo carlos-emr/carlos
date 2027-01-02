@@ -43,12 +43,9 @@ import java.util.Date;
 import java.util.List;
 import java.util.function.UnaryOperator;
 
-import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
-import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
@@ -333,20 +330,6 @@ public interface MeasurementManager {
         }
 
         return dsHtml;
-    }
-
-    /**
-     * Retrieves the value of a measurement-related system property.
-     * Provides access to configuration values stored in the properties system.
-     * 
-     * @param prop String the property name to retrieve
-     * @return String the property value, or null if property not found
-     */
-    public static String getPropertyValue(String prop) {
-        PropertyDao propertyDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
-        Property p = propertyDao.checkByName(prop);
-        // checkByName returns null for an unknown key; honour the documented null result instead of an NPE.
-        return p == null ? null : p.getValue();
     }
 
     /**

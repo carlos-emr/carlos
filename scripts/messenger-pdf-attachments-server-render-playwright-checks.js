@@ -37,6 +37,7 @@ const { execFileSync } = require('node:child_process');
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { csrfToken, watchFrontDoor } = require('./lib/front-door-checks');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 const TIMEOUT = 30000;
 /** The label the attachment window carries while Attach closes it (see h.excuseAbandonedScriptLoads). */
@@ -50,7 +51,7 @@ function pdfText(bytes) {
 }
 
 function assertPdf(label, status, type, bytes) {
-  h.assert(status === 200, `${label}: messenger/Doc2PDF answered HTTP ${status}`);
+  h.assert(status === 200, `${label}: the server answered HTTP ${status}`);
   h.assert(/application\/pdf/i.test(type), `${label}: answered ${type || 'no content type'} instead of a PDF`);
   h.assert(bytes.subarray(0, 5).toString('latin1') === '%PDF-', `${label}: the body is not a PDF`);
   h.assert(/%%EOF\s*$/.test(bytes.subarray(-1024).toString('latin1')), `${label}: content follows the PDF trailer`);
@@ -135,13 +136,13 @@ async function workflow(s) {
       await route.fulfill({ response });
       captured = preview;
     };
-    await s.context.route('**/messenger/Doc2PDF', handler);
+    await s.context.route('**/messenger/PreviewChartItem', handler);
     try {
       await main.locator(`button[data-preview-item="${key}"]`).click();
       const deadline = Date.now() + TIMEOUT;
       while (!captured && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100));
     } finally {
-      await s.context.unroute('**/messenger/Doc2PDF', handler);
+      await s.context.unroute('**/messenger/PreviewChartItem', handler);
     }
     return captured;
   };
@@ -161,13 +162,13 @@ async function workflow(s) {
   let previewText;
   await s.step('Preview posts only the item key and streams a server-rendered PDF of the patient', async () => {
     const captured = await capturePreview('demographic');
-    h.assert(captured, 'Preview did not post to messenger/Doc2PDF');
+    h.assert(captured, 'Preview did not post to messenger/PreviewChartItem');
     const post = new URLSearchParams(captured.post);
-    h.assert(post.get('isPreview') === 'true' && post.get('previewItem') === 'demographic'
+    h.assert(post.get('previewItem') === 'demographic'
       && post.get('demographic_no') === s.patient, 'Preview did not post the patient and the demographic item key');
     // attachmentKey is the compose window's random staging key (issue #4673), posted with the
     // chooser's one form; Preview ignores it. Never page HTML.
-    const allowed = new Set(['CSRF-TOKEN', 'demographic_no', 'isPreview', 'previewItem', 'item', 'attachmentKey']);
+    const allowed = new Set(['CSRF-TOKEN', 'demographic_no', 'previewItem', 'item', 'attachmentKey']);
     h.assert([...post.keys()].every(name => allowed.has(name)),
       `Preview posted fields beyond the item key: ${[...post.keys()].join(', ')}`);
     assertPdf('Demographic preview', captured.status, captured.type, captured.body);
@@ -188,15 +189,15 @@ async function workflow(s) {
   await s.step('a forged srcText cannot reach the PDF and an unknown item key is refused', async () => {
     const token = await csrfToken(compose, s.config.baseUrl);
     const forged = `${s.marker} FORGED-CONTENT`;
-    const url = h.appUrl(s.config.baseUrl, '/messenger/Doc2PDF');
+    const url = h.appUrl(s.config.baseUrl, '/messenger/PreviewChartItem');
     const response = await s.context.request.post(url, { headers: { 'CSRF-TOKEN': token }, form: {
-      'CSRF-TOKEN': token, demographic_no: s.patient, isPreview: 'true', previewItem: 'demographic', srcText: forged } });
+      'CSRF-TOKEN': token, demographic_no: s.patient, previewItem: 'demographic', srcText: forged } });
     const bytes = await response.body();
     assertPdf('Forged preview', response.status(), response.headers()['content-type'] || '', bytes);
     const text = pdfText(bytes);
     h.assert(!text.includes('FORGED-CONTENT') && text.includes(city), 'Request-supplied srcText reached the PDF');
     const unknown = await s.context.request.post(url, { headers: { 'CSRF-TOKEN': token }, form: {
-      'CSRF-TOKEN': token, demographic_no: s.patient, isPreview: 'true', previewItem: 'security' } });
+      'CSRF-TOKEN': token, demographic_no: s.patient, previewItem: 'security' } });
     h.assert(unknown.status() === 400, `An unknown item key answered HTTP ${unknown.status()}, not 400`);
   });
 
@@ -228,7 +229,7 @@ async function workflow(s) {
     h.assert(posts.length === 1, `Attach made ${posts.length} Doc2PDF requests instead of one`);
     const body = new URLSearchParams(posts[0]);
     h.assert(JSON.stringify(body.getAll('item')) === JSON.stringify(keys)
-      && body.get('isPreview') === 'false' && !body.has('srcText'), `Attach did not post the ticked items: ${keys.join(', ')}`);
+      && !body.has('srcText'), `Attach did not post the ticked items: ${keys.join(', ')}`);
   };
 
   await s.step('Attach renders both ticked items in one request and returns to compose', async () => {
@@ -246,7 +247,7 @@ async function workflow(s) {
     h.assert(JSON.stringify(keys) === JSON.stringify(['demographic', 'currentEncounter', 'encounter', 'prescriptions']),
       `With an encounter record the chooser offered ${JSON.stringify(keys)}`);
     const captured = await capturePreview('encounter');
-    h.assert(captured, 'The encounter preview did not post to messenger/Doc2PDF');
+    h.assert(captured, 'The encounter preview did not post to messenger/PreviewChartItem');
     h.assert(new URLSearchParams(captured.post).get('previewItem') === 'encounter', 'The encounter preview posted another item');
     assertPdf('Encounter preview', captured.status, captured.type, captured.body);
     h.assert(pdfText(captured.body).includes('FAKE-PW encounter text'), 'The encounter PDF does not carry the encounter record');
@@ -295,9 +296,7 @@ async function workflow(s) {
     await editor.click();
     await editor.fill(noteText);
     await Promise.all([
-      chart.waitForResponse(r => r.request().method() === 'POST'
-        && new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
-        && ['save', 'ajaxsave'].includes(new URLSearchParams(r.request().postData() || '').get('method')),
+      chart.waitForResponse(r => ['save', 'saveBeforeSwitch'].some(operation => isNotePost(r.request(), operation)),
       { timeout: TIMEOUT }),
       chart.locator('#saveImg').first().click(),
     ]);
@@ -326,7 +325,7 @@ async function workflow(s) {
 
     await openChooser();
     const captured = await capturePreview('currentEncounter');
-    h.assert(captured, 'The current-encounter preview did not post to messenger/Doc2PDF');
+    h.assert(captured, 'The current-encounter preview did not post to messenger/PreviewChartItem');
     h.assert(new URLSearchParams(captured.post).get('previewItem') === 'currentEncounter',
       'The current-encounter preview posted another item');
     assertPdf('Current-encounter preview', captured.status, captured.type, captured.body);

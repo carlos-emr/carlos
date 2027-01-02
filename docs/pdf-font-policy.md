@@ -116,7 +116,7 @@ life of the JVM, so a test must not extract a directory of its own (`TestFonts.s
 | `JasperReportTemplatesIntegrationTest` | Every packaged template compiles, now including the `.xml` ones |
 | `JasperBundledFontRenderingUnitTest` | Unnamed and logical-font text in 16/17pt boxes fills and exports intact; an unknown face fails |
 | `PatientEndYearStatementIntegrationTest` | Existing end-to-end report check |
-| `*Unicode*Test`, `LabPDFCreatorObrCommentUnitTest`, `FrmCustomedPDFServletUnitTest#shouldPrintCjkRecordText_inEveryRxSection` | Each OpenPDF printer below prints synthetic CJK and accented Latin record text with only embedded fonts |
+| `*Unicode*Test`, `LabPDFCreatorObrCommentUnitTest`, `RxPrescriptionPdfControllerUnitTest#shouldPrintCjkRecordText_inEveryRxSection` | Each OpenPDF printer below prints synthetic CJK and accented Latin record text with only embedded fonts |
 | `PdfFontsUnitTest` | The fallback and the `phrase`/`paragraph`/`showTextAligned` helpers |
 | `BundledFontResolverUnitTest`, `BundledFontSetUnitTest`, `BundledFontFileServiceUnitTest` | Every family resolves to a bundled face, bold selects the bold face, the files are verified and restored, a foreign-owned directory is not used |
 | `FallbackFontRunsUnitTest` | CJK and symbol runs get the right face and are read back from a real render; a character no face draws becomes U+FFFD; the same input gives the same spans |
@@ -177,7 +177,7 @@ are covered by the tests above.
 | --- | --- |
 | Consultation request (`ConsultationPDFCreator`) | **Fixed** |
 | Chart print (`OscarChartPrinter`, `OscarChartPrint`) | **Fixed**, plus an unbalanced `endText()` that stopped the chart after its first CPP section. The route has no UI link |
-| Prescriptions, print and fax (`FrmCustomedPDFServlet`) | **Fixed** |
+| Prescriptions, print and fax (`RxPrescriptionPdfComposer`) | **Fixed** |
 | Lab print, attachments, previews, faxes (`LabPDFCreator`) | **Fixed**, plus the TRUENORTH OBR-comment `ClassCastException`. The RTF export path names fonts rather than embedding them and is unchanged |
 | HRM print (`HRMPDFCreator`) | **Fixed** |
 | Fax cover page (`PdfCoverPageCreator`) | **Fixed** |
@@ -188,6 +188,6 @@ are covered by the tests above.
 | Footer promo text and wrapped confidentiality footer | **Fixed** |
 | Preventions (`PreventionPrintPdf`), labs-not-included page | Already used `addText` |
 | `PdfRecordPrinter` OpenPDF sections | **Not reachable:** only its Jasper invoice method has a caller |
-| Annotated documents (`AnnotatedDocumentComposer`), envelopes (`GenerateEnvelopes2Action`), REST Rx print (`RxWebService`) | **Refuse, not silent:** they reject text their single face cannot draw. Printing CJK there needs per-run font switching |
+| Annotated documents (`AnnotatedDocumentComposer`), envelopes (`PatientEnvelopePdfService`), REST Rx print (`RxWebService`) | **Refuse, not silent:** they reject text their single face cannot draw. Printing CJK there needs per-run font switching |
 | BPMH and Form14 clipping | In #5067 |
 | Browser-rendered eForm PDFs | Rendered by the eForm browser renderer, not covered here ([eform-browser-pdf-renderer.md](eform-browser-pdf-renderer.md)) |

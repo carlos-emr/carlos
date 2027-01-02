@@ -437,7 +437,7 @@ class CdsExportHistoryImportedEditUnitTest {
     @Test
     void shouldExportAnImportedCppItem_whenAFlagOfItsSectionIssueChangedWithNoRevision()
             throws Exception {
-        // The chart's issue list (CaseManagementEntry2Action.issueChange) lists every patient
+        // The chart's issue list (CaseManagementEntryController.issueChange) lists every patient
         // issue, CPP section tags included, and saves a flag without a new revision of the items
         // the issue files. It held every imported item of the section
         // (CDS_EXPORT_HISTORY_ISSUE_EDIT_REQUIRES_RECONCILIATION). The item is now given native

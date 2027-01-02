@@ -22,42 +22,33 @@
 --%>
 <%--
   Page role: Renders `templateGroups.jsp` for the reporting workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
-  for dynamic output rendered by the page.
+  All data and navigation access flags are supplied by ReportTemplateGroupsController.
 --%>
-
-
-
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-
 <%@ taglib uri="carlos" prefix="carlos" %>
+<c:set var="ctx" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${ctx}/images/favicon.ico"/>
         <title>Report by Template Groups</title>
-
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-        <link href="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css" rel="stylesheet">
-        <link href="${pageContext.request.contextPath}/library/jquery/jquery-ui-1.14.2.min.css" rel="stylesheet">
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/css/fontawesome-all.min.css">
-
-        <script src="${pageContext.servletContext.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="${pageContext.servletContext.contextPath}/library/jquery/jquery-compat.js"></script>
-
-        <script src="${pageContext.request.contextPath}/library/jquery/jquery-ui-1.14.2.min.js"></script>
-
-        <script src="${pageContext.request.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-
-
-        <link href="${pageContext.request.contextPath}/oscarReport/reportByTemplate/reportByTemplateLayout.css" rel="stylesheet">
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css"/>
+        <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+        <carlos:stylesheet href="/oscarReport/reportByTemplate/reportByTemplateLayout.css"/>
+        <carlos:stylesheet href="/css/report/reportByTemplate.css"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-ui-1.14.2.min.js" defer="defer"/>
+        <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/report/reportTemplateGroups.js" defer="defer"/>
     </head>
 
     <body class="rbt-page">
 
-    <%@ include file="rbtAuthoring.jspf" %>
     <%@ include file="rbtTopNav.jspf" %>
 
     <h3>Template Groups</h3>
@@ -69,17 +60,19 @@
     <c:choose>
         <c:when test="${ empty templatesInGroup }">
             <div class="row">
-                <div class="card card-body bg-body-tertiary col-md-12" id=manageGroups>
+                <div class="card card-body bg-body-tertiary col-md-12" id="manageGroups">
 
                     <div class="row">
                         <!--ADD GROUP-->
-                        <form action="${pageContext.request.contextPath}/oscarReport/reportByTemplate/actions/addGroup"
+                        <form action="${ctx}/oscarReport/reportByTemplate/actions/addGroup"
                               method="post" id="addGroupTemplate" class="d-flex flex-wrap align-items-center gap-2">
-                            <input type="text" name="groupName" class="check" placeholder="Group Name">
+                            <input type="text" name="groupName" class="check" placeholder="Group Name"
+                                   data-on-change="rbt.groups.validate"
+                                   data-on-keyup="rbt.groups.validate">
                             <input type="submit" name="subm" class="btn groupAdd" value="Add Group" disabled>
                         </form>
 
-                        <div class="alert alert-danger textExists" style="display:none;">
+                        <div class="alert alert-danger textExists rbt-initially-hidden">
                             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                             <strong>Error!</strong> the group name you selected already exists.
                         </div>
@@ -97,26 +90,27 @@
                             <c:choose>
                                 <c:when test="${ not empty rbtGroups }">
                                     <c:forEach items="${ rbtGroups }" var="groupName">
-                                        <tr class="">
+                                        <tr>
                                             <td title="${carlos:forHtmlAttribute(groupName)}">
-                                                <a href="${pageContext.request.contextPath}/oscarReport/reportByTemplate/actions/tempInGroup?groupName=${carlos:forUriComponent(groupName)}">
+                                                <a href="${ctx}/oscarReport/reportByTemplate/actions/tempInGroup?groupName=${carlos:forUriComponent(groupName)}">
                                                     ${carlos:forHtml(groupName)}
                                                 </a>
                                             </td>
                                             <td>
-                                                <form method="post" action="${pageContext.request.contextPath}/oscarReport/reportByTemplate/actions/delGroup" style="display:inline;">
+                                                <form method="post" action="${ctx}/oscarReport/reportByTemplate/actions/delGroup" class="rbt-inline-form">
                                                     <input type="hidden" name="groupName" value="${carlos:forHtmlAttribute(groupName)}"/>
-                                                    <a class="float-end" href="javascript:void(0);"
-                                                       onclick="if(confirm('Are you sure you want to delete this group?')){this.closest('form').submit();}"
+                                                    <a class="float-end" href="#"
+                                                       data-on-click="rbt.groups.confirm-submit"
+                                                       data-confirm-message="Are you sure you want to delete this group?"
                                                        title="delete group">
-                                                        <i style="color:red;" class="fa-solid fa-xmark"></i>
+                                                        <i class="fa-solid fa-xmark text-danger"></i>
                                                     </a>
                                                 </form>
                                                 <span>&nbsp;</span>
                                                 <a class="float-end"
-                                                   href="${pageContext.request.contextPath}/oscarReport/reportByTemplate/actions/tempInGroup?groupName=${carlos:forUriComponent(groupName)}"
+                                                   href="${ctx}/oscarReport/reportByTemplate/actions/tempInGroup?groupName=${carlos:forUriComponent(groupName)}"
                                                    title="edit group">
-                                                    <i style="color:blue;" class="fa-solid fa-pen-to-square"></i>
+                                                    <i class="fa-solid fa-pen-to-square text-primary"></i>
                                                 </a>
                                             </td>
                                         </tr>
@@ -168,76 +162,71 @@
                             </thead>
 
                             <tbody>
-                            <c:choose>
-                                <c:when test="${ templatesInGroup.size() gt 1 }">
-                                    <c:forEach items="${ templatesInGroup }" var="temp">
-                                        <c:set var="template" value="${ temp.templateId }"/>
-                                        <tr class="">
-                                            <c:choose>
-                                                <c:when test="${ not empty templates }">
-
-                                                    <c:if test="${ template ne '0'}">
-                                                        <td title="">
-                                                            <a href="${pageContext.request.contextPath}/oscarReport/reportByTemplate/ViewReportConfiguration?templateid=${ template }"
-                                                               class="contentLink"> ${carlos:forHtml(templates[template].title)} </a>
-                                                        </td>
-                                                        <td>
-                                                            ${carlos:forHtml(templates[template].description)}
-                                                        </td>
-
-                                                        <td>
-                                                            <form method="post" action="${pageContext.request.contextPath}/oscarReport/reportByTemplate/actions/remFromGroup" style="display:inline;">
-                                                                <input type="hidden" name="tid" value="${template}"/>
-                                                                <input type="hidden" name="groupName" value="${carlos:forHtmlAttribute(temp.groupName)}"/>
-                                                                <a href="javascript:void(0);"
-                                                                   onclick="if(confirm('Remove template from group?')){this.closest('form').submit();}"
-                                                                   class="float-end" title="delete template from group">
-                                                                    <i style="color:red;" class="fa-solid fa-xmark"></i>
-                                                                </a>
-                                                            </form>
-                                                        </td>
-                                                    </c:if>
-
-                                                </c:when>
-                                                <c:otherwise>
-                                                    <td title="">
-                                                        Error in retrieving template.
-                                                    </td>
-
-                                                    <td colspan="2">
-                                                        The template may have been deleted.
-                                                    </td>
-                                                </c:otherwise>
-                                            </c:choose>
-                                        </tr>
-                                    </c:forEach>
-                                </c:when>
-                                <c:otherwise>
+                            <c:set var="hasTemplates" value="${ false }"/>
+                            <c:forEach items="${ templatesInGroup }" var="temp">
+                                <%-- The row with the number 0 stands for the group itself. --%>
+                                <c:if test="${ temp.templateId ne 0 }">
+                                    <c:set var="hasTemplates" value="${ true }"/>
+                                    <c:set var="template" value="${ templates[temp.templateId] }"/>
                                     <tr>
-                                        <td>No templates in this group</td>
-                                        <td colspan="2">Click "Select Templates"</td>
+                                        <c:choose>
+                                            <c:when test="${ not empty template }">
+                                                <td title="">
+                                                    <a href="${ctx}/oscarReport/reportByTemplate/ViewReportConfiguration?templateid=${carlos:forUriComponent(temp.templateId)}"
+                                                       class="contentLink"> ${carlos:forHtml(template.title)} </a>
+                                                </td>
+                                                <td>
+                                                    ${carlos:forHtml(template.description)}
+                                                </td>
+                                            </c:when>
+                                            <c:otherwise>
+                                                <td title="">
+                                                    Error in retrieving template.
+                                                </td>
+                                                <td>
+                                                    The template may have been deleted.
+                                                </td>
+                                            </c:otherwise>
+                                        </c:choose>
+                                        <td>
+                                            <form method="post" action="${ctx}/oscarReport/reportByTemplate/actions/remFromGroup" class="rbt-inline-form">
+                                                <input type="hidden" name="tid" value="${carlos:forHtmlAttribute(temp.templateId)}"/>
+                                                <input type="hidden" name="groupName" value="${carlos:forHtmlAttribute(temp.groupName)}"/>
+                                                <a href="#"
+                                                   data-on-click="rbt.groups.confirm-submit"
+                                                   data-confirm-message="Remove template from group?"
+                                                   class="float-end" title="delete template from group">
+                                                    <i class="fa-solid fa-xmark text-danger"></i>
+                                                </a>
+                                            </form>
+                                        </td>
                                     </tr>
-
-                                </c:otherwise>
-                            </c:choose>
+                                </c:if>
+                            </c:forEach>
+                            <c:if test="${ not hasTemplates }">
+                                <tr>
+                                    <td>No templates in this group</td>
+                                    <td colspan="2">Click "Select Templates"</td>
+                                </tr>
+                            </c:if>
                             </tbody>
                         </table>
                     </div>
                     <div class="row actions">
                         <form class="d-flex flex-wrap align-items-center gap-2"
-                              action="${pageContext.request.contextPath}/oscarReport/reportByTemplate/rbtGroup"
+                              action="${ctx}/oscarReport/reportByTemplate/rbtGroup"
                               id="goBack">
                             <button type="submit" name="back-btn" id="back-btn"
                                     title="return to template group page" class="btn btn-secondary float-end">Back
                             </button>
 
-                            <button type="button" style="margin-right:5px;" name="selectRbtTemplatesBtn"
+                            <button type="button" name="selectRbtTemplatesBtn"
                                     id="selectRbtTemplatesBtn"
                                     title="add template to this group" data-bs-toggle="modal"
-                                    data-bs-target="#selectTemplatesModal" class="btn btn-primary float-end">
+                                    data-bs-target="#selectTemplatesModal"
+                                    class="btn btn-primary float-end rbt-select-templates-btn">
                                 Select Templates
                             </button>
-
                         </form>
                     </div>
                 </div>
@@ -255,14 +244,13 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <form action="${pageContext.request.contextPath}/oscarReport/reportByTemplate/actions/rbtAddToGroup"
+                    <form action="${ctx}/oscarReport/reportByTemplate/actions/rbtAddToGroup"
                           method="post" id="templateToGroupForm">
                         <div>
-                            <select style="width:100%;height:400px;outline:none;" name="tid" id="templateSelect"
-                                    multiple>
+                            <select class="rbt-template-select" name="tid" id="templateSelect" multiple>
                                 <c:if test="${ not empty templatesNotInGroup}">
                                     <c:forEach var="template" items="${ templatesNotInGroup }">
-                                        <option value="${template.templateId}">${carlos:forHtml(template.title)}</option>
+                                        <option value="${carlos:forHtmlAttribute(template.templateId)}">${carlos:forHtml(template.title)}</option>
                                     </c:forEach>
                                 </c:if>
                             </select>
@@ -273,7 +261,8 @@
 
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="button" id="templateToGroup-btn" class="btn btn-primary">
+                    <button type="button" id="templateToGroup-btn" class="btn btn-primary"
+                            data-on-click="rbt.groups.add-selected">
                         Add Selected Template(s) to ${carlos:forHtmlContent(templatesInGroup[0].groupName)}
                     </button>
                 </div>
@@ -281,72 +270,5 @@
         </div>
     </div>
 
-    <script type="text/javascript">
-
-        document.addEventListener('DOMContentLoaded', function () {
-
-            document.getElementById('templateToGroup-btn').addEventListener('click', function () {
-                document.getElementById('templateToGroupForm').submit();
-                bootstrap.Modal.getOrCreateInstance(document.getElementById('selectTemplatesModal')).hide();
-            });
-
-            document.querySelectorAll('.check').forEach(function (el) {
-                el.addEventListener('change', validate);
-                el.addEventListener('keyup', validate);
-            });
-
-        });
-
-
-        // Function ensures that no duplicate groups can be added
-        // Variable v - user entered group name to be compared
-        function validate() {
-            var value = this.value;
-            value = value.trim();
-            var id = this.getAttribute("id");
-            var inputCheck = checkRow(value);
-            // The column holds 255 characters (code points), which is not what maxlength counts (UTF-16
-            // units), so the limit is checked here and the server enforces the same count.
-            var tooLong = Array.from(value).length > 255;
-            this.classList.toggle("is-invalid", tooLong);
-
-            if (value != "" && inputCheck == "" && !tooLong) {
-                document.querySelectorAll('.groupAdd').forEach(function (el) { el.removeAttribute("disabled"); });
-                document.querySelectorAll('.groupAdd').forEach(function (el) { el.classList.add("btn-success"); });
-                document.querySelectorAll('.textExists').forEach(function (el) { el.style.display = 'none'; });
-            } else if (inputCheck == "exists") {
-                document.querySelectorAll('.groupAdd').forEach(function (el) { el.setAttribute("disabled", "disabled"); });
-                document.querySelectorAll('.groupAdd').forEach(function (el) { el.classList.remove("btn-success"); });
-                document.querySelectorAll('.textExists').forEach(function (el) { el.style.display = ''; });
-            } else {
-                document.querySelectorAll('.groupAdd').forEach(function (el) { el.setAttribute("disabled", "disabled"); });
-                document.querySelectorAll('.groupAdd').forEach(function (el) { el.classList.remove("btn-success"); });
-                document.querySelectorAll('.textExists').forEach(function (el) { el.style.display = 'none'; });
-            }
-        }
-
-        // The database compares group names case- and accent-insensitively (utf8mb4_general_ci), so the
-        // page folds both the same way to warn about duplicates before the server refuses them. Lower
-        // case, not upper case: toUpperCase() expands "ß" to "SS", which would block a name such as
-        // "Strassé" next to "Straße" that the database treats as a different group. This is feedback
-        // only; the server-side duplicate check in RBTGroupManager stays authoritative.
-        function foldName(text) {
-            return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-        }
-
-        function checkRow(textInput) {
-            var result = "";
-            $('#groupListTbl tbody').find('tr').each(function () {
-
-                if ($("td:eq(0)", $(this)).attr("title") && foldName($("td:eq(0)", $(this)).attr("title").trim()) === foldName(textInput)) {
-                    result = "exists";
-                    return false;
-                }
-            });
-
-            return result
-        }
-
-    </script>
     </body>
 </html>

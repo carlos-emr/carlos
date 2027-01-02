@@ -45,105 +45,14 @@
 
 
 
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="java.text.SimpleDateFormat" %>
-<%@ page import="java.util.Calendar" %>
-<%@ page import="java.util.List" %>
-<%@ page import="java.util.ArrayList" %>
-<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode" %>
-<%@ page import="io.github.carlos_emr.carlos.appointment.web.NextAppointmentSearchHelper" %>
-<%@ page import="io.github.carlos_emr.carlos.appointment.web.NextAppointmentSearchBean" %>
-<%@ page import="io.github.carlos_emr.carlos.appointment.web.NextAppointmentSearchResult" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@ page import="io.github.carlos_emr.carlos.util.LabelValueBean" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
+<%@ page contentType="text/html; charset=UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%
-    SimpleDateFormat dayFormatter = new SimpleDateFormat("yyyy-MM-dd");
-    SimpleDateFormat timeFormatter = new SimpleDateFormat("HH:mm");
-    java.util.ResourceBundle oscarRec = LocaleUtils.getBundle(request.getLocale());
-        //providers
-    String providerNo = request.getParameter("provider_no") != null ? request.getParameter("provider_no") : "";
-    ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
-    List<Provider> providers = providerDao.getActiveProviders();
-
-    //day of week
-    String dayOfWeek = request.getParameter("dayOfWeek") != null ? request.getParameter("dayOfWeek") : "daily";
-    String anywkd = oscarRec.getString("admin.jobs.everyWeekday");
-    String mond = oscarRec.getString("admin.jobs.monday");  
-    String tued = oscarRec.getString("admin.jobs.tuesday");      
-    String wedd = oscarRec.getString("admin.jobs.wednesday");  
-    String thud = oscarRec.getString("admin.jobs.thursday"); 
-    String frid = oscarRec.getString("admin.jobs.friday");      
-    String satd = oscarRec.getString("admin.jobs.saturday");  
-    String sund = oscarRec.getString("admin.jobs.sunday"); 
-    
-        List<LabelValueBean> dayOfWeekOptions = new ArrayList<>();
-    dayOfWeekOptions.add(new LabelValueBean(anywkd, "daily"));
-    dayOfWeekOptions.add(new LabelValueBean(mond, String.valueOf(Calendar.MONDAY)));
-    dayOfWeekOptions.add(new LabelValueBean(tued, String.valueOf(Calendar.TUESDAY)));
-    dayOfWeekOptions.add(new LabelValueBean(wedd, String.valueOf(Calendar.WEDNESDAY)));
-    dayOfWeekOptions.add(new LabelValueBean(thud, String.valueOf(Calendar.THURSDAY)));
-    dayOfWeekOptions.add(new LabelValueBean(frid, String.valueOf(Calendar.FRIDAY)));
-    dayOfWeekOptions.add(new LabelValueBean(satd, String.valueOf(Calendar.SATURDAY)));
-    dayOfWeekOptions.add(new LabelValueBean(sund, String.valueOf(Calendar.SUNDAY)));
-
-    //time of day
-    String startTime = request.getParameter("startTime") != null ? request.getParameter("startTime") : "9";
-    String endTime = request.getParameter("endTime") != null ? request.getParameter("endTime") : "17";
-    List<LabelValueBean> startTimeOfDayOptions = new ArrayList<LabelValueBean>();
-    startTimeOfDayOptions.add(new LabelValueBean("00:00", "0"));
-    for (int x = 1; x <= 9; x++) {
-        startTimeOfDayOptions.add(new LabelValueBean("0" + String.valueOf(x) + ":00", String.valueOf(x)));
-    }
-    for (int x = 10; x <= 23; x++) {
-        startTimeOfDayOptions.add(new LabelValueBean(String.valueOf(x) + ":00", String.valueOf(x)));
-    }
-    List<LabelValueBean> endTimeOfDayOptions = new ArrayList<LabelValueBean>();
-    for (int x = 1; x <= 9; x++) {
-        endTimeOfDayOptions.add(new LabelValueBean("0" + String.valueOf(x) + ":00", String.valueOf(x)));
-    }
-    for (int x = 10; x <= 24; x++) {
-        endTimeOfDayOptions.add(new LabelValueBean(String.valueOf(x) + ":00", String.valueOf(x)));
-    }
-
-
-    //code
-    String code = request.getParameter("code") != null ? request.getParameter("code") : "";
-    ScheduleTemplateCodeDao scheduleTemplateCodeDao = (ScheduleTemplateCodeDao) SpringUtils.getBean(ScheduleTemplateCodeDao.class);
-    List<ScheduleTemplateCode> codes = scheduleTemplateCodeDao.findAll();
-
-    //numberOfResults
-    String numberOfResults = request.getParameter("numberOfResults") != null ? request.getParameter("numberOfResults") : "3";
-    List<LabelValueBean> numberOfResultsOptions = new ArrayList<LabelValueBean>();
-    for (int x = 1; x <= 10; x++) {
-        numberOfResultsOptions.add(new LabelValueBean(String.valueOf(x), String.valueOf(x)));
-    }
-
-    List<NextAppointmentSearchResult> results = null;
-    String method = request.getParameter("method");
-    if (method != null && method.equals("search")) {
-        NextAppointmentSearchBean searchBean = new NextAppointmentSearchBean();
-        searchBean.setProviderNo(providerNo);
-        searchBean.setDayOfWeek(dayOfWeek);
-        searchBean.setStartTimeOfDay(startTime);
-        searchBean.setEndTimeOfDay(endTime);
-        searchBean.setCode(code);
-        searchBean.setNumResults(Integer.parseInt(numberOfResults));
-        results = NextAppointmentSearchHelper.search(searchBean);
-    }
-
-%>
-
-
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <meta charset="UTF-8">
@@ -163,40 +72,8 @@
         - global.css (CARLOS design tokens and common classes)
     -->
 
-    <script>
-        function popupPage2(varpage, windowname, vheight, vwidth) {
-            // Provide default values for windowname, vheight, and vwidth incase popupPage2
-            // is called with only 1 or 2 arguments (must always specify varpage)
-            windowname = typeof (windowname) != 'undefined' ? windowname : 'apptProviderSearch';
-            vheight = typeof (vheight) != 'undefined' ? vheight : '700px';
-            vwidth = typeof (vwidth) != 'undefined' ? vwidth : '1024px';
-            var page = "" + varpage;
-            windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=50,screenY=50,top=0,left=0";
-            var popup = window.open(page, windowname, windowprops);
-            if (popup != null) {
-                if (popup.opener == null) {
-                    popup.opener = self;
-                }
-                popup.focus();
-            }
-        }
-
-        function selectSlot(providerNo, year, month, day, startTime, endTime, duration) {
-            var queryString = '<%=request.getContextPath()%>/appointment/addappointment?provider_no=' + providerNo + '&year=' + year + '&month=' + month + '&day=' + day + '&start_time=' + startTime + '&end_time=' + endTime + '&duration=' + duration;
-            popupPage2(queryString, 'appointment', 800, 780);
-
-        }
-
-        function validate() {
-            var startTime = parseInt(document.forms["searchForm"].elements["startTime"].value);
-            var endTime = parseInt(document.forms["searchForm"].elements["endTime"].value);
-            if (startTime >= endTime) {
-                alert('Start time must be less than end time.');
-                return false;
-            }
-            return true;
-        }
-    </script>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/appointment/appointmentsearch.js" defer="defer"/>
 </head>
 <body>
 
@@ -205,8 +82,9 @@
      content on large screens while staying full-width on mobile.
      ================================================================ -->
 <div class="container">
-<form name="searchForm" action="<%=request.getContextPath()%>/appointment/appointmentsearch" method="get"
-      onsubmit="return validate()">
+<form name="searchForm" action="${pageContext.request.contextPath}/appointment/appointmentsearchResults" method="get"
+      data-on-submit="appointmentsearch.validate"
+      data-invalid-time-text="Start time must be less than end time.">
     <!-- ============================================================
          ALERT BANNER — hidden by default; shown via JavaScript when
          a server-side or client-side error needs to be surfaced.
@@ -220,7 +98,7 @@
         <span id="jsAlertText"></span>
         <button type="button"
                 class="btn-close"
-                onclick="this.closest('.alert').style.display='none'"
+                data-on-click="appointmentsearch.dismissAlert"
                 aria-label="Close"></button>
     </div>
 
@@ -250,8 +128,6 @@
          ============================================================ -->
     <div class="bg-light border rounded p-2">
 
-         <input type="hidden" name="method" value="search"/>
-
             <!-- ==================================================
                  CONTENT ROW — two-column layout:
                    col-12 col-md-2 : left sidebar  (OSCAR left col)
@@ -279,18 +155,9 @@
                         </label>
                         <select name="provider_no" id="provider_no" class="form-control form-select w-50">
                             <option value=""><fmt:message key="provider.appointmentprovideradminmonth.formAllProviders"/></option>
-                            <%
-                                for (Provider provider : providers) {
-                                    String selected = "";
-                                    if (providerNo.equals(provider.getProviderNo())) {
-                                        selected = " selected=\"selected\" ";
-                                    }
-                            %>
-                            <option value="<%= SafeEncode.forHtmlAttribute(provider.getProviderNo()) %>" <%= selected %>><%= SafeEncode.forHtml(provider.getFormattedName()) %>
-                            </option>
-                            <%
-                                }
-                            %>
+                            <c:forEach var="provider" items="${providers}">
+                            <option value="${carlos:forHtmlAttribute(provider.providerNo)}" <c:if test="${provider.providerNo eq form.provider_no}">selected="selected"</c:if>><carlos:encode value="${provider.formattedName}"/></option>
+                            </c:forEach>
                         </select>
                     </div>
 
@@ -299,18 +166,14 @@
                             <fmt:message key="appointment.searchnext.day_of_week"/>:
                         </label>
                         <select name="dayOfWeek" id="dayOfWeek" class="form-select w-50">
-                            <%
-                                for (LabelValueBean lvb : dayOfWeekOptions) {
-                                    String selected = new String();
-                                    if (lvb.getValue().equals(dayOfWeek)) {
-                                        selected = " selected=\"selected\" ";
-                                    }
-                            %>
-                            <option value="<%=lvb.getValue()%>" <%=selected%>><%=lvb.getLabel()%>
-                            </option>
-                            <%
-                                }
-                            %>
+                            <option value="daily" <c:if test="${form.dayOfWeek eq 'daily'}">selected="selected"</c:if>><fmt:message key="admin.jobs.everyWeekday"/></option>
+                            <option value="2" <c:if test="${form.dayOfWeek eq '2'}">selected="selected"</c:if>><fmt:message key="admin.jobs.monday"/></option>
+                            <option value="3" <c:if test="${form.dayOfWeek eq '3'}">selected="selected"</c:if>><fmt:message key="admin.jobs.tuesday"/></option>
+                            <option value="4" <c:if test="${form.dayOfWeek eq '4'}">selected="selected"</c:if>><fmt:message key="admin.jobs.wednesday"/></option>
+                            <option value="5" <c:if test="${form.dayOfWeek eq '5'}">selected="selected"</c:if>><fmt:message key="admin.jobs.thursday"/></option>
+                            <option value="6" <c:if test="${form.dayOfWeek eq '6'}">selected="selected"</c:if>><fmt:message key="admin.jobs.friday"/></option>
+                            <option value="7" <c:if test="${form.dayOfWeek eq '7'}">selected="selected"</c:if>><fmt:message key="admin.jobs.saturday"/></option>
+                            <option value="1" <c:if test="${form.dayOfWeek eq '1'}">selected="selected"</c:if>><fmt:message key="admin.jobs.sunday"/></option>
                         </select>
                     </div>
 
@@ -320,33 +183,15 @@
                         </label>
 
                         <select name="startTime" id="startTime" class="form-select w-25">
-                            <%
-                                for (LabelValueBean lvb : startTimeOfDayOptions) {
-                                    String selected = new String();
-                                    if (lvb.getValue().equals(startTime)) {
-                                        selected = " selected=\"selected\" ";
-                                    }
-                            %>
-                            <option value="<%=lvb.getValue()%>" <%=selected%>><%=lvb.getLabel()%>
-                            </option>
-                            <%
-                                }
-                            %>
+                            <c:forEach var="hour" begin="0" end="23">
+                            <option value="${carlos:forHtmlAttribute(hour)}" <c:if test="${hour eq form.startTime}">selected="selected"</c:if>>${hour lt 10 ? '0' : ''}<carlos:encode value="${hour}"/>:00</option>
+                            </c:forEach>
                         </select>
                         &nbsp;<fmt:message key="appointment.searchnext.to"/>&nbsp;
                         <select name="endTime" id="endTime"  class="form-select w-25">
-                            <%
-                                for (LabelValueBean lvb : endTimeOfDayOptions) {
-                                    String selected = new String();
-                                    if (lvb.getValue().equals(endTime)) {
-                                        selected = " selected=\"selected\" ";
-                                    }
-                            %>
-                            <option value="<%=lvb.getValue()%>" <%=selected%>><%=lvb.getLabel()%>
-                            </option>
-                            <%
-                                }
-                            %>
+                            <c:forEach var="hour" begin="1" end="24">
+                            <option value="${carlos:forHtmlAttribute(hour)}" <c:if test="${hour eq form.endTime}">selected="selected"</c:if>>${hour lt 10 ? '0' : ''}<carlos:encode value="${hour}"/>:00</option>
+                            </c:forEach>
                         </select>
                     </div>
 
@@ -356,18 +201,10 @@
                         </label>
                         <select name="code" id="code" class="form-select w-50">
                             <option value=""><fmt:message key="SearchDrug.searchParam.any"/></option>
-                            <%
-                                for (ScheduleTemplateCode c : codes) {
-                                    String selected = "";
-                                    if (String.valueOf(c.getCode()).equals(code)) {
-                                        selected = " selected=\"selected\" ";
-                                    }
-                            %>
-                            <option value="<%= SafeEncode.forHtmlAttribute(String.valueOf(c.getCode())) %>" <%=selected%>><%= SafeEncode.forHtml(String.valueOf(c.getCode())) %> - <%= SafeEncode.forHtml(c.getDescription()) %>
-                            </option>
-                            <%
-                                }
-                            %>
+                            <c:forEach var="code" items="${codes}">
+                            <c:set var="letter" value="${code.code}"/>
+                            <option value="${carlos:forHtmlAttribute(letter)}" <c:if test="${letter.toString() eq form.code}">selected="selected"</c:if>><carlos:encode value="${letter} - ${code.description}"/></option>
+                            </c:forEach>
                         </select>
                     </div>
                     
@@ -376,18 +213,9 @@
                             <fmt:message key="appointment.searchnext.num_results"/>:
                         </label>
                         <select name="numberOfResults" id="numberOfResults" class="form-select w-50">
-                            <%
-                                for (LabelValueBean lvb : numberOfResultsOptions) {
-                                    String selected = new String();
-                                    if (lvb.getValue().equals(numberOfResults)) {
-                                        selected = " selected=\"selected\" ";
-                                    }
-                            %>
-                            <option value="<%=lvb.getValue()%>" <%=selected%>><%=lvb.getLabel()%>
-                            </option>
-                            <%
-                                }
-                            %>
+                            <c:forEach var="number" begin="1" end="10">
+                            <option value="${carlos:forHtmlAttribute(number)}" <c:if test="${number eq form.numberOfResults}">selected="selected"</c:if>><carlos:encode value="${number}"/></option>
+                            </c:forEach>
                         </select>
                     </div>
 
@@ -397,35 +225,37 @@
                             <fmt:message key="global.btnSubmit"/>
                         </button>
                         &nbsp;&nbsp;
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="window.close();window.opener.location.reload();">
+                        <button type="button" class="btn btn-secondary btn-sm" data-on-click="appointmentsearch.back">
                             <fmt:message key="global.btnBack"/>
                         </button>
                     </div>
                     
-                    <%if (results != null) { %>
+                    <c:if test="${results ne null}">
                     <br>
-                    <table style="width:100%" class="table table-hover">
+                    <table style="width:100%" class="table table-hover"
+                           data-add-url="${pageContext.request.contextPath}/appointment/addappointment">
                         <tr>
                             <th style="width:20%"><fmt:message key="appointment.searchnext.date"/></th>
                             <th style="width:20%"><fmt:message key="appointment.searchnext.time"/></th>
                             <th style="width:60%"><fmt:message key="appointment.searchnext.provider"/></th>
                         </tr>
-                        <%
-                            for (int x = 0; x < Math.min(results.size(), Integer.parseInt(numberOfResults)); x++) {
-                                NextAppointmentSearchResult result = results.get(x);
-                        %>
-                        <tr
-                         onclick="selectSlot('<%= SafeEncode.forJavaScriptAttribute(result.getProviderNo()) %>','<%= result.getYear() %>','<%= result.getMonth() %>','<%= result.getDay() %>','<%= SafeEncode.forJavaScriptAttribute(result.getStartTime()) %>','<%= SafeEncode.forJavaScriptAttribute(result.getEndTime()) %>','<%= result.getDuration() %>');">
-                            <td><%= dayFormatter.format(result.getDate()) %>
-                            </td>
-                            <td><%= timeFormatter.format(result.getDate()) %>
-                            </td>
-                            <td><%= SafeEncode.forHtml(result.getProvider().getFormattedName()) %>
-                            </td>
+                        <c:forEach var="result" items="${results}">
+                        <tr class="appointment-search-result"
+                            data-on-click="appointmentsearch.selectSlot"
+                            data-provider-no="${carlos:forHtmlAttribute(result.providerNo)}"
+                            data-year="${carlos:forHtmlAttribute(result.year)}"
+                            data-month="${carlos:forHtmlAttribute(result.month)}"
+                            data-day="${carlos:forHtmlAttribute(result.day)}"
+                            data-start-time="${carlos:forHtmlAttribute(result.startTime)}"
+                            data-end-time="${carlos:forHtmlAttribute(result.endTime)}"
+                            data-duration="${carlos:forHtmlAttribute(result.duration)}">
+                            <td><carlos:encode value="${result.year}"/>-<carlos:encode value="${result.month}"/>-<carlos:encode value="${result.day}"/></td>
+                            <td><carlos:encode value="${result.startTime}"/></td>
+                            <td><carlos:encode value="${result.provider.formattedName}"/></td>
                         </tr>
-                        <% } %>
+                        </c:forEach>
                     </table>
-                    <% } %>
+                    </c:if>
                     <br>
                 </div><!-- end right column -->
             </div><!-- end .row -->

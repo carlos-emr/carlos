@@ -21,13 +21,15 @@
  */
 package io.github.carlos_emr.carlos.encounter.display;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -35,11 +37,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 
 import io.github.carlos_emr.carlos.chartspace.ChartSpacePreset;
 import io.github.carlos_emr.carlos.commn.dao.ChartSpaceStoredLayoutDao;
 import io.github.carlos_emr.carlos.commn.dao.OceanSettingDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences.ECHART_CALCULATOR_KEYS;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 
 /**
@@ -71,14 +75,21 @@ class EchartClinicSettingsPersisterUnitTest {
     }
 
     @Test
-    @DisplayName("should save Ocean, then the ChartSpace default layout's id")
-    void shouldSaveOceanThenLayout_inOrder() {
-        persister.save(false, ChartSpacePreset.EYE_CARE, "999998");
+    @DisplayName("should save Ocean, then the ChartSpace default layout's id, then a switch for each calculator")
+    void shouldSaveOceanThenLayoutThenCalculators_inOrder() {
+        persister.save(false, ChartSpacePreset.EYE_CARE,
+                List.of(EchartCalculator.BODY_MASS_INDEX, EchartCalculator.SIMPLE), "999998");
 
         var order = inOrder(ocean, preferences);
         order.verify(ocean).saveDisplayPreference(false, "999998");
         order.verify(preferences).upsertPreference(
                 SystemPreferences.CHARTSPACE_PREFERENCE_KEYS.chartspace_default_layout, "eyeCare");
+        ArgumentCaptor<Map<ECHART_CALCULATOR_KEYS, String>> switches = ArgumentCaptor.captor();
+        order.verify(preferences).upsertPreferences(switches.capture());
+        assertThat(switches.getValue()).containsOnlyKeys(ECHART_CALCULATOR_KEYS.values());
+        assertThat(switches.getValue().entrySet()).filteredOn(entry -> entry.getValue().equals("true"))
+                .extracting(Map.Entry::getKey).containsExactlyInAnyOrder(
+                        ECHART_CALCULATOR_KEYS.echart_calculator_bmi, ECHART_CALCULATOR_KEYS.echart_calculator_simple);
     }
 
     @ParameterizedTest
@@ -88,18 +99,9 @@ class EchartClinicSettingsPersisterUnitTest {
     void shouldRemoveCustomisedLayout_whenChoiceChanges(String previous) {
         clinicHad(previous);
 
-        persister.save(true, ChartSpacePreset.EYE_CARE, "999998");
+        persister.save(true, ChartSpacePreset.EYE_CARE, List.of(), "999998");
 
         verify(storedLayouts).deleteClinic();
-    }
-
-    @Test
-    @DisplayName("should save only the Ocean switch when no layout is given")
-    void shouldSaveOnlyOcean_whenNoLayoutGiven() {
-        persister.save(true, null, "999998");
-
-        verify(ocean).saveDisplayPreference(true, "999998");
-        verifyNoInteractions(preferences, storedLayouts);
     }
 
     @Test
@@ -107,7 +109,7 @@ class EchartClinicSettingsPersisterUnitTest {
     void shouldKeepCustomisedLayout_whenChoiceUnchanged() {
         clinicHad("eyeCare");
 
-        persister.save(true, ChartSpacePreset.EYE_CARE, "999998");
+        persister.save(true, ChartSpacePreset.EYE_CARE, List.of(), "999998");
 
         verify(storedLayouts, never()).deleteClinic();
     }
@@ -121,7 +123,7 @@ class EchartClinicSettingsPersisterUnitTest {
         // first shown, for example to change only the Ocean switch, changes no layout.
         clinicHad(previous);
 
-        persister.save(false, ChartSpacePreset.DEFAULT, "999998");
+        persister.save(false, ChartSpacePreset.DEFAULT, List.of(), "999998");
 
         verify(storedLayouts, never()).deleteClinic();
     }

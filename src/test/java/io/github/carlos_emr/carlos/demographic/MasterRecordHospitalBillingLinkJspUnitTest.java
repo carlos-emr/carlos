@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.demographic;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.billings.ca.on.web.HospitalBillController;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -53,7 +55,6 @@ class MasterRecordHospitalBillingLinkJspUnitTest {
     private static final String ROUTE = "billing/CA/ON/billingShortcutPg1View";
     private static final Pattern URL_TAG = Pattern.compile(
             "(?s)<c:url var=\"masterRecordHospitalBilling\" value=\"([^\"]+)\">(.*?)</c:url>");
-    private static final Pattern CLOSING_SCRIPTLET = Pattern.compile("<%\\s*}\\s*%>");
 
     private static Path projectRoot() throws URISyntaxException {
         Path current = Path.of(MasterRecordHospitalBillingLinkJspUnitTest.class.getProtectionDomain()
@@ -75,22 +76,22 @@ class MasterRecordHospitalBillingLinkJspUnitTest {
 
     /** The sidebar's Billing section: the body of the {@code _billing} read gate. */
     private static String billingSection(String jsp) {
-        int start = jsp.indexOf("objectName=\"_billing\" rights=\"r\">");
+        int start = jsp.indexOf("<c:if test=\"${editPage.canReadBilling}\">");
         assertThat(start).as("_billing read gate in edit.jsp").isNotNegative();
-        int end = jsp.indexOf("</security:oscarSec>", start);
+        int end = jsp.indexOf("<tr class=\"Header\">\n                                    <td><h2><i class=\"fa-solid fa-stethoscope\"", start);
         assertThat(end).as("end of the _billing read gate").isGreaterThan(start);
         return jsp.substring(start, end);
     }
 
-    /** The second {@code "ON".equals(prov)} block of the Billing section, the one after Create Invoice. */
+    /** The Ontario-only block after Create Invoice. */
     private static String ontarioLinkBlock(String section) {
         int invoice = section.indexOf("msgCreateInvoice");
         assertThat(invoice).as("Create Invoice link in the Billing section").isNotNegative();
-        int start = section.indexOf("if (\"ON\".equals(prov)) {", invoice);
+        int start = section.indexOf("<c:if test=\"${editPage.ontario}\">", invoice);
         assertThat(start).as("Ontario-only block after Create Invoice").isNotNegative();
-        Matcher close = CLOSING_SCRIPTLET.matcher(section);
-        assertThat(close.find(start)).as("end of the Ontario-only block").isTrue();
-        return section.substring(start, close.start());
+        int close = section.indexOf("</c:if>", start);
+        assertThat(close).as("end of the Ontario-only block").isGreaterThan(start);
+        return section.substring(start, close);
     }
 
     @Test
@@ -122,23 +123,20 @@ class MasterRecordHospitalBillingLinkJspUnitTest {
         // BillingShortcutPg1ViewModelAssembler reads these; a missing demographic_no opens an
         // empty bill, and billForm picks the service-code grid.
         assertThat(params)
-                .contains("<c:param name=\"demographic_no\" value='<%= String.valueOf(demographic.getDemographicNo()) %>'/>")
+                .contains("<c:param name=\"demographic_no\" value=\"${editPage.demographicNo}\"/>")
                 .doesNotContain("<c:param name=\"demographic_name\"")
-                .contains("<c:param name=\"billForm\" value='<%= oscarProps.getProperty(\"hospital_view\", "
-                        + "oscarProps.getProperty(\"default_view\")) %>'/>")
+                .contains("<c:param name=\"billForm\" value=\"${editPage.hospitalBillForm}\"/>")
                 .contains("<c:param name=\"appointment_no\" value=\"0\"/>")
                 .contains("<c:param name=\"apptProvider_no\" value=\"none\"/>")
-                .contains("<c:param name=\"appointment_date\" value='<%= dateString %>'/>")
-                .contains("<c:param name=\"providerview\" value='<%= demographic.getProviderNo() %>'/>");
+                .contains("<c:param name=\"appointment_date\" value=\"${editPage.dateString}\"/>")
+                .contains("<c:param name=\"providerview\" value=\"${editPage.providerNo}\"/>");
     }
 
     @Test
     void shouldMapTheLinkedRoute_toTheShortcutPageOneGate() throws Exception {
-        String struts = read("src/main/webapp/WEB-INF/classes/struts-billing.xml");
+        PageRoutes.Route route = PageRoutes.of("/" + ROUTE);
 
-        assertThat(struts).containsPattern(Pattern.compile(
-                "(?s)<action name=\"" + Pattern.quote(ROUTE) + "\"\\s+class=\""
-                        + Pattern.quote("io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingShortcutPg1View2Action")
-                        + "\">\\s*<result name=\"success\">/WEB-INF/jsp/billing/CA/ON/billingShortcutPg1.jsp</result>"));
+        assertThat(route.controllerType()).isEqualTo(HospitalBillController.class);
+        assertThat(route.page()).isEqualTo("/WEB-INF/jsp/billing/CA/ON/billingShortcutPg1.jsp");
     }
 }

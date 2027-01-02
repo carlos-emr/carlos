@@ -91,6 +91,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
     io.github.carlos_emr.carlos.commn.dao.CdsExportPrintedFormReadDao.class,
     // The letter's stored signature is checked and decrypted as the chart's Print does it.
     io.github.carlos_emr.carlos.commn.dao.DigitalSignatureDaoImpl.class,
+    io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDaoImpl.class,
     io.github.carlos_emr.carlos.managers.DigitalSignatureManagerImpl.class,
     CdsExportConsultationLetterComposer.class,
     // Compile the same approved packages as the chart, without a form lifecycle or any clinical operations.

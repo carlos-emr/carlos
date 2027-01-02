@@ -15,7 +15,7 @@ that reproduction; the canonical reproduction uses the base fixture's audit mock
 The retired method now throws its declared `SQLException` before inspecting the
 submitted properties. Its message is static and directs callers to reopen the
 supported BC Antenatal Record. Existing action error handling prevents both false
-success acknowledgements and success audits. The supported `FrmBCAR20202Action`
+success acknowledgements and success audits. The supported `FrmBCAR2020Controller`
 and transactional save service retain their existing behavior.
 
 Validation on Java 25:

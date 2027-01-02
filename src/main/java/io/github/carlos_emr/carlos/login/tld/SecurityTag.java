@@ -45,8 +45,6 @@ import jakarta.servlet.jsp.PageContext;
 import jakarta.servlet.jsp.tagext.Tag;
 
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.context.ApplicationContext;
-import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -308,9 +306,5 @@ public class SecurityTag implements Tag {
 
     public void setReverse(boolean reverse) {
         this.reverse = reverse;
-    }
-
-    public ApplicationContext getAppContext() {
-        return WebApplicationContextUtils.getWebApplicationContext(pageContext.getServletContext());
     }
 }

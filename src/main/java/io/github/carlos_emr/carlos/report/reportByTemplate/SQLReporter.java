@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * @author rjonasz
@@ -60,26 +59,28 @@ public class SQLReporter implements Reporter {
     /** Value of {@link ReportTemplates#getActive()} that indicates an active template. */
     private static final int ACTIVE_STATUS = 1;
 
+    private final ReportManager reportManager;
+    private final ReportTemplatesDao reportTemplatesDao;
     private final ReportResultBudget.Limits limits;
     private final LongSupplier nanoTime;
     private final ReportTemplateQueryService queries;
 
-    /** Runs reports under the limits set in carlos.properties (#5849); see {@link ReportResultBudget.Limits}. */
-    public SQLReporter() {
+    /**
+     * Runs reports under the limits set in carlos.properties (#5849); see {@link ReportResultBudget.Limits}.
+     *
+     * @param reportManager ReportManager used to load report template metadata
+     * @param reportTemplatesDao ReportTemplatesDao used to validate active report templates
+     */
+    public SQLReporter(ReportManager reportManager, ReportTemplatesDao reportTemplatesDao) {
         // ReportFactory builds a reporter for each report run, so the settings are read at use time.
-        this(ReportResultBudget.Limits.configured());
+        this(reportManager, reportTemplatesDao, ReportResultBudget.Limits.configured(),
+                System::nanoTime, new ReportTemplateQueryService());
     }
 
-    SQLReporter(ReportResultBudget.Limits limits) {
-        this(limits, System::nanoTime);
-    }
-
-    /** Tests pass a clock to check the time limit without waiting for it. */
-    SQLReporter(ReportResultBudget.Limits limits, LongSupplier nanoTime) {
-        this(limits, nanoTime, new ReportTemplateQueryService());
-    }
-
-    SQLReporter(ReportResultBudget.Limits limits, LongSupplier nanoTime, ReportTemplateQueryService queries) {
+    SQLReporter(ReportManager reportManager, ReportTemplatesDao reportTemplatesDao,
+                ReportResultBudget.Limits limits, LongSupplier nanoTime, ReportTemplateQueryService queries) {
+        this.reportManager = reportManager;
+        this.reportTemplatesDao = reportTemplatesDao;
         this.limits = limits;
         this.nanoTime = nanoTime;
         this.queries = queries;
@@ -137,7 +138,6 @@ public class SQLReporter implements Reporter {
         if (id <= 0) {
             return null;
         }
-        ReportTemplatesDao reportTemplatesDao = SpringUtils.getBean(ReportTemplatesDao.class);
         ReportTemplates rt = reportTemplatesDao.find(id);
         if (rt == null || rt.getActive() != ACTIVE_STATUS) {
             return null;
@@ -155,7 +155,7 @@ public class SQLReporter implements Reporter {
             return false;
         }
 
-        ReportObject curReport = (new ReportManager()).getReportTemplateNoParam(templateId);
+        ReportObject curReport = reportManager.getReportTemplateNoParam(templateId);
         Map<String, String[]> parameterMap = request.getParameterMap();
 
         if (curReport.isSequence()) {
@@ -166,7 +166,7 @@ public class SQLReporter implements Reporter {
 
         if (curReport instanceof ReportObjectGeneric) {
             try {
-                query = ((ReportObjectGeneric) curReport).buildParameterizedSql(parameterMap);
+                query = ((ReportObjectGeneric) curReport).buildParameterizedSql(reportManager, parameterMap);
             } catch (IllegalArgumentException invalidParameters) {
                 logParameterMismatch(templateId);
                 query = null;
@@ -215,7 +215,7 @@ public class SQLReporter implements Reporter {
             return false;
         }
 
-        ReportObject curReport = (new ReportManager()).getReportTemplateNoParam(templateId);
+        ReportObject curReport = reportManager.getReportTemplateNoParam(templateId);
         Map<String, String[]> parameterMap = request.getParameterMap();
 
         int x = 0;
@@ -231,7 +231,7 @@ public class SQLReporter implements Reporter {
             while (true) {
                 ParameterizedSql query;
                 try {
-                    query = genericReport.buildParameterizedSql(x, parameterMap);
+                    query = genericReport.buildParameterizedSql(reportManager, x, parameterMap);
                 } catch (IllegalArgumentException invalidParameters) {
                     logParameterMismatch(templateId);
                     clearSequenceOutput(request, x);

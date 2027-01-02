@@ -22,6 +22,13 @@
  */
 package io.github.carlos_emr.carlos.encounter;
 
+import io.github.carlos_emr.carlos.encounter.pageUtil.CarlosFormListViewModel;
+import io.github.carlos_emr.carlos.encounter.pageUtil.CarlosFormListViewModelAssembler;
+import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
+import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -31,18 +38,19 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
- * Locks how the chart Forms list ({@code encounter/formlist.jsp}) applies its page window
- * (issue #5684). {@code FormListPageCalculatorUnitTest} covers the window arithmetic; this test
- * pins the page's use of it alongside the installed browser check
- * {@code echart-forms-list-paging}: rows are counted across every form type, a row skipped for
- * being off the page still advances the count and the "(current)" highlight, and one
- * Previous/Next row follows the table instead of one per form type.
+ * Locks how the chart Forms list ({@code encounter/formlist.jsp} and
+ * {@link CarlosFormListViewModelAssembler}) applies its page window (issue #5684): rows are
+ * counted across every form type, a row skipped for being off the page still advances the count
+ * and the "(current)" highlight, and one Previous/Next row follows the table with encoded links.
  *
  * @since 2026-11-05
  */
@@ -54,80 +62,89 @@ class FormListJspRegressionUnitTest {
     private static final Path FORM_LIST_JSP = Path.of("src/main/webapp/WEB-INF/jsp/encounter/formlist.jsp");
 
     private String jsp;
+    private FormHistory formHistory;
+    private CarlosFormListViewModelAssembler assembler;
+    private LoggedInInfo user;
 
     @BeforeEach
-    void readJsp() throws IOException {
+    void setUp() throws IOException {
         jsp = Files.readString(FORM_LIST_JSP, StandardCharsets.UTF_8).replaceAll("\\s+", " ");
+        formHistory = mock(FormHistory.class);
+        assembler = new CarlosFormListViewModelAssembler(formHistory);
+        user = mock(LoggedInInfo.class);
     }
 
     @Test
     @DisplayName("should page over the whole list's row count with the request's limits")
     void shouldCalculatePageFromRequestLimits_overEveryFormType() {
-        // The total is summed over every form type before any row is rendered; parsing stays in
-        // the calculator, so a nonnumeric limit no longer fails the page.
-        Matcher calculation = matching("FormListPageCalculator\\.calculate\\(\\s*"
-                + "request\\.getParameter\\(\"limit1\"\\),\\s*"
-                + "request\\.getParameter\\(\"limit2\"\\),\\s*(\\w+)\\s*\\)");
-        Matcher total = matching("\\b" + Pattern.quote(calculation.group(1))
-                + "\\s*\\+=\\s*\\w+\\.length\\s*;");
-        assertThat(total.end()).isLessThan(calculation.start());
-        assertThat(jsp).doesNotContainPattern(
-                "Integer\\.parseInt\\(\\s*request\\.getParameter\\(\"limit[12]\"\\)");
+        List<HistoryEntry> entries = new ArrayList<>();
+        LocalDateTime day = LocalDateTime.of(2026, 1, 10, 9, 0);
+        for (int i = 0; i < 6; i++) {
+            entries.add(entry("formA", "Alpha", i + 1, day.minusMinutes(i)));
+        }
+        for (int i = 0; i < 6; i++) {
+            entries.add(entry("formB", "Beta", i + 1, day.minusDays(1).minusMinutes(i)));
+        }
+        when(formHistory.chart(user, 1001)).thenReturn(new ChartForms(List.of(), entries, List.of()));
+
+        CarlosFormListViewModel page = assembler.assemble(user, "/carlos", "1001", "999998", "bad", "5");
+        assertThat(page.rows()).hasSize(5);
+        assertThat(page.hasPrevious()).isFalse();
+        assertThat(page.hasNext()).isTrue();
+        assertThat(page.nextUrl()).isEqualTo("/carlos/encounter/ViewFormlist?demographic_no=1001&provider_no=999998&limit1=5&limit2=5");
     }
 
     @Test
-    @DisplayName("should advance the row count for rows skipped as off the page")
-    void shouldAdvanceRowCount_forRowsOffThePage() {
-        // The count lives in the loop header, so the `continue` that skips an off-page row
-        // still advances it, and is never reset between form types.
-        Matcher loop = matching("for \\(int (\\w+) = 0; \\1 < \\w+\\.length; \\1\\+\\+, (\\w+)\\+\\+\\) \\{");
-        String rowIndex = loop.group(2);
-        matching("if \\(!\\w+\\.contains\\(" + Pattern.quote(rowIndex) + "\\)\\) \\{ continue;");
-        String initialization = "int " + rowIndex + " = 0;";
-        assertThat(occurrences(initialization)).isEqualTo(1);
-        Matcher types = matching("for \\(int (\\w+) = 0; \\1 < \\w+\\.size\\(\\); \\1\\+\\+\\) \\{");
-        assertThat(jsp.indexOf(initialization)).isLessThan(types.start());
-    }
-
-    @Test
-    @DisplayName("should work out the current highlight before skipping an off-page row")
+    @DisplayName("should advance the row count and track current highlight across page boundaries")
     void shouldTrackCurrentHighlight_beforeSkippingOffPageRows() {
-        // The highlight of a row depends on the row before it in its form type, which may sit on
-        // the previous page; tracking it after the skip would mislabel a page's first row.
-        Matcher highlight = matching("boolean \\w+ = !Objects\\.equals\\((\\w+), (\\w+)\\);");
-        Matcher track = matching("\\b" + Pattern.quote(highlight.group(1)) + " = "
-                + Pattern.quote(highlight.group(2)) + ";");
-        Matcher skip = matching("if \\(!\\w+\\.contains\\(\\w+\\)\\) \\{");
-        assertThat(track.start()).isGreaterThan(highlight.start());
-        assertThat(skip.start()).isGreaterThan(track.start());
+        LocalDateTime sameDay = LocalDateTime.of(2026, 2, 1, 10, 0);
+        List<HistoryEntry> entries = List.of(
+                entry("formA", "Alpha", 1, sameDay),
+                entry("formA", "Alpha", 2, sameDay.minusMinutes(5)),
+                entry("formB", "Beta", 3, sameDay.minusDays(2)));
+        when(formHistory.chart(user, 1001)).thenReturn(new ChartForms(List.of(), entries, List.of()));
+
+        CarlosFormListViewModel pageTwo = assembler.assemble(user, "/carlos", "1001", "999 998", "1", "2");
+        assertThat(pageTwo.rows()).hasSize(2);
+        // Second row of Alpha shares the creation date with row 1 (on page 1), so it is not current.
+        assertThat(pageTwo.rows().get(0).formName()).isEqualTo("Alpha");
+        assertThat(pageTwo.rows().get(0).currentRow()).isFalse();
+        assertThat(pageTwo.rows().get(0).rowClass()).isEqualTo("formlist-row-deep");
+        // First row of Beta starts a new form type, so it is current.
+        assertThat(pageTwo.rows().get(1).formName()).isEqualTo("Beta");
+        assertThat(pageTwo.rows().get(1).currentRow()).isTrue();
+        assertThat(pageTwo.rows().get(1).rowClass()).isEqualTo("formlist-row-current");
+        assertThat(pageTwo.hasPrevious()).isTrue();
+        assertThat(pageTwo.hasNext()).isFalse();
+        assertThat(pageTwo.previousUrl()).isEqualTo("/carlos/encounter/ViewFormlist?demographic_no=1001&provider_no=999+998&limit1=0&limit2=2");
+        assertThat(pageTwo.rows().get(0).formUrl()).contains("&provNo=999+998");
     }
 
     @Test
-    @DisplayName("should render one encoded Previous/Next row after every form type")
+    @DisplayName("should render one encoded Previous/Next row after every form row in a pure view")
     void shouldRenderOnePagingRow_afterEveryFormType() {
-        Matcher skip = matching("if \\(!\\w+\\.contains\\(\\w+\\)\\) \\{");
-        Matcher paging = matching("if \\((\\w+)\\.hasPrevious\\(\\) \\|\\| \\1\\.hasNext\\(\\)\\) \\{");
-        assertThat(paging.start()).isGreaterThan(skip.start());
-        assertThat(occurrences("encounter.formlist.formLastpage")).isEqualTo(1);
-        assertThat(occurrences("encounter.formlist.formNextPage")).isEqualTo(1);
-        assertThat(Pattern.compile("<a href=\"<carlos:encode value='<%= \\w+ %>' context=\"htmlAttribute\"/>\">")
-                .matcher(jsp).results().count()).isEqualTo(2L);
-        assertThat(jsp)
-                .contains("+ SafeEncode.forUriComponent(")
-                .contains("\"&provider_no=\" + SafeEncode.forUriComponent(")
-                .containsPattern("\"&limit1=\" \\+ \\w+\\.previousOffset\\(\\)")
-                .containsPattern("\"&limit1=\" \\+ \\w+\\.nextOffset\\(\\)");
+        String withoutComments = jsp.replaceAll("<%--.*?--%>", "");
+        assertThat(withoutComments.replaceAll("<%@.*?%>", "")).doesNotContain("<%");
+        assertThat(withoutComments).doesNotContain("<c:out");
+        int rowsLoop = withoutComments.indexOf("items=\"${page.rows}\"");
+        int paging = withoutComments.indexOf("${page.hasPrevious or page.hasNext}");
+        assertThat(rowsLoop).isGreaterThanOrEqualTo(0);
+        assertThat(paging).isGreaterThan(rowsLoop);
+        assertThat(occurrences(withoutComments, "encounter.formlist.formLastpage")).isEqualTo(1);
+        assertThat(occurrences(withoutComments, "encounter.formlist.formNextPage")).isEqualTo(1);
+        assertThat(withoutComments)
+                .contains("<a href=\"${carlos:forHtmlAttribute(page.previousUrl)}\">")
+                .contains("<a href=\"${carlos:forHtmlAttribute(page.nextUrl)}\">");
     }
 
-    private Matcher matching(String expression) {
-        Matcher matcher = Pattern.compile(expression).matcher(jsp);
-        assertThat(matcher.find()).as("JSP structural guard: %s", expression).isTrue();
-        return matcher;
+    private static HistoryEntry entry(String formId, String label, int id, LocalDateTime timestamp) {
+        return new HistoryEntry(new RecordRef(formId, id), 1001, formId, label, timestamp, timestamp,
+                "999998", id == 1, Boolean.TRUE, null, "/form/native?form=" + formId + "&demographic_no=1001&formId=" + id);
     }
 
-    private int occurrences(String needle) {
+    private static int occurrences(String source, String needle) {
         int count = 0;
-        for (int at = jsp.indexOf(needle); at >= 0; at = jsp.indexOf(needle, at + needle.length())) {
+        for (int at = source.indexOf(needle); at >= 0; at = source.indexOf(needle, at + needle.length())) {
             count++;
         }
         return count;

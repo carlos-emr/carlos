@@ -544,8 +544,8 @@ describe('SavedFormRevision localized address warning', () => {
         const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/share/javascript/forms/form-saved-revision.js'), 'utf8');
         const sandbox = {location: {origin: 'https://localhost'}, history: {replaceState() { throw new Error('blocked'); }}, URL};
         vm.runInNewContext(source + '\nthis.SavedFormRevision = SavedFormRevision;', sandbox);
-        const localized = sandbox.SavedFormRevision.updateLocation({dataset: {addressWarning: 'Adresse non mise a jour.'}, elements: {namedItem: () => null}}, '/carlos/form/formname', '9');
-        const fallback = sandbox.SavedFormRevision.updateLocation({dataset: {}, elements: {namedItem: () => null}}, '/carlos/form/formname', '9');
+        const localized = sandbox.SavedFormRevision.updateLocation({dataset: {addressWarning: 'Adresse non mise a jour.'}, elements: {namedItem: () => null}}, '/carlos/form/SaveForm', '9');
+        const fallback = sandbox.SavedFormRevision.updateLocation({dataset: {}, elements: {namedItem: () => null}}, '/carlos/form/SaveForm', '9');
         assert.equal(localized, ' Adresse non mise a jour.');
         assert.equal(fallback, ' Reload could open an older revision. Reopen the saved form from the chart.');
     });

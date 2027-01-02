@@ -199,6 +199,8 @@ class CppPanelPreferencesJspIntegrationTest {
                     request.setAttribute("Notes", notes);
                     request.setAttribute("NoteExts", List.of());
                     request.setAttribute("cppIssue", "1;" + issue);
+                    request.setAttribute(CppBoxViewModel.ATTRIBUTE, CppBoxViewModel.assemble(
+                            request, login, notes, List.of(), null, null, null, "1;" + issue, preferences));
                 }).assertOk().document();
     }
 }

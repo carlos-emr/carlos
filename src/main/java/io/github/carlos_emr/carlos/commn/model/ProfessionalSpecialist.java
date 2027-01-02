@@ -423,7 +423,7 @@ public class ProfessionalSpecialist extends AbstractModel<Integer> implements Se
 
     /**
      * Takes a professional contact's details into this directory specialist: the contact editor
-     * ({@code Contact2Action}, through {@code DemographicContactCreator}) edits a directory
+     * ({@code ProfessionalContactController}, through {@code DemographicContactCreator}) edits a directory
      * specialist this way when it is shown as a contact, and saves the result. The names, address,
      * e-mail, phone, fax, CPSO number, specialty and private and cell phones become the contact's;
      * the salutation, professional letters and everything else stay. The address keeps its five

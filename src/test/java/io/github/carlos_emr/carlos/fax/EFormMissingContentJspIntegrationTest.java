@@ -28,7 +28,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Renders the incomplete-eForm fax approval page, the {@code eFormMissingContent} result of
- * {@code fax/faxAction}'s prepareFax, with the request attributes Fax2Action sets for it.
+ * {@code fax/PrepareFax}, with the request attributes FaxController sets for it.
  * 4deffff41424 (#6164, issue #6162) made the five yes/no render issues print as words in the page's
  * language instead of raw {@code true}/{@code false}, and the page's first line come from the bundle;
  * the counts, the approval form and the cancel form must stay as they were. Before #6336 only the
@@ -109,8 +109,8 @@ class EFormMissingContentJspIntegrationTest {
 
         Element approve = html.getElementById("approve-incomplete-eform-fax");
         assertThat(approve.attr("method")).isEqualTo("post");
-        assertThat(approve.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/fax/faxAction");
-        assertThat(approve.selectFirst("input[name=method]").val()).isEqualTo("prepareFax");
+        assertThat(approve.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/fax/PrepareFax");
+        assertThat(approve.select("input[name=method]")).isEmpty();
         assertThat(approve.selectFirst("input[name=renderApproval]").val()).isEqualTo(APPROVAL);
         assertThat(approve.selectFirst("input[name=transactionType]").val()).isEqualTo("EFORM");
         assertThat(approve.selectFirst("input[name=transactionId]").val()).isEqualTo("4242");
@@ -119,13 +119,13 @@ class EFormMissingContentJspIntegrationTest {
 
         Element cancel = html.getElementById("cancel-incomplete-eform-fax");
         assertThat(cancel.attr("method")).isEqualTo("post");
-        assertThat(cancel.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/fax/faxAction");
-        assertThat(cancel.selectFirst("input[name=method]").val()).isEqualTo("cancelStagedEFormFax");
+        assertThat(cancel.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/fax/CancelStagedEFormFax");
+        assertThat(cancel.select("input[name=method]")).isEmpty();
         assertThat(cancel.selectFirst("input[name=renderApproval]").val()).isEqualTo(APPROVAL);
         assertThat(cancel.selectFirst("input[name=transactionId]").val()).isEqualTo("4242");
     }
 
-    /** The attributes Fax2Action.prepareFax sets before its eFormMissingContent result. */
+    /** The attributes FaxController.prepare sets before its eFormMissingContent result. */
     private static void prepareIncompleteFax(HttpServletRequest request) {
         request.setAttribute("renderApproval", APPROVAL);
         request.setAttribute("missingContentMessage", EFormRenderMessage.NOT_FAXED.text(request));

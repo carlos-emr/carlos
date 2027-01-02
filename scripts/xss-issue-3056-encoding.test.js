@@ -9,25 +9,17 @@ const assert = require('node:assert/strict');
 const ROOT = path.join(__dirname, '..');
 const read = relPath => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
 
-test('#2766 providerSignature.jsp encodes stored provider signature and returns on null session', () => {
-  const source = read('src/main/webapp/WEB-INF/jsp/provider/providerSignature.jsp');
-  assert.match(source, /<%@\s*taglib\s+uri="carlos"\s+prefix="carlos"\s*%>/);
-  assert.match(source, /response\.sendRedirect\(request\.getContextPath\(\)\s*\+\s*"\/logout\.htm"\);\s*return;/);
-  assert.match(source, /<carlos:encode\s+value='<%=\s*sig\.getSignature\(curUser_no\)\s*%>'\s+context="html"\s*\/>/);
-  assert.doesNotMatch(
-    source.replace(/<carlos:encode[^]*?\/>/g, ''),
-    /<%=\s*sig\.getSignature\(curUser_no\)\s*%>/
-  );
-});
-
-test('#2775 providerAddress.jsp encodes all address inputs and completion summary', () => {
-  const source = read('src/main/webapp/WEB-INF/jsp/provider/providerAddress.jsp');
-  assert.match(source, /<%@\s*taglib\s+uri="carlos"\s+prefix="carlos"\s*%>/);
-  assert.match(source, /response\.sendRedirect\(request\.getContextPath\(\)\s*\+\s*"\/logout\.htm"\);\s*return;/);
-  for (const field of ['address', 'city', 'province', 'postal']) {
-    assert.match(source, new RegExp(`name="${field}"\\s+value="<carlos:encode\\s+value='<%=\\s*${field}\\s*%>'\\s+context="htmlAttribute"\\s*/>"`));
-    assert.match(source, new RegExp(`<carlos:encode\\s+value='<%=\\s*${field}\\s*%>'\\s+context="html"\\s*/>`));
+test('#2766 providerSignature.jsp and editSignature.jsp encode the text signature of the provider', () => {
+  const shown = read('src/main/webapp/WEB-INF/jsp/provider/providerSignature.jsp');
+  assert.match(shown, /<%@\s*taglib\s+uri="carlos"\s+prefix="carlos"\s*%>/);
+  assert.match(shown, /<carlos:encode\s+value="\$\{signature\}"\s*\/>/);
+  const form = read('src/main/webapp/WEB-INF/jsp/provider/editSignature.jsp');
+  assert.match(form, /<carlos:encode\s+value="\$\{signature\}"\s+context="htmlAttribute"\s*\/>/);
+  for (const page of [shown, form]) {
+    assert.doesNotMatch(page.replace(/<carlos:encode[^]*?\/>/g, ''), /<%=|\$\{signature\}/);
   }
+  assert.match(read('src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderSignatureController.java'),
+    /@Controller\s*@RequiresPrivilege\(value = "_pref", level = SecurityInfoManager\.WRITE\)\s*public class/);
 });
 
 test('#2773 HelpHtmlSanitizer and clinic help surfaces strip unsafe HTML and keep safe rich text', () => {
@@ -38,84 +30,88 @@ test('#2773 HelpHtmlSanitizer and clinic help surfaces strip unsafe HTML and kee
   assert.match(sanitizer, /\.addEnforcedAttribute\("a",\s*"rel",\s*"noopener noreferrer"\)/);
   assert.match(sanitizer, /new Document\.OutputSettings\(\)\.prettyPrint\(false\)/);
 
-  const mainMenu = read('src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp');
-  assert.match(mainMenu, /HelpHtmlSanitizer\.sanitize\(rbuHtml\.getValue\(\)\)/);
+  const mainMenu = read('src/main/java/io/github/carlos_emr/carlos/provider/web/MainMenuViewModelAssembler.java');
+  assert.match(mainMenu, /HelpHtmlSanitizer\.sanitize\(saved\.getValue\(\)\)/);
 
-  const resourceBaseUrl = read('src/main/webapp/WEB-INF/jsp/admin/resourcebaseurl.jsp');
-  assert.match(resourceBaseUrl, /HelpHtmlSanitizer\.sanitizeForStorage\(upHtml\.getValue\(\)\)/);
-  assert.match(resourceBaseUrl, /String sanitizedHelpHtml = saveDetails\s*\? HelpHtmlSanitizer\.sanitizeForStorage\(request\.getParameter\(detailsProperty\)\)/);
-  assert.match(resourceBaseUrl, /boolean helpHtmlTooLong = saveDetails && !HelpHtmlSanitizer\.fitsInStorage\(sanitizedHelpHtml\);\s*if \(helpHtmlTooLong\) \{\s*response\.setStatus\(HttpServletResponse\.SC_BAD_REQUEST\);\s*\} else if \(saveWebsite \|\| saveDetails\)/);
-  assert.match(resourceBaseUrl, /synchronized \(HELP_SETTING_WRITE_LOCK\) \{\s*updateHelp\.executeWithoutResult\(status -> \{[^]*propertyDao\.saveProp\(selectedProperty, selectedValue\);[^]*propertyDao\.delete\(propertyDao\.getProp\(otherProperty\)\);\s*\}\);\s*\}/);
+  const helpLink = read('src/main/webapp/WEB-INF/jsp/admin/helpLink.jsp');
+  assert.doesNotMatch(helpLink, /<%=/);
+  const controller = read('src/main/java/io/github/carlos_emr/carlos/admin/web/HelpLinkController.java');
+  assert.match(controller, /String details = HelpHtmlSanitizer\.sanitizeForStorage\(html\);\s*if \(!HelpHtmlSanitizer\.fitsInStorage\(details\)\)/);
+  const service = read('src/main/java/io/github/carlos_emr/carlos/admin/service/HelpLinkService.java');
+  assert.match(service, /HelpHtmlSanitizer\.sanitizeForStorage\(stored\.getValue\(\)\)/);
 
   const month = read('src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminmonth.jsp');
   assert.doesNotMatch(month, /resourcehelpHtml|resource_helpHtml/);
 });
 
-test('#2778 ProviderView2Action isolates request state, enforces auth and POST in save(), and allowlists view params', () => {
-  const action = read('src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderView2Action.java');
-  assert.doesNotMatch(action, /\bprivate\s+HttpServlet(?:Request|Response)\b/);
-  assert.match(action, /public String execute\(\)[^}]*\{\s*return save\(\);\s*\}/);
-  assert.match(action, /public String save\(\)[\s\S]*securityInfoManager\.hasPrivilege\(loggedInInfo,\s*"_pref",\s*"w",\s*null\)/);
-  assert.match(action, /!"POST"\.equals\(request\.getMethod\(\)\)/);
-  assert.match(action, /response\.setHeader\("Allow",\s*"POST"\)/);
-  assert.match(action, /SC_METHOD_NOT_ALLOWED/);
-  assert.match(action, /View\.TICKLER_VIEW,\s*Set\.of\("ticklerview",\s*"providerview",\s*"assignedTo",\s*"mrpview"\)/);
-  assert.match(action, /return NONE;/);
-  assert.doesNotMatch(action, /return null;/);
+test('#2778 ProviderViewController isolates request state, declares its right and POST, and allowlists view params', () => {
+  const controller = read('src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderViewController.java');
+  assert.doesNotMatch(controller, /\bprivate\s+HttpServlet(?:Request|Response)\b/);
+  assert.deepEqual(controller.match(/@\w*Mapping\([^)]*\)/g), ['@PostMapping("/saveWorkView")']);
+  assert.match(controller, /@PostMapping\("\/saveWorkView"\)\s*@RequiresPrivilege\(value = "_pref", level = SecurityInfoManager\.WRITE\)\s*public void save\(@ModelAttribute WorkViewForm form,/);
+  assert.doesNotMatch(controller, /getParameter/);
+  const form = read('src/main/java/io/github/carlos_emr/carlos/provider/web/WorkViewForm.java');
+  assert.match(form, /record WorkViewForm\(@BindParam\("view_name"\) String view, String ticklerview, String providerview, String assignedTo,\s*String mrpview\)/);
+  assert.match(form, /return View\.TICKLER_VIEW\.equals\(view\);/);
+  assert.deepEqual([...form.matchAll(/sent\.put\("(\w+)"/g)].map(match => match[1]), ['ticklerview', 'providerview', 'assignedTo', 'mrpview']);
 });
 
-test('#2776 preference_action.jsp guards missing provider_no with 400 and URI-encodes redirect', () => {
-  const source = read('src/main/webapp/WEB-INF/jsp/provider/preference_action.jsp');
-  assert.match(source, /if\s*\(providerNo == null \|\| providerNo\.isBlank\(\)\)\s*\{\s*response\.sendError\(HttpServletResponse\.SC_BAD_REQUEST\);\s*return;\s*\}/);
-  assert.match(source, /SafeEncode\.forUriComponent\(providerNo\)/);
-  assert.doesNotMatch(source, /parameters\.get\("provider_no"\)\[0\]/);
+test('#2776 the default dx code guards missing provider_no with 400 and encodes it in the redirect', () => {
+  const controller = read('src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferencesController.java');
+  const save = controller.slice(controller.indexOf('@PostMapping("/provider/ViewPreferenceAction")'));
+  assert.match(save, /if \(providerNo\.isBlank\(\)\) \{\s*throw new ResponseStatusException\(HttpStatus\.BAD_REQUEST\);/);
+  assert.match(save, /LocalAddress\.of\([^;]*\.with\("provider_no", \w+\)/);
 });
 
-test('#2771 providerPreferenceQuickLinksAction.jsp sanitizes action parameter before logging', () => {
-  const source = read('src/main/webapp/WEB-INF/jsp/provider/providerPreferenceQuickLinksAction.jsp');
-  assert.match(source, /import="io\.github\.carlos_emr\.carlos\.utility\.LogSafe"/);
-  assert.match(source, /error\("Missing action case\. action=\{\}",\s*LogSafe\.sanitize\(action\)\)/);
+test('#2771 the quick links of the preferences log no request value and take no parameter that names the operation', () => {
+  const controller = read('src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferencesController.java');
+  // A log line is a fixed text without a value.
+  assert.doesNotMatch(controller, /[Ll]ogger\(\)\.\w+\((?!"[^"{}]*"\);)/);
+  assert.doesNotMatch(controller, /getParameter/);
+  assert.match(controller, /@PostMapping\("\/provider\/ProviderPreferenceQuickLinkAdd"\)\s*public String addQuickLink\(@RequestParam String name, @RequestParam String url,/);
+  assert.match(controller, /@PostMapping\("\/provider\/ProviderPreferenceQuickLinkRemove"\)\s*public String removeQuickLink\(@RequestParam String name,/);
 });
 
 test('#2426 demographicswipe.jsp encodes card fields once for the linked confirmation handler', () => {
   const source = read('src/main/webapp/WEB-INF/jsp/demographic/demographicswipe.jsp');
   assert.match(source, /<%@\s*taglib\s+uri="carlos"\s+prefix="carlos"\s*%>/);
-  assert.match(source, /<carlos:encode\s+value='<%=\s*responseDescription\s*%>'\s+context="html"\s*\/>/);
-  assert.match(source, /<carlos:encode\s+value='<%=\s*responseCode\s*%>'\s+context="html"\s*\/>/);
-  assert.match(source, /<carlos:encode\s+value='<%=\s*responseAction\s*%>'\s+context="html"\s*\/>/);
+  assert.match(source, /<carlos:encode\s+value="\$\{card\.responseDescription\}"\s+context="html"\s*\/>/);
+  assert.match(source, /<carlos:encode\s+value="\$\{card\.responseCode\}"\s+context="html"\s*\/>/);
+  assert.match(source, /<carlos:encode\s+value="\$\{card\.responseAction\}"\s+context="html"\s*\/>/);
   for (const attr of [
-    'lastName', 'firstName', 'dobyear', 'dobmonth', 'dobdate', 'gender',
-    'healthNumber', 'cardVersion', 'effyear', 'effmonth', 'effdate',
-    'endyear', 'endmonth', 'enddate',
+    'lastName', 'firstName', 'dobYear', 'dobMonth', 'dobDate', 'gender',
+    'healthNumber', 'cardVersion', 'effYear', 'effMonth', 'effDate',
+    'endYear', 'endMonth', 'endDate',
   ]) {
-    assert.match(source, new RegExp(`<carlos:encode\\s+value='<%=\\s*${attr}\\s*%>'\\s+context="htmlAttribute"\\s*/>`));
+    assert.match(source, new RegExp(`\\$\\{carlos:forHtmlAttribute\\(card\\.${attr}\\)\\}`));
   }
   assert.doesNotMatch(source, /onclick=|javascript:|javaScriptAttribute/i);
   const confirmation = read('src/main/webapp/js/demographic/card-confirm.js');
   assert.match(confirmation, /Attach\(\.\.\.fields\.map/);
   assert.ok(confirmation.includes('input[readonly][name='));
-  assert.match(source, /hcMagneticStripe\.getCardVersion\(\)\s*!=\s*null/);
+  const viewModel = read('src/main/java/io/github/carlos_emr/carlos/integration/mchcv/SwipeCardViewModel.java');
+  assert.match(viewModel, /stripe\.getCardVersion\(\)\s*==\s*null/);
 });
 
 test('#4185 finding 122 surfaces encode all provider, role, clinic, fax, and export values', () => {
   const ageSex = read('src/main/webapp/WEB-INF/jsp/oscarReport/oscarReportAgeSex.jsp');
-  assert.match(ageSex, /<option\s+value="<carlos:encode\s+value='<%=\s*proOHIP\s*%>'\s+context="htmlAttribute"\s*\/>"/);
-  assert.match(ageSex, /<carlos:encode\s+value='<%=\s*proLast\s*%>'\s+context="html"\s*\/>,<carlos:encode\s+value='<%=\s*proFirst\s*%>'\s+context="html"\s*\/>/);
-  assert.match(ageSex, /<carlos:encode\s+value='<%=\s*clinic\s*%>'\s+context="html"\s*\/>/);
+  assert.match(ageSex, /<option\s+value="\$\{carlos:forHtmlAttribute\(provider\.providerNo\)\}"(?:\s|<c:if[^>]*>[^<]*<\/c:if>)*>\$\{carlos:forHtmlContent\(provider\.lastName\)\},\$\{carlos:forHtmlContent\(provider\.firstName\)\}<\/option>/);
+  assert.match(ageSex, /\$\{carlos:forHtmlContent\(page\.clinic\)\}/);
+  assert.match(ageSex, /\$\{carlos:forHtmlContent\(page\.providerview\)\}/);
 
   const dxReg = read('src/main/webapp/WEB-INF/jsp/oscarReport/oscarReportDxReg.jsp');
-  assert.match(dxReg, /SafeEncode\.forUriComponent\(radiostatus\)/);
-  assert.match(dxReg, /\$\{carlos:forHtmlAttribute\(codingSys\)\}">\$\{carlos:forHtml\(codingSys\)\}/);
-  assert.match(dxReg, /<form\s+action="<carlos:encode\s+value='<%=\s*formAction\s*%>'\s+context="htmlAttribute"\s*\/>"/);
-  assert.match(dxReg, /<carlos:encode\s+value='<%=\s*p\.getProviderNo\(\)\s*%>'\s+context="htmlAttribute"\s*\/>/);
-  assert.match(dxReg, /<carlos:encode\s+value='<%=\s*p\.getFormattedName\(\)\s*%>'\s+context="html"\s*\/>/);
-  assert.match(dxReg, /<carlos:encode\s+value='<%=\s*"_grp_"\s*\+\s*g\.getId\(\)\.getMyGroupNo\(\)\s*%>'\s+context="htmlAttribute"\s*\/>/);
-  assert.match(dxReg, /<carlos:encode\s+value='<%=\s*g\.getId\(\)\.getMyGroupNo\(\)\s*%>'\s+context="html"\s*\/>/);
+  assert.match(dxReg, /\$\{carlos:forHtmlAttribute\(codingSys\)\}">\$\{carlos:forHtmlContent\(codingSys\)\}/);
+  assert.match(dxReg, /value="\$\{carlos:forHtmlAttribute\(dxExportToken\)\}"/);
+  assert.match(dxReg, /<option\s+value="\$\{carlos:forHtmlAttribute\(option\.optionValue\)\}"(?:\s|<c:if[^>]*>[^<]*<\/c:if>)*>\$\{carlos:forHtmlContent\(option\.label\)\}<\/option>/);
+  const dxRegAssembler = read('src/main/java/io/github/carlos_emr/carlos/commn/web/DxRegistryReportViewModelAssembler.java');
+  assert.match(dxRegAssembler, /String optionValue = "_grp_" \+ groupNo;/);
+  assert.match(dxRegAssembler, /providerOptions\.add\(new ProviderChoice\(optionValue, groupNo, selected\)\)/);
+  assert.match(dxRegAssembler, /providerOptions\.add\(new ProviderChoice\(\s*providerNo, provider\.getFormattedName\(\)/);
 
   const manageFaxes = read('src/main/webapp/WEB-INF/jsp/admin/manageFaxes.jsp');
-  assert.match(manageFaxes, /<option\s+value="<carlos:encode\s+value='<%=\s*providerData\.getId\(\)\s*%>'\s+context="htmlAttribute"\s*\/>"/);
-  assert.match(manageFaxes, /<option\s+value="<carlos:encode\s+value='<%=\s*faxConfig\.getFaxUser\(\)\s*%>'\s+context="htmlAttribute"\s*\/>"><carlos:encode\s+value='<%=\s*faxConfig\.getFaxUser\(\)\s*%>'\s+context="html"\s*\/>/);
-  assert.match(manageFaxes, /<option\s+value="<carlos:encode\s+value='<%=\s*status\.name\(\)\s*%>'\s+context="htmlAttribute"\s*\/>"><carlos:encode\s+value='<%=\s*statusLabel\s*%>'\s+context="html"\s*\/>/);
+  assert.match(manageFaxes, /<option value="\$\{carlos:forHtmlAttribute\(provider\.number\)\}"><carlos:encode value="\$\{provider\.name\}"\/>/);
+  assert.match(manageFaxes, /<option value="\$\{carlos:forHtmlAttribute\(account\)\}"><carlos:encode value="\$\{account\}"\/>/);
+  assert.match(manageFaxes, /<option value="\$\{carlos:forHtmlAttribute\(status\)\}"><carlos:encode value="\$\{statusLabel\}"\/>/);
 
   const demoExport = read('src/main/webapp/WEB-INF/jsp/demographic/demographicCdsExport.jsp');
   assert.match(demoExport, /<option value="\${carlos:forHtmlAttribute\(patientGroup\)}"><carlos:encode value="\${patientGroup}"\/>/);
@@ -128,30 +124,13 @@ test('#4185 finding 122 surfaces encode all provider, role, clinic, fax, and exp
   assert.match(forms, /value="\${carlos:forHtmlAttribute\(plan\.id\)}\/xml-\${carlos:forHtmlAttribute\(format\.key\)}"><carlos:encode value="\${plan\.title}"\/> · <carlos:encode value="\${format\.title}"\/>/);
 
   const reportHome = read('src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/homePage.jsp');
-  assert.match(reportHome, /<option\s+value="<%=\s*SafeEncode\.forHtmlAttribute\(value\)\s*%>"><%=\s*SafeEncode\.forHtmlContent\(templateGroups\.get\(i\)\)\s*%>/);
+  assert.match(reportHome, /<option\s+value="\$\{carlos:forHtmlAttribute\(groupOption\.templateIdsCsv\)\}">\$\{carlos:forHtmlContent\(groupOption\.groupName\)\}/);
 
   const fixRoles = read('src/main/webapp/WEB-INF/jsp/admin/fixRolesOnNotes.jsp');
-  assert.match(fixRoles, /<option\s+value="<carlos:encode\s+value='<%=\s*String\.valueOf\(role\.getId\(\)\)\s*%>'\s+context="htmlAttribute"\s*\/>"><carlos:encode\s+value='<%=\s*role\.getName\(\)\s*%>'\s*\/>/);
+  assert.match(fixRoles, /<option\s+value="<carlos:encode\s+value='\${role\.id}'\s+context="htmlAttribute"\s*\/>"><carlos:encode\s+value='\${role\.name}'\s*\/>/);
 
   const groupAcl = read('src/main/webapp/WEB-INF/jsp/admin/groupnoacl.jsp');
-  assert.match(groupAcl, /<carlos:encode\s+value='<%=\s*provider\.getLastName\(\)\s*%>'\s*\/>,\s*<carlos:encode\s+value='<%=\s*provider\.getFirstName\(\)\s*%>'\s*\/>/);
-});
-
-test('#5837 formGrowth0_36.jsp encodes JS dateOfBirth and all persisted form inputs', () => {
-  const source = read('src/main/webapp/WEB-INF/jsp/form/formGrowth0_36.jsp');
-  assert.doesNotMatch(source, /\bproject_home\b/);
-  assert.match(source, /document\.forms\[0\]\.action\s*=\s*"<%=\s*request\.getContextPath\(\)\s*%>\/form\/formname";/);
-  assert.match(source, /str_date\s*=\s*"<carlos:encode\s+value='<%=\s*props\.getProperty\("dateOfBirth",\s*""\)\s*%>'\s+context="javaScriptBlock"\s*\/>";/);
-
-  const unencodedProps = source.replace(
-    /<carlos:encode\s+value='<%=\s*props\.getProperty\([^)]+\)\s*%>'\s+context="(?:htmlAttribute|javaScriptBlock)"\s*\/>/g,
-    ''
-  );
-  assert.doesNotMatch(
-    unencodedProps,
-    /<%=\s*props\.getProperty\((?!"patientSex")/,
-    'No persisted growth form property (except internal patientSex boolean check) may render unencoded'
-  );
+  assert.match(groupAcl, /<carlos:encode\s+value='\${provider\.lastName}'\s*\/>,\s*<carlos:encode\s+value='\${provider\.firstName}'\s*\/>/);
 });
 
 test('#5962 antenatalplanner JSPs replace raw XML-in-JS/HTML with hardened JSON checkbox state', () => {
@@ -160,6 +139,13 @@ test('#5962 antenatalplanner JSPs replace raw XML-in-JS/HTML with hardened JSON 
   assert.match(helper, /Pattern\.compile\("\^\[a-zA-Z0-9_-\]\+\$"\)/);
   assert.match(helper, /OBJECT_MAPPER/);
 
+  const assembler = read('src/main/java/io/github/carlos_emr/carlos/decision/AntenatalPlannerViewModelAssembler.java');
+  assert.match(assembler, /AntenatalPlannerCheckedFields\.toJsonArray\(riskContent,\s*checklistContent\)/);
+
+  const script = read('src/main/webapp/js/decision/antenatalplanner.js');
+  assert.match(script, /JSON\.parse\(dataEl\.dataset\.checkedFields\)/);
+  assert.match(script, /ele\.type\s*===\s*"checkbox"/);
+
   for (const relPath of [
     'src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplanner.jsp',
     'src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplannerprint.jsp',
@@ -167,38 +153,37 @@ test('#5962 antenatalplanner JSPs replace raw XML-in-JS/HTML with hardened JSON 
     const jsp = read(relPath);
     assert.doesNotMatch(jsp, /xmlText\s*=\s*"<xml>/);
     assert.doesNotMatch(jsp, /<xml\s+id="xml_list">/);
-    assert.match(jsp, /AntenatalPlannerCheckedFields\.toJsonArray\(risk_content,\s*checklist_content\)/);
-    assert.match(jsp, /id="checked_fields"\s+data-checked-fields="<carlos:encode\s+value='<%=\s*checkedFieldsJson\s*%>'\s+context="htmlAttribute"\s*\/>"\s+hidden/);
-    assert.match(jsp, /JSON\.parse\(dataEl\.dataset\.checkedFields\)/);
-    assert.match(jsp, /ele\.type\s*===\s*"checkbox"/);
+    assert.doesNotMatch(jsp, /getParameter\(/);
+    assert.doesNotMatch(jsp, /<%(?![@-])/);
+    assert.match(jsp, /id="checked_fields"\s+data-checked-fields="\$\{carlos:forHtmlAttribute\(page\.checkedFieldsJson\)\}"\s+hidden/);
+    assert.match(jsp, /<carlos:script\s+src="\/js\/decision\/antenatalplanner\.js"\s+defer="defer"\s*\/>/);
   }
 
-  const planner = read('src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplanner.jsp');
-  assert.match(planner, /SafeEncode\.forUriComponent\(demographic_no\)/);
-  assert.match(planner, /SafeEncode\.forUriComponent\(form_no\)/);
+  const controller = read('src/main/java/io/github/carlos_emr/carlos/decision/AntenatalPlannerController.java');
+  assert.match(controller, /model\.addAttribute\("demographicNo",\s*patient\)/);
+  assert.match(controller, /model\.addAttribute\("formId",\s*formId\)/);
 });
 
 test('Already-fixed #3056 sub-issues (#2769, #2768, #5838, #5833, #5855) keep OWASP/DOM protections', () => {
-  const userPref = read('src/main/java/io/github/carlos_emr/carlos/provider/web/UserPreference2Action.java');
-  assert.match(userPref, /SafeEncode\.forHtmlAttribute/);
-  assert.match(userPref, /SafeEncode\.forHtmlContent/);
-
   const findProvider = read('src/main/webapp/WEB-INF/jsp/provider/receptionistfindprovider.jsp');
-  assert.match(findProvider, /<carlos:encode\s+value='<%=\s*sp\s*%>'\s+context="javaScriptAttribute"\s*\/>/);
-  assert.match(findProvider, /<carlos:encode\s+value='<%=\s*spnl\s*%>'\s+context="html"\s*\/>/);
+  assert.match(findProvider, /data-provider-id="\$\{carlos:forHtmlAttribute\(row\.id\)\}"/);
+  assert.match(findProvider, /data-provider-name="\$\{carlos:forHtmlAttribute\(row\.displayName\)\}"/);
+  assert.match(findProvider, /<carlos:encode value="\$\{row\.lastName\}"\/>/);
+  assert.match(findProvider, /<carlos:encode value="\$\{row\.firstName\}"\/>/);
 
   const noteIssueList = read('src/main/webapp/WEB-INF/jsp/casemgmt/noteIssueList.jsp');
-  assert.match(noteIssueList, /\$\{carlos:forHtmlAttribute\(param\.newNoteIdx\)\}/);
+  assert.match(noteIssueList, /\$\{carlos:forHtmlAttribute\(issueList\.noteIndex\)\}/);
+  assert.doesNotMatch(noteIssueList, /param\.newNoteIdx/);
+  const noteIssueListVm = read('src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteIssueListViewModel.java');
+  assert.match(noteIssueListVm, /request\.getParameter\("newNoteIdx"\)/);
 
   const formSelect = read('src/main/webapp/WEB-INF/jsp/form/formselect.jsp');
   assert.match(formSelect, /\$\{carlos:forHtmlAttribute\(param\.savedAddSelection\)\}/);
   assert.match(formSelect, /\$\{carlos:forHtmlAttribute\(param\.savedDeleteSelection\)\}/);
 
   const prescribe = read('src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp');
-  assert.match(prescribe, /<carlos:encode\s+value='<%=\s*rx\.getAtcCode\(\)\s*%>'\s+context="javaScriptBlock"\s*\/>/);
-
-  const writeScript = read('src/main/webapp/WEB-INF/jsp/rx/WriteScript.jsp');
-  assert.match(writeScript, /<carlos:encode\s+value='<%=\s*thisForm\.getAtcCode\(\)\s*%>'\s+context="htmlAttribute"\s*\/>/);
+  assert.match(prescribe, /name="atcCode"\s+value="\$\{carlos:forHtmlAttribute\(card\.atcCode\)\}"/);
+  assert.match(prescribe, /data-atc="\$\{carlos:forHtmlAttribute\(card\.atcCode\)\}"/);
 
   const referralChecklist = read('src/main/webapp/js/referral-label-checklist.js');
   assert.match(referralChecklist, /textContent\s*=\s*row\.formattedName/);

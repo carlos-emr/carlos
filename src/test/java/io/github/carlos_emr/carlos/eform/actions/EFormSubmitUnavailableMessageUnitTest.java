@@ -39,8 +39,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The 409 a refused eForm submission answers with (AddEForm2Action, {@code getText("eform.submitUnavailable")}).
- * Struts formats every message through {@link MessageFormat}, which drops a single quote, so the bundles must
+ * The 409 a refused eForm submission answers with (AddEFormController, {@code getText("eform.submitUnavailable")}).
+ * {@code getText} formats every message through {@link MessageFormat}, which drops a single quote, so the bundles must
  * escape the apostrophe in "patient's" for it to reach the clinician.
  */
 @Tag("unit")

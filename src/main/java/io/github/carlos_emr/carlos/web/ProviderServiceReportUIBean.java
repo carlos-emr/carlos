@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO.EncounterC
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.util.DateUtils;
 
@@ -58,18 +57,31 @@ public class ProviderServiceReportUIBean {
 
     private static Logger logger = MiscUtils.getLogger();
 
-    private ProgramDao programDao = (ProgramDao) SpringUtils.getBean(ProgramDao.class);
-    private SecRoleDao secRoleDao = SpringUtils.getBean(SecRoleDao.class);
-    private CaseManagementNoteDAO caseManagementNoteDAO = SpringUtils.getBean(CaseManagementNoteDAO.class);
+    private final ProgramDao programDao;
+    private final SecRoleDao secRoleDao;
+    private final CaseManagementNoteDAO caseManagementNoteDAO;
 
     private Date startDate = null;
     private Date endDate = null;
     private SimpleDateFormat dateFormatter = new SimpleDateFormat("yyyy-MM", Locale.ROOT);
 
-    public ProviderServiceReportUIBean(Date startDate, Date endDate) {
+    /**
+     * Creates a provider service report bean for the requested month range.
+     *
+     * @param startDate             Date inclusive start month
+     * @param endDate               Date inclusive end month
+     * @param programDao            ProgramDao used to load active programs
+     * @param secRoleDao            SecRoleDao used to locate the doctor role
+     * @param caseManagementNoteDAO CaseManagementNoteDAO used to count encounters
+     */
+    public ProviderServiceReportUIBean(Date startDate, Date endDate,
+            ProgramDao programDao, SecRoleDao secRoleDao, CaseManagementNoteDAO caseManagementNoteDAO) {
         validateDateRange(startDate, endDate);
         this.startDate = startDate;
         this.endDate = endDate;
+        this.programDao = programDao;
+        this.secRoleDao = secRoleDao;
+        this.caseManagementNoteDAO = caseManagementNoteDAO;
     }
 
     /**

@@ -67,7 +67,7 @@ class JspTagAttributeExpressionRegressionTest {
     private static final Pattern NOTES_TEXTAREA = Pattern.compile(
             "<textarea\\b[^>]*\\bname=\"messageNotes\"[^>]*>(.*?)</textarea>", Pattern.DOTALL);
     private static final Pattern ENCODED_STORED_NOTE = Pattern.compile(
-            "<carlos:encode\\s+value='<%=\\s*StringUtils\\.noNull\\(messageNotes\\)\\s*%>'\\s+context=\"html\"\\s*/>");
+            "<carlos:encode\\s+value=\"\\$\\{adjustPage\\.messageNotes\\(\\)\\}\"\\s+context=\"html\"\\s*/>");
 
     @Test
     @Tag("billing-bc")

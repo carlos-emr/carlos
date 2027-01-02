@@ -818,7 +818,7 @@
              this page is shown before sign-in. It is rendered only while show_aua enables
              it; uploading text alone does not publish it here. --%>
         <c:if test="${ LoginResourceBean.acceptableUseAgreementManager.auaAvailable }">
-        <div id="auaText" class="auaContainer" style="display:none;">
+        <div id="auaText" class="auaContainer" style="${LoginResourceBean.acceptableUseAgreementManager.alwaysShow ? 'display:block;' : 'display:none;'}">
             <div class="card">
                 <div class="card-header">
                     Acceptable Use Agreement
@@ -829,11 +829,6 @@
                 <div class="card-footer"></div>
             </div>
         </div>
-        </c:if>
-
-
-        <c:if test="${ LoginResourceBean.acceptableUseAgreementManager.auaAvailable and LoginResourceBean.acceptableUseAgreementManager.alwaysShow }">
-            <script type="text/javascript">document.getElementById('auaText').style.display = 'block';</script>
         </c:if>
 
         <div class="powered">

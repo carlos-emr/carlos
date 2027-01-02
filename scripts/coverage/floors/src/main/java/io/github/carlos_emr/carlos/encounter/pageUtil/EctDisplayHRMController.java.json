@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayHRMController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 137,
+    "lines": 97.81021897810218,
+    "instructions": 95.79439252336448,
+    "branches": 81.53846153846153,
+    "sourceBlob": "36ad6133348771ce5a39c732b82f4d786f4dd0f1"
+  },
+  "evidenceSha256": "29676e479d105eba8ee44d33bdac627f88261f41d108e01de68d244ffbc1f601"
+}

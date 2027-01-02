@@ -20,304 +20,146 @@
     CARLOS EMR Project
     https://github.com/carlos-emr/carlos
 --%>
-<%--
-  Page role: Renders `labValues.jsp` for the CARLOS EMR workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
-  for dynamic output rendered by the page.
---%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_lab" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_lab");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-
-
-
-<%@ page
-        import="java.util.*,io.github.carlos_emr.carlos.lab.ca.on.*,io.github.carlos_emr.carlos.demographic.data.*" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
-<%@ page import="io.github.carlos_emr.carlos.lab.ca.on.CommonLabTestValues" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String labType = request.getParameter("labType");
-    String demographicNo = request.getParameter("demo");
-    String testName = request.getParameter("testName");
-    String identifier = request.getParameter("identifier");
-    if (identifier == null) identifier = "NULL";
-
-    String highlight = "#E0E0FF";
-
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    Integer patient = null;
-    try {
-        String[] patients = request.getParameterValues("demo");
-        if (patients != null && patients.length != 1) {
-            throw new IllegalArgumentException("Invalid patient");
-        }
-        if (!(demographicNo == null || demographicNo.isEmpty() || "null".equals(demographicNo)
-                || "undefined".equals(demographicNo) || "0".equals(demographicNo))) {
-            patient = io.github.carlos_emr.carlos.lab.service.LabPatientAccess.positiveIdentity(demographicNo);
-            if (patient == null) throw new IllegalArgumentException("Invalid patient");
-        }
-    } catch (IllegalArgumentException invalidPatient) {
-        response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-        return;
-    }
-    if (patient != null) io.github.carlos_emr.carlos.demographic.PatientReadAccess.requirePatient(
-            SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class),
-            loggedInInfo, patient, "_lab", "r");
-
-    DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-    Demographic demographic = patient == null ? null : demographicManager.getDemographic(loggedInInfo, demographicNo);
-
-    ArrayList list = null;
-    boolean incompleteHistory = false;
-
-    if (patient != null && demographic != null) {
-        CommonLabTestValues.TestHistory history = CommonLabTestValues.findTestHistory(labType, patient, testName, identifier);
-        list = history.values();
-        incompleteHistory = history.hasUnmatchedResults();
-    }
-%>
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <link rel="icon" href="${ctx}/images/favicon.ico"/>
     <title><fmt:message key="oscarMDS.segmentDisplay.title"/></title>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-    <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-
-    <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-    <link href="<%=request.getContextPath() %>/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css" rel="stylesheet" type="text/css">
-    <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-    <script type="text/javascript"
-            src="<%=request.getContextPath() %>/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
-    <script type="text/javascript"
-            src="<%=request.getContextPath() %>/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
-    <script type="text/javascript">
-        jQuery(document).ready(function () {
-
-            jQuery('#tblDiscs').DataTable({
-                "order": [],
-                "bPaginate": false,
-                "searching": false
-            });
-        });
-
-    </script>
-    <style media="all">
-        .AbnormalRes {
-            color: red;
-        }
-
-        .LoRes {
-            color: blue;
-        }
-
-        table {
-            border-collapse: collapse;
-            width: 100%;
-            margin: 0;
-            padding: 0;
-        }
-    </style>
-
-    <style media="print">
-        .DoNotPrint {
-            display: none;
-
-        }
-    </style>
-
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"/>
+    <carlos:stylesheet href="/css/lab/labValues.css"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js" defer="defer"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/dataTable.js" defer="defer"/>
+    <carlos:script src="/js/lab/labValues.js" defer="defer"/>
 </head>
-
-<script language="JavaScript">
-    function getComment() {
-        var commentVal = prompt('<fmt:message key="oscarMDS.segmentDisplay.msgComment"/>', '');
-        document.acknowledgeForm.comment.value = commentVal;
-        return true;
-    }
-
-    function popupStart(vheight, vwidth, varpage, windowname) {
-        var page = varpage;
-        windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes";
-        var popup = window.open(varpage, windowname, windowprops);
-    }
-</script>
-
 <body>
-
-<% if (demographic == null) {%>
-
-<script language="JavaScript">
-    alert("The demographic number is not valid");
-    window.close();
-</script>
-
-<%} else {%>
-<div class="container">
-    <form name="acknowledgeForm" method="post" action="<%=request.getContextPath()%>/oscarMDS/UpdateStatus">
-
-        <table>
-            <tr>
-                <td>
-                    <table>
-                        <tr>
-                            <td>
-                                <div class="Field2" style="text-align: center;">
-                                    <fmt:message key="oscarMDS.segmentDisplay.formDetailResults"/>
-                                </div>
-                            </td>
-                        </tr>
-                        <tr>
-                            <td>
-                                <table>
-                                    <tr>
-                                        <td>
-                                            <table>
-                                                <tr>
-                                                    <td>
-                                                        <table>
-                                                            <tr>
-                                                                <td>
-                                                                    <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formPatientName"/>: </strong>
-                                                                        <carlos:encode value='<%= demographic.getFormattedName() %>' context="html"/>
-                                                                    </div>
-
-                                                                </td>
-                                                                <td>
-                                                                    <div class="" nowrap><strong><fmt:message key="oscarMDS.segmentDisplay.formSex"/>: </strong><carlos:encode value='<%= demographic.getSex() %>' context="html"/>
-                                                                    </div>
-                                                                </td>
-                                                            </tr>
-                                                            <tr>
-                                                                <td>
-                                                                    <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formDateBirth"/>: </strong> <carlos:encode value='<%= DemographicData.getDob(demographic, "-") %>' context="html"/>
-                                                                    </div>
-                                                                </td>
-                                                                <td>
-                                                                    <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formAge"/>: </strong><carlos:encode value='<%= String.valueOf(demographic.getAge()) %>' context="html"/>
-                                                                    </div>
-                                                                </td>
-                                                            </tr>
-                                                        </table>
-                                                    </td>
-                                                    <td width="33%"></td>
-                                                </tr>
-                                            </table>
-                                        </td>
-                                    </tr>
-                                </table>
-                            </td>
-                        </tr>
-                    </table>
-                </td>
-            </tr>
-            <tr>
-                <td>
-                    <% if (incompleteHistory) { %>
-                    <p class="alert alert-warning" role="alert">
-                        <fmt:message key="lab.measurementHistory.unmatched"/>
-                    </p>
-                    <% } %>
-                    <% if (list == null || list.isEmpty()) { %>
-                    <p class="alert alert-info" data-carlos-lab-history-unavailable="true">
-                        <fmt:message key="lab.measurementHistory.unavailable"/>
-                    </p>
-                    <% } %>
-                    <table name="tblDiscs" id="tblDiscs" class="table table-sm table-striped">
-                        <thead>
-                        <tr class="Field2">
-                            <th class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formTestName"/></th>
-                            <th class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formResult"/></th>
-                            <th class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formAbn"/></th>
-                            <th class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formReferenceRange"/></th>
-                            <th class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formUnits"/></th>
-                            <th class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formDateTimeCompleted"/></th>
-                        </tr>
-                        </thead>
-                        <tbody>
-                        <%
-                            if (list != null) {
-                                for (int i = 0; i < list.size(); i++) {
-                                    Map h = (Map) list.get(i);
-                                    String lineClass = "NormalRes";
-                                    if (h.get("abn") != null && h.get("abn").equals("A")) {
-                                        lineClass = "AbnormalRes";
-                                    }
-                                    if (h.get("abn") != null && (h.get("abn").toString().toLowerCase().contains("l"))) {
-
-                                        lineClass = "LoRes";
-
-                                    }
-
-                                    if (h.get("abn") != null && (h.get("abn").toString().toLowerCase().contains("h"))) {
-
-                                        lineClass = "AbnormalRes";
-
-                                    }
-                        %>
-
-                        <tr class="<%=lineClass%>">
-                            <td><carlos:encode value='<%= String.valueOf(h.get("testName")) %>' context="html"/>
-                            </td>
-                            <td><carlos:encode value='<%= String.valueOf(h.get("result")) %>' context="htmlWithBreakMarkers"/>
-                            </td>
-                            <td><carlos:encode value='<%= String.valueOf(h.get("abn")) %>' context="html"/>
-                            </td>
-                            <td><carlos:encode value='<%= String.valueOf(h.get("range")) %>' context="html"/>
-                            </td>
-                            <td><carlos:encode value='<%= String.valueOf(h.get("units")) %>' context="html"/>
-                            </td>
-                            <td><carlos:encode value='<%= java.util.Objects.toString(h.get("collDate"), "") %>' context="html"/>
-                            </td>
-                        </tr>
-
-                        <% }
-                        } %>
-                        </tbody>
-                    </table>
-                </td>
-            <tr>
-                <td>
-                    <table class="MainTableBottomRowRightColumn" bgcolor="#003399">
-                        <tr>
-                            <td align="left"><input type="button" class="btn btn-danger DoNotPrint"
-                                                    value=" <fmt:message key="global.btnClose"/> "
-                                                    onClick="window.close()"> <input type="button"
-                                                                                     class="btn DoNotPrint"
-                                                                                     value=" <fmt:message key="global.btnPrint"/> "
-                                                                                     onClick="window.print()">
-                                <input type="button" value="Plot" class="btn btn-primary DoNotPrint"
-                                       onclick="window.location = '<carlos:encode value='<%= request.getContextPath() %>' context="javaScript"/>/lab/CA/ON/ViewLabValuesGraph?demographic_no=<carlos:encode value='<%= String.valueOf(demographicNo) %>' context="uriComponent"/>&labType=<carlos:encode value='<%= labType %>' context="uriComponent"/>&identifier=<carlos:encode value='<%= identifier %>' context="uriComponent"/>&testName=<carlos:encode value='<%= testName %>' context="uriComponent"/>';"/>
-
-                            </td>
-                        </tr>
-                    </table>
-                </td>
-            </tr>
-        </table>
-
-    </form>
-</div>
-<%}%>
+<c:choose>
+    <c:when test="${not page.validDemographic}">
+        <div data-start="lab.invalidDemographic" data-message="The demographic number is not valid"></div>
+    </c:when>
+    <c:otherwise>
+        <div class="container">
+            <table role="presentation">
+                <tr>
+                    <td>
+                        <div class="Field2 align-center">
+                            <fmt:message key="oscarMDS.segmentDisplay.formDetailResults"/>
+                        </div>
+                    </td>
+                </tr>
+                <tr>
+                    <td>
+                        <table role="presentation">
+                            <tr>
+                                <td>
+                                    <div class="FieldData">
+                                        <strong><fmt:message key="oscarMDS.segmentDisplay.formPatientName"/>: </strong>
+                                        <carlos:encode value="${page.patientName}"/>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="no-wrap">
+                                        <strong><fmt:message key="oscarMDS.segmentDisplay.formSex"/>: </strong>
+                                        <carlos:encode value="${page.sex}"/>
+                                    </div>
+                                </td>
+                                <td style="width:33%;"></td>
+                            </tr>
+                            <tr>
+                                <td>
+                                    <div class="FieldData">
+                                        <strong><fmt:message key="oscarMDS.segmentDisplay.formDateBirth"/>: </strong>
+                                        <carlos:encode value="${page.dateOfBirth}"/>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="FieldData">
+                                        <strong><fmt:message key="oscarMDS.segmentDisplay.formAge"/>: </strong>
+                                        <carlos:encode value="${page.age}"/>
+                                    </div>
+                                </td>
+                                <td></td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+                <tr>
+                    <td>
+                        <c:if test="${page.incompleteHistory}">
+                            <p class="alert alert-warning" role="alert">
+                                <fmt:message key="lab.measurementHistory.unmatched"/>
+                            </p>
+                        </c:if>
+                        <c:if test="${page.emptyHistory}">
+                            <p class="alert alert-info" data-carlos-lab-history-unavailable="true">
+                                <fmt:message key="lab.measurementHistory.unavailable"/>
+                            </p>
+                        </c:if>
+                        <table id="tblDiscs" class="table table-sm table-striped"
+                               data-start="data-table"
+                               data-order="[]"
+                               data-paging="false"
+                               data-searching="false">
+                            <thead>
+                            <tr class="Field2">
+                                <th scope="col" class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formTestName"/></th>
+                                <th scope="col" class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formResult"/></th>
+                                <th scope="col" class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formAbn"/></th>
+                                <th scope="col" class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formReferenceRange"/></th>
+                                <th scope="col" class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formUnits"/></th>
+                                <th scope="col" class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formDateTimeCompleted"/></th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <c:forEach items="${page.rows}" var="row">
+                                <tr class="${carlos:forHtmlAttribute(row.lineClass)}">
+                                    <td><carlos:encode value="${row.testName}"/></td>
+                                    <td><carlos:encode value="${row.result}" context="htmlWithBreakMarkers"/></td>
+                                    <td><carlos:encode value="${row.abn}"/></td>
+                                    <td><carlos:encode value="${row.range}"/></td>
+                                    <td><carlos:encode value="${row.units}"/></td>
+                                    <td><carlos:encode value="${row.collectionDate}"/></td>
+                                </tr>
+                            </c:forEach>
+                            </tbody>
+                        </table>
+                    </td>
+                </tr>
+                <tr>
+                    <td>
+                        <table class="MainTableBottomRowRightColumn lab-values-footer" role="presentation">
+                            <tr>
+                                <td class="align-left">
+                                    <fmt:message key="global.btnClose" var="btnCloseLabel"/>
+                                    <fmt:message key="global.btnPrint" var="btnPrintLabel"/>
+                                    <input type="button" class="btn btn-danger DoNotPrint"
+                                           value=" ${carlos:forHtmlAttribute(btnCloseLabel)} "
+                                           data-on-click="close-window"/>
+                                    <input type="button" class="btn DoNotPrint"
+                                           value=" ${carlos:forHtmlAttribute(btnPrintLabel)} "
+                                           data-on-click="print-page"/>
+                                    <input type="button" value="Plot" class="btn btn-primary DoNotPrint"
+                                           data-on-click="lab.openPlot"
+                                           data-plot-url="${carlos:forHtmlAttribute(page.plotUrl)}"/>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+            </table>
+        </div>
+    </c:otherwise>
+</c:choose>
 </body>
 </html>

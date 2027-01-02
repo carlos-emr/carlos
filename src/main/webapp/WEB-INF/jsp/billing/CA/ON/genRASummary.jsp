@@ -23,19 +23,20 @@
 <%--
   Purpose: Supports genRASummary in the Ontario billing workflow.
   Expected request model data includes: raSummaryModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
-    <link rel="stylesheet" href="billing.css">
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:stylesheet href="/billing/CA/ON/billing.css"/>
     <title>Billing Reconcilliation</title>
 </head>
 
@@ -51,11 +52,11 @@
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
     <tr bgcolor="#486ebd">
         <th align='LEFT'><input type='button' name='print' value='Print'
-                                onClick='window.print(); return false;'></th>
+                                data-on-click='print-page'></th>
         <th><font face="Arial, Helvetica, sans-serif" color="#FFFFFF">
             Billing Reconcilliation - Payment Summary</font></th>
         <th align='RIGHT'><input type='button' name='close' value='Close'
-                                 onClick='window.close()'></th>
+                                 data-on-click='close-window'></th>
     </tr>
 </table>
 

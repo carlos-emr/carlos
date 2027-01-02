@@ -22,5 +22,5 @@
   SPDX-License-Identifier: GPL-3.0-or-later
 --%><%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %><%@ taglib uri="jakarta.tags.core" prefix="c" %><%@ taglib uri="carlos" prefix="carlos" %><input type="hidden" name="oscarAPCacheLookupType" value="${carlos:forHtmlAttribute(requestScope.lookupViewModel.lookupType)}"/>
 <c:forEach var="entry" items="${requestScope.lookupViewModel.entries}"><input type="hidden" name="${carlos:forHtmlAttribute(entry.key)}" value="${carlos:forHtmlAttribute(entry.value)}"/>
-</c:forEach><c:if test="${requestScope.lookupViewModel.hasFailures}"><input type="hidden" name="oscarAPCacheLookupFailures" value="${carlos:forHtmlAttribute(requestScope.lookupViewModel.unresolvedKeysCsv)}"/>
+</c:forEach><c:if test="${requestScope.lookupViewModel.isHasFailures()}"><input type="hidden" name="oscarAPCacheLookupFailures" value="${carlos:forHtmlAttribute(requestScope.lookupViewModel.unresolvedKeysCsv)}"/>
 </c:if>

@@ -21,7 +21,7 @@
  *
  * The reported defect: adding a document lost the header tabs. documentReport.jsp
  * renders /WEB-INF/jsp/provider/mainMenu.jsp only while the REQUEST carries
- * scheduleNav=1. The add form did not post the flag and AddEditDocument2Action
+ * scheduleNav=1. The add form did not post the flag and AddEditDocumentController
  * answers success with a REDIRECT -- a brand-new request -- so the flag was gone
  * by the time the document list re-rendered and the provider was stranded on a
  * bare page with no way back but the browser's Back button.
@@ -367,7 +367,7 @@ async function addDocument(page, pdfPath) {
 
   const [postResponse] = await settleOperations([
     page.waitForResponse(
-      (response) => response.url().includes('/documentManager/addEditDocument')
+      (response) => response.url().includes('/documentManager/addDocument')
         && response.request().method() === 'POST',
       { timeout: 60000 },
     ),

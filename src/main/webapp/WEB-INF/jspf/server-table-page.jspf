@@ -29,11 +29,12 @@
 <c:if test="${not empty serverTablePage}">
     <fmt:message key="table.paging.itemsName" var="serverPageItems"/>
     <span class="pagebanner" aria-live="polite">
-        <fmt:message key="table.paging.someItemsFound">
+        <fmt:message key="table.paging.someItemsFound" var="serverPageSummary">
             <fmt:param value="${serverTablePage.total}"/><fmt:param value="${serverPageItems}"/>
             <fmt:param value="${serverTablePage.total eq 0 ? 0 : serverTablePage.page * serverTablePage.size + 1}"/>
             <fmt:param value="${serverTablePage.end}"/>
         </fmt:message>
+        <carlos:encode value="${serverPageSummary}"/>
     </span>
     <fmt:message key="table.paging.loadFailed" var="serverPageError"/>
     <form id="serverTablePageForm" data-server-page-form data-context="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
@@ -44,12 +45,12 @@
             </c:forEach>
         </c:forEach>
         <button type="submit" name="tablePage" data-server-page-focus="first" value="0" ${serverTablePage.previous ? '' : 'disabled'}><fmt:message key="table.paging.first"/></button>
-        <button type="submit" name="tablePage" data-server-page-focus="previous" value="${serverTablePage.page - 1}" ${serverTablePage.previous ? '' : 'disabled'}><fmt:message key="table.paging.previous"/></button>
-        <span>${serverTablePage.page + 1} / ${serverTablePage.pageCount}</span>
-        <button type="submit" name="tablePage" data-server-page-focus="next" value="${serverTablePage.page + 1}" ${serverTablePage.next ? '' : 'disabled'}><fmt:message key="table.paging.next"/></button>
-        <button type="submit" name="tablePage" data-server-page-focus="last" value="${serverTablePage.pageCount - 1}" ${serverTablePage.next ? '' : 'disabled'}><fmt:message key="table.paging.last"/></button>
+        <button type="submit" name="tablePage" data-server-page-focus="previous" value="${carlos:forHtmlAttribute(serverTablePage.page - 1)}" ${serverTablePage.previous ? '' : 'disabled'}><fmt:message key="table.paging.previous"/></button>
+        <span><carlos:encode value="${serverTablePage.page + 1}"/> / <carlos:encode value="${serverTablePage.pageCount}"/></span>
+        <button type="submit" name="tablePage" data-server-page-focus="next" value="${carlos:forHtmlAttribute(serverTablePage.page + 1)}" ${serverTablePage.next ? '' : 'disabled'}><fmt:message key="table.paging.next"/></button>
+        <button type="submit" name="tablePage" data-server-page-focus="last" value="${carlos:forHtmlAttribute(serverTablePage.pageCount - 1)}" ${serverTablePage.next ? '' : 'disabled'}><fmt:message key="table.paging.last"/></button>
         <span role="alert" data-server-page-error data-error="${carlos:forHtmlAttribute(serverPageError)}"></span>
     </form>
-    <script src="${pageContext.request.contextPath}/share/javascript/csrfTokenFetch.js" defer></script>
-    <script src="${pageContext.request.contextPath}/js/server-table-page.js" defer></script>
+    <carlos:script src="/share/javascript/csrfTokenFetch.js" defer="defer"/>
+    <carlos:script src="/js/server-table-page.js" defer="defer"/>
 </c:if>

@@ -434,6 +434,7 @@ class ScopeInventoryTest(unittest.TestCase):
     def test_changed_release_build_inputs_need_ownership_but_test_scripts_do_not(self):
         scope = module_from("release_scope_build_inputs", "release-scope-audit.py")
         paths = ("scripts/build/GenerateJdbcRows.java",
+                 "scripts/build/GenerateSigCatalogue.java",
                  "scripts/build-demo-additive.sh", "scripts/check-demo-additive.sh",
                  "scripts/schema-contract.py", "scripts/check-war-container-apis.py",
                  "scripts/ci/check_service_war.py", "scripts/ci/wsdl/providers.py",
@@ -458,6 +459,8 @@ class ScopeInventoryTest(unittest.TestCase):
             (root / "README").write_text("synthetic baseline")
             git("add", "."); git("commit", "--quiet", "-m", "test: build baseline")
             base = git("rev-parse", "HEAD")
+            # The development Dockerfile copies nested files too, even when Debian omits them.
+            paths += ("scripts/ontario-clinic/nested/data.sql",)
             for path in paths:
                 file = root / path; file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_text("synthetic changed build input")
@@ -471,11 +474,28 @@ class ScopeInventoryTest(unittest.TestCase):
     def test_scripts_named_by_debian_rules_are_production_inputs(self):
         scope = module_from("release_scope_rules_inputs", "release-scope-audit.py")
         rules = (Path(__file__).resolve().parents[2] / "debian/rules").read_text()
-        inputs = set(re.findall(r"scripts/[A-Za-z0-9_./-]+\.(?:sh|py)\b", rules))
+        inputs = set(re.findall(r"scripts/[A-Za-z0-9_./-]+\.(?:sh|py|txt)\b", rules))
         self.assertGreaterEqual(len(inputs), 6)
         for path in inputs:
             with self.subTest(path=path):
                 self.assertTrue(scope.runtime_path(path), path)
+
+    def test_packaged_ontario_demo_sources_are_production_inputs(self):
+        scope = module_from("release_scope_ontario_demo", "release-scope-audit.py")
+        # stage-demo ships the standalone self-test too. New matching sources ship automatically.
+        for path in ("scripts/ontario-clinic/test_clinic.py", "scripts/ontario-clinic/another.py",
+                     "scripts/ontario-clinic/another.sql", "scripts/ontario-clinic/another.toml",
+                     "scripts/ontario-clinic/requirements.txt", "scripts/ontario-clinic/requirements-audit.txt",
+                     "scripts/ontario-clinic/browser.js",
+                     "LICENSES/AGPL-3.0-or-later.txt", "docs/ontario-demo.md", "docs/ontario-demo-review.md"):
+            with self.subTest(path=path):
+                self.assertTrue(scope.runtime_path(path), path)
+        for path in ("scripts/ontario-clinic/.local.py", "scripts/ontario-clinic/clinic.pyc",
+                     "scripts/ontario-clinic/nested/data.sql", "scripts/ontario-clinic/other.js",
+                     "scripts/ontario-clinic/other.txt", "docs/ontario-demo/nested.md", "docs/ontario-demo.txt",
+                     "debian/assets/tests/test_ontario_demo.py"):
+            with self.subTest(path=path):
+                self.assertFalse(scope.runtime_path(path), path)
 
     def test_production_classification_does_not_hide_migrations_or_package_scripts(self):
         scope = module_from("release_scope", "release-scope-audit.py")

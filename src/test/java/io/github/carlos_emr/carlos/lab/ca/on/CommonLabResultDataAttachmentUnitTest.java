@@ -27,6 +27,8 @@ class CommonLabResultDataAttachmentUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
         var consults = createAndRegisterMock(ConsultDocsDao.class);
         var responses = createAndRegisterMock(ConsultResponseDocDao.class);

@@ -13,7 +13,7 @@
  * LEGACY SCRIPT. The writes of services and consultants (Add Service, Delete Services, Update Service
  * Specialists, and the consultant, institution and department editors) used to regenerate a script of
  * services and consultants into the one specialistsJavascript row, and the editors also tried to write
- * encounter/consult.js, for no reader (ConsultationLookup2Action replaced the script; finding 260, #4617).
+ * encounter/consult.js, for no reader (ConsultationLookupController replaced the script; finding 260, #4617).
  * The generator is gone, so nothing in the application writes that row any more. The snapshot keeps the
  * row's MD5 (computed by MariaDB) and the restore asserts it is unchanged instead of putting the text back:
  * every check that drives the actions through these helpers is a regression check that they leave it alone.

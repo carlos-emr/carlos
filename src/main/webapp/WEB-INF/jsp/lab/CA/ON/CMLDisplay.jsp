@@ -28,631 +28,345 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_lab" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_lab");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@page import="io.github.carlos_emr.carlos.commn.model.PatientLabRouting" %>
-<%@page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao" %>
-<%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page
-        import="java.util.*, io.github.carlos_emr.carlos.mds.data.*, io.github.carlos_emr.carlos.lab.ca.on.CML.*, io.github.carlos_emr.carlos.lab.LabRequestReportLink, io.github.carlos_emr.carlos.log.*, io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
-<%
-
-    String segmentID = request.getParameter("segmentID");
-    MDSSegmentData mDSSegmentData = new MDSSegmentData();
-
-    CMLLabTest lab = new CMLLabTest();
-    lab.populateLab(segmentID);
-
-    Map<String, Object> reqMap = LabRequestReportLink.getLinkByReport("labPatientPhysicianInfo", Long.valueOf(segmentID));
-    String reqID = Objects.toString(reqMap.get("id"), "");
-    String reqTableID = Objects.toString(LabRequestReportLink.getRequestTableId(reqMap), "");
-
-%>
-<%
-
-    PatientLabRoutingDao dao = SpringUtils.getBean(PatientLabRoutingDao.class);
-    PatientLabRouting routing = dao.findByLabNo(ConversionUtils.fromIntString(segmentID));
-
-    String demographicID = "";
-    if (routing != null) {
-        demographicID = ConversionUtils.toIntString(routing.getDemographicNo());
-    }
-
-    if (lab.demographicNo != null && !lab.demographicNo.equals("null")) {
-        LogAction.addLog((String) session.getAttribute("user"), LogConst.READ, LogConst.CON_HL7_LAB, segmentID, request.getRemoteAddr(), lab.demographicNo);
-    } else {
-        LogAction.addLog((String) session.getAttribute("user"), LogConst.READ, LogConst.CON_HL7_LAB, segmentID, request.getRemoteAddr());
-    }
-%>
-<%
-    /*
-    String ackStatus = request.getParameter("status");
-    if ( request.getParameter("searchProviderNo") == null || request.getParameter("searchProviderNo").equals("") ) {
-        ackStatus = "U";
-    } */
-//mDSSegmentData.populateMDSSegmentData(segmentID);
-
-//PatientData.Patient pd = new PatientData().getPatient(segmentID);
-    String AbnFlag = "";
-%>
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
-<%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.log.LogAction" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.log.LogConst" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.lab.ca.on.CML.CMLLabTest" %>
-<%@ page import="io.github.carlos_emr.carlos.mds.data.ReportStatus" %>
-<%@ page import="io.github.carlos_emr.carlos.mds.data.MDSSegmentData" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<html>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<fmt:message key="oscarMDS.segmentDisplay.msgComment" var="msgComment"/>
+<fmt:message key="oscarMDS.segmentDisplay.btnAcknowledge" var="btnAcknowledge"/>
+<fmt:message key="oscarMDS.index.btnForward" var="btnForward"/>
+<fmt:message key="global.btnClose" var="btnClose"/>
+<fmt:message key="global.btnPrint" var="btnPrint"/>
+<fmt:message key="oscarMDS.segmentDisplay.btnEChart" var="btnEChart"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-    <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-    <title><%= SafeEncode.forHtmlContent(lab.pLastName) %>, <%= SafeEncode.forHtmlContent(lab.pFirstName) %> <fmt:message key="oscarMDS.segmentDisplay.title"/></title>
-    <script language="javascript" type="text/javascript"
-            src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
-    <link rel="stylesheet" type="text/css"
-          href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css">
-    <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+    <link rel="icon" href="${ctx}/images/favicon.ico"/>
+    <title><carlos:encode value="${page.patientLastName}"/>, <carlos:encode value="${page.patientFirstName}"/> <fmt:message key="oscarMDS.segmentDisplay.title"/></title>
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:stylesheet href="/share/css/OscarStandardLayout.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:stylesheet href="/css/lab/legacyLabDisplay.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/lab/legacyLabDisplay.js" defer="defer"/>
 </head>
-
-<script language="JavaScript">
-    function getComment() {
-        var ret = true;
-        var commentVal = prompt('<fmt:message key="oscarMDS.segmentDisplay.msgComment"/>', '');
-
-        if (commentVal == null)
-            ret = false;
-        else
-            document.acknowledgeForm.comment.value = commentVal;
-
-        return ret;
-    }
-
-    function popupStart(vheight, vwidth, varpage, windowname) {
-        var page = varpage;
-        windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes";
-        var popup = window.open(varpage, windowname, windowprops);
-    }
-
-    function linkreq(rptId, reqId) {
-        var link = "<%= request.getContextPath() %>/lab/ViewLinkReq?table=labPatientPhysicianInfo&rptid=" + rptId + "&reqid=" + reqId + "<%=demographicID != null ? "&demographicNo=" + demographicID : ""%>";
-        window.open(link, "linkwin", "width=500, height=200");
-    }
-</script>
-
 <body>
-<% if (!lab.versionChainReliable) { %>
-<div class="alert alert-warning" role="alert"><fmt:message key="cml.versionChain.unavailable"/></div>
-<% } %>
-<!-- form forwarding of the lab -->
-<form name="reassignForm" method="post" action="<%= request.getContextPath() %>/lab/CA/ON/Forward"><input
-        type="hidden" name="flaggedLabs"
-        value="<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>"/> <input
-        type="hidden" name="selectedProviders" value=""/>
+<c:if test="${not page.versionChainReliable}">
+    <div class="alert alert-warning" role="alert"><fmt:message key="cml.versionChain.unavailable"/></div>
+</c:if>
+
+<form name="reassignForm" method="post" action="${ctx}/lab/CA/ON/Forward">
+    <input type="hidden" name="flaggedLabs" value="${carlos:forHtmlAttribute(page.segmentId)}"/>
+    <input type="hidden" name="selectedProviders" value=""/>
     <input type="hidden" name="favorites" value=""/>
     <input type="hidden" name="labType" value="CML"/>
-    <%
-        String safeSegmentId = null;
-        try {
-            safeSegmentId = Integer.toString(Integer.parseInt(StringUtils.noNull(segmentID)));
-        } catch (NumberFormatException e) {
-            safeSegmentId = null;
-        }
-    %>
-    <% if (safeSegmentId != null) { %>
-    <input type="hidden" name="labType<%= safeSegmentId %>CML"
-           value="imNotNull"/> <%-- segmentID must remain digits-only here so the generated parameter name stays valid and matches server-side lookup --%>
-    <% } %>
-    <input type="hidden" name="providerNo"
-           value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("providerNo")) %>' context="htmlAttribute"/>"/>
+    <c:if test="${not empty page.safeSegmentId}">
+        <input type="hidden" name="labType${carlos:forHtmlAttribute(page.safeSegmentId)}CML" value="imNotNull"/>
+    </c:if>
+    <input type="hidden" name="providerNo" value="${carlos:forHtmlAttribute(page.providerNo)}"/>
 </form>
-<form name="acknowledgeForm" method="post"
-      action="<%=request.getContextPath()%>/oscarMDS/UpdateStatus">
 
-    <table width="100%" height="100%" border="0" cellspacing="0"
-           cellpadding="0">
+<form name="acknowledgeForm" method="post" action="${ctx}/oscarMDS/UpdateStatus">
+    <table class="cell-spacing-0 cell-padding-0" style="width:100%;" role="presentation">
         <tr>
-            <td valign="top">
-                <table width="100%" border="0" cellspacing="0" cellpadding="3">
+            <td class="valign-top">
+                <table class="cell-spacing-0 cell-padding-3" style="width:100%;" role="presentation">
                     <tr>
-                        <td align="left" class="MainTableTopRowRightColumn" width="100%">
-                            <input type="hidden" name="segmentID"
-                                   value="<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>"/> <input
-                                type="hidden" name="providerNo"
-                                value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("providerNo")) %>' context="htmlAttribute"/>"/> <input
-                                type="hidden" name="status" value="A"/> <input type="hidden"
-                                                                               name="comment" value=""/> <input
-                                type="hidden" name="labType"
-                                value="CML"/> <% if (request.getParameter("providerNo") != null /*&& ! mDSSegmentData.getAcknowledgedStatus(request.getParameter("providerNo")) */) { %>
-                            <input type="submit"
-                                   value="<fmt:message key="oscarMDS.segmentDisplay.btnAcknowledge"/>"
-                                   onclick="return getComment();"> <% } %> <input type="button"
-                                                                                  class="smallButton"
-                                                                                  value="<fmt:message key="oscarMDS.index.btnForward"/>"
-                                                                                  onClick="popupStart(397, 700, '<%= request.getContextPath() %>/oscarMDS/ViewSelectProvider', 'providerselect')">
-                            <input type="button" value=" <fmt:message key="global.btnClose"/> "
-                                   onClick="window.close()"> <input type="button"
-                                                                    value=" <fmt:message key="global.btnPrint"/> "
-                                                                    onClick="window.print()"> <% if (lab.getDemographicNo() != null && !lab.getDemographicNo().equals("") && !lab.getDemographicNo().equalsIgnoreCase("null")) { %>
-                            <input type="button" value="Msg"
-                                   onclick="popup(700,960,'${pageContext.request.contextPath}/messenger/SendDemoMessage?demographic_no=<%=lab.getDemographicNo()%>','msg')"/>
-                            <input type="button" value="Tickler"
-                                   onclick="popup(450,600,'${pageContext.request.contextPath}/tickler/ForwardDemographicTickler?demographic_no=<%=lab.getDemographicNo()%>','tickler')"/>
-                            <% } %> <% if (request.getParameter("searchProviderNo") != null) { // we were called from e-chart %>
-                            <input type="button"
-                                   <c:set var="__enc_1"><carlos:encode value='<%= segmentID %>' context="uriComponent"/></c:set>
-                                   value=" <fmt:message key="oscarMDS.segmentDisplay.btnEChart"/> "
-                                   onClick="popupStart(360, 680, '${pageContext.request.contextPath}/oscarMDS/SearchPatient?labType=CML&segmentID=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>&name=<%=java.net.URLEncoder.encode(lab.pLastName+", "+lab.pFirstName )%>', 'searchPatientWindow')">
-                            <% } %>
-                            <input type="button" value="Req# <%=reqTableID%>" title="Link to Requisition"
-                                   onclick="linkreq('<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>','<%=reqID%>');"/>
-                            <span class="Field2"><i>Next Appointment: <oscar:nextAppt
-                                    demographicNo="<%=lab.getDemographicNo()%>"/></i></span></td>
+                        <td class="MainTableTopRowRightColumn align-left" style="width:100%;">
+                            <input type="hidden" name="segmentID" value="${carlos:forHtmlAttribute(page.segmentId)}"/>
+                            <input type="hidden" name="providerNo" value="${carlos:forHtmlAttribute(page.providerNo)}"/>
+                            <input type="hidden" name="status" value="A"/>
+                            <input type="hidden" name="comment" value=""/>
+                            <input type="hidden" name="labType" value="CML"/>
+                            <c:if test="${page.hasProviderNo}">
+                                <input type="submit" value="${carlos:forHtmlAttribute(btnAcknowledge)}"
+                                       data-on-click="lab.legacyDisplay.confirmAck"
+                                       data-prompt-message="${carlos:forHtmlAttribute(msgComment)}"/>
+                            </c:if>
+                            <input type="button" class="smallButton" value="${carlos:forHtmlAttribute(btnForward)}"
+                                   data-on-click="lab.legacyDisplay.popup"
+                                   data-url="${carlos:forHtmlAttribute(page.forwardPickerUrl)}"
+                                   data-window="providerselect" data-width="700" data-height="397"/>
+                            <input type="button" value=" ${carlos:forHtmlAttribute(btnClose)} " data-on-click="close-window"/>
+                            <input type="button" value=" ${carlos:forHtmlAttribute(btnPrint)} " data-on-click="print-page"/>
+                            <c:if test="${page.hasDemographic}">
+                                <input type="button" value="Msg"
+                                       data-on-click="lab.legacyDisplay.popup"
+                                       data-url="${carlos:forHtmlAttribute(page.msgUrl)}"
+                                       data-window="msg" data-width="960" data-height="700"/>
+                                <input type="button" value="Tickler"
+                                       data-on-click="lab.legacyDisplay.popup"
+                                       data-url="${carlos:forHtmlAttribute(page.ticklerUrl)}"
+                                       data-window="tickler" data-width="600" data-height="450"/>
+                            </c:if>
+                            <c:if test="${page.hasSearchProviderNo}">
+                                <input type="button" value=" ${carlos:forHtmlAttribute(btnEChart)} "
+                                       data-on-click="lab.legacyDisplay.popup"
+                                       data-url="${carlos:forHtmlAttribute(page.searchPatientUrl)}"
+                                       data-window="searchPatientWindow" data-width="680" data-height="360"/>
+                            </c:if>
+                            <input type="button" value="Req# ${carlos:forHtmlAttribute(page.reqTableId)}"
+                                   title="Link to Requisition"
+                                   data-on-click="lab.legacyDisplay.linkReq"
+                                   data-url="${carlos:forHtmlAttribute(page.linkReqUrl)}"/>
+                            <span class="Field2"><em>Next Appointment: <carlos:encode value="${page.nextAppointment}"/></em></span>
+                        </td>
                     </tr>
                 </table>
 
-
-                <table width="100%" border="1" cellspacing="0" cellpadding="3"
-                       bgcolor="#9999CC" bordercolordark="#bfcbe3">
-                    <%
-                        if (lab.multiLabId != null) {
-                            String[] multiID = lab.multiLabId.split(",");
-                            if (multiID.length > 1) {
-                    %>
+                <table class="cell-spacing-0 cell-padding-3 cell-borders legacy-lab-header-shell" role="presentation">
+                    <c:if test="${not empty page.versions}">
+                        <tr>
+                            <td class="Cell align-center" colspan="2">
+                                <div class="Field2">Version:&#160;&#160;
+                                    <c:forEach items="${page.versions}" var="ver">
+                                        <c:choose>
+                                            <c:when test="${ver.current}"><carlos:encode value="${ver.label}"/>&#160;</c:when>
+                                            <c:otherwise><a href="${carlos:forHtmlAttribute(ver.url)}"><carlos:encode value="${ver.label}"/></a>&#160;</c:otherwise>
+                                        </c:choose>
+                                    </c:forEach>
+                                </div>
+                            </td>
+                        </tr>
+                    </c:if>
                     <tr>
-                        <td class="Cell" colspan="2" align="middle">
-                            <div class="Field2">Version:&#160;&#160; <%
-                                for (int i = 0; i < multiID.length; i++) {
-                                    if (multiID[i].equals(segmentID)) {
-                            %>v<%= i + 1 %>&#160;<%
-                            } else {
-                                if (request.getParameter("searchProviderNo") != null) { // null if we were called from e-chart
-                            %><a
-                                    href="<%= request.getContextPath() %>/lab/CA/ON/ViewCMLDisplay?segmentID=<%=multiID[i]%>&multiID=<%=lab.multiLabId%>&providerNo=<carlos:encode value='<%= StringUtils.noNull(request.getParameter("providerNo")) %>' context="uriComponent"/>&searchProviderNo=<carlos:encode value='<%= StringUtils.noNull(request.getParameter("searchProviderNo")) %>' context="uriComponent"/>">v<%= i + 1 %>
-                            </a>&#160;<%
-                            } else {
-                            %><a
-                                    href="<%= request.getContextPath() %>/lab/CA/ON/ViewCMLDisplay?segmentID=<%=multiID[i]%>&multiID=<%=lab.multiLabId%>&providerNo=<carlos:encode value='<%= StringUtils.noNull(request.getParameter("providerNo")) %>' context="uriComponent"/>">v<%= i + 1 %>
-                            </a>&#160;<%
-                                        }
-                                    }
-                                }
-                            %>
-                            </div>
-                        </td>
-                    </tr>
-                    <%
-                            }
-                        }
-                    %>
-                    <tr>
-                        <td width="66%" align="middle" class="Cell">
+                        <td class="Cell align-center" style="width:66%;">
                             <div class="Field2"><fmt:message key="oscarMDS.segmentDisplay.formDetailResults"/></div>
                         </td>
-                        <td width="33%" align="middle" class="Cell">
+                        <td class="Cell align-center" style="width:33%;">
                             <div class="Field2"><fmt:message key="oscarMDS.segmentDisplay.formResultsInfo"/></div>
                         </td>
                     </tr>
                     <tr>
-                        <td bgcolor="white" valign="top">
-                            <table valign="top" border="0" cellpadding="2" cellspacing="0"
-                                   width="100%">
-                                <tr valign="top">
-                                    <td valign="top" width="33%" align="left">
-                                        <table width="100%" border="0" cellpadding="2" cellspacing="0"
-                                               valign="top">
+                        <td class="bg-white valign-top">
+                            <table class="cell-spacing-0 cell-padding-2" style="width:100%;" role="presentation">
+                                <tr>
+                                    <td class="valign-top align-left">
+                                        <table class="cell-spacing-0 cell-padding-3" style="width:100%;" role="presentation">
                                             <tr>
-                                                <td valign="top" align="left">
-                                                    <table valign="top" border="0" cellpadding="3" cellspacing="0"
-                                                           width="100%">
-                                                        <tr>
-                                                            <td colspan="2" nowrap>
-                                                                <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formPatientName"/>: </strong>
-                                                                </div>
-                                                            </td>
-                                                            <td colspan="2" nowrap>
-                                                                <div class="FieldData" nowrap="nowrap">
-                                                                    <% if (request.getParameter("searchProviderNo") == null) { // we were called from e-chart %>
-                                                                    <a href="javascript:window.close()"><carlos:encode value='<%= lab.pLastName %>' context="html"/>
-                                                                        , <carlos:encode value='<%= lab.pFirstName %>' context="html"/>
-                                                                    </a>
-                                                                    <% } else { // we were called from lab module %>
-                                                                                             <c:set var="__enc_2"><carlos:encode value='<%= segmentID %>' context="uriComponent"/></c:set>
-                                                   <a
-                                                                            href="${pageContext.request.contextPath}/oscarMDS/SearchPatient?labType=CML&amp;segmentID=<carlos:encode value='${__enc_2}' context="htmlAttribute"/>&amp;name=<%=java.net.URLEncoder.encode(lab.pLastName+", "+lab.pFirstName )%>" onclick="popupStart(360, 680, this.href, 'searchPatientWindow'); return false;">
-                                                                        <carlos:encode value='<%= lab.pLastName %>' context="html"/>, <carlos:encode value='<%= lab.pFirstName %>' context="html"/>
-                                                                    </a> <% } %></div>
-                                                            </td>
-                                                        </tr>
-                                                        <tr>
-                                                            <td colspan="2" nowrap>
-                                                                <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formDateBirth"/>: </strong>
-                                                                </div>
-                                                            </td>
-                                                            <td colspan="2" nowrap>
-                                                                <div class="FieldData" nowrap="nowrap"><%= SafeEncode.forHtmlContent(lab.pDOB) %>
-                                                                </div>
-                                                            </td>
-                                                        </tr>
-                                                        <tr>
-                                                            <td colspan="2" nowrap>
-                                                                <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formAge"/>: </strong><%= SafeEncode.forHtmlContent(lab.getAge()) %> <%
-                                                                    try {
-                                                                        lab.getAge();
-                                                                    } catch (Exception e) {
-                                                                        MiscUtils.getLogger().error("Error", e);
-                                                                    }
-
-                                                                %>
-                                                                </div>
-                                                            </td>
-                                                            <td colspan="2" nowrap>
-                                                                <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formSex"/>: </strong><%= SafeEncode.forHtmlContent(lab.pSex) %>
-                                                                </div>
-                                                            </td>
-                                                        </tr>
-                                                        <tr>
-                                                            <td colspan="2" nowrap>
-                                                                <div class="FieldData"><strong>
-                                                                    <% if (!lab.pHealthNum.startsWith("X")) {%>
-                                                                    <fmt:message key="oscarMDS.segmentDisplay.formHealthNumber"/> <%} else {%>
-                                                                    <fmt:message key="oscarMDS.segmentDisplay.formMDSIDNumber"/>
-                                                                    <%}%></strong></div>
-                                                            </td>
-                                                            <td colspan="2" nowrap>
-                                                                <div class="FieldData"
-                                                                     nowrap="nowrap"><%= SafeEncode.forHtmlContent(lab.pHealthNum) %>
-                                                                </div>
-                                                            </td>
-                                                        </tr>
-                                                    </table>
+                                                <td colspan="2" class="no-wrap">
+                                                    <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formPatientName"/>: </strong></div>
                                                 </td>
-                                                <td width="33%" valign="top">
-                                                    <table valign="top" border="0" cellpadding="3" cellspacing="0"
-                                                           width="100%">
-                                                        <tr>
-                                                            <td nowrap>
-                                                                <div align="left" class="FieldData">
-                                                                    <strong><fmt:message key="oscarMDS.segmentDisplay.formHomePhone"/>: </strong>
-                                                                </div>
-                                                            </td>
-                                                            <td nowrap>
-                                                                <div align="left" class="FieldData"
-                                                                     nowrap="nowrap"><%= SafeEncode.forHtmlContent(lab.pPhone) %>
-                                                                </div>
-                                                            </td>
-                                                        </tr>
-                                                        <tr>
-                                                            <td nowrap>
-                                                                <div align="left" class="FieldData">
-                                                                    <strong><fmt:message key="oscarMDS.segmentDisplay.formWorkPhone"/>: </strong>
-                                                                </div>
-                                                            </td>
-                                                            <td nowrap>
-                                                                <div align="left" class="FieldData" nowrap="nowrap">
-                                                                    &nbsp;
-                                                                </div>
-                                                            </td>
-                                                        </tr>
-                                                        <tr>
-                                                            <td nowrap>
-                                                                <div align="left" class="FieldData"
-                                                                     nowrap="nowrap"></div>
-                                                            </td>
-                                                            <td nowrap>
-                                                                <div align="left" class="FieldData"
-                                                                     nowrap="nowrap"></div>
-                                                            </td>
-                                                        </tr>
-                                                        <tr>
-                                                            <td nowrap>
-                                                                <div align="left" class="FieldData">
-                                                                    <strong><fmt:message key="oscarMDS.segmentDisplay.formPatientLocation"/>: </strong>
-                                                                </div>
-                                                            </td>
-                                                            <td nowrap>
-                                                                <div align="left" class="FieldData"
-                                                                     nowrap="nowrap"><%=""/*not sure on what goes here*/%>
-                                                                </div>
-                                                            </td>
-                                                        </tr>
-                                                    </table>
+                                                <td colspan="2" class="no-wrap">
+                                                    <div class="FieldData no-wrap">
+                                                        <c:choose>
+                                                            <c:when test="${not page.hasSearchProviderNo}">
+                                                                <button type="button" class="link-button" data-on-click="close-window"><carlos:encode value="${page.patientLastName}"/>, <carlos:encode value="${page.patientFirstName}"/></button>
+                                                            </c:when>
+                                                            <c:otherwise>
+                                                                <a href="${carlos:forHtmlAttribute(page.searchPatientUrl)}"
+                                                                   data-on-click="lab.legacyDisplay.popup"
+                                                                   data-window="searchPatientWindow" data-width="680" data-height="360"><carlos:encode value="${page.patientLastName}"/>, <carlos:encode value="${page.patientFirstName}"/></a>
+                                                            </c:otherwise>
+                                                        </c:choose>
+                                                    </div>
                                                 </td>
+                                            </tr>
+                                            <tr>
+                                                <td colspan="2" class="no-wrap"><div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formDateBirth"/>: </strong></div></td>
+                                                <td colspan="2" class="no-wrap"><div class="FieldData no-wrap"><carlos:encode value="${page.patientDob}"/></div></td>
+                                            </tr>
+                                            <tr>
+                                                <td colspan="2" class="no-wrap"><div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formAge"/>: </strong><carlos:encode value="${page.patientAge}"/></div></td>
+                                                <td colspan="2" class="no-wrap"><div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formSex"/>: </strong><carlos:encode value="${page.patientSex}"/></div></td>
+                                            </tr>
+                                            <tr>
+                                                <td colspan="2" class="no-wrap">
+                                                    <div class="FieldData"><strong>
+                                                        <c:choose>
+                                                            <c:when test="${page.healthNumberIsMdsId}"><fmt:message key="oscarMDS.segmentDisplay.formMDSIDNumber"/></c:when>
+                                                            <c:otherwise><fmt:message key="oscarMDS.segmentDisplay.formHealthNumber"/></c:otherwise>
+                                                        </c:choose>
+                                                    </strong></div>
+                                                </td>
+                                                <td colspan="2" class="no-wrap"><div class="FieldData no-wrap"><carlos:encode value="${page.healthNumber}"/></div></td>
+                                            </tr>
+                                        </table>
+                                    </td>
+                                    <td class="valign-top" style="width:33%;">
+                                        <table class="cell-spacing-0 cell-padding-3" style="width:100%;" role="presentation">
+                                            <tr>
+                                                <td class="no-wrap"><div class="FieldData align-left"><strong><fmt:message key="oscarMDS.segmentDisplay.formHomePhone"/>: </strong></div></td>
+                                                <td class="no-wrap"><div class="FieldData align-left no-wrap"><carlos:encode value="${page.homePhone}"/></div></td>
+                                            </tr>
+                                            <tr>
+                                                <td class="no-wrap"><div class="FieldData align-left"><strong><fmt:message key="oscarMDS.segmentDisplay.formWorkPhone"/>: </strong></div></td>
+                                                <td class="no-wrap"><div class="FieldData align-left no-wrap">&nbsp;</div></td>
+                                            </tr>
+                                            <tr>
+                                                <td class="no-wrap">&nbsp;</td>
+                                                <td class="no-wrap">&nbsp;</td>
+                                            </tr>
+                                            <tr>
+                                                <td class="no-wrap"><div class="FieldData align-left"><strong><fmt:message key="oscarMDS.segmentDisplay.formPatientLocation"/>: </strong></div></td>
+                                                <td class="no-wrap"><div class="FieldData align-left no-wrap"></div></td>
                                             </tr>
                                         </table>
                                     </td>
                                 </tr>
                             </table>
                         </td>
-                        <td bgcolor="white" valign="top">
-                            <table width="100%" border="0" cellspacing="0" cellpadding="1">
+                        <td class="bg-white valign-top">
+                            <table class="cell-spacing-0 cell-padding-1" style="width:100%;" role="presentation">
                                 <tr>
-                                    <td>
-                                        <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formDateService"/>:</strong></div>
-                                    </td>
-                                    <td>
-                                        <div class="FieldData" nowrap="nowrap"><%= SafeEncode.forHtmlContent(lab.serviceDate) %>
-                                        </div>
-                                    </td>
+                                    <td><div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formDateService"/>:</strong></div></td>
+                                    <td><div class="FieldData no-wrap"><carlos:encode value="${page.serviceDate}"/></div></td>
                                 </tr>
                                 <tr>
-                                    <td>
-                                        <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formReportStatus"/>:</strong></div>
-                                    </td>
-                                    <td>
-                                        <div class="FieldData"
-                                             nowrap="nowrap"><%= ((String) (lab.status.equals("F") ? "Final" : "Partial"))%>
-                                        </div>
-                                    </td>
+                                    <td><div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formReportStatus"/>:</strong></div></td>
+                                    <td><div class="FieldData no-wrap"><carlos:encode value="${page.reportStatusLabel}"/></div></td>
                                 </tr>
                                 <tr>
-                                    <td></td>
+                                    <td class="no-wrap"><div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formClientRefer"/>:</strong></div></td>
+                                    <td class="no-wrap"><div class="FieldData no-wrap"><carlos:encode value="${page.docNum}"/></div></td>
                                 </tr>
                                 <tr>
-                                    <td nowrap>
-                                        <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formClientRefer"/>:</strong></div>
-                                    </td>
-                                    <td nowrap>
-                                        <div class="FieldData" nowrap="nowrap"><%= SafeEncode.forHtmlContent(lab.docNum) %>
-                                        </div>
-                                    </td>
+                                    <td><div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formAccession"/>:</strong></div></td>
+                                    <td><div class="FieldData no-wrap"><carlos:encode value="${page.accessionNum}"/></div></td>
                                 </tr>
                                 <tr>
-                                    <td>
-                                        <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formAccession"/>:</strong></div>
-                                    </td>
-                                    <td>
-                                        <div class="FieldData" nowrap="nowrap"><%= SafeEncode.forHtmlContent(lab.accessionNum) %>
-                                        </div>
-                                    </td>
-                                </tr>
-                                <tr>
-                                    <td>
-                                        <div class="FieldData"><strong>&nbsp;</strong></div>
-                                    </td>
-                                    <td>
-                                        <div class="FieldData" nowrap="nowrap">&nbsp;</div>
-                                    </td>
+                                    <td><div class="FieldData">&nbsp;</div></td>
+                                    <td><div class="FieldData no-wrap">&nbsp;</div></td>
                                 </tr>
                             </table>
                         </td>
                     </tr>
                     <tr>
-                        <td bgcolor="white" colspan="2">
-                            <table width="100%" border="0" cellpadding="0" cellspacing="0"
-                                   bordercolor="#CCCCCC">
+                        <td class="bg-white" colspan="2">
+                            <table class="cell-spacing-0 cell-padding-0" style="width:100%;" role="presentation">
                                 <tr>
-                                    <td bgcolor="white">
-                                        <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formRequestingClient"/>: </strong> <%= SafeEncode.forHtmlContent(lab.docName) %>
-                                        </div>
-                                    </td>
-                                    <td bgcolor="white">
-                                        <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formReportToClient"/>: </strong> <%= ""/*mDSSegmentData.providers.admittingDoctor not sure*/%>
-                                        </div>
-                                    </td>
-                                    <td bgcolor="white" align="right">
-                                        <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formCCClient"/>: </strong> <%="" /* mDSSegmentData.providers.consultingDoctor*/ %>
-                                        </div>
-                                    </td>
+                                    <td class="bg-white"><div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formRequestingClient"/>: </strong><carlos:encode value="${page.docName}"/></div></td>
+                                    <td class="bg-white"><div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formReportToClient"/>: </strong></div></td>
+                                    <td class="bg-white align-right"><div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formCCClient"/>: </strong></div></td>
                                 </tr>
                             </table>
                         </td>
                     </tr>
-                    <% if (!lab.status.equals("U")) { %>
-                    <tr>
-                        <td align="center" bgcolor="white" colspan="2">
-                            <%
-                                String[] multiID = lab.multiLabId.split(",");
-                                boolean startFlag = false;
-                                for (int j = multiID.length - 1; j >= 0; j--) {
-                                    if (multiID[j].equals(segmentID))
-                                        startFlag = true;
-                                    if (startFlag) {
-                                        ArrayList statusArray = lab.getStatusArray(multiID[j]);
-                                        if (statusArray.size() > 0) {
-                            %>
-
-                            <table width="100%" height="20" cellpadding="2" cellspacing="2">
-                                <tr>
-                                    <% if (multiID.length > 1) { %>
-                                    <td align="center" bgcolor="white" width="20%" valign="top">
-                                        <div class="FieldData"><b>Version:</b> v<%= j + 1 %>
-                                        </div>
-                                    </td>
-                                    <td align="left" bgcolor="white" width="80%" valign="top">
-                                            <% }else{ %>
-
-                                    <td align="center" bgcolor="white">
-                                        <% } %>
-                                        <div class="FieldData">
-                                            <!--center--> <% for (int i = 0; i < statusArray.size(); i++) {
-                                            ReportStatus report = (ReportStatus) statusArray.get(i); %>
-                                            <%= SafeEncode.forHtmlContent(report.getProviderName()) %> : <span
-                                                style="color:red"><%= SafeEncode.forHtmlContent(report.getStatus()) %>
-                                        </span>
-                                            <% if (report.getStatus().equals("Acknowledged")) { %> <%= SafeEncode.forHtmlContent(report.getTimestamp()) %>
-                                            ,
-                                            <%= SafeEncode.forHtmlContent((report.getComment().equals("") ? "no comment" : "comment : " + report.getComment())) %>
-                                            <% } %> <br>
-                                            <% }
-                                                if (statusArray.size() == 0) {
-                                            %><font
-                                                color="red">N/A</font>
-                                            <%
-                                                }
-                                            %> <!--/center-->
-                                        </div>
-                                    </td>
-                                </tr>
-                            </table>
-                            <%
-                                        }
-                                    }
-                                }
-                            %>
-                        </td>
-                    </tr>
-                    <% } %>
+                    <c:if test="${page.showStatusSection}">
+                        <tr>
+                            <td class="bg-white align-center" colspan="2">
+                                <c:forEach items="${page.statuses}" var="verStatus">
+                                    <table class="cell-spacing-2 cell-padding-2" style="width:100%;" role="presentation">
+                                        <tr>
+                                            <c:if test="${verStatus.showVersionLabel}">
+                                                <td class="bg-white align-center valign-top" style="width:20%;">
+                                                    <div class="FieldData"><strong>Version:</strong> <carlos:encode value="${verStatus.versionLabel}"/></div>
+                                                </td>
+                                            </c:if>
+                                            <td class="bg-white ${verStatus.showVersionLabel ? 'align-left valign-top' : 'align-center'}">
+                                                <div class="FieldData">
+                                                    <c:forEach items="${verStatus.acks}" var="ack">
+                                                        <carlos:encode value="${ack.providerName}"/> :
+                                                        <span class="legacy-lab-ack-status"><carlos:encode value="${ack.status}"/></span>
+                                                        <c:if test="${ack.acknowledged}">
+                                                            <carlos:encode value="${ack.timestamp}"/>,
+                                                            <carlos:encode value="${ack.commentText}"/>
+                                                        </c:if>
+                                                        <br/>
+                                                    </c:forEach>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </c:forEach>
+                            </td>
+                        </tr>
+                    </c:if>
                 </table>
 
+                <c:forEach items="${page.groups}" var="group">
+                    <table class="cell-spacing-0 cell-padding-0 legacy-lab-group-bar" role="presentation">
+                        <tr><td colspan="4" style="height:7px;">&nbsp;</td></tr>
+                        <tr>
+                            <td class="valign-bottom legacy-lab-group-title" style="width:200px;">
+                                <div class="Title2"><carlos:encode value="${group.groupName}"/></div>
+                            </td>
+                            <td class="legacy-lab-group-title" style="width:100px;">&nbsp;</td>
+                            <td style="width:9px;">&nbsp;</td>
+                            <td>&nbsp;</td>
+                        </tr>
+                    </table>
+                    <table class="cell-spacing-0 cell-padding-2 legacy-lab-results-table">
+                        <thead>
+                        <tr class="Field2" style="font-weight:bold;">
+                            <th scope="col" class="Cell align-center valign-bottom" style="width:25%;"><fmt:message key="oscarMDS.segmentDisplay.formTestName"/></th>
+                            <th scope="col" class="Cell align-center valign-bottom" style="width:15%;"><fmt:message key="oscarMDS.segmentDisplay.formResult"/></th>
+                            <th scope="col" class="Cell align-center valign-bottom" style="width:5%;"><fmt:message key="oscarMDS.segmentDisplay.formAbn"/></th>
+                            <th scope="col" class="Cell align-center valign-bottom" style="width:15%;"><fmt:message key="oscarMDS.segmentDisplay.formReferenceRange"/></th>
+                            <th scope="col" class="Cell align-center valign-bottom" style="width:10%;"><fmt:message key="oscarMDS.segmentDisplay.formUnits"/></th>
+                            <th scope="col" class="Cell align-center valign-bottom" style="width:15%;"><fmt:message key="oscarMDS.segmentDisplay.formDateTimeCompleted"/></th>
+                            <th scope="col" class="Cell align-center valign-bottom" style="width:5%;"><fmt:message key="oscarMDS.segmentDisplay.formTestLocation"/></th>
+                            <th scope="col" class="Cell align-center valign-bottom" style="width:5%;"><fmt:message key="oscarMDS.segmentDisplay.formNew"/></th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <c:forEach items="${group.rows}" var="row">
+                            <c:choose>
+                                <c:when test="${row.isLabResult}">
+                                    <tr class="${carlos:forHtmlAttribute(row.lineClass)}">
+                                        <td class="valign-top align-left"><a href="${carlos:forHtmlAttribute(row.testHistoryUrl)}"><carlos:encode value="${row.testName}"/></a></td>
+                                        <td class="align-center"><carlos:encode value="${row.result}"/></td>
+                                        <td class="align-center"><carlos:encode value="${row.abn}"/></td>
+                                        <td class="align-center"><carlos:encode value="${row.referenceRange}"/></td>
+                                        <td class="align-center"><carlos:encode value="${row.units}"/></td>
+                                        <td class="align-center"><carlos:encode value="${row.collectionDate}"/></td>
+                                        <td class="align-center"><carlos:encode value="${row.locationId}"/></td>
+                                        <td class="align-center"></td>
+                                    </tr>
+                                </c:when>
+                                <c:otherwise>
+                                    <tr class="${carlos:forHtmlAttribute(row.lineClass)}">
+                                        <td class="valign-top align-left" colspan="8"><pre class="legacy-lab-note-pre"><carlos:encode value="${row.description}"/></pre></td>
+                                    </tr>
+                                </c:otherwise>
+                            </c:choose>
+                        </c:forEach>
+                        </tbody>
+                    </table>
+                </c:forEach>
 
-                <% int linenum = 0;
-                    String highlight = "#E0E0FF";
-
-                    ArrayList groupLabs = lab.getGroupResults(lab.labResults);
-
-                    for (int i = 0; i < groupLabs.size(); i++) {
-                        linenum = 0;
-                        CMLLabTest.GroupResults gResults = (CMLLabTest.GroupResults) groupLabs.get(i);
-                %>
-                <table style="page-break-inside: avoid;" bgcolor="#003399" border="0"
-                       cellpadding="0" cellspacing="0" width="100%">
+                <table class="MainTableBottomRowRightColumn cell-spacing-0 cell-padding-3 legacy-lab-footer" role="presentation">
                     <tr>
-                        <td colspan="4" height="7">&nbsp;</td>
-                    </tr>
-                    <tr>
-                        <td bgcolor="#FFCC00" width="200" height="22" valign="bottom">
-                            <div class="Title2"><%= SafeEncode.forHtmlContent(gResults.groupName) %>
-                            </div>
+                        <td class="align-left" style="width:50%;">
+                            <c:if test="${page.hasProviderNo}">
+                                <input type="submit" value="${carlos:forHtmlAttribute(btnAcknowledge)}"
+                                       data-on-click="lab.legacyDisplay.confirmAck"
+                                       data-prompt-message="${carlos:forHtmlAttribute(msgComment)}"/>
+                            </c:if>
+                            <input type="button" class="smallButton" value="${carlos:forHtmlAttribute(btnForward)}"
+                                   data-on-click="lab.legacyDisplay.popup"
+                                   data-url="${carlos:forHtmlAttribute(page.forwardPickerUrl)}"
+                                   data-window="providerselect" data-width="700" data-height="397"/>
+                            <input type="button" value=" ${carlos:forHtmlAttribute(btnClose)} " data-on-click="close-window"/>
+                            <input type="button" value=" ${carlos:forHtmlAttribute(btnPrint)} " data-on-click="print-page"/>
+                            <c:if test="${page.hasDemographic}">
+                                <input type="button" value="Msg"
+                                       data-on-click="lab.legacyDisplay.popup"
+                                       data-url="${carlos:forHtmlAttribute(page.msgUrl)}"
+                                       data-window="msg" data-width="960" data-height="700"/>
+                                <input type="button" value="Tickler"
+                                       data-on-click="lab.legacyDisplay.popup"
+                                       data-url="${carlos:forHtmlAttribute(page.ticklerUrl)}"
+                                       data-window="tickler" data-width="600" data-height="450"/>
+                            </c:if>
+                            <c:if test="${page.hasSearchProviderNo}">
+                                <input type="button" value=" ${carlos:forHtmlAttribute(btnEChart)} "
+                                       data-on-click="lab.legacyDisplay.popup"
+                                       data-url="${carlos:forHtmlAttribute(page.searchPatientUrl)}"
+                                       data-window="searchPatientWindow" data-width="680" data-height="360"/>
+                            </c:if>
                         </td>
-                        <td align="right" bgcolor="#FFCC00" width="100">&nbsp;</td>
-                        <td width="9">&nbsp;</td>
-                        <td width="*">&nbsp;</td>
-                    </tr>
-                </table>
-
-                <table width="100%" border="0" cellspacing="0" cellpadding="2"
-                       bgcolor="#CCCCFF" bordercolor="#9966FF" bordercolordark="#bfcbe3"
-                       name="tblDiscs" id="tblDiscs">
-                    <tr class="Field2" style="font-weight:bold;">
-                        <td width="25%" align="middle" valign="bottom" class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formTestName"/></td>
-                        <td width="15%" align="middle" valign="bottom" class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formResult"/></td>
-                        <td width="5%" align="middle" valign="bottom" class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formAbn"/></td>
-                        <td width="15%" align="middle" valign="bottom" class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formReferenceRange"/></td>
-                        <td width="10%" align="middle" valign="bottom" class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formUnits"/></td>
-                        <td width="15%" align="middle" valign="bottom" class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formDateTimeCompleted"/></td>
-                        <td width="5%" align="middle" valign="bottom" class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formTestLocation"/></td>
-                        <td width="5%" align="middle" valign="bottom" class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formNew"/></td>
-                    </tr>
-
-                    <%
-                        //int linenum = 1;
-                        ArrayList labs = gResults.getLabResults();
-                        for (int l = 0; l < labs.size(); l++) {
-
-                            CMLLabTest.LabResult thisResult = (CMLLabTest.LabResult) labs.get(l);
-                            String lineClass = "NormalRes";
-                            if (thisResult.abn != null && thisResult.abn.equals("A")) {
-                                lineClass = "AbnormalRes";
-                            }
-                            if (thisResult.isLabResult()) {
-                    %>
-
-                    <tr bgcolor="<%=(linenum % 2 == 1 ? highlight : "")%>"
-                        class="<%=lineClass%>">
-                        <td valign="top" align="left"><a
-                                href="<%= request.getContextPath() %>/lab/CA/ON/ViewLabValues?testName=<%=SafeEncode.forUriComponent(thisResult.testName)%>&demo=<%=lab.getDemographicNo()%>&labType=CML"><%= SafeEncode.forHtmlContent(thisResult.testName) %>
-                        </a></td>
-                        <td align="center"><%= SafeEncode.forHtmlContent(thisResult.result) %>
+                        <td class="valign-middle align-left" style="width:50%;">
+                            <span class="Field2"><em><fmt:message key="oscarMDS.segmentDisplay.msgReportEnd"/></em></span>
                         </td>
-                        <td align="center"><%= SafeEncode.forHtmlContent(thisResult.abn) %>
-                        </td>
-                        <td align="center"><%= SafeEncode.forHtmlContent(thisResult.getReferenceRange()) %>
-                        </td>
-                        <td align="center"><%= SafeEncode.forHtmlContent(thisResult.units) %>
-                        </td>
-                        <td align="center"><%= SafeEncode.forHtmlContent(lab.collectionDate) %>
-                        </td>
-                        <td align="center"><%= SafeEncode.forHtmlContent(thisResult.locationId) %>
-                        </td>
-                        <td align="center"><%=""/*thisResult.resultStatus*/ %>
-                        </td>
-                    </tr>
-                    <% } else {%>
-                    <tr bgcolor="<%=(linenum % 2 == 1 ? highlight : "")%>"
-                        class="<%=lineClass%>">
-                        <td valign="top" align="left" colspan="8"><pre
-                                style="margin-left: 100px;"><%= SafeEncode.forHtmlContent(thisResult.description) %></pre>
-                        </td>
-
-                    </tr>
-
-                    <% }%>
-
-                    <%}/*for lab.size*/%>
-                </table>
-                <% //} // end if microbiology or not microbiology
-                }  // for i=0... (headers) %> <!-- <table border="0" width="100%" cellpadding="5" cellspacing="0" bgcolor="white">
-                <tr class="Field2">
-                    <td width="20%" class="Cell2">
-                        <div class="Field2" align="left">
-                            <font color="white"></font>
-                        </div>
-                    </td>
-                    <td width="60%" class="Cell2" valign="center" align="middle"><font color="white"><i>END
-                        OF REPORT</i></font></td>
-                    <td width="20%" class="Cell2" valign="center" align="right">&nbsp;</td>
-                </tr>
-            </table> -->
-                <table width="100%" border="0" cellspacing="0" cellpadding="3"
-                       class="MainTableBottomRowRightColumn" bgcolor="#003399">
-                    <tr>
-                        <td align="left" width="50%">
-                            <% if (request.getParameter("providerNo") != null /*&& ! mDSSegmentData.getAcknowledgedStatus(request.getParameter("providerNo")) */) { %>
-                            <input type="submit"
-                                   value="<fmt:message key="oscarMDS.segmentDisplay.btnAcknowledge"/>"
-                                   onclick="getComment()"> <% } %> <input type="button"
-                                                                          class="smallButton"
-                                                                          value="<fmt:message key="oscarMDS.index.btnForward"/>"
-                                                                          onClick="popupStart(397, 700, '<%= request.getContextPath() %>/oscarMDS/ViewSelectProvider', 'providerselect')">
-                            <input type="button" value=" <fmt:message key="global.btnClose"/> "
-                                   onClick="window.close()"> <input type="button"
-                                                                    value=" <fmt:message key="global.btnPrint"/> "
-                                                                    onClick="window.print()"> <% if (lab.getDemographicNo() != null && !lab.getDemographicNo().equals("") && !lab.getDemographicNo().equalsIgnoreCase("null")) { %>
-                            <input type="button" value="Msg"
-                                   onclick="popup(700,960,'<%=request.getContextPath()%>/messenger/SendDemoMessage?demographic_no=<%=lab.getDemographicNo()%>','msg')"/>
-                            <input type="button" value="Tickler"
-                                   onclick="popup(450,600,'${pageContext.request.contextPath}/tickler/ForwardDemographicTickler?demographic_no=<%=lab.getDemographicNo()%>','tickler')"/>
-                            <% } %> <% if (request.getParameter("searchProviderNo") != null) { // we were called from e-chart %>
-                            <input type="button"
-                                   <c:set var="__enc_3"><carlos:encode value='<%= segmentID %>' context="uriComponent"/></c:set>
-                                   value=" <fmt:message key="oscarMDS.segmentDisplay.btnEChart"/> "
-                                   onClick="popupStart(360, 680, '${pageContext.request.contextPath}/oscarMDS/SearchPatient?labType=CML&segmentID=<carlos:encode value='${__enc_3}' context="javaScriptAttribute"/>&name=<%=java.net.URLEncoder.encode(lab.pLastName+", "+lab.pFirstName )%>', 'searchPatientWindow')">
-                            <% } %>
-                        </td>
-                        <td width="50%" valign="center" align="left"><span
-                                class="Field2"><i><fmt:message key="oscarMDS.segmentDisplay.msgReportEnd"/></i></span></td>
-
                     </tr>
                 </table>
             </td>
         </tr>
     </table>
-
 </form>
-
 </body>
 </html>

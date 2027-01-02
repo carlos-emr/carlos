@@ -27,23 +27,30 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    Modifications by CARLOS Contributors, 2026.
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <carlos:stylesheet href="/css/carlosPage.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
         <title><fmt:message key="encounter.error.title"/></title>
     </head>
     <body style="width: 600px">
-    <h2><fmt:message key="encounter.error.msgExpired"/></h2>
-    <p><fmt:message key="encounter.error.msgSessionFailed"/>
-    <p><input type="button"
-              value="<fmt:message key="global.btnClose"/>" onclick="window.close();">
+        <h2><fmt:message key="encounter.error.msgExpired"/></h2>
+        <p><fmt:message key="encounter.error.msgSessionFailed"/></p>
+        <c:if test="${empty page or page.canClose}">
+            <p><input type="button" value="<fmt:message key='global.btnClose'/>" data-on-click="close-window"/></p>
+        </c:if>
     </body>
 </html>

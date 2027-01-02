@@ -266,7 +266,7 @@ async function openLabFromInbox(s, labNo, label) {
   h.assert(rows.includes(`HL7:${labNo}`),
     `the Inbox filtered to the owned patient does not list the seeded lab HL7:${labNo} (shown: ${rows.join(', ') || 'none'})`);
   const row = inbox.locator(`tr[data-lab-type="HL7"][data-segment-id="${labNo}"]`);
-  const report = await s.popup(inbox, row.locator('a[onclick*="reportWindow"]').first(), `${label}-report`);
+  const report = await s.popup(inbox, row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(), `${label}-report`);
   await report.waitForLoadState('domcontentloaded');
   return { inbox, report };
 }
@@ -341,7 +341,7 @@ async function workflow(s) {
   });
 
   await s.step('the route refuses a POST, a payload that is not a PDF, and a malformed segment', async () => {
-    // CSRFGuard may refuse a token-less POST before the action does; either way it is not served.
+    // CSRFGuard may refuse a token-less POST before the controller does; either way it is not served.
     const post = await fetchRoute(s, viewPath, { method: 'POST' });
     h.assert(post.status >= 300, `a POST answered ${post.status}, expected a refusal`);
     h.assert(!(post.headers['content-type'] || '').startsWith('application/pdf'), 'a POST was answered with the PDF');
@@ -391,7 +391,7 @@ async function workflow(s) {
     await settingsPage.locator('#lab_pdf_inline_preview').uncheck();
     await Promise.all([
       settingsPage.waitForNavigation({ timeout: TIMEOUT }),
-      settingsPage.locator('input[name="saveLabDisplaySettings"]').click(),
+      settingsPage.locator('form[name="labDisplaySettingsForm"] input[type="submit"]').click(),
     ]);
     await settingsPage.locator('#labDisplaySettingsSaved').waitFor({ timeout: TIMEOUT });
     h.assert(preferences.value('lab_pdf_inline_preview') === 'false', 'saving did not store lab_pdf_inline_preview=false');
@@ -408,7 +408,7 @@ async function workflow(s) {
     await settingsPage.locator('#lab_pdf_max_size_mb').fill('1');
     await Promise.all([
       settingsPage.waitForNavigation({ timeout: TIMEOUT }),
-      settingsPage.locator('input[name="saveLabDisplaySettings"]').click(),
+      settingsPage.locator('form[name="labDisplaySettingsForm"] input[type="submit"]').click(),
     ]);
     await settingsPage.locator('#labDisplaySettingsSaved').waitFor({ timeout: TIMEOUT });
     h.assert(preferences.value('lab_pdf_max_size') === String(1024 * 1024), 'saving did not store a 1 MB limit in bytes');
@@ -425,8 +425,7 @@ async function workflow(s) {
   });
 
   await s.step('pressing Enter in the size field saves through the form, like the Save button', async () => {
-    // Implicit submission bypasses the Save button's onclick; the form's onsubmit must supply the
-    // save intent, and the POST must still carry the CSRFGuard token injected into the form.
+    // The POST must carry the CSRFGuard token injected into the form.
     const size = settingsPage.locator('#lab_pdf_max_size_mb');
     await size.fill('7');
     await size.focus();

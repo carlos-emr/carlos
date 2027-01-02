@@ -5,8 +5,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const {
-  CONTRACT_SOURCE, mutatorRoutes, routesForClass, strutsActions, unconditionalMutatorClasses,
+  CONTRACT_SOURCE, mutatorRoutes, readingHandlers, routesForClass, unconditionalMutatorClasses,
 } = require('./lib/mutator-routes');
+const { pageRoutes } = require('./lib/page-routes');
 const {
   BC_ONLY_ROUTE, EXPECTED_STATUS, PROBED_METHODS, diagnose, orderedRoutes, refusedByProvince,
 } = require('./mutator-get-rejection-live-playwright-checks');
@@ -19,40 +20,49 @@ const CONTRACT = fs.readFileSync(CONTRACT_SOURCE, 'utf8');
 /*
  * The live check's value rests entirely on covering the same actions the unit
  * contract does. If the derivation silently returns fewer routes -- a renamed
- * block, a config format it does not parse -- the check still reports green
+ * block, a table format it does not parse -- the check still reports green
  * while testing less, which is precisely the drift CLAUDE.md made the unit
  * contract a build requirement to prevent.
  */
 
 test('the route list is derived from the contract, not written out by hand', () => {
   assert.ok(!/appointment\/AddRecord|admin\/SecurityUpdate/.test(SOURCE),
-    'a hard-coded route in the check would fall behind the contract the first time an action was added');
+    'a hard-coded route in the check would fall behind the contract the first time a page was added');
   assert.match(SOURCE, /require\('\.\/lib\/mutator-routes'\)/);
 });
 
 test('every class the contract registers resolves to at least one route', () => {
   const { routes, unmapped } = mutatorRoutes();
   assert.deepEqual(unmapped, [],
-    `these contract-registered actions have no Struts route: ${unmapped.join(', ')}`);
+    `these contract-registered controllers have no address: ${unmapped.join(', ')}`);
   const classes = unconditionalMutatorClasses();
   assert.ok(classes.length >= 30, `expected the contract to register many mutators, found ${classes.length}`);
   assert.ok(routes.length >= classes.length,
-    'an action mapped under two routes should contribute both, so routes cannot be fewer than classes');
+    'a controller with two addresses should contribute both, so routes cannot be fewer than classes');
 });
 
-test('a Spring bean id in the config resolves as well as a fully-qualified class', () => {
-  // struts-admin.xml declares class="securityDelete2Action" and
-  // class="clinicNbrManage2Action". Matching only the FQCN would silently drop
-  // those two mutators from the live check while everything still looked green.
-  const actions = strutsActions();
-  assert.deepEqual(
-    routesForClass('io.github.carlos_emr.carlos.admin.web.SecurityDelete2Action', actions),
-    ['admin/SecurityDelete'],
-  );
-  assert.deepEqual(
-    routesForClass('io.github.carlos_emr.carlos.admin.web.ClinicNbrManage2Action', actions),
-    ['admin/clinicNbrManage'],
-  );
+test('a controller resolves to its own addresses', () => {
+  assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.admin.web.LoginRecordController#delete'),
+    ['admin/SecurityDelete']);
+  assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.admin.web.ClinicNumberController#add'),
+    ['admin/clinicNbrManageAdd']);
+  assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.admin.web.NoSuchController'), []);
+});
+
+test('an entry can name one handler of a controller that also shows pages', () => {
+  const synthetic = [
+    'static Stream<Arguments> unconditionalMutators() { return Stream.of(',
+    '  Arguments.of("io.example.LoginController#save", "_admin", "w"));',
+    '}',
+    'private static final Set<String> CONDITIONAL_MUTATORS = Set.of();',
+  ].join('\n');
+  const routes = [
+    { controller: 'io.example.LoginController', handler: 'show', address: '/login/show' },
+    { controller: 'io.example.LoginController', handler: 'save', address: '/login/save' },
+  ];
+  const [entry] = unconditionalMutatorClasses(synthetic);
+  assert.deepEqual(routesForClass(entry, routes), ['login/save']);
+  assert.deepEqual(routesForClass('io.example.LoginController', routes), ['login/show', 'login/save']);
 });
 
 test('the parser fails loudly if the contract block is renamed', () => {
@@ -64,25 +74,22 @@ test('the parser fails loudly if the contract block is renamed', () => {
 });
 
 test('a mutator registered through a String constant is driven like a quoted one', () => {
-  // The contract names the two ChartSpace mutators once, as constants, and calls
-  // them *Action. Reading only quoted *2Action names dropped both routes while the
-  // count assertions above still passed.
+  // The contract names the schedule's status controller once, as a constant. Reading only
+  // quoted names dropped its route while the count assertions above still passed.
   const classes = unconditionalMutatorClasses();
-  assert.ok(classes.includes('io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutAction'));
-  assert.ok(classes.includes('io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoAction'));
+  assert.ok(classes.includes('io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceStatusController'));
   const routes = mutatorRoutes().routes.map((entry) => entry.route);
-  assert.ok(routes.includes('encounter/chartspace/layout'));
-  assert.ok(routes.includes('encounter/chartspace/photo'));
+  assert.ok(routes.includes('schedule/workspace/status'));
 
   const synthetic = [
-    'private static final String SAVE = "io.example.Save2Action";',
+    'private static final String SAVE = "io.example.SaveController";',
     'static Stream<Arguments> unconditionalMutators() { return Stream.of(',
     '  Arguments.of(SAVE, "_pref", "w"),',
-    '  Arguments.of("io.example.Drop2Action", "_admin", "w"));',
+    '  Arguments.of("io.example.DropController", "_admin", "w"));',
     '}',
     'private static final Set<String> CONDITIONAL_MUTATORS = Set.of(SAVE);',
   ].join('\n');
-  assert.deepEqual(unconditionalMutatorClasses(synthetic), ['io.example.Save2Action', 'io.example.Drop2Action']);
+  assert.deepEqual(unconditionalMutatorClasses(synthetic), ['io.example.SaveController', 'io.example.DropController']);
 });
 
 test('a registration the parser cannot resolve fails instead of being skipped', () => {
@@ -98,23 +105,23 @@ test('a registration the parser cannot resolve fails instead of being skipped', 
 test('the conditional list is read to its end, past comments that contain ");"', () => {
   const { conditionalMutatorClasses } = require('./lib/mutator-routes');
   const synthetic = [
-    'private static final String LATER = "io.example.Later2Action";',
+    'private static final String LATER = "io.example.LaterController";',
     'private static final Set<String> CONDITIONAL_MUTATORS = Set.of(',
-    '    "io.example.First2Action",',
-    '    // GET renders the editor (view); only a POST saves -- see Later2Action.',
+    '    "io.example.FirstController",',
+    '    // GET renders the editor (view); only a POST saves -- see LaterController.',
     '    /* a block comment ); too */',
-    '    "io.example.Second2Action",',
+    '    "io.example.SecondController",',
     '    LATER);',
   ].join('\n');
   assert.deepEqual(conditionalMutatorClasses(synthetic),
-    ['io.example.First2Action', 'io.example.Second2Action', 'io.example.Later2Action']);
+    ['io.example.FirstController', 'io.example.SecondController', 'io.example.LaterController']);
 
   // The real list: every quoted entry between the declaration and the next set.
   const block = CONTRACT.slice(
     CONTRACT.indexOf('private static final Set<String> CONDITIONAL_MUTATORS'),
     CONTRACT.indexOf('private static final Set<String> NON_MUTATOR_GATES'),
   ).replace(/\/\/[^\n]*/g, '');
-  const quoted = [...block.matchAll(/"([a-zA-Z0-9_.]+Action)"/g)].map((found) => found[1]);
+  const quoted = [...block.matchAll(/"([a-zA-Z0-9_.]+(?:Controller|Action))"/g)].map((found) => found[1]);
   assert.deepEqual(conditionalMutatorClasses().slice().sort(), quoted.slice().sort());
 });
 
@@ -130,7 +137,7 @@ test('only unconditional mutators are driven', () => {
     CONTRACT.indexOf('private static final Set<String> CONDITIONAL_MUTATORS'),
     CONTRACT.indexOf('private static final Set<String> NON_MUTATOR_GATES'),
   );
-  const conditional = [...conditionalBlock.matchAll(/"([a-zA-Z0-9_.]+2Action)"/g)].map((found) => found[1]);
+  const conditional = [...conditionalBlock.matchAll(/"([a-zA-Z0-9_.]+(?:Controller|Action))"/g)].map((found) => found[1]);
   assert.ok(conditional.length > 0, 'the contract must still have a conditional list for this to mean anything');
   for (const name of conditional) {
     assert.ok(!classes.includes(name), `${name} is conditional and must not be driven without mutation intent`);
@@ -152,12 +159,28 @@ test('a route that ends the session is driven last', () => {
 test('405 is what the contract actually does, not a guess', () => {
   assert.equal(EXPECTED_STATUS, 405);
   assert.match(CONTRACT, /SC_METHOD_NOT_ALLOWED|405/);
-  // And the actions really answer that way rather than throwing.
-  const action = fs.readFileSync(path.join(
-    __dirname, '..', 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'appointment',
-    'pageUtil', 'AppointmentAddRecord2Action.java',
-  ), 'utf8');
-  assert.match(action, /sendError\(HttpServletResponse\.SC_METHOD_NOT_ALLOWED, "POST required"\)/);
+  // And the addresses really answer that way rather than throwing: the page servlet refuses a method that an
+  // address does not declare. No address of these classes declares GET, but for the pages that the contract names.
+  const mutators = new Set(unconditionalMutatorClasses());
+  const reading = readingHandlers();
+  const alsoGet = pageRoutes()
+    .filter(({ controller, handler, methods }) => mutators.has(controller)
+      && !reading.has(`${controller}#${handler}`) && methods.join() !== 'POST')
+    .map(({ address }) => address);
+  assert.deepEqual(alsoGet, []);
+});
+
+test('a page that the contract excepts is not driven, and the writes beside it are', () => {
+  const table = [
+    { address: '/x/Editor', methods: ['GET'], controller: 'io.example.FlowSheetController', handler: 'showEditor' },
+    { address: '/x/Save', methods: ['POST'], controller: 'io.example.FlowSheetController', handler: 'save' },
+  ];
+  assert.deepEqual(routesForClass('io.example.FlowSheetController', table), ['x/Editor', 'x/Save']);
+
+  const custom = 'io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController';
+  assert.ok(readingHandlers().has(`${custom}#showEditor`));
+  const driven = routesForClass(custom);
+  assert.ok(driven.length > 3 && !driven.some((route) => route.endsWith('/FlowSheetCustomEditor')), driven.join());
 });
 
 test('each wrong status is explained as what it means, not just as "not 405"', () => {
@@ -171,7 +194,7 @@ test('each wrong status is explained as what it means, not just as "not 405"', (
 });
 
 test('the probes carry no parameters, so a hole is found without being fed', () => {
-  // If the contract does NOT hold for some route, the request reaches the action
+  // If the contract does NOT hold for some route, the request reaches the controller
   // body. Sending no demographic_no, appointment_no or form data means it finds
   // nothing to act on.
   assert.match(SOURCE, /authenticatedProbe\(\{context, config\}, url, \{ method, timeout, maxRedirects: 0 \}\)/);
@@ -202,7 +225,7 @@ test('redirects are observed, not followed', () => {
 });
 
 test('the session is a real logged-in provider', () => {
-  // An anonymous request is refused before it reaches the action, so it would
+  // An anonymous request is refused before it reaches the controller, so it would
   // prove nothing about the method check.
   assert.match(SOURCE, /await login\(context, config, recorder\)/);
 });
@@ -238,7 +261,7 @@ test('the live check names the conditional mutators it does not probe', () => {
     'the contract declares conditional mutators; parsing none would report full coverage of a contract '
     + 'this check does not fully cover');
   for (const name of conditional) {
-    assert.match(name, /Action$/);
+    assert.match(name, /Controller$/);
   }
 
   const source = require('node:fs').readFileSync(
@@ -259,11 +282,11 @@ test('the conditional and unconditional halves of the contract do not overlap', 
 });
 
 test('a BC-only route refused by province is accepted only where the interceptor refuses it', () => {
-  // BcBillingProvinceInterceptor answers 404 before the action runs on an install that is not BC.
-  // That is safer than the contract (no method reaches the action), so it is not a failure there.
+  // BcBillingProvinceInterceptor answers 404 before the controller runs on an install that is not BC.
+  // That is safer than the contract (no method reaches the controller), so it is not a failure there.
   assert.equal(refusedByProvince('billing/CA/BC/UpdateBilling', 404, 'ON'), true);
   assert.equal(refusedByProvince('saveQuickBillingBC', 404, 'ON'), true);
-  // A BC install must still answer 405: the action is reachable there.
+  // A BC install must still answer 405: the page is reachable there.
   assert.equal(refusedByProvince('billing/CA/BC/UpdateBilling', 404, 'BC'), false);
   // An unknown province relaxes nothing.
   assert.equal(refusedByProvince('billing/CA/BC/UpdateBilling', 404, ''), false);
@@ -279,20 +302,19 @@ test('the province predicate is the interceptor\'s own', () => {
   // follow it deliberately rather than keep excusing a 404 the product no longer sends.
   const interceptor = fs.readFileSync(path.join(__dirname, '..',
     'src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcBillingProvinceInterceptor.java'), 'utf8');
-  assert.match(interceptor, /actionName\.startsWith\("billing\/CA\/BC\/"\)/);
-  assert.match(interceptor, /"quickBillingBC"\.equals\(actionName\)/);
-  assert.match(interceptor, /"saveQuickBillingBC"\.equals\(actionName\)/);
-  const literals = [...interceptor.matchAll(/"([^"]+)"\.equals\(actionName\)|startsWith\("([^"]+)"\)/g)]
+  const literals = [...interceptor.matchAll(/"([^"]+)"\.equals\(address\)|address\.startsWith\("([^"]+)"\)/g)]
     .map((match) => match[1] || match[2]);
-  assert.deepEqual(literals.sort(), ['billing/CA/BC/', 'quickBillingBC', 'saveQuickBillingBC']);
+  assert.deepEqual(literals.sort(), ['/billing/CA/BC/']);
+  // The four addresses of quick billing stand in a controller with @OnlyInProvince.
+  const quickBilling = fs.readFileSync(path.join(__dirname, '..',
+    'src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/quickbilling/QuickBillingController.java'), 'utf8');
+  assert.match(quickBilling, /@OnlyInProvince\(OnlyInProvince\.Province\.BRITISH_COLUMBIA\)/);
   assert.ok(BC_ONLY_ROUTE.test('billing/CA/BC/anything') && BC_ONLY_ROUTE.test('quickBillingBC')
+    && BC_ONLY_ROUTE.test('quickBillingBCAddBill') && BC_ONLY_ROUTE.test('quickBillingBCRemoveBill')
     && BC_ONLY_ROUTE.test('saveQuickBillingBC') && !BC_ONLY_ROUTE.test('billing/CA/BC'));
 });
 
-test('demographic merge mutation action resolves to admin/MergeRecords instead of the view gate', () => {
-  const routes = routesForClass(
-    'io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecord2Action',
-    strutsActions(),
-  );
-  assert.deepEqual(routes, ['admin/MergeRecords']);
+test('merging and unmerging patients resolve to their own addresses instead of the view gate', () => {
+  assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController'),
+    ['admin/MergePatientRecords', 'admin/UnmergePatientRecords']);
 });

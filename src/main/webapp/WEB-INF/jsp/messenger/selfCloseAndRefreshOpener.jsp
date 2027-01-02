@@ -28,55 +28,25 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
 <%--
-  selfCloseAndRefreshOpener.jsp - Closes popup and refreshes parent window
-  
-  This utility JSP page performs two actions when loaded:
-  1. Refreshes the parent window that opened this popup
-  2. Closes the current popup window
-  
-  This is commonly used after operations that modify data displayed in the
-  parent window, ensuring the parent shows updated information after the
-  popup completes its task.
-  
-  Usage scenarios:
-  - After sending a message (refreshes message list)
-  - After modifying message groups (updates group display)
-  - Following delegate selection (updates delegate info)
-  
-  Technical notes:
-  - top.opener refers to the window that opened this popup
-  - Refresh happens before close to ensure it executes
-  - Requires popup to be opened via window.open()
-  
+  selfCloseAndRefreshOpener.jsp - Closes the attachment popup and notifies its opener window.
+
+  Behavior lives in /js/messenger/selfCloseAndRefreshOpener.js.
+
   @since 2003
 --%>
-
-<html>
-
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
+    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <title><fmt:message key="messenger.ViewMessage.msgAttachments"/></title>
+    <carlos:script src="/js/messenger/selfCloseAndRefreshOpener.js" defer="defer"/>
+</head>
 <body>
-
-<script>
-    // Notify the opener that PDF attachments are ready.
-    // Using a targeted callback instead of location.reload() preserves any
-    // request-attribute-backed state in the opener (e.g. demographic_no in
-    // CreateMessage.jsp, which is set by a Struts forward and is not in the URL).
-    try {
-        if (top.opener && !top.opener.closed && typeof top.opener.onAttachmentAdded === 'function') {
-            top.opener.onAttachmentAdded();
-        } else if (top.opener && !top.opener.closed) {
-            // Fallback for any other opener that does not expose the callback
-            top.opener.location.reload();
-        }
-    } catch (e) {
-        // Opener may be unavailable or cross-origin.
-    } finally {
-        // Close this popup window regardless of opener state
-        top.window.close();
-    }
-</script>
-
 </body>
 </html>

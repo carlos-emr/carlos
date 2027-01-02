@@ -103,7 +103,7 @@ async function workflow(s) {
     context.on('page', collect);
     let lab;
     try {
-      lab = await s.popup(inbox, row.locator('a[onclick*="reportWindow"]').first(), label);
+      lab = await s.popup(inbox, row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(), label);
     } catch (error) {
       const url = opened.length ? opened[opened.length - 1].url() : '';
       if (s.config.screenshotDir && /^https?:/.test(url)) {

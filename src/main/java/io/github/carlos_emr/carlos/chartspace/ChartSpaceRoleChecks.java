@@ -21,8 +21,8 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
-import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayAction;
+import io.github.carlos_emr.carlos.casemgmt.service.ChartIssueAccess;
+import io.github.carlos_emr.carlos.encounter.pageUtil.ChartModuleAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -42,7 +42,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public interface ChartSpaceRoleChecks {
 
     /**
-     * The legacy navbar gate on a box's module object ({@link EctDisplayAction#canReadModuleObject}):
+     * The legacy navbar gate on a box's module object ({@link ChartModuleAccess#canReadModuleObject}):
      * an unconfigured module is shown unless a rule for this patient applies to the login; a
      * configured one needs read.
      *
@@ -55,7 +55,7 @@ public interface ChartSpaceRoleChecks {
 
     /**
      * The legacy history box's check on a CPP issue's notes
-     * ({@link CaseManagementView2Action#canReadIssueCode}): {@code _casemgmt.notes} read with the
+     * ({@link ChartIssueAccess#canReadIssueCode}): {@code _casemgmt.notes} read with the
      * {@code "_" + issueCode} override, plus the section's {@code _newCasemgmt.*} read where it has one.
      *
      * @param login         the signed-in user
@@ -67,7 +67,7 @@ public interface ChartSpaceRoleChecks {
 
     /**
      * The legacy eForm lists' role-type check: read of {@code "_eform." + roleType} for the login's
-     * provider number and live active roles, as {@code EctDisplayEForm2Action.filterRoles} makes it.
+     * provider number and live active roles, as {@code EFormRoleAccess.filterRoles} makes it.
      *
      * @param login    the signed-in user
      * @param roleType the eForm's role type, not blank
@@ -83,13 +83,13 @@ public interface ChartSpaceRoleChecks {
         return new ChartSpaceRoleChecks() {
             @Override
             public boolean canReadNavbarModule(LoggedInInfo login, String moduleObject, int demographicNo) {
-                return EctDisplayAction.canReadModuleObject(securityInfoManager, login, moduleObject,
+                return ChartModuleAccess.canReadModuleObject(securityInfoManager, login, moduleObject,
                         String.valueOf(demographicNo));
             }
 
             @Override
             public boolean canReadIssueNotes(LoggedInInfo login, String issueCode, int demographicNo) {
-                return CaseManagementView2Action.canReadIssueCode(securityInfoManager, login,
+                return ChartIssueAccess.canReadIssueCode(securityInfoManager, login,
                         String.valueOf(demographicNo), issueCode);
             }
 

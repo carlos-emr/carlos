@@ -10,6 +10,7 @@ const {runWorkflow,expectValue}=require('./lib/workflow-session');
 const {waitForNavbars}=require('./echart-navbar-modules-playwright-checks');
 const {FORMS:catalog,revealSavedForm}=require('./form-catalog-smoke-playwright-checks');
 const { savedFormAddress } = require('./lib/saved-form-link');
+const { isLeavingBeacon } = require('./lib/chart-note-addresses');
 const forms=catalog.filter(f=>['growth036','labreq'].includes(f.key));
 const key=process.env.FOLLOWUP_FORM;
 const clear=process.env.FOLLOWUP_ACTION==='clear';
@@ -50,7 +51,7 @@ async function workflow(s){
     let response;
     await h.withExpectedDialogs(page,async()=>{
       [response]=await Promise.all([
-        s.context.waitForEvent('response',{predicate:r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/form/formname')}),
+        s.context.waitForEvent('response',{predicate:r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/form/SaveForm')}),
         page.getByRole('button',{name:'Save',exact:true}).first().click(),
       ]);
     });
@@ -68,7 +69,7 @@ async function workflow(s){
       await chart.reload({waitUntil:'domcontentloaded'});await waitForNavbars(chart,20000);
       const failures=s.recorder.requestFailures.splice(since);
       s.recorder.requestFailures.push(...failures.filter(entry=>harvest.keepFailure(entry)).filter(entry=>!(entry.resourceType==='ping'&&entry.errorText==='net::ERR_ABORTED'
-        &&new URL(entry.url).pathname.endsWith('/CaseManagementEntry'))));
+        &&isLeavingBeacon(entry.url))));
     } finally {harvest.finish();}
     const link=chart.locator(`#leftNavBar a[onclick*="${savedFormAddress(sql, form.table)}"],#rightNavBar a[onclick*="${savedFormAddress(sql, form.table)}"]`).first();
     await revealSavedForm(chart,link);

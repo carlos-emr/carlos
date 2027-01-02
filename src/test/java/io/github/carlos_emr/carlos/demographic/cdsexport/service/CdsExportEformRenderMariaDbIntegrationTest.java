@@ -147,7 +147,7 @@ class CdsExportEformRenderMariaDbIntegrationTest {
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         read.setTimeout(120);
         // A listed eForm, one deleted or replaced by an edit, and a patient-independent one, as
-        // AddEForm2Action and the eForm list write them.
+        // AddEFormController and the eForm list write them.
         for (int i = 0; i < 3; i++)
             sql.update(
                     "insert into eform_data(fdid,fid,form_name,subject,demographic_no,status,"

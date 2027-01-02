@@ -36,7 +36,7 @@ async function workflow(s) {
   });
   let editor;
   const openContacts = async () => {
-    editor = await s.popup(s.master, masterRecordLink(s.master, 'Contact?method=manage').first(), 'contacts');
+    editor = await s.popup(s.master, masterRecordLink(s.master, '/demographic/Contact?demographic_no=').first(), 'contacts');
   };
   const pro = name => editor.locator(`[name="procontact_1.${name}"]`);
   // The external row must create a ProfessionalContact, never a duplicate specialist (#4987).
@@ -50,15 +50,15 @@ async function workflow(s) {
     const types = await pro('type').locator('option').evaluateAll(options => options.map(option => option.value));
     assert(types.includes(TYPE_CONTACT), 'The professional row offers no External type: run the server with NEW_CONTACTS_UI_EXTERNAL_CONTACT=true');
     await pro('type').selectOption(TYPE_CONTACT);
-    return s.popup(editor, editor.locator('#procontact_1 a[onclick*="doProfessionalSearch"]').first(), 'professional-search');
+    return s.popup(editor, editor.locator('#procontact_1 button[data-on-click="procontact.search"]').first(), 'professional-search');
   };
   await s.step('the professional search\'s Add/Edit form stores one record with what was typed', async () => {
     const search = await searchFromExternalRow();
-    await clickAndAwaitReload(search, search.locator('a[href*="/demographic/Contact?method=addProContact"]').first());
-    await search.locator('[name="pcontact.lastName"]').fill(proName);
-    await search.locator('[name="pcontact.firstName"]').fill('Specialist');
+    await clickAndAwaitReload(search, search.locator('a[href*="/demographic/ContactAddProfessional?"]').first());
+    await search.locator('[name="lastName"]').fill(proName);
+    await search.locator('[name="firstName"]').fill('Specialist');
     // Clinics without the Health Care Team panel enter the specialty as free text.
-    const field = search.locator('[name="pcontact.specialty"]');
+    const field = search.locator('[name="specialty"]');
     if (await field.evaluate(element => element.tagName === 'SELECT')) {
       await field.selectOption({ index: 0 });
     } else {
@@ -66,8 +66,8 @@ async function workflow(s) {
     }
     const specialty = await field.inputValue();
     assert(specialty, 'The professional contact form has no usable specialty');
-    await search.locator('[name="pcontact.cpso"]').fill('99123');
-    await search.locator('[name="pcontact.workPhone"]').fill('416-555-0142');
+    await search.locator('[name="cpso"]').fill('99123');
+    await search.locator('[name="workPhone"]').fill('416-555-0142');
     await search.locator('input[name="submitbtn"]').click();
     if (!search.isClosed()) await search.waitForEvent('close');
     const rows = saved();
@@ -86,9 +86,9 @@ async function workflow(s) {
     await s.master.reload({ waitUntil: 'load' });
     const details = s.master.locator('#otherContacts2 a', { hasText: 'details' }).first();
     const view = await s.popup(s.master, details, 'contact-view');
-    await clickAndAwaitReload(view, view.getByRole('button', { name: /edit/i }).first());
-    await view.locator('[name="contact.city"]').fill('Newtown');
-    await view.locator('[name="contact.residencePhone"]').fill('416-555-0177');
+    await clickAndAwaitReload(view, view.getByRole('link', { name: /edit/i }).first());
+    await view.locator('[name="city"]').fill('Newtown');
+    await view.locator('[name="residencePhone"]').fill('416-555-0177');
     await clickAndAwaitReload(view, view.locator('input[type="submit"][name="submit"]').first());
     await expectValue(sql, `SELECT CONCAT(COUNT(*),'|',MAX(city),'|',MAX(residencePhone),'|',MAX(id)) FROM Contact
       WHERE lastName=${sqlString(personalName)}`, `1|Newtown|+14165550177|${personal}`,

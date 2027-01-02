@@ -39,9 +39,12 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanSubmissionLinkDao;
+import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchPublisher;
+import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
@@ -158,15 +161,33 @@ public class TeleplanSubmission {
     }
 
 
-    /** Called by the publisher while the source rows are locked. */
-    public TeleplanBatchPublisher.Batch prepareBatch(String fileName, String monthCode, String batchCount, String providerNo) {
-        String name = PathValidationUtils.validateGeneratedFileName(fileName);
-        return new TeleplanBatchPublisher.Batch(name, mspFileStr, mspHtmlStr,
-                () -> recordBatch(name, monthCode, batchCount, providerNo));
+    /**
+     * DAOs used to persist a prepared Teleplan batch inside the publisher transaction.
+     *
+     * @param billActivityDao BillActivityDao persists the batch activity record
+     * @param billingmasterDao BillingmasterDAO marks claims and invoices as billed
+     * @param logTeleplanTxDao LogTeleplanTxDao persists transmission log entries
+     * @param teleplanSubmissionLinkDao TeleplanSubmissionLinkDao persists activity-to-claim links
+     * @param propertyDao PropertyDao updates the Teleplan sequence property
+     */
+    public record BatchDaos(
+            BillActivityDao billActivityDao,
+            BillingmasterDAO billingmasterDao,
+            LogTeleplanTxDao logTeleplanTxDao,
+            TeleplanSubmissionLinkDao teleplanSubmissionLinkDao,
+            PropertyDao propertyDao) {
     }
 
-    private int recordBatch(String fileName, String monthCode, String batchCount, String providerNo) {
-        BillActivityDAO bActDao = new BillActivityDAO();
+    /** Called by the publisher while the source rows are locked. */
+    public TeleplanBatchPublisher.Batch prepareBatch(String fileName, String monthCode, String batchCount,
+            String providerNo, BatchDaos daos) {
+        String name = PathValidationUtils.validateGeneratedFileName(fileName);
+        return new TeleplanBatchPublisher.Batch(name, mspFileStr, mspHtmlStr,
+                () -> recordBatch(name, monthCode, batchCount, providerNo, daos));
+    }
+
+    private int recordBatch(String fileName, String monthCode, String batchCount, String providerNo, BatchDaos daos) {
+        BillActivityDAO bActDao = new BillActivityDAO(daos.billActivityDao());
 
         int bActId = bActDao.saveBillactivity(monthCode, batchCount,
                 fileName + ".html",
@@ -181,7 +202,7 @@ public class TeleplanSubmission {
                 this.getBigTotal().toString());
 
 
-        BillingmasterDAO billingmaster = SpringUtils.getBean(BillingmasterDAO.class);
+        BillingmasterDAO billingmaster = daos.billingmasterDao();
         for (Object id : billingmasterToBeMarkedAsBilled) {
             billingmaster.markBcMasterBilled(Integer.parseInt((String) id));
         }
@@ -189,19 +210,24 @@ public class TeleplanSubmission {
             billingmaster.markBcBillBilled(Integer.parseInt(id));
         }
 
-        TeleplanLogDAO logDAO = new TeleplanLogDAO();
+        TeleplanLogDAO logDAO = new TeleplanLogDAO(daos.logTeleplanTxDao());
         logDAO.save(logList);
 
-        TeleplanSubmissionLinkDAO subLinkDAO = new TeleplanSubmissionLinkDAO();
+        TeleplanSubmissionLinkDAO subLinkDAO = new TeleplanSubmissionLinkDAO(daos.teleplanSubmissionLinkDao());
         subLinkDAO.save(bActId, billingmasterToBeMarkedAsBilled);
 
-        TeleplanSequenceDAO sequenceDAO = new TeleplanSequenceDAO();
+        TeleplanSequenceDAO sequenceDAO = new TeleplanSequenceDAO(daos.propertyDao());
         sequenceDAO.saveUpdateSequence(sequenceNum);
         return bActId;
     }
 
-    public void commitLog() {
-        TeleplanLogDAO logDAO = new TeleplanLogDAO();
+    /**
+     * Persists only the transmission log entries collected for this submission.
+     *
+     * @param logTeleplanTxDao LogTeleplanTxDao used to persist transmission log rows
+     */
+    public void commitLog(LogTeleplanTxDao logTeleplanTxDao) {
+        TeleplanLogDAO logDAO = new TeleplanLogDAO(logTeleplanTxDao);
         logDAO.save(logList);
 
     }

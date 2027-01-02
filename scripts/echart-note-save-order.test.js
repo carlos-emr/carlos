@@ -293,7 +293,7 @@ test('save-on-switch serializes before disabling controls and tears down only af
     return 'fixture=form';
   };
   h.context.DOMParser = class {
-    parseFromString() { return { getElementById: () => ({ getAttribute: () => '42' }) }; }
+    parseFromString() { return { getElementById: () => ({ dataset: { savedNoteId: '42' } }) }; }
   };
   h.fields.sig01 = { update: () => { h.context.updatedNoteId = '42'; } };
   h.context.changeToView('editor1', () => navigations++);
@@ -318,13 +318,13 @@ function durationTeardown(values) {
     const node = { id, children: [], querySelectorAll(selector) {
       return this.children.filter(child => child.tagName === 'INPUT'
         && selector.includes(`input[name="${child.name}"]`));
-    }, replaceChild(replacement, original) {
-      const index = this.children.indexOf(original);
-      assert.ok(index >= 0, 'replace only a child of the retiring signature');
-      this.children[index] = replacement; replacement.parentNode = this; original.parentNode = null;
     } };
     durationNames.forEach((name, index) => node.children.push({ tagName: 'INPUT', id: name,
-      name, value: times[index], disabled: false, parentNode: node }));
+      name, value: times[index], disabled: false, parentNode: node, replaceWith(replacement) {
+        const at = node.children.indexOf(this);
+        assert.ok(at >= 0, 'replace only a child of the retiring signature');
+        node.children[at] = replacement; replacement.parentNode = node; this.parentNode = null;
+      } }));
     node.children.push({tagName: 'INPUT', id: `${id}-unrelated`, name: 'unrelated',
       value: 'keep', parentNode: node});
     signatures.push(node);
@@ -332,7 +332,8 @@ function durationTeardown(values) {
   }
   const retiring = signature('sig101', values);
   const current = signature('sig202', ['3', '21']);
-  const parent = {id: 'n101', insertAdjacentHTML() {}, style: {}};
+  const inserted = [];
+  const parent = {id: 'n101', insertAdjacentHTML: (place, html) => inserted.push(html), style: {}};
   const editor = {id: 'editor101', parentNode: parent};
   const fields = {editor101: editor, n101: parent, edit101: {insertAdjacentHTML() {}}, editWarn101: {value: 'false'}};
   const get = id => fields[id] || signatures.find(node => node.id === id)
@@ -350,8 +351,14 @@ function durationTeardown(values) {
   const to = source.indexOf('    function escapeNoteText(', from);
   assert.ok(from >= 0 && to > from, 'successful note teardown source exists');
   vm.createContext(context); vm.runInContext(source.slice(from, to), context);
-  return {context, retiring, current, durationNames, get, events};
+  return {context, retiring, current, durationNames, get, events, inserted};
 }
+
+test('an unchanged stored note has one image to fold it after it is closed', () => {
+  const h = durationTeardown(['1', '12']);
+  h.context.finishChangeToView('editor101', false, 'clinical note');
+  assert.equal(h.inserted.filter(html => html.includes("id='quitImg101'")).length, 1);
+});
 
 for (const values of [['1', '12'], ['', '']]) {
   for (const saving of [true, false]) {
@@ -405,7 +412,7 @@ for (const failure of ['503', 'unacknowledged 200', 'partial panel', 'different 
       else {
         h.context.DOMParser = class {
           parseFromString() { return {getElementById: () => failure === 'unacknowledged 200'
-            ? null : {getAttribute: () => failure === 'different patient' ? '999' : '123'}}; }
+            ? null : {dataset: {chartPatient: failure === 'different patient' ? '999' : '123'}}}; }
         };
         h.updates[0].onSuccess({status: 200, responseText: failure === 'partial panel'
           ? '<div id="encMainDiv">incomplete' : '<div></div><!--carlos-chart-panel-end-->'});
@@ -450,7 +457,7 @@ for (const [index, kind] of ['resolved', 'unresolved'].entries()) {
     const h = switchHarness();
     h.context.origCaseNote = h.editor.value;
     const markup = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/noteIssueList.jsp'), 'utf8');
-    const inputs = markup.match(/<input type="checkbox"[^\n]+name="issueCheckList[^\n]+/g);
+    const inputs = markup.match(/<input type="checkbox"[^>]*name="issueCheckList[^>]*>/g);
     assert.equal(inputs.length, 2);
     assert.match(inputs[index], /data-track-issue-change/);
     require('./lib/chart-notes-test').install(h.context).change(inputs[index]);
@@ -495,7 +502,7 @@ test('the first chart load succeeds before a note form or editor exists', () => 
   Object.assign(h.context, {
     assembleMainChartParams: () => 'demographicNo=123',
     destroyNoteIssueAutocomplete() {}, scrollDownInnerBar() {},
-    DOMParser: class {parseFromString() {return {getElementById: () => ({getAttribute: () => '123'})};}},
+    DOMParser: class {parseFromString() {return {getElementById: () => ({dataset: {chartPatient: '123'}})};}},
   });
   vm.runInContext(source.slice(source.indexOf('    var fullChart ='), source.indexOf('    var socHistoryLabel;')), h.context);
   h.context.viewFullChart(false);

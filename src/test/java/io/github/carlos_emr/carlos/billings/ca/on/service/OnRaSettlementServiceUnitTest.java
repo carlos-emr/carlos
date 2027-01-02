@@ -74,11 +74,9 @@ class OnRaSettlementServiceUnitTest {
 
     @Test
     void shouldThrowAndDoNothing_whenRaNoIsNull() {
-        // The legacy boolean-return contract was silently ignored by both
-        // ViewOnGenRaSettle2Action and ViewOnGenRaSettle352Action, so a null
-        // raNo produced "Settle complete" with no rows actually settled.
-        // Throwing BillingValidationException routes the failure to the
-        // action's exception mapping and renders the validation page.
+        // Without the remittance number nothing can be settled. The service
+        // throws instead of returning a value that a caller could ignore and
+        // then report "Settle complete".
         org.assertj.core.api.Assertions.assertThatThrownBy(
                 () -> service.settle(null, OnRaSettlementService.Mode.STANDARD))
                 .isInstanceOf(io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException.class)

@@ -25,8 +25,6 @@ import java.util.function.Consumer;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.commons.lang3.SerializationUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -39,6 +37,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.appt.ApptUtil;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
@@ -54,6 +53,8 @@ import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * The classic Edit Appointment form's write routes hand the version the form was rendered from to
@@ -75,7 +76,6 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
     private final AppointmentStatusDao statuses = mock(AppointmentStatusDao.class);
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private MockedStatic<OtherIdManager> otherIds;
 
@@ -89,9 +89,6 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         registerMock(ScheduleManager.class, schedule);
         // OtherIdManager resolves its DAO in a static initializer.
         registerMock(OtherIdDAO.class, mock(OtherIdDAO.class));
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenAnswer(call -> request);
-        servlet.when(ServletActionContext::getResponse).thenAnswer(call -> response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(info);
         otherIds = mockStatic(OtherIdManager.class);
@@ -137,7 +134,7 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
             call.<Consumer<Appointment>>getArgument(3).accept(existing);
             return existing;
         });
-        assertThat(new AppointmentCutRecord2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(call("cut")).isEqualTo("appointment/appointmentcutrecord");
         String clipboardStatus = ApptUtil.getAppointmentFromSession(request).getStatus();
         assertThat(clipboardStatus).isEqualTo(code);
         assertThat(ApptUtil.activeClipboardStatus(clipboardStatus, statuses.findActive())).isEqualTo(code.substring(0, 1));
@@ -160,9 +157,13 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(io.github.carlos_emr.carlos.appt.AppointmentClipboardValidationException.class);
     }
 
+    private String call(String handler) throws Exception {
+        return PageRequests.call(newController(AppointmentChangeController.class), handler, request, response);
+    }
+
     @AfterEach
     void closeStatics() {
-        for (MockedStatic<?> mocked : new MockedStatic<?>[] {otherIds, sessions, servlet}) {
+        for (MockedStatic<?> mocked : new MockedStatic<?>[] {otherIds, sessions}) {
             if (mocked != null) mocked.close();
         }
     }
@@ -177,9 +178,9 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         request.setParameter(AppointmentEditConflict.PARAMETER, RENDERED_VERSION);
         managerRefusesUpdate(AppointmentUpdateException.Reason.STALE_VERSION);
 
-        String result = new AppointmentUpdateRecord2Action().execute();
+        String result = call("update");
 
-        assertThat(result).isEqualTo(AppointmentEditConflict.RESULT);
+        assertThat(result).isEqualTo("appointment/appointmentEditConflict");
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(request.getAttribute("success")).isNull();
@@ -209,9 +210,9 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         existing.setUpdateDateTime(new Date(Long.parseLong(RENDERED_VERSION) + 1000));
         managerRefusesUpdate(AppointmentUpdateException.Reason.STALE_VERSION);
 
-        String result = new AppointmentUpdateRecord2Action().execute();
+        String result = call("update");
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo("appointment/appointmentupdatearecord");
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(request.getAttribute("success")).isEqualTo(true);
         assertThat(request.getAttribute("printReceipt")).isEqualTo(true);
@@ -224,13 +225,12 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldEndAsSaved_whenStaleCancelFindsTheAppointmentAlreadyCancelled() throws Exception {
         request.setParameter(AppointmentEditConflict.PARAMETER, RENDERED_VERSION);
-        request.setParameter("buttoncancel", "Cancel Appt");
         existing.setStatus("C");
         managerRefusesUpdate(AppointmentUpdateException.Reason.STALE_VERSION);
 
-        String result = new AppointmentUpdateRecord2Action().execute();
+        String result = call("cancel");
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo("appointment/appointmentupdatearecord");
         verifyNoInteractions(events);
     }
 
@@ -243,9 +243,9 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
             return existing;
         });
 
-        String result = new AppointmentUpdateRecord2Action().execute();
+        String result = call("update");
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo("appointment/appointmentupdatearecord");
         assertThat(existing.getReason()).isEqualTo("edited by a stale form");
         assertThat(request.getAttribute("success")).isEqualTo(true);
         verify(schedule).updateAppointment(eq(info), eq(61), eq(RENDERED_VERSION), any());
@@ -255,21 +255,20 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
     void shouldKeepUnversionedBehaviour_whenFormCarriesNoVersion() throws Exception {
         when(schedule.updateAppointment(eq(info), eq(61), isNull(), any())).thenReturn(existing);
 
-        String result = new AppointmentUpdateRecord2Action().execute();
+        String result = call("update");
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo("appointment/appointmentupdatearecord");
         verify(schedule).updateAppointment(eq(info), eq(61), isNull(), any());
     }
 
     @Test
     void shouldRefuseStatusOnlyButtons_whenFormVersionIsStale() throws Exception {
         request.setParameter(AppointmentEditConflict.PARAMETER, RENDERED_VERSION);
-        request.setParameter("buttoncancel", "No Show");
         managerRefusesUpdate(AppointmentUpdateException.Reason.STALE_VERSION);
 
-        String result = new AppointmentUpdateRecord2Action().execute();
+        String result = call("noShow");
 
-        assertThat(result).isEqualTo(AppointmentEditConflict.RESULT);
+        assertThat(result).isEqualTo("appointment/appointmentEditConflict");
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(existing.getStatus()).isEqualTo("t");
         verifyNoInteractions(events);
@@ -280,9 +279,9 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         request.setParameter(AppointmentEditConflict.PARAMETER, RENDERED_VERSION);
         managerRefusesUpdate(AppointmentUpdateException.Reason.NOT_FOUND);
 
-        String result = new AppointmentUpdateRecord2Action().execute();
+        String result = call("update");
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isNull();
         assertThat(response.getStatus()).isEqualTo(404);
         otherIds.verifyNoInteractions();
         verifyNoInteractions(events);
@@ -293,7 +292,7 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         when(schedule.updateAppointment(eq(info), eq(61), any(), any()))
                 .thenThrow(new io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException("Patient record access denied"));
 
-        assertThatThrownBy(() -> new AppointmentUpdateRecord2Action().execute())
+        assertThatThrownBy(() -> call("update"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_appointment)");
     }
@@ -304,9 +303,9 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         when(schedule.removeAppointment(info, 61, RENDERED_VERSION))
                 .thenThrow(new AppointmentUpdateException(AppointmentUpdateException.Reason.STALE_VERSION));
 
-        String result = new AppointmentDeleteRecord2Action().execute();
+        String result = call("delete");
 
-        assertThat(result).isEqualTo(AppointmentEditConflict.RESULT);
+        assertThat(result).isEqualTo("appointment/appointmentEditConflict");
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(request.getAttribute("success")).isNull();
         logActionMock.verify(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), anyString(), anyString(),
@@ -318,9 +317,9 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         request.setParameter(AppointmentEditConflict.PARAMETER, RENDERED_VERSION);
         when(schedule.removeAppointment(info, 61, RENDERED_VERSION)).thenReturn(existing);
 
-        String result = new AppointmentDeleteRecord2Action().execute();
+        String result = call("delete");
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo("appointment/appointmentdeletearecord");
         assertThat(request.getAttribute("success")).isEqualTo(true);
         // The fixture appointment names no patient, so the row carries no demographic number.
         logActionMock.verify(() -> LogAction.addLogSynchronous(info, LogConst.DELETE, LogConst.CON_APPT, "61", null, null));
@@ -331,9 +330,9 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         when(schedule.removeAppointment(info, 61, null))
                 .thenThrow(new AppointmentUpdateException(AppointmentUpdateException.Reason.NOT_FOUND));
 
-        String result = new AppointmentDeleteRecord2Action().execute();
+        String result = call("delete");
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isNull();
         assertThat(response.getStatus()).isEqualTo(404);
     }
 
@@ -343,9 +342,9 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         when(schedule.removeAppointment(eq(info), eq(61), eq(RENDERED_VERSION), any()))
                 .thenThrow(new AppointmentUpdateException(AppointmentUpdateException.Reason.STALE_VERSION));
 
-        String result = new AppointmentCutRecord2Action().execute();
+        String result = call("cut");
 
-        assertThat(result).isEqualTo(AppointmentEditConflict.RESULT);
+        assertThat(result).isEqualTo("appointment/appointmentEditConflict");
         assertThat(response.getStatus()).isEqualTo(409);
         // The stale fields must not be left in the session for Paste to book as a new appointment.
         assertThat(ApptUtil.getAppointmentFromSession(request)).isNull();
@@ -359,9 +358,9 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
             return existing;
         });
 
-        String result = new AppointmentCutRecord2Action().execute();
+        String result = call("cut");
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo("appointment/appointmentcutrecord");
         var restored = SerializationUtils.roundtrip(ApptUtil.getAppointmentFromSession(request));
         assertThat(restored.getChart_no()).isEqualTo("A-903-X");
         assertThat(restored.getReason()).isEqualTo("edited by a stale form");

@@ -146,7 +146,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/eform/eformFloatingToolbar/eform_floating_toolbar') {
     return send('text/html', TOOLBAR_FRAGMENT);
   }
-  if (url.pathname === '/previewDocs' && url.searchParams.get('method') === 'fetchEFormDocuments') {
+  if (url.pathname === '/chooseEFormAttachments') {
     return send('text/html', ATTACH_PICKER);
   }
   if (url.pathname === '/eform/legacy-baseline') return send('text/html', renderedPage(null));

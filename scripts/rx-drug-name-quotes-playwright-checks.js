@@ -39,7 +39,7 @@ const squash = text => String(text).replace(/\s+/g, ' ').trim();
 async function viewScriptFrame(page, timeout = 60000) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
-    const frame = page.frames().find(f => /\/rx\/viewScript\?/.test(f.url()));
+    const frame = page.frames().find(f => /\/rx\/viewScript(?:WithStamp)?\?/.test(f.url()));
     if (frame) return frame;
     await page.waitForTimeout(250);
   }
@@ -89,7 +89,7 @@ async function stageCatalogueDrug(rx, term, name) {
   const before = await rx.locator('[id^="drugName_"]').evaluateAll(nodes => nodes.map(node => node.id));
   await rx.locator('#searchString').fill('');
   const [searched] = await Promise.all([
-    rx.waitForResponse(r => isPost('/rx/searchDrug')(r)
+    rx.waitForResponse(r => isPost('/rx/searchDrugSuggestions')(r)
       && decodeURIComponent((r.request().postData() || '').replace(/\+/g, ' ')).includes(term), { timeout: 60000 }),
     rx.locator('#searchString').pressSequentially(term, { delay: 40 }),
   ]);
@@ -106,8 +106,7 @@ async function stageCatalogueDrug(rx, term, name) {
   }
   const shown = (await option.innerText()).replace(/\s+/g, ' ').trim();
   const [staged] = await Promise.all([
-    rx.waitForResponse(r => isPost('/rx/WriteScript')(r)
-      && new URLSearchParams(r.request().postData() || '').get('parameterValue') === 'createNewRx'),
+    rx.waitForResponse(r => isPost('/rx/writeScriptNewDrug')(r)),
     option.click(),
   ]);
   h.assert(staged.ok(), `Staging "${shown}" answered HTTP ${staged.status()}`);
@@ -222,7 +221,7 @@ async function workflow(s) {
   });
 
   await s.step('the E-Chart Medications panel shows each saved name encoded once, in its text and its tooltip', async () => {
-    // EctDisplayRx2Action builds the item; LeftNavBarDisplay.jsp encodes the tooltip itself, so a
+    // EctDisplayRxController builds the item; LeftNavBarDisplay.jsp encodes the tooltip itself, so a
     // second encoding in the action showed &#39; in place of the apostrophe.
     const chart = await s.chart();
     const names = cards.map(card => squash(card.name));
@@ -235,7 +234,7 @@ async function workflow(s) {
     for (const card of cards) {
       const item = links.find(link => squash(link.title).includes(squash(card.name)));
       h.assert(item, `The Medications panel has no item titled with "${card.name}"`);
-      // The visible label is the outline cropped to 45 characters (EctDisplayAction.CROP_LEN_TITLE), so
+      // The visible label is the outline cropped to 45 characters (EctDisplayController.CROP_LEN_TITLE), so
       // match a leading part of the name that still carries the apostrophe and the opening quote.
       const lead = squash(card.name).slice(0, 40);
       h.assert(squash(item.text).includes(lead), `The Medications item shows "${squash(item.text)}", not "${lead}…"`);

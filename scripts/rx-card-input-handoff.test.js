@@ -16,20 +16,29 @@ const RxInputValidation = require('../src/main/webapp/share/javascript/rx-input-
 const RxSigCard = require('../src/main/webapp/share/javascript/rx-sig-card');
 
 const searchDrug = require('./lib/read-rx-card-page')('src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp', 'utf8');
+const searchDrugJs = fs.readFileSync('src/main/webapp/js/rx/searchDrug.js', 'utf8');
 const prescribe = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp', 'utf8');
+const prescribeCardsJs = fs.readFileSync('src/main/webapp/js/rx/prescribeCards.js', 'utf8');
+const prescribeAssembler = fs.readFileSync('src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPrescribeViewModelAssembler.java', 'utf8');
 
 test('the five inline prescription fields have keyboard-accessible labels and preserve multiline text', () => {
-  const template = prescribe.replaceAll('<%=rand%>', '11');
+  const template = prescribe.replaceAll('${carlos:forHtmlAttribute(rand)}', '11');
+  const cardFieldsMap = {
+    method: 'method', route: 'route', frequency: 'frequency', duration: 'duration', durationUnit: 'durationUnit',
+  };
   for (const field of ['method', 'route', 'frequency', 'duration', 'durationUnit']) {
     const id = field + '_11';
     assert.ok(template.includes('<label for="' + id + '">'));
     const control = template.match(new RegExp('<textarea id="' + id + '"[\\s\\S]*?</textarea>'))?.[0];
     assert.ok(control, field);
-    assert.ok(control.includes('oninput="markRxTextInput(this)"'));
-    assert.ok(control.includes('onkeydown="finishDoseOnEnter(event, this)"'));
-    assert.ok(control.includes('updateProperty(this.id)'));
-    assert.ok(control.includes('\n<carlos:encode value=\'<%= ' + field + 'Str %>\' context="html"/></textarea>'));
+    assert.ok(control.includes('data-on-input="rx-card.text-input"'));
+    assert.ok(control.includes('data-on-keydown="rx-card.dose-keydown"'));
+    assert.ok(control.includes('data-on-blur="rx-card.editable-blur-update"'));
+    assert.ok(control.includes('\n<carlos:encode value="${card.' + cardFieldsMap[field] + '}" context="html"/></textarea>'));
   }
+  assert.match(prescribeCardsJs, /'rx-card\.text-input':[\s\S]*?window\.markRxTextInput\(control\);/);
+  assert.match(prescribeCardsJs, /'rx-card\.dose-keydown':[\s\S]*?window\.finishDoseOnEnter\(event,\s*control\);/);
+  assert.match(prescribeCardsJs, /'rx-card\.editable-blur-update':[\s\S]*?window\.updateProperty\(control\.id\);/);
 });
 
 function slice(source, from, to) {
@@ -46,42 +55,44 @@ const jsMsg = {
 };
 
 test('choosing a favourite skips the directions re-parse while its card scripts run', () => {
-  const source = slice(searchDrug, '    function useFav2', '   function Delete2(');
+  const source = slice(searchDrugJs, '    function useFav2', '    function delete2(');
   const parsed = [];
   const priced = [];
   let cardScript = null;
   const context = {
     Math, ctx: '/carlos', parsed, renderRxStage() {}, reportRefusedRequest() {}, updateQty() {},
+    beginInsertedCards() { if (cardScript) cardScript(); },
     refreshDrugPrice(card, quantity) { priced.push({ card, quantity }); },
     parseIntr(element) { parsed.push(element.id); return true; },
     document: { getElementById: id => ({ id }) },
     CarlosAjax: {
       updater(target, url, options) {
-        // CarlosAjax runs the inserted card's scripts inside onSuccess, before onComplete.
-        cardScript();
         options.onComplete({ status: 200 });
       },
     },
   };
+  context.window = context;
   vm.runInNewContext(source, context);
   cardScript = () => { context.calculateRxData('777', '42', true); };
   context.useFav2('9');
   assert.deepEqual(parsed, [], 'the favourite card re-parsed its directions and could clear its PRN flag');
   assert.deepEqual(priced, [{ card: '777', quantity: '42' }], 'the favourite quotes its stored count');
-  assert.match(prescribe, /calculateRxData\([^\n]+<%=carriedDirections%>/);
+  assert.match(prescribeCardsJs, /window\.calculateRxData\(rowId,\s*info\.priceQuantity \|\| '',\s*Boolean\(info\.carriedDirections\)\);/);
+  assert.match(prescribeAssembler, /init\.put\("carriedDirections",\s*rx\.hasCarriedDirections\(\)\);/);
   context.calculateRxData('778');
   assert.deepEqual(parsed, ['instructions_778'], 'an ordinary card still parses its directions');
 });
 
 test('a refused favourite request does not leave parsing switched off', () => {
-  const source = slice(searchDrug, '    function useFav2', '   function Delete2(');
+  const source = slice(searchDrugJs, '    function useFav2', '    function delete2(');
   const parsed = [];
   const context = {
-    Math, ctx: '/carlos', renderRxStage() {}, reportRefusedRequest() {},
+    Math, ctx: '/carlos', renderRxStage() {}, reportRefusedRequest() {}, beginInsertedCards() {},
     parseIntr(element) { parsed.push(element.id); return false; },
     document: { getElementById: id => ({ id }) },
     CarlosAjax: { updater(target, url, options) { options.onComplete({ status: 403 }); } },
   };
+  context.window = context;
   vm.runInNewContext(source, context);
   context.useFav2('9');
   context.calculateRxData('779', null, false);
@@ -89,24 +100,25 @@ test('a refused favourite request does not leave parsing switched off', () => {
 });
 
 test('the card renders directions in a textarea that keeps line breaks', () => {
-  assert.match(prescribe, /<textarea id="instructions_<carlos:encode value='<%= rand %>' context="htmlAttribute"\/>"/);
+  assert.match(prescribe, /<textarea id="instructions_\$\{carlos:forHtmlAttribute\(rand\)\}"/);
   assert.doesNotMatch(prescribe, /<input type="text" id="instructions_/, 'a text input drops the saved line break');
   // The newline after the opening tag is the one the HTML parser discards.
-  assert.match(prescribe, /onchange="parseIntr\(this\);">\n<carlos:encode value='<%= instructions %>' context="html"\/><\/textarea>/);
-  assert.match(prescribe, /jQuery\("\[id\^='instructions_'\]"\)\.autocomplete/, 'the autocomplete still binds to the directions box');
+  assert.match(prescribe, /data-on-change="rx-card\.instructions-change"/);
+  assert.match(prescribe, />\n<carlos:encode value="\$\{card\.instructions\}" context="html"\/><\/textarea>/);
+  assert.match(prescribeCardsJs, /\$\("\[id\^='instructions_'\]"\)\.autocomplete/, 'the autocomplete still binds to the directions box');
 });
 
 test('each native dose input has an associated label and accepts decimal keyboard input', () => {
   for (const bound of ['minimum', 'maximum']) {
-    assert.ok(prescribe.includes(`<label for="${bound}_<%=rand%>">`));
-    assert.ok(prescribe.includes(`<input type="text" size="6" inputmode="decimal" id="${bound}_<%=rand%>"`));
+    assert.ok(prescribe.includes(`<label for="${bound}_\${carlos:forHtmlAttribute(rand)}">`));
+    assert.ok(prescribe.includes(`<input type="text" size="6" inputmode="decimal" id="${bound}_\${carlos:forHtmlAttribute(rand)}"`));
   }
 });
 
 test('Enter in the directions box opens Special Instructions; Shift+Enter adds a line', () => {
-  const source = slice(prescribe, '            handleEnter=function handleEnter(inField, ev){', '            showHideSpecInst=function');
+  const source = slice(prescribeCardsJs, '    function handleEnter(inField, ev) {', '    function showHideSpecInst(');
   const toggled = [];
-  const context = { window: {}, showHideSpecInst: id => toggled.push(id) };
+  const context = { window: { showHideSpecInst: id => toggled.push(id) } };
   vm.runInNewContext(source, context);
   let prevented = 0;
   context.handleEnter({ id: 'instructions_5' }, { which: 13, shiftKey: false, preventDefault() { prevented++; } });
@@ -170,11 +182,11 @@ test('saving the focused pharmacy instruction posts the clinical text once with 
   assert.equal(s.context.validateCardProperties(), true);
   assert.equal(requests.length, 1);
   const {url, options} = requests[0];
-  assert.equal(url, '/carlos/rx/WriteScript');
+  assert.equal(url, '/carlos/rx/writeScriptUpdateSpecialInstruction');
   assert.equal(options.method, 'post');
   assert.equal(options.synchronous, true);
   const body = new URLSearchParams(options.parameters);
-  assert.equal(body.get('parameterValue'), 'updateSpecialInstruction');
+  assert.equal(body.has('parameterValue'), false);
   assert.equal(body.get('randomId'), '5');
   assert.equal(body.get('specialInstruction'), input.value);
   assert.equal(body.get('draftRevision'), 'revision-five');
@@ -300,8 +312,9 @@ test('a cleared pick-up field raises nothing; an invalid one names the entry and
 });
 
 test('the card wires the pick-up fields to checkPickupField, not the alerting checkDate.js', () => {
-  assert.match(prescribe, /id="pickupDate_<%=rand%>"[^\n]*\n\s*onchange="checkPickupField\(this, 'date'\);"/);
-  assert.match(prescribe, /id="pickupTime_<%=rand%>"[^\n]*\n\s*onchange="checkPickupField\(this, 'time'\);"/);
+  assert.match(prescribe, /id="pickupDate_\$\{carlos:forHtmlAttribute\(rand\)\}"[\s\S]{0,160}data-pickup-kind="date" data-on-change="rx-card\.pickup-change"/);
+  assert.match(prescribe, /id="pickupTime_\$\{carlos:forHtmlAttribute\(rand\)\}"[\s\S]{0,160}data-pickup-kind="time" data-on-change="rx-card\.pickup-change"/);
+  assert.match(prescribeCardsJs, /'rx-card\.pickup-change':[\s\S]*?window\.checkPickupField\(control,\s*control\.dataset\.pickupKind \|\| 'date'\);/);
   assert.doesNotMatch(prescribe, /isValidDate\(this\.value\)|isValidTime\(this\.value\)/);
 });
 
@@ -327,38 +340,41 @@ test('the written-date check refuses a day the calendar does not have', () => {
 
 test('a Patient Dx Registry link fills the code box Save reads, and shows the description beside it', () => {
   const jsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/SelectReason.jsp', 'utf8');
-  const source = slice(jsp, '            function assignPatientDxLink(id, name) {', '            function toggleArchiveMenu(id) {');
-  const fields = {};
-  const handlers = {};
-  const $ = selector => {
-    if (selector && selector.nodeType === 9) return { on(event, target, fn) { handlers[`${event} ${target}`] = fn; } };
-    const field = (fields[selector] ||= { value: '', text: '', props: {}, css: {} });
-    const api = {
-      val(v) { if (v === undefined) return field.value; field.value = v; return api; },
-      text(v) { field.text = v; return api; },
-      prop(k, v) { field.props[k] = v; return api; },
-      css(k, v) { field.css[k] = v; return api; },
-    };
-    return api;
+  const script = fs.readFileSync('src/main/webapp/js/rx/selectReason.js', 'utf8');
+  const fields = {
+    codeTxt: { value: '' },
+    jsonDxSearch: { id: 'jsonDxSearch', value: '', title: '', style: {} },
+    jsonDxSearchDescription: { textContent: '' },
   };
-  const context = vm.createContext({ $, document: { nodeType: 9 } });
-  vm.runInContext(source, context);
-  context.assignPatientDxLink('401', 'ESSENTIAL HYPERTENSION');
-  assert.equal(fields['#jsonDxSearch'].value, '401', 'Save validates this box as the ICD9 code');
-  assert.equal(fields['#codeTxt'].value, '401');
-  assert.equal(fields['#jsonDxSearchDescription'].text, 'ESSENTIAL HYPERTENSION');
-  assert.equal(fields['#jsonDxSearch'].props.title, '401 - ESSENTIAL HYPERTENSION');
-  handlers['input #jsonDxSearch']();
-  assert.equal(fields['#jsonDxSearchDescription'].text, '', 'typing another code clears the stale description');
-  assert.equal(fields['#codeTxt'].value, '');
+  const handlers = {};
+  const listeners = {};
+  const carlosPage = {
+    start() {},
+    on(type, map) { handlers[type] = map; },
+  };
+  const document = {
+    getElementById: id => fields[id] || null,
+    addEventListener: (type, fn) => { listeners[type] = fn; },
+  };
+  const context = vm.createContext({ carlosPage, document, window: {} });
+  vm.runInContext(script, context);
+  handlers.click['rx.assignPatientDx']({ dataset: { code: '401', name: 'ESSENTIAL HYPERTENSION' } });
+  assert.equal(fields.jsonDxSearch.value, '401', 'Save validates this box as the ICD9 code');
+  assert.equal(fields.codeTxt.value, '401');
+  assert.equal(fields.jsonDxSearchDescription.textContent, 'ESSENTIAL HYPERTENSION');
+  assert.equal(fields.jsonDxSearch.title, '401 - ESSENTIAL HYPERTENSION');
+  listeners.input({ target: fields.jsonDxSearch });
+  assert.equal(fields.jsonDxSearchDescription.textContent, '', 'typing another code clears the stale description');
+  assert.equal(fields.codeTxt.value, '');
   assert.match(jsp, /<span id="jsonDxSearchDescription" aria-live="polite"><\/span>/);
 });
 
 test('the timeline form marks a submitted selection so an empty one is not a first visit', () => {
   const jsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/chartDrugProfile.jsp', 'utf8');
+  const assembler = fs.readFileSync('src/main/java/io/github/carlos_emr/carlos/prescript/web/ChartDrugProfileViewModelAssembler.java', 'utf8');
   assert.match(jsp, /<input type="hidden" name="selectionSubmitted" value="true"\/>/);
-  assert.match(jsp, /boolean selectionSubmitted = "true"\.equals\(request\.getParameter\("selectionSubmitted"\)\);/);
-  assert.match(jsp, /if \(selectionSubmitted \|\| request\.getParameterValues\("drug"\) != null\) \{/);
+  assert.match(assembler, /boolean selectionSubmitted = "true"\.equals\(request\.getParameter\("selectionSubmitted"\)\);/);
+  assert.match(assembler, /if \(selectionSubmitted \|\| request\.getParameterValues\("drug"\) != null\) \{/);
 });
 
 test('a refused inline field blocks Save until the server accepts its correction', () => {
@@ -672,7 +688,7 @@ test('inline Min edit clamping Max updates both dose fields before accepting cal
 });
 
 test('programmatic instruction insertion and autocomplete refresh the dose notation advisory', () => {
-  const source = slice(searchDrug, '    function addInstruction(content,randomId){', '    function addSpecialInstruction(');
+  const source = slice(searchDrugJs, '    function addInstruction(content, randomId) {', '    function addSpecialInstruction(');
   const parsed = [];
   const elements = {};
   const document = { getElementById: id => elements[id] };
@@ -683,17 +699,18 @@ test('programmatic instruction insertion and autocomplete refresh the dose notat
     RxInputValidation,
     parseIntr: el => parsed.push(el.value),
   };
+  context.window = context;
   vm.runInNewContext(source, context);
   context.addInstruction('Take .5 tablet daily', '9');
   assert.equal(elements.rxDoseNotation_9.textContent, 'Check decimal dose notation');
   assert.deepEqual(parsed, ['Take .5 tablet daily']);
   context.addInstruction('Take 0.5 tablet daily', '9');
   assert.equal(elements.rxDoseNotation_9.textContent, '');
-  assert.match(prescribe, /RxInputValidation\.showDoseNotation\(this,\s*'rxDoseNotation_'\s*\+\s*this\.id\.split\("_"\)\[1\]\)/);
+  assert.match(prescribeCardsJs, /window\.RxInputValidation\.showDoseNotation\(this,\s*'rxDoseNotation_'\s*\+\s*this\.id\.split\('_'\)\[1\]\)/);
 });
 
 test('calculateRxData skips updateQty and clears drug price when parseIntr leaves quantity blank', () => {
-  const source = slice(searchDrug, '    function useFav2', '   function Delete2(');
+  const source = slice(searchDrugJs, '    function useFav2', '    function delete2(');
   const updated = [];
   const cleared = [];
   const elements = {
@@ -701,13 +718,14 @@ test('calculateRxData skips updateQty and clears drug price when parseIntr leave
     quantity_88: { id: 'quantity_88', value: '' },
   };
   const context = {
-    Math, ctx: '/carlos', renderRxStage() {}, reportRefusedRequest() {},
+    Math, ctx: '/carlos', renderRxStage() {}, reportRefusedRequest() {}, beginInsertedCards() {},
     parseIntr() { return true; },
     updateQty(el) { updated.push(el.id); },
     clearDrugPrice(id) { cleared.push(id); },
     document: { getElementById: id => elements[id] },
     CarlosAjax: { updater() {} },
   };
+  context.window = context;
   vm.runInNewContext(source, context);
   context.calculateRxData('88', null, false);
   assert.deepEqual(updated, [], 'blank quantity after parseIntr must not send a second updateQty');

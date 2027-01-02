@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayFormController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 74,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "7942b020b8bb0620e31f0e446ff7fb5dea89693a"
+  },
+  "evidenceSha256": "bc2802e9bafaed541d25572585303a152fd48b2f18acc2833da353af63f4b2c5"
+}

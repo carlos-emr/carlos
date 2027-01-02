@@ -67,9 +67,14 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
+import io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.HandlerClassFactory;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
+import org.springframework.transaction.PlatformTransactionManager;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -82,6 +87,16 @@ public class LabService extends AbstractServiceImpl {
 	private LabManager labManager;
 	@Autowired
 	private SecurityInfoManager securityInfoManager;
+	@Autowired
+	private FileUploadCheckDao fileUploadCheckDao;
+	@Autowired
+	private PlatformTransactionManager transactionManager;
+	@Autowired
+	private MessageUploader messageUploader;
+	@Autowired
+	private RepeatedLabReport repeatedLabReport;
+	@Autowired
+	private PhsStarHandlerFactory phsStarHandlerFactory;
 
     private io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService projections;
 
@@ -166,9 +181,11 @@ public class LabService extends AbstractServiceImpl {
             // failed upload does not leave an orphan in DOCUMENT_DIR for every client retry.
             FileUploadCheck.StoreOutcome outcome = FileUploadCheck.storeSavedFileIfNew(savedLabFile, documentDir,
                     savedLabFile.getName(), loggedInInfo.getLoggedInProviderNo(),
+                    fileUploadCheckDao, transactionManager,
                     checksumId -> {
                         if (msgHandler.parse(loggedInInfo, getClass().getSimpleName(),
-                                savedLabFile.getPath(), checksumId, request.getRemoteAddr()) == null) return false;
+                                savedLabFile.getPath(), checksumId, request.getRemoteAddr(),
+                                messageUploader, repeatedLabReport, phsStarHandlerFactory) == null) return false;
                         Integer lastLabNo = Optional.ofNullable(msgHandler.getLastLabNo()).filter(n -> n > 0).orElse(null);
                         if (lastLabNo != null) {
                             // Prepare the response before committing. A failed lookup/conversion

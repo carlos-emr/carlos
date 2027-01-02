@@ -1,21 +1,4 @@
-<%@page contentType="text/xml; charset=UTF-8" pageEncoding="UTF-8" %>
-<%@page import="javax.xml.parsers.*, org.w3c.dom.*, io.github.carlos_emr.carlos.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.util.UtilXML" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.XmlUtils" %>
-<%
-
-    DocumentBuilder builder = XmlUtils.createSecureDocumentBuilderFactory().newDocumentBuilder();
-    Document doc = builder.newDocument();
-
-    Element element = doc.createElement("labUploadResult");
-    doc.appendChild(element);
-    Element outcome = doc.createElement("outcome");
-    element.appendChild(outcome);
-    String s = (String) request.getAttribute("outcome");
-    if (s == null) s = "accessDenied";
-    outcome.appendChild(doc.createTextNode(s));
-    out.write(UtilXML.toXML(doc));
-%>
+<%@ page contentType="text/xml; charset=UTF-8" pageEncoding="UTF-8" trimDirectiveWhitespaces="true" %><%@ taglib uri="carlos" prefix="carlos" %><?xml version="1.0" encoding="UTF-8"?><labUploadResult><outcome><carlos:encode value="${empty outcome ? 'accessDenied' : outcome}" context="xmlContent"/></outcome></labUploadResult>
 <%--
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
@@ -46,4 +29,3 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-

@@ -8,14 +8,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
-import io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
@@ -23,8 +25,8 @@ import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
-import io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
@@ -40,21 +42,40 @@ import io.github.carlos_emr.carlos.managers.CodingSystemManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PharmacyManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxChooseDrugViewModelAssembler;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxPrescribeViewModelAssembler;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchDrugViewModelAssembler;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxSideMenuViewModelAssembler;
+import io.github.carlos_emr.carlos.prescript.service.AllergenSearchService;
+import io.github.carlos_emr.carlos.prescript.service.RxPharmacyService;
+import io.github.carlos_emr.carlos.prescript.web.InteractionDisplayViewModel;
+import io.github.carlos_emr.carlos.prescript.web.MedHistoryViewModelAssembler;
+import io.github.carlos_emr.carlos.prescript.web.RxAllergyPageViewModelAssembler;
+import io.github.carlos_emr.carlos.prescript.web.RxPreviewViewModelAssembler;
+import io.github.carlos_emr.carlos.prescript.web.RxRecordDetailsViewModelAssembler;
+import io.github.carlos_emr.carlos.prescript.web.RxTopLinks2ViewModelAssembler;
+import io.github.carlos_emr.carlos.prescript.web.SelectReasonViewModelAssembler;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBean;
-import io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
 import org.jsoup.nodes.Document;
 import org.jsoup.select.Elements;
 import org.junit.jupiter.api.AfterAll;
@@ -63,9 +84,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.WebApplicationContext;
 
 /** Names and texts from the clinic's own tables and from DrugRef are shown as text on the prescription pages. */
@@ -75,6 +98,7 @@ import org.springframework.web.context.WebApplicationContext;
 class RxPageOutputEncodingJspIntegrationTest {
     private static final String RX = "/WEB-INF/jsp/rx/";
     private static final int PATIENT = 41;
+    private static final int LOCKED_PATIENT = 43;
     private static final String PROVIDER = "990001";
     /** What a browser would run if a page wrote it as it is stored. */
     private static final String SCRIPT = "<img src=x onerror=alert(1)>";
@@ -93,12 +117,24 @@ class RxPageOutputEncodingJspIntegrationTest {
     static Path directory;
     private static JspRenderServer server;
     private static WebApplicationContext spring;
+    private static RxRecordDetailsViewModelAssembler recordDetailsAssembler;
+    private static RxPrescribeViewModelAssembler prescribeAssembler;
+    private static MedHistoryViewModelAssembler medHistoryAssembler;
+    private static SelectReasonViewModelAssembler selectReasonAssembler;
+    private static RxPreviewViewModelAssembler previewAssembler;
+    private static RxAllergyPageViewModelAssembler allergyAssembler;
+    private static RxSearchDrugViewModelAssembler searchDrugAssembler;
 
     @BeforeAll
     static void startServer() throws Exception {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
+        when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
+        when(security.hasPrivilege(any(), eq("_rx"), eq("r"), eq(LOCKED_PATIENT))).thenReturn(false);
         when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+        Secuserrole role = new Secuserrole();
+        role.setRoleName("doctor");
+        when(security.getRoles(any())).thenReturn(List.of(role));
 
         DRUG.setId(7);
         DRUG.setDemographicId(PATIENT);
@@ -115,6 +151,7 @@ class RxPageOutputEncodingJspIntegrationTest {
         when(demographics.getDemographic(anyString())).thenReturn(patient);
         DemographicManager demographicManager = mock(DemographicManager.class);
         when(demographicManager.getDemographic(any(), org.mockito.ArgumentMatchers.eq(PATIENT))).thenReturn(patient);
+        when(demographicManager.getDemographic(any(), org.mockito.ArgumentMatchers.eq(LOCKED_PATIENT))).thenReturn(patient);
         when(demographicManager.getDemographic(any(), anyString())).thenReturn(patient);
         PharmacyInfo pharmacy = new PharmacyInfo();
         pharmacy.setName("FAKE Pharmacy " + SCRIPT);
@@ -137,7 +174,25 @@ class RxPageOutputEncodingJspIntegrationTest {
         CLINIC.setClinicPhone("555-0100 " + SCRIPT);
         CLINIC.setClinicFax("555-0101 " + SCRIPT);
 
+        PartialDateDao partialDates = mock(PartialDateDao.class);
+        CodingSystemManager codingSystems = mock(CodingSystemManager.class);
+        DxresearchDAO dxResearchDao = mock(DxresearchDAO.class);
+        Icd9Dao icd9Dao = mock(Icd9Dao.class);
+        RxPharmacyService pharmacyService = mock(RxPharmacyService.class);
+        recordDetailsAssembler = new RxRecordDetailsViewModelAssembler(
+                partialDates, REASONS, codingSystems, pharmacies, providers, demographics);
         UserPropertyDAO properties = mock(UserPropertyDAO.class);
+        prescribeAssembler = new RxPrescribeViewModelAssembler(partialDates);
+        medHistoryAssembler = new MedHistoryViewModelAssembler(security);
+        selectReasonAssembler = new SelectReasonViewModelAssembler(dxResearchDao, icd9Dao, REASONS, codingSystems);
+        previewAssembler = new RxPreviewViewModelAssembler(demographicManager, pharmacyService, properties);
+        allergyAssembler = new RxAllergyPageViewModelAssembler(security, partialDates);
+        searchDrugAssembler = new RxSearchDrugViewModelAssembler(
+                security,
+                pharmacyService,
+                mock(CaseManagementManager.class),
+                mock(RxTopLinks2ViewModelAssembler.class),
+                mock(RxSideMenuViewModelAssembler.class));
         spring = mock(WebApplicationContext.class);
         when(spring.getBean(UserPropertyDAO.class)).thenReturn(properties);
         server = JspRenderServer.builder(directory)
@@ -146,13 +201,21 @@ class RxPageOutputEncodingJspIntegrationTest {
                         RX + "Preview2.jsp", RX + "SelectReason.jsp", RX + "InteractionDisplay.jsp",
                         RX + "prescribe.jsp", "/WEB-INF/jsp/carlosrx/prescribe.jsp",
                         "/WEB-INF/jsp/carlosrx/displayMedHistory.jsp")
+                .servlet("/rx/TopLinksFragment", new HttpServlet() {
+                    @Override
+                    protected void service(HttpServletRequest req, HttpServletResponse resp) {
+                        // Stubbed navigation bar for isolated JSP output-encoding checks.
+                    }
+                })
+                .servlet("/rx/ViewSideLinksNoEditFavorites2", sideLinksStub())
+                .servlet("/rx/ViewSideLinksNoEditFavorites", sideLinksStub())
                 .file("WEB-INF/jsp/rx/SideLinksNoEditFavorites2.jsp", "<td></td>")
                 .file("WEB-INF/jsp/rx/SideLinksNoEditFavorites.jsp", "<td></td>")
                 .file("WEB-INF/jsp/oscarResearch/oscarDxResearch/dxJSONCodeSearch.jsp", "")
                 .isolateClass(PrescriptionQrCodeUIBean.class)
-                .isolateClass(ProviderPreferencesUIBean.class)
                 .isolateClass(RxPatientData.class)
-                .grantRole("doctor", "x", security)
+                .bean(SecurityInfoManager.class, security)
+                .bean(SecObjPrivilegeDao.class, privileges())
                 .bean(DrugDao.class, drugs)
                 .bean(ProviderDao.class, providers)
                 .bean(ProviderDataDao.class, mock(ProviderDataDao.class))
@@ -162,18 +225,17 @@ class RxPageOutputEncodingJspIntegrationTest {
                 .bean(EncounterFormDao.class, mock(EncounterFormDao.class))
                 .bean(DemographicDao.class, demographics)
                 .bean(DemographicManager.class, demographicManager)
-                .bean(PartialDateDao.class, mock(PartialDateDao.class))
+                .bean(PartialDateDao.class, partialDates)
                 .bean(DrugReasonDao.class, REASONS)
-                .bean(CodingSystemManager.class, mock(CodingSystemManager.class))
+                .bean(CodingSystemManager.class, codingSystems)
                 .bean(PharmacyManager.class, pharmacies)
-                .bean(PharmacyInfoDao.class, mock(PharmacyInfoDao.class))
-                .bean(DemographicPharmacyDao.class, mock(DemographicPharmacyDao.class))
+                .bean(RxPharmacyService.class, pharmacyService)
                 .bean(PrescriptionDao.class, mock(PrescriptionDao.class))
                 .bean(ClinicDAO.class, clinics)
                 .bean(UserPropertyDAO.class, properties)
                 .bean(AllergyDao.class, mock(AllergyDao.class))
-                .bean(DxresearchDAO.class, mock(DxresearchDAO.class))
-                .bean(Icd9Dao.class, mock(Icd9Dao.class))
+                .bean(DxresearchDAO.class, dxResearchDao)
+                .bean(Icd9Dao.class, icd9Dao)
                 .start();
     }
 
@@ -184,7 +246,20 @@ class RxPageOutputEncodingJspIntegrationTest {
         }
     }
 
-    /** Renders a page for the patient; {@code before} puts what the page's action would have left. */
+    /** The role may do everything, except that the prescriptions of one patient are locked. */
+    private static SecObjPrivilegeDao privileges() {
+        SecObjPrivilegeDao all = JspRenderServer.privilegeDaoGranting("doctor", "x");
+        SecObjPrivilegeDao privileges = mock(SecObjPrivilegeDao.class);
+        when(privileges.findByObjectNames(any())).thenAnswer(invocation -> {
+            var rows = all.findByObjectNames(invocation.getArgument(0));
+            rows.stream().filter(row -> ("_rx$" + LOCKED_PATIENT).equals(row.getId().getObjectName()))
+                    .forEach(row -> row.setPrivilege("o"));
+            return rows;
+        });
+        return privileges;
+    }
+
+    /** Renders a page for the patient; {@code before} puts what the page's controller would have left. */
     private static Document render(String page, RxSessionBean bean, JspRenderServer.RequestSetup before) throws Exception {
         return render(page, bean, before, server.request(page.startsWith("/") ? page : RX + page)
                 .parameter("id", "7").parameter("drugId", "7"));
@@ -197,32 +272,129 @@ class RxPageOutputEncodingJspIntegrationTest {
 
     private static Document render(String page, RxSessionBean bean, JspRenderServer.RequestSetup before,
             JspRenderServer.Request view, int patientNo) throws Exception {
+        return open(page, bean, before, view, patientNo).assertOk().document();
+    }
+
+    private static HttpServlet sideLinksStub() {
+        return new HttpServlet() {
+            @Override
+            protected void service(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+                resp.getWriter().write("<td></td>");
+            }
+        };
+    }
+
+    private static LoggedInInfo signedInUser(HttpServletRequest request) {
+        Provider provider = new Provider();
+        provider.setProviderNo(PROVIDER);
+        LoggedInInfo user = new LoggedInInfo();
+        user.setLoggedInProvider(provider);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
+        return user;
+    }
+
+    private static void populateViewModel(String page, LoggedInInfo user, RxSessionBean bean,
+            HttpServletRequest request, int patientNo) {
+        switch (page) {
+            case "/WEB-INF/jsp/carlosrx/displayMedHistory.jsp" ->
+                request.setAttribute("page", medHistoryAssembler.assemble(user, request, true));
+            case RX + "prescribe.jsp" -> prescribeAssembler.populate(request, false);
+            case "/WEB-INF/jsp/carlosrx/prescribe.jsp" -> prescribeAssembler.populate(request, true);
+            case "SelectReason.jsp" -> request.setAttribute("page",
+                    selectReasonAssembler.assemble(7, patientNo, (String) request.getAttribute("message"),
+                            request.getContextPath()));
+            case "Preview2.jsp" -> request.setAttribute("preview",
+                    previewAssembler.assemble(request, user, bean, null, false).viewModel());
+            case "ChooseAllergy2.jsp" -> request.setAttribute("page",
+                    allergyAssembler.assembleSearch(user, patientNo,
+                            (AllergenSearchService.Allergens) request.getAttribute("allergens"),
+                            Boolean.TRUE.equals(request.getAttribute("flatResults")), request, false));
+            case "ChooseDrug.jsp" -> request.setAttribute("chooseDrugView",
+                    RxChooseDrugViewModelAssembler.assemble(request, bean,
+                            (RxDrugData.DrugSearch) request.getAttribute("drugSearch"),
+                            (String) request.getAttribute("demoNo"), false, false));
+            case "InteractionDisplay.jsp" ->
+                request.setAttribute("page", InteractionDisplayViewModel.fromCheck(bean.checkInteractions()));
+            default -> {
+                // Pages already populated before before.prepare(request) or without a view model.
+            }
+        }
+    }
+
+    private static JspRenderServer.RenderedPage open(String page, RxSessionBean bean, JspRenderServer.RequestSetup before,
+            JspRenderServer.Request view, int patientNo) throws Exception {
         return view.parameter("demographicNo", String.valueOf(patientNo)).render(request -> {
                     request.getServletContext()
                             .setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, spring);
-                    Provider provider = new Provider();
-                    provider.setProviderNo(PROVIDER);
-                    LoggedInInfo user = new LoggedInInfo();
-                    user.setLoggedInProvider(provider);
-                    LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
+                    LoggedInInfo user = signedInUser(request);
                     request.getSession().setAttribute("userrole", "doctor");
                     request.getSession().setAttribute("user", PROVIDER);
                     bean.setDemographicNo(patientNo);
                     bean.setProviderNo(PROVIDER);
                     RxSessionBeanResolver.register(request.getSession(), bean);
-                    if ("DisplayRxRecord.jsp".equals(page)) request.setAttribute("reviewedDrug", DRUG);
+                    if ("DisplayRxRecord.jsp".equals(page)) {
+                        request.setAttribute("reviewedDrug", DRUG);
+                        request.setAttribute("rxRecordDetails", recordDetailsAssembler.assemble(user, DRUG));
+                    }
                     before.prepare(request);
-                }).assertOk().document();
+                    populateViewModel(page, user, bean, request, patientNo);
+                });
     }
 
     @ParameterizedTest
     @ValueSource(strings = {RX + "SearchDrug3.jsp", "/WEB-INF/jsp/carlosrx/SearchDrug.jsp"})
     void shouldOfferOnlyPatientSearch_whenChartDisappearsBeforePickerRenders(String picker) throws Exception {
-        Document page = render(picker, new RxSessionBean(), request -> { }, server.request(picker), PATIENT + 1);
+        boolean carlosRx = picker.contains("/carlosrx/");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", picker);
+        request.setContextPath(JspRenderServer.CONTEXT_PATH);
+        request.setParameter("demographicNo", String.valueOf(PATIENT + 1));
+        LoggedInInfo user = signedInUser(request);
+        RxSessionBean bean = new RxSessionBean();
+        bean.setDemographicNo(PATIENT + 1);
+        bean.setProviderNo(PROVIDER);
+        RxSessionBeanResolver.register(request.getSession(), bean);
+
+        assertThat(searchDrugAssembler.prepareView(user, request, carlosRx)).isEqualTo("rx/PatientUnavailable");
+
+        Document page = render(RX + "PatientUnavailable.jsp", bean, setup -> { },
+                server.request(RX + "PatientUnavailable.jsp"), PATIENT + 1);
         assertThat(page.select("#rx-patient-unavailable a").attr("href"))
                 .isEqualTo("/carlos/demographic/ViewSearch");
         assertThat(page.text()).contains("Patient chart unavailable", "Patient Search");
         assertThat(page.select("form, #searchString, #searchDrug3Wrapper")).isEmpty();
+    }
+
+    /** Whoever may not see these prescriptions is sent away before the assembler reads anything for the list. */
+    @ParameterizedTest
+    @CsvSource({RX + "SearchDrug3.jsp, true, redirect:/rx/error.html",
+            "/WEB-INF/jsp/carlosrx/SearchDrug.jsp, true, redirect:/carlosrx/error.html",
+            RX + "SearchDrug3.jsp, false, redirect:/rx/error.html",
+            "/WEB-INF/jsp/carlosrx/SearchDrug.jsp, false, redirect:/carlosrx/error.html"})
+    void shouldEndThePicker_afterSendingTheUserAway(String picker, boolean locked, String target) {
+        List<Object> read = new ArrayList<>();
+        var listSettings = new HashMap<String, Object>() {
+            @Override
+            public Object get(Object key) {
+                read.add(key);
+                return super.get(key);
+            }
+        };
+
+        boolean carlosRx = picker.contains("/carlosrx/");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", picker);
+        request.setContextPath(JspRenderServer.CONTEXT_PATH);
+        request.setParameter("demographicNo", String.valueOf(LOCKED_PATIENT));
+        LoggedInInfo user = signedInUser(request);
+        RxSessionBean bean = new RxSessionBean();
+        bean.setDemographicNo(LOCKED_PATIENT);
+        bean.setProviderNo(locked ? PROVIDER : null);
+        RxSessionBeanResolver.register(request.getSession(), bean);
+        request.getSession().setAttribute("profileViewSpec", listSettings);
+
+        String outcome = searchDrugAssembler.prepareView(user, request, carlosRx);
+
+        assertThat(outcome).isEqualTo(target);
+        assertThat(read).isEmpty();
     }
 
     private static Document render(String page, JspRenderServer.RequestSetup before) throws Exception {
@@ -276,11 +448,18 @@ class RxPageOutputEncodingJspIntegrationTest {
 
         assertThat(page.select("[onerror]")).isEmpty();
         assertThat(page.select("#quantity_71").val()).isEqualTo("21");
-        List<String> warnings = page.select("script").stream().map(org.jsoup.nodes.Element::data)
-                .filter(script -> script.contains("card._rxPolicy")).toList();
-        assertThat(warnings).singleElement().satisfies(script -> assertThat(script)
-                .contains("const row = '71'", "Review", "Use\\x20daily", "showRxCalculationState(card, row)")
-                .doesNotContain(SCRIPT, "const row = '72'"));
+        assertThat(page.select("#set_71").attr("data-start")).isEqualTo("rx.prescribe-card");
+        assertThat(page.select("#set_71").attr("data-restored-policy"))
+                .isEqualTo("Review 'q.d.' Use daily </script>" + SCRIPT);
+        assertThat(page.select("#set_72").attr("data-start")).isEqualTo("rx.prescribe-card");
+        assertThat(page.select("#set_72").attr("data-restored-policy")).isEmpty();
+        assertThat(page.select("script")).isEmpty();
+        String prescribeCardsJs = Files.readString(
+                Path.of("src/main/webapp/js/rx/prescribeCards.js"), StandardCharsets.UTF_8);
+        assertThat(prescribeCardsJs)
+                .contains("window.carlosPage.start('rx.prescribe-card', initCard);")
+                .contains("window.restoreRxCardPolicy(rxNameEl.closest('fieldset'));")
+                .doesNotContain(SCRIPT);
     }
 
     /** No stored tag became an element, and every stored text can still be read as it was typed. */
@@ -367,37 +546,36 @@ class RxPageOutputEncodingJspIntegrationTest {
 
     @Test
     void shouldDistinguishAnUnavailableAllergySearchFromNoMatches() throws Exception {
-        Document unavailable = render("ChooseAllergy2.jsp",
-                request -> request.setAttribute("allergySearchUnavailable", Boolean.TRUE));
+        Document unavailable = render("ChooseAllergy2.jsp", request -> {});
         assertThat(unavailable.select("#searchResultsContainer [role=alert]").text()).contains("Try a more specific search term or try again later");
         assertThat(unavailable.text()).doesNotContain("Search returned no results");
 
-        Document empty = render("ChooseAllergy2.jsp", request -> {});
+        Document empty = render("ChooseAllergy2.jsp", request -> request.setAttribute("allergens",
+                new AllergenSearchService.Allergens(Map.of(), Map.of(), new AllergenSearchService.DrugClasses(Map.of(), true))));
         assertThat(empty.select("#searchResultsContainer").text()).contains("Search returned no results");
         assertThat(empty.select("#searchResultsContainer [role=alert]")).isEmpty();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"true", "false"})
-    void shouldShowDrugRefNamesAsText_inTheAllergySearch(String flat) throws Exception {
+    @ValueSource(booleans = {true, false})
+    void shouldShowDrugRefNamesAsText_inTheAllergySearch(boolean flat) throws Exception {
         Allergy found = new Allergy();
         found.setDrugrefId("9");
         found.setTypeCode(13);
         found.setDescription("FAKE allergy " + SCRIPT);
-        Properties settings = new Properties();
-        settings.setProperty("allergies.flat_results", flat);
 
         Document page = render("ChooseAllergy2.jsp", request -> {
-            request.setAttribute("oscarProperties", settings);
-            request.setAttribute("allergies", new Allergy[]{found});
-            request.setAttribute("allergyResults", Map.of("13", List.of(found)));
-            request.setAttribute("flatMap", Map.of("FAKE", found));
-            request.setAttribute("allergyClassesUnavailable", Boolean.TRUE);
+            request.setAttribute("flatResults", flat);
+            request.setAttribute("allergens", new AllergenSearchService.Allergens(Map.of("13", List.of(found)),
+                    Map.of("FAKE", found), new AllergenSearchService.DrugClasses(
+                            Map.of("9", List.of(new AllergenSearchService.DrugClass("77", "FAKE class " + SCRIPT))), false)));
         });
 
-        assertShownAsText(page, "FAKE allergy " + SCRIPT);
+        assertShownAsText(page, "FAKE allergy " + SCRIPT, "FAKE class " + SCRIPT);
         assertThat(page.select("#searchResultsContainer [role=alert]").text()).contains("Drug classes");
-        assertThat(page.select("#searchResultsContainer a[data-id=9]").text()).contains("FAKE allergy");
+        assertThat(page.select("#searchResultsContainer button[data-id=9]").text()).contains("FAKE allergy");
+        // Only the grouped list has a heading for each kind.
+        assertThat(page.select("#searchResultsContainer").text().contains("Brand Name")).isNotEqualTo(flat);
     }
 
     @Test

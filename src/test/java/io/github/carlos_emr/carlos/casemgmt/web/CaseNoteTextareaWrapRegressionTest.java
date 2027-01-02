@@ -133,7 +133,7 @@ class CaseNoteTextareaWrapRegressionTest {
 
         // Whitespace between the value and </textarea> is textarea content: it was appended to
         // the note on every save from this form.
-        assertThat(jsp).contains("${carlos:forHtmlContent(caseManagementEntryForm.caseNote.note)}</textarea>");
+        assertThat(jsp).contains("${carlos:forHtmlContent(page.noteText)}</textarea>");
     }
 
     @Test
@@ -159,8 +159,7 @@ class CaseNoteTextareaWrapRegressionTest {
     void shouldEncodeRecoveredNote_whenRenderingConcurrencyError() throws IOException {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/encounter/concurrencyError.jsp"));
         // Issue #4673: the text is the refused request's own, never the login-wide session bean's.
-        assertThat(jsp).contains("unsaved instanceof String ? (String) unsaved : \"\"",
-                        "<carlos:encode value='<%= unsavedEncounter %>' context=\"htmlContent\"/>")
+        assertThat(jsp).contains("<carlos:encode value=\"${unsavedEncounter}\" context=\"htmlContent\"/>")
                 .doesNotContain("<%=bean.encounter%>")
                 .doesNotContain("getAttribute(\"EctSessionBean\")");
     }

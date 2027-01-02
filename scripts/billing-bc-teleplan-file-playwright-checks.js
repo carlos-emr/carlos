@@ -57,7 +57,7 @@ const CLAIMS = [
 ];
 const TOTAL = '79.50';
 const SEQUENCE = 'teleplan_sequence';
-// H, the month code, yyMMdd_HHmmss and the 3-digit batch number (GenerateTeleplanFile2Action), plus .html for the report.
+// H, the month code, yyMMdd_HHmmss and the 3-digit batch number (TeleplanFileController), plus .html for the report.
 const BATCH_FILE = /^H[0-9A-Z]\d{6}_\d{6}_\d{3}(\.html)?$/;
 
 /** The step labels; one place, so the script and the manifest agree. */
@@ -192,7 +192,9 @@ async function workflow(s) {
       (SELECT GROUP_CONCAT(billingstatus ORDER BY billingmaster_no) FROM billingmaster WHERE billingmaster_no IN (${masters})),
       (SELECT GROUP_CONCAT(status ORDER BY billing_no) FROM billing WHERE demographic_no=${patient}))`);
   const untouched = '0|0|0|O,O,O,O|O,O,O,O';
-  const files = () => JSON.stringify(fs.readdirSync(dir).sort());
+  // The server makes a private staging folder here when it first opens the directory (#7207). What is in it counts: a refused batch
+  // must leave nothing behind.
+  const files = () => JSON.stringify(fs.readdirSync(dir, { recursive: true }).filter(name => name !== '.carlos-bc-teleplan').sort());
   const originalFiles = files();
   function assertUnchanged() {
     h.assert(counts() === untouched, 'A simulation or refused generation changed billing, batch, link or log rows');
@@ -251,9 +253,9 @@ async function workflow(s) {
   };
   // A claim's row links its invoice to the adjust page; the red rows under it are the report's validation
   // messages (the synthetic PHNs fail MSP's check digit), which link there too and are not claims.
-  const claimLinks = frame => frame.locator('tr:not([bgcolor="red"]) > td > a[onclick*="reprocessBill?billingmaster_no="]');
+  const claimLinks = frame => frame.locator('tr:not([bgcolor="red"]) > td > a[href*="reprocessBill?billingmaster_no="]');
   const claimLink = (frame, master) => frame.locator(
-    `tr:not([bgcolor="red"]) > td > a[onclick*="billingmaster_no=${master.padStart(7, '0')}'"]`);
+    `tr:not([bgcolor="red"]) > td > a[href*="billingmaster_no=${master.padStart(7, '0')}"]`);
 
   await s.step(STEP.openSim, async () => {
     const frame = await openMenu(SIM_ROUTE, 'The Teleplan simulation');
@@ -261,9 +263,8 @@ async function workflow(s) {
     for (const route of ['/billing/CA/BC/ViewBillingTA', '/billing/CA/BC/ManageTeleplan']) {
       h.assert(await menuLink(route).count() === 1, `Administration is missing ${route}`);
     }
-    for (const route of ['/billing/CA/BC/ViewBillingSim', '/billing/CA/BC/ViewBillingTeleplanGroupReport']) {
-      h.assert(await menuLink(route).count() === 0, `Administration still offers ${route}`);
-    }
+    h.assert(await menuLink('/billing/CA/BC/ViewBillingTeleplanGroupReport').count() === 0,
+      'Administration still offers the former group report');
     h.assert(await frame.locator(`select[name="providers"] option[value="${physician.ohipNo}"]`).count() === 1,
       'The simulation form does not list the owned billing physician');
   });
@@ -277,8 +278,9 @@ async function workflow(s) {
       const [omittedInvoice, omittedFault] = [`Invoice ${invalid.billingNo} — Local ID ${invalid.billingmasterNo.padStart(7, '0')} — `,
         ` — not in the file: ${fault}`];
       const correction = frame.getByRole('link', { name: omittedInvoice }).filter({ hasText: omittedFault });
+      const href = (await correction.getAttribute('href')) || '';
       h.assert(await correction.isVisible() &&
-        (await correction.getAttribute('onclick')).includes(`reprocessBill?billingmaster_no=${invalid.billingmasterNo}'`),
+        new RegExp(`reprocessBill\\?billingmaster_no=${invalid.billingmasterNo}$`).test(href),
         'The validation error does not link to the affected claim');
       for (const claim of claims) {
         h.assert(await claimLink(frame, claim.billingmasterNo).count() === (claim === invalid ? 0 : 1),

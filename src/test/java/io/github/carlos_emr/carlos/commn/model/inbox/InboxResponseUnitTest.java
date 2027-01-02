@@ -53,7 +53,7 @@ class InboxResponseUnitTest extends CarlosUnitTestBase {
         item.getId().setLabType(type);
         item.setReportStatus(status);
 
-        var result = response.getLabResultData(null).getFirst();
+        var result = response.getLabResultData(null, null).getFirst();
 
         assertThat(result.reportStatus).isEqualTo(status);
         assertThat(result.isFinal()).isEqualTo(expectedFinal);
@@ -62,7 +62,7 @@ class InboxResponseUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @MethodSource("resultCounts")
     void shouldPreserveResultCount_whenConvertingInboxItems(String input, int expected) {
-        assertThat(responseWithCount(input).getLabResultData(null).getFirst().finalResultsCount).isEqualTo(expected);
+        assertThat(responseWithCount(input).getLabResultData(null, null).getFirst().finalResultsCount).isEqualTo(expected);
     }
 
     static Stream<Arguments> resultCounts() {
@@ -81,7 +81,7 @@ class InboxResponseUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"-", "2147483648", "-2147483649", "999999999999999999999"})
     void shouldPreserveParseFailure_whenCountIsNotAnInteger(String input) {
         InboxResponse response = responseWithCount(input);
-        assertThatThrownBy(() -> response.getLabResultData(null))
+        assertThatThrownBy(() -> response.getLabResultData(null, null))
                 .isInstanceOf(NumberFormatException.class);
     }
 

@@ -26,9 +26,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -36,7 +33,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,15 +40,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Pins the output encoding of the "all versions of this eForm" list,
  * {@code efmpatientformlistsingle.jsp} (issue #3057, leaf #2231).
- *
- * <p>The page lists every saved instance of one eForm for one patient. The instance name and the
- * subject are stored text (the subject is typed by the user who saved the form), and the page
- * used to print both raw, so a subject carrying markup ran as HTML for every later reader of the
- * patient's eForm history. The sibling list {@code efmpatientformlist.jsp} already encoded the same
- * map; this test keeps the single-form list aligned with it. The behavioural proof is the
- * installed {@code xss-poison-eform} browser check, which seeds an instance with inert markup and
- * opens this page; these source contracts keep a raw print from coming back between package
- * runs.</p>
  *
  * @since 2026-11-26
  */
@@ -64,17 +51,15 @@ class EFormPatientFormListSingleJspRegressionTest {
 
     private static final Path JSP = Path.of("src/main/webapp/WEB-INF/jsp/eform/efmpatientformlistsingle.jsp");
 
-    /** {@code <carlos:encode value='<%= (String) curform.get("field") %>' context="ctx"/>}. */
-    private static final Pattern ENCODED_FIELD = Pattern.compile(
-            "<carlos:encode value='<%= \\(String\\) curform\\.get\\(\"(\\w+)\"\\) %>' context=\"(\\w+)\"/>");
+    private static final Pattern RAW_EL_FIELD = Pattern.compile(
+            "(?<!carlos:encode value=[\"'])\\$\\{\\s*curform\\s*(?:\\.\\s*\\w+|\\[\\s*['\"][^'\"]+['\"]\\s*\\])\\s*\\}");
 
-    /**
-     * A scriptlet expression that prints a map value straight into the page. Only the expression
-     * handed to a {@code <carlos:encode value='...'>} tag is the encoded form and is excluded; the
-     * same expression in any other single-quoted attribute (an {@code <input value='...'>}) is raw.
-     */
-    private static final Pattern RAW_FIELD = Pattern.compile(
-            "(?<!<carlos:encode value=')<%=\\s*+(?:\\(String\\)\\s*+|\\(\\s*+)?curform\\.get\\(");
+    private static final Pattern ENCODED_TAG_FIELD = Pattern.compile(
+            "<carlos:encode\\s+value=[\"']\\$\\{\\s*curform\\s*(?:\\.\\s*(\\w+)|\\[\\s*['\"]([^'\"]+)['\"]\\s*\\])\\s*\\}[\"']"
+                    + "(?:\\s+context=[\"'](\\w+)[\"'])?\\s*/?>");
+
+    private static final Pattern ENCODED_FN_FIELD = Pattern.compile(
+            "\\$\\{\\s*carlos:for(\\w+)\\(\\s*curform\\s*(?:\\.\\s*(\\w+)|\\[\\s*['\"]([^'\"]+)['\"]\\s*\\])\\s*\\)\\s*\\}");
 
     private static String page;
 
@@ -83,14 +68,21 @@ class EFormPatientFormListSingleJspRegressionTest {
         page = Files.readString(JSP, StandardCharsets.UTF_8);
     }
 
-    private static List<String> encodedContexts(String field) {
-        List<String> contexts = new ArrayList<>();
-        Matcher m = ENCODED_FIELD.matcher(page);
-        while (m.find()) {
-            if (m.group(1).equals(field)) {
-                contexts.add(m.group(2));
+    private static java.util.List<String> encodedContexts(String field) {
+        java.util.List<String> contexts = new java.util.ArrayList<>();
+        ENCODED_TAG_FIELD.matcher(page).results().forEach(match -> {
+            String matchedField = match.group(1) != null ? match.group(1) : match.group(2);
+            if (field.equals(matchedField)) {
+                contexts.add(match.group(3) != null ? match.group(3) : "html");
             }
-        }
+        });
+        ENCODED_FN_FIELD.matcher(page).results().forEach(match -> {
+            String matchedField = match.group(2) != null ? match.group(2) : match.group(3);
+            if (field.equals(matchedField)) {
+                String fn = match.group(1);
+                contexts.add(Character.toLowerCase(fn.charAt(0)) + fn.substring(1));
+            }
+        });
         return contexts;
     }
 
@@ -100,50 +92,37 @@ class EFormPatientFormListSingleJspRegressionTest {
         assertThat(page).contains("<%@ taglib uri=\"carlos\" prefix=\"carlos\" %>");
     }
 
-    private static boolean printsRawField(String jsp) {
-        return RAW_FIELD.matcher(jsp).find();
-    }
-
     @Test
-    @DisplayName("should print no eForm instance value through a raw scriptlet expression")
+    @DisplayName("should print no eForm instance value through a raw scriptlet or unencoded EL expression")
     void shouldPrintNoRawInstanceValue_forAnyField() {
-        assertThat(printsRawField(page))
+        assertThat(page).doesNotContain("<%=");
+        assertThat(RAW_EL_FIELD.matcher(page).find())
                 .as("efmpatientformlistsingle.jsp prints a curform value without encoding")
                 .isFalse();
     }
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {
-            "<td><%=curform.get(\"formSubject\")%></td>",
-            "<input value='<%= curform.get(\"formSubject\") %>'>",
-            "<input value='<%= (String) curform.get(\"formName\") %>'/>"
+            "<td>${curform.formSubject}</td>",
+            "<td>${ curform.formSubject }</td>",
+            "<td>${curform['formSubject']}</td>",
+            "<td>${curform[\"formName\"]}</td>",
+            "<input value='${curform.formName}'>"
     })
-    @DisplayName("should detect a raw print even inside a single-quoted attribute")
+    @DisplayName("should detect an unencoded EL print")
     void shouldDetectRawPrint_forUnencodedFixture(String fixture) {
-        assertThat(printsRawField(fixture)).isTrue();
+        assertThat(RAW_EL_FIELD.matcher(fixture).find()).isTrue();
     }
 
     @Test
-    @DisplayName("should not count the expression handed to the CARLOS encoder as a raw print")
-    void shouldAcceptEncodedPrint_forCarlosEncodeFixture() {
-        assertThat(printsRawField(
-                "<td><carlos:encode value='<%= (String) curform.get(\"formSubject\") %>' context=\"html\"/></td>"))
-                .isFalse();
-    }
-
-    @ParameterizedTest(name = "{0} -> {1}")
-    @CsvSource({
-            "formName, html",
-            "formSubject, html",
-            "formDate, html",
-            "fdid, uriComponent",
-            "fdid, htmlAttribute"
-    })
     @DisplayName("should encode each listed instance value for the context it is printed in")
-    void shouldEncodeInstanceValue_forItsOutputContext(String field, String context) {
-        assertThat(encodedContexts(field))
-                .as("curform.get(\"%s\") encoded as %s", field, context)
-                .contains(context);
+    void shouldEncodeInstanceValues_forTheirOutputContexts() {
+        assertThat(page)
+                .contains("<carlos:encode value=\"${curform.formName}\"/>")
+                .contains("<carlos:encode value=\"${curform.formSubject}\"/>")
+                .contains("<carlos:encode value=\"${curform.formDate}\"/>")
+                .contains("fdid=${carlos:forUriComponent(curform.fdid)}")
+                .contains("name=\"fdid\" value=\"${carlos:forHtmlAttribute(curform.fdid)}\"");
     }
 
     @Test

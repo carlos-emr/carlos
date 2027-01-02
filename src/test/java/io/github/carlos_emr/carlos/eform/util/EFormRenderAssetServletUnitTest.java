@@ -53,25 +53,25 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 /**
- * Unit tests for {@link EFormRenderAssetServlet}.
+ * Unit tests for {@link EFormRenderAssetController}.
  *
  * @since 2026-12-19
  */
 @Tag("unit")
 @Tag("eform")
 @Isolated("Mutates global CarlosProperties EFORM_IMAGES_DIR during file streaming tests")
-@DisplayName("EFormRenderAssetServlet Unit Tests")
+@DisplayName("EFormRenderAssetController Unit Tests")
 class EFormRenderAssetServletUnitTest extends CarlosUnitTestBase {
 
     private static final String EFORM_IMAGES_DIR_PROP = "EFORM_IMAGES_DIR";
 
     private SecurityInfoManager securityInfoManager;
-    private EFormRenderAssetServlet servlet;
+    private EFormRenderAssetController controller;
 
     @BeforeEach
     void setUp() {
         securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
-        servlet = new EFormRenderAssetServlet();
+        controller = new EFormRenderAssetController(securityInfoManager);
     }
 
     @Test
@@ -80,7 +80,7 @@ class EFormRenderAssetServletUnitTest extends CarlosUnitTestBase {
         request.addHeader("X-Forwarded-For", "198.51.100.2");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        servlet.doGet(request, response);
+        controller.renderAsset(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
     }
@@ -104,7 +104,7 @@ class EFormRenderAssetServletUnitTest extends CarlosUnitTestBase {
             okReq.setCookies(new Cookie(EFormRendererRequestAuthorization.COOKIE_NAME, session.cookieValue()));
             okReq.setParameter("imagefile", "allowed.png");
             MockHttpServletResponse okResp = new MockHttpServletResponse();
-            servlet.doGet(okReq, okResp);
+            controller.renderAsset(okReq, okResp);
 
             assertThat(okResp.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(okResp.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
@@ -117,7 +117,7 @@ class EFormRenderAssetServletUnitTest extends CarlosUnitTestBase {
             deniedReq.setCookies(new Cookie(EFormRendererRequestAuthorization.COOKIE_NAME, session.cookieValue()));
             deniedReq.setParameter("imagefile", "other.png");
             MockHttpServletResponse deniedResp = new MockHttpServletResponse();
-            servlet.doGet(deniedReq, deniedResp);
+            controller.renderAsset(deniedReq, deniedResp);
 
             assertThat(deniedResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         } finally {
@@ -138,7 +138,7 @@ class EFormRenderAssetServletUnitTest extends CarlosUnitTestBase {
         try {
             MockHttpServletRequest htmlReq = authenticatedRequest("letter.html");
             MockHttpServletResponse htmlResp = new MockHttpServletResponse();
-            servlet.doGet(htmlReq, htmlResp);
+            controller.renderAsset(htmlReq, htmlResp);
 
             assertThat(htmlResp.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(htmlResp.getHeader("Content-Security-Policy")).isEqualTo("sandbox");
@@ -146,7 +146,7 @@ class EFormRenderAssetServletUnitTest extends CarlosUnitTestBase {
 
             MockHttpServletRequest badExtReq = authenticatedRequest("notes.exe");
             MockHttpServletResponse badExtResp = new MockHttpServletResponse();
-            servlet.doGet(badExtReq, badExtResp);
+            controller.renderAsset(badExtReq, badExtResp);
 
             assertThat(badExtResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         } finally {
@@ -156,9 +156,9 @@ class EFormRenderAssetServletUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldSanitizeControlQuotesAndSemicolons_inContentDispositionFilename() {
-        assertThat(EFormRenderAssetServlet.sanitizeDispositionFilename("a\"b'c;d\r\n.png"))
+        assertThat(EFormRenderAssetController.sanitizeDispositionFilename("a\"b'c;d\r\n.png"))
                 .isEqualTo("abcd.png");
-        assertThat(EFormRenderAssetServlet.sanitizeDispositionFilename("\"\";\r\n"))
+        assertThat(EFormRenderAssetController.sanitizeDispositionFilename("\"\";\r\n"))
                 .isEqualTo("asset");
     }
 

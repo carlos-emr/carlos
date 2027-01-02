@@ -1,27 +1,27 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * Request-boundary filters around Struts actions (issue #5305), checked on a deployed install.
+ * Request-boundary filters around every page (issue #5305), checked on a deployed install.
  *
  * web.xml now maps DbConnectionFilter (legacy JDBC cleanup) as the first application filter and
- * UserActivityFilter (inactivity policy) between LoginFilter and Struts; before, both sat after
- * struts2-execute and never ran for a Struts action. This check drives the deployment through
+ * UserActivityFilter (inactivity policy) between LoginFilter and the pages; before, both sat after
+ * them and never ran for a page. This check drives the deployment through
  * the paths the move changed. The filter order itself, exactly-once cleanup and the inactivity
  * redirect (which needs a two-hour-old session) are proven in
  * RequestBoundaryFilterOrderIntegrationTest; this is the end-to-end regression on the real stack.
  *
  * User path: login page ▸ Schedule; legacy Annual form opened for the owned patient
- * (form/forwardshortcutname, a Struts action whose JSP reads through legacy JDBC); Schedule top
+ * (form/forwardshortcutname, whose JSP reads through legacy JDBC); Schedule top
  * bar ▸ Logout.
  *
  * Asserted:
- *  1. anonymous requests to a public Struts page, the session heartbeat and a static asset set
+ *  1. anonymous requests to a public page, the session heartbeat and a static asset set
  *     no JSESSIONID: the activity filter, now in front of every request, never creates a session;
  *  2. a signed-in session's heartbeat answers JSON {"valid":true} with and without
  *     autoRefresh=true, never a redirect, and the session stays signed in;
  *  3. opening the legacy Annual form repeatedly renders it each time and leaves the number of
  *     MariaDB connections on the CARLOS database where it was (connections are returned at the
- *     end of every Struts request);
+ *     end of every request for a page);
  *  4. Logout loads /logoutPage once and posts /logout once, landing on the login page: neither
  *     logout route is redirected back into the other.
  *

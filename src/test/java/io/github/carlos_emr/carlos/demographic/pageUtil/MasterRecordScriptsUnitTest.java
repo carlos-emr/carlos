@@ -17,13 +17,12 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Base64;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.demographic.gate.ViewDemographicEditDemographicJs2Action;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -59,18 +58,16 @@ class MasterRecordScriptsUnitTest extends CarlosWebTestBase {
 
     @Test
     void clinicHookUsesTheExactLinkedBytesForRegistrationAndEdit() throws Exception {
-        mockRequest.setParameter("asset", "extension");
         String source = "window.clinicLabel = 'Santé';";
         byte[] bytes = source.getBytes(StandardCharsets.UTF_8);
         String expected = "sha384-" + Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-384").digest(bytes));
         when(settings.getProperty("demographicExtJScript", "")).thenReturn(
                 "<script type=\"text/javascript\">" + source + "</script>", source);
         assertThat(MasterRecordScriptOptions.from(settings, false).extensionIntegrity()).isEqualTo(expected);
-        denyPrivilege("_demographic", "r");
-        allowPrivilege("_demographic", "w");
+        allowPrivilege("_demographic", "r");
         try (var properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(settings);
-            assertThat(new ViewDemographicEditDemographicJs2Action().execute()).isEqualTo(ActionSupport.NONE);
+            askForTheScript();
         }
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(bytes);
         assertThat(mockResponse.getContentType()).startsWith("application/javascript");
@@ -78,15 +75,18 @@ class MasterRecordScriptsUnitTest extends CarlosWebTestBase {
     }
 
     @Test
-    void legacyRouteRetainsItsReadCheckAndResult() throws Exception {
-        var action = new ViewDemographicEditDemographicJs2Action();
-        allowPrivilege("_demographic", "r");
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+    void shouldRefuseTheScript_withoutTheRightToReadPatients() throws Exception {
         denyPrivilege("_demographic", "r");
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
-        mockRequest.setParameter("asset", "extension");
-        denyPrivilege("_demographic", "w");
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+
+        assertThatThrownBy(this::askForTheScript).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
+    }
+
+    private void askForTheScript() throws Exception {
+        mockRequest.setMethod("GET");
+        assertThat(PageRequests.answer(new DemographicExtensionScriptController(), "send",
+                mockSecurityInfoManager, mockRequest, mockResponse)).isNull();
     }
 }

@@ -28,55 +28,29 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 
-<%@ page import="java.lang.*" %>
-<html>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <meta charset="UTF-8">
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/encounter/insertTemplate.js" defer="defer"/>
         <title></title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
     </head>
 
-    <script language="javascript">
-
-        function write2Parent(text) {
-
-            opener.document.encForm.enTextarea.value = opener.document.encForm.enTextarea.value + "\n\n" + text;
-            opener.setTimeout("document.encForm.enTextarea.scrollTop=2147483647", 0);  // setTimeout is needed to allow browser to realize that text field has been updated
-            opener.document.encForm.enTextarea.focus();
-            window.close();
-        }
-
-
-    </script>
-
-    <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/styles.css">
     <body topmargin="0" leftmargin="0" vlink="#0000FF">
-    <table>
-        <tr>
-            <td><fmt:message key="encounter.insertTemplate.processing"/></td>
-            <%
-                String tmplValue = (String) request.getAttribute("templateValue");
-            %>
-            <script>
-            <% if (tmplValue != null && !tmplValue.isEmpty()) { %>
-                var text = "<carlos:encode value='<%= tmplValue %>' context="javaScriptBlock"/>";
-                write2Parent(text);
-            <% } else { %>
-                window.close();
-            <% } %>
-            </script>
-        </tr>
-    </table>
-
-
+    <div data-start="encounter.insert-template" data-template-value="${carlos:forJsonAttribute(templateValue)}">
+        <table>
+            <tr>
+                <td><fmt:message key="encounter.insertTemplate.processing"/></td>
+            </tr>
+        </table>
+    </div>
     </body>
 </html>
-
-
-<%-- <%=request.getAttribute("templateValue")%> --%>

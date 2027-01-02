@@ -28,248 +28,36 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
-"http://www.w3.org/TR/html4/loose.dtd">
 <%-- This JSP is the first page you see when you enter 'report by template' --%>
-
-
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-
-
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    Provider provider = loggedInInfo.getLoggedInProvider();
-%>
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8">
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title>CARLOS Jobs</title>
-        <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-        <script src="<%=request.getContextPath() %>/js/global.js"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-        <script src="<%=request.getContextPath() %>/share/javascript/Oscar.js"></script>
-
-        <style>
-            .red {
-                color: red
-            }
-
-        </style>
-        <%
-            String flowsheetId = request.getParameter("flowsheetId");
-            String measurementType = request.getParameter("measurementType");
-        %>
-        <script>
-            document.addEventListener('DOMContentLoaded', function () {
-
-                loadValidations();
-                loadWarnings();
-                loadTargets();
-            });
-
-            function loadItem() {
-                <c:set var="__enc_1"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
-                <c:set var="__enc_2"><carlos:encode value='<%= measurementType %>' context="uriComponent"/></c:set>
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=getFlowsheetItem&flowsheetId=<carlos:encode value='${__enc_1}' context="javaScript"/>&measurementType=<carlos:encode value='${__enc_2}' context="javaScript"/>", {},
-                    function (xml) {
-                        document.getElementById('displayName').value = xml.displayName;
-                        document.getElementById('guideline').value = xml.guideline;
-                        document.getElementById('graphable').value = xml.graphable;
-                        document.getElementById('measuringInstruction').value = xml.measuringInstruction;
-                        document.getElementById('validations').value = xml.validationId;
-                    });
-            }
-
-            function loadValidations() {
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=getValidations", {},
-                    function (xml) {
-                        var arr = [];
-                        if (Array.isArray(xml.results)) {
-                            arr = xml.results;
-                        } else if (xml.results) {
-                            arr = [xml.results];
-                        }
-
-                        var $select = jQuery('#validations');
-                        for (var i = 0; i < arr.length; i++) {
-                            if (!arr[i]) {
-                                continue;
-                            }
-                            $select.append(jQuery('<option>')
-                                .val(arr[i].id != null ? arr[i].id : '')
-                                .text(arr[i].name != null ? arr[i].name : ''));
-                        }
-
-                        loadItem();
-                    });
-            }
-
-            function loadWarnings() {
-                <c:set var="__enc_3"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
-                <c:set var="__enc_4"><carlos:encode value='<%= measurementType %>' context="uriComponent"/></c:set>
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=getWarnings&flowsheetId=<carlos:encode value='${__enc_3}' context="javaScript"/>&measurementType=<carlos:encode value='${__enc_4}' context="javaScript"/>", {},
-                    function (xml) {
-                        var tbody = jQuery("#warningTable tbody");
-                        tbody.empty();
-
-                        var rules = Array.isArray(xml.rules) ? xml.rules : [];
-                        for (var x = 0; x < rules.length; x++) {
-                            (function (rule) {
-                                if (!rule) {
-                                    return;
-                                }
-                                var $tr = jQuery('<tr>');
-                                var $removeLink = jQuery('<a>')
-                                    .attr({
-                                        href: 'javascript:void(0)',
-                                        title: 'Remove',
-                                        'aria-label': 'Remove'
-                                    })
-                                    .on('click', function () { removeWarning(rule.hash); })
-                                    .append(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="color:#dc3545;vertical-align:middle;">' +
-                                        '<path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>' +
-                                        '</svg>'
-                                    );
-                                $tr.append(jQuery('<td>').append($removeLink));
-                                $tr.append(jQuery('<td>').text(rule.strength != null ? rule.strength : ''));
-                                $tr.append(jQuery('<td>').text(rule.type != null ? rule.type : ''));
-                                $tr.append(jQuery('<td>').text(rule.param != null ? rule.param : ''));
-                                $tr.append(jQuery('<td>').text(rule.value != null ? rule.value : ''));
-                                tbody.append($tr);
-                            })(rules[x]);
-                        }
-                    });
-            }
-
-            function loadTargets() {
-                <c:set var="__enc_5"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
-                <c:set var="__enc_6"><carlos:encode value='<%= measurementType %>' context="uriComponent"/></c:set>
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=getTargets&flowsheetId=<carlos:encode value='${__enc_5}' context="javaScript"/>&measurementType=<carlos:encode value='${__enc_6}' context="javaScript"/>", {},
-                    function (xml) {
-                        var tbody = jQuery("#targetTable tbody");
-                        tbody.empty();
-
-                        var rules = Array.isArray(xml.rules) ? xml.rules : [];
-                        for (var x = 0; x < rules.length; x++) {
-                            (function (rule) {
-                                if (!rule) {
-                                    return;
-                                }
-                                var $tr = jQuery('<tr>');
-                                var $removeLink = jQuery('<a>')
-                                    .attr({
-                                        href: 'javascript:void(0)',
-                                        title: 'Remove',
-                                        'aria-label': 'Remove'
-                                    })
-                                    .on('click', function () { removeTarget(rule.hash); })
-                                    .append(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="color:#dc3545;vertical-align:middle;">' +
-                                        '<path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>' +
-                                        '</svg>'
-                                    );
-                                $tr.append(jQuery('<td>').append($removeLink));
-                                $tr.append(jQuery('<td>').text(rule.indicator != null ? rule.indicator : ''));
-                                $tr.append(jQuery('<td>').text(rule.type != null ? rule.type : ''));
-                                $tr.append(jQuery('<td>').text(rule.param != null ? rule.param : ''));
-                                $tr.append(jQuery('<td>').text(rule.value != null ? rule.value : ''));
-                                tbody.append($tr);
-                            })(rules[x]);
-                        }
-                    });
-            }
-
-            function saveItem() {
-                jQuery.post('<%=request.getContextPath()%>/admin/Flowsheet?method=saveFlowsheetItem',
-                    jQuery('#theForm').serialize(),
-                    function (data) {
-                        <c:set var="__enc_7"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
-                        location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetEditor?id=<carlos:encode value='${__enc_7}' context="javaScript"/>';
-                    }).fail(function () {
-                        document.getElementById('save-error').hidden = false;
-                    });
-            }
-
-            function addNewWarning() {
-                <c:set var="__enc_8"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
-                <c:set var="__enc_9"><carlos:encode value='<%= measurementType %>' context="uriComponent"/></c:set>
-                location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetAddWarning?flowsheetId=<carlos:encode value='${__enc_8}' context="javaScript"/>&measurementType=<carlos:encode value='${__enc_9}' context="javaScript"/>';
-            }
-
-            function addNewTarget() {
-                <c:set var="__enc_10"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
-                <c:set var="__enc_11"><carlos:encode value='<%= measurementType %>' context="uriComponent"/></c:set>
-                location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetAddTarget?flowsheetId=<carlos:encode value='${__enc_10}' context="javaScript"/>&measurementType=<carlos:encode value='${__enc_11}' context="javaScript"/>';
-            }
-
-            function updateDetails() {
-                var template = document.getElementById('template').value;
-
-                $.post('<%=request.getContextPath()%>/admin/Flowsheet?method=getTemplateDetails', {template: template}, function (data) {
-                    //  loadFlowsheet();
-                });
-            }
-
-            function removeWarning(hash) {
-                jQuery.post('<%=request.getContextPath()%>/admin/Flowsheet?method=removeWarning', {
-                        flowsheetId: '<carlos:encode value='<%= flowsheetId %>' context="javaScriptBlock"/>',
-                        type: '<carlos:encode value='<%= measurementType %>' context="javaScriptBlock"/>',
-                        hash: hash
-                    },
-                    function (data) {
-                        loadWarnings();
-                    });
-            }
-
-            function removeTarget(hash) {
-                jQuery.post('<%=request.getContextPath()%>/admin/Flowsheet?method=removeTarget', {
-                        flowsheetId: '<carlos:encode value='<%= flowsheetId %>' context="javaScriptBlock"/>',
-                        type: '<carlos:encode value='<%= measurementType %>' context="javaScriptBlock"/>',
-                        hash: hash
-                    },
-                    function (data) {
-                        loadTargets();
-                    });
-            }
-
-        </script>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+        <carlos:script src="/share/javascript/Oscar.js" defer="defer"/>
+        <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/encounter/flowsheet/carlosFlowsheetItemEditor.js" defer="defer"/>
     </head>
 
-    <body>
+    <body data-start="encounter.flowsheetItemEditor" data-settings="${carlos:forJsonAttribute(page.settings())}">
     <h2>Flowsheet Item Editor</h2>
     <br/>
     <p id="save-error" role="alert" hidden><fmt:message key="flowsheet.itemSaveError"/></p>
     <form name="theForm" id="theForm">
-        <input type="hidden" name="flowsheetId" value="<carlos:encode value='<%= flowsheetId %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="measurementType" value="<carlos:encode value='<%= measurementType %>' context="htmlAttribute"/>"/>
+        <input type="hidden" name="flowsheetId" value="${carlos:forHtmlAttribute(page.flowsheetId())}"/>
+        <input type="hidden" name="kind" value="${carlos:forHtmlAttribute(page.kind())}"/>
+        <input type="hidden" name="measurementType" value="${carlos:forHtmlAttribute(page.measurementType())}"/>
 
         <table style="width:20%">
             <tr>
@@ -304,7 +92,7 @@
             </tr>
             <tr>
                 <td colspan="2">
-                    <input type="button" value="Save" onClick="saveItem()"/>
+                    <input type="button" value="Save" data-on-click="encounter.flowsheetItemEditor.save"/>
                 </td>
             </tr>
         </table>
@@ -316,32 +104,35 @@
     <b>Recommendations/Warnings:</b>
     <table id="warningTable" class="table table-bordered table-striped table-hover table-sm" style="width:70%">
         <thead>
-        <th></th>
-        <th>Type</th>
-        <th>Condition</th>
-        <th>Parameter</th>
-        <th>Value</th>
+        <tr>
+            <th></th>
+            <th>Type</th>
+            <th>Condition</th>
+            <th>Parameter</th>
+            <th>Value</th>
+        </tr>
         </thead>
         <tbody>
         </tbody>
     </table>
-    <input type="button" class="btn btn-primary" value="Add New" onClick="addNewWarning()"/>
+    <input type="button" class="btn btn-primary" value="Add New" data-on-click="encounter.flowsheetItemEditor.addWarning"/>
     <br/>
     <br/>
 
     <b>Targets:</b>
     <table id="targetTable" class="table table-bordered table-striped table-hover table-sm" style="width:70%">
         <thead>
-        <th></th>
-        <th>Indicator</th>
-        <th>Type</th>
-        <th>Parameter</th>
-        <th>Value</th>
-
+        <tr>
+            <th></th>
+            <th>Indicator</th>
+            <th>Type</th>
+            <th>Parameter</th>
+            <th>Value</th>
+        </tr>
         </thead>
         <tbody>
         </tbody>
     </table>
-    <input type="button" class="btn btn-primary" value="Add New" onClick="addNewTarget()"/>
+    <input type="button" class="btn btn-primary" value="Add New" data-on-click="encounter.flowsheetItemEditor.addTarget"/>
     </body>
 </html>

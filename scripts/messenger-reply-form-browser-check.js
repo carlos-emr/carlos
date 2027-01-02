@@ -53,25 +53,81 @@ const { assertReplyPost } = require('./messenger-reply-send-archive-playwright-c
 
     // Use the actual compose-page initialization and editor. A restored draft
     // used to gain a leading newline on every refusal, hidden by textarea-only checks.
-    await page.goto('https://fixture.test/');
-    await page.locator('textarea').fill(expected.message);
-    await page.addScriptTag({ path: path.join(__dirname, '../src/main/webapp/library/toastui/toastui-editor-all.min.js') });
-    const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/messenger/CreateMessage.jsp'), 'utf8');
-    const initialize = jsp.match(/editor\.setMarkdown\([^;]+;\s*editor\.moveCursorToStart\(\);/)[0];
-    const recovered = await page.evaluate(source => {
-      const editor = new toastui.Editor({ el: document.getElementById('messagediv'), initialEditType: 'wysiwyg',
-        usageStatistics: false });
-      const initializeEditor = new Function('editor', 'submissionerror', source);
-      initializeEditor(editor, 'No valid recipients selected');
-      const draft = editor.getMarkdown();
-      initializeEditor(editor, 'No valid recipients selected');
-      const repeated = editor.getMarkdown();
-      initializeEditor(editor, '');
-      return { draft, repeated, freshReply: editor.getMarkdown() };
-    }, initialize);
-    assert.equal(recovered.draft, expected.message, 'The restored editor must retain the draft without a new blank line');
-    assert.equal(recovered.repeated, expected.message, 'Repeated refusal must preserve the draft');
-    assert.equal(recovered.freshReply, `\n${expected.message}`, 'Fresh replies retain the blank line before their quote');
+    const web = path.join(__dirname, '../src/main/webapp');
+    const jsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/messenger/CreateMessage.jsp'), 'utf8');
+    assert.ok(/<carlos:script src="\/library\/dompurify\/purify\.min\.js"/.test(jsp), 'CreateMessage.jsp loads DOMPurify');
+    assert.ok(/<carlos:script src="\/js\/carlosPage\.js"/.test(jsp), 'CreateMessage.jsp loads carlosPage.js');
+    assert.ok(/<carlos:script src="\/share\/javascript\/messengerMarkdown\.js"/.test(jsp),
+      'CreateMessage.jsp loads messengerMarkdown.js');
+    assert.ok(/<carlos:script src="\/js\/messenger\/createMessage\.js"/.test(jsp),
+      'CreateMessage.jsp loads createMessage.js');
+    assert.ok(/data-start="messenger\.createMessage"/.test(jsp), 'CreateMessage.jsp starts messenger.createMessage');
+    const createMessageJsPath = path.join(web, 'js/messenger/createMessage.js');
+    const createMessageJs = fs.readFileSync(createMessageJsPath, 'utf8');
+    assert.match(createMessageJs, /editor\.setMarkdown\([^;]+;\s*editor\.moveCursorToStart\(\);/,
+      'createMessage.js initializes the editor markdown and cursor position');
+    const escapeHtml = value => value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+    const captureEditorDraft = async (initialBody, submissionError) => {
+      const editorPage = await browser.newPage();
+      const editorErrors = [];
+      editorPage.on('pageerror', error => editorErrors.push(error.message));
+      try {
+        const settingsJson = JSON.stringify({
+          attachmentKey: 'fixture-key',
+          answeredMessageId: 0,
+          chartPatientNo: '',
+          demographicNo: '',
+          demoName: '',
+          submissionError,
+          searchDemoUrl: '',
+          searchAutocompleteUrl: '',
+          attachmentFramesetUrl: '',
+          subjectMaxLength: 100,
+          editorLanguage: 'en-US',
+          editorLoadWarning: 'Editor failed to load',
+          msgEmptyMessage: 'Message is empty',
+          msgNoProvider: 'No provider selected',
+          msgSubjectTooLong: 'Subject too long',
+          msgSelectDemographic: 'Select demographic',
+        });
+        await editorPage.route('https://fixture.test/**', route => route.fulfill({
+          contentType: 'text/html; charset=utf-8',
+          body: `<!doctype html><meta charset="utf-8">`
+            + `<div data-start="messenger.createMessage" data-settings="${escapeHtml(settingsJson)}">`
+            + `<div id="msg-alert-container"></div>`
+            + `<form method="post" accept-charset="UTF-8">`
+            + `<input name="archiveMessageId" value="123"><input name="archiveAfterSend" value="">`
+            + `<input name="subject" id="subject"><div id="messagediv"></div>`
+            + `<textarea name="message">${escapeHtml(initialBody)}</textarea>`
+            + `<input name="provider" type="checkbox" value="1-0" checked>`
+            + `<button type="button" id="capture" data-on-click="messenger.prepareSend">Capture</button>`
+            + `</form></div>`,
+        }));
+        await editorPage.goto('https://fixture.test/');
+        await editorPage.addScriptTag({ path: path.join(web, 'library/dompurify/purify.min.js') });
+        await editorPage.addScriptTag({ path: path.join(web, 'library/toastui/toastui-editor-all.min.js') });
+        await editorPage.addScriptTag({ path: path.join(web, 'share/javascript/messengerMarkdown.js') });
+        await editorPage.addScriptTag({ path: path.join(web, 'js/carlosPage.js') });
+        await editorPage.addScriptTag({ path: createMessageJsPath });
+        await editorPage.locator('#capture').click();
+        const markdown = await editorPage.locator('textarea[name="message"]').inputValue();
+        assert.deepEqual(editorErrors, []);
+        return markdown;
+      } finally {
+        await editorPage.close();
+      }
+    };
+    const draft = await captureEditorDraft(expected.message, 'No valid recipients selected');
+    const repeated = await captureEditorDraft(draft, 'No valid recipients selected');
+    const freshReply = await captureEditorDraft(expected.message, '');
+    assert.equal(draft, expected.message, 'The restored editor must retain the draft without a new blank line');
+    assert.equal(repeated, expected.message, 'Repeated refusal must preserve the draft');
+    assert.equal(freshReply, `\n${expected.message}`, 'Fresh replies retain the blank line before their quote');
     console.log('PASS messenger refused draft editor restoration');
   } finally {
     await browser.close();

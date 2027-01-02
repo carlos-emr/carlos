@@ -100,11 +100,8 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
 public class Hl7textResultsData {
 
     private static Logger logger = MiscUtils.getLogger();
-    private static ConsultDocsDao consultDocsDao = SpringUtils.getBean(ConsultDocsDao.class);
-    private static ConsultResponseDocDao consultResponseDocDao = SpringUtils.getBean(ConsultResponseDocDao.class);
     private static Hl7TextInfoDao hl7TxtInfoDao = SpringUtils.getBean(Hl7TextInfoDao.class);
     private static PatientLabRoutingDao patientLabRoutingDao = SpringUtils.getBean(PatientLabRoutingDao.class);
-    private static EFormDocsDao eformDocsDao = SpringUtils.getBean(EFormDocsDao.class);
 
     private Hl7textResultsData() {
         // no one should instantiate this
@@ -1411,41 +1408,41 @@ public class Hl7textResultsData {
     // Populates labs to consult request
     public static ArrayList<LabResultData> populateHL7ResultsData(String demographicNo, String consultationId, boolean attached) {
         List<LabResultData> attachedLabs = new ArrayList<LabResultData>();
-        for (Object[] o : consultDocsDao.findLabs(ConversionUtils.fromIntString(consultationId))) {
+        for (Object[] o : SpringUtils.getBean(ConsultDocsDao.class).findLabs(ConversionUtils.fromIntString(consultationId))) {
             if (!"HL7".equals(((PatientLabRouting) o[1]).getLabType())) continue;
             ConsultDocs c = (ConsultDocs) o[0];
             LabResultData lbData = new LabResultData(LabResultData.HL7TEXT);
             lbData.labPatientId = ConversionUtils.toIntString(c.getDocumentNo());
             attachedLabs.add(lbData);
         }
-        List<Object[]> labsHl7 = hl7TxtInfoDao.findByDemographicId(ConversionUtils.fromIntString(demographicNo));
+        List<Object[]> labsHl7 = currentInfoDao().findByDemographicId(ConversionUtils.fromIntString(demographicNo));
         return populateHL7ResultsData(attachedLabs, labsHl7, attached);
     }
 
     public static ArrayList<LabResultData> populateHL7ResultsDataEForm(String demographicNo, String fdid, boolean attached) {
         List<LabResultData> attachedLabs = new ArrayList<LabResultData>();
-        for (Object[] o : eformDocsDao.findLabs(ConversionUtils.fromIntString(fdid))) {
+        for (Object[] o : SpringUtils.getBean(EFormDocsDao.class).findLabs(ConversionUtils.fromIntString(fdid))) {
             if (!"HL7".equals(((PatientLabRouting) o[1]).getLabType())) continue;
             EFormDocs c = (EFormDocs) o[0];
             LabResultData lbData = new LabResultData(LabResultData.HL7TEXT);
             lbData.labPatientId = ConversionUtils.toIntString(c.getDocumentNo());
             attachedLabs.add(lbData);
         }
-        List<Object[]> labsHl7 = hl7TxtInfoDao.findByDemographicId(ConversionUtils.fromIntString(demographicNo));
+        List<Object[]> labsHl7 = currentInfoDao().findByDemographicId(ConversionUtils.fromIntString(demographicNo));
         return populateHL7ResultsData(attachedLabs, labsHl7, attached);
     }
 
     // Populates labs to consult response
     public static ArrayList<LabResultData> populateHL7ResultsDataConsultResponse(String demographicNo, String consultationId, boolean attached) {
         List<LabResultData> attachedLabs = new ArrayList<LabResultData>();
-        for (Object[] o : consultResponseDocDao.findLabs(ConversionUtils.fromIntString(consultationId))) {
+        for (Object[] o : SpringUtils.getBean(ConsultResponseDocDao.class).findLabs(ConversionUtils.fromIntString(consultationId))) {
             if (!"HL7".equals(((PatientLabRouting) o[1]).getLabType())) continue;
             ConsultResponseDoc c = (ConsultResponseDoc) o[0];
             LabResultData lbData = new LabResultData(LabResultData.HL7TEXT);
             lbData.labPatientId = ConversionUtils.toIntString(c.getDocumentNo());
             attachedLabs.add(lbData);
         }
-        List<Object[]> labsHl7 = hl7TxtInfoDao.findByDemographicId(ConversionUtils.fromIntString(demographicNo));
+        List<Object[]> labsHl7 = currentInfoDao().findByDemographicId(ConversionUtils.fromIntString(demographicNo));
         return populateHL7ResultsData(attachedLabs, labsHl7, attached);
     }
 

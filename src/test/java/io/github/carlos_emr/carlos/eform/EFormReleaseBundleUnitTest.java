@@ -5,7 +5,6 @@
 package io.github.carlos_emr.carlos.eform;
 
 import io.github.carlos_emr.carlos.eform.data.EForm;
-import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -24,6 +23,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -67,10 +67,10 @@ class EFormReleaseBundleUnitTest {
         }
         ArgumentCaptor<EForm> saved = ArgumentCaptor.forClass(EForm.class);
         List<String> warnings;
-        try (var folder = mockStatic(ImageUpload2Action.class); var forms = mockStatic(EFormUtil.class)) {
-            folder.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
+        try (var folder = mockStatic(EFormImageFolder.class); var forms = mockStatic(EFormUtil.class)) {
+            folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
 
-            warnings = new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(bytes.toByteArray()));
+            warnings = new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(bytes.toByteArray()));
 
             forms.verify(() -> EFormUtil.saveEForm(saved.capture()));
         }
@@ -101,9 +101,9 @@ class EFormReleaseBundleUnitTest {
             zip.closeEntry();
         }
 
-        try (var folder = mockStatic(ImageUpload2Action.class); var forms = mockStatic(EFormUtil.class)) {
-            folder.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
-            var importer = new EFormExportZip(registrations -> {
+        try (var folder = mockStatic(EFormImageFolder.class); var forms = mockStatic(EFormUtil.class)) {
+            folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
+            var importer = new EFormExportZip(_ -> {
                 throw new AssertionError("A form without HTML reached registration");
             });
 

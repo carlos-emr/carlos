@@ -47,9 +47,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 class BcBillingCodeFormsRegressionTest {
 
     private static final Path BC_JSP = Path.of("src", "main", "webapp", "WEB-INF", "jsp", "billing", "CA", "BC");
+    private static final Path BC_JS = Path.of("src", "main", "webapp", "js", "billing", "CA", "BC");
 
     private static String read(String page) throws IOException {
         return Files.readString(BC_JSP.resolve(page), StandardCharsets.UTF_8);
+    }
+
+    private static String readJs(String script) throws IOException {
+        return Files.readString(BC_JS.resolve(script), StandardCharsets.UTF_8);
     }
 
     @ParameterizedTest
@@ -57,11 +62,13 @@ class BcBillingCodeFormsRegressionTest {
     @DisplayName("should name the Add form the way its price check looks it up")
     void shouldNameAddForm_forItsPriceCheck(String page) throws IOException {
         String jsp = read(page);
+        String js = readJs("billingAddCode.js");
 
         // checkUnits() reads document.BillingAddCodeForm; without the name it throws and the form posts unchecked.
+        assertThat(js).contains("document.BillingAddCodeForm");
         assertThat(jsp)
-                .contains("document.BillingAddCodeForm.value.value")
-                .contains("<form name=\"BillingAddCodeForm\" action=\"${pageContext.request.contextPath}/billing/CA/BC/billingAddCode\" method=\"post\" onsubmit=\"return checkUnits();\">");
+                .contains("<form name=\"BillingAddCodeForm\" action=\"${pageContext.request.contextPath}/billing/CA/BC/" + page.replace(".jsp", "") + "\" method=\"post\" data-on-submit=\"billing.bc.fee.checkUnits\"")
+                .contains("<carlos:script src=\"/js/billing/CA/BC/billingAddCode.js\" defer=\"defer\"/>");
     }
 
     @ParameterizedTest
@@ -70,7 +77,6 @@ class BcBillingCodeFormsRegressionTest {
     void shouldNotCallUndefinedSetValues_whenPageOpens(String page) throws IOException {
         String jsp = read(page);
 
-        // Only billingEditCode.jsp defines setValues; these two raised a script error on every open.
         assertThat(jsp).doesNotContain("setValues");
     }
 
@@ -81,7 +87,7 @@ class BcBillingCodeFormsRegressionTest {
 
         // As a checkbox the field could only ever send "on", never the code typed for it.
         assertThat(jsp)
-                .contains("<input type=\"text\" name=\"code\" maxlength=\"5\" />")
+                .contains("<input type=\"text\" name=\"code\" maxlength=\"5\" ")
                 .doesNotContain("<input type=\"checkbox\" name=\"code\"");
     }
 
@@ -90,10 +96,10 @@ class BcBillingCodeFormsRegressionTest {
     void shouldShowMissingDate_asEmptyOnEditPage() throws IOException {
         String jsp = read("billingEditCode.jsp");
 
-        // String.valueOf(null) put the word "null" in the date box, which the save then stored as no date.
+        // fmt:formatDate leaves null dates empty instead of rendering the literal word "null".
         assertThat(jsp)
-                .contains("String serviceDate = ConversionUtils.toDateString(bs.getBillingserviceDate());")
-                .contains("String terminationDate = ConversionUtils.toDateString(bs.getTerminationDate());")
+                .contains("<fmt:formatDate value=\"${bs.billingserviceDate}\" pattern=\"yyyy-MM-dd\" var=\"serviceDate\"/>")
+                .contains("<fmt:formatDate value=\"${bs.terminationDate}\" pattern=\"yyyy-MM-dd\" var=\"terminationDate\"/>")
                 .doesNotContain("String.valueOf(bs.getBillingserviceDate())")
                 .doesNotContain("String.valueOf(bs.getTerminationDate())");
     }
@@ -102,13 +108,15 @@ class BcBillingCodeFormsRegressionTest {
     @DisplayName("should show the saved fee row dates whatever shape the save answers them in")
     void shouldShowSavedDates_whateverTheirShape() throws IOException {
         String jsp = read("billingEditCode.jsp");
+        String js = readJs("billingEditCode.js");
 
+        assertThat(jsp).contains("<carlos:script src=\"/js/billing/CA/BC/billingEditCode.js\" defer=\"defer\"/>");
         // The save answers dates as epoch milliseconds, and an open-ended row's end date can be null; reading
         // .time off either left the row stuck in edit mode or showed NaN.
-        assertThat(jsp)
+        assertThat(js)
                 .contains("function shownDate(value) {")
                 .contains("if (value === null || value === undefined || value === '') {")
-                .contains("var d = new Date(typeof value === 'object' ? value.time : value);")
+                .contains("const d = new Date(typeof value === 'object' ? value.time : value);")
                 // In UTC, so a browser west of a UTC server does not show the day before.
                 .contains("d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0')")
                 .contains("textContent = shownDate(data.billingserviceDate);")

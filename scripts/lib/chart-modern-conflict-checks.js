@@ -9,6 +9,7 @@ const { waitForNavbars } = require('../echart-navbar-modules-playwright-checks')
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
 const { observeOwnedReload, provenReloadAborts } = require('./chart-reload-witness');
 const { retireOwnedChartPages } = require('./owned-chart-page-cleanup');
+const { pauseLockRenewal } = require('./chart-lock-cleanup');
 const q = h.sqlString;
 const NOTE = '#caseManagementEntryForm textarea[name="caseNote_note"]';
 const LOCK_COLUMNS = ['id', 'session_id', 'ip_address', 'provider_no', 'note_id', 'demographic_no', 'lock_acquired'];
@@ -54,7 +55,7 @@ const formIdentity = chart => chart.evaluate(() => {
   const form = document.forms.caseManagementEntryForm;
   return { patient: String(demographicNo), provider: String(providerNo), program: String(case_program_id),
     noteId: String(form.elements.noteId.value), token: form.elements.chartContext.value,
-    csrf: CarlosAjax.getCsrfToken(), endpoint: new URL(chartActionUrl('/CaseManagementEntry'), location.href).href,
+    csrf: CarlosAjax.getCsrfToken(), endpoint: new URL(noteActionUrl('releaseNoteLock'), location.href).href,
     message: draftSaveConflictMessage, timeOrigin: performance.timeOrigin, url: location.href };
 });
 
@@ -84,7 +85,7 @@ async function checkModernAutosaveConflict(s, { chart, otherChart, patient, othe
   };
   try {
     await s.step('a real modern autosave409 retains raw text and the last acknowledged draft', async () => {
-      await pause(chart); await pause(otherChart);
+      await pause(chart); await pause(otherChart); await pauseLockRenewal(s.context.pages());
       await autosave(chart, `${s.marker}-modern409 acknowledged baseline`);
       await pause(chart);
       form = await formIdentity(chart);
@@ -146,7 +147,7 @@ async function checkModernAutosaveConflict(s, { chart, otherChart, patient, othe
           if (request.frame().page() !== chart || request.method() !== 'POST' || request.url() !== form.endpoint) {
             releaseErrors.push('Native release left its owned page or signed endpoint');
           } else if (item.bodyAvailable && !(same([...fields.keys()].sort(),
-            ['CSRF-TOKEN', 'demographicNo', 'method', 'noteId', 'providerNo']) && fields.get('method') === 'releaseNoteLock'
+            ['CSRF-TOKEN', 'demographicNo', 'noteId', 'providerNo'])
             && fields.get('demographicNo') === patient && fields.get('providerNo') === s.provider
             && fields.get('noteId') === form.noteId && fields.get('CSRF-TOKEN') === form.csrf)) {
             releaseErrors.push('Native release payload differs from the owned form');
@@ -185,9 +186,11 @@ async function checkModernAutosaveConflict(s, { chart, otherChart, patient, othe
         const dialogs = await h.withExpectedDialogs(chart, async () => {
           await chart.locator(NOTE).press('ArrowLeft'); await loaded;
         });
-        h.assert(dialogs.length === 1 && dialogs[0].text === `${form.message}\n Do you wish to reopen the chart now?`,
-          'Accepted modern reopen did not use exactly its actual copy-first confirmation');
-        await waitForNavbars(chart, 30000); await pause(chart);
+        // The editor holds the refused text, so the browser asks a second time before the chart goes away (#7849).
+        h.assert(dialogs.length === 2 && dialogs[1].type === 'beforeunload'
+          && dialogs[0].type === 'confirm' && dialogs[0].text === `${form.message}\n Do you wish to reopen the chart now?`,
+          'Accepted modern reopen did not ask exactly twice: its copy-first confirmation, then the browser about the unsaved text');
+        await waitForNavbars(chart, 30000); await pause(chart); await pauseLockRenewal([chart]);
         const reopened = await formIdentity(chart);
         h.assert(reopened.timeOrigin !== form.timeOrigin && reopened.url === form.url
           && reopened.patient === patient && reopened.program === form.program && reopened.token === form.token,
@@ -221,8 +224,13 @@ async function checkModernAutosaveConflict(s, { chart, otherChart, patient, othe
         const afterA = readPatientState(s.sql, patient);
         assertPatientStateUnchanged({ ...beforeA, drafts: afterA.drafts }, afterA, 'Modern retry clinical state');
         assertPatientStateUnchanged(beforeB, readPatientState(s.sql, otherPatient), 'Modern retry bystander');
-        h.assert(same(readOtherDrafts(), otherDrafts) && same(s.sql.rows(LOCKS), [...locks.otherLocks, acquired[0]]
-          .sort((a, b) => Number(a[0]) - Number(b[0]))), 'Modern retry changed other drafts or lost its fresh lock');
+        // A draft save renews its own lock once that is 30 seconds old (#6992): only the time may move, and only forward.
+        const kept = s.sql.rows(LOCKS); const mine = kept.find(row => row[0] === acquired[0][0]);
+        const withoutTime = row => row.filter((_, i) => LOCK_COLUMNS[i] !== 'lock_acquired');
+        const lockTime = row => row[LOCK_COLUMNS.indexOf('lock_acquired')];
+        h.assert(same(readOtherDrafts(), otherDrafts) && same(kept.filter(row => row !== mine), locks.otherLocks)
+          && mine && same(withoutTime(mine), withoutTime(acquired[0])) && lockTime(mine) >= lockTime(acquired[0]),
+        'Modern retry changed other drafts or lost its fresh lock');
         evidence.reopen = { dialogs, newDocument: true, samePatientProgram: true, freshLockId: acquired[0][0], rawTextPersisted: true };
         await bounded(Promise.all(requests.map(item => item.terminalPromise)), 'Original native Request terminal events');
         const witness = await passive.finish(requests.length);

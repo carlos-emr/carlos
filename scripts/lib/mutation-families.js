@@ -433,9 +433,9 @@ function ticklerAdd(s) {
 }
 
 /**
- * Chart note Save (CaseManagementEntry method=save). The save posts the note form, but WHICH note
+ * Chart note Save (CaseManagementEntrySave). The save posts the note form, but WHICH note
  * it writes is the session's editor (the form bean the last `edit` stored), and the form must name
- * that editor (noteId) or the action refuses it as a stale form. The UI's own save turns the new
+ * that editor (noteId) or the server refuses it as a stale form. The UI's own save turns the new
  * note into a saved one, so a replay that is meant to write first opens a new note editor in the
  * same chart, as the New Note button does, and carries that editor's identity. A replay that is
  * meant to be refused is sent as captured with only the note text set to the tag: the note-write
@@ -446,7 +446,7 @@ function chartNoteSave(s) {
   const like = q(`%${prefix}%`);
   const noteIds = () => s.sql.rows(`SELECT note_id FROM casemgmt_note WHERE demographic_no=${s.patient} AND note LIKE ${like}`).map(([id]) => id);
   return {
-    key: 'note-save', label: 'chart note save (CaseManagementEntry)', route: /\/CaseManagementEntry$/, kind: 'create',
+    key: 'note-save', label: 'chart note save (CaseManagementEntrySave)', route: /\/CaseManagementEntrySave$/, kind: 'create',
     table: 'casemgmt_note', where: (tag) => `demographic_no=${s.patient} AND note LIKE ${q(`%${prefix}${tag}%`)}`,
     cleanup() {
       cleanupReplayPatientSupport(s, [['eChart', 'demographicNo']]);
@@ -470,8 +470,7 @@ function chartNoteSave(s) {
         (url) => this.route.test(url.pathname), () => chart.locator('#saveImg').first().click(), {
           acceptRequest:request=>{
             const form=new URLSearchParams(request.postData()||'');
-            return ['save','ajaxsave'].includes(form.get('method'))
-              && (form.get('caseNote_note')||form.get('noteTxt')||'').replace(/\r\n?/g,'\n')===text.replace(/\r\n?/g,'\n');
+            return (form.get('caseNote_note')||form.get('noteTxt')||'').replace(/\r\n?/g,'\n')===text.replace(/\r\n?/g,'\n');
           },
         });
     },
@@ -480,19 +479,19 @@ function chartNoteSave(s) {
       h.assert(field, 'The captured note save carries no note text field');
       const overrides = { [field]: `${prefix}${tag} note text` };
       // A refused replay goes as captured: the note-write privilege check answers before the
-      // session's editor is read (CaseManagementEntry2Action.noteSave, requireNoteWriteAccess).
+      // session's editor is read (CaseManagementEntryController.noteSave, requireNoteWriteAccess).
       if (!write) return { overrides };
       // A replay that must write needs the editor the form names. The UI's own save made the saved
       // note the session's editor, so the captured form (rendered while that note was new) is now
-      // a stale form, which the action answers 409 (fullFormNoteLock). The page gets a new editor
+      // a stale form, which the server answers with 409 (fullFormNoteLock). The page gets a new editor
       // from the New Note button, so the replay does too, and names the editor as that page does.
       const chart = await s.chart();
       await chart.locator('textarea[name="caseNote_note"]').first().waitFor({ state: 'visible', timeout: TIMEOUT });
       await chart.waitForLoadState('networkidle', { timeout: TIMEOUT }).catch(() => {});
-      const opened = await captureInContext(s.context, pathIs(this.route), () => chart.locator('#newNoteImg').first().click(), {
+      const opened = await captureInContext(s.context, pathIs(/\/CaseManagementEntry$/), () => chart.locator('#newNoteImg').first().click(), {
         acceptRequest: (request) => {
           const form = new URLSearchParams(request.postData() || '');
-          return form.get('method') === 'edit' && form.get('note_edit') === 'new';
+          return form.get('note_edit') === 'new';
         },
       });
       h.assert(opened.status === 200, `Opening a new note editor for the write control answered HTTP ${opened.status}`);
@@ -510,13 +509,13 @@ function chartNoteSave(s) {
 }
 
 /**
- * Rx Save Only (rx/WriteScript?parameterValue=updateSaveAllDrugs). The save posts the drug form,
+ * Rx Save Only (rx/writeScriptSaveAllDrugs). The save posts the drug form,
  * but WHAT it saves is the session's stash of staged cards, so a replay that is meant to write
  * stages a fresh custom drug in the same Rx window first and points the captured form at that
  * card (its random id renamed in every field, and the card's name set to the tag). A replay
  * that is meant to be refused is sent as captured with only the card's name set to the tag: the
- * privilege check runs before the stash is read (RxWriteScript2Action.execute, checkPrivilege then
- * resolveForWrite), and the owned count covers every drug the family's window could save.
+ * privilege check runs before the stash is read (@RequiresPrivilege of
+ * RxSavePrescriptionController), and the owned count covers every drug the family's window could save.
  */
 function rxSave(s) {
   const prefix = `${s.marker}-RX-`;
@@ -532,13 +531,13 @@ function rxSave(s) {
     h.assert(added.length === 1, `Staging a custom drug added ${added.length} cards`);
     const card = added[0].slice('drugName_'.length);
     await rx.locator(`#instructions_${card}`).fill('1 tab PO BID x 14 days');
-    // Leaving the instructions box posts them to the stash (rx/UpdateScript), which moves the card's
+    // Leaving the instructions box posts them to the stash (rx/writeScriptParseInstructions), which moves the card's
     // revision; the save is sent only once that answer is in, as when a prescriber clicks on. The
     // click lands on the Indication label (as double-submit-rx does), not Tab into Quantity: a
     // quantity box that still has focus posts updateQty when the window later loses focus, and for
     // a card a replayed save has already taken from the stash that request ends in a logged NPE.
     const [updated] = await Promise.all([
-      rx.waitForResponse((response) => response.request().method() === 'POST' && /\/rx\/UpdateScript$/.test(new URL(response.url()).pathname),
+      rx.waitForResponse((response) => response.request().method() === 'POST' && /\/rx\/writeScriptParseInstructions$/.test(new URL(response.url()).pathname),
         { timeout: TIMEOUT }),
       rx.locator(`label[for="jsonDxSearch_${card}"]`).click(),
     ]);
@@ -546,7 +545,7 @@ function rxSave(s) {
     return card;
   }
   return {
-    key: 'rx-save', label: 'Rx Save Only (rx/WriteScript updateSaveAllDrugs)', route: /\/rx\/WriteScript$/, kind: 'create',
+    key: 'rx-save', label: 'Rx Save Only (rx/writeScriptSaveAllDrugs)', route: /\/rx\/writeScriptSaveAllDrugs$/, kind: 'create',
     // Every drug the family's Rx window can save carries the prefix (each card is named for its
     // tag), so a replay that wrote ANY of them -- the tagged one, or a card still in a stash --
     // moves this count; `tag` only names the replay in messages.
@@ -575,7 +574,7 @@ function rxSave(s) {
       await rx.waitForLoadState('networkidle', { timeout: TIMEOUT }).catch(() => {});
       this.card = await stage(prefix + tag);
       return captureInContext(s.context,
-        (url) => this.route.test(url.pathname) && url.searchParams.get('parameterValue') === 'updateSaveAllDrugs',
+        (url) => this.route.test(url.pathname),
         () => rx.locator('#saveOnlyButton').click());
     },
     async aim(captured, tag, { write } = {}) {
@@ -611,7 +610,7 @@ function rxSave(s) {
 function allergyAdd(s) {
   const prefix = `${s.marker}-AL-`;
   return {
-    key: 'allergy-add', label: 'allergy add (rx/addAllergy2)', route: /\/rx\/addAllergy2$/, kind: 'create',
+    key: 'allergy-add', label: 'allergy add (rx/addAllergy)', route: /\/rx\/addAllergy$/, kind: 'create',
     table: 'allergies', where: (tag) => `demographic_no=${s.patient} AND reaction=${q(prefix + tag)}`,
     cleanup() {
       s.sql.execute(`DELETE FROM allergies WHERE demographic_no=${s.patient} AND reaction LIKE ${q(`${prefix}%`)}`);
@@ -824,7 +823,7 @@ function consultationRequest(s) {
     await page.waitForTimeout(250);
   }
   return {
-    key: 'consultation-request', label: 'consultation request (encounter/RequestConsultation)', route: /\/encounter\/RequestConsultation$/,
+    key: 'consultation-request', label: 'consultation request (encounter/RequestConsultationCreate)', route: /\/encounter\/RequestConsultationCreate$/,
     kind: 'create', table: 'consultationRequests', where: (tag) => `demographicNo=${s.patient} AND reason=${q(prefix + tag)}`,
     cleanup() {
       const list = ids();
@@ -877,12 +876,12 @@ function preventionAdd(s) {
       await editor.locator('#prevDate').fill('2026-01-05');
       await editor.locator('[name="comments"]').fill(prefix + tag);
       const captured = await captureInContext(s.context, pathIs(this.route),
-        () => editor.locator('input[type="submit"][name="action"]').first().click());
+        () => editor.locator('#savePrevention').click());
       await editor.waitForEvent('close', { timeout: 10000 }).catch(() => {});
       for (const page of [editor, list]) if (!page.isClosed()) await page.close().catch(() => {});
       return captured;
     },
-    // AddPrevention2Action only enters PreventionSubmissionGuard when this optional
+    // PreventionRecordController only enters PreventionSubmissionGuard when this optional
     // parameter is present. Omit it for independent replays (the legacy Rh path);
     // the replay builder still adds/removes the session's separate CSRF token.
     aim: (captured, tag) => ({ overrides: { comments: prefix + tag, carlosPreventionSubmission: null } }),

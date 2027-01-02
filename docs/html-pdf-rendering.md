@@ -50,7 +50,7 @@ callers ──► service ──► support ──► dto, engine
 ```
 
 `dto` and `engine` depend on nothing else in the module; `support` uses only `dto` and `engine`
-value types; only `service` sees everything. Nothing in the module imports `jakarta.servlet`, Struts,
+value types; only `service` sees everything. Nothing in the module imports `jakarta.servlet`, the web layer,
 a DAO, a manager or the legacy facades. `HtmlPdfArchitectureUnitTest` reads the source files and
 fails the build when a rule is broken; it also rejects wildcard imports (they would hide a violation),
 allows `ImageIO` decoding only in `ImageDecoding` (every decoder is vetted there) and requires a
@@ -58,11 +58,11 @@ allows `ImageIO` decoding only in `ImageDecoding` (every decoder is vetted there
 
 ## 3 — Architecture
 
-The module is a **view renderer**. The controllers (Struts `*2Action`s and the managers behind them)
-are unchanged; the model is a typed request and result; the renderer never sees an HTTP request.
+The module is a **view renderer**. The controllers and the managers behind them are unchanged; the
+model is a typed request and result; the renderer never sees an HTTP request.
 
 ```
-Controllers: FormsManagerImpl, FaxDocumentManagerImpl, HRMUtil, EmailManager, MsgAttachPDF2Action ...
+Controllers: FormsManagerImpl, FaxDocumentManagerImpl, HRMUtil, EmailManager, MsgAttachPDFController ...
    │  legacy contracts: a Path or null, sendError
 Legacy facades (thin, static): ConvertToEdoc, Doc2PDF
    │  HtmlPdfRenderRequest ──► HtmlPdfRenderResult
@@ -411,10 +411,10 @@ What callers do with a failure:
 
 - `HRMPDFCreator.printPdf` declares `PDFGenerationException` and throws it, with a fixed message, when
   an HTML report cannot be converted; it deletes the converted temporary PDF once copied.
-  `HRMUtil.renderHRM` names the report in the exception; `PrintHRMReport2Action` answers with its
-  existing 500, "Unable to generate HRM PDF"; the consultation print action already catches it.
+  `HRMUtil.renderHRM` names the report in the exception; `HrmReportController` answers with the
+  500 page and its incident number; the consultation print action already catches it.
   An attachment of a type that is never printed, such as rich text, is not a failure:
-  `HrmAttachmentNotPrintableException` makes `PrintHRMReport2Action` answer 422 with a page that asks
+  `HrmAttachmentNotPrintableException` makes `HrmReportController` answer 422 with a page that asks
   for the download instead, and the report page does not offer Print for it
   (`HrmAttachmentFormat.isPrintable`).
 - `EmailManager.createMessageAttachment` throws `EmailSendingException("Encrypted message could not
@@ -492,8 +492,11 @@ every cell, so assert on phrases and glyph positions (`TestPdfs.glyphs`), not on
   (`MessageTbl.PDF_ATTACHMENT_MAX_BYTES`) since migration `V1.0.59.8`; it was a 65,535-byte `BLOB`, which held one
   chart PDF (with its fonts embedded a PDF is about 40 KB, 55 KB as base64) and cut a second off in the middle. The
   application still refuses what does not fit (a 413 when attaching, the compose page again when sending) instead of
-  letting MariaDB cut the text off, judging it as it is stored (`MsgMessageData.pdfAttachmentFits`: the send doubles
+  letting MariaDB cut the text off, judging it as it is stored (`MessageDeliveryService.pdfRecordsFit`: the send doubles
   each backslash of a title). The migration copies `messagetbl` once, so it takes as long as the table is large.
+- **`:where(…)` in a style sheet** is not known to the engine, which leaves out the whole rule. `/css/carlosPage.css` is the
+  one exception: `LocalOnlyUserAgent` gives it to the engine with plain classes, see
+  [The PDF of a page](architecture/pages.md#the-pdf-of-a-page).
 - **Stylesheet-defined `position: fixed`** still repeats on every page; an inline one is rewritten.
 - **A table with both `<thead>` and row spans** prints its header once.
 - **Top margins at the start of a page** are dropped only for the body and its direct first child (as

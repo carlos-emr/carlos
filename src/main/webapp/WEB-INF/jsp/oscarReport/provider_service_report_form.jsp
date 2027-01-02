@@ -27,49 +27,32 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin.reporting" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin.reporting");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
+<%--
+    Provider Service Report filter form. Access enforced by ReportPageController (_report read).
+    @since 2027-01-01
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>Provider Service Report</title>
-    <link rel="stylesheet" href="<%=request.getContextPath() %>/css/fontawesome-all.min.css">
-    <link rel="stylesheet" href="<%=request.getContextPath()%>/library/flatpickr/flatpickr.min.css">
-    <script src="<%=request.getContextPath()%>/library/flatpickr/flatpickr.min.js"></script>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css"/>
+    <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/report/providerServiceReportForm.js" defer="defer"/>
 </head>
 <body>
-
-<%@page import="java.util.*" %>
-
-
-
-
-
-
-<%@ include file="/taglibs.jsp" %>
-<c:set var="ctx" value="${pageContext.request.contextPath}"
-       scope="request"/>
 
 <div class="pb-2 mt-4 mb-3 border-bottom">
     <h4>Provider Service Report Form</h4>
 </div>
 
-<form action="${ctx}/oscarReport/ViewProviderServiceReportExport"
-      class="card card-body bg-body-tertiary" id="psrForm" novalidate>
+<form action="${pageContext.request.contextPath}/oscarReport/ViewProviderServiceReportExport"
+      class="card card-body bg-body-tertiary" id="psrForm" data-start="report.providerServiceForm" novalidate>
 
     <fieldset>
         <h4>
@@ -109,48 +92,5 @@
     </fieldset>
 </form>
 
-<script>
-    (function () {
-        const form = document.getElementById('psrForm');
-        const fields = [form.elements.startDate, form.elements.endDate];
-        function showValidity(field) {
-            const valid = field.validity.valid;
-            field.setAttribute('aria-invalid', String(!valid));
-            document.getElementById(field.id + 'Error').hidden = valid;
-            return valid;
-        }
-        function parseMonth(value) {
-            const parts = /^(0[1-9]|1[0-2])\/([0-9]{4})$/.exec(value);
-            if (!parts || Number(parts[2]) === 0) return undefined;
-            const date = new Date();
-            date.setFullYear(Number(parts[2]), Number(parts[1]) - 1, 1);
-            date.setHours(0, 0, 0, 0);
-            return date;
-        }
-        fields.forEach(function (field) {
-            flatpickr(field, {
-                dateFormat: 'm/Y', allowInput: true, parseDate: parseMonth,
-                disableMobile: true,
-                errorHandler: function () {
-                    field.setCustomValidity('Please enter a month as MM/YYYY.');
-                    showValidity(field);
-                },
-                onChange: function (dates) {
-                    if (dates.length) field.setCustomValidity('');
-                    showValidity(field);
-                }
-            });
-            field.addEventListener('blur', function () { showValidity(field); });
-            field.addEventListener('input', function () { field.setCustomValidity(''); showValidity(field); });
-        });
-        form.addEventListener('submit', function (event) {
-            const valid = fields.map(showValidity).every(Boolean);
-            if (!valid) {
-                event.preventDefault();
-                fields.find(field => !field.validity.valid).focus();
-            }
-        });
-    })();
-</script>
 </body>
 </html>

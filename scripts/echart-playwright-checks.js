@@ -71,6 +71,7 @@ const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { releaseChartLocks } = require('./lib/chart-lock-cleanup');
+const { isNotePost, noteOperation } = require('./lib/chart-note-addresses');
 
 const q = h.sqlString;
 const { assert } = h;
@@ -105,7 +106,7 @@ if (!Number.isSafeInteger(NOTES_POLL_TIMEOUT_MS) || NOTES_POLL_TIMEOUT_MS < 5000
 // starts with the link -- which is exactly how a link gets pasted into a CPP box or a note.
 // The link's own query string then carries the literal "&cmd", which is rule 932110 (Windows
 // command injection). Either CRITICAL match alone is the whole request at the packaged
-// anomaly threshold. Every argument that carries this on POST /carlos/CaseManagementEntry --
+// anomaly threshold. Every argument that carries this on the POSTs of the note editor --
 // ARGS:value (the CPP body), ARGS:caseNote_note (the encounter note in the serialized
 // form), ARGS:note (the draft autosave) and ARGS:noteTxt (the save-on-switch) -- is exempted
 // per-argument by exclusion 1010 in debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf.
@@ -254,7 +255,7 @@ async function assertNotesPaginationSettles(page) {
     }
 
     throw new Error(`notes pagination never stopped while parked at the top of the chart; `
-      + `${notesLoadRequests.length} viewNotesOpt requests: ${JSON.stringify(notesLoadRequests)}`);
+      + `${notesLoadRequests.length} CaseManagementViewNotesPage requests: ${JSON.stringify(notesLoadRequests)}`);
   } finally {
     // Hand the chart back at its real size -- the Social History steps and their
     // screenshots come next, and an 80px notes pane is not the layout they mean to test.
@@ -304,7 +305,7 @@ async function seedEncounterNoteText(page, text) {
  */
 async function discardEncounterNoteDraft(page) {
   const cancelled = page.waitForResponse(
-    (response) => isCaseManagementEntryPost(response, 'cancel'), { timeout: 15000 });
+    (response) => isCaseManagementEntryPost(response, 'discardDraft'), { timeout: 15000 });
   await page.evaluate(() => {
     if (typeof clearAutoSaveTimer !== 'function' || typeof deleteAutoSave !== 'function') {
       throw new Error('clearAutoSaveTimer()/deleteAutoSave() are not defined on the chart page');
@@ -337,27 +338,15 @@ async function archiveCppNote(page, noteText) {
 }
 
 /**
- * True when the response answers a POST to the note route whose body carries `method=<name>`.
- * The method travels in the body, not the query string, on every call this check watches.
- *
- * The body is form-encoded, so parse it as such rather than pattern-matching the raw string:
- * a substring match would also have to reason about parameter boundaries and percent-encoding,
- * and building the pattern from the caller's argument put a dynamically constructed RegExp on
- * a hot path for no benefit.
+ * True when the response answers this POST of the note editor, a name of lib/chart-note-addresses.js.
  */
-function isCaseManagementEntryPost(response, method) {
+function isCaseManagementEntryPost(response, operation) {
   const request = response.request();
-  if (request.method() !== 'POST') {
-    return false;
-  }
-  if (!new URL(response.url()).pathname.endsWith('/CaseManagementEntry')) {
-    return false;
-  }
-  return new URLSearchParams(request.postData() || '').getAll('method').includes(method);
+  return isNotePost(request, operation);
 }
 
 function isAutosaveResponse(response) {
-  return isCaseManagementEntryPost(response, 'autosave');
+  return isCaseManagementEntryPost(response, 'saveDraft');
 }
 
 /** An autosave whose posted note body carries this run's scored text. */
@@ -424,10 +413,10 @@ async function workflow(s) {
   s.context.on('response', (response) => {
     if (/nginx/i.test(response.headers()['server'] || '')) frontDoorObserved = true;
   });
-  // The pagination poll posts method=viewNotesOpt; counted from here so the first render's batch is too.
+  // The pagination poll posts to CaseManagementViewNotesPage; counted from here so the first render's batch is too.
   s.context.on('request', (request) => {
     const postData = request.postData() || '';
-    if (/(?:^|&)method=viewNotesOpt(?:&|$)/.test(postData)) {
+    if (new URL(request.url()).pathname.endsWith('/CaseManagementViewNotesPage')) {
       const offsetMatch = /(?:^|&)offset=(\d+)/.exec(postData);
       notesLoadRequests.push({ offset: offsetMatch ? Number(offsetMatch[1]) : null });
     }
@@ -453,7 +442,7 @@ async function workflow(s) {
     restoredBatches = await assertNotesPaginationSettles(echart);
     assert(restoredBatches >= OLDER_BATCHES,
       `the ${TOTAL_NOTES} seeded notes should page in ${OLDER_BATCHES} older batches above the reader's note, `
-      + `${restoredBatches} were checked for the scroll restore (${notesLoadRequests.length} viewNotesOpt requests: `
+      + `${restoredBatches} were checked for the scroll restore (${notesLoadRequests.length} CaseManagementViewNotesPage requests: `
       + `${JSON.stringify(notesLoadRequests)})`);
   });
 
@@ -468,7 +457,7 @@ async function workflow(s) {
       option: 'Safety', hidden: '#newIssueId', timeout: 15000, inputMode: 'fill',
     });
     const [assigned] = await Promise.all([
-      echart.waitForResponse(response => isCaseManagementEntryPost(response, 'makeIssue')),
+      echart.waitForResponse(response => isCaseManagementEntryPost(response, 'issueAssign')),
       echart.locator('#asgnIssues').click(),
     ]);
     assert(assigned.ok(), `Assign Issue failed with HTTP ${assigned.status()}`);
@@ -569,7 +558,7 @@ async function workflow(s) {
 
     // Hold real server responses at each boundary, so this ordering is independent
     // of server speed. Every request still traverses the packaged nginx/WAF front door.
-    const gates = ['issueNoteSave', 'edit', 'unresolvedIssues'].map(method => {
+    const gates = ['boxNoteSave', 'edit', 'unresolvedIssues'].map(method => {
       let arrived; let release;
       return { method, arrived: new Promise(resolve => { arrived = resolve; }),
         released: new Promise(resolve => { release = resolve; }), arrive: () => arrived(), release: () => release() };
@@ -583,12 +572,11 @@ async function workflow(s) {
       } finally { clearTimeout(timer); }
     };
     const pendingRoutes = new Set();
-    const matcher = url => /\/(CaseManagementEntry|encounter\/displayIssues)$/.test(url.pathname);
+    const matcher = url => noteOperation(url.href) !== null || url.pathname.endsWith('/encounter/displayIssues');
     const handleResponse = async route => {
       const request = route.request();
       const requestUrl = new URL(request.url());
-      const method = new URLSearchParams(request.postData() || '').get('method')
-        || requestUrl.searchParams.get('method') || requestUrl.searchParams.get('cmd');
+      const method = noteOperation(request.url()) || requestUrl.searchParams.get('cmd');
       const gate = gates.find(g => g.method === method && !g.used);
       if (!gate) return route.continue();
       gate.used = true;
@@ -605,7 +593,7 @@ async function workflow(s) {
     };
     let encounterSaves = 0;
     const observe = request => {
-      if (request.method() === 'POST' && new URLSearchParams(request.postData() || '').get('method') === 'save') encounterSaves++;
+      if (isNotePost(request, 'save')) encounterSaves++;
     };
     echart.on('request', observe);
     await echart.route(matcher, handler);

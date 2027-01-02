@@ -7,7 +7,7 @@
  * (GitHub issue #3949), driven through the patient's eDoc report exactly as an
  * operator uses it: open the Add Link panel, type a URL, click Add.
  *
- * The defect: AddEditHtml2Action prepended "http://" to any URL that did not
+ * The defect: AddEditHtmlController prepended "http://" to any URL that did not
  * contain "http://" -- so every https:// link was stored as
  * "http://https://..." and never opened -- and concatenated the raw value into
  * an inline window.location='...' script with no scheme allowlist and no quote
@@ -205,7 +205,7 @@ async function main() {
   wireStrictPage(viewer, 'link-viewer', recorder);
   await Promise.all([
     viewer.waitForURL((u) => u.hostname === PROBE_HOST, { timeout: 30000 }),
-    viewer.goto(appUrl(config.baseUrl, `/documentManager/ManageDocument?method=display&doc_no=${documentNo}`)), // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- appUrl validates the local base URL
+    viewer.goto(appUrl(config.baseUrl, `/documentManager/ManageDocumentDisplay?doc_no=${documentNo}`)), // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- appUrl validates the local base URL
   ]);
   assert(new URL(viewer.url()).protocol === 'https:', `opening the link landed on ${new URL(viewer.url()).protocol} instead of https:`);
   assert(landed.some((u) => u === httpsTyped), 'opening the link did not request the stored https URL');
@@ -229,7 +229,7 @@ async function main() {
   wireStrictPage(unicodeViewer, 'unicode-link-viewer', recorder);
   await Promise.all([
     unicodeViewer.waitForURL(unicodeUrl, { timeout: 30000 }),
-    gotoApp(unicodeViewer, config.baseUrl, `/documentManager/ManageDocument?method=display&doc_no=${unicodeDocument}`),
+    gotoApp(unicodeViewer, config.baseUrl, `/documentManager/ManageDocumentDisplay?doc_no=${unicodeDocument}`),
   ]);
   assert(landed.includes(unicodeUrl), 'Unicode link changed the resource path or query');
   assert(referrers.every(value => value === ''), 'An external link received a referrer');
@@ -279,7 +279,7 @@ async function main() {
     // The front door correctly blocks this hostile HTML POST, so this case uses bare Tomcat.
     await editor.locator('input[name="docDesc"]').fill('');
     const [retryResponse] = await Promise.all([
-      editor.waitForResponse(r => new URL(r.url()).pathname.endsWith('/documentManager/addEditHtml')
+      editor.waitForResponse(r => new URL(r.url()).pathname.endsWith('/documentManager/updateHtmlDocument')
         && r.request().method() === 'POST'),
       editor.waitForNavigation({ waitUntil: 'domcontentloaded' }),
       editor.evaluate(() => HTMLFormElement.prototype.submit.call(document.querySelector('form'))),
@@ -297,7 +297,7 @@ async function main() {
   const editedText = 'Clinical reference & follow-up\nSecond line';
   await editor.locator('textarea[name="html"]').fill(editedText);
   const [editResponse] = await Promise.all([
-    editor.waitForResponse(r => new URL(r.url()).pathname.endsWith('/documentManager/addEditHtml')
+    editor.waitForResponse(r => new URL(r.url()).pathname.endsWith('/documentManager/updateHtmlDocument')
       && r.request().method() === 'POST'),
     editor.waitForNavigation({ waitUntil: 'domcontentloaded' }),
     editor.locator('input[type="submit"]').click(),

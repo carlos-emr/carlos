@@ -43,6 +43,7 @@ import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -55,7 +56,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.AgeMonthsParser;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.PreventionSearchConfigTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.PreventionSearchTo1;
 
@@ -70,10 +70,40 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 public class ReportBuilder {
     private static Logger logger = MiscUtils.getLogger();
 
-    public static DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-    OscarAppointmentDao appointmentDao = SpringUtils.getBean(OscarAppointmentDao.class);
-    BillingONCHeader1Dao billingONCHeader1Dao = SpringUtils.getBean(BillingONCHeader1Dao.class);
-    ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
+    private final DemographicManager demographicManager;
+    private final OscarAppointmentDao appointmentDao;
+    private final BillingONCHeader1Dao billingONCHeader1Dao;
+    private final ProviderDao providerDao;
+    private final FormsDao formsDao;
+    private final SecurityInfoManager securityInfoManager;
+    private final DemographicArchiveDao demographicArchiveDao;
+
+    /**
+     * Creates a prevention report builder backed by the given DAOs and managers.
+     *
+     * @param demographicManager DemographicManager for authorized demographic lookups
+     * @param appointmentDao OscarAppointmentDao for next-appointment lookups
+     * @param billingONCHeader1Dao BillingONCHeader1Dao for exclusion and tracking billing codes
+     * @param providerDao ProviderDao for provider name lookups
+     * @param formsDao FormsDao for executing parameterized denominator queries
+     * @param securityInfoManager SecurityInfoManager for filtering readable demographic candidates
+     * @param demographicArchiveDao DemographicArchiveDao for historical roster enrollment checks
+     */
+    public ReportBuilder(DemographicManager demographicManager,
+                         OscarAppointmentDao appointmentDao,
+                         BillingONCHeader1Dao billingONCHeader1Dao,
+                         ProviderDao providerDao,
+                         FormsDao formsDao,
+                         SecurityInfoManager securityInfoManager,
+                         DemographicArchiveDao demographicArchiveDao) {
+        this.demographicManager = demographicManager;
+        this.appointmentDao = appointmentDao;
+        this.billingONCHeader1Dao = billingONCHeader1Dao;
+        this.providerDao = providerDao;
+        this.formsDao = formsDao;
+        this.securityInfoManager = securityInfoManager;
+        this.demographicArchiveDao = demographicArchiveDao;
+    }
 
 
     public Report runReport(LoggedInInfo loggedInInfo, String providerNo, PreventionSearchTo1 preventionSearchTo1) {
@@ -715,8 +745,7 @@ public class ReportBuilder {
             sql += " WHERE " + String.join(" AND ", criteria);
         }
 
-        FormsDao dao = SpringUtils.getBean(FormsDao.class);
-        List<Object[]> candidates = dao.runParameterizedNativeQuery(sql, params);
+        List<Object[]> candidates = formsDao.runParameterizedNativeQuery(sql, params);
         List<Integer> candidateIds = new ArrayList<>();
         for (Object[] candidate : candidates) {
             if (candidate != null && candidate[0] != null) {
@@ -724,14 +753,14 @@ public class ReportBuilder {
             }
         }
         List<Integer> readable = PreventionReportAccess.readableCandidates(loggedInInfo,
-                SpringUtils.getBean(SecurityInfoManager.class), candidateIds);
+                securityInfoManager, candidateIds);
         if (frm.getRosterStat() == null) {
             return readable;
         }
         Date rosteredDate = frm.getRosterAsOf() == null ? new Date() : frm.getRosterAsOf();
         // Roster history is clinical chart data. A read failure for a permitted chart must reach the caller.
         return readable.stream().filter(patient -> PreventionReportUtil.wasEnrolledToThisProvider(
-                loggedInInfo, patient, rosteredDate, provider)).toList();
+                demographicManager, demographicArchiveDao, loggedInInfo, patient, rosteredDate, provider)).toList();
     }
 
 }

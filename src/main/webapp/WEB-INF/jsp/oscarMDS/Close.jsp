@@ -28,22 +28,26 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
+<%--
+    Reloads the same-origin window that opened this lab popup and closes the popup.
+    A fallback button lets the user close the window manually if the browser blocks it.
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-<html>
-    <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <script language="javascript">
-            opener.location.reload();
-            window.close();
-        </script>
-    </head>
-    <body>
-
-    <a href="javascript:window.close();"><fmt:message key="oscarMDS.close.msgClose"/>.</a>
-    </body>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
+    <title><fmt:message key="global.btnClose"/></title>
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/mds/closeWindow.js" defer="defer"/>
+</head>
+<body>
+<div data-start="mds.closeWindow">
+    <button type="button" class="link-button" data-on-click="close-window"><fmt:message key="oscarMDS.close.msgClose"/>.</button>
+</div>
+</body>
 </html>

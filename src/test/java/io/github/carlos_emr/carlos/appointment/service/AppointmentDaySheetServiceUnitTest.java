@@ -7,7 +7,6 @@ import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import java.sql.Date;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -36,14 +35,12 @@ class AppointmentDaySheetServiceUnitTest {
     }
 
     @Test
-    void shouldAcknowledgeOnlyVisibleRows_whenGroupPrivacyAndRosterFiltersOverlap() {
+    void shouldArchiveAndAcknowledge_whenTheAppointmentIsAsItWasShown() {
         Appointment visible = appointment(1, "P1");
         when(appointments.findForUpdate(1)).thenReturn(visible);
-        List<AppointmentDaySheetRow> rows = List.of(row(1, "P1", "NR"), row(2, "P2", "NR"),
-                row(3, "P1", "RO"), row(4, "P3", "NR"));
+        AppointmentDaySheetRow row = row(1, "P1", "NR");
 
-        assertThat(service.acknowledge(rows, Set.of("P1", "P2"), Set.of("P1", "P3"), true, "viewer"))
-                .containsExactly(rows.get(0));
+        assertThat(service.acknowledge(List.of(row), "viewer")).containsExactly(row);
 
         assertThat(visible.getStatus()).isEqualTo("T");
         assertThat(visible.getLastUpdateUser()).isEqualTo("viewer");
@@ -68,7 +65,7 @@ class AppointmentDaySheetServiceUnitTest {
         }).when(archives).archiveAppointment(any());
         List<AppointmentDaySheetRow> rows = List.of(row(2, "P2", null), row(1, "P1", "RO"));
 
-        assertThat(service.acknowledge(rows, null, null, false, "viewer")).containsExactlyElementsOf(rows);
+        assertThat(service.acknowledge(rows, "viewer")).containsExactlyElementsOf(rows);
 
         var order = inOrder(appointments, archives);
         order.verify(appointments).findForUpdate(1);
@@ -80,17 +77,8 @@ class AppointmentDaySheetServiceUnitTest {
     }
 
     @Test
-    void shouldOnlyFilterWithoutWriting_whenPreparingReport() {
-        List<AppointmentDaySheetRow> rows = List.of(row(1, "P1", "NR"), row(2, "P1", "RO"), row(3, "P2", "NR"));
-        assertThat(service.prepare(rows, Set.of("P1"), null, true)).containsExactly(rows.get(0));
-        verifyNoInteractions(appointments, archives);
-    }
-
-    @Test
-    void shouldReturnNothingWithoutWriting_whenSelectedGroupOrPrivacyScopeHasNoProviders() {
-        List<AppointmentDaySheetRow> rows = List.of(row(1, "P1", "NR"));
-        assertThat(service.acknowledge(rows, Set.of(), null, false, "viewer")).isEmpty();
-        assertThat(service.acknowledge(rows, null, Set.of(), false, "viewer")).isEmpty();
+    void shouldWriteNothing_whenNoAppointmentIsLeft() {
+        assertThat(service.acknowledge(List.of(), "viewer")).isEmpty();
         verifyNoInteractions(appointments, archives);
     }
 
@@ -112,7 +100,7 @@ class AppointmentDaySheetServiceUnitTest {
         }
         when(appointments.findForUpdate(1)).thenReturn("deleted".equals(change) ? null : current);
 
-        assertThat(service.acknowledge(List.of(row(1, "P1", "NR")), null, null, false, "viewer")).isEmpty();
+        assertThat(service.acknowledge(List.of(row(1, "P1", "NR")), "viewer")).isEmpty();
 
         verify(appointments).findForUpdate(1);
         verifyNoMoreInteractions(appointments);
@@ -126,7 +114,7 @@ class AppointmentDaySheetServiceUnitTest {
         when(appointments.findForUpdate(1)).thenReturn(current);
         AppointmentDaySheetRow row = row(1, "P1", "NR", "unversioned");
 
-        assertThat(service.acknowledge(List.of(row), null, null, false, "viewer")).containsExactly(row);
+        assertThat(service.acknowledge(List.of(row), "viewer")).containsExactly(row);
         assertThat(current.getStatus()).isEqualTo("T");
         verify(archives).archiveAppointment(current);
     }
@@ -137,7 +125,7 @@ class AppointmentDaySheetServiceUnitTest {
         when(appointments.findForUpdate(1)).thenReturn(current);
         doThrow(new IllegalStateException("archive failed")).when(archives).archiveAppointment(current);
 
-        assertThatThrownBy(() -> service.acknowledge(List.of(row(1, "P1", "NR")), null, null, false, "viewer"))
+        assertThatThrownBy(() -> service.acknowledge(List.of(row(1, "P1", "NR")), "viewer"))
                 .isInstanceOf(IllegalStateException.class).hasMessage("archive failed");
 
         assertThat(current.getStatus()).isEqualTo("t");

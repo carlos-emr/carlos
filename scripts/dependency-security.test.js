@@ -68,6 +68,31 @@ test('unpatched sprintf and HTTP caching implementations are absent from the loc
   assertRemovedPackagesAbsent(require('../package-lock.json').packages);
 });
 
+test('HTML parsing survives unpaired surrogates in every consumer of parse5', () => {
+  // GHSA-wp8c-jm64-5g84: two low surrogates in a row became a code point above U+10FFFF and threw.
+  isolated(`
+    const assert = require('node:assert/strict');
+    const {parseFragment} = require('parse5');
+    const cheerio = require('cheerio');
+    const {raw} = await import('hast-util-raw');
+    const text = '\\uDC00\\uDC00';
+    assert.equal(parseFragment(text).childNodes[0].value, text);
+    assert.equal(cheerio.load('<p>' + text + '</p>')('p').text(), text);
+    // The documentation renderer drives the parser through its private state, so it has to fit the parser's release.
+    const tree = raw({type: 'root', children: [
+      {type: 'raw', value: '<details><summary>a &amp; ' + text + '</summary>'},
+      {type: 'element', tagName: 'em', properties: {}, children: [{type: 'text', value: 'b < c'}]},
+      {type: 'raw', value: '<script>if (a<b) {}</script>&lt;'},
+      {type: 'raw', value: '</details>'},
+    ]});
+    const [details] = tree.children;
+    assert.deepEqual(details.children.map(node => node.tagName ?? node.value), ['summary', 'em', 'script', '<']);
+    assert.equal(details.children[0].children[0].value, 'a & ' + text);
+    assert.equal(details.children[1].children[0].value, 'b < c');
+    assert.equal(details.children[2].children[0].value, 'if (a<b) {}');
+  `);
+});
+
 test('removed implementations are rejected under direct, nested and aliased install names', () => {
   // npm lockfile v3 alias entries retain name/version even when resolved is omitted.
   const aliases = {

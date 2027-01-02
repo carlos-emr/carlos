@@ -6,7 +6,7 @@
  *
  * User path: Schedule ▸ owned appointment "B" (bill form) ▸ Billing type "Bill Patient" ▸ typed
  * private code (_OMA_A007) and diagnostic code ▸ Next (ViewBillingONReview) ▸ Back to Edit /
- * Save & Add Another / Save & Print Invoice (BillingONSave ▸ billingONSavePrintInvoice ▸ the
+ * Save & Add Another / Save & Print Invoice (BillingONSavePrint ▸ billingONSavePrintInvoice ▸ the
  * ViewBillingON3rdInv popup) / Settle & Print Invoice.
  *
  * Asserts against MariaDB: Back to Edit returns the bill form with the typed code and diagnostic
@@ -28,7 +28,8 @@ const { createBillingFixture } = require('./billing-on-ohip-simulation-report-pl
 const g = require('./lib/gap-billing-support');
 
 const CODE = '_OMA_A007';
-const SAVE = r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/billing/CA/ON/BillingONSave');
+/** The answer to a button of the review page: each one posts to its own address. */
+const answerOf = operation => r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(`/billing/CA/ON/${operation}`);
 
 /** Bill form ▸ Bill Patient (navigates to the PRIVATE form) ▸ typed code and dx ▸ Next. */
 async function privateReview(s, owned, appointment) {
@@ -61,7 +62,7 @@ async function workflow(s) {
   await s.step('Back to Edit returns the bill form with the typed code and writes nothing', async () => {
     const form = await privateReview(s, owned, appointments[0]);
     await Promise.all([
-      form.waitForResponse(SAVE, { timeout: 30000 }),
+      form.waitForResponse(answerOf('billingView'), { timeout: 30000 }),
       form.locator('form[name="titlesearch"] input[value="Back to Edit"]').click(),
     ]);
     await form.locator('input[name="serviceCode0"]').waitFor({ state: 'visible', timeout: 30000 });
@@ -83,7 +84,7 @@ async function workflow(s) {
     s.context.on('page', onPage);
     const invoice = s.context.waitForEvent('page', { timeout: 30000 });
     const [response] = await Promise.all([
-      form.waitForResponse(SAVE, { timeout: 30000 }),
+      form.waitForResponse(answerOf('BillingONSavePrint'), { timeout: 30000 }),
       form.locator('input[value="Save & Print Invoice"]').click(),
     ]);
     h.assert(response.status() === 200, `Save & Print answered HTTP ${response.status()}`);
@@ -114,7 +115,7 @@ async function workflow(s) {
   await s.step('Save & Add Another saves a second claim', async () => {
     const form = await privateReview(s, owned, appointments[2]);
     const [response] = await Promise.all([
-      form.waitForResponse(SAVE, { timeout: 30000 }),
+      form.waitForResponse(answerOf('BillingONSaveAddAnother'), { timeout: 30000 }),
       form.locator('input[value="Save & Add Another Bill"]').click(),
     ]);
     h.assert(response.status() === 200, `Save & Add Another answered HTTP ${response.status()}`);
@@ -140,7 +141,7 @@ async function workflow(s) {
       let popup;
       try {
         const [response, invoice] = await Promise.all([
-          form.waitForResponse(SAVE, { timeout: 30000 }),
+          form.waitForResponse(answerOf('BillingONSettlePrint'), { timeout: 30000 }),
           s.context.waitForEvent('page', { timeout: 30000 }),
           form.locator('#settlePrintBtn').click(),
         ]);

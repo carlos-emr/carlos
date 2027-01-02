@@ -207,7 +207,7 @@ export function initPdfEditor(host, deps = {}) {
                 setTag(input, field.tag);
             }
             if (radio || tick) input.autocomplete = 'off';
-            widget.attr('ondblclick', radio ? 'mydclick(this)' : 'mydclick2(this)');
+            widget.attr('data-editor-dblclick', radio ? 'mydclick' : 'mydclick2');
         }
         widget.append(input, host.createInputOverrideDiv());
         if (tick || radio) host.setNoborderStyle(input, host.isXboxBordersVisible());

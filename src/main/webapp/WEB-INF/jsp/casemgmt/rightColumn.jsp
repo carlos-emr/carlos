@@ -30,47 +30,34 @@
 
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
 <fmt:setBundle basename="oscarResources"/>
+<script type="text/javascript" src="${pageContext.request.contextPath}/js/oscarClientManagement/profilePicture.js" integrity="sha384-oE5Sdi74Y9TOHtJkFAOYLbNdekqYrX6YTaXwrxMCSswDVbpu2NyklFg/9Wn8s3F6"></script>
+<%-- Sets the profile picture of a loaded case --%>
+<c:if test="${requestScope.canViewPhoto}">
+    <c:choose>
+        <c:when test="${not empty requestScope.image_exists}">
+            <c:set var="clientId" value="${carlos:forHtmlAttribute(demographicNo)}"></c:set>
+            <img style="cursor: pointer;" id="ci"
+                 src="${pageContext.request.contextPath}/imageRenderingServlet?source=local_client&amp;clientId=${carlos:forUriComponent(demographicNo)}"
+                 alt="id_photo" height="100"
+                 title="Click to upload a new photo."
+                 data-fallback="${pageContext.request.contextPath}/images/defaultR_img.jpg"
+                 data-upload-url="${pageContext.request.contextPath}/casemgmt/ViewUploadimage"
+                 data-patient="${carlos:forHtmlAttribute(demographicNo)}"/>
+        </c:when>
+        <c:otherwise>
+            <img style="cursor: pointer;"
+                 src="${pageContext.request.contextPath}${carlos:forHtmlAttribute(requestScope.imageMissingPlaceholderUrl)}"
+                 alt="No_Id_Photo" height="100" title="Click to upload a new photo."
+                 data-upload-url="${pageContext.request.contextPath}/casemgmt/ViewUploadimage"
+                 data-patient="${carlos:forHtmlAttribute(demographicNo)}"/>
+        </c:otherwise>
+    </c:choose>
+</c:if>
 
-
-<%@ page import="io.github.carlos_emr.carlos.casemgmt.model.*" %>
-
-<%
-    String demo = request.getParameter("demographicNo");
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-%>
-
-<html>
-<head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/oscarClientManagement/profilePicture.js" integrity="sha384-oE5Sdi74Y9TOHtJkFAOYLbNdekqYrX6YTaXwrxMCSswDVbpu2NyklFg/9Wn8s3F6"></script>
-</head>
-<body>
-    <!-- Sets the profile picture of a loaded case -->
-    <!-- "roleName$" is the correct name for this role, see other jsp pages for confirmation -->
-    <security:oscarSec roleName="<%=roleName$%>" objectName="_newCasemgmt.photo" rights="r">
-        <c:choose>
-            <c:when test="${not empty requestScope.image_exists}">
-                <c:set var="clientId" value="${demographicNo}"></c:set>
-                <img style="cursor: pointer;" id="ci"
-                    src="${pageContext.request.contextPath}/imageRenderingServlet?source=local_client&amp;clientId=${demographicNo}" alt="id_photo" height="100"
-                    title="Click to upload a new photo."
-                    data-fallback="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/defaultR_img.jpg"
-                data-upload-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/casemgmt/ViewUploadimage" data-patient="${carlos:forHtmlAttribute(demographicNo)}"/>
-            </c:when>
-            <c:otherwise>
-                <img style="cursor: pointer;" src="${pageContext.request.contextPath}${ClientImage.imageMissingPlaceholderUrl}"
-                    alt="No_Id_Photo" height="100" title="Click to upload a new photo."
-                    data-upload-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/casemgmt/ViewUploadimage" data-patient="${carlos:forHtmlAttribute(demographicNo)}"/>
-            </c:otherwise>
-        </c:choose>
-    </security:oscarSec>
-
-    <div id="rightColLoader" style="width: 100%;">
-        <h3 style="width: 100%; background-color: #CCCCFF;">
-            <fmt:message key="encounter.LeftNavBar.msgLoading"/></h3>
-    </div>
-</body>
-</html>
+<div id="rightColLoader" style="width: 100%;">
+    <h3 style="width: 100%; background-color: #CCCCFF;">
+        <fmt:message key="encounter.LeftNavBar.msgLoading"/></h3>
+</div>

@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.integration.fhir.api;
 
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.integration.fhir.builder.FhirCommunicationBuilder;
 import io.github.carlos_emr.carlos.integration.fhir.manager.OscarFhirConfigurationManager;
@@ -28,12 +29,12 @@ class BISUnitTest {
         var patient = mock(Patient.class);
         var login = mock(LoggedInInfo.class);
         String form = includeForms ? "synthetic" : null;
-        try (var resources = mockStatic(OscarFhirResourceManager.class);
-             var _ = mockConstruction(OscarFhirConfigurationManager.class);
+        var resources = mock(OscarFhirResourceManager.class);
+        var clinicDao = mock(ClinicDAO.class);
+        try (var _ = mockConstruction(OscarFhirConfigurationManager.class);
              var builders = mockConstruction(FhirCommunicationBuilder.class)) {
-            resources.when(() -> OscarFhirResourceManager.getPatientByDemographicNumber(any(), eq(1)))
-                    .thenReturn(patient);
-            var result = BIS.getFhirCommunicationBuilder(login, 1, form, form, form, clinic);
+            when(resources.getPatientByDemographicNumber(any(), eq(1))).thenReturn(patient);
+            var result = BIS.getFhirCommunicationBuilder(login, 1, form, form, form, clinic, resources, clinicDao);
             assertThat(result).isSameAs(builders.constructed().getFirst());
             verify(result).setSubject(patient);
             verify(result, times(includeForms ? 3 : 0)).addAttachment(any());

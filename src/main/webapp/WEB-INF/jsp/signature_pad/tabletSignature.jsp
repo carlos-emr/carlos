@@ -21,48 +21,57 @@
 
   SPDX-License-Identifier: GPL-3.0-or-later
 
-  Purpose: HTML5 canvas signature capture view rendered by ViewTabletSignature2Action.
+  Purpose: HTML5 canvas signature capture view rendered by TabletSignatureController.
   @since 2026-12-19
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<c:url var="previewImageUrl" value="/imageRenderingServlet">
+    <c:param name="source" value="signature_preview"/>
+    <c:param name="signatureRequestId" value="${page.requestId}"/>
+</c:url>
+<c:set var="storedImageUrl" value="${pageContext.request.contextPath}/imageRenderingServlet?source=signature_stored&digitalSignatureId="/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
+<html lang="${pageContext.response.locale.language}">
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
     <title><fmt:message key="RxPreview.msgSignature"/></title>
     <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/TabletSignature.css"/>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery.form.js"></script>
-    <script>
-        var _in_window = "${carlos:forJavaScriptBlock(param.inWindow)}" === "true";
-        var contextPath = "${carlos:forJavaScriptBlock(pageContext.request.contextPath)}";
-        var previewImageUrl = "${carlos:forJavaScriptBlock(pageContext.request.contextPath)}/imageRenderingServlet?source=signature_preview&signatureRequestId=${carlos:forJavaScriptBlock(carlos:forUriComponent(requestScope.signatureRequestId))}";
-        var requestIdKey = "${carlos:forJavaScriptBlock(requestScope.signatureRequestId)}";
-        var storedImageUrl = "${carlos:forJavaScriptBlock(pageContext.request.contextPath)}/imageRenderingServlet?source=signature_stored&digitalSignatureId=";
-    </script>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/TabletSignature.js"></script>
+    <carlos:stylesheet href="/share/css/TabletSignature.css"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery.form.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/share/javascript/TabletSignature.js" defer="defer"/>
 </head>
 <body>
-    <canvas id="canvas"></canvas>
-    <div id="signatureControls">
-        <span id="signMessage"><fmt:message key="tabletSignature.msgSignAbove"/></span>
-        <button type="button" id="clear" style="display: none;"><fmt:message key="tabletSignature.btnClear"/></button>
-        <button type="button" id="save" style="display: none;"><fmt:message key="tabletSignature.btnSave"/></button>
+    <div id="signaturePad"
+         data-start="signature.pad"
+         data-in-window="${param.inWindow eq 'true' ? 'true' : 'false'}"
+         data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
+         data-preview-image-url="${carlos:forHtmlAttribute(previewImageUrl)}"
+         data-request-id-key="${carlos:forHtmlAttribute(page.requestId)}"
+         data-stored-image-url="${carlos:forHtmlAttribute(storedImageUrl)}">
+        <canvas id="canvas"></canvas>
+        <div id="signatureControls">
+            <span id="signMessage"><fmt:message key="tabletSignature.msgSignAbove"/></span>
+            <button type="button" id="clear" style="display: none;"><fmt:message key="tabletSignature.btnClear"/></button>
+            <button type="button" id="save" style="display: none;"><fmt:message key="tabletSignature.btnSave"/></button>
+        </div>
+        <form id="signatureForm" method="POST" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/signature_pad/SaveSignatureUpload">
+            <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
+            <input type="hidden" name="ModuleType" value="${carlos:forHtmlAttribute(page.module)}"/>
+            <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(page.patient)}"/>
+            <input type="hidden" name="saveToDB" value="${carlos:forHtmlAttribute(param.saveToDB eq 'true' ? 'true' : 'false')}"/>
+            <input type="hidden" id="signatureImage" name="signatureImage" value=""/>
+            <input type="hidden" name="signatureRequestId" value="${carlos:forHtmlAttribute(page.requestId)}"/>
+            <input type="hidden" name="source" value="IPAD"/>
+        </form>
     </div>
-    <form id="signatureForm" method="POST" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/signature_pad/SaveSignatureUpload">
-        <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
-        <input type="hidden" name="ModuleType" value="${carlos:forHtmlAttribute(requestScope.captureModule)}"/>
-        <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(requestScope.capturePatient)}"/>
-        <input type="hidden" name="saveToDB" value="${carlos:forHtmlAttribute(param.saveToDB eq 'true' ? 'true' : 'false')}"/>
-        <input type="hidden" id="signatureImage" name="signatureImage" value=""/>
-        <input type="hidden" name="signatureRequestId" value="${carlos:forHtmlAttribute(requestScope.signatureRequestId)}"/>
-        <input type="hidden" name="source" value="IPAD"/>
-    </form>
 </body>
 </html>

@@ -26,58 +26,23 @@
   The generate form posts reportInrModel.formSubmissionToken as carlosFormSubmission
   (FormSubmissionGuard.Scope.INR_BATCH); a refused batch renders this page again with
   reportInrModel.refusalMessage in the banner (#7154 A8).
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<!DOCTYPE html>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="admin.admin.btnINRBatchBilling"/></title>
-    <script language="JavaScript">
-        <!--
-        function openBrWindow(theURL, winName, features) {
-            window.open(theURL, winName, features);
-        }
-
-        function jumpMenu(targ, selObj, restore) {
-            var targets = { 'parent': window.parent, 'self': window, 'top': window.top };
-            var targetWindow = Object.prototype.hasOwnProperty.call(targets, targ) ? targets[targ] : null;
-            var dest = selObj && selObj.options && selObj.selectedIndex >= 0
-                ? selObj.options[selObj.selectedIndex].value : '';
-            if (targetWindow && dest && dest !== '#' && dest.charAt(0) === '/' && dest.charAt(1) !== '/') {
-                targetWindow.location.assign(dest);
-            }
-            if (restore && selObj) selObj.selectedIndex = 0;
-        }
-
-        var remote = null;
-
-        function rs(n, u, w, h, x) {
-            args = "width=" + w + ",height=" + h + ",resizable=yes,scrollbars=yes,status=0,top=60,left=30";
-            remote = window.open(u, n, args);
-            if (remote != null) {
-                if (remote.opener == null)
-                    remote.opener = self;
-            }
-            if (x == 1) {
-                return remote;
-            }
-        }
-
-
-        var awnd = null;
-
-
-        //-->
-    </script>
-    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/fontawesome-all.min.css">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/inr/reportINR.js" defer="defer"/>
 </head>
 
 <body>
@@ -85,7 +50,7 @@
 <c:if test="${not empty reportInrModel.refusalMessage}"><div class="alert alert-warning" role="alert" id="inr-billing-refused"><carlos:encode value="${reportInrModel.refusalMessage}"/></div></c:if>
 
 <div class="container-fluid card card-body bg-body-tertiary">
-    <button class="btn btn-secondary" type='button' name='print' value='Print' onClick='window.print()'><i
+    <button class="btn btn-secondary" type='button' name='print' value='Print' data-on-click="print-page"><i
             class="fa-solid fa-print"></i> Print
     </button>
 
@@ -93,7 +58,7 @@
           action="${carlos:forHtmlAttribute(reportInrModel.inrBillingActionUrl)}">
         <input type="hidden" name="provider_no" value="${carlos:forHtmlAttribute(reportInrModel.providerView)}">
         Select provider
-        <select name="provider" onChange="jumpMenu('parent',this,0)" class="form-select">
+        <select name="provider" data-on-change="billing.inrReport.providerChange" class="form-select">
             <option value="#">Select Provider</option>
             <option value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/ViewInrReportINR?provider_no=all"
                     ${reportInrModel.allProvidersSelected ? 'selected' : ''}><b>All Provider</b></option>
@@ -135,8 +100,8 @@
                 <tr>
                     <td width="12%" height="16"><input type="checkbox"
                                                        name="inrbilling${carlos:forHtmlAttribute(row.billingInrNo)}"></td>
-                    <td width="22%" height="16"><a href="#"
-                                                   onClick='rs("billinginrupdate","${carlos:forJavaScriptAttribute(pageContext.request.contextPath)}/billing/CA/ON/InrUpdateINRbilling?demono=${carlos:forJavaScriptAttribute(row.demoNo)}&billinginr_no=${carlos:forJavaScriptAttribute(row.billingInrNo)}&servicecode=${carlos:forJavaScriptAttribute(row.serviceCode)}&billingamount=${carlos:forJavaScriptAttribute(row.billingAmount)}&dxcode=${carlos:forJavaScriptAttribute(row.diagnosticCode)}&demo_name=${carlos:forJavaScriptAttribute(row.demoNameUrlEncoded)}&provider_name=${carlos:forJavaScriptAttribute(row.providerNameUrlEncoded)}","380","300","0")'><carlos:encode value="${row.demoName}"/>
+                    <td width="22%" height="16"><a href="${pageContext.request.contextPath}/billing/CA/ON/InrUpdateINRbilling?demono=${carlos:forUriComponent(row.demoNo)}&amp;billinginr_no=${carlos:forUriComponent(row.billingInrNo)}&amp;servicecode=${carlos:forUriComponent(row.serviceCode)}&amp;billingamount=${carlos:forUriComponent(row.billingAmount)}&amp;dxcode=${carlos:forUriComponent(row.diagnosticCode)}&amp;demo_name=${carlos:forUriComponent(row.demoName)}&amp;provider_name=${carlos:forUriComponent(row.providerName)}"
+                                                   data-on-click="open-window" data-window="billinginrupdate" data-window-size="380x300"><carlos:encode value="${row.demoName}"/>
                     </a></td>
                     <td width="22%" height="16"><carlos:encode value="${row.providerName}"/>
                     </td>
@@ -159,8 +124,8 @@
                 <c:otherwise>
                     <tr>
                         <td>
-                            <a href="#"
-                               onClick='rs("billingcalendar","${carlos:forJavaScriptAttribute(pageContext.request.contextPath)}/billing/CA/ON/ViewBillingCalendarPopup?year=${carlos:forJavaScriptAttribute(reportInrModel.curYear)}&month=${carlos:forJavaScriptAttribute(reportInrModel.curMonth)}&type=service","380","300","0")'>Service
+                            <a href="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCalendarPopup?year=${carlos:forUriComponent(reportInrModel.curYear)}&amp;month=${carlos:forUriComponent(reportInrModel.curMonth)}&amp;type=service"
+                               data-on-click="open-window" data-window="billingcalendar" data-window-size="380x300">Service
                                 Date:</a>
                             <input type="text" name="xml_appointment_date"
                                    value="${carlos:forHtmlAttribute(reportInrModel.defaultServiceDate)}"

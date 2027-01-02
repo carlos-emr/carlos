@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingSaveBillingController.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.4579945799458,
+    "branches": 90.0,
+    "executableLines": 443,
+    "sourceBlob": "8a354c430921c8a54adf7192426b7c2429980c09"
+  },
+  "evidenceSha256": "f71e2dae23b1163364cfe490597557dff09b91f9241514d948510e6f87f7ad24"
+}

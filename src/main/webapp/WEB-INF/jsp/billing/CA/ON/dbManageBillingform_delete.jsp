@@ -23,15 +23,22 @@
 <%--
     dbManageBillingform_delete.jsp (WEB-INF view)
 
-    View fragment for ManageBillingFormDelete2Action (ON billing).
+    Shown when a service code form has been deleted.
     Submits the parent window's service form and closes the popup.
 
     @since 2026-04-05
 --%>
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<script language="JavaScript">
-    opener.document.serviceform.submit();
-    self.close();
-</script>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
+    <title>Billing Form Deleted</title>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/submitOpenerServiceForm.js" defer="defer"/>
+</head>
+<body>
+<div data-start="billing.submitOpenerServiceForm"></div>
+</body>
+</html>

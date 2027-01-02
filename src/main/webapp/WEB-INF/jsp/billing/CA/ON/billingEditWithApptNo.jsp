@@ -23,22 +23,29 @@
 <%--
   Purpose: Supports billingEditWithApptNo in the Ontario billing workflow.
   Expected request model data includes: editApptModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
+    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <title>Edit Billing</title>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingEditWithApptNo.js" defer="defer"/>
+</head>
+<body>
 <c:choose>
 <c:when test="${editApptModel.billedItemBlocked}">
 <p>
 <h1>Sorry, cannot delete billed items.</h1>
 </p>
 <form><input type="button" value="Back to previous page"
-             onClick="window.close()"></form>
+             data-on-click="close-window"></form>
 </c:when>
 <c:otherwise>
 
@@ -48,7 +55,8 @@
     </div>
 </c:if>
 
-<form method="post" name="editBillingForm" action="/billing">
+<form method="post" name="editBillingForm" data-start="billing.editWithApptNo" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing">
+    <input type="hidden" name="billRegion" value="ON"/>
     <input type="hidden" name="billNo_old" id="billNo_old" value="${carlos:forHtmlAttribute(editApptModel.billNo)}"/>
     <input type="hidden" name="billStatus_old" id="billStatus_old" value="${carlos:forHtmlAttribute(editApptModel.status)}"/>
     <input type="hidden" name="apptProvider_no" id="apptProvider_no" value="${carlos:forHtmlAttribute(editApptModel.apptProviderNo)}"/>
@@ -62,7 +70,7 @@
     <input type="hidden" name="asstProvider_no" id="asstProvider_no" value="${carlos:forHtmlAttribute(editApptModel.asstProviderNo)}"/>
     <input type="hidden" name="assgProvider_no" id="assgProvider_no" value="${carlos:forHtmlAttribute(editApptModel.assgProviderNo)}"/>
     <input type="hidden" name="sex" id="sex"/>
-    <input type="hidden" name="m_review" id="m_review" value="${carlos:forHtmlAttribute(editApptModel.mReview)}"/>
+    <input type="hidden" name="m_review" id="m_review" value="${carlos:forHtmlAttribute(editApptModel.MReview)}"/>
     <input type="hidden" name="xml_provider" id="xml_provider" value="${carlos:forHtmlAttribute(editApptModel.xmlProvider)}"/>
     <input type="hidden" name="dxCode" id="dxCode" value="${carlos:forHtmlAttribute(editApptModel.dxCode)}"/>
     <input type="hidden" name="dxCode1" id="dxCode1" value="${carlos:forHtmlAttribute(editApptModel.dxCode1)}"/>
@@ -98,7 +106,7 @@
     </c:otherwise>
     </c:choose>
     </c:forEach>
-    <input type="hidden" name="services_checked" id="services_checked" value="${editApptModel.servicesCheckedNum}">
+    <input type="hidden" name="services_checked" id="services_checked" value="${carlos:forHtmlAttribute(editApptModel.servicesCheckedNum)}">
     <input type="hidden" name="curBillForm" id="curBillForm" value="${carlos:forHtmlAttribute(editApptModel.curBillForm)}"/>
     <input type="hidden" name="billForm" id="billForm" value="${carlos:forHtmlAttribute(editApptModel.billForm)}"/>
     <center>
@@ -106,11 +114,10 @@
             Do you want to edit the billing?
         <p>
             <input type="submit" name="submit2" value="Yes"/>
-            <input type="button" name="close" value="No" onclick="window.close()"/>
+            <input type="button" name="close" value="No" data-on-click="close-window"/>
     </center>
 </form>
-<SCRIPT LANGUAGE="JavaScript"><!--
-setTimeout('document.editBillingForm.submit()', 50);
-//--></SCRIPT>
 </c:otherwise>
 </c:choose>
+</body>
+</html>

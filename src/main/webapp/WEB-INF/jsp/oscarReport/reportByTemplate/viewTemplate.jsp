@@ -22,80 +22,50 @@
 --%>
 <%--
   Page role: Renders `viewTemplate.jsp` for the reporting workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
-  for dynamic output rendered by the page.
+  Access checks, missing-template fallback (DEF-260), and templateDetail view model
+  are populated by ReportTemplateLibraryController.
 --%>
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-%>
-<%@ page import="io.github.carlos_emr.carlos.report.reportByTemplate.*" %>
-<%@ page import="io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager" %>
-<%@ page import="io.github.carlos_emr.carlos.report.reportByTemplate.ReportObject" %>
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-
-
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<security:oscarSec roleName="<%=roleName$%>"
-                   objectName="_admin,_report" rights="r" reverse="<%=true%>">
-    <%
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-    %>
-</security:oscarSec>
+<c:set var="ctx" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-        <link href="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css" rel="stylesheet" type="text/css">
-        <script type="text/javascript" src="${pageContext.servletContext.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="${pageContext.servletContext.contextPath}/library/jquery/jquery-compat.js"></script>
-        <script src="${pageContext.request.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-
-        <link href="${pageContext.request.contextPath}/oscarReport/reportByTemplate/reportByTemplateLayout.css" rel="stylesheet">
+        <link rel="icon" href="${ctx}/images/favicon.ico"/>
+        <title>View Template</title>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/oscarReport/reportByTemplate/reportByTemplateLayout.css"/>
+        <carlos:stylesheet href="/css/report/reportByTemplate.css"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+        <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
     </head>
-    <%
-        String templateid = request.getParameter("templateid");
-        if (templateid == null) {
-            templateid = (String) request.getAttribute("templateid");
-        }
-        ReportManager reportManager = new ReportManager();
-        ReportObject curreport = reportManager.getReportTemplateNoParam(templateid);
-        String xml = reportManager.getTemplateXml(templateid);
-        pageContext.setAttribute("curreport", curreport);
-    %>
 
     <body class="rbt-page">
 
-    <%@ include file="rbtAuthoring.jspf" %>
     <%@ include file="rbtTopNav.jspf" %>
     <h3>
-        ${carlos:forHtml(curreport.title)}<br/>
-        <small>${carlos:forHtml(curreport.description)}</small>
+        ${carlos:forHtml(templateDetail.title)}<br/>
+        <small>${carlos:forHtml(templateDetail.description)}</small>
     </h3>
 
-
-    <%if (templateid == null) { %>
-    <jsp:forward page="/oscarReport/reportByTemplate/ViewHomePage"/>
-    <%}%>
-
     <div class="xmlBorderDiv">
-        <pre style="font-size: 11px;"><carlos:encode value='<%= xml %>' context="html"/></pre>
+        <pre class="rbt-xml-pre"><carlos:encode value="${templateDetail.xml}" context="html"/></pre>
     </div>
 
     <div id="viewTemplateActions" class="form-actions noprint">
-        <input type="button" class="btn btn-secondary" value="Back" onclick="javascript: window.history.back();return false;"/>
-        <input type="button" class="btn btn-secondary" value="Print" onclick="javascript: window.print();"/>
+        <input type="button" class="btn btn-secondary" value="Back" data-on-click="go-back"/>
+        <input type="button" class="btn btn-secondary" value="Print" data-on-click="print-page"/>
         <%-- Template changes require _admin or _admin.reporting write. --%>
-        <% if (rbtCanAuthor) { %>
-        <input type="button" class="btn btn-primary" value="Edit"
-               onclick="document.location='<%= request.getContextPath() %>/oscarReport/reportByTemplate/ViewAddEditTemplate?templateid=<carlos:encode value='<%= templateid %>' context="uriComponent"/>&opentext=1'"/>
-        <% } %>
+        <c:if test="${rbtCanAuthor}">
+            <input type="button" class="btn btn-primary" value="Edit"
+                   data-on-click="navigate"
+                   data-href="${ctx}/oscarReport/reportByTemplate/ViewAddEditTemplate?templateid=${carlos:forUriComponent(templateDetail.templateId)}&amp;opentext=1"/>
+        </c:if>
     </div>
 
+    </body>
 </html>

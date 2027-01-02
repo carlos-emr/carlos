@@ -30,6 +30,10 @@
 
 package io.github.carlos_emr.carlos.messenger.data;
 
+import java.text.SimpleDateFormat;
+
+import io.github.carlos_emr.carlos.commn.model.MessageTbl;
+
 /**
  * Data transfer object for displaying messages in the OpenO EMR messaging system interface.
  * 
@@ -50,10 +54,27 @@ package io.github.carlos_emr.carlos.messenger.data;
  * 
  * @version 1.0
  * @since 2002
- * @see MsgMessageData
  * @see MsgProviderData
  */
 public class MsgDisplayMessage {
+
+    /** What the page of a message shows of it, without the names of the linked patients. */
+    public static MsgDisplayMessage of(MessageTbl message) {
+        MsgDisplayMessage shown = new MsgDisplayMessage();
+        shown.setMessageId(message.getId().toString());
+        shown.setStatus(message.getActionStatus());
+        shown.setMessageBody(message.getMessage());
+        shown.setThesubject(message.getSubject());
+        shown.setSentby(message.getSentBy());
+        shown.setSentto(message.getSentTo());
+        shown.setThedate(message.getDate() == null ? "" : new SimpleDateFormat("dd-MM-yyyy").format(message.getDate()));
+        shown.setThetime(message.getTime() == null ? "" : message.getTime().toString());
+        shown.setAttach(message.getAttachment() == null || message.getAttachment().isEmpty() ? "0" : "1");
+        shown.setPdfAttach(message.getPdfAttachment() == null ? "0" : "1");
+        shown.setType(message.getType() == null ? 0 : message.getType());
+        shown.setTypeLink(message.getType_link());
+        return shown;
+    }
 
     /**
      * Unique identifier for the message in the database.

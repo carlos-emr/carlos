@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Pins how {@link OscarRoleObjectPrivilege#checkPrivilege(String, Properties, List)} reads a login's
- * role rows, the way {@code EctDisplayEpisode2Action} uses it on {@code _newCasemgmt.episode}, the
+ * role rows, the way {@code EctDisplayEpisodeController} uses it on {@code _newCasemgmt.episode}, the
  * second of the chart Episode module's two gates (the first, {@code _episode}, is
  * {@code SecurityManager.hasReadAccess}; see {@code SecurityManagerHasReadAccessUnitTest}).
  *

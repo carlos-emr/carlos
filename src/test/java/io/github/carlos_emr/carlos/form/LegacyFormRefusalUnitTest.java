@@ -38,10 +38,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 class LegacyFormRefusalUnitTest {
 
     @ParameterizedTest
-    @ValueSource(strings = {"save", "exit", "autosaveAjax"})
-    void shouldMarkStaleEditorAndReopenHeader_forLegacySavePosts(String submit) {
-        var request = new MockHttpServletRequest("POST", "/form/formname");
-        request.setParameter("submit", submit);
+    @ValueSource(strings = {"/form/SaveForm", "/form/SaveFormAndClose", "/form/AutosaveForm"})
+    void shouldMarkStaleEditorAndReopenHeader_forLegacySavePosts(String path) {
+        var request = new MockHttpServletRequest("POST", "/carlos" + path);
+        request.setContextPath("/carlos");
+        request.setServletPath(path);
+        var response = new MockHttpServletResponse();
+
+        LegacyFormRefusal.reject(request, response, new StaleFormRevisionException());
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(response.getHeader("X-Native-Reopen")).isEqualTo("1");
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.nativeForm.staleEditor");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/form/SaveForm", "/form/SaveFormAndClose", "/form/AutosaveForm"})
+    void shouldMarkStaleEditorAndReopenHeader_whenOnlyRequestUriIsPopulated(String path) {
+        var request = new MockHttpServletRequest("POST", "/carlos" + path);
+        request.setContextPath("/carlos");
         var response = new MockHttpServletResponse();
 
         LegacyFormRefusal.reject(request, response, new StaleFormRevisionException());
@@ -53,21 +68,23 @@ class LegacyFormRefusalUnitTest {
 
     @Test
     void shouldSendConflictWithoutReopenHeader_forNonSaveOrConcurrentModification() {
-        var getRequest = new MockHttpServletRequest("GET", "/form/formname");
+        var getRequest = new MockHttpServletRequest("GET", "/form/SaveForm");
         var getResponse = new MockHttpServletResponse();
         LegacyFormRefusal.reject(getRequest, getResponse, new StaleFormRevisionException());
         assertThat(getResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         assertThat(getResponse.getHeader("X-Native-Reopen")).isNull();
 
-        var postRequest = new MockHttpServletRequest("POST", "/form/formname");
-        postRequest.setParameter("submit", "print");
-        var postResponse = new MockHttpServletResponse();
-        LegacyFormRefusal.reject(postRequest, postResponse, new StaleFormRevisionException());
-        assertThat(postResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
-        assertThat(postResponse.getHeader("X-Native-Reopen")).isNull();
+        var printRequest = new MockHttpServletRequest("POST", "/form/SaveFormAndPrint");
+        printRequest.setServletPath("/form/SaveFormAndPrint");
+        var printResponse = new MockHttpServletResponse();
+        LegacyFormRefusal.reject(printRequest, printResponse, new StaleFormRevisionException());
+        assertThat(printResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(printResponse.getHeader("X-Native-Reopen")).isNull();
 
+        var cmeRequest = new MockHttpServletRequest("POST", "/form/SaveForm");
+        cmeRequest.setServletPath("/form/SaveForm");
         var cmeResponse = new MockHttpServletResponse();
-        LegacyFormRefusal.reject(postRequest, cmeResponse, new ConcurrentModificationException());
+        LegacyFormRefusal.reject(cmeRequest, cmeResponse, new ConcurrentModificationException());
         assertThat(cmeResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         assertThat(cmeResponse.getHeader("X-Native-Reopen")).isNull();
     }
@@ -84,7 +101,7 @@ class LegacyFormRefusalUnitTest {
 
     @Test
     void shouldMapStorageBadRequestIoAndUnexpectedFailures_toExpectedStatuses() {
-        var storageRequest = new MockHttpServletRequest("POST", "/form/formname");
+        var storageRequest = new MockHttpServletRequest("POST", "/form/SaveForm");
         var storageResponse = new MockHttpServletResponse();
         LegacyFormRefusal.reject(storageRequest, storageResponse, new FormStorageUnavailableException());
         assertThat(storageResponse.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);

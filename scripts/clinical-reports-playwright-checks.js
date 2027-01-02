@@ -11,8 +11,8 @@
  * 4. Evaluating with a patient carrying a spreadsheet-formula prefix (`=SUM(1+1)`):
  *    - CSV export (`getCSV`) guards the formula cell with a leading tab (`\t=SUM(1+1)`),
  *    - XLSX export (`getXLS`) returns a valid workbook with the guard tab stripped back to `=SUM(1+1)`.
- * 5. `GET /report/RemoveClinicalReport?clear=yes` is refused HTTP 405, while clicking the POST `Del`
- *    control removes the entry from the session history sidebar cleanly.
+ * 5. A GET of `/report/RemoveClinicalReport` and `/report/RemoveAllClinicalReports` is refused HTTP 405, while
+ *    clicking the POST `Del` control removes the entry from the session history sidebar cleanly.
  * 6. A shipped SQL numerator ("Has A1C") and a shipped provider denominator ("Active Patients enrolled
  *    to practice") count the patient who meets them. Both quote their placeholder ('${demographic_no}',
  *    '${provider_no}'); bound as the text '?', every SQL clinical report counted 0 (#6942).
@@ -208,7 +208,7 @@ async function workflow(s) {
       const sorted = await results.locator('tbody tr').evaluateAll(rows => rows.map(row => [row.innerText, row.matches('.red')]));
       h.assert(original.length === 1 && JSON.stringify(sorted) === JSON.stringify(original), 'Sorting changed the owned result');
 
-      const exportForm = page.locator('form[action$="/report/ViewClinicalExport"]');
+      const exportForm = page.locator('form[action$="/report/ClinicalReportExportCsv"]');
       const formMethod = (await exportForm.getAttribute('method') || '').toLowerCase();
       h.assert(formMethod === 'post', `Expected Clinical Reports export form method="post", got ${formMethod}`);
       const exportToken = await exportForm.locator('input[name="exportToken"]').inputValue();
@@ -223,9 +223,9 @@ async function workflow(s) {
       // A non-AJAX POST carries its CSRF token in the body, as the export form's own submission does;
       // CSRFGuard reads the CSRF-TOKEN header only from requests marked X-Requested-With.
 
-      const noTokenResp = await s.context.request.post(urlFor(s.config, '/report/ViewClinicalExport'), {
+      const noTokenResp = await s.context.request.post(urlFor(s.config, '/report/ClinicalReportExportCsv'), {
         headers: exportHeaders,
-        data: new URLSearchParams({ getCSV: 'Export to CSV', 'CSRF-TOKEN': csrfToken }).toString(),
+        data: new URLSearchParams({ 'CSRF-TOKEN': csrfToken }).toString(),
       });
       try {
         h.assert(noTokenResp.status() === 400, `Tokenless CSV export returned HTTP ${noTokenResp.status()} instead of 400`);
@@ -233,9 +233,9 @@ async function workflow(s) {
         await noTokenResp.dispose();
       }
 
-      const csvResp = await s.context.request.post(urlFor(s.config, '/report/ViewClinicalExport'), {
+      const csvResp = await s.context.request.post(urlFor(s.config, '/report/ClinicalReportExportCsv'), {
         headers: exportHeaders,
-        data: new URLSearchParams({ getCSV: 'Export to CSV', exportToken, 'CSRF-TOKEN': csrfToken }).toString(),
+        data: new URLSearchParams({ exportToken, 'CSRF-TOKEN': csrfToken }).toString(),
       });
       let csvText;
       try {
@@ -247,9 +247,13 @@ async function workflow(s) {
       h.assert(csvText.includes(`\t${formulaFirstName}`),
         `CSV export did not guard formula cell with leading tab: ${csvText.slice(0, 300)}`);
 
-      const xlsResp = await s.context.request.post(urlFor(s.config, '/report/ViewClinicalExport'), {
+      const spreadsheetAddress = new URL(
+        await exportForm.locator('input[name="getXLS"]').getAttribute('formaction'), s.config.baseUrl.origin).toString();
+      h.assert(spreadsheetAddress === urlFor(s.config, '/report/ClinicalReportExportSpreadsheet'),
+        `The spreadsheet button of Clinical Reports leads to ${spreadsheetAddress}`);
+      const xlsResp = await s.context.request.post(spreadsheetAddress, {
         headers: exportHeaders,
-        data: new URLSearchParams({ getXLS: 'Export to XLS', exportToken, 'CSRF-TOKEN': csrfToken }).toString(),
+        data: new URLSearchParams({ exportToken, 'CSRF-TOKEN': csrfToken }).toString(),
       });
       let xlsBytes;
       try {
@@ -279,14 +283,14 @@ with zipfile.ZipFile(sys.argv[1]) as zf:
       }
     });
 
-    await s.step('GET RemoveClinicalReport is refused 405 while POST Del removes the history item', async () => {
-      const getResp = await s.context.request.get(urlFor(s.config, '/report/RemoveClinicalReport?clear=yes'),
-        { maxRedirects: 0 });
-      try {
-        h.assert(getResp.status() === 405,
-          `GET /report/RemoveClinicalReport returned HTTP ${getResp.status()} instead of 405`);
-      } finally {
-        await getResp.dispose();
+    await s.step('GET of the two removals is refused 405 while POST Del removes the history item', async () => {
+      for (const address of ['/report/RemoveClinicalReport', '/report/RemoveAllClinicalReports']) {
+        const getResp = await s.context.request.get(urlFor(s.config, address), { maxRedirects: 0 });
+        try {
+          h.assert(getResp.status() === 405, `GET ${address} returned HTTP ${getResp.status()} instead of 405`);
+        } finally {
+          await getResp.dispose();
+        }
       }
 
       const historyForms = page.locator('form[action$="/report/RemoveClinicalReport"]:has(input[name="key"])');

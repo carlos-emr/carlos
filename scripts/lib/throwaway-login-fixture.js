@@ -26,7 +26,7 @@ const { settleOperations } = require('../graceful-signal-cancellation');
 // Native profile saves also create a billing-centre row. Reserve that namespace
 // before allocation and remove its owned rows before deleting the provider.
 const PROVIDER_LINKED_TABLES = ['provider_facility', 'program_provider', 'providersite', 'property', 'secUserRole', 'providerbillcenter'];
-// Logging in creates a ProviderPreference row (keyed providerNo, not provider_no),
+// Saving a preference creates a ProviderPreference row (keyed providerNo, not provider_no),
 // and the preferences popup can add its appointment-screen children. Leaving them
 // behind accumulated orphan preference rows for providers that no longer exist.
 const PROVIDER_PREFERENCE_TABLES = ['ProviderPreferenceAppointmentScreenEForm', 'ProviderPreferenceAppointmentScreenForm',

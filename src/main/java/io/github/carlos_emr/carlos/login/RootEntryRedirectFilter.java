@@ -37,14 +37,14 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Forwards login entrypoint requests to their JSP views.
  *
- * <p>This filter owns only the public login entry route that needs to render a WEB-INF JSP before
- * Struts is involved. It deliberately rejects non-GET/HEAD methods for this route so a direct
+ * <p>This filter owns only the public login entry route, which it answers itself with a WEB-INF
+ * JSP. It deliberately rejects non-GET/HEAD methods for this route so a direct
  * POST to {@code /index} cannot be treated as a view render. It also enforces the same view-method
  * guard for {@code /forcepasswordreset} before CSRFGuard runs; GET/HEAD still pass through to the
- * canonical Struts action so token validation and retry-error handoff stay in one place.</p>
+ * controller so token validation and retry-error handoff stay in one place.</p>
  *
  * <p>Do not add authenticated application pages here. Provider and clinical pages should stay
- * behind their Struts actions/gates so unauthenticated requests cannot bypass the normal
+ * behind their controllers so unauthenticated requests cannot bypass the normal
  * {@code LoginFilter} and {@code SecurityInfoManager} checks.</p>
  *
  * @since 2026-04-15
@@ -71,7 +71,8 @@ public class RootEntryRedirectFilter extends HttpFilter {
                 rejectNonViewMethod(request, response, requestUri, "login entry view");
                 return;
             }
-            // The bare context root has no action name or JSP suffix for ResponseDefaultsFilter.
+            // ResponseDefaultsFilter knows a page by its last path segment, and the bare
+            // context root has none.
             response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
             request.getRequestDispatcher(LOGIN_JSP).forward(request, response);
             return;

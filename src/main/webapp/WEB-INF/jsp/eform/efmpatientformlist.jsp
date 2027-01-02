@@ -20,178 +20,35 @@
     CARLOS EMR Project
     https://github.com/carlos-emr/carlos
 --%>
-<%--
-  Page role: Renders `efmpatientformlist.jsp` for the eForm workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
-  for dynamic output rendered by the page.
---%>
-<!DOCTYPE html>
-
-<%@ page import="io.github.carlos_emr.carlos.eform.EFormLibraryAccess" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
-<%@page import="java.util.*,io.github.carlos_emr.carlos.eform.*" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-
-<%@ taglib uri="jakarta.tags.core" prefix="c"%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
 <fmt:setBundle basename="oscarResources"/>
-
-<%
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    String demographic_no = request.getParameter("demographic_no");
-    String deepColor = "#CCCCFF", weakColor = "#EEEEFF";
-
-	if (session.getAttribute("userrole") == null) {
-		response.sendRedirect(request.getContextPath() + "/logoutPage");
-	}
-    String country = request.getLocale().getCountry();
-    String orderByRequest = request.getParameter("orderby");
-    String orderBy = "";
-	if (orderByRequest == null) {
-		orderBy = EFormUtil.DATE;
-	} else if (orderByRequest.equals("form_subject")) {
-		orderBy = EFormUtil.SUBJECT;
-	} else if (orderByRequest.equals("form_name")) {
-		orderBy = EFormUtil.NAME;
-	}
-
-    String groupView = request.getParameter("group_view");
-    if (groupView == null) {
-        groupView = "";
-    }
-
-    String appointment = request.getParameter("appointment");
-    String parentAjaxId = request.getParameter("parentAjaxId");
-%>
-<%!
-    DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-%>
-<%
-    Demographic demographic = demographicManager.getDemographic(loggedInInfo, demographic_no);
-%>
-
-
-<html>
+<fmt:message key="eform.showmyform.msgViewFrm" var="viewFormTitle"/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <title>
-            <fmt:message key="eform.showmyform.title"/>
-        </title>
-
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-        <link href="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css" rel="stylesheet">
-        <link href="${pageContext.request.contextPath}/library/jquery/jquery-ui-1.14.2.min.css" rel="stylesheet">
-
-        <script src="${pageContext.request.contextPath}/js/global.js"></script>
-        <script src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="${pageContext.request.contextPath}/library/jquery/jquery-compat.js"></script>
-        <script src="${pageContext.request.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-        <script src="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
-        <script src="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
-
-        <script src="${pageContext.request.contextPath}/js/jquery.fileDownload.js"></script>
-        <script src="${pageContext.request.contextPath}/share/javascript/Oscar.js"></script>
-
-        <script>
-
-			$(document).ready(function () {
-				let table = jQuery('#efmTable').DataTable({
-					"lengthMenu": [[15, 30, 60, 120, -1], [15, 30, 60, 120, "<fmt:message key='demographic.search.All'/>"]],
-					"order": [2],
-					columnDefs: [{ orderable: false, targets: 3 }],
-					"language": {
-						"url": "<%=request.getContextPath() %>/library/DataTables/i18n/<fmt:message key='global.i18n.datatablescode'/>.json"
-					}
-				});
-
-			});
-
-			function popupPage(varpage, windowname) {
-				let page = "" + varpage;
-				windowprops = "height=700,width=800,location=no,"
-					+ "scrollbars=yes,menubars=no,status=yes,toolbars=no,resizable=yes,top=10,left=200";
-				let popup = window.open(page, windowname, windowprops);
-				if (popup != null) {
-					if (popup.opener == null) {
-						popup.opener = self;
-					}
-					popup.focus();
-				}
-			}
-
-			function checkSelectBox() {
-				let selectVal = document.forms[0].group_view.value;
-				if (selectVal === "default") {
-					return false;
-				}
-			}
-
-			function updateAjax() {
-				let parentAjaxId = "<carlos:encode value='<%= parentAjaxId %>' context="javaScriptBlock"/>";
-				// Guard the opener: this page is normally an eChart popup, but a direct
-				// navigation (bookmark, new tab) has no opener and the unguarded access
-				// threw a TypeError from the onunload handler on every close. Reading
-				// window.opener.document also throws a cross-origin SecurityError when the
-				// opener is a foreign origin (external-site link opened in a new tab), so the
-				// whole access is wrapped in try/catch to fail closed rather than throw.
-				try {
-					if (parentAjaxId && parentAjaxId !== "null" && window.opener && !window.opener.closed
-							&& window.opener.document && window.opener.document.forms['encForm']) {
-						window.opener.document.forms['encForm'].elements['reloadDiv'].value = parentAjaxId;
-						window.opener.updateNeeded = true;
-					}
-				} catch (e) {
-					// Cross-origin or closed opener — nothing to update; ignore.
-				}
-			}
-        </script>
-        <style>
-            html {
-                overscroll-behavior: none;
-            }
-
-            :root *:not(h2, .h2) {
-                font-family: Arial, "Helvetica Neue", Helvetica, sans-serif !important;
-                font-size: 12px;
-                -webkit-font-smoothing: antialiased;
-                -moz-osx-font-smoothing: grayscale;
-            }
-
-            #heading h2 {
-                display: inline-block;
-            }
-
-            #heading span {
-                margin-left:50px;
-            }
-
-
-            :root a {
-                color:blue;
-            }
-
-            div.menu-columns {
-                display: flex;
-                gap: 10px;
-            }
-
-            div.left-column {
-                display: flex;
-                flex-direction: column;
-                gap: 5px;
-                flex-basis: max-content;
-                text-wrap: nowrap;
-            }
-        </style>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <title><fmt:message key="eform.showmyform.title"/></title>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"/>
+        <carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css"/>
+        <carlos:stylesheet href="/css/eform/eformList.css"/>
+        <carlos:script src="/js/global.js"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js"/>
+        <carlos:script src="/library/jquery/jquery-compat.js"/>
+        <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"/>
+        <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"/>
+        <carlos:script src="/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"/>
+        <carlos:script src="/js/jquery.fileDownload.js"/>
+        <carlos:script src="/share/javascript/Oscar.js"/>
+        <carlos:script src="/js/carlosPage.js"/>
+        <carlos:script src="/js/eform/eformList.js"/>
     </head>
-
-    <body onpagehide="if (!event.persisted) updateAjax()">
-    <div class="container">
+    <body>
+    <div class="container" data-start="eform.patientFormList" data-settings="${carlos:forJsonAttribute(page.settings)}">
         <div id="heading">
             <h2>
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-file-earmark-ruled" viewBox="0 0 16 16">
@@ -199,91 +56,57 @@
                 </svg>
                 <fmt:message key="eform.showmyform.msgFormLybrary"/>
             </h2>
-            <span><carlos:encode value='<%= demographic.getDisplayName() %>' context="html"/></span>
+            <span><carlos:encode value="${page.patientDisplayName}"/></span>
         </div>
         <div class="menu-columns">
-
             <div class="left-column">
-
-                <a href="${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&appointment=<carlos:encode value='<%= appointment %>' context="uriComponent"/>">
+                <a href="${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(page.demographicNo)}&amp;appointment=${carlos:forUriComponent(page.appointment)}">
                     <fmt:message key="demographic.demographiceditdemographic.btnMasterFile"/></a>
-                <a href="efmformslistadd?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&appointment=<carlos:encode value='<%= appointment %>' context="uriComponent"/>&parentAjaxId=<carlos:encode value='<%= parentAjaxId %>' context="uriComponent"/>"
-                   class="current"> <fmt:message key="eform.showmyform.btnAddEForm"/></a>
-                <a href="efmpatientformlist?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&appointment=<carlos:encode value='<%= appointment %>' context="uriComponent"/>&parentAjaxId=<carlos:encode value='<%= parentAjaxId %>' context="uriComponent"/>">
+                <a href="efmformslistadd?demographic_no=${carlos:forUriComponent(page.demographicNo)}&amp;appointment=${carlos:forUriComponent(page.appointment)}&amp;parentAjaxId=${carlos:forUriComponent(page.parentAjaxId)}"
+                   class="current"><fmt:message key="eform.showmyform.btnAddEForm"/></a>
+                <a href="efmpatientformlist?demographic_no=${carlos:forUriComponent(page.demographicNo)}&amp;appointment=${carlos:forUriComponent(page.appointment)}&amp;parentAjaxId=${carlos:forUriComponent(page.parentAjaxId)}">
                     <fmt:message key="eform.calldeletedformdata.btnGoToForm"/></a>
-                <jsp:include page="efmviewgroups.jsp">
-                    <jsp:param name="url" value="${pageContext.request.contextPath}/eform/efmpatientformlist"/>
-                    <jsp:param name="groupView" value="<%= groupView %>"/>
-                    <jsp:param name="patientGroups" value="1"/>
-                    <jsp:param name="parentAjaxId" value="<%=parentAjaxId%>"/>
-                </jsp:include>
-
-                <a href="efmpatientformlistdeleted?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&appointment=<carlos:encode value='<%= appointment %>' context="uriComponent"/>&parentAjaxId=<carlos:encode value='<%= parentAjaxId %>' context="uriComponent"/>">
+                <%@ include file="efmviewgroups.jspf" %>
+                <a href="efmpatientformlistdeleted?demographic_no=${carlos:forUriComponent(page.demographicNo)}&amp;appointment=${carlos:forUriComponent(page.appointment)}&amp;parentAjaxId=${carlos:forUriComponent(page.parentAjaxId)}">
                     <fmt:message key="eform.showmyform.btnDeleted"/></a>
-
-                <% if (EFormLibraryAccess.canWrite(SpringUtils.getBean(SecurityInfoManager.class),
-                        LoggedInInfo.getLoggedInInfoFromSession(request))) { %>
-                    <a href="#" onclick="javascript: return popup(600, 1200, '${pageContext.request.contextPath}/administration?show=Forms', 'manageeforms');" style="color: #835921;">
-                       <fmt:message key="eform.showmyform.msgManageEFrm"/></a>
-                <% } %>
-
+                <c:if test="${page.isCanWriteLibrary()}">
+                    <a href="${pageContext.request.contextPath}/administration?show=Forms"
+                       data-on-click="eform.openAdminPopup" data-window="manageeforms"
+                       class="eform-manage-link"><fmt:message key="eform.showmyform.msgManageEFrm"/></a>
+                </c:if>
             </div>
             <div class="right-column">
-
                 <table id="efmTable" class="table table-striped table-sm dataTable no-footer">
                     <thead>
                     <tr>
-                        <th>
-                            <fmt:message key="eform.showmyform.btnFormName"/>
-                        </th>
-                        <th>
-                            <fmt:message key="eform.showmyform.btnSubject"/>
-                        </th>
-                        <th>
-                            <fmt:message key="eform.showmyform.formDate"/>
-                        </th>
-                        <th>
-                            <fmt:message key="eform.showmyform.msgAction"/>
-                        </th>
+                        <th><fmt:message key="eform.showmyform.btnFormName"/></th>
+                        <th><fmt:message key="eform.showmyform.btnSubject"/></th>
+                        <th><fmt:message key="eform.showmyform.formDate"/></th>
+                        <th><fmt:message key="eform.showmyform.msgAction"/></th>
                     </tr>
                     </thead>
                     <tbody>
-                    <%
-                        ArrayList<HashMap<String, ? extends Object>> eForms =
-                                EFormUtil.listPatientEForms(loggedInInfo, orderBy, EFormUtil.CURRENT, demographic_no, groupView);
-
-                        for (int i = 0; i < eForms.size(); i++) {
-                            HashMap<String, ? extends Object> curform = eForms.get(i);
-                    %>
-                    <c:set var="__enc_1"><carlos:encode value='<%= appointment %>' context="uriComponent"/></c:set>
+                    <c:forEach items="${page.forms}" var="curform" varStatus="loop">
                     <tr>
-
-                        <td><a href="#"
-                               ONCLICK="popupPage('efmshowform_data?fdid=<carlos:encode value='<%= (String) curform.get("fdid") %>' context="uriComponent"/>&appointment=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>', '<%="FormP" + i%>'); return false;"
-                               TITLE="<fmt:message key="eform.showmyform.msgViewFrm"/>"
-                               onmouseover="window.status='<fmt:message key="eform.showmyform.msgViewFrm"/>'; return true"><carlos:encode value='<%= (String)curform.get("formName") %>' context="html"/>
-                        </a></td>
-                        <td><carlos:encode value='<%= (String)curform.get("formSubject") %>' context="html"/>
-                        </td>
-                        <td><carlos:encode value='<%= (String) curform.get("formDate") %>' context="html"/>
-                        </td>
+                        <td><a href="efmshowform_data?fdid=${carlos:forUriComponent(curform.fdid)}&amp;appointment=${carlos:forUriComponent(page.appointment)}"
+                               data-on-click="eform.openForm" data-window="FormP${loop.index}"
+                               title="${carlos:forHtmlAttribute(viewFormTitle)}"><carlos:encode value="${curform.formName}"/></a></td>
+                        <td><carlos:encode value="${curform.formSubject}"/></td>
+                        <td><carlos:encode value="${curform.formDate}"/></td>
                         <td>
-                            <form method="post" action="${pageContext.request.contextPath}/eform/removeEForm" style="display:inline;">
-                                <input type="hidden" name="fdid" value="<carlos:encode value='<%= (String) curform.get("fdid") %>' context="htmlAttribute"/>"/>
-                                <input type="hidden" name="group_view" value="<carlos:encode value='<%= groupView %>' context="htmlAttribute"/>"/>
-                                <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demographic_no %>' context="htmlAttribute"/>"/>
-                                <input type="hidden" name="parentAjaxId" value="<carlos:encode value='<%= parentAjaxId %>' context="htmlAttribute"/>"/>
-                                <%-- List state the post-delete redirect restores (RemEForm2Action#getRedirectTarget). --%>
-                                <input type="hidden" name="appointment" value="<carlos:encode value='<%= appointment %>' context="htmlAttribute"/>"/>
-                                <input type="hidden" name="orderby" value="<carlos:encode value='<%= orderByRequest %>' context="htmlAttribute"/>"/>
-                                <a style="color:red;" href="javascript:void(0);" onclick="if(confirm('Are you sure you want to delete this eform?')){this.closest('form').submit();}">
-                                    <fmt:message key="eform.uploadimages.btnDelete"/></a>
+                            <form method="post" action="${pageContext.request.contextPath}/eform/removeEForm" class="eform-inline-form">
+                                <input type="hidden" name="fdid" value="${carlos:forHtmlAttribute(curform.fdid)}"/>
+                                <input type="hidden" name="group_view" value="${carlos:forHtmlAttribute(page.groupView)}"/>
+                                <input type="hidden" name="demographic_no" value="${carlos:forHtmlAttribute(page.demographicNo)}"/>
+                                <input type="hidden" name="parentAjaxId" value="${carlos:forHtmlAttribute(page.parentAjaxId)}"/>
+                                <input type="hidden" name="appointment" value="${carlos:forHtmlAttribute(page.appointment)}"/>
+                                <input type="hidden" name="orderby" value="${carlos:forHtmlAttribute(page.orderByRequest)}"/>
+                                <button type="button" class="btn btn-link p-0 border-0 align-baseline eform-delete-link"
+                                        data-on-click="eform.confirmDeleteForm"><fmt:message key="eform.uploadimages.btnDelete"/></button>
                             </form>
                         </td>
                     </tr>
-                    <%
-                        }
-                    %>
+                    </c:forEach>
                     </tbody>
                 </table>
             </div>

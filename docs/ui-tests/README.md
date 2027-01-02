@@ -213,7 +213,7 @@ The UI tests are currently run using the Playwright MCP server through Claude Co
 
 3. **Run UI test commands** (example):
    ```
-   Navigate to http://localhost:8080/oscar/index.jsp
+   Navigate to http://localhost:8080/carlos/
    Fill username: carlosdoc
    Fill password: carlos2026
    Fill PIN: 2026
@@ -275,7 +275,7 @@ See [smoke-test-results.md](./smoke-test-results.md) for detailed test results f
 #### Issue #1: Patient Search Returns Empty Results ⚠️
 
 **Severity**: Medium
-**Affected**: `/demographic/search.jsp` search functionality
+**Affected**: the patient search page, `/demographic/ViewSearch`
 **Workaround**: Direct navigation to demographic records using `demographic_no` parameter
 
 **Details**:
@@ -285,7 +285,7 @@ See [smoke-test-results.md](./smoke-test-results.md) for detailed test results f
 - Search query returns 0 results (may be query/filtering issue)
 
 **Investigation Needed**:
-- Review `DemographicSearch.do` search query logic (migrated from legacy `demographiccontrol.jsp`)
+- Review the search query of `/demographic/DemographicSearch` (`DemographicSearchController`)
 - Check JavaScript table population
 - Verify security filtering
 - Test with different search criteria
@@ -293,11 +293,11 @@ See [smoke-test-results.md](./smoke-test-results.md) for detailed test results f
 ## Test Environment
 
 ### Development Environment
-- **Application Server**: Apache Tomcat 9.0.97
-- **Java Version**: 21
+- **Application Server**: Apache Tomcat 11.0
+- **Java Version**: 25
 - **Database**: MariaDB (Docker container)
-- **Application URL**: http://localhost:8080/oscar
-- **Framework**: Struts 2.x + Spring 5.3.39
+- **Application URL**: http://localhost:8080/carlos
+- **Framework**: Spring 7.0 with Spring MVC
 
 ### Database Connection
 - **Host**: db (Docker service name)
@@ -373,16 +373,18 @@ server start
 
 ## URL Patterns
 
+The status is that of the last run above. The addresses are the present ones.
+
 | Function | URL | Status |
 |---|---|---|
-| Login | `/index.jsp` | ✅ |
-| Dashboard | `/provider/providercontrol.jsp` | ✅ |
-| Patient Search | `/demographic/search.jsp` | ✅ |
-| Search Results | `/demographic/DemographicSearch.do?search_mode=search_name&keyword=...` | ⚠️ |
-| Patient Record | `/demographic/DemographicEdit.do?demographic_no=3` | ✅ |
-| Appointments | `/appointment/appointmentcontrol.jsp` | Not tested |
-| E-Chart | `/encounter/Index.jsp` | Not tested |
-| Prescriptions | `/oscarRx/choosePatient.do` | Not tested |
+| Login | `/` | ✅ |
+| Dashboard | `/provider/providercontrol` | ✅ |
+| Patient Search | `/demographic/ViewSearch` | ✅ |
+| Search Results | `/demographic/DemographicSearch?search_mode=search_name&keyword=...` | ⚠️ |
+| Patient Record | `/demographic/DemographicEdit?demographic_no=3` | ✅ |
+| Appointments | `/appointment/addappointment` | Not tested |
+| E-Chart | `/encounter/IncomingEncounter` | Not tested |
+| Prescriptions | `/rx/choosePatient` | Not tested |
 
 ## Troubleshooting
 
@@ -499,7 +501,7 @@ For issues with UI tests:
 make install && server start
 
 # 2. Verify app is ready
-curl http://localhost:8080/oscar/index.jsp
+curl http://localhost:8080/carlos/
 
 # 3. Check test user
 mariadb -h db -uroot -ppassword carlos -e \

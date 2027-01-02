@@ -49,7 +49,6 @@ import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.managers.FormsManager;
 import io.github.carlos_emr.carlos.utility.DateUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.encounter.data.EctFormData.PatientForm;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
@@ -90,9 +89,9 @@ public class EmailNoteUtil {
     private static final String SENT_DATE_FORMAT = "dd-MMM-yyyy H:mm";
 
     private CommonLabResultData commonLabResultData;
-    private EformDataManager eFormDataManager = SpringUtils.getBean(EformDataManager.class);
-    private FormsManager formsManager = SpringUtils.getBean(FormsManager.class);
-    private ProviderExtDao providerExtDao = SpringUtils.getBean(ProviderExtDao.class);
+    private EformDataManager eFormDataManager;
+    private FormsManager formsManager;
+    private ProviderExtDao providerExtDao;
 
     /**
      * Private default constructor to prevent instantiation without required parameters.
@@ -111,11 +110,19 @@ public class EmailNoteUtil {
      *                     accessing healthcare provider context and security credentials
      * @param emailLog {@link EmailLog} the email communication record containing subject, body,
      *                 recipients, attachments, encryption information, and metadata
+     * @param eFormDataManager {@link EformDataManager} used to load attached eForms
+     * @param formsManager {@link FormsManager} used to load attached encounter forms
+     * @param providerExtDao {@link ProviderExtDao} used to resolve sender signature text
      * @since 2026-01-23
      */
-    public EmailNoteUtil(LoggedInInfo loggedInInfo, EmailLog emailLog) {
+    public EmailNoteUtil(LoggedInInfo loggedInInfo, EmailLog emailLog,
+                         EformDataManager eFormDataManager, FormsManager formsManager,
+                         ProviderExtDao providerExtDao) {
         this.emailLog = emailLog;
         this.loggedInInfo = loggedInInfo;
+        this.eFormDataManager = eFormDataManager;
+        this.formsManager = formsManager;
+        this.providerExtDao = providerExtDao;
         this.commonLabResultData = new CommonLabResultData();
     }
 

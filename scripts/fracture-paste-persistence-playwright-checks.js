@@ -9,6 +9,7 @@ const {openChart} = require('./echart-navbar-modules-playwright-checks');
 const {reloadChart}=require('./chart-session-state-two-window-isolation-playwright-checks');
 const {removeMarkedPatients} = require('./lib/gap-records-fixtures');
 const {chartNoteSave} = require('./lib/mutation-families');
+const { isNotePost } = require('./lib/chart-note-addresses');
 const NOTE = '#encMainDiv textarea[name="caseNote_note"]';
 /** Verify calculator paste/save/reopen with a second-patient control and owned-note cleanup. */
 async function workflow(s) {
@@ -47,9 +48,7 @@ async function workflow(s) {
       await chart.waitForFunction(() => !window.autoSaveXhr && !window.autoSaveOperation,
         undefined, { timeout: 30000 });
       const [saved] = await Promise.all([
-        chart.waitForResponse(r => r.request().method() === 'POST'
-          && new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
-          && new URLSearchParams(r.request().postData() || '').get('method') === 'save'),
+        chart.waitForResponse(r => isNotePost(r.request(), 'save')),
         chart.locator('#saveImg').first().click(),
       ]);
       await saved.finished();
@@ -69,7 +68,7 @@ async function workflow(s) {
       const expand=chart.locator(`#n${id} img[name="fullViewTrigger"]`);
       if(await expand.isVisible()) {
         const [expanded]=await Promise.all([chart.waitForResponse(r=>r.request().method()==='POST'
-          &&new URL(r.url()).pathname.endsWith('/CaseManagementView')&&new URLSearchParams(r.request().postData()||'').get('method')==='viewNote'),expand.click()]);
+          &&new URL(r.url()).pathname.endsWith('/CaseManagementViewNote')),expand.click()]);
         h.assert(expanded.status()===200,'Expanding the saved fracture note failed');
         await chart.waitForFunction(id=>document.getElementById('full'+id)?.value==='true',id);
       }

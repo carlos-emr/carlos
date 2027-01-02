@@ -1,7 +1,7 @@
 <%-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later --%>
 <%--
     Text this provider typed for a version of a note that has been replaced since
-    (CaseManagementEntry2Action.edit). It cannot be saved there any more, so it is shown for copying.
+    (CaseManagementEntryController.edit). It cannot be saved there any more, so it is shown for copying.
 
     Request attributes: outdatedDraftText, outdatedDraftId. A page that loads chartNotes.js sets the
     page attribute outdatedDraftDiscard to offer the Discard button. The text area has no name and

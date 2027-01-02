@@ -151,7 +151,9 @@ class CaseManagementPrintMrpUnitTest extends CarlosUnitTestBase {
              var pdfs = mockConstruction(CaseManagementPrintPdf.class);
              var _ = mockStatic(ConcatPDF.class)) {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
-            new CaseManagementPrint().doPrint(loggedInInfo, PRINTED, false, new String[0],
+            new CaseManagementPrint(new CaseManagementPrint.Collaborators(
+                    manager, null, null, null, null, null, java.util.Map.of(),
+                    () -> null, () -> null, () -> null)).doPrint(loggedInInfo, PRINTED, false, new String[0],
                     false, false, false, false, false, false, null, null, request, new ByteArrayOutputStream());
             assertThat(pdfs.constructed()).hasSize(1);
         }
@@ -159,6 +161,7 @@ class CaseManagementPrintMrpUnitTest extends CarlosUnitTestBase {
     }
 
     private static EctProviderData.Provider provider(String providerNo, String firstName, String surname) {
-        return new EctProviderData().new Provider(providerNo, surname, firstName, "", "", "", "", "", "");
+        return new EctProviderData(mock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class))
+                .new Provider(providerNo, surname, firstName, "", "", "", "", "", "");
     }
 }

@@ -15,7 +15,7 @@ Each `*.json` file holds:
   tick unit choice depends on.
 
 `JfcReference.java` produced them. It builds every chart exactly as the former
-`MeasurementGraphAction22Action` and `ScatterPlotChartServlet` did, with synthetic data, in an
+`MeasurementGraphController` and `ScatterPlotChartServlet` did, with synthetic data, in an
 Ubuntu 26.04 container with OpenJDK 25 and only `fonts-dejavu-core`, the fonts the packaged
 renderer has (they decide the metrics), with the time zone `America/Toronto`. Recordings made in
 the `carlos-tomcat-dev` image are byte-identical:

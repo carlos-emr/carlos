@@ -38,7 +38,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.EmailSendingException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailSendException;
@@ -78,8 +77,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 public class SMTPEmailSender {
     private LoggedInInfo loggedInInfo;
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private JavaMailSender javaMailSender = SpringUtils.getBean(JavaMailSender.class);
+    private SecurityInfoManager securityInfoManager;
 
     private EmailConfig emailConfig;
     private String[] recipients = new String[0];
@@ -106,14 +104,16 @@ public class SMTPEmailSender {
      * @param subject String the email subject line
      * @param body String the email body content (plain text)
      * @param attachments List&lt;EmailAttachment&gt; optional list of file attachments, may be null
+     * @param securityInfoManager SecurityInfoManager used for privilege validation
      */
-    public SMTPEmailSender(LoggedInInfo loggedInInfo, EmailConfig emailConfig, String[] recipients, String subject, String body, List<EmailAttachment> attachments) {
+    public SMTPEmailSender(LoggedInInfo loggedInInfo, EmailConfig emailConfig, String[] recipients, String subject, String body, List<EmailAttachment> attachments, SecurityInfoManager securityInfoManager) {
         this.loggedInInfo = loggedInInfo;
         this.emailConfig = emailConfig;
         this.recipients = recipients;
         this.subject = subject;
         this.body = body;
         this.attachments = attachments;
+        this.securityInfoManager = securityInfoManager;
     }
 
     /**
@@ -136,7 +136,7 @@ public class SMTPEmailSender {
             throw new RuntimeException("missing required sec object (_email)");
         }
 
-        javaMailSender = createTLSMailSender(emailConfig);
+        JavaMailSender javaMailSender = createTLSMailSender(emailConfig);
         MimeMessage message = javaMailSender.createMimeMessage();
         try {
             MimeMessageHelper helper = new MimeMessageHelper(message, true);

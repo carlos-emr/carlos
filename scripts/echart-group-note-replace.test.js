@@ -13,6 +13,7 @@ const webapp = path.join(__dirname, '../src/main/webapp');
 const read = name => fs.readFileSync(path.join(webapp, name), 'utf8');
 const source = read('js/newCaseManagementView.js');
 const classic = read('WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp');
+const classicScript = read('js/casemgmt/caseManagementEntry.js');
 const QUESTION = 'Other charts: {0}. Replace their version?';
 
 function slice(text, from, to) {
@@ -27,7 +28,7 @@ function chart({ charts = '3', answer = true } = {}) {
   const added = [];
   const form = {
     noteId: { value: '42' }, method: {}, ajax: {}, chain: {}, includeIssue: {}, elements: {},
-    appendChild: field => { added.push(field); }, removeChild: field => { added.splice(added.indexOf(field), 1); },
+    appendChild: field => { added.push(field); field.remove = () => { added.splice(added.indexOf(field), 1); }; },
     submit() { submissions.push(added.map(field => `${field.name}=${field.value}`)); },
   };
   const issues = {
@@ -106,14 +107,20 @@ for (const [name, answer] of [['another note', { groupNoteId: '41', groupNoteCha
   });
 }
 
-/** Runs the closing page of the group window against its opener. */
+/** Runs the closing page's external script against its opener. */
 function runGroupWindowScript(opener, param) {
   const page = read('WEB-INF/jsp/casemgmt/groupNoteSelectAction.jsp');
-  const script = slice(page, '<script>', '</script>').slice('<script>'.length)
-    .replace(/\$\{carlos:forJavaScriptBlock\(param\.(\w+)\)\}/g, (expression, name) => param[name]);
+  assert.match(page, /<carlos:script\s+src="\/js\/casemgmt\/groupNoteSelectAction\.js"/);
+  assert.match(page, /data-group-note-id="\$\{carlos:forHtmlAttribute\(param\.groupNoteId\)\}"/);
+  assert.match(page, /data-group-note-charts="\$\{carlos:forHtmlAttribute\(param\.groupNoteCharts\)\}"/);
+  const script = read('js/casemgmt/groupNoteSelectAction.js');
   let closed = 0;
+  const document = {
+    readyState: 'loading',
+    body: { dataset: { groupNoteId: param.groupNoteId, groupNoteCharts: param.groupNoteCharts } },
+  };
   const window = { opener, close() { closed += 1; }, addEventListener: (type, listener) => listener() };
-  vm.runInNewContext(script, { window });
+  vm.runInNewContext(script, { window, document });
   assert.equal(closed, 1);
 }
 
@@ -125,7 +132,10 @@ for (const [charts, answer, expected, asked] of [['3', true, 'true', 1], ['3', f
       { 'caseNote.encounter_type': { value: 'face to face encounter with client' } }), sign: { checked: true }, replaceGroupNote: field };
     const context = { document: { caseManagementEntryForm: form }, alert: message => assert.fail(message),
       confirm: question => { questions.push(question); return answer; } };
-    vm.runInNewContext(slice(classic, '        function validateIssuecheck(', '        function toggleGroupNote('), context);
+    assert.match(classic, /<carlos:script\s+src="\/js\/casemgmt\/caseManagementEntry\.js"/);
+    assert.match(classic, /<input type="hidden" name="replaceGroupNote" value="false" data-group-note-charts="\$\{carlos:forHtmlAttribute\(page\.groupNoteCharts\)\}"\s+data-question="\$\{carlos:forHtmlAttribute\(groupNoteReplaceText\)\}"\/>/);
+    context.form = null;
+    vm.runInNewContext(slice(classicScript, '    function validateIssuecheck(', '    function startLegacyEditing('), context);
     assert.equal(context.validateSave(), true, 'either answer saves the note');
     assert.equal(field.value, expected);
     assert.equal(questions.length, asked);

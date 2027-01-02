@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -34,9 +33,11 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnFormViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingAdmissionDateLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimLoader;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFavouriteService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnLookupService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingSiteIdService;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
+import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -47,7 +48,6 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnRequestParameters;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -87,6 +87,7 @@ public class BillingOnFormViewModelAssembler {
     private final UserPropertyDAO userPropertyDao;
     private final ProviderDao providerDao;
     private final BillingOnLookupService lookupService;
+    private final BillingFavouriteService favourites;
     private final BillingOnClaimLoader claimLoader;
 
     // Inner steps — built once per assembler instance.
@@ -96,22 +97,26 @@ public class BillingOnFormViewModelAssembler {
     private final BillingOnFormSiteContextComposer siteContextComposer;
     private final BillingSiteIdService siteIdService;
     private final BillingAdmissionDateLoader admissionDateLoader;
+    private final ProviderPreferenceDao providerPreferences;
 
     public BillingOnFormViewModelAssembler(DxresearchDAO dxresearchDao,
                                UserPropertyDAO userPropertyDao,
                                ProviderDao providerDao,
                                BillingOnLookupService lookupService,
+                               BillingFavouriteService favourites,
                                BillingOnClaimLoader claimLoader,
                                BillingOnFormDemographicLoader demographicLoader,
                                BillingOnFormBillFormResolver billFormResolver,
                                BillingOnFormServiceGridComposer serviceGridComposer,
                                BillingOnFormSiteContextComposer siteContextComposer,
                                BillingSiteIdService siteIdService,
-                               BillingAdmissionDateLoader admissionDateLoader) {
+                               BillingAdmissionDateLoader admissionDateLoader,
+                               ProviderPreferenceDao providerPreferences) {
         this.dxresearchDao = dxresearchDao;
         this.userPropertyDao = userPropertyDao;
         this.providerDao = providerDao;
         this.lookupService = lookupService;
+        this.favourites = favourites;
         this.claimLoader = claimLoader;
         this.demographicLoader = demographicLoader;
         this.billFormResolver = billFormResolver;
@@ -119,6 +124,7 @@ public class BillingOnFormViewModelAssembler {
         this.siteContextComposer = siteContextComposer;
         this.siteIdService = siteIdService;
         this.admissionDateLoader = admissionDateLoader;
+        this.providerPreferences = providerPreferences;
     }
 
     /**
@@ -136,10 +142,9 @@ public class BillingOnFormViewModelAssembler {
         // ---- request param echoes + user / provider context ----
 
         // Prefer the authenticated provider from LoggedInInfo over the session
-        // attribute. The session "user" attribute is only set once (in
-        // Login2Action#doProviderLogin) and never modified elsewhere, so the
+        // attribute. The session "user" attribute is only set at sign-in, so the
         // two should match. Pulling from the authenticated context keeps the
-        // assembler consistent with the action's identity check.
+        // assembler consistent with the right the page checks.
         String userNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
         if (userNo == null || userNo.isEmpty()) {
             userNo = (String) request.getSession().getAttribute("user");
@@ -251,6 +256,19 @@ public class BillingOnFormViewModelAssembler {
         Demographic demo = loaded.demo();
         demoName = demo == null ? "" : nullToEmpty(demo.getLastName()) + ", " + nullToEmpty(demo.getFirstName());
         b.demoName(demoName);
+        if (demo != null) {
+            java.util.Locale locale = (loggedInInfo != null && loggedInInfo.getLocale() != null)
+                    ? loggedInInfo.getLocale()
+                    : java.util.Locale.getDefault();
+            String ageText = io.github.carlos_emr.carlos.util.UtilDateUtilities.calcAge(
+                    io.github.carlos_emr.carlos.util.UtilDateUtilities.calcDate(
+                            demo.getYearOfBirth(), demo.getMonthOfBirth(), demo.getDateOfBirth()),
+                    locale);
+            b.patientNameAge(nullToEmpty(demo.getLastName()) + ", " + nullToEmpty(demo.getFirstName())
+                    + " " + nullToEmpty(demo.getSex()) + " " + nullToEmpty(ageText));
+        } else {
+            b.patientNameAge("");
+        }
         String rosterStatus = loaded.rosterStatus();
 
         // Patient Dx + add/match codes for the dx-add UI panel.
@@ -283,7 +301,7 @@ public class BillingOnFormViewModelAssembler {
 
         // ---- provider preference + dx-code/visit-type defaults ----
         ProviderPreference preference = (providerNo != null && !providerNo.isEmpty())
-                ? ProviderPreferencesUIBean.getProviderPreferenceByProviderNo(providerNo)
+                ? providerPreferences.find(providerNo)
                 : null;
 
         // Default dx code: request param -> provider preference -> last-billed dx.
@@ -355,20 +373,11 @@ public class BillingOnFormViewModelAssembler {
         // dedicated composer instead of inline in the JSP.
         siteContextComposer.populate(b, request, userNo, apptProviderNo, apptNo);
 
-        // ---- billing favourites (flat name/code list for the cutlist dropdown) ----
-        List<String> favList = lookupService.getBillingFavouriteList();
-        b.billingFavourites(favList == null ? Collections.emptyList() : favList);
-        // Pair the alternating [text, value, text, value, ...] entries into a
-        // structured list so the JSP can iterate via JSTL instead of stepping
-        // by 2 in a scriptlet.
-        List<BillingOnFormViewModel.BillingFavouriteOption> favOptions = new ArrayList<>();
-        if (favList != null) {
-            for (int i = 0; i + 1 < favList.size(); i += 2) {
-                favOptions.add(new BillingOnFormViewModel.BillingFavouriteOption(
-                        nullToEmpty(favList.get(i)), nullToEmpty(favList.get(i + 1))));
-            }
-        }
-        b.billingFavouriteOptions(favOptions);
+        // ---- billing favourites (the cutlist dropdown) ----
+        b.billingFavouriteOptions(favourites.findCurrent().stream()
+                .map(favourite -> new BillingOnFormViewModel.BillingFavouriteOption(
+                        nullToEmpty(favourite.getName()), nullToEmpty(favourite.getServiceDx())))
+                .toList());
 
         // ---- recent-billing history rows (the bottom table renders aL/iAL pairs) ----
         LoadedBillingHistoryRows historyRows = loadHistoryRows(demoNo);
@@ -679,6 +688,7 @@ public class BillingOnFormViewModelAssembler {
                                              String demoNo,
                                              String userNo) {
         StringBuilder recommendations = new StringBuilder();
+        List<String> recommendationLines = new ArrayList<>();
         try {
             List<io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence> consequences =
                     io.github.carlos_emr.carlos.billings.ca.bc.decisionSupport.BillingGuidelines
@@ -687,6 +697,7 @@ public class BillingOnFormViewModelAssembler {
             for (io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence dscon : consequences) {
                 if (dscon.getConsequenceStrength()
                         == io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence.ConsequenceStrength.warning) {
+                    recommendationLines.add(nullToEmpty(dscon.getText()));
                     recommendations.append(io.github.carlos_emr.carlos.utility.SafeEncode
                             .forHtml(dscon.getText())).append("<br/>");
                 }
@@ -698,6 +709,7 @@ public class BillingOnFormViewModelAssembler {
             b.recommendationsUnavailable(true);
         }
         b.billingRecommendations(recommendations.toString());
+        b.billingRecommendationLines(recommendationLines);
     }
 
     /**

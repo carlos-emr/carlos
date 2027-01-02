@@ -51,12 +51,12 @@ async function workflow(s) {
       h.assert(await panel.getByRole(role, { name: '', exact: true }).count() === 0, 'Unnamed external provider ' + role);
     }
     const search = await s.popup(master, panel.locator('#searchHealthCareTeamButton'), 'team-search');
-    await search.locator('a[href*="method=addProContact"]').first().click();
-    await search.locator('[name="pcontact.lastName"]').waitFor({ timeout: TIMEOUT });
-    await search.locator('[name="pcontact.lastName"]').fill(name);
-    await search.locator('[name="pcontact.firstName"]').fill('Team');
-    await search.locator('select[name="pcontact.specialty"]').selectOption(specialty);
-    await search.locator('[name="pcontact.workPhone"]').fill('416-555-0150');
+    await search.locator('a[href*="/demographic/ContactAddProfessional?"]').first().click();
+    await search.locator('[name="lastName"]').waitFor({ timeout: TIMEOUT });
+    await search.locator('[name="lastName"]').fill(name);
+    await search.locator('[name="firstName"]').fill('Team');
+    await search.locator('select[name="specialty"]').selectOption(specialty);
+    await search.locator('[name="workPhone"]').fill('416-555-0150');
     return search;
   }
 
@@ -76,7 +76,7 @@ async function workflow(s) {
   await s.step('a new external professional is saved and put on the team with its specialty, listed with an edit control', async () => {
     const editor = await newEditor(plainName, first[0]);
     // Lose the response only after the server has committed the new association.
-    const path = /\/demographic\/Contact(?:\?|$)/;
+    const path = /\/demographic\/ContactSaveTeamMember(?:\?|$)/;
     const lost = [];
     const mark = { failures: s.recorder.requestFailures.length, console: s.recorder.consoleIssues.length };
     const once = async route => {
@@ -108,7 +108,7 @@ async function workflow(s) {
       s.recorder.consoleIssues.splice(s.recorder.consoleIssues.indexOf(entries.console[0]), 1);
       const saved = specialist(plainName);
       h.assert(saved.length === 1 && team(saved[0][0]).length === 1, 'The team handoff did not commit before the response was lost');
-      h.assert(await editor.locator('[name="pcontact.id"]').inputValue() === saved[0][0]
+      h.assert(await editor.locator('[name="id"]').inputValue() === saved[0][0]
         && await editor.locator('[name="specialistEditVersion"]').inputValue(), 'The saved specialist lost its retry identity');
     } finally {
       await master.unroute(path, once);
@@ -133,12 +133,12 @@ async function workflow(s) {
       context.waitForEvent('page', { timeout: TIMEOUT }),
       list.locator(`input.actionlink[value="edit"][id$="_${memberId}"]`).click(),
     ]);
-    await form.locator('[name="pcontact.lastName"]').waitFor({ timeout: TIMEOUT });
-    h.assert(await form.locator('[name="pcontact.lastName"]').inputValue() === plainName, 'The edit form is not filled in with the member');
-    h.assert(await form.locator('select[name="pcontact.specialty"]').inputValue() === first[0], 'The edit form does not show the member\'s specialty');
+    await form.locator('[name="lastName"]').waitFor({ timeout: TIMEOUT });
+    h.assert(await form.locator('[name="lastName"]').inputValue() === plainName, 'The edit form is not filled in with the member');
+    h.assert(await form.locator('select[name="specialty"]').inputValue() === first[0], 'The edit form does not show the member\'s specialty');
     h.assert(await form.locator('[name="demographicContactId"]').inputValue() === memberId, 'The edit form is not tied to the member\'s team row');
-    await form.locator('select[name="pcontact.specialty"]').selectOption(second[0]);
-    await form.locator('[name="pcontact.workPhone"]').fill('416-555-0188');
+    await form.locator('select[name="specialty"]').selectOption(second[0]);
+    await form.locator('[name="workPhone"]').fill('416-555-0188');
     await Promise.all([
       form.waitForEvent('close', { timeout: TIMEOUT }),
       form.locator('input[name="submitbtn"]').click({ noWaitAfter: true }),
@@ -161,12 +161,12 @@ async function workflow(s) {
       'The synthetic referral number is already in use');
     sql.execute(`UPDATE professionalSpecialists SET referralNo=${q(referral)} WHERE specId=${specId} AND lName=${q(plainName)}`);
     const editor = await newEditor(apostropheName, first[0]);
-    await editor.locator('#pcontactCpso').fill(referral);
+    await editor.locator('#cpso').fill(referral);
     await editor.locator('input[name="submitbtn"]').click();
     await editor.locator('#addEditProfessionalForm [role="alert"]').waitFor({state: 'visible', timeout: TIMEOUT});
     h.assert(!specialist(apostropheName).length && team(specId).length === 1,
       'A duplicate referral created a new specialist or linked the existing one again');
-    await editor.locator('#pcontactCpso').fill('');
+    await editor.locator('#cpso').fill('');
     await saveAndClose(editor);
     const pros = specialist(apostropheName);
     h.assert(pros.length === 1, `Save stored ${pros.length} professionals named O'Brien`);

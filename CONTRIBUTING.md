@@ -423,7 +423,7 @@ test: add TicklerDao integration tests
 
 ## Code Standards
 
-CARLOS is a healthcare EMR built with **Java 25**, Spring 7.x, Struts 7.x, Hibernate 7.x,
+CARLOS is a healthcare EMR built with **Java 25**, Spring 7.x (Spring MVC for pages and REST), Hibernate 7.x,
 and MariaDB/MySQL. It handles sensitive patient data — security and code quality are not
 optional.
 
@@ -445,8 +445,9 @@ Every code change must follow these security practices:
   for all user-provided data
 - **Parameterized queries only**: Never use string concatenation for SQL. Always use
   parameterized queries or Hibernate criteria
-- **Authorization checks**: All actions must include `SecurityInfoManager.hasPrivilege()`
-  checks
+- **Authorization checks**: Every page handler must declare who may use it. Checks that
+  depend on the patient or on the request use `SecurityInfoManager.hasPrivilege()`
+  (see [Web pages](docs/web-pages.md#who-may-use-a-page))
 - **File path validation**: Use `PathValidationUtils` for all file operations involving
   user input
 - **No PHI in logs**: Patient Health Information must never appear in log output or error
@@ -454,11 +455,13 @@ Every code change must follow these security practices:
 
 ### Code Patterns
 
-- **Struts2 Actions**: New actions follow the `*2Action.java` naming convention
-  (e.g., `AddTickler2Action.java`). See existing actions for examples.
-- **Spring Integration**: Use `SpringUtils.getBean()` for dependency injection
+- **Web pages**: Spring MVC controllers named `*Controller.java`.
+  [Web pages](docs/web-pages.md) explains how to add or change one
+- **Spring Integration**: Use constructor injection. Do not add new
+  `SpringUtils.getBean()` calls
 - **Package namespace**: All new code uses `io.github.carlos_emr.carlos.*`
-- **File headers**: New files use the CARLOS project header
+- **File headers**: Truly new files are under AGPL-3.0-or-later (pages in `docs/` under
+  CC BY 4.0), files derived from GPL files under GPL-3.0-or-later with the original notice
   (see `docs/copyright-header-carlos.md`). Never remove existing copyright notices from
   modified files - this is required by the GPL.
 

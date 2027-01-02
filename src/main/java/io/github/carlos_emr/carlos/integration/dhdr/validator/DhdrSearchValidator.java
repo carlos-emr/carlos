@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.integration.dhdr.validator;
 
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrSearchMode;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrSearchPeriod;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
@@ -47,7 +46,6 @@ import java.util.Locale;
  * @since 2026-12-08
  */
 @Component
-@Lazy
 public class DhdrSearchValidator {
 
     /** The most days back a search may ask for: a hundred years. */

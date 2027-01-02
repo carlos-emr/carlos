@@ -25,21 +25,12 @@ package io.github.carlos_emr.carlos.test.base;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.context.WebApplicationContext;
 
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.dispatcher.HttpParameters;
-import org.apache.struts2.dispatcher.Parameter;
-
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -49,9 +40,6 @@ import org.mockito.Mockito;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.when;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -60,16 +48,14 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Base class for testing Struts2 Actions and web controllers.
- * Handles the complex setup needed for testing 2Actions that use
- * ServletActionContext and SpringUtils.getBean() patterns.
+ * Base class for testing page controllers with a Spring context.
+ *
+ * <p>It offers a request, a response and a session with a signed-in user, and replaces beans that code looks up with
+ * {@code SpringUtils.getBean()}. A handler is called without the page servlet; of what the servlet does,
+ * {@link #executeAction} only checks the HTTP method and the declared right. Form values and answers are tested with
+ * {@link io.github.carlos_emr.carlos.app.mvc.PageServletFixture}.</p>
  */
 public abstract class CarlosWebTestBase extends CarlosTestBase {
-
-    @Autowired
-    protected WebApplicationContext webApplicationContext;
-
-    protected MockMvc mockMvc;
 
     protected MockHttpServletRequest mockRequest;
     protected MockHttpServletResponse mockResponse;
@@ -81,66 +67,25 @@ public abstract class CarlosWebTestBase extends CarlosTestBase {
     @Mock
     protected LoggedInInfo mockLoggedInInfo;
 
-    // Map to store request parameters
-    protected Map<String, String[]> requestParameters;
     private final Map<String, ReplacedSpringBean> replacedSpringBeans = new LinkedHashMap<>();
     /** For each bean destroyed during this test, the beans that it uses. */
     private final Map<String, Set<String>> usesOfDestroyedBeans = new LinkedHashMap<>();
 
     @BeforeEach
     public void setUpWeb() {
-        // Initialize MockMvc
-        this.mockMvc = MockMvcBuilders
-            .webAppContextSetup(webApplicationContext)
-            .build();
-
         // Initialize mock servlet objects
         this.mockRequest = new MockHttpServletRequest();
         this.mockResponse = new MockHttpServletResponse();
         this.mockSession = new MockHttpSession();
         this.mockRequest.setSession(mockSession);
 
-        // Initialize request parameters
-        this.requestParameters = new HashMap<>();
-
         // Set up default security mocks first
         setUpSecurityMocks();
-
-        // Set up Struts2 ActionContext for 2Action testing
-        setUpActionContext();
-    }
-
-    /**
-     * Set up Struts2 ActionContext with mock servlet objects.
-     * This is critical for testing 2Actions that use ServletActionContext.
-     *
-     * <p>Updated for Struts 7.x API which uses fluent builder pattern:
-     * - ActionContext.of() instead of new ActionContext(Map)
-     * - bind() instead of setContext()
-     * - withServletRequest/Response() instead of contextMap.put()
-     * - withParameters() instead of setParameters()
-     */
-    protected void setUpActionContext() {
-        // Create ActionContext using Struts 7.x API
-        HttpParameters httpParameters = HttpParameters.create(requestParameters).build();
-
-        // Also set in session map for compatibility
-        Map<String, Object> sessionMap = new HashMap<>();
-        mockSession.getAttributeNames().asIterator().forEachRemaining(
-            name -> sessionMap.put(name, mockSession.getAttribute(name))
-        );
-
-        ActionContext.of()
-            .withServletRequest(mockRequest)
-            .withServletResponse(mockResponse)
-            .withParameters(httpParameters)
-            .withSession(sessionMap)
-            .bind();
     }
 
     /**
      * Set up default security mocks for testing.
-     * Most 2Actions require SecurityInfoManager privilege checks.
+     * Most controllers require SecurityInfoManager privilege checks.
      */
     protected void setUpSecurityMocks() {
         // Mock SecurityInfoManager to allow all privileges by default
@@ -206,7 +151,6 @@ public abstract class CarlosWebTestBase extends CarlosTestBase {
         } finally {
             replacedSpringBeans.clear();
             usesOfDestroyedBeans.clear();
-            ActionContext.clear();
         }
     }
 
@@ -265,12 +209,7 @@ public abstract class CarlosWebTestBase extends CarlosTestBase {
      * Add a request parameter for testing
      */
     protected void addRequestParameter(String name, String value) {
-        requestParameters.put(name, new String[]{value});
         mockRequest.setParameter(name, value);
-
-        // Update ActionContext parameters using Struts 7.x fluent API
-        HttpParameters httpParameters = HttpParameters.create(requestParameters).build();
-        ActionContext.getContext().withParameters(httpParameters).bind();
     }
 
     /**
@@ -300,42 +239,49 @@ public abstract class CarlosWebTestBase extends CarlosTestBase {
     }
 
     /**
-     * Configure security to allow a specific privilege
+     * Configure security to allow a specific privilege. As in the application, a right to write includes the
+     * right to update, and that includes the right to read.
      */
     protected void allowPrivilege(String secObject, String privilege) {
-        when(mockSecurityInfoManager.hasPrivilege(
-            any(LoggedInInfo.class),
-            eq(secObject),
-            eq(privilege),
-            any()
-        )).thenReturn(true);
+        List<String> levels = switch (privilege) {
+            case SecurityInfoManager.WRITE -> List.of(SecurityInfoManager.WRITE, SecurityInfoManager.UPDATE, SecurityInfoManager.READ);
+            case SecurityInfoManager.UPDATE -> List.of(SecurityInfoManager.UPDATE, SecurityInfoManager.READ);
+            default -> List.of(privilege);
+        };
+        for (String level : levels) {
+            when(mockSecurityInfoManager.hasPrivilege(
+                any(LoggedInInfo.class),
+                eq(secObject),
+                eq(level),
+                any()
+            )).thenReturn(true);
+        }
     }
 
     /**
-     * Test a 2Action directly without going through Struts
+     * Calls a controller as the page servlet does: with the HTTP method and the right that it declares. When no
+     * address leads to {@code execute}, all addresses of the controller must declare the same.
+     *
+     * @param more what the handler takes besides the request and the response, see {@link PageRequests#call}
      */
-    protected String executeAction(ActionSupport action) throws Exception {
-        // Ensure ActionContext is set up
-        setUpActionContext();
-
-        // Execute the action
-        return action.execute();
+    protected String executeAction(Object action, Object... more) throws Exception {
+        return PageRequests.isHandler(action, "execute")
+                ? executeActionMethod(action, "execute", more)
+                : PageRequests.answer(action, mockSecurityInfoManager, mockRequest, mockResponse, more);
     }
 
     /**
-     * Test a 2Action with a specific method
+     * Calls one handler method of a controller as the page servlet does: with the HTTP method and the right that it
+     * declares. A method without an address is called directly.
      */
-    protected String executeActionMethod(ActionSupport action, String methodName) throws Exception {
-        // Ensure ActionContext is set up
-        setUpActionContext();
-
-        // Use reflection to call the method
-        var method = action.getClass().getMethod(methodName);
-        return (String) method.invoke(action);
+    protected String executeActionMethod(Object action, String methodName, Object... more) throws Exception {
+        return PageRequests.isHandler(action, methodName)
+                ? PageRequests.answer(action, methodName, mockSecurityInfoManager, mockRequest, mockResponse, more)
+                : PageRequests.call(action, methodName, mockRequest, mockResponse, more);
     }
 
     /**
-     * Verify that a 2Action properly checks security
+     * Verify that a controller properly checks security
      */
     protected void verifySecurityCheck(String secObject, String privilege) {
         Mockito.verify(mockSecurityInfoManager, Mockito.atLeastOnce())
@@ -369,16 +315,10 @@ public abstract class CarlosWebTestBase extends CarlosTestBase {
     }
 
     /**
-     * Sets a private collaborator field on an action under test.
+     * Replaces a collaborator of an object that is already built, also one that a superclass
+     * declares. Prefer to hand the mock to the constructor.
      *
-     * <p>Several legacy {@code *2Action} classes resolve their collaborators through
-     * {@code SpringUtils} in a field initializer, which runs before a test can stub anything.
-     * Replacing the bean in {@code SpringUtils} is therefore not enough for an action that is
-     * already constructed, and each such test grew an identical private reflection helper.
-     * This is that helper, once, walking the hierarchy so a field declared on a superclass
-     * still resolves.
-     *
-     * @param target    the action instance to mutate
+     * @param target    the object to change
      * @param fieldName the declared field to replace
      * @param value     the mock (or stub) to inject
      */
@@ -400,13 +340,8 @@ public abstract class CarlosWebTestBase extends CarlosTestBase {
                 "No field '" + fieldName + "' on " + target.getClass().getName() + " or its superclasses");
     }
 
-    /**
-     * Clean up ActionContext after test
-     */
     @Override
     protected void cleanUp() {
-        // Use Struts 6.x API to clear context
-        ActionContext.clear();
         super.cleanUp();
     }
 }

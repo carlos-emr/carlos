@@ -35,7 +35,6 @@ import java.util.List;
 
 import jakarta.persistence.Query;
 
-import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
 import io.github.carlos_emr.carlos.commn.model.Icd9;
 import org.springframework.stereotype.Repository;
 
@@ -82,15 +81,6 @@ public class Icd9DaoImpl extends AbstractCodeSystemDaoImpl<Icd9> implements Icd9
         if (results.isEmpty())
             return null;
         return results.get(0);
-    }
-
-    @Override
-    public AbstractCodeSystemModel<?> findByCodingSystem(String codingSystem) {
-        Query query = entityManager.createQuery("FROM Icd9 i WHERE i.icd9 like ?1");
-        query.setParameter(1, codingSystem);
-        query.setMaxResults(1);
-
-        return getSingleResultOrNull(query);
     }
 
 }

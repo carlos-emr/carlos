@@ -5,12 +5,12 @@
  * (issue #4677).
  *
  * Index2.jsp stores the application context path as the session's casemgmt_oscar_baseurl, and
- * CaseManagementEntry2Action.prepareBillingUrl used to append request.getContextPath() to it again,
+ * CaseManagementEntryController.prepareBillingUrl used to append request.getContextPath() to it again,
  * so the button opened /carlos/carlos/billing?... . The doubled path is not a billing page.
  *
  * User path: Schedule > Search > Master Record > E-Chart (entering the chart through Index2.jsp is what
  * stores casemgmt_oscar_baseurl in the session), then the classic note editor
- * (CaseManagementEntry?method=edit&from=casemgmt), which the chart window opens as a popup with itself as
+ * (/CaseManagementEntry?from=casemgmt), which the chart window opens as a popup with itself as
  * window.opener. The editor shows the "add billing" button (billing role, not a TORONTO_RFQ install);
  * the E-Chart's own inline editor does not. The check clicks the button and follows the window it opens.
  *
@@ -24,19 +24,20 @@
  */
 const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
+const { isLeavingBeacon, noteAddress, openNewClassicNote } = require('./lib/chart-note-addresses');
 
 /**
  * Opening the editor reloads its opener (the editor's init() calls window.opener.location.reload), and
  * the chart sends its note-lock release as a beacon from pagehide, which Chromium reports as an aborted
  * "ping" once the document is gone. That is the browser abandoning a load, not an application failure.
- * Excuse exactly those entries recorded since `mark` (a ping to CaseManagementEntry, ERR_ABORTED), and
+ * Excuse exactly those entries recorded since `mark` (a ping that leaves the editor, ERR_ABORTED), and
  * only after the caller saw the chart reload; every other failure stays a finding.
  */
 function consumeUnloadBeacons(recorder, mark) {
   for (let i = recorder.requestFailures.length - 1; i >= mark; i--) {
     const entry = recorder.requestFailures[i];
     if (entry.resourceType === 'ping' && /ERR_ABORTED/.test(entry.errorText || '')
-        && new URL(entry.url).pathname.endsWith('/CaseManagementEntry')) {
+        && isLeavingBeacon(entry.url)) {
       recorder.requestFailures.splice(i, 1);
     }
   }
@@ -56,11 +57,10 @@ async function withEditor(s, use) {
   chart.on('load', () => { chartReloads++; });
   // Opened from the chart window, as the classic editor's own entry points do: its init and unload
   // handlers read window.opener, and a page opened by direct navigation raises uncaught TypeErrors.
-  const editorUrl = h.appUrl(config.baseUrl, `/CaseManagementEntry?${new URLSearchParams({
-    method: 'edit', note_edit: 'new', from: 'casemgmt', demographicNo: patient, providerNo: provider })}`);
   const [editor] = await Promise.all([
     context.waitForEvent('page', { timeout: 20000 }),
-    chart.evaluate(url => { window.open(url, '_blank'); }, editorUrl),
+    openNewClassicNote(chart, h.appUrl(config.baseUrl, noteAddress('edit')),
+      { from: 'casemgmt', demographicNo: patient, providerNo: provider }),
   ]);
   try {
     await editor.waitForLoadState('load');

@@ -95,7 +95,7 @@ async function workflow(s) {
   let admin;
   await step('Invoice Reports lists the claim and Billing Correction shows stored values as text', async () => {
     admin = await openAdministration(s);
-    const frame = await openAdminFrame(admin, '/billing/CA/ON/ViewBillStatus', 'form[name="serviceform"]');
+    const frame = await openAdminFrame(admin, '/billing/CA/ON/ViewBillingONStatus', 'form[name="serviceform"]');
     const form = 'form[name="serviceform"]';
     await frame.locator(`${form} input[name="demographicNo"]`).fill(String(s.patient));
     for (const sel of ['#xml_vdate', '#xml_appointment_date']) {
@@ -154,7 +154,7 @@ async function workflow(s) {
           // The page lists nothing until a code is searched: search the seeded one.
           const frame = admin.frameLocator('#dynamic-content iframe').first();
           await frame.locator('input[name="service_code"]').fill(serviceCode);
-          await frame.locator('button[name="submitFrm"][value="Search"]').click();
+          await frame.getByRole('button', { name: 'Search', exact: true }).click();
           await admin.waitForLoadState('networkidle').catch(() => {});
           await admin.waitForTimeout(800);
         }

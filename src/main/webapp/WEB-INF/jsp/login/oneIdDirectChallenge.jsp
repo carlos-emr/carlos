@@ -29,13 +29,14 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title><fmt:message key="oneid.directChallenge.title"/></title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="bg-light">
 <main class="container py-5" style="max-width: 560px;">
@@ -98,9 +99,10 @@
                                 <fmt:message key="oneid.directChallenge.mfaEnrollmentNotice"/>
                             </div>
                             <c:if test="${not empty oneIdChallenge.mfaQrImageData()}">
+                                <fmt:message key="oneid.directChallenge.mfaQrAlt" var="mfaQrAlt"/>
                                 <div class="mb-3 text-center">
                                     <img src="<carlos:encode value='${oneIdChallenge.mfaQrImageData()}' context='htmlAttribute'/>"
-                                         alt="<fmt:message key='oneid.directChallenge.mfaQrAlt'/>"
+                                         alt="${carlos:forHtmlAttribute(mfaQrAlt)}"
                                          class="img-fluid border rounded p-2 bg-white"/>
                                 </div>
                             </c:if>

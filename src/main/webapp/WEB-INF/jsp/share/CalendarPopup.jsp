@@ -28,63 +28,28 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%--
-  /*
-    input: urlfrom and param
-	output: urlfrom + "?year-day" + param
-	or
-	output: opener.param.substring("&formdatebox=".length()) = year1 + "-" + month1 + "-" + day1
-  */
---%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ page import="io.github.carlos_emr.carlos.share.gate.ViewShareCalendarPopup2Action" %>
-<%@ page
-        import="java.util.*, io.github.carlos_emr.*, java.lang.*"
-        errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%
-    String rawUrlfrom = request.getParameter("urlfrom") == null ? "" : request.getParameter("urlfrom");
-    String urlfrom = ViewShareCalendarPopup2Action.isValidUrlFrom(rawUrlfrom) ? rawUrlfrom : "";
-    String rawParam = request.getParameter("param") == null ? "" : request.getParameter("param");
-    Object targetAttr = request.getAttribute("calendarFormDateBoxTarget");
-    Optional<ViewShareCalendarPopup2Action.FormDateBoxTarget> formDateBoxTarget =
-            targetAttr instanceof ViewShareCalendarPopup2Action.FormDateBoxTarget
-                    ? Optional.of((ViewShareCalendarPopup2Action.FormDateBoxTarget) targetAttr)
-                    : ViewShareCalendarPopup2Action.parseFormDateBoxTarget(rawParam);
-    String param = formDateBoxTarget.isPresent() || ViewShareCalendarPopup2Action.isValidQueryTail(rawParam)
-            ? rawParam : "";
-//to prepare calendar display
-    int year = Integer.parseInt(request.getParameter("year"));
-    int month = Integer.parseInt(request.getParameter("month"));
-    int delta = request.getParameter("delta") == null ? 0 : Integer.parseInt(request.getParameter("delta")); //add or minus month
-    GregorianCalendar now = new GregorianCalendar(year, month - 1, 1);
-
-    now.add(now.MONTH, delta);
-    year = now.get(Calendar.YEAR);
-    month = now.get(Calendar.MONTH) + 1;
-
-//the date of today
-    GregorianCalendar cal = new GregorianCalendar();
-    int todayDate = cal.get(Calendar.DATE);
-    boolean bTodayDate = false;
-%>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="<carlos:encode value='<%= request.getLocale().getLanguage() %>' context="htmlAttribute"/>">
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <meta charset="UTF-8">
-    <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="<%=request.getContextPath() %>/css/fontawesome-all.min.css">
-    <script src="<%= request.getContextPath() %>/js/global.js"></script>
+    <meta charset="UTF-8"/>
+    <c:if test="${page.mobileOptimized}">
+        <meta name="viewport"
+              content="initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, width=device-width"/>
+    </c:if>
     <title><fmt:message key="share.CalendarPopUp.title"/></title>
-    <% if (session.getAttribute("mobileOptimized") != null) { %>
-    <meta name="viewport"
-          content="initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, width=device-width">
-    <% } %>
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:stylesheet href="/web.css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/share/CalendarPopup.js" defer="defer"/>
     <style>
         td, th {
             font-size: 14px;
@@ -99,136 +64,121 @@
             text-align: center;
             text-decoration: none;
         }
+        .calendar-full-width {
+            width: 100%;
+        }
+        .calendar-left {
+            text-align: left;
+        }
+        .calendar-right {
+            text-align: right;
+        }
+        .calendar-center {
+            text-align: center;
+        }
+        .calendar-col-day {
+            width: 14%;
+        }
+        .calendar-sun {
+            color: red;
+        }
+        .calendar-sat {
+            color: green;
+        }
+        .calendar-month-current {
+            color: red;
+        }
+        .calendar-month-label {
+            font-size: smaller;
+        }
     </style>
-    <script>
-        function typeInDate(year1, month1, day1) {
-            var formattedDate = year1 + "-" + month1 + "-" + day1;
-            <%
-                if (formDateBoxTarget.isPresent()) {
-                    ViewShareCalendarPopup2Action.FormDateBoxTarget target = formDateBoxTarget.get();
-            %>
-            if (opener && opener.document && opener.document.forms) {
-                var targetForm = opener.document.forms[<%= target.formIndex() %>];
-                if (targetForm && targetForm.elements && typeof targetForm.elements.namedItem === 'function') {
-                    var targetField = targetForm.elements.namedItem("<carlos:encode value='<%= target.fieldName() %>' context="javaScriptBlock"/>");
-                    if (targetField && typeof targetField === 'object' && 'value' in targetField) {
-                        targetField.value = formattedDate;
-                    }
-                }
-            }
-            <%
-                } else if (!urlfrom.isEmpty()) {
-            %>
-            opener.location.href = "<carlos:encode value='<%= urlfrom %>' context="javaScriptBlock"/>" + "?year=" + encodeURIComponent(year1) + "&month=" + encodeURIComponent(month1) + "&day=" + encodeURIComponent(day1) + "<carlos:encode value='<%= param %>' context="javaScriptBlock"/>";
-            <%  }  %>
-            self.close();
-        }
-    </script>
 </head>
-<body onload="setfocus()">
-<%
-    ResourceBundle oscarRec = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
-    String jan = oscarRec.getString("share.CalendarPopUp.msgJan");
-    String feb = oscarRec.getString("share.CalendarPopUp.msgFeb");
-    String mar = oscarRec.getString("share.CalendarPopUp.msgMar");
-    String apr = oscarRec.getString("share.CalendarPopUp.msgApr");
-    String may = oscarRec.getString("share.CalendarPopUp.msgMay");
-    String jun = oscarRec.getString("share.CalendarPopUp.msgJun");
-    String jul = oscarRec.getString("share.CalendarPopUp.msgJul");
-    String aug = oscarRec.getString("share.CalendarPopUp.msgAug");
-    String sep = oscarRec.getString("share.CalendarPopUp.msgSep");
-    String oct = oscarRec.getString("share.CalendarPopUp.msgOct");
-    String nov = oscarRec.getString("share.CalendarPopUp.msgNov");
-    String dec = oscarRec.getString("share.CalendarPopUp.msgDec");
+<body>
+<div data-start="share.calendarPopup"
+     data-url-from="${carlos:forHtmlAttribute(page.urlFrom)}"
+     data-param="${carlos:forHtmlAttribute(page.param)}"
+     data-form-index="${carlos:forHtmlAttribute(page.formIndex)}"
+     data-field-name="${carlos:forHtmlAttribute(page.fieldName)}">
+    <fmt:message key="share.CalendarPopUp.msgLastYear" var="lastYearLabel"/>
+    <fmt:message key="share.CalendarPopUp.msgViewLastMonth" var="lastMonthLabel"/>
+    <fmt:message key="share.CalendarPopUp.msgNextMonth" var="nextMonthLabel"/>
+    <fmt:message key="share.CalendarPopUp.msgNextYear" var="nextYearLabel"/>
+    <fmt:message key="global.btnCancel" var="cancelLabel"/>
 
+    <table class="calendar-full-width" role="presentation">
+        <tr>
+            <td class="calendar-left">
+                <h2>&nbsp;<carlos:encode value="${page.monthLabel}"/>&nbsp;<carlos:encode value="${page.year}"/>&nbsp;</h2>
+            </td>
+            <td class="calendar-right">
+                <h2>
+                    <a href="${pageContext.request.contextPath}/share/CalendarPopup?urlfrom=${carlos:forUriComponent(page.urlFrom)}&amp;year=${carlos:forUriComponent(page.year)}&amp;month=${carlos:forUriComponent(page.month)}&amp;param=${carlos:forUriComponent(page.param)}&amp;delta=-12"
+                       aria-label="${carlos:forHtmlAttribute(lastYearLabel)}">
+                        <i class="fa-solid fa-angles-left" title="${carlos:forHtmlAttribute(lastYearLabel)}" aria-hidden="true"></i>
+                    </a>
+                    <a href="${pageContext.request.contextPath}/share/CalendarPopup?urlfrom=${carlos:forUriComponent(page.urlFrom)}&amp;year=${carlos:forUriComponent(page.year)}&amp;month=${carlos:forUriComponent(page.month)}&amp;param=${carlos:forUriComponent(page.param)}&amp;delta=-1"
+                       aria-label="${carlos:forHtmlAttribute(lastMonthLabel)}">
+                        <i class="fa-solid fa-angle-left" title="${carlos:forHtmlAttribute(lastMonthLabel)}" aria-hidden="true"></i>
+                    </a>
+                    <a href="${pageContext.request.contextPath}/share/CalendarPopup?urlfrom=${carlos:forUriComponent(page.urlFrom)}&amp;year=${carlos:forUriComponent(page.year)}&amp;month=${carlos:forUriComponent(page.month)}&amp;param=${carlos:forUriComponent(page.param)}&amp;delta=1"
+                       aria-label="${carlos:forHtmlAttribute(nextMonthLabel)}">
+                        <i class="fa-solid fa-angle-right" title="${carlos:forHtmlAttribute(nextMonthLabel)}" aria-hidden="true"></i>
+                    </a>
+                    <a href="${pageContext.request.contextPath}/share/CalendarPopup?urlfrom=${carlos:forUriComponent(page.urlFrom)}&amp;year=${carlos:forUriComponent(page.year)}&amp;month=${carlos:forUriComponent(page.month)}&amp;param=${carlos:forUriComponent(page.param)}&amp;delta=12"
+                       aria-label="${carlos:forHtmlAttribute(nextYearLabel)}">
+                        <i class="fa-solid fa-angles-right" title="${carlos:forHtmlAttribute(nextYearLabel)}" aria-hidden="true"></i>
+                    </a>&nbsp;
+                </h2>
+            </td>
+        </tr>
+    </table>
 
-    String[] arrayMonth = new String[]{jan, feb, mar, apr, may, jun, jul, aug, sep, oct, nov, dec};
+    <table class="calendar-full-width" role="presentation">
+        <tr class="calendar-center">
+            <td>
+                <c:forEach items="${page.months}" var="m">
+                    <a href="${pageContext.request.contextPath}/share/CalendarPopup?urlfrom=${carlos:forUriComponent(page.urlFrom)}&amp;year=${carlos:forUriComponent(page.year)}&amp;month=${carlos:forUriComponent(m.month)}&amp;param=${carlos:forUriComponent(page.param)}"
+                       class="${m.current ? 'calendar-month-current' : ''}"><span class="calendar-month-label"><carlos:encode value="${m.label}"/></span></a>
+                </c:forEach>
+            </td>
+        </tr>
+    </table>
 
+    <table class="calendar-full-width table">
+        <tr class="calendar-center">
+            <th scope="col" class="calendar-col-day"><span class="calendar-sun"><fmt:message key="share.CalendarPopUp.msgSun"/></span></th>
+            <th scope="col" class="calendar-col-day"><fmt:message key="share.CalendarPopUp.msgMon"/></th>
+            <th scope="col" class="calendar-col-day"><fmt:message key="share.CalendarPopUp.msgTue"/></th>
+            <th scope="col" class="calendar-col-day"><fmt:message key="share.CalendarPopUp.msgWed"/></th>
+            <th scope="col" class="calendar-col-day"><fmt:message key="share.CalendarPopUp.msgThu"/></th>
+            <th scope="col" class="calendar-col-day"><fmt:message key="share.CalendarPopUp.msgFri"/></th>
+            <th scope="col" class="calendar-col-day"><span class="calendar-sat"><fmt:message key="share.CalendarPopUp.msgSat"/></span></th>
+        </tr>
+        <c:forEach items="${page.weeks}" var="week">
+            <tr>
+                <c:forEach items="${week}" var="cell">
+                    <c:choose>
+                        <c:when test="${cell.day == 0}"><td></td></c:when>
+                        <c:otherwise>
+                            <td class="calendar-center"><a class="${cell.today ? 'circle' : ''}"
+                                   href="#"
+                                   data-on-click="share.calendarPopup.pick"
+                                   data-year="${carlos:forHtmlAttribute(page.year)}"
+                                   data-month="${carlos:forHtmlAttribute(page.month)}"
+                                   data-day="${carlos:forHtmlAttribute(cell.day)}"><carlos:encode value="${cell.day}"/></a></td>
+                        </c:otherwise>
+                    </c:choose>
+                </c:forEach>
+            </tr>
+        </c:forEach>
+    </table>
 
-    now.add(now.DATE, -1);
-    DateInMonthTable aDate = new DateInMonthTable(year, month - 1, 1);
-    int[][] dateGrid = aDate.getMonthDateGrid();
-%>
-
-<table style="width:100%">
-    <tr>
-        <td style="text-align:left">
-            <h2>&nbsp;<%=arrayMonth[month-1]%>&nbsp;<%=year%>&nbsp;</h2>
-        </td>
-        <td style="text-align:right"><h2>
-            <a href="<%= request.getContextPath() %>/share/CalendarPopup?urlfrom=<carlos:encode value='<%= urlfrom %>' context="uriComponent"/>&amp;year=<%=year%>&amp;month=<%=month%>&amp;param=<carlos:encode value='<%= param %>' context="uriComponent"/>&amp;delta=-12">
-                <i class="fa-solid fa-angles-left" title="<fmt:message key="share.CalendarPopUp.msgLastYear"/>"></i>
-            </a>
-            <a href="<%= request.getContextPath() %>/share/CalendarPopup?urlfrom=<carlos:encode value='<%= urlfrom %>' context="uriComponent"/>&amp;year=<%=year%>&amp;month=<%=month%>&amp;param=<carlos:encode value='<%= param %>' context="uriComponent"/>&amp;delta=-1">
-                <i class="fa-solid fa-angle-left" title="<fmt:message key="share.CalendarPopUp.msgViewLastMonth"/>"></i>
-            </a>
-            <a href="<%= request.getContextPath() %>/share/CalendarPopup?urlfrom=<carlos:encode value='<%= urlfrom %>' context="uriComponent"/>&amp;year=<%=year%>&amp;month=<%=month%>&amp;param=<carlos:encode value='<%= param %>' context="uriComponent"/>&amp;delta=1">
-                <i class="fa-solid fa-angle-right" title="<fmt:message key="share.CalendarPopUp.msgNextMonth"/>"></i>
-            </a>
-            <a href="<%= request.getContextPath() %>/share/CalendarPopup?urlfrom=<carlos:encode value='<%= urlfrom %>' context="uriComponent"/>&amp;year=<%=year%>&amp;month=<%=month%>&amp;param=<carlos:encode value='<%= param %>' context="uriComponent"/>&amp;delta=12">
-                <i class="fa-solid fa-angles-right" title="<fmt:message key="share.CalendarPopUp.msgNextYear"/>"></i>
-            </a>&nbsp;</h2>
-        </td>
-    </tr>
-</table>
-
-<table style="width:100%">
-    <tr style="text-align:center">
-        <th>
-            <%
-                for (int i = 0; i < 12; i++) {
-            %> <a
-                href="<%= request.getContextPath() %>/share/CalendarPopup?urlfrom=<carlos:encode value='<%= urlfrom %>' context="uriComponent"/>&amp;year=<%=year%>&amp;month=<%=i+1%>&amp;param=<carlos:encode value='<%= param %>' context="uriComponent"/>"
-                <%=(i+1)==month?"style=\"color:red\"":""%>><span style="font-size:smaller"><%=arrayMonth[i]%></span>
-        </a>
-            <% } %>
-        </th>
-    </tr>
-</table>
-
-<table style="width:100%" class="table">
-    <tr style="text-align:center">
-        <th style="width:14%"><span style="color:red"><fmt:message key="share.CalendarPopUp.msgSun"/></span></th>
-        <th style="width:14%"><fmt:message key="share.CalendarPopUp.msgMon"/></th>
-        <th style="width:14%"><fmt:message key="share.CalendarPopUp.msgTue"/></th>
-        <th style="width:14%"><fmt:message key="share.CalendarPopUp.msgWed"/></th>
-        <th style="width:14%"><fmt:message key="share.CalendarPopUp.msgThu"/></th>
-        <th style="width:14%"><fmt:message key="share.CalendarPopUp.msgFri"/></th>
-        <th style="width:14%"><span style="color:green"><fmt:message key="share.CalendarPopUp.msgSat"/></span></th>
-    </tr>
-
-    <%
-        for (int i = 0; i < dateGrid.length; i++) {
-            out.println("<tr>");
-            for (int j = 0; j < 7; j++) {
-                if (dateGrid[i][j] == 0) out.println("<td></td>");
-                else {
-                    bTodayDate = false;
-                    now.add(now.DATE, 1);
-                    if ( (todayDate == now.get(Calendar.DATE)) && ( (month - 1) == (cal.get(Calendar.MONTH)) ) && ( year == cal.get(Calendar.YEAR) ) ) {
-                        bTodayDate = true;
-                    }
-    %>
-    <td style="text-align:center"><a class='<%=bTodayDate?"circle":""%>'
-            href="#"
-            onclick="typeInDate(<%=year%>,<%=month%>,<%= dateGrid[i][j] %>)">
-        <%= dateGrid[i][j] %>
-    </a></td>
-    <%
-                }
-            }
-            out.println("</tr>");
-        }
-    %>
-
-</table>
-
-<table style="width:100%">
-    <tr>
-        <td style="text-align:right"><input type="button" class="btn btn-link"
-                                 name="Cancel" value="<fmt:message key="global.btnCancel"/>" onclick="window.close()"></td>
-    </tr>
-</table>
-
+    <table class="calendar-full-width" role="presentation">
+        <tr>
+            <td class="calendar-right"><input type="button" class="btn btn-link"
+                                     name="Cancel" value="${carlos:forHtmlAttribute(cancelLabel)}" data-on-click="close-window"/></td>
+        </tr>
+    </table>
+</div>
 </body>
 </html>

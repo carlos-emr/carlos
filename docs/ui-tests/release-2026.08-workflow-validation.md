@@ -21,8 +21,8 @@ with newer develop migrations were not reused or modified.
 
 - Baseline Java package build: 12,103 tests, zero failures/errors, 51 skips.
 - Full local Java package build before the final type-preservation follow-up: **12,134 tests**, zero failures/errors, 51 skips.
-  A discovery audit found the legacy `Contact2ActionTest` filename excluded by
-  Surefire. Renamed it `Contact2ActionUnitTest`; its **25 cases** pass in both the
+  A discovery audit found the legacy `ContactControllerTest` filename excluded by
+  Surefire. Renamed it `ContactControllerUnitTest`; its **25 cases** pass in both the
   focused run and the default full suite, verified in the Surefire XML. Earlier
   successful CI did not execute that legacy filename. The subsequent type-preservation
   follow-up expands the focused suite to **30 passing cases**; final-head CI runs

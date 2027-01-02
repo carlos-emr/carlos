@@ -13,6 +13,7 @@ const {chartNoteSave,providerUpdate}=require('./lib/mutation-families');
 const {authzReadFixture}=require('./lib/authz-read-fixture');
 const {retireOwnedChartPages}=require('./lib/owned-chart-page-cleanup');
 const {OWNED_DOCUMENT_TYPE}=require('./lib/stored-pdf-documents');
+const { isNotePost } = require('./lib/chart-note-addresses');
 const q=h.sqlString;
 /**
  * A document routed by Forward to a distinct owned clinician appears in that clinician's Inbox
@@ -95,7 +96,7 @@ async function workflow(s) {
       h.assert((await cells.nth(7).innerText()).trim()===OWNED_DOCUMENT_TYPE,'Inbox Discipline omits the exact seeded document type');
       h.assert((await cells.nth(1).innerText()).includes(marker+', Workflow'),'Inbox omits the originating synthetic patient identity');
     });
-    const viewer=await popup(inbox,row.locator('a[onclick*="reportWindow"]').first(),'review-forwarded-document');
+    const viewer=await popup(inbox,row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(),'review-forwarded-document');
     h.assert(new URL(viewer.url()).searchParams.get('segmentID')===primary.id,'Inbox opened another document');
     for(const [selector,value] of [[`#docDesc_${primary.id}`,primary.label],[`#docType_${primary.id}`,'others'],[`#observationDate${primary.id}`,'2026/01/02']])
       h.assert(await viewer.locator(selector).inputValue()===value,`Viewer omitted or changed seeded clinical field ${selector}`);
@@ -133,7 +134,7 @@ async function workflow(s) {
     h.assert(sql.value(`SELECT COUNT(*) FROM ticklerdocs WHERE tickler_id=${task} AND doctype='D' AND document_no=${primary.id}`)==='1','Task lost the reviewed document');
     h.assert(sql.value(`SELECT COUNT(*) FROM tickler WHERE tickler_no=${task} AND creator=${q(clinician.providerNo)} AND task_assigned_to=${q(clinician.providerNo)} AND status='A'`)==='1','Follow-up task was attributed incorrectly or completed before clinical action');
     await report.close();
-    const reopened=await popup(inbox,row.locator('a[onclick*="reportWindow"]').first(),'acknowledge-reviewed-document');
+    const reopened=await popup(inbox,row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(),'acknowledge-reviewed-document');
     const closed=reopened.waitForEvent('close');
     await h.withExpectedDialogs(reopened,()=>reopened.locator(`#ackBtn_${primary.id}`).click(),{promptText:comment});await closed;
     await expectValue(sql,`SELECT CONCAT(status,'|',comment) FROM providerLabRouting WHERE ${mine}`,'A|'+comment,'Acknowledgement lost the review comment');
@@ -150,9 +151,9 @@ async function workflow(s) {
     const action=marker+`-NS-Reviewed document ${primary.id}; discussed findings and completed the clinical follow-up.`;
     await chart.locator('#encMainDiv textarea[name="caseNote_note"]').first().fill(action);
     const [saved]=await Promise.all([chart.waitForResponse(r=>{
-      if(r.request().method()!=='POST'||!new URL(r.url()).pathname.endsWith('/CaseManagementEntry'))return false;
+      if(!['save','saveBeforeSwitch'].some(operation=>isNotePost(r.request(),operation)))return false;
       const body=new URLSearchParams(r.request().postData()||'');
-      return ['save','ajaxsave'].includes(body.get('method'))&&(body.get('caseNote_note')||body.get('noteTxt'))===action;
+      return (body.get('caseNote_note')||body.get('noteTxt'))===action;
     }),
       chart.locator('#saveImg').first().click()]);h.assert(saved.status()===200,'Clinical action note failed');await saved.finished();
     await expectValue(sql,`SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient} AND provider_no=${q(clinician.providerNo)} AND note=${q(action)}`,'1','Clinical action note, patient or clinician attribution differs');

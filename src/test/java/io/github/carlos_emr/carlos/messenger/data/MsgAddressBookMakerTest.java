@@ -6,7 +6,6 @@ import io.github.carlos_emr.carlos.commn.dao.GroupsDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarCommLocationsDao;
 import io.github.carlos_emr.carlos.commn.model.OscarCommLocations;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.StringReader;
 import java.util.List;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -39,12 +38,7 @@ class MsgAddressBookMakerTest {
                 new Object[] {null, active}, new Object[] {null, active},
                 new Object[] {null, provider("-101", "1")},
                 new Object[] {null, provider("202", "0")}));
-        try (var beans = mockStatic(SpringUtils.class)) {
-            beans.when(() -> SpringUtils.getBean(GroupMembersDao.class)).thenReturn(members);
-            beans.when(() -> SpringUtils.getBean(GroupsDao.class)).thenReturn(groups);
-            beans.when(() -> SpringUtils.getBean(OscarCommLocationsDao.class)).thenReturn(locations);
-            assertThat(new MsgAddressBookMaker().updateAddressBook()).isTrue();
-        }
+        assertThat(new MsgAddressBookMaker(locations, groups, members).updateAddressBook()).isTrue();
         var factory = DocumentBuilderFactory.newInstance();
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
         var document = factory.newDocumentBuilder().parse(new InputSource(new StringReader(location.getAddressBook())));

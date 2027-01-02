@@ -28,50 +28,19 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.consult" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.consult");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.PropertyDao, io.github.carlos_emr.carlos.commn.model.Property" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.ConsultationManager" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConTitlebar" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%
-    PropertyDao dao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
-    ConsultationManager manager = (ConsultationManager) SpringUtils.getBean(ConsultationManager.class);
-
-    boolean consultRequestEnabled = false;
-    boolean consultResponseEnabled = false;
-
-    List<Property> results = dao.findByName(manager.CON_REQUEST_ENABLED);
-    if (results.size() > 0 && manager.ENABLED_YES.equals(results.get(0).getValue())) consultRequestEnabled = true;
-    results = dao.findByName(manager.CON_RESPONSE_ENABLED);
-    if (results.size() > 0 && manager.ENABLED_YES.equals(results.get(0).getValue())) consultResponseEnabled = true;
-
-    if (!consultRequestEnabled && !consultResponseEnabled) consultRequestEnabled = true;
-%>
+<carlos:scriptPolicy/>
+<fmt:message key="encounter.oscarConsultationRequest.config.EnableRequestResponse.btnUpdate" var="btnUpdateLabel"/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
         <title><fmt:message key="encounter.oscarConsultationRequest.config.EnableRequestResponse.title"/></title>
     </head>
 
@@ -85,41 +54,38 @@
 
         <div class="row">
             <div class="col-md-3 consult-sidebar">
-                <%
-                    EctConTitlebar titlebar = new EctConTitlebar(request);
-                    out.print(titlebar.estBar(request));
-                %>
+                <nav class="nav nav-pills flex-column">
+                    <c:forEach items="${page.navItems}" var="item">
+                        <a href="${carlos:forHtmlAttribute(item.href)}" class="nav-link${item.active ? ' active' : ''}"<c:if test="${item.active}"> aria-current="page"</c:if>><fmt:message key="${item.labelKey}"/></a>
+                    </c:forEach>
+                </nav>
             </div>
 
             <div class="col-md-9">
-                <%
-                    String updated = (String) request.getAttribute("ENABLE_REQUEST_RESPONSE_UPDATED");
-                    if (updated != null) {
-                %>
-                <div class="alert alert-success">
-                    <fmt:message key="encounter.oscarConsultationRequest.config.EnableRequestResponse.msgUpdated"/>
-                </div>
-                <% } %>
+                <c:if test="${page.updated}">
+                    <div class="alert alert-success">
+                        <fmt:message key="encounter.oscarConsultationRequest.config.EnableRequestResponse.msgUpdated"/>
+                    </div>
+                </c:if>
 
                 <form action="${pageContext.request.contextPath}/encounter/EnableConRequestResponse" method="post">
                     <div class="mb-3">
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox"
-                                   name="consultRequestEnabled" value="true" id="reqEnabled" <%=consultRequestEnabled ? "checked" : "" %>/>
+                                   name="consultRequestEnabled" value="true" id="reqEnabled" ${page.consultRequestEnabled ? 'checked' : ''}/>
                             <label class="form-check-label" for="reqEnabled">
                                 <fmt:message key="encounter.oscarConsultationRequest.config.EnableRequestResponse.enableRequest"/>
                             </label>
                         </div>
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox"
-                                   name="consultResponseEnabled" value="true" id="respEnabled" <%=consultResponseEnabled ? "checked" : "" %>/>
+                                   name="consultResponseEnabled" value="true" id="respEnabled" ${page.consultResponseEnabled ? 'checked' : ''}/>
                             <label class="form-check-label" for="respEnabled">
                                 <fmt:message key="encounter.oscarConsultationRequest.config.EnableRequestResponse.enableResponse"/>
                             </label>
                         </div>
                     </div>
-                    <input type="submit" class="btn btn-primary"
-                           value="<fmt:message key="encounter.oscarConsultationRequest.config.EnableRequestResponse.btnUpdate"/>"/>
+                    <input type="submit" class="btn btn-primary" value="${carlos:forHtmlAttribute(btnUpdateLabel)}"/>
                 </form>
             </div>
         </div>

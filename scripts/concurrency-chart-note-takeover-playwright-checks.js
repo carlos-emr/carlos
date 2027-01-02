@@ -22,15 +22,14 @@ const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { openSecondSession, failureMark, consumeExpectedFailure } = require('./lib/concurrency-support');
 const { openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
+const { isNotePost, noteAddress } = require('./lib/chart-note-addresses');
 
 const TAKEOVER = /^You have started to edit this note in another window at [^\n]+\.\nDo you wish to continue\?$/;
-const isEntry = method => response => response.request().method() === 'POST'
-  && h.pathOnly(response.url()).endsWith('/CaseManagementEntry')
-  && new URLSearchParams(response.request().postData() || '').get('method') === method;
+const isEntry = method => response => isNotePost(response.request(), method);
 
 async function workflow(s) {
   const { sql, patient, marker } = s;
-  const entryUrl = new URL(h.appUrl(s.config.baseUrl, '/CaseManagementEntry'));
+  const entryUrl = new URL(h.appUrl(s.config.baseUrl, noteAddress('save')));
   const isAppEntry = url => {
     const actual = new URL(url);
     return actual.origin === entryUrl.origin && actual.pathname === entryUrl.pathname;
@@ -117,7 +116,7 @@ async function workflow(s) {
       && h.withoutQueryStrings(entry.location.url) === refusedUrl
       && entry.text.startsWith('Failed to load resource:') && entry.text.includes('status of 409 ('));
     h.assert(resourceErrors.length <= 1, 'The stale save reported more than one matching resource-console error');
-    consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/CaseManagementEntry$/ });
+    consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/CaseManagementEntrySave$/ });
     h.assert(sql.value(notesWith(textA)) === '0', 'The stale window\'s text was written to the chart');
     h.assert(sql.value(notesWith(textB)) === '1', 'Session B\'s note is no longer the stored note');
     h.assert(noteSnapshot() === savedNotes, 'The stale save changed Session B\'s note text or revision');

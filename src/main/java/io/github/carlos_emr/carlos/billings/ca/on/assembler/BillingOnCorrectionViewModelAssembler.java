@@ -50,19 +50,17 @@ import io.github.carlos_emr.carlos.commn.model.RaDetail;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.util.DateUtils;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrection2Action;
 
 /**
  * Assembles {@link BillingOnCorrectionViewModel} for
- * {@code billingONCorrection.jsp}. Brings the correction page in line with
- * the View2Action / Assembler / ViewModel layering already used by every
- * other refactored ON billing page (form, status, review, shortcutPg1).
+ * {@code billingONCorrection.jsp}.
  *
- * <p>Pure read: privilege flags + DAO lookups → DTO. Mutation logic stays in
- * {@link BillingCorrection2Action}; this assembler is invoked from the action
- * before any save/update branch decides what to return.</p>
+ * <p>Pure read: privilege flags + DAO lookups → DTO. The mutations are in
+ * {@code BillingCorrectionService}.</p>
  *
  * <p>Two responsibilities live here:</p>
  * <ul>
@@ -335,7 +333,7 @@ public class BillingOnCorrectionViewModelAssembler {
                     bCh1.getPayProgram() == null ? "" : bCh1.getPayProgram(), clinicSite);
         }
 
-        Locale locale = request.getLocale();
+        Locale locale = LocaleUtils.resolveBundleLocale(request);
         b.createTimestamp(DateUtils.formatDateTime(bCh1.getTimestamp(), locale));
         b.demoNo(bCh1.getDemographicNo() == null ? "" : bCh1.getDemographicNo().toString())
                 .demoName(bCh1.getDemographicName() == null ? "" : bCh1.getDemographicName())
@@ -372,8 +370,8 @@ public class BillingOnCorrectionViewModelAssembler {
                 // demographic load is data-integrity, not a transient fetch.
                 b.demoLoadError(true);
                 MiscUtils.getLogger().error(
-                        "Demographic load failed for bill {} demoNo={}; rendering correction page with empty patient context",
-                        billNo, bCh1.getDemographicNo(), e);
+                        "Demographic load failed for bill {} demoNo={}; rendering correction page with empty patient context: {}",
+                        billNo, bCh1.getDemographicNo(), LogSafe.exceptionTrace(e));
             }
         }
         b.hin(hin).demoRosterStatus(demoRosterStatus);
@@ -395,8 +393,8 @@ public class BillingOnCorrectionViewModelAssembler {
             b.visitDate("");
             b.visitDateInvalid(true);
             MiscUtils.getLogger().warn(
-                    "Bill {} has unparseable admission_date; rendering empty visitDate",
-                    billNo, e);
+                    "Bill {} has unparseable admission_date; rendering empty visitDate: {}",
+                    billNo, LogSafe.exceptionTrace(e));
         }
         b.visitType(bCh1.getVisitType() == null ? "" : bCh1.getVisitType());
         b.sliCode(bCh1.getLocation() == null ? "" : bCh1.getLocation());
@@ -429,8 +427,8 @@ public class BillingOnCorrectionViewModelAssembler {
         } catch (RuntimeException e) {
             b.raLookupError(true);
             MiscUtils.getLogger().error(
-                    "RA claim lookup failed for bill {}; correction page will show empty claimNo",
-                    billNo, e);
+                    "RA claim lookup failed for bill {}; correction page will show empty claimNo: {}",
+                    billNo, LogSafe.exceptionTrace(e));
         }
 
         return new BillRecordContext(bCh1, billNo, true,

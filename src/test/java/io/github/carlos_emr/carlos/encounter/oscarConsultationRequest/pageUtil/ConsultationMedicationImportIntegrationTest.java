@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -16,7 +17,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,6 +45,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The two medication imports of a consultation request, from stored drug rows to the text put in
  * the form. They must name the medications that the chart lists as current: a specialist reads
@@ -55,8 +57,8 @@ import static org.mockito.Mockito.when;
 class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
 
     private static final int PATIENT = 910098;
-    private static final String ACTIVE = "fetchMedications";
-    private static final String LONG_TERM = "fetchLongTermMedications";
+    private static final String ACTIVE = "medications";
+    private static final String LONG_TERM = "longTermMedications";
 
     @Autowired
     private DrugDao drugDao;
@@ -65,12 +67,11 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
     private EntityManager entityManager;
 
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST",
-            "/oscarConsultationRequest/consultationClinicalData");
+            "/oscarConsultationRequest/consultationClinicalDataMedications");
     private final LoggedInInfo login = mock(LoggedInInfo.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private MockHttpServletResponse response;
     private MockedStatic<SpringUtils> beans;
-    private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LogAction> audit;
 
     @BeforeEach
@@ -93,14 +94,10 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
         beans.when(() -> SpringUtils.getBean(CaseManagementManager.class)).thenReturn(charts);
         beans.when(() -> SpringUtils.getBean(AllergyManager.class)).thenReturn(mock(AllergyManager.class));
         audit = mockStatic(LogAction.class);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenAnswer(call -> response);
     }
 
     @AfterEach
     void closeRequest() {
-        servlet.close();
         audit.close();
         beans.close();
     }
@@ -108,13 +105,13 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
     @ParameterizedTest
     @ValueSource(strings = {ACTIVE, LONG_TERM})
     @DisplayName("should import a long-term drug whose end date has passed or is empty")
-    void shouldImportLongTermDrugs_whenEndDateHasPassedOrIsEmpty(String method) throws Exception {
+    void shouldImportLongTermDrugs_whenEndDateHasPassedOrIsEmpty(String handler) throws Exception {
         store(drug("FAKEOVERDUE 5 MG", LocalDate.now().minusDays(6), true));
         store(drug("FAKEYESTERDAY 5 MG", LocalDate.now().minusDays(1), true));
         store(drug("FAKENOEND 5 MG", null, true));
         store(drug("FAKESUPPLIED 5 MG", LocalDate.now().plusDays(30), true));
 
-        assertThat(imported(method)).containsExactlyInAnyOrder(
+        assertThat(imported(handler)).containsExactlyInAnyOrder(
                 "FAKEOVERDUE 5 MG Take 1 daily", "FAKEYESTERDAY 5 MG Take 1 daily",
                 "FAKENOEND 5 MG Take 1 daily", "FAKESUPPLIED 5 MG Take 1 daily");
     }
@@ -134,7 +131,7 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
     @ParameterizedTest
     @ValueSource(strings = {ACTIVE, LONG_TERM})
     @DisplayName("should not import a stopped drug or the copy that a renewal replaced")
-    void shouldLeaveOutStoppedAndReplacedCopies_whenDrugWasRenewed(String method) throws Exception {
+    void shouldLeaveOutStoppedAndReplacedCopies_whenDrugWasRenewed(String handler) throws Exception {
         Drug oldDose = drug("FAKERENEWED 5 MG", LocalDate.now().minusDays(40), true);
         oldDose.setArchived(true);
         oldDose.setArchivedReason(Drug.REPRESCRIBED);
@@ -151,7 +148,7 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
         stopped.setArchivedReason("adverseReaction");
         store(stopped);
 
-        assertThat(imported(method)).containsExactly("FAKERENEWED 10 MG Take 1 daily Qty:90");
+        assertThat(imported(handler)).containsExactly("FAKERENEWED 10 MG Take 1 daily Qty:90");
     }
 
     @ParameterizedTest
@@ -191,7 +188,7 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
     @ParameterizedTest
     @ValueSource(strings = {ACTIVE, LONG_TERM})
     @DisplayName("should import the name of a drug that has no written directions")
-    void shouldImportDrugName_whenDirectionsAreEmpty(String method) throws Exception {
+    void shouldImportDrugName_whenDirectionsAreEmpty(String handler) throws Exception {
         Drug brand = drug("FAKEBRAND 5 MG", LocalDate.now().plusDays(20), true);
         brand.setSpecial(null);
         store(brand);
@@ -204,21 +201,21 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
         generic.setSpecial(null);
         store(generic);
 
-        assertThat(imported(method)).containsExactlyInAnyOrder(
+        assertThat(imported(handler)).containsExactlyInAnyOrder(
                 "FAKEBRAND 5 MG OD", "FAKECUSTOM CREAM OD", "FAKEGENERIC 5 MG OD");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {ACTIVE, LONG_TERM})
     @DisplayName("should keep separate application sites and the latest quantity for each site")
-    void shouldKeepDistinctWrittenDirections_whenOneSiteWasRenewed(String method) throws Exception {
+    void shouldKeepDistinctWrittenDirections_whenOneSiteWasRenewed(String handler) throws Exception {
         for (String directions : List.of("left arm\nQty:30", "right arm\nQty:30", "left arm\nQty:90")) {
             Drug topical = drug("FAKECREAM", LocalDate.now().plusDays(20), true);
             topical.setSpecial("FAKECREAM\nApply 2 mL daily to " + directions);
             store(topical);
         }
 
-        assertThat(imported(method)).containsExactlyInAnyOrder(
+        assertThat(imported(handler)).containsExactlyInAnyOrder(
                 "FAKECREAM Apply 2 mL daily to left arm Qty:90",
                 "FAKECREAM Apply 2 mL daily to right arm Qty:30");
     }
@@ -240,11 +237,11 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
     @ParameterizedTest
     @ValueSource(strings = {ACTIVE, LONG_TERM})
     @DisplayName("should refuse the import rather than report no medications without patient access")
-    void shouldRefuseImport_whenPatientIsNotReadable(String method) {
+    void shouldRefuseImport_whenPatientIsNotReadable(String handler) {
         store(drug("FAKEHIDDEN 5 MG", LocalDate.now().plusDays(20), true));
         when(security.hasPrivilege(login, "_demographic", "r", String.valueOf(PATIENT))).thenReturn(false);
 
-        assertThatThrownBy(() -> imported(method)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> imported(handler)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
@@ -252,24 +249,23 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
     @ParameterizedTest
     @ValueSource(strings = {ACTIVE, LONG_TERM})
     @DisplayName("should refuse the import when only this one patient is readable")
-    void shouldRefuseImport_whenGeneralPatientAccessIsMissing(String method) {
+    void shouldRefuseImport_whenGeneralPatientAccessIsMissing(String handler) {
         store(drug("FAKEHIDDEN 5 MG", LocalDate.now().plusDays(20), true));
         when(security.hasPrivilege(login, "_demographic", "r", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> imported(method)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> imported(handler)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
     /** The lines that one press of the import button adds to the form. */
-    private List<String> imported(String method) throws Exception {
+    private List<String> imported(String handler) throws Exception {
         response = new MockHttpServletResponse();
-        request.setParameter("method", method);
         request.setParameter("demographicNo", String.valueOf(PATIENT));
-        assertThat(new ConsultationClinicalData2Action().execute()).isNull();
+        PageRequests.call(newController(ConsultationClinicalDataController.class), handler, request, response, login);
         JsonNode json = new ObjectMapper().readTree(response.getContentAsByteArray());
         assertThat(json.path("noteType").asText())
-                .isEqualTo(method.equals(ACTIVE) ? "Medications" : "LongTermMedications");
+                .isEqualTo(handler.equals(ACTIVE) ? "Medications" : "LongTermMedications");
         return json.path("note").asText().lines().toList();
     }
 

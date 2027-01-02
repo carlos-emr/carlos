@@ -25,6 +25,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.WaitingListName;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -120,38 +121,17 @@ public class WaitingListAvailabilityService {
         }
         return false;
     }
-    /** Hold the list lock through the mutation, including list ordering and history updates. */
-    @org.springframework.transaction.annotation.Transactional
-    public boolean mutateIfSelectable(ProviderPreference preference, int listId, Runnable mutation) {
-        if (listId <= 0 || !isFeatureEnabled() || preference == null
-                || preference.getMyGroupNo() == null || preference.getMyGroupNo().isBlank()) return false;
-        WaitingListName current = waitingListNameDao.lockForMembershipChange(listId);
-        if (current == null || !"N".equals(current.getIsHistory())
-                || !preference.getMyGroupNo().equals(current.getGroupNo())) return false;
-        mutation.run();
-        return true;
-    }
 
     /**
-     * Removes under the same list lock as {@link #mutateIfSelectable}, without its group and
-     * current-list conditions.
+     * Whether the provider may add patients to this list. Unlike {@link #isSelectable} this looks at the row it is given,
+     * so that a caller who has locked the row gets an answer that stays true.
      *
-     * <p>The patient's waiting-list page lists entries on every list, whatever group owns it and
-     * whether or not it has been retired, and offers Remove on each (see
-     * {@link #hasCurrentLists}). Taking a patient off a list adds nothing to another group's
-     * list, so the caller's patient write check decides; the lock still orders the removal
-     * against concurrent adds and position changes on that list.</p>
-     *
-     * @param listId   the submitted {@code waitingListName.ID}
-     * @param mutation the removal, run while the list row is locked
-     * @return {@code false}, with nothing run, when the feature is off or the list does not exist
+     * @param preference the logged-in provider's preference; may be {@code null}
+     * @param list       the list, or {@code null} if there is none
      */
-    @org.springframework.transaction.annotation.Transactional
-    public boolean removeIfListExists(int listId, Runnable mutation) {
-        if (listId <= 0 || !isFeatureEnabled()) return false;
-        if (waitingListNameDao.lockForMembershipChange(listId) == null) return false;
-        mutation.run();
-        return true;
+    public boolean offers(ProviderPreference preference, WaitingListName list) {
+        return list != null && isFeatureEnabled()
+                && preference != null && StringUtils.isNotBlank(preference.getMyGroupNo())
+                && preference.getMyGroupNo().equals(list.getGroupNo()) && "N".equals(list.getIsHistory());
     }
-
 }

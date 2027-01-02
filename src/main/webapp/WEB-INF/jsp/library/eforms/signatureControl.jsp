@@ -20,7 +20,7 @@
   https://github.com/carlos-emr/carlos
 
   SPDX-License-Identifier: GPL-3.0-or-later
---%><%@ page contentType="text/javascript; charset=UTF-8" pageEncoding="UTF-8" %><%@ taglib uri="jakarta.tags.core" prefix="c" %><%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %><%@ taglib uri="carlos" prefix="carlos" %><c:if test="${not empty requestScope.bundleLocale}"><fmt:setLocale value="${requestScope.bundleLocale}"/></c:if><fmt:setBundle basename="oscarResources"/><fmt:message key="tabletSignature.msgSavedSignatureNotShown" var="signatureNotShownNote"/><fmt:message key="tabletSignature.msgNewSignatureNotAdded" var="signatureNotAddedNote"/><c:if test="${requestScope.eformSignatureEnabled}">
+--%><%@ page contentType="text/javascript; charset=UTF-8" pageEncoding="UTF-8" %><%@ taglib uri="jakarta.tags.core" prefix="c" %><%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %><%@ taglib uri="carlos" prefix="carlos" %><c:if test="${not empty page.locale}"><fmt:setLocale value="${page.locale}"/></c:if><fmt:setBundle basename="oscarResources"/><fmt:message key="tabletSignature.msgSavedSignatureNotShown" var="signatureNotShownNote"/><fmt:message key="tabletSignature.msgNewSignatureNotAdded" var="signatureNotAddedNote"/><c:if test="${page.enabled}">
 (function (global) {
     "use strict";
 

@@ -78,24 +78,21 @@
     let inFlight = false;
 
     function resolveElements() {
-        const app = document.getElementById('clinicNbrManageApp');
         const removeForm = document.getElementById('clinicNbrRemoveForm');
         const addForm = document.getElementById('clinicNbrAddForm');
         const select = document.getElementById('xml_p_nbr');
         const valueInput = document.getElementById('nbr_value');
         const descInput = document.getElementById('nbr_string');
 
-        if (!app || !removeForm || !addForm || !select || !valueInput || !descInput) {
+        if (!removeForm || !addForm || !select || !valueInput || !descInput) {
             return null;
         }
-        const endpoint = app.dataset.endpoint || removeForm.getAttribute('action') || '';
         return {
             removeForm: removeForm,
             addForm: addForm,
             select: select,
             valueInput: valueInput,
-            descInput: descInput,
-            endpoint: endpoint
+            descInput: descInput
         };
     }
 
@@ -116,8 +113,7 @@
         inFlight = true;
         setControlsDisabled(true);
         try {
-            const payload = await submitMutation(els.endpoint, {
-                method: 'remove',
+            const payload = await submitMutation(els.removeForm.action, {
                 nbr: selectedId
             });
             if (payload.success === true) {
@@ -151,8 +147,7 @@
         inFlight = true;
         setControlsDisabled(true);
         try {
-            const payload = await submitMutation(els.endpoint, {
-                method: 'add',
+            const payload = await submitMutation(els.addForm.action, {
                 nbr: els.valueInput.value,
                 nbrDesc: els.descInput.value
             });
@@ -179,36 +174,14 @@
         }
     }
 
-    window.addCode = function addCode() {
-        void handleAdd();
-        return false;
-    };
-
-    window.removeCode = function removeCode() {
-        void handleRemove();
-        return false;
-    };
-
-    function initClinicNbrManage() {
-        const els = resolveElements();
-        if (!els) {
-            return;
-        }
-
-        els.removeForm.addEventListener('submit', function (event) {
+    carlosPage.on('submit', {
+        'clinicNbr.remove': function (form, event) {
             event.preventDefault();
             void handleRemove();
-        });
-
-        els.addForm.addEventListener('submit', function (event) {
+        },
+        'clinicNbr.add': function (form, event) {
             event.preventDefault();
             void handleAdd();
-        });
-    }
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initClinicNbrManage);
-    } else {
-        initClinicNbrManage();
-    }
+        }
+    });
 }());

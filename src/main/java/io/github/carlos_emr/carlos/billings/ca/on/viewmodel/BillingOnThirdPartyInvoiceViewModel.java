@@ -37,8 +37,6 @@ import java.util.List;
  *
  * <p>Populated by
  * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnThirdPartyInvoiceViewModelAssembler#assemble}
- * (invoked from
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnThirdPartyInvoice2Action})
  * and exposed to the JSP as request attribute {@code invoiceModel}.</p>
  *
  * <p>Eliminates the 9 inline {@code SpringUtils.getBean} lookups the JSP

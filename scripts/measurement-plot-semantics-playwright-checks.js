@@ -49,9 +49,9 @@ async function workflow(s) {
   const ids=[insert(patient,OBSERVATIONS[0])];
   const chart=await s.chart();
   const index=await s.popup(chart,chart.getByRole('link',{name:'Measurements',exact:true}).first(),'plot-semantics-index');
-  const openHistory=()=>s.popup(index,index.locator('a[onclick*="SetupDisplayHistory?type=WT"]').first(),'plot-semantics-history');
+  const openHistory=()=>s.popup(index,index.locator('a[href*="SetupDisplayHistory?type=WT"]').first(),'plot-semantics-history');
   let history=await openHistory();
-  const plot=()=>history.locator('input[onclick*="GraphMeasurements"]');
+  const plot=()=>history.locator('input[data-popup-url*="GraphMeasurements"]');
   async function capture(stage) {
     const before=readPatientState(sql,patient);
     const response=await nativeGraphResponse(s,()=>plot().click(),{type:'WT'});
@@ -78,7 +78,7 @@ async function workflow(s) {
     const row=history.locator('tr.data').filter({has:history.locator(`input[name="deleteCheckbox"][value="${ids[0]}"]`)});
     h.assert((await row.innerText()).includes('in kg')&&(await row.locator('td[title="data"]').innerText()).trim()==='99','Single observation lost type, unit or value');
     await history.locator(`input[name="deleteCheckbox"][value="${ids[0]}"]`).check();
-    await ui.clickAndAwaitReload(history,history.locator('input[onclick="submit();"]'));
+    await ui.clickAndAwaitReload(history,history.locator('input[type="submit"][value="Delete"]'));
     h.assert(await history.locator('input[name="deleteCheckbox"]').count()===0&&await plot().count()===0,'Empty history offers observations or a plot');
     ids.length=0;
   });
@@ -110,7 +110,7 @@ async function workflow(s) {
   await s.step('native deletion removes exactly its vertex; remaining coordinates and all unrelated clinical rows survive',async()=>{
     const before=readPatientState(sql,patient);
     await history.locator(`input[name="deleteCheckbox"][value="${ids[3]}"]`).check();
-    await ui.clickAndAwaitReload(history,history.locator('input[onclick="submit();"]'));
+    await ui.clickAndAwaitReload(history,history.locator('input[type="submit"][value="Delete"]'));
     await expectValue(sql,`SELECT COUNT(*) FROM measurements WHERE id=${ids[3]}`,'0','Selected observation survived native deletion');
     h.assert(sql.value(`SELECT COUNT(*) FROM measurementsDeleted WHERE originalId=${ids[3]} AND demographicNo=${patient} AND dataField='63' AND DATE(dateObserved)='2022-05-07'`)==='1','Selected observation archive is missing or incorrect');
     const after=readPatientState(sql,patient);
@@ -122,7 +122,7 @@ async function workflow(s) {
     h.assert(await history.locator('input[name="deleteCheckbox"]').count()===4,'History did not refresh after selected deletion');
     // Return to empty using the real multi-delete, rather than a SQL reset.
     for(const checkbox of await history.locator('input[name="deleteCheckbox"]').all())await checkbox.check();
-    await ui.clickAndAwaitReload(history,history.locator('input[onclick="submit();"]'));
+    await ui.clickAndAwaitReload(history,history.locator('input[type="submit"][value="Delete"]'));
     h.assert(await plot().count()===0&&await history.locator('input[name="deleteCheckbox"]').count()===0,'Deleting all observations did not restore empty native history');
     h.assert(sql.value(`SELECT COUNT(*) FROM measurementsDeleted WHERE demographicNo=${patient}`)==='6','Multi-delete lost or duplicated archives');
     assertPatientStateUnchanged(controlBefore,readPatientState(sql,control),'Final control');

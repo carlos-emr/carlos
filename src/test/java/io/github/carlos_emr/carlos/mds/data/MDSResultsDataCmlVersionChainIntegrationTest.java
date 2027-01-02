@@ -72,6 +72,18 @@ class MDSResultsDataCmlVersionChainIntegrationTest extends CarlosTestBase {
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
+    private MDSResultsData newMdsResultsData() {
+        return new MDSResultsData(
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao.class),
+                labPatientPhysicianInfoDao,
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.EFormDocsDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class));
+    }
+
     /** Persists one CML report: the print header that orders the chain and the patient/physician row. */
     private int version(String accession, String serviceDate, String printDate, String printTime) throws Exception {
         LabReportInformation header = new LabReportInformation();
@@ -107,8 +119,8 @@ class MDSResultsDataCmlVersionChainIntegrationTest extends CarlosTestBase {
         String chain = preliminary + "," + finalReport + "," + corrected;
 
         for (int requested : new int[] {preliminary, finalReport, corrected}) {
-            assertThat(new MDSResultsData().getMatchingCMLLabs(String.valueOf(requested))).isEqualTo(chain);
-            assertThat(new MDSResultsData().getMatchingCMLLabs(String.valueOf(requested), true)).isEqualTo(chain);
+            assertThat(newMdsResultsData().getMatchingCMLLabs(String.valueOf(requested))).isEqualTo(chain);
+            assertThat(newMdsResultsData().getMatchingCMLLabs(String.valueOf(requested), true)).isEqualTo(chain);
         }
     }
 
@@ -119,9 +131,9 @@ class MDSResultsDataCmlVersionChainIntegrationTest extends CarlosTestBase {
         int preliminary = version(ACCESSION, "20260829", "20260829", "08:00");
         int finalReport = version(ACCESSION, "20260901", "20260901", "09:30");
 
-        assertThat(new MDSResultsData().getMatchingCMLLabs(String.valueOf(finalReport)))
+        assertThat(newMdsResultsData().getMatchingCMLLabs(String.valueOf(finalReport)))
                 .isEqualTo(preliminary + "," + finalReport);
-        assertThat(new MDSResultsData().getMatchingCMLLabs(String.valueOf(recycled))).isEqualTo(String.valueOf(recycled));
+        assertThat(newMdsResultsData().getMatchingCMLLabs(String.valueOf(recycled))).isEqualTo(String.valueOf(recycled));
     }
 
     @Test
@@ -130,7 +142,7 @@ class MDSResultsDataCmlVersionChainIntegrationTest extends CarlosTestBase {
         int requested = version(ACCESSION, "20260901", "20260901", "09:30");
         version("ACC-4568-OTHER", "20260901", "20260901", "09:30");
 
-        assertThat(new MDSResultsData().getMatchingCMLLabs(String.valueOf(requested)))
+        assertThat(newMdsResultsData().getMatchingCMLLabs(String.valueOf(requested)))
                 .isEqualTo(String.valueOf(requested));
     }
 
@@ -148,13 +160,13 @@ class MDSResultsDataCmlVersionChainIntegrationTest extends CarlosTestBase {
         labPatientPhysicianInfoDao.persist(orphan);
         entityManager.flush();
 
-        assertThat(new MDSResultsData().getMatchingCMLLabs(String.valueOf(orphan.getId()))).isEqualTo(String.valueOf(orphan.getId()));
-        assertThat(new MDSResultsData().getMatchingCMLLabs(String.valueOf(sibling))).isEqualTo(String.valueOf(sibling));
-        assertThatThrownBy(() -> new MDSResultsData().getMatchingCMLLabs(String.valueOf(sibling), true))
+        assertThat(newMdsResultsData().getMatchingCMLLabs(String.valueOf(orphan.getId()))).isEqualTo(String.valueOf(orphan.getId()));
+        assertThat(newMdsResultsData().getMatchingCMLLabs(String.valueOf(sibling))).isEqualTo(String.valueOf(sibling));
+        assertThatThrownBy(() -> newMdsResultsData().getMatchingCMLLabs(String.valueOf(sibling), true))
                 .isInstanceOf(IllegalStateException.class);
         // A mutation starting from the orphan refuses: its sibling exists, and it cannot be placed beside it.
         String orphanId = String.valueOf(orphan.getId());
-        MDSResultsData data = new MDSResultsData();
+        MDSResultsData data = newMdsResultsData();
         assertThatThrownBy(() -> data.getMatchingCMLLabs(orphanId, true))
                 .isInstanceOf(IllegalStateException.class).hasMessage("Lab version chain could not be determined");
     }
@@ -193,7 +205,7 @@ class MDSResultsDataCmlVersionChainIntegrationTest extends CarlosTestBase {
         String chain = importOrder.get(0) + "," + importOrder.get(1) + "," + importOrder.get(2);
 
         for (int requested : importOrder) {
-            assertThat(new MDSResultsData().getMatchingCMLLabs(String.valueOf(requested))).isEqualTo(chain);
+            assertThat(newMdsResultsData().getMatchingCMLLabs(String.valueOf(requested))).isEqualTo(chain);
         }
     }
 
@@ -208,8 +220,8 @@ class MDSResultsDataCmlVersionChainIntegrationTest extends CarlosTestBase {
         int first = version(blankAccession, "20260901", "20260901", "09:30");
         int second = version(blankAccession, "20260901", "20260901", "10:30");
 
-        assertThat(new MDSResultsData().getMatchingCMLLabs(String.valueOf(first))).isEqualTo(String.valueOf(first));
-        assertThat(new MDSResultsData().getMatchingCMLLabs(String.valueOf(second), true))
+        assertThat(newMdsResultsData().getMatchingCMLLabs(String.valueOf(first))).isEqualTo(String.valueOf(first));
+        assertThat(newMdsResultsData().getMatchingCMLLabs(String.valueOf(second), true))
                 .isEqualTo(String.valueOf(second));
     }
 
@@ -220,7 +232,7 @@ class MDSResultsDataCmlVersionChainIntegrationTest extends CarlosTestBase {
         int finalReport = version(ACCESSION, "20260901", "20260901", "09:30");
 
         try (LogCapture capture = LogCapture.forLogger(MDSResultsData.class)) {
-            new MDSResultsData().getMatchingCMLLabs(String.valueOf(finalReport));
+            newMdsResultsData().getMatchingCMLLabs(String.valueOf(finalReport));
 
             assertThat(capture.events().stream().filter(event -> event.getLevel() == Level.ERROR).map(LogEvent::getMessage).toList())
                     .isEmpty();
@@ -232,7 +244,7 @@ class MDSResultsDataCmlVersionChainIntegrationTest extends CarlosTestBase {
         int second = version(ACCESSION, "20260902", "20260902", "09:00");
         labPatientPhysicianInfoDao.find(first).setPatientHin("OTHER-HIN");
         entityManager.flush();
-        var data = new MDSResultsData();
+        var data = newMdsResultsData();
         assertThat(data.getCmlVersionChain(String.valueOf(second)).reliable()).isFalse();
         assertThatThrownBy(() -> data.getMatchingCMLLabs(String.valueOf(second), true))
                 .isInstanceOf(IllegalStateException.class);
@@ -245,7 +257,7 @@ class MDSResultsDataCmlVersionChainIntegrationTest extends CarlosTestBase {
         entityManager.persist(new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(first, "CML", 100));
         entityManager.persist(new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(second, "CML", 200));
         entityManager.flush();
-        assertThat(new MDSResultsData().getMatchingCMLLabs(String.valueOf(second), true))
+        assertThat(newMdsResultsData().getMatchingCMLLabs(String.valueOf(second), true))
                 .isEqualTo(first + "," + second);
     }
 

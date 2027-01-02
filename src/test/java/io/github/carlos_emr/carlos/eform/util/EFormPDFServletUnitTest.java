@@ -33,7 +33,6 @@ import java.util.Optional;
 import java.util.Properties;
 
 import jakarta.servlet.RequestDispatcher;
-import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
@@ -78,7 +77,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-@DisplayName("EFormPDFServlet unit tests")
+@DisplayName("EFormPdfController unit tests")
 @Tag("unit")
 @Tag("fast")
 class EFormPDFServletUnitTest extends CarlosUnitTestBase {
@@ -122,11 +121,11 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     /**
-     * Runs the real servlet as a logged-in provider, so a request that reaches PDF generation
+     * Runs the real controller as a logged-in provider, so a request that reaches PDF generation
      * renders a PDF (the page footer needs the provider's name). Without this a traversal request
      * would fail on the missing session rather than on the template check.
      */
-    private static void postAsProvider(MockHttpServletRequest request, MockHttpServletResponse response)
+    private void postAsProvider(MockHttpServletRequest request, MockHttpServletResponse response)
             throws Exception {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         Provider provider = new Provider();
@@ -136,8 +135,22 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<LoggedInInfo> session = mockStatic(LoggedInInfo.class)) {
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
-            new ContextEFormPDFServlet().doPost(request, response);
+            controller().createPdf(request, response);
         }
+    }
+
+    private EFormPdfController controller() {
+        return new EFormPdfController(securityInfoManager);
+    }
+
+    private void renderHeaderOnly(MockHttpServletRequest request, MockHttpServletResponse response)
+            throws Exception {
+        controller().renderPdf(request, response, LoggedInInfo.getLoggedInInfoFromSession(request),
+                (req, ctx, multiple) -> {
+                    ByteArrayOutputStream output = new ByteArrayOutputStream();
+                    output.writeBytes(new byte[] {1, 2, 3, 4});
+                    return output;
+                });
     }
 
     private static MockHttpServletRequest templateRequest(String template) {
@@ -253,15 +266,15 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         Path images = imageDirectoryWithTemplate("consult");
         Files.writeString(images.resolve("consultPrintCfg.txt"), "patientName=left, 50, 100, 0, BaseFont.HELVETICA, 12\n");
 
-        Properties layout = new EFormPDFServlet().getCfgProp("consultPrintCfg.txt");
+        Properties layout = EFormPdfRenderer.getCfgProp("consultPrintCfg.txt");
 
         assertThat(layout.getProperty("patientName")).isEqualTo("left, 50, 100, 0, BaseFont.HELVETICA, 12");
-        assertThat(new EFormPDFServlet().getCfgProp(".consultPrintCfg.txt")).isEmpty();
-        assertThat(new EFormPDFServlet().getCfgProp("../consultPrintCfg.txt")).isEmpty();
+        assertThat(EFormPdfRenderer.getCfgProp(".consultPrintCfg.txt")).isEmpty();
+        assertThat(EFormPdfRenderer.getCfgProp("../consultPrintCfg.txt")).isEmpty();
     }
 
     /**
-     * A graph request as PrintPDF2Action forwards it: one graph layout file from the image
+     * A graph request as PrintPDFController forwards it: one graph layout file from the image
      * directory, the plot attributes EFormPrintPDFUtil.getFrmRourkeGraph supplies, and one
      * measurement to plot. Values are synthetic.
      */
@@ -326,8 +339,8 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         LoggedInInfo actor = new LoggedInInfo();
         Demographic patient = new Demographic();
         patient.setBirthDay(new GregorianCalendar(2024, Calendar.JANUARY, 15));
-        when(createAndRegisterMock(DemographicManager.class).getDemographic(actor, Integer.valueOf(123)))
-                .thenReturn(patient);
+        DemographicManager demographicManager = createAndRegisterMock(DemographicManager.class);
+        when(demographicManager.getDemographic(actor, Integer.valueOf(123))).thenReturn(patient);
         MeasurementDao measurements = createAndRegisterMock(MeasurementDao.class);
         Measurement height = new Measurement();
         height.setDateObserved(new GregorianCalendar(2027, Calendar.JANUARY, 15).getTime());
@@ -351,7 +364,8 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         request.setParameter("__cfgGraphicFile", chart + "Graphic7", chart + "Graphic8");
         Properties fields = new Properties();
         request.getParameterMap().forEach((name, values) -> fields.setProperty(name, values[0]));
-        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, fields);
+        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, fields, demographicManager, measurements,
+                mock(io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao.class));
         graph.forEach((key, value) -> request.setAttribute((String) key, value));
         MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -368,7 +382,7 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should plot a two-page growth graph on both pages of the clinic's own chart")
     void shouldPlotBothPages_withTheClinicsOwnTwoPageChart() throws Exception {
-        // The request a growth form's script posts and PrintPDF2Action forwards.
+        // The request a growth form's script posts and PrintPDFController forwards.
         String chart = "FakeGrowthChart";
         writeTwoPageLayouts(imageDirectoryWithTemplate("consult"), chart);
         allowRead("123");
@@ -454,14 +468,13 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should set inline PDF content disposition with the static filename")
     void shouldSetInlineContentDisposition_whenStreamingPdf() throws Exception {
-        EFormPDFServlet servlet = new HeaderOnlyEFormPDFServlet();
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/eform/EFormPDFServlet");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         request.setParameter("demographic_no", "123");
         allowRead("123");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        servlet.doPost(request, response);
+        renderHeaderOnly(request, response);
 
         assertThat(response.getHeader("Content-disposition")).isEqualTo("inline; filename=\"filename_.pdf\"");
         assertThat(response.getContentType()).isEqualTo("application/pdf");
@@ -473,7 +486,6 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     void shouldForbidStoringPdf_whenStreamingPdf() throws Exception {
         // max-age=0, which the servlet used to send in place of the response filter's default,
         // lets a browser keep the PDF in its disk cache after the provider has signed out.
-        EFormPDFServlet servlet = new HeaderOnlyEFormPDFServlet();
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/eform/createpdf");
         // PatientRecordAccess refuses a request with no signed-in provider, so the PDF is only
         // reached, and its headers only set, from a session like the other streaming tests use.
@@ -482,7 +494,7 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         allowRead("123");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        servlet.doPost(request, response);
+        renderHeaderOnly(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeaders("Cache-Control")).containsExactly("no-store, no-cache, must-revalidate");
@@ -492,16 +504,15 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should refuse to generate a PDF for a demographic the caller may not read")
     void shouldRefuseGeneration_whenDemographicNotReadable() {
-        // This servlet is mapped at /eform/createpdf independently of any action, so it is directly
-        // reachable. It previously performed no authorization at all: authentication alone let any
-        // user generate a PDF for any patient.
-        EFormPDFServlet servlet = new HeaderOnlyEFormPDFServlet();
+        // This endpoint is mapped at /eform/createpdf independently of PrintPDFController, so it is
+        // directly reachable. It previously performed no authorization at all: authentication alone let
+        // any user generate a PDF for any patient.
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/eform/createpdf");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         request.setParameter("demographic_no", "999");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        assertThatThrownBy(() -> servlet.doPost(request, response))
+        assertThatThrownBy(() -> renderHeaderOnly(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eform");
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -510,7 +521,6 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should reject non-canonical demographic_no aliases and patient-record lockouts")
     void shouldRejectNonCanonicalAliasOrLockedPatient_whenGeneratingEFormPdf() {
-        EFormPDFServlet servlet = new HeaderOnlyEFormPDFServlet();
         // Every downstream check allows, so an alias can only be refused by canonicalization itself.
         when(securityInfoManager.hasPrivilege(
                 nullable(LoggedInInfo.class), eq("_eform"), eq("r"), org.mockito.ArgumentMatchers.anyString()))
@@ -523,7 +533,7 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
             LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), new LoggedInInfo());
             req.setParameter("demographic_no", alias);
             MockHttpServletResponse resp = new MockHttpServletResponse();
-            assertThatThrownBy(() -> servlet.doPost(req, resp))
+            assertThatThrownBy(() -> renderHeaderOnly(req, resp))
                     .isInstanceOf(SecurityException.class);
             assertThat(resp.getContentAsByteArray()).isEmpty();
         }
@@ -536,7 +546,7 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         canonicalReq.setParameter("demographic_no", "123");
         MockHttpServletResponse canonicalResp = new MockHttpServletResponse();
         try {
-            servlet.doPost(canonicalReq, canonicalResp);
+            renderHeaderOnly(canonicalReq, canonicalResp);
         } catch (Exception e) {
             throw new AssertionError("canonical demographic_no must be served", e);
         }
@@ -549,7 +559,7 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(lockedReq.getSession(), new LoggedInInfo());
         lockedReq.setParameter("demographic_no", "123");
         MockHttpServletResponse lockedResp = new MockHttpServletResponse();
-        assertThatThrownBy(() -> servlet.doPost(lockedReq, lockedResp))
+        assertThatThrownBy(() -> renderHeaderOnly(lockedReq, lockedResp))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("Patient record access denied");
         assertThat(lockedResp.getContentAsByteArray()).isEmpty();
@@ -558,10 +568,9 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should enforce general _eform privilege when demographic_no is omitted or empty")
     void shouldEnforceGeneralEFormPrivilege_whenDemographicNoOmittedOrEmpty() throws Exception {
-        EFormPDFServlet servlet = new HeaderOnlyEFormPDFServlet();
         MockHttpServletRequest omittedDenied = new MockHttpServletRequest("POST", "/eform/createpdf");
         LoggedInInfo.setLoggedInInfoIntoSession(omittedDenied.getSession(), new LoggedInInfo());
-        assertThatThrownBy(() -> servlet.doPost(omittedDenied, new MockHttpServletResponse()))
+        assertThatThrownBy(() -> renderHeaderOnly(omittedDenied, new MockHttpServletResponse()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eform");
 
@@ -571,7 +580,7 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(emptyAllowed.getSession(), new LoggedInInfo());
         emptyAllowed.setParameter("demographic_no", "");
         MockHttpServletResponse resp = new MockHttpServletResponse();
-        servlet.doPost(emptyAllowed, resp);
+        renderHeaderOnly(emptyAllowed, resp);
         assertThat(resp.getContentAsByteArray()).containsExactly(1, 2, 3, 4);
     }
 
@@ -839,8 +848,8 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         Path images = imageDirectoryWithTemplate("consult");
         Files.writeString(images.resolve("consult PrintCfg.txt"), "patientName=left, 50, 100, 0, BaseFont.HELVETICA, 12\n");
 
-        assertThat(new EFormPDFServlet().getCfgProp("consult PrintCfg.txt")).isEmpty();
-        assertThat(new EFormPDFServlet().getCfgProp("consult;PrintCfg.txt")).isEmpty();
+        assertThat(EFormPdfRenderer.getCfgProp("consult PrintCfg.txt")).isEmpty();
+        assertThat(EFormPdfRenderer.getCfgProp("consult;PrintCfg.txt")).isEmpty();
     }
 
     @Test
@@ -883,28 +892,6 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentType()).isEqualTo("application/pdf");
         try (PDDocument pdf = Loader.loadPDF(response.getContentAsByteArray())) {
             assertThat(pdf.getNumberOfPages()).isEqualTo(1);
-        }
-    }
-
-    /** The real servlet, with a servlet context so it can run outside a container. */
-    private static final class ContextEFormPDFServlet extends EFormPDFServlet {
-        @Override
-        public ServletContext getServletContext() {
-            return mock(ServletContext.class);
-        }
-    }
-
-    private static final class HeaderOnlyEFormPDFServlet extends EFormPDFServlet {
-        @Override
-        protected ByteArrayOutputStream generatePDFDocumentBytes(HttpServletRequest req, ServletContext ctx, int multiple) {
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            output.writeBytes(new byte[] {1, 2, 3, 4});
-            return output;
-        }
-
-        @Override
-        public ServletContext getServletContext() {
-            return mock(ServletContext.class);
         }
     }
 }

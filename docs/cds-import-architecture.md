@@ -6,7 +6,7 @@ This document maps the import implementation to CARLOS's [Ontario billing archit
 
 ```mermaid
 flowchart TD
-    Browser[Authenticated browser] --> Actions[Prototype Struts actions]
+    Browser[Authenticated browser] --> Actions[Controllers, one object for all requests]
     Command[Verified carlos-ctl command] --> Cli[CLI adapter and delegated actor]
     Actions --> Application[Submission and import application services]
     Cli --> Application
@@ -33,7 +33,7 @@ The module lives under `io.github.carlos_emr.carlos.demographic.cdsimport`.
 
 | Package or component | Responsibility | Boundary |
 | --- | --- | --- |
-| `web/*2Action` | Method/version/parameter gates, native authorization, typed binding and HTTP result formatting | Prototype instances; no source parsing or clinical transaction ownership |
+| `web/*Controller` | Method/version/parameter gates, native authorization, typed binding and HTTP result formatting | No state in the object; no source parsing or clinical transaction ownership |
 | `web/CdsWebService` | Injected HTTP authentication/version gate and safe response projection | API 2 parameter, headers, JSON envelopes and status behavior; independent action privilege checks run first |
 | `assembler/*ViewModelAssembler` | Read-only composition for one JSP | Bounded immutable output; no durable state changes |
 | `viewmodel/*ViewModel` | Explicit render data | No managed clinical graph or physical file locator |
@@ -156,7 +156,7 @@ Packaging additionally binds actual class files, dependency JARs, migration reso
 
 ## Developer change checklist
 
-- Put HTTP adaptation in actions, read-only render composition in assemblers, cross-DAO workflows in application services and entity operations in suitable DAOs.
+- Put HTTP adaptation in controllers, read-only render composition in assemblers, cross-DAO workflows in application services and entity operations in suitable DAOs.
 - Keep commands, DTOs and prepared work bounded. Preserve explicit ownership of streams, locks, transactions and published files.
 - Evaluate the existing DAO's actual callbacks, cache, propagation, audit and external side effects before reuse.
 - Extend existing DAOs narrowly when their ordinary API cannot preserve required import semantics; keep ordinary callers' established contracts.

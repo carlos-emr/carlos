@@ -30,7 +30,7 @@
  *   - Non-GET rejection on mutator endpoints (/oneId/disconnect, /oneId/unlink, /oneId/backchannelLogout)
  *   - Authenticated Ontario admin accessibility & keyboard navigation on /admin/oneId/settings,
  *     /admin/oneId/audit, /admin/oneId/gatewayLog, /admin/oneId/recovery, /admin/oneId/uao
- *   - SessionHeartbeat2Action autoRefresh=true non-extension & JSON validity shape
+ *   - SessionHeartbeatController autoRefresh=true non-extension & JSON validity shape
  *   - Zero leakage of legacy session attributes or synthetic canary tokens into DOM/Location headers
  *
  * Optional environment:
@@ -118,7 +118,7 @@ async function verifyAuthenticatedAdminSurfaces(browser) {
     const page = await h.login(ctx, config, recorder);
     h.assertStrictPage(recorder);
 
-    // Verify SessionHeartbeat2Action returns valid JSON with valid:true on local password session.
+    // Verify SessionHeartbeatController returns valid JSON with valid:true on local password session.
     const hbResp = await ctx.request.get(
       `${baseUrl.origin}${baseUrl.pathname.replace(/\/$/, '')}/status/SessionHeartbeat?autoRefresh=true`,
     );

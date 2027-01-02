@@ -26,11 +26,14 @@ import java.math.BigDecimal;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 import java.util.Properties;
 
 import org.apache.commons.lang3.StringUtils;
@@ -71,13 +74,19 @@ public class BillingThirdPartyService {
     private final Billing3rdPartyAddressDao dao;
     private final BillingONExtDao extDao;
     private final BillingPaymentTypeDao typeDao;
+    private final PhoneOriginalDao phoneOriginals;
+    private final PlatformTransactionManager transactionManager;
 
     /** Test-friendly constructor — package-private, takes DAO mocks directly. */
-    BillingThirdPartyService(ClinicDAO clinicDao, Billing3rdPartyAddressDao dao, BillingONExtDao extDao, BillingPaymentTypeDao typeDao) {
+    BillingThirdPartyService(ClinicDAO clinicDao, Billing3rdPartyAddressDao dao, BillingONExtDao extDao,
+            BillingPaymentTypeDao typeDao, PhoneOriginalDao phoneOriginals,
+            PlatformTransactionManager transactionManager) {
         this.clinicDao = clinicDao;
         this.dao = dao;
         this.extDao = extDao;
         this.typeDao = typeDao;
+        this.phoneOriginals = phoneOriginals;
+        this.transactionManager = transactionManager;
     }
 
     public static final String ACTIVE = "1";
@@ -147,6 +156,42 @@ public class BillingThirdPartyService {
         return retval;
     }
 
+    public enum AddressSaveResult {
+        SAVED,
+        /** No company name was searched. */
+        NOTHING_SEARCHED,
+        /** The name was changed after the search, so it is not known whether the address book has it. */
+        OTHER_NAME_SEARCHED,
+        /** A phone number was refused, or the address does not exist any more. */
+        NOT_SAVED
+    }
+
+    /**
+     * Saves the form of the address editor, if its name is still the one that was searched.
+     *
+     * @param id           the address to change, or {@code null} for a new one
+     * @param searchedName the name of the last search, or {@code null} if there was none
+     */
+    public AddressSaveResult saveSearchedAddress(HttpServletRequest request, HttpServletResponse response, Integer id,
+                                                 String searchedName) {
+        if (searchedName == null) {
+            return AddressSaveResult.NOTHING_SEARCHED;
+        }
+        if (!searchedName.equals(request.getParameter("company_name"))) {
+            return AddressSaveResult.OTHER_NAME_SEARCHED;
+        }
+        return saveAddressForm(request, response, id, addressValues(request)) == null ? AddressSaveResult.NOT_SAVED : AddressSaveResult.SAVED;
+    }
+
+    /** The address in the form of the address editor. A field that was not sent is empty. */
+    public static Properties addressValues(HttpServletRequest request) {
+        Properties val = new Properties();
+        for (String field : List.of("attention", "company_name", "address", "city", "province", "postcode", "telephone", "fax")) {
+            val.setProperty(field, Objects.toString(request.getParameter(field), ""));
+        }
+        return val;
+    }
+
     private static void copyAddress(Billing3rdPartyAddress b, Properties val) {
         b.setAttention(val.getProperty("attention", ""));
         b.setCompanyName(val.getProperty("company_name", ""));
@@ -180,7 +225,7 @@ public class BillingThirdPartyService {
             } else {
                 dao.merge(row);
             }
-        }, row::getId);
+        }, row::getId, phoneOriginals, transactionManager);
         return row.getId();
     }
 

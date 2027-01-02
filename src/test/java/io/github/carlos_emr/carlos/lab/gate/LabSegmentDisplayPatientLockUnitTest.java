@@ -7,19 +7,19 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPrintoutComposer;
+import io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mds.data.MDSResultsData;
-import io.github.carlos_emr.carlos.mds.gate.ViewSegmentDisplay2Action;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -33,6 +33,7 @@ import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -60,14 +61,18 @@ import static org.mockito.Mockito.when;
 @Tag("security")
 class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
 
-    /** Each gate with the routing source and the version lookup its JSP uses. */
+    /** Each gate with the routing source, whose version lookup its JSP uses, and the JSP. */
     enum Gate {
-        CML("CML"), MDS("MDS");
+        CML("CML", "showCml", "lab/CA/ON/CMLDisplay"), MDS("MDS", "showMds", "oscarMDS/SegmentDisplay");
 
         final String labType;
+        final String handler;
+        final String page;
 
-        Gate(String labType) {
+        Gate(String labType, String handler, String page) {
             this.labType = labType;
+            this.handler = handler;
+            this.page = page;
         }
     }
 
@@ -76,7 +81,6 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo login;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private MockedConstruction<MDSResultsData> versionLookups;
     private String versionChain;
@@ -100,9 +104,6 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("GET", "/lab/segment");
         request.setParameter("segmentID", "77");
         response = new MockHttpServletResponse();
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
 
@@ -118,14 +119,27 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         versionLookups.close();
         sessions.close();
-        servlet.close();
     }
 
     private String execute(Gate gate) throws Exception {
-        return switch (gate) {
-            case CML -> new ViewCMLDisplay2Action().execute();
-            case MDS -> new ViewSegmentDisplay2Action().execute();
-        };
+        LabDisplayController reports = new LabDisplayController(security, routings,
+                new LabPrintoutComposer(mock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class)),
+                mock(ConsultDocsDao.class), mock(ConsultResponseDocDao.class),
+                mock(LabPatientPhysicianInfoDao.class), mock(EFormDocsDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayAjaxViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.CmlLabDisplayViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.PathNetLabDisplayViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.mds.web.MdsSegmentDisplayViewModelAssembler.class));
+        return PageRequests.answer(reports, gate.handler, security, request, response);
+    }
+
+    private void assertBadRequest(Gate gate) {
+        assertThatThrownBy(() -> execute(gate)).isInstanceOfSatisfying(ResponseStatusException.class,
+                refusal -> assertThat(refusal.getStatusCode().value()).isEqualTo(400));
     }
 
     private void owner(int labNo, String labType, Integer patient) {
@@ -149,7 +163,7 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
     void shouldForwardToReport_whenActualOwnerIsUnlocked(Gate gate) throws Exception {
         owner(77, gate.labType, 123);
 
-        assertThat(execute(gate)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(gate)).isEqualTo(gate.page);
 
         verify(routings).findByLabNoAndLabType(77, gate.labType);
         verify(security).isAllowedAccessToPatientRecord(login, 123);
@@ -209,7 +223,7 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
         owner(88, gate.labType, 456);
         versionChain = "88,77,88";
 
-        assertThat(execute(gate)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(gate)).isEqualTo(gate.page);
 
         assertThat(versionLookups.constructed()).hasSize(1);
         MDSResultsData lookup = versionLookups.constructed().get(0);
@@ -232,7 +246,7 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
         locked(999);
         request.setParameter("multiID", "77,99");
 
-        assertThat(execute(gate)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(gate)).isEqualTo(gate.page);
 
         verify(routings, never()).findByLabNoAndLabType(99, gate.labType);
     }
@@ -244,7 +258,7 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
         when(routings.findByLabNoAndLabType(77, gate.labType)).thenReturn(List.of(
                 new PatientLabRouting(77, gate.labType, 0), new PatientLabRouting(77, gate.labType, null)));
 
-        assertThat(execute(gate)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(gate)).isEqualTo(gate.page);
 
         verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
@@ -257,7 +271,7 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
         owner(77, gate.labType, 456);
         locked(123);
 
-        assertThat(execute(gate)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(gate)).isEqualTo(gate.page);
 
         verify(routings, never()).findByLabNoAndLabType(77, "HL7");
     }
@@ -269,7 +283,7 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
         owner(77, gate.labType, 123);
         versionChain = "";
 
-        assertThat(execute(gate)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(gate)).isEqualTo(gate.page);
 
         verify(routings, times(1)).findByLabNoAndLabType(anyInt(), anyString());
         verify(security).isAllowedAccessToPatientRecord(login, 123);
@@ -278,13 +292,12 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @EnumSource(Gate.class)
     @DisplayName("should answer 400 when a resolved version is not a lab identity")
-    void shouldAnswerBadRequest_whenResolvedVersionIsNotALabIdentity(Gate gate) throws Exception {
+    void shouldAnswerBadRequest_whenResolvedVersionIsNotALabIdentity(Gate gate) {
         owner(77, gate.labType, 123);
         versionChain = "77,not-a-lab";
 
-        assertThat(execute(gate)).isEqualTo(ActionSupport.NONE);
+        assertBadRequest(gate);
 
-        assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
@@ -301,15 +314,14 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @MethodSource("invalidSegmentIds")
     @DisplayName("should answer 400 without routing or version lookups when segmentID is invalid")
-    void shouldAnswerBadRequest_whenSegmentIdIsInvalid(Gate gate, String segmentId) throws Exception {
+    void shouldAnswerBadRequest_whenSegmentIdIsInvalid(Gate gate, String segmentId) {
         request.removeParameter("segmentID");
         if (segmentId != null) {
             request.setParameter("segmentID", segmentId);
         }
 
-        assertThat(execute(gate)).isEqualTo(ActionSupport.NONE);
+        assertBadRequest(gate);
 
-        assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(routings);
         assertThat(versionLookups.constructed()).isEmpty();
         verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
@@ -351,12 +363,18 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
     @DisplayName("should pin the JSP version sources the gates authorize")
     void shouldRenderOnlyServerResolvedVersions_forBothSegmentJsps() throws Exception {
         String cml = jspSource("lab/CA/ON/CMLDisplay.jsp");
+        String cmlAssembler = Files.readString(Path.of(System.getProperty("user.dir"),
+                "src/main/java/io/github/carlos_emr/carlos/lab/pageUtil/CmlLabDisplayViewModelAssembler.java"));
         String mds = jspSource("oscarMDS/SegmentDisplay.jsp");
+        String mdsAssembler = Files.readString(Path.of(System.getProperty("user.dir"),
+                "src/main/java/io/github/carlos_emr/carlos/mds/web/MdsSegmentDisplayViewModelAssembler.java"));
 
         // CMLLabTest.populateLab takes its chain from MDSResultsData.getCmlVersionChain(segmentID).
-        assertThat(cml).contains("lab.populateLab(segmentID);").contains("lab.multiLabId.split(\",\")");
-        assertThat(mds).contains("clrd.getMatchingLabs(request.getParameter(\"segmentID\"), \"MDS\")");
+        assertThat(cmlAssembler).contains("lab.populateLab(safeSeg);").contains("multiLabId.split(\",\")");
+        assertThat(mdsAssembler).contains("commonLabResultData.getMatchingLabs(safeSegmentId, \"MDS\")");
         assertThat(cml).doesNotContain("getParameter(\"multiID\")");
+        assertThat(cmlAssembler).doesNotContain("getParameter(\"multiID\")");
         assertThat(mds).doesNotContain("getParameter(\"multiID\")");
+        assertThat(mdsAssembler).doesNotContain("getParameter(\"multiID\")");
     }
 }

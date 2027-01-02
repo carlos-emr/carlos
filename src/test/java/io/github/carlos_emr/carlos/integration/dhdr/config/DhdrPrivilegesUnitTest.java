@@ -35,7 +35,7 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Every DHDR security object the actions check is created and granted to the admin role by the
+ * Every DHDR security object the controllers check is created and granted to the admin role by the
  * Ontario migration, so no administration page is unreachable after an upgrade.
  *
  * @since 2026-12-08

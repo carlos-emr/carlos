@@ -40,8 +40,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * The BC bill form's Continue refusal messages ({@link BillingCreateBilling2Action}), as their bundles format them
- * (issue #4946). Struts formats each with {@link MessageFormat}, where a lone apostrophe quotes the rest of the
+ * The BC bill form's Continue refusal messages ({@link BillingCreateBillingController}), as their bundles format them
+ * (issue #4946). {@code getText} formats each with {@link MessageFormat}, where a lone apostrophe quotes the rest of the
  * message: the apostrophe is dropped and every value after it is printed as {@code {1}}, never filled in.
  *
  * <p>Each message, in each locale, must come out as written: every {@code ''} as one apostrophe and every
@@ -55,7 +55,7 @@ class BillingContinueRefusalMessagesUnitTest {
 
     private static final List<String> LOCALES = List.of("en", "fr", "es", "pl", "pt_BR");
 
-    /** Every message Continue formats with getText (BillingCreateBilling2Action). */
+    /** Every message Continue formats with getText (BillingCreateBillingController). */
     private static final List<String> KEYS = List.of("startTimeNeeded", "startTimeandEndNeeded", "invaliddxcode",
             "invalidAge", "invalidSex", "invalidsvccode", "noMore00120", "codeLastBilled", "codeNeverBilled", "codeCond",
             "codeWithoutPrice");

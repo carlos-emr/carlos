@@ -1496,6 +1496,61 @@ test('shouldIgnoreRequestFailures_whenTheTeardownLogoutAbandonsALoad', async () 
   assert.throws(() => assertStrictPage(recorder), /1 JavaScript-layer problem/);
 });
 
+/** A page of a context whose teardown logout has begun, on `path`; `ask` is one script request and what the server and the browser say to it. */
+async function pageAfterTeardownLogout(path, { before = async () => {} } = {}) {
+  const browser = fakeClosingBrowser();
+  const recorder = createRecorder();
+  harness.logoutOnClose(browser, logoutConfig, { log: warnings(), logout: async () => {} });
+  const context = await browser.newContext({ session: 'S1' });
+  const page = fakePage();
+  page.context = () => context;
+  page.url = () => `https://host/carlos${path}`;
+  wireStrictPage(page, 'reader', recorder, { baseline: [] });
+  const ask = async (script, answeredBy, message) => {
+    const asked = { url: () => `https://host/carlos${script}`, method: () => 'GET', resourceType: () => 'script', frame: () => null };
+    const answered = answeredBy === script ? asked : { ...asked, url: () => `https://host/carlos${answeredBy}`, redirectedFrom: () => asked };
+    for (const request of new Set([asked, answered])) await page.emit('request', request);
+    await page.emit('response', { ...response({ url: answered.url(), status: 200, contentType: 'text/html;charset=UTF-8' }), request: () => answered });
+    await page.emit('console', consoleMessage('error', message));
+  };
+  await before(ask);
+  await context.close();
+  return { recorder, page, ask };
+}
+const OLD_SCRIPT = '/share/javascript/logoutBroadcast.js?v=1';
+const refusedType = (path) => `Refused to execute script from 'https://host/carlos${path}' because its MIME type ('text/html') is not executable, and strict MIME type checking is enabled.`;
+const refusedDigest = (path) => `Failed to find a valid digest in the 'integrity' attribute for resource 'https://host/carlos${path}' with computed SHA-384 integrity 'x'. The resource has been blocked.`;
+
+test('shouldIgnoreTheScriptOfTheOldSession_whenTheTeardownLogoutIsSlow', async () => {
+  // The login page was rendered for the old session, so it asks for the script of signed-in pages; by then the session
+  // has ended and the login page answers. The browser names either the script or the page that answered.
+  const { recorder, ask } = await pageAfterTeardownLogout('/index');
+  await ask(OLD_SCRIPT, '/logoutPage', refusedType('/logoutPage'));
+  await ask(OLD_SCRIPT, '/index', refusedType('/index'));
+  await ask(OLD_SCRIPT, OLD_SCRIPT, refusedDigest(OLD_SCRIPT));
+  assert.deepEqual([recorder.badResponses, recorder.consoleIssues], [[], []]);
+});
+
+test('shouldRecordEveryOtherMessageOfTheLoginPage_whenTheTeardownLogoutIsSlow', async () => {
+  const other = '/js/global.js';
+  const { recorder, page, ask } = await pageAfterTeardownLogout('/index');
+  await ask(other, '/logoutPage', refusedType('/logoutPage'));
+  await ask(other, other, refusedDigest(other));
+  await page.emit('console', consoleMessage('error', "Uncaught TypeError: Cannot read properties of null (reading 'focus')"));
+  await page.emit('console', consoleMessage('error', 'Failed to load resource: the server responded with a status of 500 ()'));
+  assert.equal(recorder.badResponses.length, 2);
+  assert.equal(recorder.consoleIssues.length, 4);
+});
+
+test('shouldRecordTheScriptOfTheOldSession_whenNoTeardownLogoutSentThePageToLogin', async () => {
+  // Before the close, and on any page but the login page, the same answer is a finding.
+  const early = await pageAfterTeardownLogout('/index', { before: ask => ask(OLD_SCRIPT, '/logoutPage', refusedType('/logoutPage')) });
+  assert.deepEqual([early.recorder.badResponses.length, early.recorder.consoleIssues.length], [1, 1]);
+  const elsewhere = await pageAfterTeardownLogout('/provider/providercontrol');
+  await elsewhere.ask(OLD_SCRIPT, '/logoutPage', refusedType('/logoutPage'));
+  assert.deepEqual([elsewhere.recorder.badResponses.length, elsewhere.recorder.consoleIssues.length], [1, 1]);
+});
+
 test('shouldStillCloseTheBrowser_whenALogoutThrows', async () => {
   const browser = fakeClosingBrowser();
   const log = warnings();

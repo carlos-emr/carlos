@@ -45,9 +45,10 @@ import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAcces
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileConfigService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader.ProfileSecrets;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdRateLimiter;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
-import org.jsoup.Connection;
+import org.apache.commons.lang3.ArrayUtils;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.FormElement;
@@ -64,6 +65,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -76,6 +78,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
  * The ONE ID settings page with its real action and service: the page is rendered, its form is filled in
@@ -210,7 +214,7 @@ class OneIdSettingsPageIntegrationTest {
         List<String> texts = new ArrayList<>();
         for (String each : LANGUAGES) {
             language = each;
-            Document refused = submit(page, "validate", Map.of("validateGateway", "true"));
+            Document refused = submit(page, "Validate", Map.of("validateGateway", "true"));
             assertThat(refused.text()).as(each).doesNotContain("???");
             texts.add(refused.select(".alert-danger li").eachText().stream()
                     .filter(text -> text.contains("https://provider.ontariohealth.ca")).findFirst().orElse(null));
@@ -266,7 +270,7 @@ class OneIdSettingsPageIntegrationTest {
             assertThat(draft().getClientId()).as(each).isNull();
 
             Document saved = save(open(), Map.of("maxIdleSeconds", "15", "gatewayReadTimeoutSeconds", "90"));
-            Document outOfRange = submit(saved, "validate", Map.of("validateGateway", "true"));
+            Document outOfRange = submit(saved, "Validate", Map.of("validateGateway", "true"));
             List<String> limits = outOfRange.select(".alert-danger li").eachText().stream()
                     .filter(text -> text.contains("300") || text.contains("65")).toList();
             assertThat(limits).as(each).hasSize(2);
@@ -293,12 +297,12 @@ class OneIdSettingsPageIntegrationTest {
         long generation = stored.getProfileGeneration();
         clearInvocations(grantDao);
 
-        Document unconfirmed = submit(open(), "withdrawKey", Map.of("withdrawKeyAlias", "old-key"));
+        Document unconfirmed = submit(open(), "WithdrawKey", Map.of("withdrawKeyAlias", "old-key"));
         assertThat(unconfirmed.select(".alert-danger li")).hasSize(1);
         assertThat(publishedKeys()).containsExactly("new key", "old-key");
         verifyNoInteractions(grantDao);
 
-        Document withdrawn = submit(unconfirmed, "withdrawKey",
+        Document withdrawn = submit(unconfirmed, "WithdrawKey",
                 Map.of("withdrawKeyAlias", "old-key", "confirmWithdrawKey", "true"));
         assertThat(withdrawn.select(".alert-success")).hasSize(1);
         assertThat(withdrawn.select(".alert-danger, .alert-warning[role=alert]")).isEmpty();
@@ -310,7 +314,7 @@ class OneIdSettingsPageIntegrationTest {
         verify(grantDao).revokeAllNonRevokedByDeployment(any(), any());
         assertThat(audited).contains("previousPublicKeyAliases: [\"old-key\"] -> []");
 
-        Document lastOne = submit(withdrawn, "withdrawKey",
+        Document lastOne = submit(withdrawn, "WithdrawKey",
                 Map.of("withdrawKeyAlias", "new key", "confirmWithdrawKey", "true"));
         assertThat(lastOne.select(".alert-success")).hasSize(1);
         assertThat(lastOne.select(".alert-warning[role=alert] li")).as("another key is needed").hasSize(1);
@@ -370,12 +374,12 @@ class OneIdSettingsPageIntegrationTest {
 
         page = save(open(), Map.of("jweMode", "NONE", "previousPublicKeyAliases", "a\nb\nc\nd\ne"));
         assertThat(draft().getJweMode()).isEqualTo(OneIdJweMode.NONE);
-        assertThat(submit(page, "validate", Map.of()).select(".alert-danger li")).hasSize(1);
+        assertThat(submit(page, "Validate", Map.of()).select(".alert-danger li")).hasSize(1);
     }
 
     private void activate(Document page) throws Exception {
-        assertThat(submit(page, "validate", Map.of()).select(".alert-danger li").eachText()).isEmpty();
-        assertThat(submit(page, "activate", Map.of()).select(".alert-danger li").eachText()).isEmpty();
+        assertThat(submit(page, "Validate", Map.of()).select(".alert-danger li").eachText()).isEmpty();
+        assertThat(submit(page, "Activate", Map.of()).select(".alert-danger li").eachText()).isEmpty();
     }
 
     /** The names of the keys that ONE ID can read from CARLOS now. */
@@ -384,7 +388,9 @@ class OneIdSettingsPageIntegrationTest {
         OneIdProfileRuntimeLoader active = new OneIdProfileRuntimeLoader(configDao, trustRoots, ontario,
                 cipher((byte) 7), null);
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            assertThat(new OneIdJwks2Action(ontario, active, keystoreAccess).execute()).isEqualTo("none");
+            scenario.send(OneIdJwksController.class, () -> new OneIdJwksController(ontario, providerOf(active),
+                    providerOf(keystoreAccess), providerOf(new OneIdRateLimiter())), "/oneId/jwks");
+            assertThat(scenario.response.getStatus()).isEqualTo(200);
             return JWKSet.parse(scenario.response.getContentAsString()).getKeys().stream().map(JWK::getKeyID).toList();
         }
     }
@@ -403,18 +409,17 @@ class OneIdSettingsPageIntegrationTest {
     }
 
     private Document open() throws Exception {
-        return serve("GET", List.of());
+        return serve("GET", "/admin/oneId/settings", Map.of());
     }
 
     /** Types these values into the draft form and presses its button; a {@code null} value unticks a box. */
     private Document save(Document page, Map<String, String> typed) throws Exception {
-        return submit(page, "saveDraft", typed);
+        return submit(page, "SaveDraft", typed);
     }
 
     private Document submit(Document page, String operation, Map<String, String> typed) throws Exception {
-        FormElement form = (FormElement) page.selectFirst("form:has(input[name=operation][value=" + operation + "])");
+        FormElement form = (FormElement) page.selectFirst("form[action=/carlos/admin/oneId/settings" + operation + "]");
         assertThat(form.attr("method")).isEqualTo("post");
-        assertThat(form.attr("action")).isEqualTo("/carlos/admin/oneId/settings");
         assertThat(form.select("button[type=submit]")).isNotEmpty();
         typed.forEach((name, value) -> {
             Element field = form.selectFirst("[name=" + name + "]:not([type=hidden])");
@@ -429,24 +434,32 @@ class OneIdSettingsPageIntegrationTest {
                 field.val(value);
             }
         });
-        return serve("POST", form.formData());
+        return send(form, "/admin/oneId/settings" + operation);
     }
 
-    private Document serve(String method, List<Connection.KeyVal> fields) throws Exception {
+    private Document send(FormElement form, String address) throws Exception {
+        Map<String, String[]> fields = new HashMap<>();
+        form.formData().forEach(field -> fields.merge(field.key(), new String[] {field.value()}, ArrayUtils::addAll));
+        return serve("POST", address, fields);
+    }
+
+    private Document serve(String method, String address, Map<String, String[]> fields) throws Exception {
         List<String> names;
-        OneIdActionScenario scenario = new OneIdActionScenario(method);
-        try (scenario) {
-            scenario.grantOnly("_admin.oneid.config", "POST".equals(method) ? "w" : "r");
-            when(scenario.securityInfoManager.hasPrivilege(
-                    scenario.loggedInInfo, "_admin.oneid.config", "w", null)).thenReturn(true);
-            fields.forEach(field -> scenario.request.addParameter(field.key(), field.value()));
-            assertThat(new OneIdAdminSettings2Action(OneIdActionScenario.ontario(), scenario.securityInfoManager,
-                    service, loader).execute()).isEqualTo("success");
-            names = Collections.list(scenario.request.getAttributeNames());
+        try (OneIdAdminPages pages = new OneIdAdminPages(OneIdAdminSettingsController.class, rights ->
+                new OneIdAdminSettingsController(rights, providerOf(service), providerOf(loader)))) {
+            if ("POST".equals(method)) {
+                pages.grantOnly("_admin.oneid.config", "w");
+            } else {
+                pages.grantEverythingBut("none", "w");
+            }
+            pages.send(method, address, fields);
+            assertThat(pages.response.getForwardedUrl()).isEqualTo(PAGE);
+            names = Collections.list(pages.request.getAttributeNames()).stream()
+                    .filter(name -> name.startsWith("oneId")).toList();
+            return server.request(PAGE).header("Accept-Language", language)
+                    .render(request -> names.forEach(name -> request.setAttribute(name, pages.shown(name))))
+                    .assertOk().document();
         }
-        return server.request(PAGE).header("Accept-Language", language)
-                .render(request -> names.forEach(name -> request.setAttribute(name, scenario.request.getAttribute(name))))
-                .assertOk().document();
     }
 
     private static String label(Document page, String field) {

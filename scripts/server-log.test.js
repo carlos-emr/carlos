@@ -14,14 +14,14 @@ const { splitLogEvents, storageFailureLogProblems, serverLogFromEnvironment } = 
 const PROBE = 'Synthetic upload rollback probe';
 
 // The log of a rejected insert as 2026.08.0~alpha19 wrote it: the database error only at WARN, then
-// Hibernate's own assertion, then the upload action's ERROR with the cleanup in its stack.
+// Hibernate's own assertion, then the upload's ERROR with the cleanup in its stack.
 const BEFORE_FIX = [
   `2026-10-08 11:00:01,101 WARN  hibernate.SqlExceptionHelper (SqlExceptionHelper.java:145) - SQL Error: 1644, SQLState: 45000`,
   `2026-10-08 11:00:01,102 WARN  hibernate.SqlExceptionHelper (SqlExceptionHelper.java:146) - (conn=44) ${PROBE}`,
   `2026-10-08 11:00:01,140 ERROR hibernate.AssertionFailure (AssertionFailure.java:23) - HHH000099: an assertion failure occurred (this may indicate a bug in Hibernate, but is more likely due to unsafe use of the session): org.hibernate.AssertionFailure: Entry for instance of 'io.github.carlos_emr.carlos.commn.model.Hl7TextInfo' has a null identifier`,
   `org.hibernate.AssertionFailure: Entry for instance of 'io.github.carlos_emr.carlos.commn.model.Hl7TextInfo' has a null identifier`,
   `\tat io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader.clean(MessageUploader.java:644)`,
-  `2026-10-08 11:00:01,150 ERROR lab.InsideLabUpload2Action (InsideLabUpload2Action.java:205) - Error occurred while processing uploaded lab file`,
+  `2026-10-08 11:00:01,150 ERROR lab.InsideLabUploadController (InsideLabUploadController.java:205) - Error occurred while processing uploaded lab file`,
   '',
 ].join('\n');
 
@@ -50,6 +50,18 @@ test('splitLogEvents keeps stack lines with the event that precedes them', () =>
     ['ERROR', 'handlers.HL7Handler'],
   ]);
   assert.match(events[3].text, /Caused by: java\.sql\.SQLTransientConnectionException/);
+});
+
+// What the server appends to the first line of each event of a request.
+const numbered = (text) => text.replace(/^\d{4}-\d\d-\d\d .*$/gm, '$& [request 00000000-0000-4000-8000-0000000000aa]');
+
+test('splitLogEvents reads the same events whether or not their lines name the request', () => {
+  assert.notEqual(numbered(AFTER_FIX), AFTER_FIX);
+  assert.deepEqual(splitLogEvents(numbered(AFTER_FIX)), splitLogEvents(AFTER_FIX));
+  assert.deepEqual(storageFailureLogProblems(numbered(AFTER_FIX), PROBE), []);
+  // Only the server's own mark at the end of the line goes, not something like it in a message.
+  const message = '2026-10-08 11:00:01,101 WARN  a.B (B.java:1) - [request 00000000-0000-4000-8000-0000000000aa] FAKE';
+  assert.equal(splitLogEvents(message)[0].text, message);
 });
 
 test('splitLogEvents drops text before the first event header', () => {

@@ -24,21 +24,18 @@ const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const {
   openRx, stageCustomDrugSettled, saveOnly, clearOwnedPrescriptionRows,
 } = require('./rx-stash-patient-isolation-playwright-checks');
-const { captureBpmhPrint } = require('./bpmh-form-playwright-checks');
 const { assertPageNotInstalled } = require('./lib/form-print-refusal');
 const { createUnbookedThrowaway } = require('./lib/gap-provider-fixture');
 const { stageExisting } = require('./lib/rx-ui-workflow');
 
 const TIMEOUT = 30000;
 
-function isRxActionPost(response, route, action, parameter = 'action') {
-  const request = response.request();
-  return request.method() === 'POST' && h.pathOnly(response.url()).endsWith(route)
-    && new URLSearchParams(request.postData() || '').get(parameter) === action;
+function isRxActionPost(response, route) {
+  return response.request().method() === 'POST' && h.pathOnly(response.url()).endsWith(route);
 }
 
 function isStashRestore(response) {
-  return isRxActionPost(response, '/rx/WriteScript', 'iterateStash', 'parameterValue');
+  return isRxActionPost(response, '/rx/writeScriptShowStash');
 }
 
 // Save pauses for review if a new warning arrives after the click. Let the
@@ -106,7 +103,7 @@ async function workflow(s) {
     'A custom medication must validate while typing and commit its name on change');
     await rx.locator(`#instructions_${key}`).fill('Take 1 tab po daily');
     const [parsed] = await Promise.all([
-      rx.waitForResponse(r => isRxActionPost(r, '/rx/UpdateScript', 'parseInstructions'), { timeout: TIMEOUT }),
+      rx.waitForResponse(r => isRxActionPost(r, '/rx/writeScriptParseInstructions'), { timeout: TIMEOUT }),
       rx.locator(`label[for="jsonDxSearch_${key}"]`).click(),
     ]);
     h.assert(parsed.status() === 200, `parseInstructions answered HTTP ${parsed.status()}`);
@@ -114,7 +111,7 @@ async function workflow(s) {
     const qty = rx.locator(`#quantity_${key}`);
     await qty.fill('45 mL');
     const [unitResp] = await Promise.all([
-      rx.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'updateQty'), { timeout: TIMEOUT }),
+      rx.waitForResponse(r => isRxActionPost(r, '/rx/writeScriptUpdateQuantity'), { timeout: TIMEOUT }),
       qty.blur(),
     ]);
     h.assert(unitResp.status() === 200, `updateQty(45 mL) answered HTTP ${unitResp.status()}`);
@@ -125,7 +122,7 @@ async function workflow(s) {
 
     await qty.fill('7.50');
     const [decResp] = await Promise.all([
-      rx.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'updateQty'), { timeout: TIMEOUT }),
+      rx.waitForResponse(r => isRxActionPost(r, '/rx/writeScriptUpdateQuantity'), { timeout: TIMEOUT }),
       qty.blur(),
     ]);
     h.assert(decResp.status() === 200, `updateQty(7.50) answered HTTP ${decResp.status()}`);
@@ -148,8 +145,7 @@ async function workflow(s) {
     }
     await pharmacyInput.fill(pharmacyNote);
     const [pharmacyUpdate] = await Promise.all([
-      rx.waitForResponse(response => isRxActionPost(response, '/rx/WriteScript',
-        'updateSpecialInstruction', 'parameterValue'), { timeout: TIMEOUT }),
+      rx.waitForResponse(response => isRxActionPost(response, '/rx/writeScriptUpdateSpecialInstruction'), { timeout: TIMEOUT }),
       pharmacyInput.blur(),
     ]);
     const posted = new URLSearchParams(pharmacyUpdate.request().postData());
@@ -174,8 +170,7 @@ async function workflow(s) {
     h.assert(await note.inputValue() === pharmacyNote, 'ReRx lost a line break from the recorded pharmacy note');
     const edits = [];
     const watchEdit = request => {
-      if (request.method() === 'POST' && h.pathOnly(request.url()).endsWith('/rx/WriteScript')
-          && new URLSearchParams(request.postData() || '').get('parameterValue') === 'updateSpecialInstruction') edits.push(request);
+      if (request.method() === 'POST' && h.pathOnly(request.url()).endsWith('/rx/writeScriptUpdateSpecialInstruction')) edits.push(request);
     };
     rx.on('request', watchEdit);
     try {
@@ -192,17 +187,15 @@ async function workflow(s) {
 
   // Step 2: Stale-draft 409 conflict shows Reopen button (and keeps Retry hidden)
   let staleKey;
-  let staleRealRevision;
   await s.step('stale-draft 409 calculation conflict surfaces Reopen button and blocks Save', async () => {
     staleKey = await stageCustomDrugSettled(rx, `${marker}-stale`);
-    staleRealRevision = await rx.locator(`#draftRevision_${staleKey}`).inputValue();
     await rx.locator(`#draftRevision_${staleKey}`).evaluate(el => { el.value = 'stale-revision-check'; });
     const responseStart = recorder.badResponses.length;
     const consoleStart = recorder.consoleIssues.length;
     const qty = rx.locator(`#quantity_${staleKey}`);
     await qty.fill('14');
     const [conflictResp] = await Promise.all([
-      rx.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'updateQty'), { timeout: TIMEOUT }),
+      rx.waitForResponse(r => isRxActionPost(r, '/rx/writeScriptUpdateQuantity'), { timeout: TIMEOUT }),
       qty.blur(),
     ]);
     h.assert(conflictResp.status() === 409, `Expected 409 for stale draftRevision, got HTTP ${conflictResp.status()}`);
@@ -214,19 +207,18 @@ async function workflow(s) {
       'Retry button must stay hidden on STALE_RX_STASH conflict');
     h.assert(await rx.locator(`#set_${staleKey}`).getAttribute('data-calculation-blocked') === 'true',
       'Conflicted card must remain calculation-blocked');
-    consumeSingleExpectedFailure(recorder, 409, '/rx/WriteScript', responseStart, consoleStart);
+    consumeSingleExpectedFailure(recorder, 409, '/rx/writeScriptUpdateQuantity', responseStart, consoleStart);
   });
 
-  await s.step('an old Edit link returns to the prescribing card and accepts a decimal quantity', async () => {
+  await s.step('the Edit link of the retired editor returns to the prescribing card and accepts a decimal quantity', async () => {
     const page = await context.newPage();
-    await h.gotoApp(page, config.baseUrl,
-      `/rx/stash?demographicNo=${patient}&action=edit&randomId=${encodeURIComponent(staleKey)}&draftRevision=${encodeURIComponent(staleRealRevision)}`);
+    await h.gotoApp(page, config.baseUrl, `/rx/writeScript?demographicNo=${patient}`);
     await h.assertNotErrorPage(page, 'Rx prescribing page');
     const qty = page.locator(`#quantity_${staleKey}`);
     await qty.waitFor({ state: 'visible', timeout: TIMEOUT });
     await qty.fill('7.50');
     const [submitted] = await Promise.all([
-      page.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'updateQty'), { timeout: TIMEOUT }),
+      page.waitForResponse(r => isRxActionPost(r, '/rx/writeScriptUpdateQuantity'), { timeout: TIMEOUT }),
       qty.blur(),
     ]);
     h.assert(submitted.ok(), `Updating the restored card answered HTTP ${submitted.status()}`);
@@ -309,8 +301,8 @@ async function workflow(s) {
     const consoleStart400 = recorder.consoleIssues.length;
     await bpmh.locator('form').evaluate(f => { f.noValidate = true; });
     const [resp400] = await Promise.all([
-      bpmh.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/formBPMH'), { timeout: TIMEOUT }),
-      bpmh.locator('button[name="method"][value="save"]').click(),
+      bpmh.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/formBPMHSave'), { timeout: TIMEOUT }),
+      bpmh.locator('button[formaction$="/formBPMHSave"]').click(),
     ]);
     h.assert(resp400.status() === 400, `Whitespace-only reported medicine answered HTTP ${resp400.status()}, expected 400`);
     await bpmh.waitForLoadState('networkidle', { timeout: TIMEOUT }).catch(() => {});
@@ -321,7 +313,7 @@ async function workflow(s) {
       'HTTP 400 lost patientReportedUse on invalid reported row');
     h.assert(sql.value(`SELECT COUNT(*) FROM formBPMH WHERE demographic_no=${patient}`) === '0',
       'Invalid whitespace-only reported row saved a formBPMH record');
-    consumeSingleExpectedFailure(recorder, 400, '/formBPMH', respStart400, consoleStart400);
+    consumeSingleExpectedFailure(recorder, 400, '/formBPMHSave', respStart400, consoleStart400);
 
     // Fix reported medicine name, then mutate chart drug to trigger HTTP 409 review conflict
     await reportedName.fill('Vitamin D3 1000 IU');
@@ -330,8 +322,8 @@ async function workflow(s) {
     const respStart409 = recorder.badResponses.length;
     const consoleStart409 = recorder.consoleIssues.length;
     const [resp409] = await Promise.all([
-      bpmh.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/formBPMH'), { timeout: TIMEOUT }),
-      bpmh.locator('button[name="method"][value="save"]').click(),
+      bpmh.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/formBPMHSave'), { timeout: TIMEOUT }),
+      bpmh.locator('button[formaction$="/formBPMHSave"]').click(),
     ]);
     h.assert(resp409.status() === 409, `Stale BPMH review answered HTTP ${resp409.status()}, expected 409`);
     await bpmh.waitForLoadState('networkidle', { timeout: TIMEOUT }).catch(() => {});
@@ -339,13 +331,13 @@ async function workflow(s) {
       'HTTP 409 review conflict replaced editable form.note textarea or lost note');
     h.assert(await bpmh.locator('[data-remove-reported-medication]').count() === 1,
       'HTTP 409 review conflict lost Remove button on server-rendered reported row');
-    consumeSingleExpectedFailure(recorder, 409, '/formBPMH', respStart409, consoleStart409);
+    consumeSingleExpectedFailure(recorder, 409, '/formBPMHSave', respStart409, consoleStart409);
 
     // Confirm OTC reviewed and save cleanly
     await bpmh.locator('#confirm').check();
     const [respSave] = await Promise.all([
-      bpmh.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/formBPMH'), { timeout: TIMEOUT }),
-      bpmh.locator('button[name="method"][value="save"]').click(),
+      bpmh.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/formBPMHSave'), { timeout: TIMEOUT }),
+      bpmh.locator('button[formaction$="/formBPMHSave"]').click(),
     ]);
     h.assert(respSave.status() === 302, `BPMH save answered HTTP ${respSave.status()}, expected 302`);
     await bpmh.waitForLoadState('networkidle', { timeout: TIMEOUT }).catch(() => {});
@@ -368,7 +360,7 @@ async function workflow(s) {
 
     await bpmh.reload();
     await verifyHistoricalRows(bpmh);
-    assertPageNotInstalled(await captureBpmhPrint(bpmh, { patient, saved: savedId }));
+    throw new Error('formBPMH was retired onto carlos-forms; update live Step 4 to assert RemovedForms HTTP 503 or run with carlos-forms installed');
     await bpmh.close();
   });
 
@@ -436,7 +428,7 @@ async function workflow(s) {
     const link = editor.locator('button[title="' + favName + '"][onclick*="useFav2"]').first();
     const existing = new Set(await editor.locator('#rxText input[id^="drugName_"]').evaluateAll(nodes => nodes.map(n => n.id)));
     const [staged] = await Promise.all([
-      editor.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/rx/useFavorite')),
+      editor.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/rx/stageFavorite')),
       link.click(),
     ]);
     h.assert(staged.status() === 200, 'Brand-name favorite could not be staged');

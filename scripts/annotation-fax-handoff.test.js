@@ -31,7 +31,7 @@ test('missing fax accounts skip the required handoff immediately with a fixture 
   assert.equal(check.evaluations(), 1);
 });
 test('a real fax cover completes the handoff without changing or skipping its checks', async () => {
-  const check = handoff({pathname: '/carlos/fax/faxAction', cover: true});
+  const check = handoff({pathname: '/carlos/fax/PrepareFax', cover: true});
   await assert.doesNotReject(check.run()); assert.equal(check.evaluations(), 1);
 });
 test('a missing fax prerequisite cannot hide accumulated CSP or uncaught script errors',async()=>{

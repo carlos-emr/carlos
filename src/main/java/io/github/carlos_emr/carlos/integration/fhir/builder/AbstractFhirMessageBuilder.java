@@ -28,8 +28,8 @@ package io.github.carlos_emr.carlos.integration.fhir.builder;
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
 
-import java.sql.Date;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
@@ -134,7 +134,7 @@ public abstract class AbstractFhirMessageBuilder<T extends BaseResource> {
                 .setSystem("http://hl7.org/fhir/message-events")
                 .setCode("MedicationAdministration-Recording");
 
-        messageHeader.setTimestamp(new Date(System.currentTimeMillis()));
+        messageHeader.setTimestamp(new Date());
         messageHeader.setSource(getSender().getMessageSourceComponent());
         messageHeader.setDestination(getDestination().getMessageDestinationComponents());
         messageHeader.getSender().setDisplay(getSender().getSenderName());

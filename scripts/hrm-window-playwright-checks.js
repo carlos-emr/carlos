@@ -3,7 +3,7 @@
 /*
  * Real Chromium window/iframe regression checks using the shipped HRM actions and Inboxhub
  * handlers, real jQuery AJAX and BroadcastChannel. A loopback fixture supplies report HTML and
- * JSON; installed-application checks are still needed for Struts, filters and persistence.
+ * JSON; installed-application checks are still needed for the page servlet, filters and persistence.
  * Runs one browser context at a time. CHROME_BIN may select the packaged Chromium.
  */
 
@@ -15,7 +15,7 @@ const http = require('node:http');
 const { chromium } = require('playwright');
 const { getLaunchOptions } = require('./lib/playwright-harness');
 const web = path.join(__dirname, '../src/main/webapp');
-const jsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/web/inboxhub/InboxhubForm.jsp'), 'utf8');
+const jsp = fs.readFileSync(path.join(web, 'js/inboxhub/inboxhubForm.js'), 'utf8');
 function slice(from, to) {
   const start = jsp.indexOf(from), end = jsp.indexOf(to, start);
   assert(start >= 0 && end > start, 'Inboxhub source anchors changed');
@@ -80,14 +80,14 @@ const server = http.createServer(async (req, res) => {
     return res.end(fs.readFileSync(path.join(web, url.pathname === '/jquery.js'
       ? 'library/jquery/jquery-3.7.1.min.js' : 'hospitalReportManager/hrmActions.js')));
   }
-  if (url.pathname === '/hospitalReportManager/Modify') {
+  if (url.pathname.startsWith('/hospitalReportManager/Modify')) {
     let body = ''; for await (const chunk of req) body += chunk;
     assert.equal(req.method, 'POST');
     assert.equal(req.headers['x-requested-with'], 'XMLHttpRequest');
     const data = new URLSearchParams(body);
     mutations++;
     let clearedCount = 0;
-    if (!fail && data.get('method') === 'signOff') {
+    if (!fail && url.pathname.endsWith('/ModifySignOff')) {
       const next = data.get('signedOff') === '1';
       clearedCount = next && !signed ? 2 : 0;
       signed = next;

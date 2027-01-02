@@ -31,12 +31,12 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * Renders {@code /WEB-INF/jspf/server-table-page.jspf}, the fragment the server-paged tables
  * (9c2014ef3867, #6134) include below their rows, inside the real Ontario referral directory page
- * ({@code admin/billingreferralAdmin.jsp}, the {@code list} result of
- * {@code admin/ManageBillingReferral}) with the request attributes {@link ServerTablePage#publish}
+ * ({@code admin/billingreferralAdmin.jsp}, the page of
+ * {@code admin/ManageBillingReferralSearch}) with the request attributes {@link ServerTablePage#publish}
  * leaves. The fragment must show the page banner ("N items found, displaying a to b.") and a form
  * with First, Prev, Next and Last buttons that send {@code tablePage}, disabled where there is no
  * such page, the "page / pages" counter, the retained search parameters as encoded hidden fields,
- * the action and method the action published, and the error slot and scripts the in-page paging
+ * the address and method the controller published, and the error slot and scripts the in-page paging
  * uses; without a published page it renders nothing. Before #6336 the packaged browser check paged
  * the Attach Client and BC tray tables through these controls, but no test asserted the banner or
  * each button, and nothing rendered the referral directory's include.
@@ -48,7 +48,7 @@ import org.junit.jupiter.api.io.TempDir;
 @Tag("utility")
 class ServerTablePageJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/admin/billingreferralAdmin.jsp";
-    /** Rows per page in the tests; the fragment shows whatever page size the action used. */
+    /** Rows per page in the tests; the fragment shows whatever page size the controller used. */
     private static final int SIZE = 50;
     private static final int TOTAL = 120;
     private static final String HOSTILE_NAME = "FAKE \"Smith\" & <b>Co</b>";
@@ -127,17 +127,17 @@ class ServerTablePageJspIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheSearchInEncodedHiddenFields_andSubmitToThePublishedAction() throws Exception {
+    void shouldKeepTheSearchInEncodedHiddenFields_andSubmitToThePublishedAddress() throws Exception {
         JspRenderServer.RenderedPage page = render(new QueryPage<>(specialists(0, SIZE), TOTAL, 0, SIZE),
                 searchParameters());
 
         Element form = pager(page.document());
-        assertThat(form.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/admin/ManageBillingReferral");
+        assertThat(form.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/admin/ManageBillingReferralSearch");
         assertThat(form.attr("method")).isEqualTo("get");
         assertThat(form.attr("data-context")).isEqualTo(JspRenderServer.CONTEXT_PATH);
         List<String> fields = form.select("input").stream()
                 .map(input -> input.attr("type") + " " + input.attr("name") + "=" + input.val()).toList();
-        assertThat(fields).containsExactly("hidden method=advancedSearch", "hidden nameQuery=" + HOSTILE_NAME,
+        assertThat(fields).containsExactly("hidden nameQuery=" + HOSTILE_NAME,
                 "hidden specialtyQuery=FAKE first", "hidden specialtyQuery=FAKE second", "hidden showHidden=on");
         assertThat(page.body()).contains("value=\"FAKE &#34;Smith&#34; &amp; &lt;b>Co&lt;/b>\"")
                 .doesNotContain(HOSTILE_NAME);
@@ -145,7 +145,7 @@ class ServerTablePageJspIntegrationTest {
     }
 
     @Test
-    void shouldPostThePager_whenTheActionPublishesAPostForm() throws Exception {
+    void shouldPostThePager_whenTheControllerPublishesAPostForm() throws Exception {
         Map<String, String[]> parameters = new LinkedHashMap<>();
         parameters.put("criteria.lastName", new String[] {"FAKE"});
         parameters.put("method", new String[] {"attachSearch"});
@@ -176,28 +176,56 @@ class ServerTablePageJspIntegrationTest {
         assertThat(form.parent()).isSameAs(region);
         assertThat(html.select("span.pagebanner").first().parent()).isSameAs(region);
         List<String> scripts = region.select("script").stream()
-                .map(script -> script.attr("src") + (script.hasAttr("defer") ? " defer" : "")).toList();
+                .map(script -> script.attr("src").replaceFirst("\\?.*$", "") + (script.hasAttr("defer") ? " defer" : ""))
+                .toList();
         assertThat(scripts).containsExactly(JspRenderServer.CONTEXT_PATH + "/share/javascript/csrfTokenFetch.js defer",
                 JspRenderServer.CONTEXT_PATH + "/js/server-table-page.js defer");
+        assertThat(region.select("script"))
+                .allSatisfy(script -> assertThat(script.attr("integrity")).startsWith("sha384-"));
     }
 
     @Test
-    void shouldRenderNoPager_whenTheActionPublishedNoPage() throws Exception {
+    void shouldRenderNoPager_whenTheControllerPublishedNoPage() throws Exception {
         Document html = server.render(PAGE, ServerTablePageJspIntegrationTest::signIn).assertOk().document();
 
         assertThat(html.select("span.pagebanner")).isEmpty();
         assertThat(html.select("form[data-server-page-form]")).isEmpty();
         assertThat(html.select("button[name=tablePage]")).isEmpty();
-        assertThat(html.select("script").stream().map(script -> script.attr("src"))
+        assertThat(html.select("script").stream().map(script -> script.attr("src").replaceFirst("\\?.*$", ""))
                 .filter(src -> src.endsWith("/js/server-table-page.js")).toList()).isEmpty();
         assertThat(html.getElementById("serverTableRegion").text())
                 .isEqualTo(ResourceBundle.getBundle("oscarResources", Locale.ENGLISH).getString("table.msg.emptyList"));
     }
 
-    /** Renders the referral directory as {@code BillingreferralEdit2Action} leaves it for a GET search. */
+    @Test
+    void shouldShowTheListOfLabels_asTheScriptOfThePageExpectsIt() throws Exception {
+        Document html = server.render(PAGE, request -> {
+            signIn(request);
+            request.setAttribute("referrals", specialists(0, 2));
+            request.setAttribute("selectedReferralIds", List.of(9001));
+            request.setAttribute("labels", List.of(new ShownLabel(9001, HOSTILE_NAME)));
+            request.setAttribute("labelsRevision", 5L);
+            request.setAttribute("labelsPerBatch", 200);
+        }).assertOk().document();
+
+        Element list = html.getElementById("checked_items");
+        assertThat(list.attr("data-revision")).isEqualTo("5");
+        assertThat(list.attr("data-update-url")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/admin/ManageBillingReferralUpdateLabelList");
+        assertThat(list.attr("data-print-url")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/printReferralLabelChecklist");
+        assertThat(list.select("td").eachText()).containsExactly(HOSTILE_NAME);
+        assertThat(html.select("input[data-referral-id][checked]").eachAttr("data-referral-id")).containsExactly("9001");
+        assertThat(html.text()).contains("200");
+        assertThat(html.getElementById("referralSearch").attr("action"))
+                .isEqualTo(JspRenderServer.CONTEXT_PATH + "/admin/ManageBillingReferralSearch");
+    }
+
+    public record ShownLabel(int id, String formattedName) {
+    }
+
+    /** Renders the referral directory as {@code ReferralDoctorDirectoryController} leaves it for a GET search. */
     private static JspRenderServer.RenderedPage render(QueryPage<ProfessionalSpecialist> page,
             Map<String, String[]> parameters) throws Exception {
-        return render(page, parameters, "/admin/ManageBillingReferral", "get");
+        return render(page, parameters, "/admin/ManageBillingReferralSearch", "get");
     }
 
     private static JspRenderServer.RenderedPage render(QueryPage<ProfessionalSpecialist> page,
@@ -210,10 +238,9 @@ class ServerTablePageJspIntegrationTest {
         }).assertOk();
     }
 
-    /** The parameters the referral action keeps for its GET search, with one repeated. */
+    /** The parameters the referral directory keeps for its GET search, with one repeated. */
     private static Map<String, String[]> searchParameters() {
         Map<String, String[]> parameters = new LinkedHashMap<>();
-        parameters.put("method", new String[] {"advancedSearch"});
         parameters.put("nameQuery", new String[] {HOSTILE_NAME});
         parameters.put("specialtyQuery", new String[] {"FAKE first", "FAKE second"});
         parameters.put("showHidden", new String[] {"on"});

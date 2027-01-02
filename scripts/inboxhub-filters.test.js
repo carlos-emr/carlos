@@ -12,6 +12,7 @@ const SOURCE = fs.readFileSync(path.join(__dirname, 'inboxhub-filters-playwright
 const INBOX_DIR = path.join(__dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'web', 'inboxhub');
 const FORM_JSP = fs.readFileSync(path.join(INBOX_DIR, 'InboxhubForm.jsp'), 'utf8');
 const LIST_JSP = fs.readFileSync(path.join(INBOX_DIR, 'InboxhubListMode.jsp'), 'utf8');
+const FORM_JS = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'inboxhub', 'inboxhubForm.js'), 'utf8');
 
 /*
  * assertPartitions is the whole check: the browser work only gathers the row
@@ -84,12 +85,12 @@ test('every type filter this check drives is one the toolbar renders', () => {
   for (const filter of TYPE_FILTERS) {
     const id = filter.id.replace('#', '');
     assert.ok(LIST_JSP.includes(`id="${id}"`), `the inbox toolbar has no ${filter.id} control`);
-    assert.ok(LIST_JSP.includes(`filterByType('${filter.type}')`),
+    assert.ok(LIST_JSP.includes(`data-filter-type="${filter.type}"`),
       `${filter.id} does not pass '${filter.type}' to filterByType`);
   }
   // filterAll is what the check clicks to clear, so it has to exist too.
   assert.ok(LIST_JSP.includes('id="filterAll"'));
-  assert.ok(LIST_JSP.includes("filterByType('ALL')"));
+  assert.ok(LIST_JSP.includes('data-filter-type="ALL"'));
 });
 
 test('the type a filter names is the type its rows carry', () => {
@@ -97,26 +98,26 @@ test('the type a filter names is the type its rows carry', () => {
   // check asserts they agree, which is only meaningful if both really exist.
   assert.match(LIST_JSP, /data-lab-type="\$\{carlos:forHtmlAttribute\(labResult\.labType\)\}"/);
   assert.match(LIST_JSP, /data-segment-id="\$\{carlos:forHtmlAttribute\(labResult\.segmentID\)\}"/);
-  assert.match(FORM_JSP, /btnDoc\.checked = \(type === 'DOC'\)/);
-  assert.match(FORM_JSP, /btnLab\.checked = \(type === 'HL7'\)/);
-  assert.match(FORM_JSP, /btnHRM\.checked = \(type === 'HRM'\)/);
+  assert.match(FORM_JS, /btnDoc\.checked = \(type === 'DOC'\)/);
+  assert.match(FORM_JS, /btnLab\.checked = \(type === 'HL7'\)/);
+  assert.match(FORM_JS, /btnHRM\.checked = \(type === 'HRM'\)/);
 });
 
 test('every review status this check drives is one the form renders, with its value', () => {
   for (const filter of STATUS_FILTERS) {
     const id = filter.id.replace('#', '');
     assert.ok(FORM_JSP.includes(`id="${id}"`), `the inbox form has no ${filter.id} radio`);
-    assert.ok(FORM_JSP.includes(`changeValueElementByName('query.status', '${filter.value}')`),
-      `${filter.id} does not write '${filter.value}' into query.status`);
+    assert.ok(FORM_JSP.includes(`data-status="${filter.value}"`),
+      `${filter.id} does not write '${filter.value}' into status`);
   }
   // And "All" writes the empty value the partition is measured against.
-  assert.ok(FORM_JSP.includes("changeValueElementByName('query.status', '')"));
+  assert.ok(FORM_JSP.includes('data-status=""'));
 });
 
 test('the completion signal is the one the page actually uses', () => {
   // Reading rows before the paged load finishes returns a partial set, which
   // would fail the union assertion for a reason that is not a defect.
-  assert.match(LIST_JSP, /id="loadMoreInboxList" onclick="fetchInboxhubListData\(\)"/);
+  assert.match(LIST_JSP, /id="loadMoreInboxList" data-on-click="inboxhub\.load-more"/);
   assert.match(SOURCE, /#loadMoreInboxList/);
   assert.match(SOURCE, /window\.hasMoreData === false/);
 });

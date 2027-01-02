@@ -564,7 +564,7 @@ function isBaselinedText(text, baseline) {
  *
  * CARLOS is popup/opener/AJAX-driven (827 popup openers, 1,158 inline script
  * blocks, 171 AJAX call sites), so the thing that breaks for a user is usually
- * not the Struts action: it is the onclick, the opener callback, the DataTables
+ * not the address: it is the onclick, the opener callback, the DataTables
  * init, the autocomplete, or a script served with the wrong MIME type. Every
  * defect below shipped green past a check that only asserted its own POST:
  * "aSubmit is not defined" (add patient), "contextPath is not defined" (Inbox,
@@ -858,7 +858,8 @@ function wireStrictPage(page, label, recorder, options = {}) {
     // displayImage.do?imagefile=stamps.js failure in issue #3313 item 3, where
     // the editor never came up and the popup was an error page by the time the
     // check looked at it.
-    if (strictSignals && status < 400 && resourceType === 'script' && /^\s*text\/html/i.test(contentType)) {
+    if (strictSignals && status < 400 && resourceType === 'script' && /^\s*text\/html/i.test(contentType)
+      && !(sentToLoginByTeardown(page) && askedForOldSessionScript(response.request()))) {
       recorder.badResponses.push({
         label: wiring.label, status, method: 'GET', url: responseUrl, contentType, resourceType, reason: 'script served as text/html',
       });
@@ -870,7 +871,10 @@ function wireStrictPage(page, label, recorder, options = {}) {
   // read time (navigatedAway), because a navigation can commit after the failure event it caused. A reload of
   // the same address is not proof, so such a failure stays a failure.
   const issuedFrom = new WeakMap();
+  // The addresses under which the browser may name the script of the old session (see sentToLoginByTeardown).
+  const oldSessionScripts = new Set();
   page.on('request', (request) => {
+    if (askedForOldSessionScript(request)) oldSessionScripts.add(withoutQueryStrings(request.url()));
     try {
       const frame = request.frame();
       if (frame) issuedFrom.set(request, { frame, url: frame.url() });
@@ -925,6 +929,10 @@ function wireStrictPage(page, label, recorder, options = {}) {
       return;
     }
     const text = message.text();
+    const refused = REFUSED_SCRIPT.exec(text);
+    if (refused && oldSessionScripts.has(withoutQueryStrings(refused[1])) && sentToLoginByTeardown(page)) {
+      return;
+    }
     if (isBaselinedText(text, baseline)) {
       return;
     }
@@ -1184,7 +1192,7 @@ const TEARDOWN_LOGOUT_TIMEOUT_MS = 10000;
  * window", is answered Cancel by the harness, and gets a blank page. Logging out invalidates the
  * session, and OscarSessionListener then drops every lock it held, whatever state the pages are in.
  *
- * HOW. The way a user logs out: GET /logoutPage, whose page POSTs its own form to /logout (Logout2Action
+ * HOW. The way a user logs out: GET /logoutPage, whose page POSTs its own form to /logout (LogoutController
  * refuses a GET). A context that never signed in has no session cookie and is left alone. Any failure
  * is logged as a warning and swallowed: a teardown must never turn a passing check red.
  *
@@ -1227,6 +1235,28 @@ function isTearingDown(page) {
   } catch {
     return false;
   }
+}
+
+/**
+ * Whether the page shows the login page because the teardown logout sent it there (see requestfailed in wireStrictPage).
+ *
+ * A server that needs longer than 500 ms for the logout still renders that login page for the old session, with the
+ * script that only signed-in pages carry (logoutBroadcast.js), and then answers the script with the login page. Nothing
+ * the check did: the answer to that one script, and the browser's refusal to run it, are no findings. Everything else
+ * on the page stays one.
+ */
+function sentToLoginByTeardown(page) {
+  return isTearingDown(page) && typeof page.url === 'function' && new URL(page.url()).pathname.endsWith('/index');
+}
+
+/** Chromium's two messages for a script that it will not run, with the script's address. */
+const REFUSED_SCRIPT = /^(?:Failed to find a valid digest in the 'integrity' attribute for resource|Refused to execute script from) '([^']+)'/;
+
+/** Whether the page asked for the script of signed-in pages, also when the server has sent that request on to another address. */
+function askedForOldSessionScript(request) {
+  let first = request;
+  while (first.redirectedFrom?.()) first = first.redirectedFrom();
+  return /\/share\/javascript\/logoutBroadcast\.js(?:\?|$)/.test(first.url?.() || '');
 }
 
 /**

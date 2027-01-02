@@ -10,7 +10,6 @@ import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
-import io.github.carlos_emr.carlos.utility.SafeEncode;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -32,8 +31,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * Renders the attachment picker, documentManager/attachDocument.jsp, the {@code fetchDocuments}
- * result of {@code previewDocs} that consultation requests, eForms and ticklers load into their
+ * Renders the attachment picker, documentManager/attachDocument.jsp, which
+ * consultation requests, eForms and ticklers load into their
  * Manage Attachments dialog, with a patient's HRM report and its earlier versions.
  *
  * <p>4f6f848e7ca3 (#6135) made the HRM rows list a report's earlier versions from the validated
@@ -130,25 +129,24 @@ class AttachDocumentJspIntegrationTest {
                 .isEqualTo(bundle.getString("document.preview.btnCancel"));
         assertThat(html.getElementById("pdfObject").attr("title"))
                 .isEqualTo(bundle.getString("document.preview.frameTitle"));
-        String script = page.body();
-        assertThat(script)
-                .contains("return value ? \"" + js(bundle, "eform.renderIssue.yes") + "\" : \""
-                        + js(bundle, "eform.renderIssue.no") + "\";")
-                .contains("alert(\"" + js(bundle, "document.preview.msgFailed") + "\\n\\n\" + errorMessage);")
-                .contains("alert(\"" + js(bundle, "document.preview.msgFailed") + "\");")
-                .contains("severeConsoleDetailText + \"\\n\\n" + js(bundle, "eform.preview.confirmApprove") + "\"))")
-                .contains("advisory.textContent = \"" + js(bundle, "eform.preview.advisoryScriptErrors")
-                        + "\".replace(\"{0}\", count);")
+        Element form = html.getElementById("attachDocumentsForm");
+        assertThat(form.attr("data-lbl-yes")).isEqualTo(bundle.getString("eform.renderIssue.yes"));
+        assertThat(form.attr("data-lbl-no")).isEqualTo(bundle.getString("eform.renderIssue.no"));
+        assertThat(form.attr("data-msg-preview-failed")).isEqualTo(bundle.getString("document.preview.msgFailed"));
+        assertThat(form.attr("data-msg-confirm-approve")).isEqualTo(bundle.getString("eform.preview.confirmApprove"));
+        assertThat(form.attr("data-msg-advisory-script-errors"))
+                .isEqualTo(bundle.getString("eform.preview.advisoryScriptErrors"));
+        assertThat(page.body())
                 .doesNotContain("This form reported ")
                 .doesNotContain("Waiting for your preview.");
         if (!"en".equals(language)) {
-            assertThat(script)
+            assertThat(page.body())
                     .doesNotContain("A preview of this document could not be generated.")
                     .doesNotContain("Approve these issues and render?");
         }
     }
 
-    /** What DocumentPreview2Action leaves for a patient with one HRM report and three earlier versions. */
+    /** What AttachmentPickerController leaves for a patient with one HRM report and three earlier versions. */
     private static void openPicker(HttpServletRequest request, List<HrmVersionService.Version> versions) {
         request.getSession().setAttribute("userrole", "doctor");
         request.getSession().setAttribute("user", "999998");
@@ -182,10 +180,5 @@ class AttachDocumentJspIntegrationTest {
         document.setReportDate(reportDate);
         document.setTimeReceived(received);
         return document;
-    }
-
-    /** A bundle string as the page writes it into a JavaScript string literal. */
-    private static String js(ResourceBundle bundle, String key) {
-        return SafeEncode.forJavaScript(bundle.getString(key));
     }
 }

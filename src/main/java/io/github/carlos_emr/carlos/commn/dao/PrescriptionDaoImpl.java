@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.Date;
 import java.util.List;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.Prescription;
@@ -106,6 +107,11 @@ public class PrescriptionDaoImpl extends AbstractDaoImpl<Prescription> implement
     }
 
     @Override
+    public Prescription findForUpdate(int scriptNo) {
+        return entityManager.find(Prescription.class, scriptNo, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    @Override
     public List<Prescription> findByDemographicId(Integer demographicId) {
 
         String sqlCommand =
@@ -151,30 +157,6 @@ public class PrescriptionDaoImpl extends AbstractDaoImpl<Prescription> implement
         @SuppressWarnings("unchecked")
         List<Prescription> results = query.getResultList();
         return (results);
-    }
-
-    @Override
-    public int updatePrescriptionsByScriptNo(Integer scriptNo, String comment) {
-        Query query =
-                entityManager.createQuery(
-                        "UPDATE Prescription p SET p.comments = ?1, p.rowVersion = p.rowVersion + 1"
-                                + " WHERE p.id = ?2");
-        query.setParameter(1, comment);
-        query.setParameter(2, scriptNo);
-        return query.executeUpdate();
-    }
-
-    @Override
-    public boolean hasExactComments(Integer scriptNo, String comment) {
-        @SuppressWarnings("unchecked")
-        List<String> stored =
-                entityManager
-                        .createQuery("SELECT p.comments FROM Prescription p WHERE p.id = ?1")
-                        .setParameter(1, scriptNo)
-                        .getResultList();
-        // Compare literal clinical text in Java, independent of case-insensitive database
-        // collation or trailing-space equality. An absent row is never an idempotent success.
-        return stored.size() == 1 && java.util.Objects.equals(stored.get(0), comment);
     }
 
     /**

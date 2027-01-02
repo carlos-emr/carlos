@@ -61,7 +61,7 @@ final class CdsExportPreventionVersions {
     /**
      * The current version an edit chain leads to from each superseded starting row. An edit of a
      * prevention records the version it replaced in a {@code previousId} extension of the new
-     * version ({@code AddPrevention2Action}); a removal records nothing. The relation is read from
+     * version ({@code PreventionRecordController}); a removal records nothing. The relation is read from
      * the row witnesses alone, so the inventory and the vaccine assembly reach the same answer
      * before any clinical value is read.
      *

@@ -36,7 +36,7 @@ import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportMeasurementTypes;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RuleBaseCreator;
@@ -64,7 +64,6 @@ import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlNamespace;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -76,7 +75,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.kie.api.KieBase;
 import org.kie.api.runtime.KieSession;
-import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
@@ -115,25 +113,25 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     private static final String SHIPPED_FLOWSHEETS = "/oscar/encounter/oscarMeasurements/flowsheets/";
 
     private MeasurementTemplateFlowSheetConfig configuration;
-    private MockedConstruction<ImportMeasurementTypes> importMeasurementTypes;
-    private MockedConstruction<EctMeasurementTypeBeanHandler> measurementTypeLookups;
+    private MeasurementTypeImportService importService;
+    private EctMeasurementTypeBeanHandler measurementTypeLookups;
 
     @BeforeEach
     void createUnregisteredConfiguration() throws Exception {
         var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         configuration = constructor.newInstance();
+        importService = mock(MeasurementTypeImportService.class);
+        when(importService.importMeasurementsIsolatingFailures(anyList(), any(Boolean.class)))
+                .thenReturn(new MeasurementTypeImportService.BatchImportResult(List.of(), false));
+        configuration.setMeasurementTypeImportService(importService);
+        configuration.setFlowsheetDao(mock(FlowsheetDao.class));
+        configuration.setFlowSheetUserCreatedDao(mock(FlowSheetUserCreatedDao.class));
         // MeasurementInfo looks the manager up when it is constructed; the rules under test only
         // ask it about recorded measurements, never about the patient.
         registerMock(DemographicManager.class, mock(DemographicManager.class));
-        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class);
-        measurementTypeLookups = mockConstruction(EctMeasurementTypeBeanHandler.class);
-    }
-
-    @AfterEach
-    void closeConstructionMocks() {
-        measurementTypeLookups.close();
-        importMeasurementTypes.close();
+        measurementTypeLookups = mock(EctMeasurementTypeBeanHandler.class);
+        configuration.setMeasurementTypeBeanHandler(measurementTypeLookups);
     }
 
     @Test
@@ -776,7 +774,9 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         when(customizations.getFlowSheetCustomizations("issue4433", "999998", 1))
                 .thenReturn(List.of(change(FlowSheetCustomization.DELETE, "BP")));
         registerMock(FlowSheetCustomizationDao.class, customizations);
-        registerMock(FlowSheetUserCreatedDao.class, mock(FlowSheetUserCreatedDao.class));
+        FlowSheetUserCreatedDao customRows = mock(FlowSheetUserCreatedDao.class);
+        registerMock(FlowSheetUserCreatedDao.class, customRows);
+        configuration.setFlowSheetUserCreatedDao(customRows);
         MeasurementTemplateFlowSheetConfig previousInstance = MeasurementTemplateFlowSheetConfig.INSTANCE.get();
         MeasurementTemplateFlowSheetConfig.INSTANCE.set(spied);
 
@@ -821,7 +821,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseUpload_beforeImportingMeasurementsWhenRuleIsInvalid() {
         assertThat(configuration.validateFlowsheet(invalidRecommendation())).isNull();
-        assertThat(importMeasurementTypes.constructed()).isEmpty();
+        assertThat(Mockito.mockingDetails(importService).getInvocations()).isEmpty();
     }
 
     @Test
@@ -849,7 +849,9 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldLoadOtherDefinitions_whenStoredSheetsLackDisplayNamesOrContent() {
         FlowsheetDao dao = createAndRegisterMock(FlowsheetDao.class);
-        createAndRegisterMock(FlowSheetUserCreatedDao.class);
+        FlowSheetUserCreatedDao customRows = createAndRegisterMock(FlowSheetUserCreatedDao.class);
+        configuration.setFlowsheetDao(dao);
+        configuration.setFlowSheetUserCreatedDao(customRows);
         var unnamed = new Flowsheet();
         unnamed.setName("Test");
         unnamed.setContent("<flowsheet name='Test'/>");
@@ -989,8 +991,9 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     }
 
     private MeasurementFlowSheet parseStored(String xml) {
-        createAndRegisterMock(FlowsheetDao.class); // no record: the flowsheet is switched on
+        configuration.setFlowsheetDao(createAndRegisterMock(FlowsheetDao.class)); // no record: the flowsheet is switched on
         var dao = createAndRegisterMock(FlowSheetUserCreatedDao.class);
+        configuration.setFlowSheetUserCreatedDao(dao);
         var stored = mock(FlowSheetUserCreated.class);
         when(stored.getId()).thenReturn(42);
         when(stored.getXmlContent()).thenReturn(xml);
@@ -1104,15 +1107,15 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
                 + "<ruleset><rule indicationColor='HIGH'>"
                 + "<condition type='getDataAsDouble' value='&gt;= 7'/></rule></ruleset>"
                 + "</item></flowsheet>");
-        int importsBeforeCopy = importMeasurementTypes.constructed().size();
-        int handlerLookupsBeforeCopy = measurementTypeLookups.constructed().size();
+        int importsBeforeCopy = Mockito.mockingDetails(importService).getInvocations().size();
+        int handlerLookupsBeforeCopy = Mockito.mockingDetails(measurementTypeLookups).getInvocations().size();
 
         try (var ruleCreators = mockConstruction(RuleBaseCreator.class);
                 MockedStatic<DroolsHelper> drools = mockStatic(DroolsHelper.class, Mockito.CALLS_REAL_METHODS)) {
             MeasurementFlowSheet copy = configuration.makeNewFlowsheet(base);
 
-            assertThat(importMeasurementTypes.constructed()).hasSize(importsBeforeCopy);
-            assertThat(measurementTypeLookups.constructed()).hasSize(handlerLookupsBeforeCopy);
+            assertThat(Mockito.mockingDetails(importService).getInvocations()).hasSize(importsBeforeCopy);
+            assertThat(Mockito.mockingDetails(measurementTypeLookups).getInvocations()).hasSize(handlerLookupsBeforeCopy);
             assertThat(ruleCreators.constructed()).isEmpty();
             drools.verifyNoInteractions();
             assertThat(copy.ruleBase).isSameAs(base.ruleBase);
@@ -1142,8 +1145,11 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         exact.setEnabled(!firstEnabled);
         when(settings.findAll()).thenReturn(exactDuplicate ? List.of(first, exact) : List.of(first));
         when(settings.findSettingIds(List.of("DM"))).thenReturn(Map.of("DM", 1));
+        FlowSheetUserCreatedDao customRows = mock(FlowSheetUserCreatedDao.class);
         registerMock(io.github.carlos_emr.carlos.commn.dao.FlowsheetDao.class, settings);
-        registerMock(FlowSheetUserCreatedDao.class, mock(FlowSheetUserCreatedDao.class));
+        registerMock(FlowSheetUserCreatedDao.class, customRows);
+        configuration.setFlowsheetDao(settings);
+        configuration.setFlowSheetUserCreatedDao(customRows);
 
         configuration.loadFlowsheets();
 
@@ -1171,6 +1177,8 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         when(userCreatedDao.getAllUserCreatedFlowSheets()).thenReturn(List.of());
         registerMock(io.github.carlos_emr.carlos.commn.dao.FlowsheetDao.class, flowsheetDao);
         registerMock(FlowSheetUserCreatedDao.class, userCreatedDao);
+        configuration.setFlowsheetDao(flowsheetDao);
+        configuration.setFlowSheetUserCreatedDao(userCreatedDao);
 
         configuration.loadFlowsheets();
 

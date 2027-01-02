@@ -29,13 +29,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Vector;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import static org.mockito.Mockito.mock;
 
-import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.prop.EctFormProp;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -54,12 +51,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 class EctFindMeasurementTypeUtilUnitTest extends CarlosUnitTestBase {
 
     private static final Path VT_FORM_XML = resolveProjectPath(Path.of("src", "main", "webapp", "form", "VTForm.xml"));
-
-    @BeforeEach
-    void registerDao() {
-        // The utility looks its DAO up statically when the class loads.
-        registerMock(MeasurementTypeDao.class, mock(MeasurementTypeDao.class));
-    }
 
     @Test
     @DisplayName("each stream should yield its own measurement list, untouched by a later unmarshal")

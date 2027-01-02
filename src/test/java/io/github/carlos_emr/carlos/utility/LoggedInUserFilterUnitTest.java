@@ -47,10 +47,9 @@ import static org.mockito.Mockito.when;
 /**
  * Regression coverage for the authenticated-session bootstrap filter.
  *
- * <p>These tests lock in the security-sensitive behavior introduced during the
- * Struts prepare/execute split: the filter must not create sessions, must
- * ignore anonymous sessions, and must derive {@link LoggedInInfo} only from an
- * already-authenticated session.</p>
+ * <p>These tests lock in the security-sensitive behavior: the filter must not
+ * create sessions, must ignore anonymous sessions, and must derive
+ * {@link LoggedInInfo} only from an already-authenticated session.</p>
  *
  * @since 2026-04-15
  */

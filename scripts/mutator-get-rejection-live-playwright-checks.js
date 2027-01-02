@@ -13,14 +13,14 @@
 
 /*
  * The live twin of MutatorActionGetRejectionContractUnitTest: does the DEPLOYED
- * application refuse a GET -- and a HEAD -- on every action that mutates?
+ * application refuse a GET -- and a HEAD -- on every page that mutates?
  *
- * WHY A LIVE TWIN IS NOT REDUNDANT. The unit contract drives each action class
+ * WHY A LIVE TWIN IS NOT REDUNDANT. The unit contract drives each controller
  * directly with a MockHttpServletRequest. That proves the code in the class is
  * right, and it is the fast feedback a build needs -- but it is blind to
- * everything between the browser and that method: the Struts action mapping, the
- * interceptor stack, the filter chain, and whether the route is even registered.
- * An action whose `execute()` rejects GET perfectly is still exploitable if its
+ * everything between the browser and that method: the mapping of the address, the
+ * interceptors, the filter chain, and whether the route is even registered.
+ * A controller that rejects GET perfectly is still exploitable if its
  * route resolves somewhere else, or if a result mapping answers before the
  * method check runs. Only a request through the real stack can tell.
  *
@@ -31,15 +31,17 @@
  *
  * WHAT IT DRIVES, AND WHY IT DERIVES IT. The route list is read out of the Java
  * contract's own `unconditionalMutators()` block and resolved through the
- * modular Struts config (see lib/mutator-routes.js). CLAUDE.md makes registering
+ * route table (see lib/mutator-routes.js). CLAUDE.md makes registering
  * a new mutator in that contract a build requirement, so deriving the list means
  * this check cannot cover less than the unit contract does. A hand-written list
  * would fall behind the first time somebody added an action -- exactly the drift
- * the contract exists to prevent, reintroduced one layer up.
+ * the contract exists to prevent, reintroduced one layer up. An address whose
+ * handler declares POST alone is not in that block: the page servlet refuses GET
+ * before the handler, and PageRouteTableUnitTest keeps the declared methods.
  *
- * THE ASSERTION IS 405, and it is unambiguous. Every registered mutator rejects
- * with `response.sendError(SC_METHOD_NOT_ALLOWED, "POST required")` before any
- * side effect; 170 files in this repository do it that way. So a 200 means the
+ * THE ASSERTION IS 405, and it is unambiguous. The page servlet answers it for
+ * every method that an address does not declare, and a controller that declares
+ * GET as well answers it itself before any side effect. So a 200 means the
  * action ran, a 302 means it redirected instead of refusing, and a 500 means it
  * got far enough to throw. None of those is the contract.
  *
@@ -70,14 +72,14 @@ const { conditionalMutatorClasses, mutatorRoutes } = require('./lib/mutator-rout
 const EXPECTED_STATUS = 405;
 
 /**
- * Routes BcBillingProvinceInterceptor (struts-billing.xml, #6097) answers before their action runs.
+ * Routes BcBillingProvinceInterceptor (#6097) answers before their controller runs.
  * On an install whose province is not BC it sends 404 for every method and never invokes the
  * action, so no read method can reach a write: the property this check exists for holds, and a 405
  * with `Allow: POST` would be untrue there because POST gets the same 404. The predicate is the
  * interceptor's own. A BC install must still answer 405, and with the installed province unknown
  * (CARLOS_SUITE_PROVINCE unset) nothing is relaxed.
  */
-const BC_ONLY_ROUTE = /^(?:billing\/CA\/BC\/.+|quickBillingBC|saveQuickBillingBC)$/;
+const BC_ONLY_ROUTE = /^(?:billing\/CA\/BC\/.+|quickBillingBC(?:AddBill|RemoveBill)?|saveQuickBillingBC)$/;
 const INSTALLED_PROVINCE = String(process.env.CARLOS_SUITE_PROVINCE || '').toUpperCase();
 function refusedByProvince(route, status, province = INSTALLED_PROVINCE) {
   return status === 404 && province !== '' && province !== 'BC' && BC_ONLY_ROUTE.test(route);
@@ -87,7 +89,7 @@ function refusedByProvince(route, status, province = INSTALLED_PROVINCE) {
  * Both methods the contract names.
  *
  * HEAD is not a formality. Servlet containers answer HEAD by running doGet()
- * and discarding the body, so an action that checks `"GET".equals(method)`
+ * and discarding the body, so a controller that checks `"GET".equals(method)`
  * instead of "is this a read method" refuses the GET and performs the mutation
  * on the HEAD -- with the response body thrown away, which is exactly what an
  * attacker's <img src> wants and what a GET-only check reports as clean.
@@ -97,15 +99,15 @@ const PROBED_METHODS = ['HEAD', 'GET'];
 
 function diagnose(status) {
   if (status === 200) {
-    return 'the action RAN on a GET. A mutator reachable by GET is a one-click CSRF: no token is checked on a '
+    return 'the page RAN on a GET. A mutator reachable by GET is a one-click CSRF: no token is checked on a '
       + 'GET, so a crafted <img src> or a link in an email performs it with the clinician\'s own session';
   }
   if (status >= 300 && status < 400) {
-    return 'the action redirected instead of refusing, so the method check did not run before the result did';
+    return 'the page redirected instead of refusing, so the method check did not run before the answer';
   }
   if (status === 404) {
     return 'the route did not resolve at all. Either the mapping was removed while the contract still lists the '
-      + 'class, or it is registered under a different name than the Struts config declares';
+      + 'class, or the installed package is older than this checkout';
   }
   if (status === 401 || status === 403) {
     return 'the request was refused, but for authentication rather than method. The session this check drives is '
@@ -136,12 +138,12 @@ async function main() {
   const timeout = Number(process.env.MUTATOR_GET_TIMEOUT_MS || '15000');
 
   const { routes, unmapped } = mutatorRoutes();
-  // Not a skip: an unresolvable class means the contract and the Struts config
-  // disagree, and the live check would silently stop covering that action.
+  // Not a skip: an unresolvable class means the contract and the route table
+  // disagree, and the live check would silently stop covering that page.
   assert(unmapped.length === 0,
-    `${unmapped.length} action(s) are registered in the GET-rejection contract but have no Struts route: `
-    + `${unmapped.join(', ')}. Either the route was removed and the contract entry is stale, or the config `
-    + 'declares it under a name this resolver does not recognise.');
+    `${unmapped.length} controller(s) are registered in the GET-rejection contract but have no address: `
+    + `${unmapped.join(', ')}. Either the address was removed and the contract entry is stale, or the class `
+    + 'was renamed in one of the two places only.');
   assert(routes.length >= 20,
     `Only ${routes.length} mutator route(s) were derived from the contract; it registers far more than that, `
     + 'so the parser is probably broken rather than the contract having shrunk');
@@ -152,7 +154,7 @@ async function main() {
     const context = await newContext(browser, config);
     // A real logged-in session, established through the UI: the point is to test
     // the method check, not the authentication one, and an anonymous request
-    // would be refused before it ever reached the action.
+    // would be refused before it ever reached the controller.
     await login(context, config, recorder);
 
     const base = String(config.baseUrl).replace(/\/$/, '');
@@ -195,7 +197,7 @@ async function main() {
     // UNCONDITIONAL half of the mutator contract. The conditional half rejects
     // GET only when a mutation-intent parameter is present, and supplying one
     // against a live deployment is the request that performs the mutation if
-    // the guard is broken -- so those are covered by the focused *2ActionTest
+    // the guard is broken -- so those are covered by the focused test
     // CLAUDE.md requires instead. Saying "12 routes refused GET" without
     // saying so invites reading it as the whole contract.
     const notProbed = conditionalMutatorClasses().map((name) => name.split('.').pop()).sort();

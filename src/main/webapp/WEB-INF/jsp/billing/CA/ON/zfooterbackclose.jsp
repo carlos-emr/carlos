@@ -23,17 +23,19 @@
 
 --%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:stylesheet href="/css/carlosPage.css"/>
+<carlos:script src="/js/carlosPage.js" defer="defer"/>
 
-
-<hr width="100%">
-<table border="0" cellspacing="0" cellpadding="0" width="100%">
+<hr style="width:100%">
+<table class="cell-spacing-0 cell-padding-0" style="border:0; width:100%" role="presentation">
     <tr>
-        <td><a href=# onClick="javascript:history.go(-1);return false;">
-            <img src="images/leftarrow.gif" border="0" width="25" height="20"
-                 align="absmiddle"> <fmt:message key="demographic.zfooterbackclose.btnBack"/> </a></td>
-        <td align="right"><a href="" onClick="self.close();"><fmt:message key="demographic.zfooterbackclose.btnClose"/><img
-                src="images/rightarrow.gif" border="0" width="25" height="20"
-                align="absmiddle"></a></td>
+        <td><button type="button" class="link-button" data-on-click="go-back">
+            <img src="${pageContext.request.contextPath}/images/leftarrow.gif" alt="" class="valign-middle"
+                 style="border:0; width:25px; height:20px"> <fmt:message key="demographic.zfooterbackclose.btnBack"/></button></td>
+        <td class="align-right"><button type="button" class="link-button" data-on-click="close-window"><fmt:message key="demographic.zfooterbackclose.btnClose"/><img
+                src="${pageContext.request.contextPath}/images/rightarrow.gif" alt="" class="valign-middle"
+                style="border:0; width:25px; height:20px"></button></td>
     </tr>
 </table>

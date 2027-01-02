@@ -34,7 +34,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
-import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2Action;
+import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntryController;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDefaultProgramDao;
 import io.github.carlos_emr.carlos.commn.model.Admission;
@@ -49,10 +49,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Clean-room unit tests for {@link CaseManagementNoteProgramResolver} and its wiring in
- * {@link CaseManagementEntry2Action} and {@link NotesService}.
+ * {@link CaseManagementEntryController} and {@link NotesService}.
  *
  * @since 2026-12-19
  */
@@ -141,8 +142,8 @@ class CaseManagementNoteProgramResolverCleanRoomUnitTest extends CarlosUnitTestB
     }
 
     @Test
-    @DisplayName("CaseManagementEntry2Action and NotesService determineNoteRole delegate consistently with no fallback")
-    void shouldDelegateConsistently_fromBothEntryActionAndNotesService() throws Exception {
+    @DisplayName("determineNoteRole of the note editor and of NotesService agree and have no fallback")
+    void shouldDelegateConsistently_fromBothEntryPageAndNotesService() throws Exception {
         when(admissionDao.getCurrentAdmissions(42)).thenReturn(List.of(admission(10)));
         ProgramProvider pp10 = providerIn(10L, 5L);
         when(programProviderDao.getProgramProvidersByProvider("999998")).thenReturn(List.of(pp10));
@@ -157,26 +158,27 @@ class CaseManagementNoteProgramResolverCleanRoomUnitTest extends CarlosUnitTestB
             when(mockProps.isProgramsEnabled()).thenReturn(false);
             CaseManagementNote disabledNote = new CaseManagementNote();
             disabledNote.setProviderNo("999998");
-            assertThat(CaseManagementEntry2Action.determineNoteRole(disabledNote, "999998", "42")).isFalse();
+            assertThat(resolver.determineNoteRole(disabledNote, "999998", "42")).isFalse();
             assertThat(disabledNote.getReporter_caisi_role()).isEqualTo("0");
 
             // 2. Programs enabled, no matching default -> returns false with NO fallback
             when(mockProps.isProgramsEnabled()).thenReturn(true);
-            CaseManagementNote actionNoDefault = new CaseManagementNote();
-            actionNoDefault.setProviderNo("999998");
-            assertThat(CaseManagementEntry2Action.determineNoteRole(actionNoDefault, "999998", "42")).isFalse();
-            assertThat(actionNoDefault.getProgram_no()).isNull();
+            CaseManagementNote pageNoDefault = new CaseManagementNote();
+            pageNoDefault.setProviderNo("999998");
+            assertThat(resolver.determineNoteRole(pageNoDefault, "999998", "42")).isFalse();
+            assertThat(pageNoDefault.getProgram_no()).isNull();
 
             // 3. Programs enabled, accessible default -> assigns program_no & roleId and returns true
             when(defaultProgramDao.getProgramByProviderNo("999998")).thenReturn(List.of(defaultProgram(10)));
-            CaseManagementNote actionMatched = new CaseManagementNote();
-            actionMatched.setProviderNo("999998");
-            assertThat(CaseManagementEntry2Action.determineNoteRole(actionMatched, "999998", "42")).isTrue();
-            assertThat(actionMatched.getProgram_no()).isEqualTo("10");
-            assertThat(actionMatched.getReporter_caisi_role()).isEqualTo("5");
+            CaseManagementNote pageMatched = new CaseManagementNote();
+            pageMatched.setProviderNo("999998");
+            assertThat(resolver.determineNoteRole(pageMatched, "999998", "42")).isTrue();
+            assertThat(pageMatched.getProgram_no()).isEqualTo("10");
+            assertThat(pageMatched.getReporter_caisi_role()).isEqualTo("5");
 
             // 4. NotesService.determineNoteRole delegates identically
             NotesService restService = new NotesService();
+            ReflectionTestUtils.setField(restService, "noteProgramResolver", resolver);
             Method determineNoteRole = NotesService.class.getDeclaredMethod(
                     "determineNoteRole", CaseManagementNote.class, String.class, String.class);
             determineNoteRole.setAccessible(true);

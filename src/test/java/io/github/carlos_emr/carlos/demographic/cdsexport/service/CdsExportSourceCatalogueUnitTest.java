@@ -210,7 +210,7 @@ class CdsExportSourceCatalogueUnitTest {
     @Test
     void shouldRuleEverySupersededDemographicSnapshot_underTheOneApprovedAuditArrangement() {
         // D6: every CARLOS save of a patient writes demographicArchive plus a demographicExtArchive
-        // row per edited extension key (DemographicUpdate2Action), and a changed alert or note
+        // row per edited extension key (DemographicUpdateController), and a changed alert or note
         // archives demographiccust (DemographicManagerImpl.createUpdateDemographicCust). The
         // patient-row half was accepted as audited history while these two halves refused the
         // chart; all three now share the superseded-snapshot ruling.

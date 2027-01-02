@@ -233,7 +233,7 @@ final class CdsExportInboxReviewMapper {
     /**
      * Whether an inbox route's status is none that CARLOS writes. The inbox screens write
      * {@code A}, {@code N}, {@code F} and {@code X}; routing rules and the lab feeds write
-     * {@code N} or {@code F}. {@code ReportStatusUpdate2Action} stores the first character of
+     * {@code N} or {@code F}. {@code ReportStatusUpdateController} stores the first character of
      * whatever status a request names, so a request no screen sends can store any other
      * character. Such a route is no acknowledgement: it travels whole, its status exact, as a
      * route with a comment does, and holds nothing (it held the chart with

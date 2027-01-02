@@ -35,7 +35,7 @@ import java.util.List;
 
 /**
  * The ChartSpace Messenger box (#4349): the messages linked to the patient, newest first, as the
- * legacy box lists them ({@code EctDisplayMsg2Action}). A row is the subject and date and opens the
+ * legacy box lists them ({@code EctDisplayMsgController}). A row is the subject and date and opens the
  * message. Requires {@code _msg} read, which the messaging manager checks again.
  *
  * @since 2026-12-03

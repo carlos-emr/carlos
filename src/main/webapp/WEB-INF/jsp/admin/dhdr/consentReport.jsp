@@ -31,7 +31,7 @@
     f). Searchable by patient last name, patient number and date.
 
     Parameters: reads only the "model" request attribute (DhdrConsentReportViewModel), set by
-    ViewDhdrConsentReport2Action (GET or POST admin/dhdr/consentReport) after its
+    DhdrAuditController (GET or POST admin/dhdr/consentReport) after its
     _admin.dhdr.audit read check.
 
     Security: the filters and the page number are posted, never put in the address, because a
@@ -48,6 +48,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>

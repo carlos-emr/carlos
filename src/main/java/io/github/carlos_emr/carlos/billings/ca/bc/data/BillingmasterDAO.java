@@ -278,6 +278,12 @@ public class BillingmasterDAO {
     }
 
     /** Lock the local payment target until the remittance import or WCB correction commits. */
+    /** Reads a claim in the transaction of the caller, so that it fits the invoice and the notes read there. */
+    @Transactional(propagation = Propagation.REQUIRED, readOnly = true)
+    public Billingmaster findClaim(int claimNumber) {
+        return entityManager.find(Billingmaster.class, claimNumber);
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public Billingmaster lockForRemittance(int billingmasterNo) {
         return entityManager.find(Billingmaster.class, billingmasterNo, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
@@ -325,6 +331,21 @@ public class BillingmasterDAO {
     }
 
     public void save(WCB wcb) {
+        if (wcb.getId() == 0 && wcb.getW_doi() == null) {
+            wcb.setW_doi(new Date()); //Fixes SF ID : 2962864
+        }
+        entityManager.persist(wcb);
+    }
+
+    /**
+     * Stores a new WCB report within the caller's active transaction so it commits or rolls back
+     * atomically with the caller's submission guard and related writes.
+     *
+     * @param wcb WCB the report to persist
+     * @throws org.springframework.transaction.IllegalTransactionStateException if called without an active transaction
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void saveInTransaction(WCB wcb) {
         if (wcb.getId() == 0 && wcb.getW_doi() == null) {
             wcb.setW_doi(new Date()); //Fixes SF ID : 2962864
         }

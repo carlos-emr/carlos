@@ -68,7 +68,7 @@ async function captureRequest(page, match, act, { timeout = 20000, method = 'POS
   let frameUrl = '';
   const requested = page.waitForRequest((r) => {
     if (!((!method || r.method() === method) && match(new URL(r.url())) && acceptRequest(r))) return false;
-    // Read now: once a form post's response commits, the frame shows the action's URL, and a popup
+    // Read now: once a form post's response commits, the frame shows the save's URL, and a popup
     // that closes itself after saving has no frame left to ask.
     try { frameUrl = r.frame().url(); } catch { frameUrl = ''; }
     return true;
@@ -152,7 +152,7 @@ function createLedger(name) {
         const fromApplication = Object.prototype.hasOwnProperty.call(response.headers(), APPLICATION_HEADER);
         const unverified403 = status === 403 && !waf && !fromApplication;
         const unverified405 = status === 405 && !fromApplication && !(body && h.isApplicationErrorPage(body));
-        // expect405: the route's GET guard answers 405 (HttpMethodGuardFilter or the action's own requirePost), so a
+        // expect405: the route's GET guard answers 405 (HttpMethodGuardFilter or the controller's own requirePost), so a
         // 403 there is a privilege refusal that would hide a missing method guard.
         const refused = (status === 405 && !unverified405) || (!expect405 && status === 403 && !waf && fromApplication);
         const allow = response.headers().allow;

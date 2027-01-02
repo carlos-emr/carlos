@@ -31,9 +31,6 @@ package io.github.carlos_emr.carlos.integration.mcedt;
 public class McedtConstants {
 
     public static final String REQUEST_ATTR_KEY_RESOURCE_ID = "resourceId";
-    public static final String REQUEST_ATTR_KEY_SERVICE_ID = "serviceId";
-
-    public static final String SESSION_KEY_MCEDT_MESSAGES = "messages";
 
     public static final String SESSION_KEY_MCEDT_UPLOADS = "mcedtUploads";
     public static final String SESSION_KEY_MCEDT_UPDATES = "mcedtUpdates";
@@ -41,12 +38,4 @@ public class McedtConstants {
 
     public static final String SESSION_KEY_TYPE_LIST = "mcedtTypeList";
     public static final String SESSION_KEY_RESOURCE_LIST = "mcedtResourceList";
-    public static final String SESSION_KEY_CUSTOM_RESOURCE_LIST = "resourceList";
-
-    public static final String SESSION_KEY_UPLOAD_RESOURCE_ID = "uploadResourceId";
-    public static final String SESSION_KEY_UPLOAD_FILENAME = "uploadFileName";
-    public static final String SESSION_SUCCESSFUL_UPLOADS = "successfulUpload";
-    public static final String SESSION_KEY_UPLOAD_RESPONSE_RESULT = "uploadResponseResult";
-    public static final String SESSION_KEY_SUBMIT_RESPONSE_RESULT = "submitResponseResult";
-
 }

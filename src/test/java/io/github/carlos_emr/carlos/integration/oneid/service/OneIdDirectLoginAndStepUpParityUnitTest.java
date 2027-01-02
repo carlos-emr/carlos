@@ -31,7 +31,6 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
-import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdProfileStatus;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
@@ -52,9 +51,6 @@ import io.github.carlos_emr.carlos.integration.oneid.session.OneIdAssuranceCooki
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionRequest;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
-import io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallenge2Action;
-import io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirm2Action;
-import io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelect2Action;
 import io.github.carlos_emr.carlos.login.NativeLocalAuthBridge;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -65,10 +61,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import jakarta.servlet.http.Cookie;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.apache.commons.codec.binary.Base32;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -98,8 +92,6 @@ import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -109,6 +101,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
 
 /**
  * Tier 2 native-vs-ONE-ID parity tests for Direct ONE ID Login, post-login Step-Up dual-proof
@@ -402,39 +395,6 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             assertThat(lockedOut.reasonCode()).isEqualTo("PROOF_ATTEMPTS_EXCEEDED");
             assertThat(stagedGrant[0].getStatus()).isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
             verify(cleanupQueueDao).transitionHeldToPendingByGrantId(601L, NOW);
-        }
-    }
-
-    @Test
-    @DisplayName("should reject GET with mutation-intent parameters on conditional Slice D actions")
-    void shouldRejectGetWithMutationIntentParams_onConditionalSliceDActions() throws Exception {
-        MockHttpServletRequest linkReq = new MockHttpServletRequest("GET", "/carlos/oneId/linkConfirm");
-        linkReq.setParameter("decision", "confirm");
-        MockHttpServletResponse linkResp = new MockHttpServletResponse();
-
-        MockHttpServletRequest challengeReq = new MockHttpServletRequest("GET", "/carlos/oneId/directChallenge");
-        challengeReq.setParameter("mfaCode", "123456");
-        MockHttpServletResponse challengeResp = new MockHttpServletResponse();
-
-        MockHttpServletRequest uaoReq = new MockHttpServletRequest("GET", "/carlos/oneId/uaoSelect");
-        uaoReq.setParameter("selectedUaoUpi", "2.16.840.1:CLINIC-A");
-        MockHttpServletResponse uaoResp = new MockHttpServletResponse();
-
-        try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-            sac.when(ServletActionContext::getRequest).thenReturn(linkReq);
-            sac.when(ServletActionContext::getResponse).thenReturn(linkResp);
-            new OneIdLinkConfirm2Action().execute();
-            assertThat(linkResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-
-            sac.when(ServletActionContext::getRequest).thenReturn(challengeReq);
-            sac.when(ServletActionContext::getResponse).thenReturn(challengeResp);
-            new OneIdDirectChallenge2Action().execute();
-            assertThat(challengeResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-
-            sac.when(ServletActionContext::getRequest).thenReturn(uaoReq);
-            sac.when(ServletActionContext::getResponse).thenReturn(uaoResp);
-            new OneIdUaoSelect2Action().execute();
-            assertThat(uaoResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
     }
 

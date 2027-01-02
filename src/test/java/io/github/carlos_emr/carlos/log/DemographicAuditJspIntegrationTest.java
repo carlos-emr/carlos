@@ -42,6 +42,8 @@ class DemographicAuditJspIntegrationTest {
     private static JspRenderServer server;
     private static final List<OscarLog> LOG = new ArrayList<>();
 
+    private static io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAuditViewModelAssembler assembler;
+
     @BeforeAll
     static void startServer() throws Exception {
         Demographic patient = new Demographic();
@@ -52,9 +54,9 @@ class DemographicAuditJspIntegrationTest {
         when(log.findByDemographicId(101)).thenAnswer(_ -> new ArrayList<>(LOG));
         ProviderDao providers = mock(ProviderDao.class);
         when(providers.getProviderName(any())).thenReturn("FAKE-Doctor, Ann");
-        server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "x")
-                .bean(DemographicDao.class, patients).bean(OscarLogDao.class, log)
-                .bean(ProviderDao.class, providers).start();
+        assembler = new io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAuditViewModelAssembler(
+                patients, log, providers);
+        server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "x").start();
     }
 
     @AfterAll
@@ -73,10 +75,12 @@ class DemographicAuditJspIntegrationTest {
         entry.setDemographicId(101);
         LOG.clear();
         LOG.add(entry);
+        var audit = assembler.assemble("101");
         Elements rows = server.request(PAGE).header("Accept-Language", language).parameter("demographic_no", "101")
                 .render(request -> {
                     request.getSession().setAttribute("user", "999998");
                     request.getSession().setAttribute("userrole", "doctor");
+                    request.setAttribute("audit", audit);
                 }).assertOk().document().select("#auditLog tbody tr");
         assertThat(rows).as("rows of the audit trail").hasSize(1);
         return rows.first().select("td");

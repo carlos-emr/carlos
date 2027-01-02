@@ -29,9 +29,9 @@ Bootstrap 5 badges indicating the recipient category.
 | # | What | File(s) |
 |---|------|---------|
 | 1 | DAO search method for specialists+services by keyword | `ServiceSpecialistsDao.searchSpecialistsWithService` |
-| 2 | JSON autocomplete endpoint: combined pharmacy + specialist | `FaxRecipientSearch2Action` |
+| 2 | JSON autocomplete endpoint: combined pharmacy + specialist | `FaxRecipientSearchController` |
 | 3 | Vanilla-JS autocomplete module with Bootstrap badge rendering | `faxRecipientAutocomplete.js` |
-| 4 | Action that validates + opens the fax composition form for a document | `FaxDocument2Action` |
+| 4 | Action that validates + opens the fax composition form for a document | `FaxDocumentController` |
 | 5 | Stub implementation for `FaxManagerImpl.renderDocument()` | `FaxManagerImpl` |
 | 6 | Fax button in the document inbox viewer | `showDocument.jsp` |
 | 7 | Swap jQuery UI contact-search autocomplete in CoverPage.jsp | `CoverPage.jsp` |
@@ -43,8 +43,8 @@ Bootstrap 5 badges indicating the recipient category.
 **Phase 1 only supports PDF documents.** Inbox documents stored as TIFF/image require
 server-side PDF conversion before faxing. That conversion path is deferred to Phase 2.
 
-**Why a dedicated `FaxDocument2Action` instead of extending `Fax2Action`?**
-The existing `Fax2Action.prepareFax()` is oriented toward eforms and requires the PDF to be
+**Why a dedicated `FaxDocumentController` instead of extending `FaxController`?**
+The existing `FaxController.prepareFax()` is oriented toward eforms and requires the PDF to be
 rendered before the action runs (because it calls `documentAttachmentManager`). For inbox
 documents the file already exists on disk; wiring that through the existing prepareFax path
 would require passing the file path as a parameter the user can tamper with. The new action
@@ -75,10 +75,10 @@ non-blank `fax` field are included. The badge label is always the literal string
 
 | Route | Class | HTTP | Auth |
 |-------|-------|------|------|
-| `GET /fax/SearchFaxRecipient?term=` | `FaxRecipientSearch2Action` | GET | `_fax r` |
-| `GET /documentManager/FaxDocument?docId=` | `FaxDocument2Action` | GET | `_edoc r` + `_fax r` |
+| `GET /fax/SearchFaxRecipient?term=` | `FaxRecipientSearchController` | GET | `_fax r` |
+| `GET /documentManager/FaxDocument?docId=` | `FaxDocumentController` | GET | `_edoc r` + `_fax r` |
 
-### Result keys used by FaxDocument2Action
+### Result keys used by FaxDocumentController
 
 | Key | Value |
 |-----|-------|
@@ -95,14 +95,14 @@ Annotations are saved back to the original file on disk and are embedded in the 
 ### New user flow
 
 1. Provider clicks **Fax** on a PDF inbox document.
-2. `FaxDocument2Action` (GET, `?faxReady` absent) forwards to `FaxAnnotateViewer.jsp`.
+2. `FaxDocumentController` (GET, `?faxReady` absent) forwards to `FaxAnnotateViewer.jsp`.
 3. The viewer renders the PDF via PDF.js and presents an annotation toolbar:
    - **T** — FreeText (type text on the document)
    - **pen** — Ink / freehand drawing
    - **highlighter** — Highlight
    - **fa-signature** — Provider signature stamp
 4. The provider's signature stamp is the same one captured under **Provider Preferences**
-   (`ProviderSignatureStamp2Action` / `ProviderSignatureImage2Action`) — the same image already
+   (`ProviderSignatureController` / `ProviderSignatureImageController`) — the same image already
    used for consultations, prescriptions, and eForms. If a saved stamp exists, the viewer offers
    "Use saved signature"; if not (or the provider chooses "Draw new signature"), a Bootstrap
    modal canvas lets them draw one, which is saved back to Provider Preferences storage
@@ -141,10 +141,10 @@ sets its `.files` property via `DataTransfer`, and dispatches a synthetic `chang
 
 **Signature storage reuses Provider Preferences — no duplicate storage.**
 The fax viewer does not maintain its own signature image or endpoints. It calls the existing
-`/provider/providerSignatureStamp?method=check` (returns `{exists, imageUrl}`) and
-`?method=saveDrawn` (persists a base64 PNG from a canvas) routes, and renders the image via the
-existing `/provider/providerSignatureImage` route — all gated by the existing `_pref r`/`_pref w`
-checks in `ProviderSignatureStamp2Action`/`ProviderSignatureImage2Action`. This keeps a single
+`/provider/providerSignatureStampSaveDrawn` route (persists a base64 PNG from a canvas), and renders
+the image via the existing `/provider/providerSignatureImage` route, which answers 204 when there is
+none — all gated by the existing `_pref r`/`_pref w` checks in
+`ProviderSignatureController`/`ProviderSignatureImageController`. This keeps a single
 source of truth: a signature saved or updated from the fax viewer is immediately the same
 signature used for consultations, prescriptions, and eForms, and vice versa. (An earlier draft
 of this feature stored a separate copy at `{DOCUMENT_DIR}/signatures/provider_{providerNo}.png`
@@ -153,11 +153,11 @@ duplicate storage was removed in favor of the shared Provider Preferences signat
 
 **PHI-safe annotation logging.**
 The client sends only the set of tool-type labels used (`signed`, `text`, `drawn`,
-`highlighted`). `SaveAnnotatedDocument2Action` filters these against a fixed allowlist before
+`highlighted`). `SaveAnnotatedDocumentController` filters these against a fixed allowlist before
 writing them to the log. No annotation content is transmitted or stored in any log.
 
 **`faxReady` URL parameter.**
-`FaxDocument2Action` checks `?faxReady=true`. Absent → `annotate` result (viewer).
+`FaxDocumentController` checks `?faxReady=true`. Absent → `annotate` result (viewer).
 Present → `preview` result (CoverPage). This avoids duplicating the EDoc lookup and
 privilege checks.
 
@@ -166,17 +166,16 @@ privilege checks.
 | Route | Class | HTTP | Auth |
 |-------|-------|------|------|
 | `GET  /documentManager/ServeDocument?docId=` | `ServeDocument2Action` | GET | `_edoc r` |
-| `POST /documentManager/SaveAnnotatedDocument` | `SaveAnnotatedDocument2Action` | POST | `_edoc w` |
+| `POST /documentManager/SaveAnnotatedDocument` | `SaveAnnotatedDocumentController` | POST | `_edoc w` |
 
 ### Reused routes (pre-existing — Provider Preferences signature stamp)
 
 | Route | Class | HTTP | Auth |
 |-------|-------|------|------|
-| `GET  /provider/providerSignatureStamp?method=check` | `ProviderSignatureStamp2Action` | GET | `_pref r` |
-| `POST /provider/providerSignatureStamp?method=saveDrawn` | `ProviderSignatureStamp2Action` | POST | `_pref w` |
-| `GET  /provider/providerSignatureImage` | `ProviderSignatureImage2Action` | GET | `_pref r` |
+| `POST /provider/providerSignatureStampSaveDrawn` | `ProviderSignatureController` | POST | `_pref w` |
+| `GET  /provider/providerSignatureImage` | `ProviderSignatureImageController` | GET | `_pref r` |
 
-### Updated result keys for FaxDocument2Action
+### Updated result keys for FaxDocumentController
 
 | Key | Value |
 |-----|-------|
@@ -195,7 +194,7 @@ fax sender as-is. Phase 3 will:
    PDFBox or an equivalent library (the eform path already uses PDFBox via
    `DocumentAttachmentManagerImpl`).
 2. Store the converted PDF in the existing fax temp directory (same as eforms/prescriptions).
-3. Remove the "PDF only" restriction in `FaxDocument2Action`.
+3. Remove the "PDF only" restriction in `FaxDocumentController`.
 4. Update `showDocument.jsp` to enable the Fax button for non-PDF documents once Phase 3
    lands (the button is already rendered but disabled with a tooltip for non-PDFs).
 
@@ -216,10 +215,10 @@ src/main/java/io/github/carlos_emr/carlos/commn/dao/
   ServiceSpecialistsDaoImpl.java                     (+searchSpecialistsWithService impl)
 
 src/main/java/io/github/carlos_emr/carlos/fax/action/
-  FaxRecipientSearch2Action.java                     (NEW)
+  FaxRecipientSearchController.java                     (NEW)
 
 src/main/java/io/github/carlos_emr/carlos/documentManager/actions/
-  FaxDocument2Action.java                            (NEW)
+  FaxDocumentController.java                            (NEW)
 
 src/main/java/io/github/carlos_emr/carlos/managers/
   FaxManagerImpl.java                                (renderDocument stub → basic impl)
@@ -259,9 +258,9 @@ src/main/webapp/WEB-INF/classes/
                                                       +documentManager/SaveAnnotatedDocument)
 
 src/main/java/io/github/carlos_emr/carlos/documentManager/actions/
-  FaxDocument2Action.java                            (+faxReady branch → annotate vs preview)
+  FaxDocumentController.java                            (+faxReady branch → annotate vs preview)
   ServeDocument2Action.java                          (NEW — streams PDF for PDF.js)
-  SaveAnnotatedDocument2Action.java                  (NEW — persists annotated PDF, audit log)
+  SaveAnnotatedDocumentController.java                  (NEW — persists annotated PDF, audit log)
 
 src/main/webapp/WEB-INF/jsp/fax/
   FaxAnnotateViewer.jsp                              (NEW — PDF.js annotation viewer; signature
@@ -270,7 +269,7 @@ src/main/webapp/WEB-INF/jsp/fax/
                                                       no new signature storage added)
 
 src/test/java/io/github/carlos_emr/carlos/app/contract/
-  MutatorActionGetRejectionContractTest.java         (+SaveAnnotatedDocument2Action)
+  MutatorActionGetRejectionContractTest.java         (+SaveAnnotatedDocumentController)
 ```
 
 > **Note:** an earlier draft of Phase 2 added dedicated `fax/ProviderSignature` (GET) and
@@ -278,5 +277,5 @@ src/test/java/io/github/carlos_emr/carlos/app/contract/
 > `SaveProviderSignature2Action`, storing a separate PNG at
 > `{DOCUMENT_DIR}/signatures/provider_{providerNo}.png`. That duplicate storage was removed —
 > the fax viewer now reads/writes the same signature stamp used by Provider Preferences
-> (`ProviderSignatureStamp2Action` / `ProviderSignatureImage2Action`,
+> (`ProviderSignatureController` / `ProviderSignatureImageController`,
 > `UserProperty.PROVIDER_CONSULT_SIGNATURE`).

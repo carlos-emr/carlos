@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.admin;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import java.io.IOException;
 import java.io.InputStream;
@@ -32,13 +33,21 @@ class AuditLogPurgeRemovalUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf",
-            "src/main/webapp/WEB-INF/classes/struts-admin.xml",
             "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java"
     })
-    @DisplayName("neither the menu nor a route offers it")
+    @DisplayName("neither the menu nor the list of writing addresses offers it")
     void shouldNotOfferThePurge_inTheApplication(String file) throws IOException {
         assertThat(Files.readString(Path.of(file), StandardCharsets.UTF_8))
                 .doesNotContainIgnoringCase("auditLogPurge");
+    }
+
+    @Test
+    @DisplayName("no address, controller or page of that name is left")
+    void shouldHaveNoPurgeRoute_inTheApplication() {
+        assertThat(PageRoutes.all()).extracting(route -> route.toString().toLowerCase(Locale.ROOT))
+                // The same search does find a route that exists.
+                .anyMatch(route -> route.contains("providersearchresults"))
+                .noneMatch(route -> route.contains("auditlogpurge"));
     }
 
     @Test

@@ -29,6 +29,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
@@ -58,7 +59,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.ObjectProvider;
@@ -75,7 +75,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * {@code DbConnectionFilter}, before {@code RootEntryRedirectFilter},
  * {@code OneIdProtocolBoundaryFilter}, {@code CSRFGuard}, {@code HttpMethodGuardFilter},
  * {@code LoginFilter}, {@code CdsImportMaintenanceFilter}, {@code OneIdGrantEnforcementFilter},
- * and {@code struts2-prepare}). Never delegates to {@code chain.doFilter()}.</p>
+ * and the page servlet). Never delegates to {@code chain.doFilter()}.</p>
  *
  * @since 2026-12-21
  */
@@ -124,7 +124,7 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
     private final FhirR4ResourcePolicy resourcePolicy;
     private final Clock clock;
     private ObjectProvider<FhirProcessMessageDispatcher> ontarioMessageDispatcherProvider;
-    private CdsImportMaintenanceFilter maintenanceFilter = new CdsImportMaintenanceFilter();
+    private CdsImportMaintenanceFilter maintenanceFilter;
     private AccountLivenessResolver accountLivenessResolver;
 
     /**
@@ -164,14 +164,12 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
     }
 
     /**
-     * Overrides the maintenance filter collaborator (intended for Spring wiring or unit tests).
+     * Sets the filter that also decides here whether clinical access is paused.
      *
      * @param maintenanceFilter CdsImportMaintenanceFilter clinical maintenance checker
      */
     public void setMaintenanceFilter(CdsImportMaintenanceFilter maintenanceFilter) {
-        if (maintenanceFilter != null) {
-            this.maintenanceFilter = maintenanceFilter;
-        }
+        this.maintenanceFilter = maintenanceFilter;
     }
 
     /**
@@ -192,7 +190,7 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Referrer-Policy", "no-referrer");
         response.setHeader("X-Content-Type-Options", "nosniff");
-        String correlationId = UUID.randomUUID().toString();
+        String correlationId = RequestNumber.current();
         response.setHeader("X-Correlation-ID", correlationId);
 
         String path = ContainerRequestPath.of(request);

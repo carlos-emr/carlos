@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.BinaryPreviewKind;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModelAssembler;
-import io.github.carlos_emr.carlos.integration.hrm.web.HrmBinaryDownload2Action;
+import io.github.carlos_emr.carlos.integration.hrm.web.HrmBinaryDownloadController;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -59,6 +59,6 @@ class HrmAttachmentFormatUnitTest {
             String declared, HrmAttachmentFormat format, BinaryPreviewKind preview, String contentType) {
         assertThat(HrmAttachmentFormat.of(declared)).isEqualTo(format);
         assertThat(HrmReportDisplayViewModelAssembler.classifyBinaryPreview(true, declared)).isEqualTo(preview);
-        assertThat(HrmBinaryDownload2Action.contentTypeForExtension(declared)).isEqualTo(contentType);
+        assertThat(HrmBinaryDownloadController.contentTypeForExtension(declared)).isEqualTo(contentType);
     }
 }

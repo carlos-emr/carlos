@@ -97,6 +97,10 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
     @Mock private ProgramManager2 mockProgramManager2;
     @Mock private ProviderManager2 mockProviderManager;
     @Mock private AppointmentManager mockAppointmentManager;
+    @Mock private ContactDao mockContactDao;
+    @Mock private CtlRelationshipsDao mockCtlRelationshipsDao;
+    @Mock private io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao mockProviderDao;
+    @Mock private ProfessionalSpecialistDao mockProfessionalSpecialistDao;
 
     /** The DemographicManagerImpl instance under test. */
     private DemographicManagerImpl manager;
@@ -135,11 +139,13 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
         // Register mocks for DemographicContactCreator static initialization
         registerMock(ProfessionalSpecialistDao.class, createAndRegisterMock(ProfessionalSpecialistDao.class));
 
-        // Mock DemographicContactCreator to prevent static initialization issues
+        // Mock DemographicContactCreator to prevent side effects
         demographicContactCreatorMock = mockStatic(DemographicContactCreator.class);
-        demographicContactCreatorMock.when(() -> DemographicContactCreator.addContactDetailsToDemographicContact(anyList()))
+        demographicContactCreatorMock.when(() -> DemographicContactCreator.addContactDetailsToDemographicContact(
+                anyList(), any(), any(), any(), any(), any()))
             .thenAnswer(invocation -> invocation.getArgument(0));
-        demographicContactCreatorMock.when(() -> DemographicContactCreator.addContactDetailsToDemographicContact(any(DemographicContact.class)))
+        demographicContactCreatorMock.when(() -> DemographicContactCreator.addContactDetailsToDemographicContact(
+                any(DemographicContact.class), any(), any(), any(), any(), any()))
             .thenAnswer(invocation -> invocation.getArgument(0));
 
         // Security manager returns true for all privilege checks by default
@@ -169,6 +175,10 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
         injectDependency(manager, "programManager2", mockProgramManager2);
         injectDependency(manager, "providerManager", mockProviderManager);
         injectDependency(manager, "appointmentManager", mockAppointmentManager);
+        injectDependency(manager, "contactDao", mockContactDao);
+        injectDependency(manager, "ctlRelationshipsDao", mockCtlRelationshipsDao);
+        injectDependency(manager, "providerDao", mockProviderDao);
+        injectDependency(manager, "professionalSpecialistDao", mockProfessionalSpecialistDao);
     }
 
     /**

@@ -1,0 +1,102 @@
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ */
+
+summary {
+    cursor: pointer;
+}
+
+.muted {
+    color: silver;
+}
+
+.group_member_contact {
+    margin-left: 15px;
+    white-space: nowrap;
+}
+
+.member_contact {
+    white-space: nowrap;
+}
+
+summary label {
+    font-weight: bold;
+}
+
+.toastui-editor-contents {
+    font-size: 17px;
+}
+
+.msg-compose-alerts {
+    position: sticky;
+    top: 0;
+    z-index: 1050;
+    padding: 0 0.5rem;
+}
+
+.msg-compose-outer {
+    width: 100%;
+}
+
+.msg-compose-inner {
+    width: 95%;
+}
+
+.msg-compose-toolbar {
+    display: flex;
+    padding-left: 10px;
+}
+
+.msg-compose-recipients {
+    max-height: 576px;
+    overflow-y: scroll;
+}
+
+.msg-compose-recipient-cell {
+    padding: 10px 5px;
+    min-width: fit-content;
+}
+
+.msg-compose-divider {
+    border-top: 1px solid #dcdcdc;
+    border-bottom: none;
+}
+
+.msg-compose-textarea {
+    min-width: 100%;
+}
+
+.msg-compose-textarea-hidden {
+    display: none;
+    min-width: 100%;
+}
+
+.msg-compose-indicator-hidden {
+    display: none;
+}
+
+.msg-compose-demo-col {
+    width: 40%;
+}
+
+.msg-compose-bold {
+    font-weight: bold;
+}

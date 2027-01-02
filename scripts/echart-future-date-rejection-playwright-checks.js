@@ -7,9 +7,10 @@ const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
 const { failureMark, consumeExpectedFailure } = require('./lib/concurrency-support');
 const { releaseChartLocks } = require('./lib/chart-lock-cleanup');
+const { isNotePost, noteAddress } = require('./lib/chart-note-addresses');
 
 async function workflow(s) {
-  const endpoint = h.appUrl(s.config.baseUrl, '/CaseManagementEntry');
+  const releaseEndpoint = h.appUrl(s.config.baseUrl, noteAddress('releaseNoteLock'));
   const notes = () => s.sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${s.patient}`);
   for (const [kind, button, operation] of [
     ['Save', '#saveImg', 'save'], ['Sign & Save', '#signSaveImg', 'saveAndExit'], ['Verify & Sign', '#signVerifyImg', 'saveAndExit'],
@@ -22,13 +23,13 @@ async function workflow(s) {
       await field.fill(draft);
       const before = notes();
       const cleanup = await chart.evaluate(() => ({
-        method: 'releaseNoteLock', demographicNo: String(globalThis.demographicNo),
+        demographicNo: String(globalThis.demographicNo),
         noteId: document.forms.caseManagementEntryForm.elements.noteId.value,
         'CSRF-TOKEN': globalThis.CarlosAjax.getCsrfToken(),
       }));
       await chart.route('**/CaseManagementEntry*', async route => {
-        const params = new URLSearchParams(route.request().postData() || '');
-        if (route.request().method() === 'POST' && params.get('method') === operation) {
+        if (isNotePost(route.request(), operation)) {
+          const params = new URLSearchParams(route.request().postData() || '');
           params.set('observation_date', '01-Jan-2099 10:00');
           await route.continue({ postData: params.toString() });
         } else await route.continue();
@@ -37,9 +38,7 @@ async function workflow(s) {
       let refused;
       const dialogs = await h.withExpectedDialogs(chart, async () => {
         [refused] = await Promise.all([
-          chart.waitForResponse(response => response.request().method() === 'POST'
-            && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-            && new URLSearchParams(response.request().postData() || '').get('method') === operation),
+          chart.waitForResponse(response => isNotePost(response.request(), operation)),
           chart.locator(button).first().click(),
         ]);
         if (operation === 'save') await chart.waitForFunction(() => globalThis.noteSwitchSavePending === false);
@@ -57,13 +56,11 @@ async function workflow(s) {
         h.assert(await chart.locator('#unsaved-note-text').inputValue() === draft, `${kind} lost the recovery draft`);
         h.assert(/date.*future/i.test(await chart.locator('body').innerText()), `${kind} did not explain the refusal`);
       }
-      consumeExpectedFailure(s.recorder, mark, { status: 400, path: /\/CaseManagementEntry$/ });
+      consumeExpectedFailure(s.recorder, mark, { status: 400, path: /\/CaseManagementEntry(?:Save|SaveAndExit)$/ });
       if (operation === 'save') {
         // The original date in the editor is valid: the rejected future value was only in flight.
         const [saved] = await Promise.all([
-          chart.waitForResponse(response => response.request().method() === 'POST'
-            && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-            && new URLSearchParams(response.request().postData() || '').get('method') === 'save'),
+          chart.waitForResponse(response => isNotePost(response.request(), 'save')),
           chart.locator(button).first().click(),
         ]);
         h.assert(saved.status() === 200, 'Correcting the date did not permit a retry');
@@ -71,7 +68,7 @@ async function workflow(s) {
         await chart.waitForFunction(() => /^[1-9][0-9]*$/.test(document.forms.caseManagementEntryForm.elements.noteId.value));
         await releaseChartLocks(s.context, s.config.baseUrl, [chart]);
       } else {
-        const released = await s.context.request.post(endpoint, { form: cleanup, maxRedirects: 0 });
+        const released = await s.context.request.post(releaseEndpoint, { form: cleanup, maxRedirects: 0 });
         h.assert(released.status() === 200, 'Could not release the owned refused draft lock');
       }
       await chart.close();

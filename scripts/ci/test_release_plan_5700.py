@@ -63,6 +63,7 @@ class RequiredExecutionsTest(unittest.TestCase):
                     with self.subTest(path=path, test=test):
                         self.assertTrue((gate.ROOT / test).is_file())
                         self.assertFalse(test.startswith('src/test/legacy-export/'))
+                        self.assertFalse(test.startswith('scripts/ci/fixtures/legacy-export/'))
 
     def test_form_export_skips_require_the_coordinated_export_suite(self):
         checks = {check['id']: check for check in gate.load_plan()['checks']}

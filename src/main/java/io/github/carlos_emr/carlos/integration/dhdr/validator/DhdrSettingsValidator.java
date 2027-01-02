@@ -27,7 +27,6 @@ import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrQueryProfile;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrSearchDefault;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrSearchMode;
 import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrEndpointResolver;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -67,7 +66,6 @@ import java.util.regex.Pattern;
  * @since 2026-12-08
  */
 @Component
-@Lazy
 public class DhdrSettingsValidator {
 
     /** The form's field names, which are also the names of its request parameters. */

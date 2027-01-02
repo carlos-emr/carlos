@@ -24,8 +24,9 @@ class TicklerNotePatientAccessEndpointTest extends CarlosRestTestBase {
     @Mock private io.github.carlos_emr.carlos.commn.dao.TicklerDao ticklerDao;
     @Mock private CaseManagementManager notes;
     @Mock private ProviderManager providers;
+    private NotesService service;
     @Override protected Object getServiceBean() {
-        var service = new NotesService();
+        service = new NotesService();
         injectDependency(service,"securityInfoManager",security);
         injectDependency(service,"noteTicklerManager",ticklers);
         injectDependency(service,"ticklerDao",ticklerDao);
@@ -120,6 +121,7 @@ class TicklerNotePatientAccessEndpointTest extends CarlosRestTestBase {
         historical.setTableId(7L);
         historical.setNoteId(9L);
         var links = createAndRegisterMock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO.class);
+        injectDependency(service, "caseManagementNoteLinkDao", links);
         when(links.getLinkByNote(9L)).thenReturn(java.util.List.of(historical));
         when(notes.getLatestLinkByTableId(CaseManagementNoteLink.TICKLER, 7L)).thenReturn(current);
         when(notes.getNote("9")).thenReturn(stored);

@@ -39,9 +39,9 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Pins the page an eForm email window shows when its draft is gone (expired, reused or unknown key):
- * mapped to its own result, worded from the bundle in every shipped language, and showing nothing
- * from the request, so no patient, eForm or key can reach it.
+ * The page that an eForm email window shows when its draft is gone (expired, reused or unknown key): worded from
+ * the bundle in every shipped language, and showing nothing from the request, so no patient, eForm or key can
+ * reach it.
  *
  * @since 2026-10-08
  */
@@ -51,22 +51,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class EmailComposeDraftExpiredPageRegressionTest {
 
     private static final Path PAGE = Path.of("src/main/webapp/WEB-INF/jsp/email/emailComposeDraftExpired.jsp");
-    private static final Path STRUTS_PROVIDER = Path.of("src/main/webapp/WEB-INF/classes/struts-provider.xml");
     private static final List<String> KEYS =
             List.of("email.compose.draftExpired.title", "email.compose.draftExpired.message");
     private static final List<String> LOCALES = List.of("en", "fr", "es", "pl", "pt_BR");
-
-    @Test
-    @DisplayName("compose action should map the draft-expired result to its own page, not the eForm error page")
-    void shouldMapDraftExpiredResult_toItsOwnPage() throws IOException {
-        String struts = Files.readString(STRUTS_PROVIDER, StandardCharsets.UTF_8);
-
-        assertThat(struts).containsPattern(Pattern.compile(
-                "<action name=\"email/emailComposeAction\"[^>]*>(?:(?!</action>).)*"
-                        + "<result name=\"" + EmailCompose2Action.DRAFT_EXPIRED_RESULT + "\">"
-                        + Pattern.quote("/WEB-INF/jsp/email/emailComposeDraftExpired.jsp") + "</result>",
-                Pattern.DOTALL));
-    }
 
     @Test
     @DisplayName("page should show only bundle text and nothing taken from the request")
@@ -84,7 +71,8 @@ class EmailComposeDraftExpiredPageRegressionTest {
                     "${pageContext.request.locale.language}");
         }
         // No scriptlet, expression or other tag library could print a request value either: the only
-        // JSP elements are directives and comments, and the only tag library is fmt.
+        // JSP elements are directives and comments, and the tag libraries are fmt and carlos (used only
+        // for scriptPolicy and static assets, never to emit request values).
         Matcher element = Pattern.compile("<%[^@-]").matcher(page);
         assertThat(element.find()).as("scriptlet or expression in the page").isFalse();
         Matcher taglib = Pattern.compile("<%@\\s*taglib\\b[^%]*%>").matcher(page);
@@ -92,8 +80,10 @@ class EmailComposeDraftExpiredPageRegressionTest {
         while (taglib.find()) {
             taglibs.add(taglib.group().replaceAll("\\s+", " "));
         }
-        assertThat(taglibs).containsExactly("<%@ taglib uri=\"jakarta.tags.fmt\" prefix=\"fmt\" %>");
-        assertThat(page).doesNotContain("errorMessage");
+        assertThat(taglibs).containsExactly(
+                "<%@ taglib uri=\"jakarta.tags.fmt\" prefix=\"fmt\" %>",
+                "<%@ taglib uri=\"carlos\" prefix=\"carlos\" %>");
+        assertThat(page).doesNotContain("errorMessage", "<carlos:encode", "carlos:for");
     }
 
     @Test

@@ -15,9 +15,12 @@ const SOURCE = fs.readFileSync(path.join(__dirname, 'clinical-calculators-playwr
 const CALC_DIR = path.join(
   __dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'encounter', 'calculators',
 );
+const JS_DIR = path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'encounter');
 const FRACTURE_JSP = fs.readFileSync(path.join(CALC_DIR, 'OsteoporoticFracture.jsp'), 'utf8');
+const FRACTURE_JS = fs.readFileSync(path.join(JS_DIR, 'carlosOsteoporoticFracture.js'), 'utf8');
 const SIMPLE_JSP = fs.readFileSync(path.join(CALC_DIR, 'SimpleCalculator.jsp'), 'utf8');
 const CORONARY_JSP = fs.readFileSync(path.join(CALC_DIR, 'CoronaryArteryDiseaseRiskPrediction.jsp'), 'utf8');
+const CORONARY_JS = fs.readFileSync(path.join(JS_DIR, 'carlosCoronaryRisk.js'), 'utf8');
 const BUNDLE_DIR = path.join(__dirname, '..', 'src', 'main', 'resources');
 const FINDINGS = fs.readFileSync(
   path.join(__dirname, '..', 'docs', 'ui-tests', 'app-findings-log.md'), 'utf8',
@@ -32,7 +35,7 @@ const FINDINGS = fs.readFileSync(
  */
 
 /**
- * The page's table, read out of the JSP: osteFactor<Sex>[band][index] = value.
+ * The page's table, read out of the external script: osteFactor<Sex>[band][index] = value.
  *
  * A literal pattern rather than one built from the sex: the repo's Semgrep rules
  * flag new RegExp(...) on principle, and nothing here needs one.
@@ -41,7 +44,7 @@ const TABLE_ENTRY = /osteFactor(Female|Male)\[(\d+)\]\[(\d+)\]\s*=\s*"?([\d.]+)"
 
 function riskTable(sex) {
   const table = {};
-  for (const found of FRACTURE_JSP.matchAll(TABLE_ENTRY)) {
+  for (const found of FRACTURE_JS.matchAll(TABLE_ENTRY)) {
     if (found[1] === sex) {
       table[`${found[2]}:${found[3]}`] = found[4];
     }
@@ -112,8 +115,10 @@ test('both sexes and both ends of the table are exercised', () => {
 });
 
 test('the prediction parser reads the page\'s actual output format', () => {
-  assert.match(FRACTURE_JSP, /msg10YearProb"\/>:\s*"\s*\+ retval \+ " %/);
-  assert.match(FRACTURE_JSP, /msgOverall"\/>:\s*"\s*\+ total \+ " %/);
+  assert.match(FRACTURE_JSP, /data-msg-ten-year-prob="\$\{carlos:forHtmlAttribute\(msg10YearProb\)\}"/);
+  assert.match(FRACTURE_JSP, /data-msg-overall="\$\{carlos:forHtmlAttribute\(msgOverall\)\}"/);
+  assert.match(FRACTURE_JS, /msg\.msgTenYearProb \|\| ""\)\s*\+\s*":\s*"\s*\+\s*retval\s*\+\s*" %/);
+  assert.match(FRACTURE_JS, /msg\.msgOverall \|\| ""\)\s*\+\s*": "\s*\+\s*total\s*\+\s*" %/);
   const shown = parsePrediction(
     '*****\n* 10 Year Probability:         2.4 %  \n* Overall average Probability: 6.0 %  \n*****\n',
   );
@@ -137,7 +142,7 @@ test('every arithmetic key is a button the calculator actually has', () => {
   );
   assert.ok(buttons.size > 10, `only ${buttons.size} buttons parsed; the pattern is probably not matching`);
   // The display field's value must NOT be in there, which is the bug itself.
-  assert.ok(!buttons.has('0') || SIMPLE_JSP.includes('TYPE=button VALUE="0"'),
+  assert.ok(!buttons.has('0') || /<INPUT\s+TYPE=["']?button["']?\s+VALUE="0"/i.test(SIMPLE_JSP),
     'the display field was parsed as a button');
   for (const scenario of ARITHMETIC_CASES) {
     for (const key of scenario.keys) {
@@ -234,29 +239,29 @@ test('the shared age parser refuses exactly what the pages must refuse', () => {
 test('both pages guard the age with the shared parser and their own table bounds', () => {
   // The guard lives in the pages' own calculate(); if either stops calling it,
   // the browser check still fails, but this says which page and why first.
-  for (const [name, jsp, min, max] of [['OsteoporoticFracture', FRACTURE_JSP, 50, 120], ['CoronaryArteryDiseaseRiskPrediction', CORONARY_JSP, 20, 79]]) {
+  for (const [name, jsp, js, jsFile, min, max] of [
+    ['OsteoporoticFracture', FRACTURE_JSP, FRACTURE_JS, 'carlosOsteoporoticFracture.js', 50, 120],
+    ['CoronaryArteryDiseaseRiskPrediction', CORONARY_JSP, CORONARY_JS, 'carlosCoronaryRisk.js', 20, 79],
+  ]) {
     assert.match(jsp, /share\/javascript\/clinicalCalculatorAge\.js/, `${name} must load the shared parser`);
-    assert.match(jsp, /CarlosCalculatorAge\.parseAge\(document\.calCorArDi\.age\.value, AGE_MIN, AGE_MAX\)/,
+    assert.ok(jsp.includes(`js/encounter/${jsFile}`), `${name} must load ${jsFile}`);
+    assert.match(js, /CarlosCalculatorAge\.parseAge\(document\.calCorArDi\.age\.value, AGE_MIN, AGE_MAX\)/,
       `${name} must parse the age box through the shared parser`);
-    assert.match(jsp, new RegExp(`var AGE_MIN = ${min};`), `${name}'s first table row is ${min}`);
-    assert.match(jsp, new RegExp(`var AGE_MAX = ${max};`), `${name}'s last table band ends at ${max}`);
+    assert.match(js, new RegExp(`var AGE_MIN = ${min};`), `${name}'s first table row is ${min}`);
+    assert.match(js, new RegExp(`var AGE_MAX = ${max};`), `${name}'s last table band ends at ${max}`);
     assert.match(jsp, new RegExp(`<fmt:message key="encounter\\.calculators\\.${name}\\.msgInvalidAge" var="msgInvalidAge"\\/>`),
       `${name} must print its refusal from the i18n bundle`);
-    // The message is spliced into a JavaScript string, so it must be encoded for
-    // that context -- and the page must actually declare the taglibs it uses:
-    // the coronary page never had, so <fmt:message> rendered literally inside
-    // the string and the whole script block failed to parse on a real install.
-    assert.match(jsp, /prediction\.value = "\$\{carlos:forJavaScript\(msgInvalidAge\)\}";/,
-      `${name} must JavaScript-encode the refusal message`);
+    assert.match(jsp, /data-msg-invalid-age="\$\{carlos:forHtmlAttribute\(msgInvalidAge\)\}"/,
+      `${name} must HTML-attribute-encode the refusal message for the external script`);
     assert.match(jsp, /<%@ taglib uri="jakarta\.tags\.fmt" prefix="fmt" %>/, `${name} must declare the fmt taglib`);
     assert.match(jsp, /<%@ taglib uri="carlos" prefix="carlos" %>/, `${name} must declare the carlos taglib`);
     assert.match(jsp, /<fmt:setBundle basename="oscarResources"\/>/, `${name} must set the bundle`);
   }
   // The coronary band index must be local to calculate(): the page-level copy
   // is what carried the previous patient's band into a NaN age (finding 9).
-  assert.ok(!/^\s*var ageGroup = 0;\s*$/m.test(CORONARY_JSP.slice(0, CORONARY_JSP.indexOf('function calculate()'))),
-    'CoronaryArteryDiseaseRiskPrediction.jsp declares ageGroup at page level again');
-  assert.match(CORONARY_JSP, /function calculate\(\) \{[\s\S]{0,1200}var ageGroup = 0;/,
+  assert.ok(!/^\s*var ageGroup = 0;\s*$/m.test(CORONARY_JS.slice(0, CORONARY_JS.indexOf('function calculate()'))),
+    'carlosCoronaryRisk.js declares ageGroup at module level again');
+  assert.match(CORONARY_JS, /function calculate\(\) \{[\s\S]{0,1200}var ageGroup = 0;/,
     'ageGroup must be declared inside calculate()');
 });
 
@@ -290,7 +295,7 @@ test('the findings log records 8 and 9 as fixed, with the fix named', () => {
 });
 
 test('the coronary point-count parser reads the page\'s actual output format', () => {
-  assert.match(CORONARY_JSP, /Total Point Count:\s*"\s*\+ Total \+/);
+  assert.match(CORONARY_JS, /Total Point Count:\s*"\s*\+ Total \+/);
   assert.equal(parsePointCount('*****\n* Total Point Count:  12        \n* 10-year Risk: LOW - 2%\n'), '12');
   assert.equal(parsePointCount('* Total Point Count: -3\n'), '-3');
   assert.equal(parsePointCount(''), '');
@@ -301,23 +306,23 @@ test('the coronary point-count parser reads the page\'s actual output format', (
 test('coronary calculator keeps its prediction until the encounter editor inserts it', () => {
   let editor = {value: 'Existing note', disabled: true};
   const chart = vm.createContext({
-    caseNote: 'caseNote',
+    caseNote: 'caseNote', measurementDraftPending: null,
     document: {forms: {caseManagementEntryForm: {}}, getElementById: () => editor},
     adjustCaseNote() {}, setCaretPosition() {},
   });
   const chartSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
   vm.runInContext(chartSource.slice(chartSource.indexOf('var noteSignPreflightPending'), chartSource.indexOf('function writeToEncounterNote(')), chart);
-  function popup(jsp, end, result) {
+  function popup(js, end, result) {
     const context = vm.createContext({
       closeCount: 0,
       document: {second: {prediction: {value: result}}},
       window: {opener: chart, close() { context.closeCount++; }},
     });
-    vm.runInContext(jsp.slice(jsp.indexOf('var pastewin;'), jsp.indexOf(end)), context);
+    vm.runInContext(js.slice(js.indexOf('var pastewin;'), js.indexOf(end)), context);
     return context;
   }
-  const coronary = popup(CORONARY_JSP, 'function setChart(', 'Coronary risk');
-  const fracture = popup(FRACTURE_JSP, 'function QueryString(', 'Fracture risk');
+  const coronary = popup(CORONARY_JS, 'function setChart(', 'Coronary risk');
+  const fracture = popup(FRACTURE_JS, 'function setValues(', 'Fracture risk');
 
   coronary.write2Parent();
   assert.equal(coronary.closeCount, 0, 'an ordinary save refused the paste');
@@ -350,11 +355,16 @@ test('coronary calculator keeps its prediction until the encounter editor insert
 test('the calculators are reached by clicking, never by their URL', () => {
   // The default chart layout reaches the calculators through the drop-down beside the notes'
   // Filter button (ChartNotes.jsp); the header link it replaced is gone. The legacy navigation.jsp
-  // layout keeps its own link to the calculators index.
+  // layout renders calculatorsUrl built by ClassicChartViewModelAssembler.java.
   assert.ok(SOURCE.includes('#chartCalculatorsToggle'), 'the check must open the drop-down a clinician uses');
   assert.ok(SOURCE.includes('#chartCalculatorsMenu [role="menuitem"]'));
   const navigation = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/navigation.jsp'), 'utf8');
-  assert.match(navigation, /ViewCalculators/);
+  assert.match(navigation, /nav\.calculatorsUrl\(\)/);
+  const assembler = fs.readFileSync(
+    path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ClassicChartViewModelAssembler.java'),
+    'utf8',
+  );
+  assert.match(assembler, /LocalAddress\.of\("\/encounter\/ViewCalculators"\)\s*\.with\("demo",\s*bean\.demographicNo\)/);
   const notes = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotes.jsp'), 'utf8');
   assert.match(notes, /id="chartCalculatorsToggle"/, 'the default chart must keep a calculators control');
   const header = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp'), 'utf8');
@@ -368,13 +378,33 @@ test('the calculators are reached by clicking, never by their URL', () => {
 });
 
 test('legacy chart calculator launchers also use record references without sex or age', () => {
-  for (const relative of ['casemgmt/navigation.jsp', 'encounter/includes/encounter-header-bar.jspf']) {
-    const markup = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp', relative), 'utf8');
-    const launches = markup.split('\n').filter((line) => line.includes('/encounter/ViewCalculators?'));
-    assert.equal(launches.length, 1, `${relative} must retain one calculator launcher`);
-    assert.match(launches[0], /ViewCalculators\?demo=/);
-    assert.doesNotMatch(launches[0], /(?:[?&]|&amp;)(?:sex|age)=/);
-  }
+  const navigation = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/navigation.jsp'), 'utf8');
+  const navLaunches = navigation.split('\n').filter((line) => line.includes('nav.calculatorsUrl()'));
+  assert.equal(navLaunches.length, 1, 'casemgmt/navigation.jsp must retain one calculator launcher');
+  assert.doesNotMatch(navigation, /\/encounter\/ViewCalculators/);
+
+  const assembler = fs.readFileSync(
+    path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ClassicChartViewModelAssembler.java'),
+    'utf8',
+  );
+  const builders = assembler.match(/String\s+calculatorsUrl\s*=[^;]*;/g) || [];
+  assert.equal(builders.length, 1, 'ClassicChartViewModelAssembler.java must retain one calculator launcher');
+  assert.match(
+    builders[0],
+    /LocalAddress\.of\("\/encounter\/ViewCalculators"\)\s*\.with\("demo",\s*bean\.demographicNo\)\s*;/,
+  );
+  assert.doesNotMatch(builders[0], /\.with\("(?:sex|age)"/);
+  const viewCalculatorsRefs = assembler.split('\n').filter((line) => line.includes('/encounter/ViewCalculators'));
+  assert.equal(viewCalculatorsRefs.length, 1, 'ClassicChartViewModelAssembler.java must build ViewCalculators in one place');
+
+  const headerBar = fs.readFileSync(
+    path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/encounter/includes/encounter-header-bar.jspf'),
+    'utf8',
+  );
+  const launches = headerBar.split('\n').filter((line) => line.includes('/encounter/ViewCalculators?'));
+  assert.equal(launches.length, 1, 'encounter/includes/encounter-header-bar.jspf must retain one calculator launcher');
+  assert.match(launches[0], /ViewCalculators\?demo=/);
+  assert.doesNotMatch(launches[0], /(?:[?&]|&amp;)(?:sex|age)=/);
 });
 
 test('the run refuses to report success having computed nothing', () => {
@@ -394,9 +424,9 @@ test('the run refuses to report success having computed nothing', () => {
 });
 
 test("men's coronary scores agree across the risk message, LDL target and chart colour", () => {
-  const start = CORONARY_JSP.lastIndexOf('if (document.calCorArDi.sex[0].checked)', CORONARY_JSP.indexOf('if (Total > 22)'));
-  const end = CORONARY_JSP.indexOf('setChart(Total);', start);
-  const chart = CORONARY_JSP.slice(CORONARY_JSP.indexOf('function setChart(Total)'), CORONARY_JSP.indexOf('function resetAverageChart()'));
+  const start = CORONARY_JS.lastIndexOf('if (document.calCorArDi.sex[0].checked)', CORONARY_JS.indexOf('if (Total > 22)'));
+  const end = CORONARY_JS.indexOf('setChart(Total);', start);
+  const chart = CORONARY_JS.slice(CORONARY_JS.indexOf('function setChart(Total)'), CORONARY_JS.indexOf('function resetAverageChart()'));
   assert.ok(start >= 0 && end > start);
   for (const [Total, level, target, colour] of [
     [11, 'LOW', '5.0', '#99FF00'], [12, 'MODERATE', '3.5', '#FFFF00'],
@@ -407,7 +437,7 @@ test("men's coronary scores agree across the risk message, LDL target and chart 
       Total, resetAverageChart() {},
       document: { calCorArDi: { sex: [{ checked: false }] }, getElementById: id => cells[id] ??= { style: {} } },
     };
-    vm.runInNewContext(CORONARY_JSP.slice(start, end) + 'setChart(Total);\n' + chart, context);
+    vm.runInNewContext(CORONARY_JS.slice(start, end) + 'setChart(Total);\n' + chart, context);
     assert.equal(context.riskLvl, level);
     assert.ok(context.lipidLvl.includes('LDL-C Level(mmol/L) - < ' + target));
     for (const column of ['L', 'C', 'R']) {

@@ -29,8 +29,8 @@
 --%>
 
 
-<%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
-
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:script src="/js/carlosPage.js" defer="defer"/>
 
 <h3 style="color: red">Access Denied</h3>
 
@@ -42,4 +42,4 @@
 <p>Please talk to your administrator about getting the proper
     access.</p>
 
-<input type="button" value="Close Window" onclick="self.close()"/>
+<input type="button" value="Close Window" data-on-click="close-window"/>

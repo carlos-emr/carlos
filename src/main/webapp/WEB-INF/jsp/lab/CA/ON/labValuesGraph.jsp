@@ -28,161 +28,62 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_lab" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_lab");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page
-        import="java.util.*, io.github.carlos_emr.carlos.demographic.data.*" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-
-    String labType = request.getParameter("labType");
-    String demographicNo = request.getParameter("demographic_no");
-    String testName = request.getParameter("testName");
-    String identifier = request.getParameter("identifier");
-    if (identifier == null) {
-        identifier = "NULL";
-    }
-
-    DemographicData dData = new DemographicData();
-
-    Demographic demographic = dData.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo);
-
-    StringBuffer sb = new StringBuffer();
-    Hashtable h = new Hashtable();
-    String drugForGraph = "";
-    // The gate decides whether this user may see this patient's prescriptions (_rx on the patient):
-    // without it the picker, its query and the drugs on the graph are all left out (#6325).
-    boolean medicationsAllowed = Boolean.TRUE.equals(
-            request.getAttribute(io.github.carlos_emr.carlos.lab.gate.ViewLabValuesGraph2Action.MEDICATIONS_ALLOWED));
-    if (medicationsAllowed && request.getParameterValues("drug") != null) {
-        String[] drugs = request.getParameterValues("drug");
-
-        for (String d : drugs) {
-            sb.append("&drug=" + SafeEncode.forUriComponent(d));
-            h.put(d, "drug");
-        }
-        drugForGraph = sb.toString();
-    }
-
-
-%>
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
-<%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<html>
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath()%>/js/global.js"></script>
-    <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-    <title><%=""/*lab.pLastName*/%>, <%=""/*lab.pFirstName*/%> <fmt:message key="oscarMDS.segmentDisplay.title"/></title>
-    <link rel="stylesheet" type="text/css"
-          href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css">
-    <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+    <link rel="icon" href="${ctx}/images/favicon.ico"/>
+    <title><fmt:message key="oscarMDS.segmentDisplay.title"/></title>
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:stylesheet href="/share/css/OscarStandardLayout.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/lab/labValuesGraph.js" defer="defer"/>
 </head>
-
-<script language="JavaScript">
-    function getComment() {
-        var commentVal = prompt('<fmt:message key="oscarMDS.segmentDisplay.msgComment"/>', '');
-        document.acknowledgeForm.comment.value = commentVal;
-        return true;
-    }
-
-    function popupStart(vheight, vwidth, varpage, windowname) {
-        var page = varpage;
-        windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes";
-        var popup = window.open(varpage, windowname, windowprops);
-    }
-</script>
-
 <body>
-<table width="100%" height="100%" border="0" cellspacing="0"
-       cellpadding="0">
+<table class="cell-spacing-0 cell-padding-0" style="width:100%;" role="presentation">
     <tr>
-        <td valign="top">
-
-            <table width="100%" border="1" cellspacing="0" cellpadding="3"
-                   bgcolor="#9999CC" bordercolordark="#bfcbe3">
+        <td class="valign-top">
+            <table class="cell-spacing-0 cell-padding-3 cell-borders" style="width:100%; background-color:#9999CC;" role="presentation">
                 <tr>
-                    <td width="66%" align="middle" class="Cell">
+                    <td class="Cell align-center" style="width:66%;">
                         <div class="Field2"><fmt:message key="oscarMDS.segmentDisplay.formDetailResults"/></div>
                     </td>
                 </tr>
                 <tr>
-                    <td bgcolor="white" valign="top">
-                        <table valign="top" border="0" cellpadding="2" cellspacing="0" width="100%">
-                            <tr valign="top">
-                                <td valign="top" width="33%" align="left">
-                                    <table width="100%" border="0" cellpadding="2" cellspacing="0" valign="top">
-                                        <tr>
-                                            <td valign="top" align="left">
-                                                <table valign="top" border="0" cellpadding="3" cellspacing="0"
-                                                       width="50%">
-                                                    <tr>
-                                                        <td colspan="2" nowrap>
-                                                            <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formPatientName"/>: </strong> <carlos:encode value='<%= demographic.getLastName() %>' context="html"/>
-                                                                ,
-                                                                <carlos:encode value='<%= demographic.getFirstName() %>' context="html"/>
-                                                            </div>
-
-                                                        </td>
-                                                        <td colspan="2" nowrap>
-                                                            <div class="FieldData" nowrap="nowrap"><strong><fmt:message key="oscarMDS.segmentDisplay.formSex"/>: </strong><carlos:encode value='<%= demographic.getSex() %>' context="html"/>
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                    <tr>
-                                                        <td colspan="2" nowrap>
-                                                            <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formDateBirth"/>: </strong> <carlos:encode value='<%= DemographicData.getDob(demographic, "-") %>' context="html"/>
-                                                            </div>
-                                                        </td>
-                                                        <td colspan="2" nowrap>
-                                                            <div class="FieldData" nowrap="nowrap"><strong><fmt:message key="oscarMDS.segmentDisplay.formAge"/>: </strong><carlos:encode value='<%= String.valueOf(demographic.getAge()) %>' context="html"/>
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-
-
-                                                </table>
-                                            </td>
-                                            <td width="33%" valign="top"></td>
-                                        </tr>
-                                    </table>
-                                </td>
-                            </tr>
-                        </table>
-                    </td>
-
-                </tr>
-
-                <tr>
-                    <td align="center" bgcolor="white" colspan="2">
-                        <table width="100%" height="20" border="0" cellpadding="0"
-                               cellspacing="0">
+                    <td class="bg-white valign-top">
+                        <table class="cell-spacing-0 cell-padding-3" style="width:50%;" role="presentation">
                             <tr>
-                                <td align="center" bgcolor="white">
+                                <td colspan="2" class="no-wrap">
                                     <div class="FieldData">
-                                        <center></center>
+                                        <strong><fmt:message key="oscarMDS.segmentDisplay.formPatientName"/>: </strong>
+                                        <carlos:encode value="${page.lastName}"/>, <carlos:encode value="${page.firstName}"/>
+                                    </div>
+                                </td>
+                                <td colspan="2" class="no-wrap">
+                                    <div class="FieldData no-wrap">
+                                        <strong><fmt:message key="oscarMDS.segmentDisplay.formSex"/>: </strong>
+                                        <carlos:encode value="${page.sex}"/>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td colspan="2" class="no-wrap">
+                                    <div class="FieldData">
+                                        <strong><fmt:message key="oscarMDS.segmentDisplay.formDateBirth"/>: </strong>
+                                        <carlos:encode value="${page.dateOfBirth}"/>
+                                    </div>
+                                </td>
+                                <td colspan="2" class="no-wrap">
+                                    <div class="FieldData no-wrap">
+                                        <strong><fmt:message key="oscarMDS.segmentDisplay.formAge"/>: </strong>
+                                        <carlos:encode value="${page.age}"/>
                                     </div>
                                 </td>
                             </tr>
@@ -191,99 +92,55 @@
                 </tr>
             </table>
 
-
-            <table style="page-break-inside: avoid;" bgcolor="#003399" border="0"
-                   cellpadding="0" cellspacing="0" width="100%">
-                <tr>
-                    <td colspan="4" height="7">&nbsp;</td>
-                </tr>
-                <tr>
-                    <td colspan="4" height="7">&nbsp;</td>
-                </tr>
-                <!--tr>
-                                <td bgcolor="#FFCC00" width="200" height="22" valign="bottom">
-                                    <div class="Title2">
-                                        <%=""/*gResults.groupName*/%>
-
-                                    </div>
-                                </td>
-                                <td align="right" bgcolor="#FFCC00" width="100">&nbsp;</td>
-                                <td width="9">&nbsp;</td>
-                                <td width="*">&nbsp;</td>
-                            </tr-->
+            <table class="cell-spacing-0 cell-padding-0" style="width:100%; background-color:#003399; page-break-inside:avoid;" role="presentation">
+                <tr><td style="height:7px;">&nbsp;</td></tr>
+                <tr><td style="height:7px;">&nbsp;</td></tr>
             </table>
 
-            <fmt:message key="clinical.graph.alt" var="graphAlt"/>
-            <img id="measurementGraph" alt="${carlos:forHtmlAttribute(graphAlt)}" src="<%= request.getContextPath() %>/encounter/GraphMeasurements?method=actualLab&demographic_no=<carlos:encode value='<%= demographicNo %>' context="uriComponent"/>&labType=<carlos:encode value='<%= labType %>' context="uriComponent"/>&identifier=<carlos:encode value='<%= identifier %>' context="uriComponent"/>&testName=<carlos:encode value='<%= testName %>' context="uriComponent"/><%=drugForGraph%>"/>
-            <p id="graphUnavailable" hidden role="alert"><fmt:message key="clinical.graph.unavailable"/>
-                <button type="button" onclick="window.location.reload()"><fmt:message key="clinical.graph.retry"/></button>
-            </p>
-            <script data-carlos-graph-recovery>
-                (function () {
-                    const image = document.getElementById('measurementGraph');
-                    const warning = document.getElementById('graphUnavailable');
-                    if (!image || !warning) throw new Error('Graph recovery markup is missing');
-                    image.addEventListener('error', function () { warning.hidden = false; });
-                    // A cached failure may finish before the listener is attached.
-                    if (image.complete && image.naturalWidth === 0) warning.hidden = false;
-                }());
-            </script>
+            <div data-start="lab.graphRecovery" data-carlos-graph-recovery="true">
+                <fmt:message key="clinical.graph.alt" var="graphAlt"/>
+                <img id="measurementGraph" alt="${carlos:forHtmlAttribute(graphAlt)}"
+                     src="${carlos:forHtmlAttribute(page.graphUrl)}"/>
+                <p id="graphUnavailable" hidden role="alert">
+                    <fmt:message key="clinical.graph.unavailable"/>
+                    <button type="button" data-on-click="lab.retryGraph"><fmt:message key="clinical.graph.retry"/></button>
+                </p>
+            </div>
 
-
-            <table width="100%" border="0" cellspacing="0" cellpadding="3"
-                   class="MainTableBottomRowRightColumn" bgcolor="#003399">
+            <table class="MainTableBottomRowRightColumn cell-spacing-0 cell-padding-3"
+                   style="width:100%; background-color:#003399;" role="presentation">
                 <tr>
-                    <td align="left"><input type="button"
-                                            value=" <fmt:message key="global.btnClose"/> "
-                                            onClick="window.close()"> <input type="button"
-                                                                             value=" <fmt:message key="global.btnPrint"/> "
-                                                                             onClick="window.print()">
-
+                    <td class="align-left">
+                        <fmt:message key="global.btnClose" var="btnCloseLabel"/>
+                        <fmt:message key="global.btnPrint" var="btnPrintLabel"/>
+                        <input type="button" value=" ${carlos:forHtmlAttribute(btnCloseLabel)} " data-on-click="close-window"/>
+                        <input type="button" value=" ${carlos:forHtmlAttribute(btnPrintLabel)} " data-on-click="print-page"/>
                     </td>
                 </tr>
             </table>
-            <% if (medicationsAllowed) { %>
-            <form action="<%= request.getContextPath() %>/lab/CA/ON/ViewLabValuesGraph">
-                <input type="hidden" name="labType" value="<carlos:encode value='<%= labType %>' context="htmlAttribute"/>"/>
-                <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demographicNo %>' context="htmlAttribute"/>"/>
-                <input type="hidden" name="testName" value="<carlos:encode value='<%= testName %>' context="htmlAttribute"/>"/>
-                <input type="hidden" name="identifier" value="<carlos:encode value='<%= identifier %>' context="htmlAttribute"/>"/>
-                <ul>
-                    <%
-                        RxPrescriptionData prescriptData = new RxPrescriptionData();
-                        RxPrescriptionData.Prescription[] arr = {};
-                        arr = prescriptData.getUniquePrescriptionsByPatient(Integer.parseInt(demographicNo));
 
-                        for (int idx = 0; idx < arr.length; ++idx) {
-                            RxPrescriptionData.Prescription drug = arr[idx];
-                            if (drug.isArchived()) {
-                                continue;
-                            }
-
-                    %>
-                    <li><input type="checkbox"  <%=getChecked(h, drug.getRegionalIdentifier())%> name="drug"
-                               value="<carlos:encode value='<%= drug.getRegionalIdentifier() %>' context="htmlAttribute"/>"/> <carlos:encode value='<%= drug.getFullOutLine().replaceAll(";", " ") %>' context="html"/>
-                    </li>
-                    <%
-                        }
-                    %>
-                </ul>
-                <input type="submit" value="Add Meds to Graph"/>
-            </form>
-            <% } %>
-
+            <c:if test="${page.medicationsAllowed}">
+                <form action="${ctx}/lab/CA/ON/ViewLabValuesGraph" method="get">
+                    <input type="hidden" name="labType" value="${carlos:forHtmlAttribute(page.labType)}"/>
+                    <input type="hidden" name="demographic_no" value="${carlos:forHtmlAttribute(page.demographicNo)}"/>
+                    <input type="hidden" name="testName" value="${carlos:forHtmlAttribute(page.testName)}"/>
+                    <input type="hidden" name="identifier" value="${carlos:forHtmlAttribute(page.identifier)}"/>
+                    <ul>
+                        <c:forEach items="${page.medications}" var="drug">
+                            <li>
+                                <label>
+                                    <input type="checkbox" name="drug"
+                                           value="${carlos:forHtmlAttribute(drug.regionalIdentifier)}"${drug.checked ? ' checked' : ''}/>
+                                    <carlos:encode value="${drug.outline}"/>
+                                </label>
+                            </li>
+                        </c:forEach>
+                    </ul>
+                    <input type="submit" value="Add Meds to Graph"/>
+                </form>
+            </c:if>
         </td>
     </tr>
 </table>
-
 </body>
 </html>
-
-<%!
-    String getChecked(Hashtable h, String reg) {
-        if (h != null && reg != null && h.containsKey(reg)) {
-            return "checked";
-        }
-        return "";
-    }
-%>

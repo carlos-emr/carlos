@@ -27,233 +27,118 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
 <%--
-    Episode create/edit form for an authorized patient's care history. Supports
-    coding-system selection, description, status, dates and notes; completion
-    requires an end date, and server-side validation remains authoritative.
-
-    Request attributes: demographicNo (authorized patient), episode (optional
-    stored record), and codingSystems (available diagnosis coding systems).
-    Submits method=save and episode.* fields to the Episode action with CSRF
-    protection. Episode2Action checks the patient (_demographic) and chart (_eChart)
-    rights before it shows this page; the page itself checks only the session.
+    Episode create/edit form for an authorized patient's care history.
+    Model attribute: page (EpisodeFormViewModel).
+    EpisodeController enforces _demographic and _eChart access before rendering.
     @since 2026-09-17
 --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-
-<%
-    if (session.getAttribute("userrole") == null) {
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-        return;
-    }
-%>
-
-
-
-
-
-
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Episode" %>
-
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="java.util.List" %>
-
-<%
-    Episode episode = (Episode) request.getAttribute("episode");
-%>
-<html>
-    <head>
+<html lang="${pageContext.request.locale.language}">
+<head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title>Episode Form</title>
+    <title>Episode Form</title>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css"/>
+    <carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css"/>
+    <carlos:stylesheet href="/css/episode/episodeForm.css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-ui-1.14.2.min.js" defer="defer"/>
+    <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
+    <carlos:script src="/share/javascript/Oscar.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/episode/episodeForm.js" defer="defer"/>
+</head>
+<body class="BodyStyle">
+<table class="MainTable"
+       data-start="episode.form"
+       data-code-search-url="${pageContext.request.contextPath}/CodeSearch"
+       data-saved-coding-system="${carlos:forHtmlAttribute(page.codingSystem)}">
+    <tr class="MainTableTopRow">
+        <td class="MainTableTopRowLeftColumn"><h4>Admin</h4></td>
+        <td class="MainTableTopRowRightColumn">
+            <table class="TopStatusBar w-100">
+                <tr>
+                    <td><h4>Episode Editor</h4></td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+    <tr>
+        <td class="MainTableLeftColumn">
+            &nbsp;
+        </td>
+        <td class="MainTableRightColumn">
+            <form action="${pageContext.request.contextPath}/EpisodeSave" method="post"
+                  data-on-submit="episode-form.validate">
+                <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(page.demographicNo)}"/>
+                <input type="hidden" name="id" value="${carlos:forHtmlAttribute(page.episodeId)}"/>
 
-        <link rel="stylesheet" href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css">
-        <link rel="stylesheet" href="<%=request.getContextPath() %>/library/flatpickr/flatpickr.min.css">
-        <link rel="stylesheet" href="<%=request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.css">
-
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.js"></script>
-        <script src="<%=request.getContextPath() %>/library/flatpickr/flatpickr.min.js"></script>
-        <script src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
-
-        <script>
-            var ctx = '<%=request.getContextPath()%>';
-
-            $(document).ready(function () {
-
-                flatpickr("#startDate", {dateFormat: "Y-m-d", allowInput: true});
-                flatpickr("#endDate", {dateFormat: "Y-m-d", allowInput: true});
-                $("#description").autocomplete({
-                    source: ctx + '/CodeSearch?codingSystem=' + $("#search_coding_system").val(),
-                    select: function (event, ui) {
-                        $("#description").val(ui.item.label);
-                        $("#code").val(ui.item.value);
-                        $('input[name="episode.codingSystem"]').val($("#search_coding_system").val());
-                        return false;
-                    }
-                });
-
-                $("#search_coding_system").bind('change', function () {
-                    $("#description").autocomplete("option", "source", ctx + '/CodeSearch?codingSystem=' + $("#search_coding_system").val());
-                    $('input[name="episode.codingSystem"]').val($("#search_coding_system").val());
-                });
-
-                $('input[name="episode.codingSystem"]').val($("#search_coding_system").val());
-
-                <%if(episode != null) { %>
-                $("#code").val('<%=SafeEncode.forJavaScript(episode.getCode())%>');
-                $('input[name="episode.status"]').val('<%=SafeEncode.forJavaScript(episode.getStatus())%>');
-                $('input[name="episode.id"]').val('<%=episode.getId()%>');
-                $("#description").val('<%=SafeEncode.forJavaScript(episode.getDescription())%>');
-                var savedSystem = '<%=SafeEncode.forJavaScript(episode.getCodingSystem())%>';
-                if (savedSystem) {
-                    var systems = $('#search_coding_system');
-                    // Keep a historical system visible when it has left the active list.
-                    if (systems.val(savedSystem).val() === null) {
-                        systems.append(new Option(savedSystem, savedSystem, false, true));
-                    }
-                    systems.trigger('change');
-                }
-                $('input[name="episode.demographicNo"]').val('<%=episode.getDemographicNo()%>');
-                $("#startDate").val('<%=episode.getStartDateStr()%>');
-                $("#endDate").val('<%=episode.getEndDateStr()%>');
-                <% } %>
-
-            });
-
-
-        </script>
-        <script>
-            function validate() {
-                if ($("#description").val().length == 0) {
-                    alert("Description Required");
-                    return false;
-                }
-                if ($("#startDate").val().length == 0) {
-                    alert("Start Date Required");
-                    return false;
-                }
-
-                if ($("#endDate").val().length == 0 && $('select[name="episode.status"]').val() == 'Complete') {
-                    alert("End Date Required");
-                    return false;
-                }
-                return true;
-            }
-        </script>
-
-
-        <style>
-            .ui-autocomplete {
-                max-height: 100px;
-                overflow-y: auto;
-                /* prevent horizontal scrollbar */
-                overflow-x: hidden;
-                /* add padding to account for vertical scrollbar */
-                padding-right: 20px;
-            }
-
-            /* IE 6 doesn't support max-height
-             * we use height instead, but this forces the menu to always be this tall
-             */
-            * html .ui-autocomplete {
-                height: 100px;
-            }
-        </style>
-
-    </head>
-
-    <body class="BodyStyle">
-
-    <table class="MainTable">
-        <tr class="MainTableTopRow">
-            <td class="MainTableTopRowLeftColumn"><h4>Admin</h4></td>
-            <td class="MainTableTopRowRightColumn">
-                <table class="TopStatusBar" style="width: 100%;">
+                <table>
                     <tr>
-                        <td><h4>Episode Editor</h4></td>
+                        <td>Coding System:</td>
+                        <td>
+                            <select id="search_coding_system" name="search_coding_system">
+                                <c:forEach items="${page.codingSystems}" var="system">
+                                    <option value="${carlos:forHtmlAttribute(system)}" ${system eq page.codingSystem ? 'selected="selected"' : ''}>
+                                        <carlos:encode value="${system}"/>
+                                    </option>
+                                </c:forEach>
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Description:</td>
+                        <td>
+                            <input id="description" name="description" type="text"
+                                   value="${carlos:forHtmlAttribute(page.description)}"
+                                   data-on-keypress="episode-form.clear-code"/>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Start Date:</td>
+                        <td><input id="startDate" name="startDate" type="text" value="${carlos:forHtmlAttribute(page.startDate)}"/></td>
+                    </tr>
+                    <tr>
+                        <td>End Date:</td>
+                        <td><input id="endDate" name="endDate" type="text" value="${carlos:forHtmlAttribute(page.endDate)}"/></td>
+                    </tr>
+                    <tr>
+                        <td>Code:</td>
+                        <td>
+                            <input type="hidden" name="codingSystem" value="${carlos:forHtmlAttribute(page.codingSystem)}"/>
+                            <input id="code" name="code" type="text" readonly="readonly" value="${carlos:forHtmlAttribute(page.code)}"/>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Status:</td>
+                        <td>
+                            <select id="status" name="status">
+                                <option value="Current" ${page.status eq 'Current' ? 'selected="selected"' : ''}>Current</option>
+                                <option value="Complete" ${page.status eq 'Complete' ? 'selected="selected"' : ''}>Completed</option>
+                                <option value="Deleted" ${page.status eq 'Deleted' ? 'selected="selected"' : ''}>Deleted</option>
+                            </select>
+                        </td>
                     </tr>
                 </table>
-            </td>
-        </tr>
-        <tr>
-            <td class="MainTableLeftColumn" style="width:160px;">
-                &nbsp;
-            </td>
-            <td class="MainTableRightColumn">
-                <form action="${pageContext.request.contextPath}/Episode" method="post">
-                    <input type="hidden" name="method" value="save"/>
-                    <input type="hidden" id="episode.demographicNo" name="episode.demographicNo"
-                           value="<%=request.getAttribute("demographicNo")%>"/>
-                    <input type="hidden" id="episode.id" name="episode.id" value=""/>
-
-                    <table>
-                        <tr>
-                            <td>Coding System:</td>
-                            <td>
-                                <select id="search_coding_system" name="search_coding_system">
-                                    <%
-                                        List<String> codingSystems = (List<String>) request.getAttribute("codingSystems");
-                                        for (String cs : codingSystems) {
-                                    %>
-                                    <option value="<%=cs%>"><%=cs%>
-                                    </option>
-                                    <% } %>
-                                </select>
-                            </td>
-                        </tr>
-                        <tr>
-                            <td>Description:</td>
-                            <td><input id="description" name="episode.description" type="text"
-                                       onkeypress="$('#code').val('')"/></td>
-                        </tr>
-                        <tr>
-                            <td>Start Date:</td>
-                            <td><input id="startDate" name="episode.startDateStr" type="text"/></td>
-                        </tr>
-                        <tr>
-                            <td>End Date:</td>
-                            <td><input id="endDate" name="episode.endDateStr" type="text"/></td>
-                        </tr>
-                        <tr>
-                            <td>Code:</td>
-                            <td>
-                                <input type="hidden" id="episode.codingSystem" name="episode.codingSystem" value=""/>
-                                <input id="code" name="episode.code" type="text" readonly="readonly"/>
-                            </td>
-                        </tr>
-                        <tr>
-                            <td>Status:</td>
-                            <td>
-                                <%
-
-                                    String status = episode == null ? "Current" : episode.getStatus();
-                                    if (status == null || status.length() == 0) {
-                                        status = "Current";
-                                    }
-                                    String selected = " selected=\"selected\" ";
-                                %>
-                                <select id="episode.status" name="episode.status">
-                                    <option value="Current" <%=("Current".equals(status)) ? selected : "" %>>Current
-                                    </option>
-                                    <option value="Complete" <%=("Complete".equals(status)) ? selected : "" %>>
-                                        Completed
-                                    </option>
-                                    <option value="Deleted" <%=("Deleted".equals(status)) ? selected : "" %>>Deleted
-                                    </option>
-                                </select>
-                            </td>
-                        </tr>
-                    </table>
-                    <input type="submit" name="submit" value="Submit" class="btn btn-primary" onclick="return validate();"/>
-                </form>
-            </td>
-        </tr>
-        <tr>
-            <td class="MainTableBottomRowLeftColumn">&nbsp;</td>
-            <td class="MainTableBottomRowRightColumn">&nbsp;</td>
-        </tr>
-    </table>
+                <input type="submit" name="submit" value="Submit" class="btn btn-primary"/>
+            </form>
+        </td>
+    </tr>
+    <tr>
+        <td class="MainTableBottomRowLeftColumn">&nbsp;</td>
+        <td class="MainTableBottomRowRightColumn">&nbsp;</td>
+    </tr>
+</table>
+</body>
 </html>

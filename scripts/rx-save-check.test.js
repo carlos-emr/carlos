@@ -12,15 +12,20 @@ const vm = require('node:vm');
 
 const jsp = require('./lib/read-rx-card-page')(
     path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
+const searchDrugJs = fs.readFileSync(
+    path.join(__dirname, '../src/main/webapp/js/rx/searchDrug.js'), 'utf8');
 
-function slice(startMarker, endMarker) {
-    const start = jsp.indexOf(startMarker);
-    const end = jsp.indexOf(endMarker, start);
+function sliceFrom(source, startMarker, endMarker) {
+    const start = source.indexOf(startMarker);
+    const end = source.indexOf(endMarker, start);
     assert.ok(start >= 0 && end > start, `could not find ${startMarker}`);
-    return jsp.slice(start, end);
+    return source.slice(start, end);
 }
 
-const saveChecks = slice('function updateSaveAllDrugsPrintCheckContinue(', 'const CONFIRMATION_MESSAGE');
+const slice = (startMarker, endMarker) => sliceFrom(jsp, startMarker, endMarker);
+const sliceJs = (startMarker, endMarker) => sliceFrom(searchDrugJs, startMarker, endMarker);
+
+const saveChecks = sliceJs('    function updateSaveAllDrugsPrintCheckContinue(', '    function buildConfirmationMessage(');
 
 function run(call, staged, valid = true) {
     const calls = [];
@@ -34,6 +39,7 @@ function run(call, staged, valid = true) {
         updateSaveAllDrugsPrintContinue: function updateSaveAllDrugsPrintContinue() { calls.push(['save+print']); },
         updateSaveAllDrugsContinue: function updateSaveAllDrugsContinue() { calls.push(['save']); },
     };
+    context.window = context;
     vm.runInNewContext(`${saveChecks}\n${call}`, context);
     return calls;
 }
@@ -59,7 +65,7 @@ test('invalid card properties abort Save And Print and Save Only before unstaged
 });
 
 // rx_strict_med_term: every staged card must say whether the drug is taken long term.
-const medTermCheck = slice('function checkMedTerm(', '<%} //end rx_strict_med_term check');
+const medTermCheck = sliceJs('    function isMedTermChecked(', '    function medTermCheckOne(');
 
 function checkMedTerm(answers) {
     const alerts = [];
@@ -78,6 +84,7 @@ function checkMedTerm(answers) {
         };
     };
     const context = { jQuery, alert: (message) => alerts.push(message), jsMsg: { reviewDrugSpecifyTerm: 'specify the term' } };
+    context.window = context;
     vm.runInNewContext(`${medTermCheck}\nresult = checkMedTerm();`, context);
     return { passed: context.result, alerts, focused, colours };
 }
@@ -140,9 +147,10 @@ for (const responseText of ['<html>unexpected page</html>', '{"scriptI', '{}', '
             refreshDrugProfile() { events.push(['refresh']); },
             popForm2() { assert.fail('an unconfirmed save must not print'); },
         };
-        vm.runInNewContext(refusedSave + slice('function openSavedPrescriptionPreview(', 'function popForm2('), context);
+        context.window = context;
+        vm.runInNewContext(refusedSave + sliceJs('    function openSavedPrescriptionPreview(', '    function popForm2('), context);
         context.openSavedPrescriptionPreview({status: 200, responseText,
-            responseURL: 'https://clinic.test/carlos/rx/WriteScript'});
+            responseURL: 'https://clinic.test/carlos/rx/writeScriptSaveAllDrugs'});
         assert.deepEqual(events, [['alert', refusedMessages.saveUncertain + ' (HTTP 200)'], ['refresh']]);
     });
 }
@@ -161,7 +169,8 @@ for (const [transport, expected] of [
 test('a marked dispensing conflict explains what to check on save and renewal', () => {
     const alerts = [];
     const context = {jsMsg: {...refusedMessages, requestRefused: 'request refused', cdsReviewRequired: 'review the imported source'}, alert: value => alerts.push(value)};
-    vm.runInNewContext(slice('function reportRefusedRequest(', 'function reportRefusedDelete('), context);
+    context.window = context;
+    vm.runInNewContext(sliceJs('    function reportRefusedRequest(', '    function reportRefusedDelete('), context);
     for (const [status, marker, expectedRenewal, expectedSave] of [
         [409, 'dispensing', refusedMessages.dispensingReviewRequired, refusedMessages.dispensingReviewRequired],
         [409, 'cds-reconciliation', 'review the imported source', refusedMessages.saveRefused],
@@ -179,8 +188,8 @@ test('a marked dispensing conflict explains what to check on save and renewal', 
 });
 
 // #5686: only a refusal proves nothing was written. A 4xx is refused before any write, and so is a
-// 5xx that names one of the action's pre-write refusal codes, and a 2xx page that a login or
-// facility-selection redirect answered instead of the save action.
+// 5xx that names one of the save's pre-write refusal codes, and a 2xx page that a login or
+// facility-selection redirect answered instead of the save.
 for (const transport of [
     { status: 200, responseJSON: null, responseText: '<html>login</html>', responseURL: 'https://clinic.test/carlos/login?timeout=1' },
     { status: 200, responseJSON: null, responseText: '<html>facility</html>', responseURL: 'https://clinic.test/carlos/select/facility' },
@@ -204,7 +213,7 @@ for (const [transport, expected] of [
     [undefined, ''],
     [{ status: 500, responseJSON: null, responseText: '<html>Internal Server Error</html>' }, ' (HTTP 500)'],
     [{ status: 500, responseJSON: { error: 'OTHER' } }, ' (HTTP 500)'],
-    // STALE_RX_STASH is only ever a 409: a 500 that carries it is not a refusal the action sends.
+    // STALE_RX_STASH is only ever a 409: a 500 that carries it is not a refusal the server sends.
     [{ status: 500, responseJSON: { error: 'STALE_RX_STASH' } }, ' (HTTP 500)'],
     [{ status: 502, responseJSON: null, responseText: '<html>Bad Gateway</html>' }, ' (HTTP 502)'],
     [{ status: 503, responseJSON: null, responseText: '' }, ' (HTTP 503)'],
@@ -212,7 +221,7 @@ for (const [transport, expected] of [
     [{ status: 200, responseJSON: null, responseText: '<html>login</html>' }, ' (HTTP 200)'],
     [{ status: 200, responseJSON: { scriptId: 'x' }, responseText: '{"scriptId":"x"}' }, ' (HTTP 200)'],
     [{ status: 200, responseJSON: null, responseText: '{"scriptI',
-        responseURL: 'https://clinic.test/carlos/rx/WriteScript?parameterValue=updateSaveAllDrugs&rand=7' }, ' (HTTP 200)'],
+        responseURL: 'https://clinic.test/carlos/rx/writeScriptSaveAllDrugs?rand=7' }, ' (HTTP 200)'],
 ]) {
     test(`an unconfirmed save reports an uncertain outcome: ${JSON.stringify(transport)}`, () => {
         assert.deepEqual(reportRefused(transport),
@@ -222,7 +231,8 @@ for (const [transport, expected] of [
 
 test('every locale ships the uncertain-save message the page reads', () => {
     assert.match(jsp, /<fmt:message key="SearchDrug\.js\.saveUncertain"\s+var="msg_saveUncertain"\/>/);
-    assert.match(jsp, /saveUncertain: '\$\{carlos:forJavaScript\(msg_saveUncertain\)\}',/);
+    assert.match(jsp, /data-msg-save-uncertain="\$\{carlos:forHtmlAttribute\(msg_saveUncertain\)\}"/);
+    assert.match(searchDrugJs, /saveUncertain: ds\.msgSaveUncertain \|\| ''/);
     const english = bundle('en').saveUncertain;
     assert.ok(english && !/NOT saved/i.test(english), 'the English message must not claim the save failed');
     for (const locale of ['fr', 'es', 'pl', 'pt_BR']) {
@@ -246,8 +256,7 @@ test('Save Only requests atomic cleanup and never clears the shared stash afterw
         refreshDrugProfile() {}, clearStashDisplay() { cleared++; },
         reportRefusedSave() {},
     };
-    const code = slice('function updateSaveAllDrugsContinue(', '/**')
-        .replace(/<%if \(CarlosProperties[\s\S]*?<%}%>/, '');
+    const code = slice('function updateSaveAllDrugsContinue(', '/**');
     vm.runInNewContext(code, context);
     context.updateSaveAllDrugsContinue();
     assert.match(calls[0].options.postBody, /&clearSaved=true$/);
@@ -281,10 +290,9 @@ for (const name of ['updateSaveAllDrugsPrintContinue', 'updateSaveAllDrugsContin
             CarlosAjax: { request(url, options) { calls.push({url, options}); } },
             reportRefusedSave() {},
         };
-        const code = (name === 'updateSaveAllDrugsPrintContinue'
+        const code = name === 'updateSaveAllDrugsPrintContinue'
             ? slice('function updateSaveAllDrugsPrintContinue(', 'function updateSaveAllDrugsContinue(')
-            : slice('function updateSaveAllDrugsContinue(', '/**'))
-            .replace(/<%if \(CarlosProperties[\s\S]*?<%}%>/, '');
+            : slice('function updateSaveAllDrugsContinue(', '/**');
         vm.runInNewContext(code, context);
         context[name]();
         assert.equal(calls.length, 1);
@@ -310,7 +318,7 @@ function bundle(locale) {
     return values;
 }
 
-const confirmationMessage = slice('const CONFIRMATION_MESSAGE', '<%--');
+const confirmationMessage = sliceJs('    function buildConfirmationMessage(', '    function showUnstagedReRxConfirmation(');
 for (const [locale, one, two, five] of [
     ['en', 'There is 1 unstaged ReRx drug.', 'There are 2 unstaged ReRx drugs.', 'There are 5 unstaged ReRx drugs.'],
     ['fr', 'Il y a 1 médicament ReRx non ajouté.', 'Il y a 2 médicaments ReRx non ajoutés.', 'Il y a 5 médicaments ReRx non ajoutés.'],
@@ -331,10 +339,9 @@ for (const [locale, one, two, five] of [
 
 for (const name of ['updateSaveAllDrugsPrintContinue', 'updateSaveAllDrugsContinue']) {
     test(`${name} cannot save an older staged value while an inline edit is refused`, () => {
-        const code = (name === 'updateSaveAllDrugsPrintContinue'
+        const code = name === 'updateSaveAllDrugsPrintContinue'
             ? slice('function updateSaveAllDrugsPrintContinue(', 'function updateSaveAllDrugsContinue(')
-            : slice('function updateSaveAllDrugsContinue(', '/**'))
-            .replace(/<%if \(CarlosProperties[\s\S]*?<%}%>/, '');
+            : slice('function updateSaveAllDrugsContinue(', '/**');
         const context = { validateCardProperties: () => false };
         // Any validation, serialization or request after the rejected edit would fail here.
         vm.runInNewContext(code, context);
@@ -494,7 +501,7 @@ test('a lost reply alone leaves the page as it is, so the retry can still settle
     assert.equal(page.cleared, 0);
 });
 
-const refusedRemoval = slice('function reportRefusedRemoval(', 'function reportRefusedRequest(');
+const refusedRemoval = sliceJs('    function reportRefusedRemoval(', '    function reportRefusedRequest(');
 for (const [state, transport, expected] of [
     // No save in doubt: the card is still staged and the removal can simply be tried again.
     [{}, { status: 409 }, 'removeRefused'],
@@ -512,6 +519,7 @@ for (const [state, transport, expected] of [
         const shown = [];
         const context = { ...state, transport, jsMsg: recoveryMessages,
             alert: (message) => alerts.push(message), showRxRecoveryNotice: (message) => shown.push(message) };
+        context.window = context;
         vm.runInNewContext(`${refusedRemoval}\nreportRefusedRemoval(transport);`, context);
         assert.deepEqual(alerts, [recoveryMessages[expected]]);
         assert.deepEqual(shown, expected === 'reopenToContinue' ? [recoveryMessages.reopenToContinue] : []);
@@ -519,20 +527,24 @@ for (const [state, transport, expected] of [
 }
 
 test('the reopen action returns to this patient\'s prescribing page', () => {
-    const window = { location: { href: '' } };
+    const rxPatientContext = { withPatient: (url) => `${url}?demographicNo=7` };
+    const window = { location: { href: '' }, RxPatientContext: rxPatientContext };
     const context = { jsMsg: recoveryMessages, ctx: '/carlos', window,
-        RxPatientContext: { withPatient: (url) => `${url}?demographicNo=7` } };
-    vm.runInNewContext(refusedSave, context);
+        RxPatientContext: rxPatientContext };
+    vm.runInNewContext(refusedSave + '\n' + sliceJs('    function reopenRxPage(', '    function isMedTermChecked('), context);
     context.reopenRxPage();
     assert.equal(window.location.href, '/carlos/rx/choosePatient?demographicNo=7');
 });
 
 test('every locale ships the earlier-version and reopen messages the page reads', () => {
-    assert.match(jsp, /<fmt:message key="oscarRx\.saveEarlierVersionSaved" var="msg_saveEarlierVersionSaved"\/>/);
-    assert.match(jsp, /earlierVersionSaved: '\$\{carlos:forJavaScript\(msg_saveEarlierVersionSaved\)\}',/);
-    assert.match(jsp, /reopenToContinue: '\$\{carlos:forJavaScript\(msg_reopenToContinue\)\}',/);
+    assert.match(jsp, /<fmt:message key="SearchDrug\.js\.earlierVersionSaved" var="msg_earlierVersionSaved"\/>/);
+    assert.match(jsp, /data-msg-earlier-version-saved="\$\{carlos:forHtmlAttribute\(msg_earlierVersionSaved\)\}"/);
+    assert.match(jsp, /data-msg-reopen-to-continue="\$\{carlos:forHtmlAttribute\(msg_reopenToContinue\)\}"/);
+    assert.match(searchDrugJs, /earlierVersionSaved: ds\.msgEarlierVersionSaved \|\| ''/);
+    assert.match(searchDrugJs, /reopenToContinue: ds\.msgReopenToContinue \|\| ''/);
     assert.match(jsp, /id="rxRecoveryOpenSaved"[^>]*><fmt:message key="SearchDrug\.recovery\.btnOpenSaved"\/>/);
-    assert.match(jsp, /id="rxRecoveryReopen"[^>]*onclick="reopenRxPage\(\);"><fmt:message key="SearchDrug\.recovery\.btnReopen"\/>/);
+    assert.match(jsp, /id="rxRecoveryReopen"[^>]*data-on-click="rx-search\.reopen"><fmt:message key="SearchDrug\.recovery\.btnReopen"\/>/);
+    assert.match(searchDrugJs, /'rx-search\.reopen':\s*function\s*\(\)\s*\{\s*reopenRxPage\(\);/);
     const read = (locale, key) => {
         const text = fs.readFileSync(
             path.join(__dirname, `../src/main/resources/oscarResources_${locale}.properties`), 'utf8');

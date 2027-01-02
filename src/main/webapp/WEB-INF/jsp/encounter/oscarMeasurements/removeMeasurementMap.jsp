@@ -28,88 +28,32 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 
-
-<%@ page
-        import="java.util.*, io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.MeasurementMap" %>
-<%
-
-%>
-
-<link rel="stylesheet" type="text/css"
-      href="<%= request.getContextPath() %>/oscarMDS/encounterStyles.css">
-
-<html>
+<html lang="${pageContext.request.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <title>Measurement Mapping Configuration</title>
-
-    <script type="text/javascript" language=javascript>
-
-        function popupStart(vheight, vwidth, varpage, windowname) {
-            var page = varpage;
-            windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes";
-            var popup = window.open(varpage, windowname, windowprops);
-        }
-
-        // Search only reads: it reloads this page by GET, carrying just the search fields, so the
-        // action renders it instead of writing (a write needs the form's POST). Re-submitting the
-        // mapping form used to POST to a GET-only view gate (HTTP 405), and the form's CSRF token
-        // must not end up in a URL (issue #3335).
-        function reloadPage() {
-            window.location.href = '<%= request.getContextPath() %>/encounter/oscarMeasurements/RemoveMeasurementMap'
-                + '?searchstring=' + encodeURIComponent(document.CONFIG.elements['searchstring'].value);
-            return false;
-        }
-
-        function deleteMapping(id) {
-            var answer = confirm("Are you sure you want to delete the mapping?")
-            if (answer) {
-                document.CONFIG.id.value = id;
-                return true;
-            } else {
-                return false;
-            }
-
-        }
-
-        function remap(id, identifier, name, type) {
-            popupStart(300, 1000, '<%= request.getContextPath() %>/encounter/oscarMeasurements/ViewRemapMeasurementMap?id=' + encodeURIComponent(id) + '&identifier=' + encodeURIComponent(identifier) + '&name=' + encodeURIComponent(name) + '&type=' + encodeURIComponent(type), 'Remap Measurement')
-        }
-
-        <%String outcome = request.getParameter("outcome");
-        if (outcome != null){
-            if (outcome.equals("success")){
-                %>
-        alert("Successfully deleted the mapping");
-        <%
-    }else{
-        %>
-        alert("Failed to delete the mapping");
-        <%
-    }
-}%>
-
-    </script>
-    <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+    <carlos:stylesheet href="/oscarMDS/encounterStyles.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/encounter/measurements/carlosMeasurementMaps.js" defer="defer"/>
 </head>
 
 <body>
-<form method="post" name="CONFIG" action="RemoveMeasurementMap">
-    <input type="hidden" name="id" value=""> <input type="hidden"
-                                                    name="identifier" value=""> <input type="hidden" name="name"
-                                                                                       value=""> <input type="hidden"
-                                                                                                        name="type"
-                                                                                                        value=""> <input
-        type="hidden" name="provider_no"
-        value="<%= session.getAttribute("user") %>">
+<form method="post" name="CONFIG"
+      action="${pageContext.request.contextPath}/encounter/oscarMeasurements/RemoveMeasurementMap"
+      data-search-url="${pageContext.request.contextPath}/encounter/oscarMeasurements/RemoveMeasurementMap"
+      data-start="measurement.map.outcome"
+      data-outcome-kind="remove"
+      data-outcome="${carlos:forHtmlAttribute(page.outcome)}">
+    <input type="hidden" name="id" value="">
     <table width="100%" height="100%" border="0">
         <tr class="MainTableTopRow">
             <td class="MainTableTopRow" colspan="9" align="left">
@@ -117,10 +61,10 @@
                     <tr>
                         <td align="left"><input type="button"
                                                 value=" <fmt:message key="global.btnClose"/> "
-                                                onClick="window.close()"></td>
+                                                data-on-click="close-window"></td>
                         <td align="right"><a
-                                href="<%= request.getContextPath() %>/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
-                                href="<%= request.getContextPath() %>/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
+                                href="${pageContext.request.contextPath}/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
+                                href="${pageContext.request.contextPath}/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
                     </tr>
                 </table>
             </td>
@@ -135,17 +79,12 @@
                             </td>
                         </tr>
                         <tr>
-                            <td class="Cell" colspan="6">
-                                <%
-                                    String searchstring = request.getParameter("searchstring");
-                                    if (searchstring == null)
-                                        searchstring = "";
-                                %> Search
+                            <td class="Cell" colspan="6">Search
                                 table for name: <input type="text" size="30" name="searchstring"
-                                                       value="<carlos:encode value='<%= searchstring %>' context="htmlAttribute"/>"/> <input type="submit" value="Search"
-                                                                                            onclick="return reloadPage()"/>
+                                                       value="${carlos:forHtmlAttribute(page.searchString)}"/>
+                                <input type="submit" value="Search" data-on-click="measurement.map.searchRemove"/>
                             </td>
-                        <tr>
+                        </tr>
                         <tr>
                             <td><br/>
                             </td>
@@ -158,28 +97,25 @@
                             <th class="HeaderCell" width="45%">Name</th>
                             <th class="HeaderCell" width="15%">Lab Type</th>
                         </tr>
-                        <%
-                            MeasurementMapConfig mmc = new MeasurementMapConfig();
-                            List<MeasurementMap> mappings = mmc.getMeasurementMap(searchstring);
-                            for (MeasurementMap mapping : mappings) {
-                        %>
-                        <tr>
-                            <td class="ButtonCell"><input type="submit" value="DELETE"
-                                                          onclick="return deleteMapping(<%= mapping.getId() %>)"></td>
-                            <td class="ButtonCell"><input type="button" value="REMAP"
-                                                          onclick="remap('<carlos:encode value='<%= String.valueOf(mapping.getId()) %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= mapping.getIdentCode() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= mapping.getName() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= mapping.getLabType() %>' context="javaScriptAttribute"/>')">
-                            </td>
-                            <td class="TableCell"><carlos:encode value='<%= mapping.getIdentCode() %>' context="html"/>
-                            </td>
-                            <td class="TableCell"><carlos:encode value='<%= mapping.getLoincCode() %>' context="html"/>
-                            </td>
-                            <td class="TableCell"><carlos:encode value='<%= mapping.getName() %>' context="html"/>
-                            </td>
-                            <td class="TableCell"><carlos:encode value='<%= mapping.getLabType() %>' context="html"/>
-                            </td>
-                        </tr>
-                        <%}%>
-
+                        <c:forEach var="row" items="${page.rows}">
+                            <tr>
+                                <td class="ButtonCell"><input type="submit" value="DELETE"
+                                                              data-on-click="measurement.map.confirmDelete"
+                                                              data-mapping-id="${carlos:forHtmlAttribute(row.id)}"></td>
+                                <td class="ButtonCell"><input type="button" value="REMAP"
+                                                              data-on-click="measurement.map.remap"
+                                                              data-remap-url="${pageContext.request.contextPath}${carlos:forHtmlAttribute(row.remapUrl)}">
+                                </td>
+                                <td class="TableCell"><carlos:encode value="${row.identCode}"/>
+                                </td>
+                                <td class="TableCell"><carlos:encode value="${row.loincCode}"/>
+                                </td>
+                                <td class="TableCell"><carlos:encode value="${row.name}"/>
+                                </td>
+                                <td class="TableCell"><carlos:encode value="${row.labType}"/>
+                                </td>
+                            </tr>
+                        </c:forEach>
                     </table>
                 </center>
             </td>

@@ -22,57 +22,39 @@
 --%>
 <%--
   Purpose: Supports billingResearchCodeUpdate in the Ontario billing workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%--
     billingResearchCodeUpdate.jsp (view) - Ontario billing research-code popup.
-    Receives `code_*` checkboxes from billingONShortcut.jsp, has the
-    BillingResearchCodeUpdate2Action upstream collect them into three
-    request-scoped slots, then injects those values back into the opener's
-    serviceform via a small JS handler. _billing w + POST-only is enforced
-    by the action gate.
+    Writes the first three ticked codes of the search window into the
+    serviceform of the page that opened it, and closes the window.
     @since 2006
 --%>
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingResearchCodeUpdate.js" defer="defer"/>
     <title>Billing Summary</title>
-    <script LANGUAGE="JavaScript">
-        <!--
-        function CodeAttach(File0, File1, File2) {
-
-            self.close();
-            self.opener.document.serviceform.xml_research1.value = File0;
-            self.opener.document.serviceform.xml_research2.value = File1;
-            self.opener.document.serviceform.xml_research3.value = File2;
-        }
-
-        -->
-    </script>
-
 </head>
 <body>
 <c:choose>
-    <c:when test="${researchCodeCount == 0}">
+    <c:when test="${empty codeSelection.first}">
         <p>No input selected</p>
-        <input type="button" name="back" value="back"
-               onClick="javascript:history.go(-1);return false;">
+        <input type="button" name="back" value="back" data-on-click="go-back">
     </c:when>
     <c:otherwise>
-        <script LANGUAGE="JavaScript">
-            <!--
-            CodeAttach('<carlos:encode value="${researchCode0}" context="javaScript"/>', '<carlos:encode value="${researchCode1}" context="javaScript"/>', '<carlos:encode value="${researchCode2}" context="javaScript"/>');
-            -->
-
-        </script>
+        <div data-start="billing.researchCodeUpdate"
+             data-first="${carlos:forHtmlAttribute(codeSelection.first)}"
+             data-second="${carlos:forHtmlAttribute(codeSelection.second)}"
+             data-third="${carlos:forHtmlAttribute(codeSelection.third)}"></div>
     </c:otherwise>
 </c:choose>
 </body>

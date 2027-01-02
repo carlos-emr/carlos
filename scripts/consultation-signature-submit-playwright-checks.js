@@ -207,10 +207,10 @@ async function getCsrfToken(context) {
   }
 }
 
-async function postConsultation(context, formParams, csrfToken, label) {
+async function postConsultation(context, operation, formParams, csrfToken, label) {
   const form = Object.assign({}, formParams, { 'CSRF-TOKEN': csrfToken,
     reasonForConsultation: fixture.reason(label) });
-  const response = await context.request.post(appUrl('/encounter/RequestConsultation'), {
+  const response = await context.request.post(appUrl(`/encounter/${operation}`), {
     form,
     headers: {
       'CSRF-TOKEN': csrfToken,
@@ -252,10 +252,6 @@ async function requestPrintPreviewWithStamp(page) {
       throw new Error('Consultation form #EctConsultationFormRequest2Form not found');
     }
 
-    const submissionEl = form.querySelector('[name="submission"]');
-    const origSubmission = submissionEl ? submissionEl.value : '';
-    if (submissionEl) submissionEl.value = 'And Print Preview';
-
     const newSignatureEl = form.querySelector('[name="newSignature"]');
     const origNewSignature = newSignatureEl ? newSignatureEl.value : '';
     if (newSignatureEl) newSignatureEl.value = 'false';
@@ -276,7 +272,7 @@ async function requestPrintPreviewWithStamp(page) {
     }
 
     try {
-      const response = await fetch(form.action, {
+      const response = await fetch(form.action.replace(/[^/]+$/, 'RequestConsultationPrintPreview'), {
         method: 'POST',
         headers: {
           Accept: 'application/json',
@@ -292,7 +288,6 @@ async function requestPrintPreviewWithStamp(page) {
         text: await response.text(),
       };
     } finally {
-      if (submissionEl) submissionEl.value = origSubmission;
       if (newSignatureEl) newSignatureEl.value = origNewSignature;
       if (signatureImgEl) signatureImgEl.value = origSignatureImg;
       if (sigProviderEl) sigProviderEl.value = origSigProvider;
@@ -333,8 +328,7 @@ let consultSpecialistId;
 
 async function runStampCreateHappy(context, csrfToken) {
   const label = 'stamp-create-happy';
-  const response = await postConsultation(context, {
-    submission: 'Submit Consultation Request',
+  const response = await postConsultation(context, 'RequestConsultationCreate', {
     demographicNo: consultDemoNo,
     service: consultServiceId,
     specialist: consultSpecialistId,
@@ -364,8 +358,7 @@ async function runStampCreateHappy(context, csrfToken) {
 async function runStampCreateWarning(context, csrfToken) {
   const label = 'stamp-create-warning';
   // The configured missing-stamp provider should have no stamp file so the warning flow is exercised.
-  const response = await postConsultation(context, {
-    submission: 'Submit Consultation Request',
+  const response = await postConsultation(context, 'RequestConsultationCreate', {
     demographicNo: consultDemoNo,
     service: consultServiceId,
     specialist: consultSpecialistId,
@@ -399,7 +392,7 @@ async function runStampCreateWarning(context, csrfToken) {
 async function runStampUpdate(context, csrfToken) {
   const label = 'stamp-update';
   // Since #7199 an update must carry the edit version its form was rendered with (the hidden
-  // consultationVersion field), or the action refuses it with 409 as a stale edit. Read it from
+  // consultationVersion field), or the server refuses it with 409 as a stale edit. Read it from
   // the request's own edit form, as a clinician's browser would post it.
   const versionPage = await context.newPage();
   wirePage(versionPage, `${label}:version`);
@@ -415,8 +408,7 @@ async function runStampUpdate(context, csrfToken) {
   } finally {
     await versionPage.close();
   }
-  const response = await postConsultation(context, {
-    submission: 'Update Consultation Request',
+  const response = await postConsultation(context, 'RequestConsultationUpdate', {
     requestId: unsignedRequestId,
     consultationVersion,
     demographicNo: consultDemoNo,

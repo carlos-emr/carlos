@@ -78,7 +78,7 @@ const KEEP_ALIVE_MS = 15000;
  */
 const SLOW_SEND_TIMEOUT = 330000;
 const GEN_ROUTE = 'billing/CA/BC/GenerateTeleplanFile';
-const SEND_ROUTE = '/billing/CA/BC/ManageTeleplan';
+const SEND_ROUTE = '/billing/CA/BC/ManageTeleplanSendFile';
 const ACCOUNT = ['teleplan_username', 'teleplan_password'];
 // TeleplanResponse writes a reply to teleplan.msp followed by Math.random(), then renames it to teleplan, the reply's
 // Filename and the same number. What follows the marker in a renamed file's name: that number, never a path.
@@ -388,10 +388,9 @@ async function sendOnceChecks(s, onBrokerStarted) {
   const underWay = (page, other) => row(page, other).locator('.teleplan-in-progress');
   /** The upload number a row's Send again posts. */
   const sendAgainNumber = async (page, other) => {
-    const onclick = await sendAgainLink(page, other).getAttribute('onclick');
-    const match = /sendTeleplanFile\('\d+', this, '(\d+)'\)/.exec(onclick || '');
-    h.assert(match, `Send again does not post an upload number: ${JSON.stringify(onclick)}`);
-    return match[1];
+    const attempt = await sendAgainLink(page, other).getAttribute('data-reconciled-attempt');
+    h.assert(attempt && /^\d+$/.test(attempt), `Send again does not post an upload number: ${JSON.stringify(attempt)}`);
+    return attempt;
   };
   /**
    * Resolves when `page` has a new document. The POST's response arrives before the page it returns replaces the

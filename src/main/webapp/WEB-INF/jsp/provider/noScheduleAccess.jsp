@@ -26,10 +26,11 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <%--
     Purpose:
         Refusal page for a signed-in user whose account has no schedule access, rendered by
-        ViewProviderControl2Action in place of the schedule landing (issue #2689).
+        ProviderScheduleController in place of the schedule landing (issue #2689).
 
     Features:
         Says whether the account has no role at all or a role without schedule access, and what
@@ -42,7 +43,6 @@
 
     @since 2026-10-15
 --%>
-<% response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN); %>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>

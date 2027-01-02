@@ -9,19 +9,23 @@
 <%--
     billingDeleteWithoutNo.jsp (view) - BC billing removal result page.
     Displays success/failure and closes the popup via BroadcastChannel refresh.
-    Rendered by BillingDeleteWithoutNo2Action (BC).
+    Rendered by BcClaimUnbillController.
     @since 2026
 --%>
 <%@ page contentType="text/html;charset=UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/BC/billingDeleteResult.js" defer="defer"/>
 </head>
-<body>
+<body data-start="billing.bc.deleteResult">
 <center>
     <table border="0" cellspacing="0" cellpadding="0" width="90%">
         <tr bgcolor="#486ebd">
@@ -31,21 +35,9 @@
     <p>
     <h1>Successfully removed billing record.</h1>
 
-    <script type="text/javascript">
-        self.close();
-        try {
-            if (self.opener && self.opener.refresh) {
-                self.opener.refresh();
-            } else {
-                new BroadcastChannel('carlos_schedule_refresh').postMessage('refresh');
-            }
-        } catch(e) {
-            new BroadcastChannel('carlos_schedule_refresh').postMessage('refresh');
-        }
-    </script>
     <p></p>
     <hr width="90%">
-    <form><input type="button" value="Close this window" onClick="window.close()"></form>
+    <form><input type="button" value="Close this window" data-on-click="close-window"></form>
 </center>
 </body>
 </html>

@@ -1,10 +1,11 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { inlineScripts } = require('./lib/jsp-inline-scripts');
 const { HANDLER, decodeJsString, recordNeedle } = require('./echart-prevention-row-links-playwright-checks');
 
 // Rendered by LeftNavBarDisplay.jsp: trackWindowString's reloadWindows prefix, then the
-// handler EctDisplayPrevention2Action built with SafeEncode.forJavaScript (issue #3975).
+// handler EctDisplayPreventionController built with SafeEncode.forJavaScript (issue #3975).
 const RENDERED = "reloadWindows['addPreventionData42'] = '\\/carlos\\/encounter\\/displayPrevention?hC=009999\\x26numToDisplay=6';"
   + "reloadWindows['addPreventionData42div'] = 'preventions';"
   + "popupPage(600,900,'addPreventionData42','\\/carlos\\/prevention\\/ViewAddPreventionData?prevention=HPV\\-CERVIX"
@@ -35,19 +36,38 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const page = name => fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/prevention', name), 'utf8');
-const closeSource = page('close.jsp').match(/function closeWin\(\)[\s\S]*?(?=<\/script>)/)[0];
-const completionSource = page('flowsheetCompletion.jspf').match(/<script [^>]*>([\s\S]*?)<\/script>/)[1];
+function inlineSource(name) {
+  const scripts = inlineScripts(page(name));
+  assert.equal(scripts.length, 1, `expected one inline script in ${name}`);
+  return scripts[0];
+}
+
+const jsFile = name => fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/prevention', name), 'utf8');
+const closeSource = jsFile('close.js');
+const completionSource = jsFile('flowsheetCompletion.js');
+
+test('inline scripts follow HTML tag boundaries and exclude external scripts', () => {
+  const source = '<script src="global.js"></script><div><script data-title="a > b">first();</script >'
+    + '<SCRIPT>second();</SCRIPT></div>';
+  assert.deepEqual(inlineScripts(source), ['first();', 'second();']);
+});
 
 function showResult(opener, name = 'prevention42', dataset = {}, register = () => {}, result = 'close.jsp') {
   const calls = [];
+  const starters = {};
   const self = { opener, name, close: () => calls.push('close'),
     setTimeout: (fn, delay) => { calls.push(delay); fn(); } };
+  const carlosPage = { start: (starterName, fn) => { starters[starterName] = fn; } };
   register(self);
   assert.match(page(result), /<%@ include file="flowsheetCompletion.jspf" %>/);
   if (dataset.patient) {
     vm.runInNewContext(completionSource, { self, document: { currentScript: { dataset } } });
   }
-  if (result === 'close.jsp') vm.runInNewContext(closeSource + '\ncloseWin();', { self });
+  if (result === 'close.jsp') {
+    vm.runInNewContext(closeSource, { self, carlosPage });
+    assert.equal(typeof starters['prevention.close'], 'function');
+    starters['prevention.close']();
+  }
   return calls;
 }
 

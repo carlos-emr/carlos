@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Prints the Messenger chooser's chart-notes item (#5856): the patient's notes and CPP from the modern
@@ -99,14 +98,18 @@ public class MsgEncounterPdfComposer {
     private final ChartPrint chartPrint;
 
     /**
-     * The composer the action uses: the projection service from Spring, and the chart's own print
+     * Creates a composer backed by the given projection service and the chart's own print
      * ({@link CaseManagementPrint}) with locked and archived notes and hidden CPP entries left out,
      * printing only the notes and, when asked, the CPP.
+     *
+     * @param projections        CdsLegacyProjectionService used to validate legacy chart projection support
+     * @param printCollaborators CaseManagementPrint.Collaborators injected Spring collaborators for chart printing
      */
-    public MsgEncounterPdfComposer() {
-        this(SpringUtils.getBean(CdsLegacyProjectionService.class),
+    public MsgEncounterPdfComposer(CdsLegacyProjectionService projections,
+                                   CaseManagementPrint.Collaborators printCollaborators) {
+        this(projections,
                 (loggedInInfo, demographicNo, allNotes, cpp, request, out, maxBytes) -> {
-                    CaseManagementPrint print = new CaseManagementPrint();
+                    CaseManagementPrint print = new CaseManagementPrint(printCollaborators);
                     print.leaveOutLockedNotes();
                     // Sent to a third party as current notes: no archived note, no CPP entry the chart hides.
                     print.leaveOutArchivedAndHiddenNotes();
@@ -125,12 +128,16 @@ public class MsgEncounterPdfComposer {
     }
 
     /**
-     * {@link #compose} with the chart's own services, for {@link MsgAttachPDF2Action}: made when an
-     * encounter is printed, not with the action, so building the action looks nothing up.
+     * {@link #compose} with the chart's own services, for {@link MsgAttachPdfConfiguration}: made when an
+     * encounter is printed, using the projection service and print collaborators injected by Spring.
      */
-    static byte[] composeWithChartServices(HttpServletRequest request, LoggedInInfo loggedInInfo, int demographicNo,
-                                           long maxBytes) throws IOException, DocumentException {
-        return new MsgEncounterPdfComposer().compose(request, loggedInInfo, demographicNo, maxBytes);
+    static byte[] composeWithChartServices(CdsLegacyProjectionService projections,
+                                           CaseManagementPrint.Collaborators printCollaborators,
+                                           HttpServletRequest request,
+                                           LoggedInInfo loggedInInfo, int demographicNo, long maxBytes)
+            throws IOException, DocumentException {
+        return new MsgEncounterPdfComposer(projections, printCollaborators)
+                .compose(request, loggedInInfo, demographicNo, maxBytes);
     }
 
     /**

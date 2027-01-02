@@ -34,9 +34,7 @@ import io.github.carlos_emr.carlos.form.engine.web.WebFixture.Exchange;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Optional;
-import org.apache.struts2.ActionContext;
 import org.apache.tomcat.util.http.InvalidParameterException;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -53,11 +51,6 @@ class NativeFormAddressFilterUnitTest {
     private final NativeFormRouter router = mock(NativeFormRouter.class);
     private final FormAudit audit = WebFixture.audit();
     private final MockFilterChain chain = new MockFilterChain();
-
-    @AfterEach
-    void tearDown() {
-        ActionContext.clear();
-    }
 
     private void claimed() throws RequestRefused {
         when(router.claim(any(), any())).thenReturn(Optional.of(new NativeFormRouter.Claim("fake-visit", WebFixture.plan(), URL, null)));
@@ -104,7 +97,7 @@ class NativeFormAddressFilterUnitTest {
 
         assertThat(chain.getRequest()).isNull();
         assertThat(exchange.response.getStatus()).isEqualTo(503);
-        FormExplanation page = (FormExplanation) exchange.request.getAttribute("formExplanation");
+        FormExplanation page = (FormExplanation) exchange.request.getAttribute("page");
         assertThat(page.form()).isEqualTo("FAKE broken");
         assertThat(page.text()).startsWith("What you did last was not saved.").contains("The files of this form are damaged").doesNotContain("digest");
         assertThat(page.links()).isEmpty();
@@ -124,7 +117,7 @@ class NativeFormAddressFilterUnitTest {
         assertThat(chain.getRequest()).isNull();
         assertThat(exchange.response.getStatus()).isEqualTo(409);
         assertThat(exchange.response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/form/engine/unavailable.jsp");
-        FormExplanation page = (FormExplanation) exchange.request.getAttribute("formExplanation");
+        FormExplanation page = (FormExplanation) exchange.request.getAttribute("page");
         assertThat(page.form()).isEqualTo("FAKE visit");
         assertThat(page.text()).contains("was not saved");
         assertThat(page.links()).isEqualTo(List.of(new FormExplanation.Link("Open the form again", URL)));

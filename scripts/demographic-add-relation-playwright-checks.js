@@ -60,7 +60,7 @@ async function workflow(s) {
   await s.step('GET and HEAD with save parameters return 405 without writing', async () => {
     const query = new URLSearchParams({ origDemo: s.patient, linkingDemo: contact, relation: 'Partner' });
     for (const method of ['GET', 'HEAD']) {
-      const response = await authenticatedProbe(s, `${s.config.baseUrl}/demographic/AddRelation?${query}`, { method });
+      const response = await authenticatedProbe(s, `${s.config.baseUrl}/demographic/AddRelationSave?${query}`, { method });
       h.assert(response.status() === 405 && response.headers().allow === 'POST', `${method} save did not return 405 with Allow: POST`);
     }
     h.assert(count() === before, 'A non-POST save changed relationships');
@@ -71,8 +71,8 @@ async function workflow(s) {
     await popup.locator('textarea[name="notes"]').fill(s.marker);
     await Promise.all([
       popup.waitForRequest(request => request.method() === 'POST'
-        && new URL(request.url()).pathname.endsWith('/demographic/AddRelation')),
-      clickAndAwaitReload(popup, popup.locator('form[action$="/demographic/AddRelation"] input[type="submit"]'),
+        && new URL(request.url()).pathname.endsWith('/demographic/AddRelationSave')),
+      clickAndAwaitReload(popup, popup.locator('form[action$="/demographic/AddRelationSave"] input[type="submit"]'),
         { timeout: 30000, label: 'relation save' }),
     ]);
     await h.assertNotErrorPage(popup, 'relation save');

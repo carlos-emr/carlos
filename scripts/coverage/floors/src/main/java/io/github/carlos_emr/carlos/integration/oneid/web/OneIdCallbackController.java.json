@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/web/OneIdCallbackController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 24,
+    "lines": 87.5,
+    "instructions": 87.09677419354838,
+    "branches": 85.71428571428571,
+    "sourceBlob": "e30abffa31e0a0b14c76320f0e8e0a536b140ef8"
+  },
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
+}

@@ -105,17 +105,17 @@
       "case": "changed-public-java-api",
       "reason": "public-api-removed-or-changed",
       "removedMembers": [
-        "method:public java.lang.String io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReport2Action.execute()"
+        "method:public java.lang.String io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReportController.execute()"
       ],
-      "type": "io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReport2Action"
+      "type": "io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReportController"
     },
     {
       "addedMembers": [
-        "method:public java.lang.String io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReport2Action.execute() throws java.io.IOException"
+        "method:public java.lang.String io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReportController.execute() throws java.io.IOException"
       ],
       "case": "changed-public-java-api",
       "reason": "public-api-addition-needs-client-review",
-      "type": "io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReport2Action"
+      "type": "io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReportController"
     },
     {
       "case": "changed-public-java-api",
@@ -141,9 +141,9 @@
       "case": "changed-public-java-api",
       "reason": "public-api-removed-or-changed",
       "removedMembers": [
-        "method:protected void io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action.addGroupIssues(io.github.carlos_emr.carlos.utility.LoggedInInfo,java.util.ArrayList<io.github.carlos_emr.carlos.casemgmt.web.CheckBoxBean>,int,boolean)"
+        "method:protected void io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewController.addGroupIssues(io.github.carlos_emr.carlos.utility.LoggedInInfo,java.util.ArrayList<io.github.carlos_emr.carlos.casemgmt.web.CheckBoxBean>,int,boolean)"
       ],
-      "type": "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action"
+      "type": "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewController"
     },
     {
       "addedMembers": [
@@ -283,18 +283,18 @@
       "case": "changed-public-java-api",
       "reason": "public-api-removed-or-changed",
       "removedMembers": [
-        "method:protected jakarta.servlet.ServletOutputStream io.github.carlos_emr.carlos.commn.web.DxresearchReport2Action.getServletOstream(jakarta.servlet.http.HttpServletResponse)",
-        "method:public java.lang.String io.github.carlos_emr.carlos.commn.web.DxresearchReport2Action.patientExcelReport()"
+        "method:protected jakarta.servlet.ServletOutputStream io.github.carlos_emr.carlos.commn.web.DxresearchReportController.getServletOstream(jakarta.servlet.http.HttpServletResponse)",
+        "method:public java.lang.String io.github.carlos_emr.carlos.commn.web.DxresearchReportController.patientExcelReport()"
       ],
-      "type": "io.github.carlos_emr.carlos.commn.web.DxresearchReport2Action"
+      "type": "io.github.carlos_emr.carlos.commn.web.DxresearchReportController"
     },
     {
       "addedMembers": [
-        "method:public java.lang.String io.github.carlos_emr.carlos.commn.web.DxresearchReport2Action.patientExcelReport() throws java.io.IOException"
+        "method:public java.lang.String io.github.carlos_emr.carlos.commn.web.DxresearchReportController.patientExcelReport() throws java.io.IOException"
       ],
       "case": "changed-public-java-api",
       "reason": "public-api-addition-needs-client-review",
-      "type": "io.github.carlos_emr.carlos.commn.web.DxresearchReport2Action"
+      "type": "io.github.carlos_emr.carlos.commn.web.DxresearchReportController"
     },
     {
       "case": "changed-public-java-api",
@@ -376,33 +376,33 @@
       "case": "changed-public-java-api",
       "reason": "public-api-removed-or-changed",
       "removedMembers": [
-        "constructor:public io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecord2Action()"
+        "constructor:public io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController()"
       ],
-      "type": "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecord2Action"
+      "type": "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController"
     },
     {
       "addedMembers": [
-        "constructor:public io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecord2Action(io.github.carlos_emr.carlos.managers.SecurityInfoManager,io.github.carlos_emr.carlos.commn.dao.DemographicDao,org.springframework.transaction.PlatformTransactionManager)"
+        "constructor:public io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController(io.github.carlos_emr.carlos.managers.SecurityInfoManager,io.github.carlos_emr.carlos.commn.dao.DemographicDao,org.springframework.transaction.PlatformTransactionManager)"
       ],
       "case": "changed-public-java-api",
       "reason": "public-api-addition-needs-client-review",
-      "type": "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecord2Action"
+      "type": "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController"
     },
     {
       "case": "changed-public-java-api",
       "reason": "public-api-removed-or-changed",
       "removedMembers": [
-        "method:public java.lang.String io.github.carlos_emr.carlos.eform.actions.HtmlEdit2Action.execute()"
+        "method:public java.lang.String io.github.carlos_emr.carlos.eform.actions.HtmlEditController.execute()"
       ],
-      "type": "io.github.carlos_emr.carlos.eform.actions.HtmlEdit2Action"
+      "type": "io.github.carlos_emr.carlos.eform.actions.HtmlEditController"
     },
     {
       "addedMembers": [
-        "method:public java.lang.String io.github.carlos_emr.carlos.eform.actions.HtmlEdit2Action.execute() throws java.io.IOException"
+        "method:public java.lang.String io.github.carlos_emr.carlos.eform.actions.HtmlEditController.execute() throws java.io.IOException"
       ],
       "case": "changed-public-java-api",
       "reason": "public-api-addition-needs-client-review",
-      "type": "io.github.carlos_emr.carlos.eform.actions.HtmlEdit2Action"
+      "type": "io.github.carlos_emr.carlos.eform.actions.HtmlEditController"
     },
     {
       "case": "changed-public-java-api",

@@ -92,22 +92,15 @@ public class RxSourceVersionValidator {
         return Math.addExact(version, 1);
     }
 
-    /** Exact no-op retries are idempotent; changed notes require the original displayed version. */
-    public long updateComment(String provider, int patient, int script, Long original, String originalComment, boolean hasOriginalComment, String comment) {
-        return updateCommentLocked(provider, patient, script, original,
-                current -> !hasOriginalComment || Objects.equals(originalComment, current), comment);
-    }
-
-    public long updateCommentDigest(String provider, int patient, int script, Long original, String digest, String comment) {
-        if (digest == null || !digest.matches("[a-f0-9]{64}")) throw new IllegalArgumentException("Invalid note digest");
-        return updateCommentLocked(provider, patient, script, original,
-                current -> java.security.MessageDigest.isEqual(
-                        digest.getBytes(java.nio.charset.StandardCharsets.US_ASCII),
-                        commentDigest(current).getBytes(java.nio.charset.StandardCharsets.US_ASCII)), comment);
-    }
-
-    private long updateCommentLocked(String provider, int patient, int script, Long original,
-            java.util.function.Predicate<String> originalCommentMatches, String comment) {
+    /**
+     * Stores the notes of a prescription, unless others than the ones that the prescriber has read are stored now.
+     * The same notes sent once more are no conflict.
+     *
+     * @param readDigest what {@link #commentDigest} gives for the notes that the prescriber has read
+     * @return the version of the stored prescription
+     */
+    public long updateComment(String provider, int patient, int script, String readDigest, String comment) {
+        if (readDigest == null || !readDigest.matches("[a-f0-9]{64}")) throw new IllegalArgumentException("Invalid note digest");
         entities.flush();
         var rows = jdbc.query("SELECT row_version,rx_comments FROM prescription WHERE script_no=? "
                 + "AND demographic_no=? FOR UPDATE", (rs, row) -> new Object[]{rs.getLong(1), rs.getString(2)}, script, patient);
@@ -117,8 +110,7 @@ public class RxSourceVersionValidator {
         // otherwise the first notes edit on a newly saved prescription always conflicts.
         String displayedComment = rows.getFirst()[1] == null ? "" : (String) rows.getFirst()[1];
         if (Objects.equals(comment, displayedComment)) return version;
-        if (original != null && original.longValue() != version
-                || !originalCommentMatches.test(displayedComment)) throw new Conflict();
+        if (!readDigest.equals(commentDigest(displayedComment))) throw new Conflict();
         if (jdbc.update("UPDATE prescription SET rx_comments=?,row_version=row_version+1,lastUpdateDate=? "
                 + "WHERE script_no=? AND demographic_no=? AND row_version=?", comment, new java.sql.Timestamp(System.currentTimeMillis()), script, patient, version) != 1) throw new Conflict();
         refreshLoaded(Prescription.class, script);
@@ -134,7 +126,7 @@ public class RxSourceVersionValidator {
     }
 
     public static Long originalVersion(String value) {
-        if (value == null) return null; // Compatibility: older clients have no original-version contract.
+        if (value == null) return null; // An editor that sends none is not compared.
         if (!value.matches("[0-9]{1,18}")) throw new IllegalArgumentException("Invalid original version");
         return Long.valueOf(value);
     }

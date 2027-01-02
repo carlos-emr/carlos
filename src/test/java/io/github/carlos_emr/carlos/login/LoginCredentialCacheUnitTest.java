@@ -202,11 +202,11 @@ class LoginCredentialCacheUnitTest {
             cache.invalidateFromSession(emptySession);
             assertThat(cache.peek(token)).isNotNull();
 
-            emptySession.setAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR, 12345);
+            emptySession.setAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR, 12345);
             cache.invalidateFromSession(emptySession);
             assertThat(cache.peek(token)).isNotNull();
 
-            emptySession.setAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR, token);
+            emptySession.setAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR, token);
             cache.invalidateFromSession(emptySession);
             assertThat(cache.peek(token)).isNull();
         } finally {

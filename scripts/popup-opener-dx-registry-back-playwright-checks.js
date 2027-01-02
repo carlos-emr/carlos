@@ -8,9 +8,9 @@
  * (oscarResearch/oscarDxResearch/setupDxResearch popup) ▸ Back; then ▸ code 401 ▸ Add
  * (oscarResearch/oscarDxResearch/dxResearch, which answers with response.sendRedirect
  * back to setupDxResearch) ▸ Back.
- * dxResearch.jsp reloads window.opener and closes the popup. The former Struts
- * result interceptor omitted COOP from Add/Update/Resolve redirects, severing the
- * opener. The common response filter now preserves it throughout those hops.
+ * dxResearch.jsp reloads window.opener and closes the popup. The redirects after
+ * Add, Update and Resolve have to carry the COOP header as well: a hop without it
+ * severs the opener.
  * Asserts each mutation persists, Back closes the popup and reloads the chart,
  * and the chart lists the newly added diagnosis. Cleanup removes the owned
  * dxresearch rows and their partial start dates.
@@ -19,6 +19,7 @@ const h = require('./lib/playwright-harness');
 const { clickAndAwaitReload, markOpener } = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { documentChain, openerState } = require('./lib/popup-opener-helpers');
+const { isLeavingBeacon } = require('./lib/chart-note-addresses');
 
 const TIMEOUT = 20000;
 
@@ -48,7 +49,7 @@ async function workflow(s) {
     const failuresBefore = s.recorder.requestFailures.length;
     const closed = registry.waitForEvent('close', { timeout: TIMEOUT }).then(() => true, () => false);
     const reloaded = chart.waitForEvent('load', { timeout: TIMEOUT }).then(() => true, () => false);
-    await registry.locator(`input[type="button"][onclick="handleBackNavigation();"]`).click({ noWaitAfter: true }).catch(error => {
+    await registry.locator(`input[type="button"][data-on-click="dx-research.back"]`).click({ noWaitAfter: true }).catch(error => {
       // Chromium can report the handler's window.close() before acknowledging
       // the click. The close event and chart reload are still required below.
       if (!registry.isClosed() || !/Target page, context or browser has been closed/.test(error.message)) throw error;
@@ -60,7 +61,7 @@ async function workflow(s) {
       // Chromium reports the beacon cut off by the reload as a ping ERR_ABORTED. Consume only that.
       const added = s.recorder.requestFailures.splice(failuresBefore);
       s.recorder.requestFailures.push(...added.filter(entry => !(entry.resourceType === 'ping'
-        && entry.errorText === 'net::ERR_ABORTED' && new URL(entry.url).pathname.endsWith('/CaseManagementEntry'))));
+        && entry.errorText === 'net::ERR_ABORTED' && isLeavingBeacon(entry.url))));
     }
     return result;
   };

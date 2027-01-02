@@ -3,8 +3,8 @@
 /*
  * The eForm timer shim's Content-Security-Policy listener, run from the shipped source.
  *
- * CARLOS serves two policies on a rendered eForm: the enforced page policy and Struts' report-only
- * nonce policy. A report-only violation blocks nothing, so it must not mark the form as failed or
+ * CARLOS serves two policies on a rendered eForm: the enforced page policy and the report-only
+ * nonce policy of BrowserPolicyInterceptor. A report-only violation blocks nothing, so it must not mark the form as failed or
  * show the "could not run a legacy timer" banner; an enforced one that stops an inline or eval
  * script still must. The stand-in window and document below carry only what the shim touches while
  * installing and while handling the event.

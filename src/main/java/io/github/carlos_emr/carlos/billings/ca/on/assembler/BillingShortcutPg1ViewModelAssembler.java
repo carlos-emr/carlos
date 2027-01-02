@@ -34,29 +34,24 @@ import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.Misc;
-import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
-import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingDemographicSummary;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingReferralDoctor;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingShortcutPg1ViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimLoader;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServicePremiumDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
-import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.ClinicLocation;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingServicePremium;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -66,24 +61,28 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Assembles {@link BillingShortcutPg1ViewModel} for {@code billingShortcutPg1.jsp}.
  *
- * <p>Encapsulates the 14 DAO lookups, billing-history walk, service-code grid
+ * <p>Encapsulates the DAO lookups, billing-history walk, service-code grid
  * prep, and demographic-driven validation messaging that previously lived in
  * the 350-line top scriptlet of the legacy JSP. The shortcut page is the
  * fast-track hospital-billing variant of {@code billingON.jsp}, so the prep
  * shape mirrors {@link BillingOnFormViewModelAssembler} where it can — both pull
  * provider lists, location lists, billing-service grids — with shortcut-only
- * differences (hospital-billing visit-type override, legacy
- * {@code BillingDao.findActiveBillingsByDemoNo} history walk).</p>
+ * differences such as the hospital-billing visit-type override.</p>
  *
  * @since 2026-04-24
  */
 @org.springframework.stereotype.Service
 public class BillingShortcutPg1ViewModelAssembler {
 
+    private static final String BILLING_NO = "billing_no";
+    private static final String VISIT_DATE = "visitdate";
+    private static final String VISIT_TYPE = "visitType";
+    private static final String CLINIC_REF_CODE = "clinic_ref_code";
+    private static final String DIAGNOSTIC_CODE = "diagnostic_code";
+    private static final String SERVICE_CODE = "serviceCode";
+
     private final DemographicDao demographicDao;
     private final ProviderDao providerDao;
-    private final BillingDao billingDao;
-    private final BillingDetailDao billingDetailDao;
     private final BillingServiceDao billingServiceDao;
     private final CtlBillingServicePremiumDao ctlBillingServicePremiumDao;
     private final ClinicLocationDao clinicLocationDao;
@@ -96,11 +95,10 @@ public class BillingShortcutPg1ViewModelAssembler {
     private final io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao diagnosticCodeDao;
     private final io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao clinicNbrDao;
     private final BillingOnClaimLoader billingClaimQueryService;
+    private final BillingPatientNameLoader patientNames;
 
     public BillingShortcutPg1ViewModelAssembler(DemographicDao demographicDao,
                                     ProviderDao providerDao,
-                                    BillingDao billingDao,
-                                    BillingDetailDao billingDetailDao,
                                     BillingServiceDao billingServiceDao,
                                     CtlBillingServicePremiumDao ctlBillingServicePremiumDao,
                                     ClinicLocationDao clinicLocationDao,
@@ -108,11 +106,11 @@ public class BillingShortcutPg1ViewModelAssembler {
                                     io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao ctlBillingServiceDao,
                                     io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao diagnosticCodeDao,
                                     io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao clinicNbrDao,
-                                    BillingOnClaimLoader billingClaimQueryService) {
+                                    BillingOnClaimLoader billingClaimQueryService,
+                                    BillingPatientNameLoader patientNames) {
         this.demographicDao = demographicDao;
+        this.patientNames = patientNames;
         this.providerDao = providerDao;
-        this.billingDao = billingDao;
-        this.billingDetailDao = billingDetailDao;
         this.billingServiceDao = billingServiceDao;
         this.ctlBillingServicePremiumDao = ctlBillingServicePremiumDao;
         this.clinicLocationDao = clinicLocationDao;
@@ -140,7 +138,7 @@ public class BillingShortcutPg1ViewModelAssembler {
         String visitType = "02";
 
         String apptNo = nullToEmpty(request.getParameter("appointment_no"));
-        String demoName = nullToEmpty(io.github.carlos_emr.carlos.billing.CA.BillingPatientContext.name(request));
+        String demoName = nullToEmpty(patientNames.name(request));
         String demoNo = nullToEmpty(request.getParameter("demographic_no"));
         String apptProviderNo = nullToEmpty(request.getParameter("apptProvider_no"));
         String apptDate = nullToEmpty(request.getParameter("appointment_date"));
@@ -149,8 +147,7 @@ public class BillingShortcutPg1ViewModelAssembler {
         String assignedProviderNo = nullToEmpty(request.getParameter("assgProvider_no"));
 
         // providerview default order: xml_provider param > providerview param >
-        // logged-in provider. The legacy View2Action defaulted to userProviderNo
-        // when both params were absent; preserve that.
+        // logged-in provider.
         // xml_provider is "providerNo|ohipNo" from the picker — strip the suffix
         // and don't let an empty value clobber a populated providerview.
         String providerView = BillingOnRequestParameters.extractProviderNo(
@@ -174,132 +171,54 @@ public class BillingShortcutPg1ViewModelAssembler {
         boolean historyUnavailable = false;
         int historyPartialRowCount = 0;
         String referralDoctorOhip = demoLoad.referralDoctorOhip;
-        boolean isNewOnBilling = "true".equals(props.getProperty("isNewONbilling", ""));
 
-        // Per-row try/catch so a single malformed billing row doesn't wipe
+        // Per-pair try/catch so a single malformed billing row doesn't wipe
         // the whole 5-bill history. Outer catch protects the DAO call itself
-        // (DB outage); each row catch protects against per-row data-shape
+        // (DB outage); each pair catch protects against per-row data-shape
         // regression (ClassCastException) and per-row corruption.
         try {
-            if (!isNewOnBilling) {
-                boolean firstReferral = true;
-                Integer demoIdInt = ConversionUtils.fromIntString(demoNo);
-                for (Billing b : billingDao.findActiveBillingsByDemoNo(demoIdInt, 5)) {
-                    // Skip null rows up front rather than relying on the
-                    // catch below: the DAO contract doesn't permit null
-                    // entries, but a defensive explicit check makes the
-                    // invariant obvious to static analyzers (which keep
-                    // re-flagging the inner b.getId() deref) and avoids
-                    // taking the NPE detour through the catch.
-                    if (b == null) {
-                        historyPartialRowCount++;
-                        MiscUtils.getLogger().warn( // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                                "BillingShortcutPg1: null Billing row in history for demo {}; skipping",
-                                LogSafe.sanitize(demoNo));
-                        continue;
-                    }
-                    // Capture bill id outside the try so any catch handler
-                    // doesn't re-dereference `b` if a downstream call throws.
-                    Object capturedBillId = b.getId();
-                    try {
-                        Properties p = new Properties();
-                        p.setProperty("billing_no", "" + b.getId());
-                        p.setProperty("visitdate", ConversionUtils.toDateString(b.getVisitDate()));
-                        p.setProperty("billing_date", ConversionUtils.toDateString(b.getBillingDate()));
-                        p.setProperty("update_date", ConversionUtils.toDateString(b.getUpdateDate()));
-                        p.setProperty("visitType", nullToEmpty(b.getVisitType()));
-                        p.setProperty("clinic_ref_code", nullToEmpty(b.getClinicRefCode()));
-                        billingHistory.add(p);
+            List<?> aL = billingClaimQueryService.getBillingHist(demoNo, 5, 0, null);
+            // aL contains alternating pairs of (BillingClaimHeaderDto, BillingClaimItemDto).
+            // Walk pairwise; per-pair try/catch so a single bad pair doesn't
+            // strip the surrounding good rows.
+            for (int i = 0; i + 1 < aL.size(); i += 2) {
+                try {
+                    BillingClaimHeaderDto obj = (BillingClaimHeaderDto) aL.get(i);
+                    BillingClaimItemDto iobj = (BillingClaimItemDto) aL.get(i + 1);
+                    // Build BOTH Properties before adding either to the
+                    // parent lists. If detail construction throws, neither
+                    // list is mutated — keeps billingHistory and
+                    // billingHistoryDetails strictly in sync at index
+                    // boundaries so the JSP iteration can pair them
+                    // positionally.
+                    Properties p = new Properties();
+                    p.setProperty(BILLING_NO, nullToEmpty(String.valueOf(obj.getId())));
+                    p.setProperty("billing_date", nullToEmpty(obj.billingDate()));
+                    p.setProperty(VISIT_DATE, obj.admissionDate() == null ? "" : obj.admissionDate());
+                    p.setProperty(VISIT_TYPE, nullToEmpty(obj.visitType()));
+                    p.setProperty(CLINIC_REF_CODE, nullToEmpty(obj.facilityNumber()));
+                    String updateDt = obj.updateDateTime();
+                    p.setProperty("update_date", updateDt != null && updateDt.length() >= 10 ? updateDt.substring(0, 10) : nullToEmpty(updateDt));
 
-                        if (firstReferral && "checked".equals(SxmlMisc.getXmlContent(b.getContent(), "xml_referral"))) {
-                            firstReferral = false;
-                            String rdohip = SxmlMisc.getXmlContent(b.getContent(), "rdohip");
-                            if (rdohip != null) {
-                                referralDoctorOhip = rdohip;
-                            }
-                        }
-                    } catch (RuntimeException rowEx) {
-                        historyPartialRowCount++;
-                        io.github.carlos_emr.carlos.utility.MiscUtils.getLogger().warn(
-                                "Shortcut history: skipping malformed billing row id={} for demo={}",
-                                capturedBillId, demoNo, rowEx);
-                    }
-                }
-
-                for (Properties hist : billingHistory) {
-                    String billingNo = hist.getProperty("billing_no", "");
-                    // Build the comma-joined dx and service-code summaries for one
-                    // bill, deduplicating against the FULL accumulated set rather
-                    // than just the last entry. The legacy JSP did `last.equals(...)`
-                    // which broke as soon as any non-adjacent code matched a prior
-                    // one — for instance "401, 402, 401" would emit "401, 402, 401"
-                    // even though "401" already appeared.
-                    java.util.LinkedHashSet<String> dxSeen = new java.util.LinkedHashSet<>();
-                    java.util.LinkedHashSet<String> serSeen = new java.util.LinkedHashSet<>();
-                    try {
-                        for (BillingDetail bd : billingDetailDao.findByBillingNo(Integer.valueOf(ConversionUtils.fromIntString(billingNo)))) {
-                            if (bd.getDiagnosticCode() != null && !bd.getDiagnosticCode().isEmpty()) {
-                                dxSeen.add(bd.getDiagnosticCode());
-                            }
-                            if (bd.getServiceCode() != null && !bd.getServiceCode().isEmpty()) {
-                                serSeen.add(bd.getServiceCode() + " x " + bd.getBillingUnit());
-                            }
-                        }
-                    } catch (RuntimeException detailEx) {
-                        historyPartialRowCount++;
-                        io.github.carlos_emr.carlos.utility.MiscUtils.getLogger().warn(
-                                "Shortcut history: detail lookup failed for billing_no={}",
-                                billingNo, detailEx);
-                    }
                     Properties detail = new Properties();
-                    detail.setProperty("service_code", String.join(", ", serSeen));
-                    detail.setProperty("diagnostic_code", String.join(", ", dxSeen));
+                    detail.setProperty("service_code", nullToEmpty(iobj.serviceCode()));
+                    detail.setProperty(DIAGNOSTIC_CODE, nullToEmpty(iobj.getDx()));
+
+                    billingHistory.add(p);
                     billingHistoryDetails.add(detail);
-                }
-            } else {
-                List<?> aL = billingClaimQueryService.getBillingHist(demoNo, 5, 0, null);
-                // aL contains alternating pairs of (BillingClaimHeaderDto, BillingClaimItemDto).
-                // Walk pairwise; per-pair try/catch so a single bad pair doesn't
-                // strip the surrounding good rows.
-                for (int i = 0; i + 1 < aL.size(); i += 2) {
-                    try {
-                        BillingClaimHeaderDto obj = (BillingClaimHeaderDto) aL.get(i);
-                        BillingClaimItemDto iobj = (BillingClaimItemDto) aL.get(i + 1);
-                        // Build BOTH Properties before adding either to the
-                        // parent lists. If detail construction throws, neither
-                        // list is mutated — keeps billingHistory and
-                        // billingHistoryDetails strictly in sync at index
-                        // boundaries so the JSP iteration can pair them
-                        // positionally.
-                        Properties p = new Properties();
-                        p.setProperty("billing_no", nullToEmpty(String.valueOf(obj.getId())));
-                        p.setProperty("billing_date", nullToEmpty(obj.billingDate()));
-                        p.setProperty("visitdate", obj.admissionDate() == null ? "" : obj.admissionDate());
-                        p.setProperty("visitType", nullToEmpty(obj.visitType()));
-                        p.setProperty("clinic_ref_code", nullToEmpty(obj.facilityNumber()));
-                        String updateDt = obj.updateDateTime();
-                        p.setProperty("update_date", updateDt != null && updateDt.length() >= 10 ? updateDt.substring(0, 10) : nullToEmpty(updateDt));
-
-                        Properties detail = new Properties();
-                        detail.setProperty("service_code", nullToEmpty(iobj.serviceCode()));
-                        detail.setProperty("diagnostic_code", nullToEmpty(iobj.getDx()));
-
-                        billingHistory.add(p);
-                        billingHistoryDetails.add(detail);
-                    } catch (ClassCastException ccEx) {
-                        historyPartialRowCount++;
-                        Logger logger = MiscUtils.getLogger();
-                        if (logger.isErrorEnabled()) {
-                            logger.error("Shortcut history: data-shape regression at pair index {}; demo omitted from log",
-                                    i, ccEx);
-                        }
-                    } catch (RuntimeException rowEx) {
-                        historyPartialRowCount++;
-                        Logger logger = MiscUtils.getLogger();
-                        if (logger.isWarnEnabled()) {
-                            logger.warn("Shortcut history: skipping malformed pair at index {}; demo omitted from log",
-                                    i, rowEx);
-                        }
+                } catch (ClassCastException ccEx) {
+                    historyPartialRowCount++;
+                    Logger logger = MiscUtils.getLogger();
+                    if (logger.isErrorEnabled()) {
+                        logger.error("Shortcut history: data-shape regression at pair index {}; demo omitted from log",
+                                i, ccEx);
+                    }
+                } catch (RuntimeException rowEx) {
+                    historyPartialRowCount++;
+                    Logger logger = MiscUtils.getLogger();
+                    if (logger.isWarnEnabled()) {
+                        logger.warn("Shortcut history: skipping malformed pair at index {}; demo omitted from log",
+                                i, rowEx);
                     }
                 }
             }
@@ -351,17 +270,17 @@ public class BillingShortcutPg1ViewModelAssembler {
         }
 
         // Default-value resolution for dxCode / visitType / clinicView / visitdate
-        String dxCode = getDefaultValue(request.getParameter("dxCode"), billingHistoryDetails, "diagnostic_code");
+        String dxCode = getDefaultValue(request.getParameter("dxCode"), billingHistoryDetails, DIAGNOSTIC_CODE);
 
-        String xmlVisitType = getDefaultValue(request.getParameter("xml_visittype"), billingHistory, "visitType");
+        String xmlVisitType = getDefaultValue(request.getParameter("xml_visittype"), billingHistory, VISIT_TYPE);
         if (!xmlVisitType.isEmpty()) {
             visitType = xmlVisitType;
         }
-        String xmlLocation = getDefaultValue(request.getParameter("xml_location"), billingHistory, "clinic_ref_code");
+        String xmlLocation = getDefaultValue(request.getParameter("xml_location"), billingHistory, CLINIC_REF_CODE);
         if (!xmlLocation.isEmpty()) {
             clinicView = xmlLocation;
         }
-        String xmlVdate = getDefaultValue(request.getParameter("xml_vdate"), billingHistory, "visitdate");
+        String xmlVdate = getDefaultValue(request.getParameter("xml_vdate"), billingHistory, VISIT_DATE);
         String visitDate = xmlVdate.isEmpty() ? "" : xmlVdate;
 
         // Service-code grid (3 columns) + premium flags
@@ -451,7 +370,7 @@ public class BillingShortcutPg1ViewModelAssembler {
         // Per-service-code echoes (code_xml_<code> = "checked", unit_xml_<code> = unit count).
         for (List<Properties> grid : java.util.Arrays.asList(g1.entries, g2.entries, g3.entries)) {
             for (Properties p : grid) {
-                String code = p.getProperty("serviceCode", "");
+                String code = p.getProperty(SERVICE_CODE, "");
                 if (code.isEmpty()) continue;
                 String codeKey = "code_xml_" + code;
                 String unitKey = "unit_xml_" + code;
@@ -481,10 +400,6 @@ public class BillingShortcutPg1ViewModelAssembler {
         // raw value).
         ResolvedAssgProviderDisplay assgProviderDisplay =
                 resolveAssgProviderDisplay(request, assignedProviderNo);
-
-        // isNewONbilling property: drives the legacy/new history-table
-        // branch at the bottom of billingShortcutPg1.jsp.
-        boolean isNewOnBillingFlag = "true".equals(props.getProperty("isNewONbilling", ""));
 
         // Admission date: blank unless visit type starts with "02" or "04",
         // in which case it equals visitDate. Matches legacy JSP scriptlet.
@@ -524,6 +439,7 @@ public class BillingShortcutPg1ViewModelAssembler {
                 .errorMessage(demoLoad.errorMessage)
                 .warningMessage(demoLoad.warningMessage)
                 .msg(msg)
+                .notices(demoLoad.notices)
                 .billingHistory(billingHistory)
                 .billingHistoryDetails(billingHistoryDetails)
                 .historyUnavailable(historyUnavailable)
@@ -547,7 +463,6 @@ public class BillingShortcutPg1ViewModelAssembler {
                 .currentFormName(currentFormName)
                 .assgProviderDisplay(assgProviderDisplay.value())
                 .assignedProviderUnavailable(assgProviderDisplay.unavailable())
-                .newOnBilling(isNewOnBillingFlag)
                 .admissionDate(admissionDate)
                 .build();
     }
@@ -604,7 +519,7 @@ public class BillingShortcutPg1ViewModelAssembler {
                 billingServiceDao.findBillingServiceAndCtlBillingServiceByMagic(ctlBillForm, serviceGroup, billReferenceDate)) {
             Properties p = new Properties();
             headerTitle = row.serviceGroupName();
-            p.setProperty("serviceCode", row.serviceCode());
+            p.setProperty(SERVICE_CODE, row.serviceCode());
             p.setProperty("serviceDesc", row.description());
             p.setProperty("serviceDisp", row.value());
             p.setProperty("servicePercentage", Misc.getStr(row.percentage(), ""));
@@ -614,7 +529,7 @@ public class BillingShortcutPg1ViewModelAssembler {
         if (!entries.isEmpty()) {
             List<String> svcCodes = new ArrayList<>();
             for (Properties p : entries) {
-                svcCodes.add(p.getProperty("serviceCode"));
+                svcCodes.add(p.getProperty(SERVICE_CODE));
             }
             for (CtlBillingServicePremium pr : ctlBillingServicePremiumDao.findByServceCodes(svcCodes)) {
                 propPremium.put(pr.getServiceCode(), "A");
@@ -686,20 +601,31 @@ public class BillingShortcutPg1ViewModelAssembler {
         StringBuilder warning = new StringBuilder();
         String errorFlag = "";
 
+        List<BillingShortcutPg1ViewModel.BannerNotice> errorNotices = new ArrayList<>();
+        List<BillingShortcutPg1ViewModel.BannerNotice> warningNotices = new ArrayList<>();
+
         if (demo.getHin() == null || demo.getHin().isEmpty()) {
             warning.append("<br><b><font color='orange'>Warning: The patient does not have a valid HIN. </font></b><br>");
+            warningNotices.add(new BillingShortcutPg1ViewModel.BannerNotice(
+                    "warning", "Warning: The patient does not have a valid HIN. ", true));
         }
         if (!load.referralDoctorOhip.isEmpty() && load.referralDoctorOhip.length() != 6) {
             warning.append("<br><font color='orange'>Warning: the referral doctor's no is wrong. </font><br>");
+            warningNotices.add(new BillingShortcutPg1ViewModel.BannerNotice(
+                    "warning", "Warning: the referral doctor's no is wrong. ", false));
         }
         if (load.dob.length() != 8) {
             errorFlag = "1";
             error.append("<br><b><font color='red'>Error: The patient does not have a valid DOB. </font></b><br>");
+            errorNotices.add(new BillingShortcutPg1ViewModel.BannerNotice(
+                    "error", "Error: The patient does not have a valid DOB. ", true));
         }
 
         load.errorFlag = errorFlag;
         load.errorMessage = error.toString();
         load.warningMessage = warning.toString();
+        load.notices = new ArrayList<>(errorNotices);
+        load.notices.addAll(warningNotices);
         return load;
     }
 
@@ -719,6 +645,7 @@ public class BillingShortcutPg1ViewModelAssembler {
         String errorFlag = "";
         String errorMessage = "";
         String warningMessage = "";
+        List<BillingShortcutPg1ViewModel.BannerNotice> notices = new ArrayList<>();
     }
 
 

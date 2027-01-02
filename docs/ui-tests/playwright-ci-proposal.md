@@ -160,7 +160,7 @@ on:
     paths:
       - 'src/main/webapp/**'
       - 'src/main/resources/**'
-      - 'src/main/java/**/*2Action.java'
+      - 'src/main/java/**/*Controller.java'
       - 'src/main/java/**/*Filter*.java'
       - 'src/main/java/**/web/**'
       - 'src/main/java/**'
@@ -855,7 +855,7 @@ jobs:
   `fax-configure` is the one known.** A read of three checks that stage an active `SRFAX` `fax_config` row by
   SQL (`rx-fax-signature-stamp`, `rx-fax-record-binding`, `fax-queue-admin`) found nothing that should reach
   the provider: in the source the fax scheduler starts only at boot when an active account exists
-  (`FaxSchedulerJob.initialize`) or from the Configure Fax admin actions (`ConfigureFax2Action`, through
+  (`FaxSchedulerJob.initialize`) or from the Configure Fax admin actions (`ConfigureFaxController`, through
   `FaxManagerImpl`), and the dev stack has no active account at boot. That is a reading of scripts and source,
   not an observation of a running stack. Confirm it on the first dispatch run, on a
   runner whose outbound connections you can see, before the cron is enabled.

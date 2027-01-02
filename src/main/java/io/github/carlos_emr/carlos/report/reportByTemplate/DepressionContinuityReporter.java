@@ -49,7 +49,6 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpreadsheetCsv;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -58,22 +57,34 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @author rjonasz
  */
 public class DepressionContinuityReporter implements Reporter {
+    private final ReportManager reportManager;
+    private final BillingONCHeader1Dao billingDao;
+    private final OscarAppointmentDao appointmentDao;
     private StringBuilder rsHtml = new StringBuilder();
     private StringBuilder csv = new StringBuilder();
     private Map<String, StringBuilder> demographics = new LinkedHashMap<>();
     private Map<String, StringBuilder> csvMap = new LinkedHashMap<>();
 
     /**
-     * Creates a new instance of DepressionContinuityReporter
+     * Creates a new instance of DepressionContinuityReporter.
+     *
+     * @param reportManager ReportManager used to load template metadata
+     * @param billingDao BillingONCHeader1Dao used to query diagnosis/billing cohort rows
+     * @param appointmentDao OscarAppointmentDao used to query patient appointments
      */
-    public DepressionContinuityReporter() {
+    public DepressionContinuityReporter(ReportManager reportManager,
+                                        BillingONCHeader1Dao billingDao,
+                                        OscarAppointmentDao appointmentDao) {
+        this.reportManager = reportManager;
+        this.billingDao = billingDao;
+        this.appointmentDao = appointmentDao;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public boolean generateReport(HttpServletRequest request) {
         String templateId = request.getParameter("templateId");
-        ReportObject curReport = (new ReportManager()).getReportTemplateNoParam(templateId);
+        ReportObject curReport = reportManager.getReportTemplateNoParam(templateId);
         Date diag_date_from = ConversionUtils.fromDateString(request.getParameter("diag_date_from"));
         Date diag_date_to = ConversionUtils.fromDateString(request.getParameter("diag_date_to"));
         Date visit_date_from = ConversionUtils.fromDateString(request.getParameter("visit_date_from"));
@@ -97,8 +108,6 @@ public class DepressionContinuityReporter implements Reporter {
             return false;
         }
 
-        BillingONCHeader1Dao bDao = SpringUtils.getBean(BillingONCHeader1Dao.class);
-
         String cohortSQL = " -- N/A -- Migrated to JPA ";
         String apptSQL = " -- N/A -- Migrated to JPA ";
 
@@ -108,7 +117,7 @@ public class DepressionContinuityReporter implements Reporter {
             csv = this.makeCSVHeader();
             demographics.clear();
             csvMap.clear();
-            for (Object[] o : bDao.findDemographicsAndBillingsByDxAndServiceDates(dxCodes, diag_date_from, diag_date_to)) {
+            for (Object[] o : billingDao.findDemographicsAndBillingsByDxAndServiceDates(dxCodes, diag_date_from, diag_date_to)) {
                 Demographic d = (Demographic) o[0];
                 BillingONItem bi = (BillingONItem) o[2];
                 String demographicNo = d.getDemographicNo().toString();
@@ -162,11 +171,10 @@ public class DepressionContinuityReporter implements Reporter {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private void addAppt(Date from, Date to, Boolean odd) {
-        OscarAppointmentDao dao = SpringUtils.getBean(OscarAppointmentDao.class);
         Set<String> setDemo = demographics.keySet();
         if (setDemo.isEmpty()) return;
         Set<String> rendered = new HashSet<>();
-        for (Object[] o : dao.findAppointmentsByDemographicIds(setDemo, from, to)) {
+        for (Object[] o : appointmentDao.findAppointmentsByDemographicIds(setDemo, from, to)) {
 
             String p1 = ConversionUtils.toDateString(NativeQueryValues.asDate(o[0]));    // "a.appointment_date, " +
             String p2 = (String) o[1]; //"concat(pAppt.first_name, ' ', pAppt.last_name), " +

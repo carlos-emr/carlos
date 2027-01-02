@@ -74,6 +74,9 @@ public class PharmacyService extends AbstractServiceImpl {
     private final SecurityInfoManager securityInfoManager;
 
     @Autowired
+    private PhoneOriginalDao phoneOriginalDao;
+
+    @Autowired
     public PharmacyService(PharmacyInfoDao pharmacyInfoDao, SecurityInfoManager securityInfoManager) {
         this.pharmacyInfoDao = pharmacyInfoDao;
         this.securityInfoManager = securityInfoManager;
@@ -177,8 +180,7 @@ public class PharmacyService extends AbstractServiceImpl {
         var originals = new java.util.ArrayList<PhoneOriginalRow>();
         for (var input : inputs) input.archive(originals, saved.getId(), input.normalized(), false);
         MachinePhoneInput.archiveNote(originals, saved.getId(), notes, saved.getNotes(), inputs);
-        if (!originals.isEmpty()) io.github.carlos_emr.carlos.utility.SpringUtils.getBean(PhoneOriginalDao.class)
-                .save(originals, saved.getId().toString());
+        if (!originals.isEmpty()) phoneOriginalDao.save(originals, saved.getId().toString());
         return converter.getAsTransferObject(getLoggedInInfo(), saved);
     }
 

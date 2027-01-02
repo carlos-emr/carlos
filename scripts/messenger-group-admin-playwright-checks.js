@@ -27,7 +27,7 @@
  * WHAT IT DRIVES, THE WAY AN ADMINISTRATOR DOES. Schedule > Administration >
  * System Management > Messenger Group Admin, which the Administration shell
  * AJAX-injects into #dynamic-content (the page's own scripts then run inside
- * the shell, so a check that opened /messenger?method=fetch directly would test
+ * the shell, so a check that opened /messenger directly would test
  * a shape no operator sees). Then:
  *
  *   a. Manage Contacts lists the active fixture provider and lists NO negative
@@ -170,7 +170,7 @@ async function revealAdminLink(adminPage, selector) {
 async function postAdd(page, memberId, groupId) {
   return page.evaluate(({ member, group }) => new Promise((resolve) => {
     // eslint-disable-next-line no-undef
-    $.post(`${window.ctx}/messenger?method=add&member=${encodeURIComponent(member)}&group=${encodeURIComponent(group)}`)
+    $.post(`${window.ctx}/messenger/AddMember?member=${encodeURIComponent(member)}&group=${encodeURIComponent(group)}`)
       .always((dataOrXhr, _status, xhrOrError) => {
         const xhr = dataOrXhr && dataOrXhr.status !== undefined ? dataOrXhr : xhrOrError;
         resolve({ status: xhr.status, body: xhr.responseText });
@@ -178,13 +178,13 @@ async function postAdd(page, memberId, groupId) {
   }), { member: memberId, group: String(groupId) });
 }
 
-async function postMutation(page, query, endpoint = '/messenger') {
-  return page.evaluate(({ queryString, route }) => new Promise(resolve => {
-    $.post(`${window.ctx}${route}?${queryString}`).always((dataOrXhr, _status, xhrOrError) => {
+async function postMutation(page, address) {
+  return page.evaluate(target => new Promise(resolve => {
+    $.post(`${window.ctx}${target}`).always((dataOrXhr, _status, xhrOrError) => {
       const xhr = dataOrXhr && dataOrXhr.status !== undefined ? dataOrXhr : xhrOrError;
       resolve({ status: xhr.status, body: xhr.responseText });
     });
-  }), { queryString: query, route: endpoint });
+  }), address);
 }
 
 // Consume only the deliberately exercised failures, by exact method, URL,
@@ -255,7 +255,7 @@ async function main() {
     wireStrictPage(adminPage, 'administration', recorder);
 
     // System Management > Messenger Group Admin, injected into the shell.
-    const adminLink = await revealAdminLink(adminPage, 'a.contentLink[href$="/messenger?method=fetch"]');
+    const adminLink = await revealAdminLink(adminPage, 'a.contentLink[href$="/messenger"]');
     await clickInjectsPanel(adminPage, adminLink, { marker: '#local-contacts', timeout: TIMEOUT });
     await assertNotErrorPage(adminPage, 'messenger group admin');
 
@@ -279,7 +279,7 @@ async function main() {
     await adminPage.locator('#new-group-name').fill(groupName);
     await Promise.all([
       adminPage.waitForResponse((response) => response.request().method() === 'GET'
-        && /\/messenger\?method=fetch/.test(response.url()), { timeout: TIMEOUT }),
+        && /\/messenger(?:\?|$)/.test(response.url()), { timeout: TIMEOUT }),
       adminPage.locator('#add-group-btn').click(),
     ]);
     const groupIdText = sql.value(`SELECT groupID FROM groups_tbl WHERE groupDesc=${sqlString(groupName)} LIMIT 1`);
@@ -319,7 +319,7 @@ async function main() {
     assert(await addButton.isEnabled(), 'Add Contact stayed disabled after a contact was picked');
     const [addResponse] = await Promise.all([
       adminPage.waitForResponse((response) => response.request().method() === 'POST'
-        && /\/messenger\?method=add&/.test(response.url()), { timeout: TIMEOUT }),
+        && /\/messenger\/AddMember\?/.test(response.url()), { timeout: TIMEOUT }),
       addButton.click(),
     ]);
     assert(addResponse.status() === 200, `adding the contact answered HTTP ${addResponse.status()}`);
@@ -347,7 +347,7 @@ async function main() {
     // d. Picking the same provider again is stopped in the page; nothing is posted.
     let duplicatePosts = 0;
     const countAdds = (request) => {
-      if (request.method() === 'POST' && /\/messenger\?method=add&/.test(request.url())) {
+      if (request.method() === 'POST' && /\/messenger\/AddMember\?/.test(request.url())) {
         duplicatePosts += 1;
       }
     };
@@ -366,15 +366,15 @@ async function main() {
     const probe = await context.newPage();
     wireStrictPage(probe, 'duplicate-probe', recorder);
     const expectedResponses = [];
-    const expectFailure = (query, status, count = 1) => expectedResponses.push({
-      method: 'POST', url: appUrl(config.baseUrl, `/messenger?${query}`), status, count,
+    const expectFailure = (address, status, count = 1) => expectedResponses.push({
+      method: 'POST', url: appUrl(config.baseUrl, address), status, count,
     });
     const expectAddFailure = (member, group, status, count = 1) => expectFailure(
-      `method=add&member=${encodeURIComponent(member)}&group=${encodeURIComponent(String(group))}`, status, count);
+      `/messenger/AddMember?member=${encodeURIComponent(member)}&group=${encodeURIComponent(String(group))}`, status, count);
     expectAddFailure(memberId, state.groupId, 409);
     expectAddFailure(memberId, 0, 409);
     expectAddFailure(memberId, 'abc', 400);
-    await gotoApp(probe, config.baseUrl, '/messenger?method=fetch');
+    await gotoApp(probe, config.baseUrl, '/messenger');
     await probe.locator('#local-contacts').waitFor({ state: 'attached', timeout: TIMEOUT });
     const groupDuplicate = await postAdd(probe, memberId, state.groupId);
     assert(groupDuplicate.status === 409 && /"reason":"duplicate"/.test(groupDuplicate.body),
@@ -391,7 +391,7 @@ async function main() {
     await probe.locator(`#group-member-list-${state.groupId} [data-member-key^="${state.activeProviderNo}-"]`)
       .first().waitFor({ state: 'visible', timeout: TIMEOUT });
     await probe.locator(`#duplicate-member-${state.groupId}`).waitFor({ state: 'visible', timeout: TIMEOUT });
-    const refreshUrl = appUrl(config.baseUrl, '/messenger?method=fetch');
+    const refreshUrl = appUrl(config.baseUrl, '/messenger');
     expectedResponses.push({ method: 'GET', url: refreshUrl, status: 503, count: 1 });
     expectAddFailure(memberId, state.groupId, 409);
     await probe.route(refreshUrl, route => route.fulfill({ status: 503, body: 'Unavailable' }));
@@ -404,7 +404,7 @@ async function main() {
     for (const malformed of ['abc-def', '-9-0-145', '123--1', '123-0-2147483648', '123-0-1-2-3']) {
       const rejected = await postAdd(probe, malformed, state.groupId);
       // A double hyphen is also a SQL-comment signature rejected by the WAF.
-      // Action tests still require HTTP 400 when that value reaches Struts.
+      // Action tests still require HTTP 400 when that value reaches the page.
       const expected = malformed === '123--1' ? [400, 403] : [400];
       assert(expected.includes(rejected.status), `malformed contact answered unexpected HTTP ${rejected.status}`);
       expectAddFailure(malformed, state.groupId, rejected.status);
@@ -416,7 +416,7 @@ async function main() {
     // The checkbox rollback listener is installed by the page's loaded scripts.
     await probe.reload({ waitUntil: 'load' });
     expectAddFailure(memberId, 0, 503);
-    const addUrl = /\/messenger\?method=add&/;
+    const addUrl = /\/messenger\/AddMember\?/;
     await probe.route(addUrl, route => route.fulfill({
       status: 503, contentType: 'application/json', body: '{"success":false}',
     }));
@@ -440,10 +440,10 @@ async function main() {
     assert(memberRows(state.groupId) === 1, 'concurrent adds did not leave exactly one group membership');
     assert(memberRows(0) === 1, 'concurrent adds did not leave exactly one registry membership');
     await probe.reload({ waitUntil: 'load' });
-    expectFailure(`method=remove&member=${encodeURIComponent(memberId)}`, 503);
-    expectFailure(`method=remove&member=${encodeURIComponent(memberId)}&group=${state.groupId}`, 503);
-    expectFailure(`method=remove&group=${state.groupId}`, 503);
-    const removeUrl = /\/messenger\?method=remove&/;
+    expectFailure(`/messenger/RemoveMember?member=${encodeURIComponent(memberId)}`, 503);
+    expectFailure(`/messenger/RemoveGroupMember?member=${encodeURIComponent(memberId)}&group=${state.groupId}`, 503);
+    expectFailure(`/messenger/DeleteGroup?group=${state.groupId}`, 503);
+    const removeUrl = /\/messenger\/(?:RemoveMember|RemoveGroupMember|DeleteGroup)\?/;
     await probe.route(removeUrl, route => route.fulfill({ status: 503, body: 'Unavailable' }));
     await fixtureBox.click();
     await probe.locator('#membership-error').waitFor({ state: 'visible', timeout: TIMEOUT });
@@ -460,8 +460,8 @@ async function main() {
     await probe.locator('#membership-error').waitFor({ state: 'visible', timeout: TIMEOUT });
     assert(await probe.locator(`#group-${state.groupId}`).count() === 1, 'failed group deletion hid the group');
     await probe.unroute(removeUrl);
-    expectFailure(`method=create&groupName=${encodeURIComponent(groupName + ' rejected')}`, 503);
-    const createUrl = /\/messenger\?method=create&/;
+    expectFailure(`/messenger/CreateGroup?groupName=${encodeURIComponent(groupName + ' rejected')}`, 503);
+    const createUrl = /\/messenger\/CreateGroup\?/;
     await probe.route(createUrl, route => route.fulfill({ status: 503, body: 'Unavailable' }));
     await probe.locator('a.nav-link[href="#new-group"]').click();
     await probe.locator('#new-group-name').fill(groupName + ' rejected');
@@ -474,56 +474,56 @@ async function main() {
 
     // Use a non-signature overflow value so the request reaches application validation
     // through the WAF; its built-in integer-overflow signatures reject 2147483648 first.
-    for (const query of [
-      'method=remove&group=abc',
-      `method=remove&member=123-2147483648&group=${state.groupId}`,
-      `method=create&groupName=${encodeURIComponent(childGroupName)}&parentId=2147483649`,
-      'method=create&groupName=',
-      'method=delete&grpNo=abc',
-      `method=update&grpNo=${state.groupId}`,
-      `method=update&grpNo=${state.groupId}&update=${encodeURIComponent('Update group members')}&delete=${encodeURIComponent('Delete this group')}`,
+    for (const address of [
+      '/messenger/DeleteGroup?group=abc',
+      '/messenger/DeleteGroup',
+      `/messenger/RemoveGroupMember?member=123-2147483648&group=${state.groupId}`,
+      `/messenger/RemoveGroupMember?member=${encodeURIComponent(memberId)}`,
+      `/messenger/CreateGroup?groupName=${encodeURIComponent(childGroupName)}&parentId=2147483649`,
+      '/messenger/CreateGroup?groupName=',
+      '/messenger/RenameGroup?group=abc&groupName=Renamed',
+      `/messenger/RenameGroup?group=${state.groupId}&groupName=`,
     ]) {
-      expectFailure(query, 400);
-      const result = await postMutation(probe, query);
-      assert(result.status === 400, `malformed group mutation returned ${result.status}: ${query}`);
+      expectFailure(address, 400);
+      const result = await postMutation(probe, address);
+      assert(result.status === 400, `malformed group mutation returned ${result.status}: ${address}`);
     }
+    assert(memberRows(0) === 1 && memberRows(state.groupId) === 1, 'a refused mutation changed a membership');
     const childCreated = await postMutation(probe,
-      `method=create&groupName=${encodeURIComponent(childGroupName)}&parentId=${state.groupId}`);
+      `/messenger/CreateGroup?groupName=${encodeURIComponent(childGroupName)}&parentId=${state.groupId}`);
     assert(childCreated.status === 200, 'could not create the owned child-group fixture');
     state.childGroupId = Number(sql.value(`SELECT groupID FROM groups_tbl WHERE groupDesc=${sqlString(childGroupName)}`));
     assert(Number.isSafeInteger(state.childGroupId) && state.childGroupId > 0, 'missing child-group fixture');
     assert((await postAdd(probe, `${state.activeProviderNo}-0-149`, state.childGroupId)).status === 200,
       'could not add the child membership with clinic metadata');
-    const replaceSelected = `method=update&grpNo=${state.childGroupId}&update=${encodeURIComponent('Update group members')}&providers=${state.activeProviderNo}`;
-    assert((await postMutation(probe, replaceSelected)).status === 200, 'legacy replacement of a live group failed');
     assert(sql.value(`SELECT clinicLocationNo FROM groupMembers_tbl WHERE groupID=${state.childGroupId} AND provider_no=${sqlString(state.activeProviderNo)}`) === '149',
-      'legacy replacement discarded the selected contact clinic metadata');
-    const removeParent = `method=remove&group=${state.groupId}`;
+      'the membership was stored without the clinic location of the contact');
+    const removeParent = `/messenger/DeleteGroup?group=${state.groupId}`;
     expectFailure(removeParent, 409);
     assert((await postMutation(probe, removeParent)).status === 409, 'parent with children was deleted');
     assert(sql.value(`SELECT COUNT(*) FROM groups_tbl WHERE groupID=${state.groupId}`) === '1',
       'parent-group rejection still deleted its row');
-    assert((await postMutation(probe, `method=remove&group=${state.childGroupId}`)).status === 200,
+    assert((await postMutation(probe, `/messenger/RenameGroup?group=${state.childGroupId}&groupName=${encodeURIComponent(`${childGroupName} renamed`)}`)).status === 200,
+      'could not rename the child fixture');
+    assert(sql.value(`SELECT groupDesc FROM groups_tbl WHERE groupID=${state.childGroupId}`) === `${childGroupName} renamed`,
+      'renaming the child fixture did not store the name');
+    assert((await postMutation(probe, `/messenger/DeleteGroup?group=${state.childGroupId}`)).status === 200,
       'could not delete the child fixture');
-    for (const providers of ['', `&providers=${encodeURIComponent(state.activeProviderNo)}`]) {
-      const staleUpdate = `method=update&grpNo=${state.childGroupId}&update=${encodeURIComponent('Update group members')}${providers}`;
-      expectFailure(staleUpdate, 400);
-      assert((await postMutation(probe, staleUpdate)).status === 400, 'stale legacy replacement did not return 400');
-    }
     assert(sql.value(`SELECT COUNT(*) FROM groupMembers_tbl WHERE groupID=${state.childGroupId}`) === '0',
-      'stale replacement created orphan memberships');
-    for (const type of ['1', '2']) {
-      const query = `type2=${type}&parentID=${state.childGroupId}&groupName=${encodeURIComponent(childGroupName)}`;
-      expectedResponses.push({ method: 'POST', url: appUrl(config.baseUrl, `/messenger/AddGroup?${query}`), status: 400, count: 1 });
-      assert((await postMutation(probe, query, '/messenger/AddGroup')).status === 400,
-        'legacy create/rename of a deleted group did not return 400');
+      'deleting a group left memberships behind');
+    for (const address of [
+      `/messenger/CreateGroup?parentId=${state.childGroupId}&groupName=${encodeURIComponent(childGroupName)}`,
+      `/messenger/RenameGroup?group=${state.childGroupId}&groupName=${encodeURIComponent(childGroupName)}`,
+    ]) {
+      expectFailure(address, 400);
+      assert((await postMutation(probe, address)).status === 400, `a deleted group was accepted: ${address}`);
     }
     const readMutation = await probe.request.get(appUrl(config.baseUrl,
-      `/messenger/AddGroup?type2=1&parentID=${state.groupId}&groupName=${encodeURIComponent(childGroupName)}`));
-    assert(readMutation.status() === 405, 'legacy group creation accepted GET');
+      `/messenger/CreateGroup?parentId=${state.groupId}&groupName=${encodeURIComponent(childGroupName)}`));
+    assert(readMutation.status() === 405, 'group creation accepted GET');
     assert(sql.value(`SELECT COUNT(*) FROM groups_tbl WHERE groupDesc=${sqlString(childGroupName)}`) === '0',
-      'rejected legacy creation still wrote a group');
-    console.log('PASS malformed mutations, stale legacy updates, and child-group protection');
+      'rejected creation still wrote a group');
+    console.log('PASS malformed mutations, deleted groups, and child-group protection');
     await probe.waitForLoadState('networkidle');
     assertExpectedProbeResponses(recorder, expectedResponses);
     console.log('PASS malformed contacts, failure recovery, and concurrent membership creation');
@@ -536,7 +536,7 @@ async function main() {
     sql.execute('INSERT INTO groupMembers_tbl (groupID,provider_No,facilityId) VALUES'
       + ` (${Number(state.groupId)},${sqlString(state.activeProviderNo)},0),`
       + ` (${Number(state.groupId)},${sqlString(state.deactivatedProviderNo)},0)`);
-    await gotoApp(adminPage, config.baseUrl, '/messenger?method=fetch');
+    await gotoApp(adminPage, config.baseUrl, '/messenger');
     await adminPage.locator('a.nav-link[href="#manageGroups"]').click();
     await adminPage.locator(`a.nav-link[href="#group-${state.groupId}"]`).click();
     const groupMembers = adminPage.locator(`#group-member-list-${state.groupId}`);
@@ -548,7 +548,7 @@ async function main() {
     console.log('PASS legacy duplicate and retired group memberships');
     await Promise.all([
       adminPage.waitForResponse(response => response.request().method() === 'POST'
-        && /\/messenger\?method=remove&member=/.test(response.url()), { timeout: TIMEOUT }),
+        && /\/messenger\/RemoveGroupMember\?/.test(response.url()), { timeout: TIMEOUT }),
       groupMembers.locator('i.group-member').first().click(),
     ]);
     await groupMembers.locator('.contact-entry').waitFor({ state: 'detached', timeout: TIMEOUT });
@@ -556,7 +556,7 @@ async function main() {
     assert(memberRows(0) === 1, 'group removal also removed the registry membership');
     await Promise.all([
       adminPage.waitForResponse(response => response.request().method() === 'GET'
-        && /\/messenger\?method=fetch/.test(response.url()), { timeout: TIMEOUT }),
+        && /\/messenger(?:\?|$)/.test(response.url()), { timeout: TIMEOUT }),
       adminPage.locator(`#delete-${state.groupId}`).click(),
     ]);
     assert(sql.value(`SELECT COUNT(*) FROM groups_tbl WHERE groupID=${Number(state.groupId)}`) === '0',
@@ -564,7 +564,7 @@ async function main() {
     await adminPage.locator('a.nav-link[href="#addContacts"]').click();
     await Promise.all([
       adminPage.waitForResponse(response => response.request().method() === 'POST'
-        && /\/messenger\?method=remove&member=/.test(response.url()), { timeout: TIMEOUT }),
+        && /\/messenger\/RemoveMember\?/.test(response.url()), { timeout: TIMEOUT }),
       adminPage.locator(`#local-contacts input[type="checkbox"][value="${memberId}"]`).uncheck(),
     ]);
     assert(memberRows(0) === 0, 'removing the contact left its registry membership');

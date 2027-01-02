@@ -27,7 +27,7 @@ import org.apache.logging.log4j.Logger;
 /**
  * Shared response policy for unauthenticated requests that reach protected routes.
  *
- * <p>{@link LoginFilter} is the canonical authentication gate, but migrated Struts actions keep
+ * <p>{@link LoginFilter} is the canonical authentication gate, but other filters and servlets keep
  * lightweight session checks as defence-in-depth. Keeping the response decision here prevents
  * those fallback checks from drifting into route-specific redirect/status-code choices.</p>
  *
@@ -39,22 +39,20 @@ import org.apache.logging.log4j.Logger;
 public final class UnauthenticatedRejectionResolver {
     private static final Logger LOGGER = MiscUtils.getLogger();
     private static final String LOGOUT_PATH = "/logoutPage";
-    /** The sign-in page, where {@code Logout2Action} itself sends the browser once it is done. */
+    /** The sign-in page, where {@code LogoutController} itself sends the browser once it is done. */
     private static final String SIGN_IN_PATH = "/index";
 
     /**
      * Paths whose unauthenticated responses are consumed by scripts, downloads, or generated
      * content clients. A request matches an entry exactly or as a child path, for example
-     * {@code /Download/file.pdf} matches {@code /Download} but {@code /Downloads} does not. The
+     * {@code /form/createpdf/a.pdf} matches {@code /form/createpdf} but {@code /form/createpdfs} does not. The
      * {@code List.of(...)} contents are unmodifiable, and the unit test pins the exact route
      * set so future migrations cannot accidentally change the rejection contract.
      */
     private static final List<String> STATUS_CODE_PATHS = List.of(
-            "/Download",
             "/patientlistbyappt",
             "/servlet/BackupDownload",
-            "/servlet/OscarDownload",
-            "/report/reportDownload",
+            "/billing/CA/ON/OhipFileDownload",
             "/contentRenderingServlet",
             "/imageRenderingServlet",
             "/eform/createpdf",

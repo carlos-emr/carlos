@@ -26,13 +26,14 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.List;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.decisionSupport.BillingGuidelines;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingAdmissionDateLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnFormViewModel;
-import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONFavouriteDao;
+import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONFavourite;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONFilenameDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
@@ -43,8 +44,6 @@ import io.github.carlos_emr.carlos.commn.dao.CtlBillingServicePremiumDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
-import io.github.carlos_emr.carlos.commn.dao.EFormDao;
-import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
@@ -52,6 +51,7 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.billing.CA.filters.CodeFilterManager;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFavouriteService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnLookupService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -96,6 +96,7 @@ class BillingOnFormViewModelAssemblerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private LoggedInInfo loggedInInfo;
     private BillingOnFormViewModelAssembler assembler;
+    private BillingFavouriteService favourites;
     private BillingAdmissionDateLoader admissionDateLoader;
     private BillingOnClaimLoader claimLoader;
     private io.github.carlos_emr.carlos.billings.ca.on.service.BillingSiteIdService siteIdService;
@@ -119,25 +120,12 @@ class BillingOnFormViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         CtlBillingTypeDao ctlBillingTypeDao = Mockito.mock(CtlBillingTypeDao.class);
         DiagnosticCodeDao diagnosticCodeDao = Mockito.mock(DiagnosticCodeDao.class);
 
-        // BillingOnLookupService is reached via SpringUtils.getBean at
-        // BillingOnFormViewModelAssembler:406 for the favourites dropdown lookup.
-        // Mock the service directly — registering its inner DAOs has no
-        // effect because the SpringUtils intercept looks the bean up in the
-        // mock registry and never constructs it.
         BillingOnLookupService billingONLookupService = Mockito.mock(BillingOnLookupService.class);
         OscarAppointmentDao oscarAppointmentDao = Mockito.mock(OscarAppointmentDao.class);
         ClinicLocationDao clinicLocationDao = Mockito.mock(ClinicLocationDao.class);
         BillingPaymentTypeDao billingPaymentTypeDao = Mockito.mock(BillingPaymentTypeDao.class);
-        BillingONFavouriteDao billingONFavouriteDao = Mockito.mock(BillingONFavouriteDao.class);
         BillingONFilenameDao billingONFilenameDao = Mockito.mock(BillingONFilenameDao.class);
         ProviderSiteDao providerSiteDao = Mockito.mock(ProviderSiteDao.class);
-
-        // Manual-billing fallback now resolves providerNo to userNo when
-        // apptProvider_no/xml_provider/providerview are all empty, which
-        // triggers ProviderPreferencesUIBean's static init (loads these DAOs
-        // via SpringUtils). Register stubs so the class loads.
-        EFormDao eFormDao = Mockito.mock(EFormDao.class);
-        EncounterFormDao encounterFormDao = Mockito.mock(EncounterFormDao.class);
 
         // SiteDao + ClinicNbrDao added so the new
         // BillingOnFormSiteContextComposer (multisite + RMA / clinic-nbr
@@ -166,18 +154,13 @@ class BillingOnFormViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         registerMock(OscarAppointmentDao.class, oscarAppointmentDao);
         registerMock(ClinicLocationDao.class, clinicLocationDao);
         registerMock(BillingPaymentTypeDao.class, billingPaymentTypeDao);
-        registerMock(BillingONFavouriteDao.class, billingONFavouriteDao);
         registerMock(BillingONFilenameDao.class, billingONFilenameDao);
         registerMock(ProviderSiteDao.class, providerSiteDao);
-        registerMock(EFormDao.class, eFormDao);
-        registerMock(EncounterFormDao.class, encounterFormDao);
         registerMock(io.github.carlos_emr.carlos.commn.dao.SiteDao.class, siteDao);
         registerMock(io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao.class, clinicNbrDao);
         registerMock(BillingOnLookupService.class, billingONLookupService);
         claimLoader = Mockito.mock(BillingOnClaimLoader.class);
         registerMock(BillingOnClaimLoader.class, claimLoader);
-
-        when(billingONLookupService.getBillingFavouriteList()).thenReturn(Collections.emptyList());
 
         // Default empty returns so the assembler doesn't NPE on any path.
         when(demographicManager.getDemographic(any(), anyString())).thenReturn(null);
@@ -196,6 +179,7 @@ class BillingOnFormViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         when(billingGuidelines.evaluateAndGetConsequences(any(), anyString(), anyString()))
                 .thenReturn(Collections.emptyList());
 
+        favourites = Mockito.mock(BillingFavouriteService.class);
         admissionDateLoader = Mockito.mock(BillingAdmissionDateLoader.class);
         siteIdService = Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.service.BillingSiteIdService.class);
 
@@ -204,6 +188,7 @@ class BillingOnFormViewModelAssemblerUnitTest extends CarlosUnitTestBase {
                 userPropertyDAO,
                 providerDao,
                 billingONLookupService,
+                favourites,
                 claimLoader,
                 new BillingOnFormDemographicLoader(demographicManager, professionalSpecialistDao),
                 new BillingOnFormBillFormResolver(ctlBillingServiceDao, providerPreferenceDao, myGroupDao),
@@ -213,7 +198,8 @@ class BillingOnFormViewModelAssemblerUnitTest extends CarlosUnitTestBase {
                 new BillingOnFormSiteContextComposer(
                         siteDao, oscarAppointmentDao, clinicNbrDao, providerDao),
                 siteIdService,
-                admissionDateLoader);
+                admissionDateLoader,
+                providerPreferenceDao);
     }
 
     @AfterEach
@@ -221,6 +207,18 @@ class BillingOnFormViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         if (billingGuidelinesMock != null) {
             billingGuidelinesMock.close();
         }
+    }
+
+    @Test
+    void shouldOfferTheFavouritesOfTheClinic_withTheTextThatTheFormFillsIn() {
+        BillingONFavourite favourite = new BillingONFavourite();
+        favourite.setName("Morning");
+        favourite.setServiceDx("A001A|1|1|250|");
+        when(favourites.findCurrent()).thenReturn(List.of(favourite));
+        request.setParameter("demographic_no", "1");
+
+        assertThat(assembler.assemble(request, loggedInInfo).getBillingFavouriteOptions())
+                .containsExactly(new BillingOnFormViewModel.BillingFavouriteOption("Morning", "A001A|1|1|250|"));
     }
 
     @Test

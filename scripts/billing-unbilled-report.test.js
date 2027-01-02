@@ -68,7 +68,7 @@ test('an unknown province value is an error of the run, not a default', () => {
 test('the BC routes this check treats as province-gated are the ones the interceptor refuses', () => {
   const interceptor = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos',
     'billings', 'ca', 'bc', 'pageUtil', 'BcBillingProvinceInterceptor.java'), 'utf8');
-  assert.match(interceptor, /actionName\.startsWith\("billing\/CA\/BC\/"\)/);
+  assert.match(interceptor, /address\.startsWith\("\/billing\/CA\/BC\/"\)/);
   for (const screen of SCREENS) {
     assert.equal(Boolean(screen.bcOnly), screen.path.startsWith('/billing/CA/BC/'), screen.path);
   }
@@ -78,7 +78,7 @@ test('neither unbilled report puts the patient name in its Bill link', () => {
   const root = path.join(__dirname, '..', 'src', 'main');
   const sources = [
     path.join(root, 'java', 'io', 'github', 'carlos_emr', 'carlos', 'billings', 'ca', 'on', 'assembler', 'BillingReportFragmentViewModelAssembler.java'),
-    path.join(root, 'webapp', 'WEB-INF', 'jsp', 'billing', 'CA', 'BC', 'billingReport_unbilled.jspf'),
+    path.join(root, 'java', 'io', 'github', 'carlos_emr', 'carlos', 'billings', 'ca', 'bc', 'pageUtil', 'BcBillingReportViewModelAssembler.java'),
   ];
   for (const file of sources) {
     const source = fs.readFileSync(file, 'utf8');

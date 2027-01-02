@@ -25,15 +25,13 @@ package io.github.carlos_emr.carlos.documentManager.upload;
 
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpSession;
-import java.io.File;
 import java.util.Locale;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Immutable input command representing a single multipart document upload request.
  *
- * @param uploadedFile temporary file bound via Struts {@code UploadedFilesAware}
- * @param originalFilename client-provided original filename
- * @param contentType client-provided MIME content type
+ * @param uploadedFile the file that was sent, or {@code null}
  * @param destination upload destination ({@code "incomingDocs"} or standard pending upload)
  * @param destFolder incoming subfolder ({@code "Fax"}, {@code "Mail"}, {@code "File"}, {@code "Refile"})
  * @param providerNo optional provider number for inbox routing
@@ -46,9 +44,7 @@ import java.util.Locale;
  * @since 2026-12-19
  */
 public record DocumentUploadCommand(
-        File uploadedFile,
-        String originalFilename,
-        String contentType,
+        MultipartFile uploadedFile,
         String destination,
         String destFolder,
         String providerNo,

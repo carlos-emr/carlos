@@ -46,6 +46,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { pageRoutes } = require('./page-routes');
 
 const WEBAPP = path.join(__dirname, '..', '..', 'src', 'main', 'webapp');
 
@@ -340,43 +341,17 @@ function auditSource(relativePath, source) {
 }
 
 /**
- * Struts routes whose result renders this file, so a host can be found by route.
+ * The addresses that render this file, so a host can be found by address.
  *
  * rx/ListDrugs.jsp has no <html> of its own: SearchDrug3.jsp fetches
  * `/rx/ViewListDrugs` and injects the markup into its own `drugProfile`
  * element. The token input it reads is therefore SearchDrug3's, and attributing
  * the rule to ListDrugs would report a page that cannot satisfy it.
  */
-function routesRenderingFile(strutsDirectory, jspPath, webappRoot = WEBAPP) {
-  // path.relative() AND THEN forward slashes, rather than cutting at a literal
-  // 'src/main/webapp'. The old form assumed POSIX separators in a path this
-  // module builds with path.join: on Windows it matched nothing, `suffix`
-  // stayed the whole absolute path, no action contained it, and every fragment
-  // lost its route-based host attribution. That surfaces (the unattributed
-  // assertion fires) rather than passing quietly, so this is portability rather
-  // than a live defect -- but the audit uses path.* everywhere else and there
-  // is no reason for one hand-rolled exception.
-  //
-  // Struts results are written with forward slashes whatever the platform, so
-  // the comparison normalises to those.
-  const suffix = `/${path.relative(webappRoot, jspPath).split(path.sep).join('/')}`;
-  const routes = [];
-  for (const name of fs.readdirSync(strutsDirectory)) {
-    if (!name.startsWith('struts') || !name.endsWith('.xml')) {
-      continue;
-    }
-    const xml = fs.readFileSync(path.join(strutsDirectory, name), 'utf8');
-    for (const action of xml.split('<action ').slice(1)) {
-      if (!action.includes(suffix)) {
-        continue;
-      }
-      const named = action.match(/name="([^"]+)"/);
-      if (named) {
-        routes.push(named[1]);
-      }
-    }
-  }
-  return routes;
+function routesRenderingFile(routes, jspPath, webappRoot = WEBAPP) {
+  // The table writes pages with forward slashes whatever the platform.
+  const page = `/${path.relative(webappRoot, jspPath).split(path.sep).join('/')}`;
+  return routes.filter((route) => route.pages.includes(page)).map((route) => route.address.slice(1));
 }
 
 /**
@@ -396,10 +371,11 @@ function routesRenderingFile(strutsDirectory, jspPath, webappRoot = WEBAPP) {
  * reported violation. Missing a real host is still the costlier direction, so
  * the match stays a substring; only comments are excluded.
  */
-function hostsOf(file, files, strutsDirectory, webappRoot = WEBAPP) {
-  const base = path.basename(file);
-  const routes = routesRenderingFile(strutsDirectory, file, webappRoot);
-  const needles = [base, ...routes];
+function hostsOf(file, files, routes, webappRoot = WEBAPP) {
+  const base = file.endsWith('.js')
+    ? path.relative(webappRoot, file).split(path.sep).join('/')
+    : path.basename(file);
+  const needles = [base, ...routesRenderingFile(routes, file, webappRoot)];
   return files.filter((candidate) => {
     if (candidate === file) {
       return false;
@@ -482,10 +458,22 @@ const isSelfContained = (source) => /<html\b/i.test(source);
 /** Audit the whole webapp. */
 function auditWebapp(options = {}) {
   const root = options.root || WEBAPP;
-  const strutsDirectory = options.strutsDirectory || path.join(root, 'WEB-INF', 'classes');
-  // The chart's pagehide beacon moved from a generated JSP into a static file.
-  // Keep auditing it against the documents that supply its token.
-  const files = options.files || [...jspFiles(root), path.join(root, 'js/newCaseManagementView.js')];
+  const routes = options.routes || pageRoutes();
+  // Chart and Rx medication-list scripts moved from generated JSPs into static files.
+  // Keep auditing them against the documents that supply their token (searchDrug.js
+  // fetches ViewListDrugs into SearchDrug3.jsp / carlosrx/SearchDrug.jsp).
+  const files = options.files || [
+    ...jspFiles(root),
+    path.join(root, 'js/newCaseManagementView.js'),
+    path.join(root, 'js/rx/listDrugs.js'),
+    path.join(root, 'js/carlosrx/listDrugs.js'),
+    path.join(root, 'js/rx/searchDrug.js'),
+    path.join(root, 'js/carlosrx/searchDrug.js'),
+  ];
+  const satisfiesToken = (hostSource) => BOOTSTRAP_INCLUDE.test(hostSource)
+    || hasServerToken(hostSource)
+    || hasRealPostForm(hostSource)
+    || INLINE_BOOTSTRAP.every((pattern) => pattern.test(hostSource));
   const repoRoot = path.join(root, '..', '..', '..');
   const results = [];
   const unattributed = [];
@@ -504,14 +492,23 @@ function auditWebapp(options = {}) {
 
     // A fragment that does not satisfy the rule itself is satisfied when every
     // page that renders it does -- the token input lives in the host document.
-    const directHosts = hostsOf(file, files, strutsDirectory, root);
-    // A shared script tag in a JSP fragment runs in each including document.
-    // An orphaned tag must still fail the audit.
-    const hosts = directHosts.flatMap(host => {
-      if (!file.endsWith('.js') || !host.endsWith('.jspf')) return [host];
-      const pages = hostsOf(host, files, strutsDirectory, root);
-      return pages.length ? pages : [host];
-    });
+    const directHosts = hostsOf(file, files, routes, root);
+    // A shared script tag in a JSP fragment or JS loader runs in each including/parent document.
+    // An orphaned fragment must still fail the audit.
+    const visited = new Set([file]);
+    const expandHost = (host) => {
+      if (visited.has(host)) return [];
+      const hostSource = fs.readFileSync(host, 'utf8');
+      if (!file.endsWith('.js') || satisfiesToken(hostSource) || isSelfContained(hostSource)) {
+        return [host];
+      }
+      const isExpandable = host.endsWith('.jspf') || host.endsWith('.js') || host.endsWith('.jsp');
+      if (!isExpandable) return [host];
+      visited.add(host);
+      const pages = hostsOf(host, files, routes, root).filter((page) => !visited.has(page));
+      return pages.length ? pages.flatMap(expandHost) : [host];
+    };
+    const hosts = [...new Set(directHosts.flatMap(expandHost))];
     if (hosts.length === 0) {
       unattributed.push({
         ...verdict,
@@ -520,13 +517,7 @@ function auditWebapp(options = {}) {
       });
       continue;
     }
-    const unsatisfiedHosts = hosts.filter((host) => {
-      const hostSource = fs.readFileSync(host, 'utf8');
-      return !(BOOTSTRAP_INCLUDE.test(hostSource)
-        || hasServerToken(hostSource)
-        || hasRealPostForm(hostSource)
-        || INLINE_BOOTSTRAP.every((pattern) => pattern.test(hostSource)));
-    });
+    const unsatisfiedHosts = hosts.filter((host) => !satisfiesToken(fs.readFileSync(host, 'utf8')));
     if (unsatisfiedHosts.length === 0) {
       results.push({
         file: relative,

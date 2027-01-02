@@ -5,23 +5,14 @@
 /**
  * CARLOS EMR — CodeQL customizations.
  *
- * Teaches the standard Java security queries (notably `java/path-injection`,
- * `TaintedPath.ql`) that the containment-validating helpers in
- * `io.github.carlos_emr.carlos.utility.PathValidationUtils` return a safe,
+ * Describes the containment-validating helpers in
+ * `io.github.carlos_emr.carlos.utility.PathValidationUtils` as sanitizers for
+ * `java/path-injection` (`TaintedPath.ql`): they return a safe,
  * canonical-containment-checked path / path component.
  *
- * WHY THIS IS NEEDED
- * ------------------
- * `PathValidationUtils` is part of the analysed source, so CodeQL reads its body,
- * propagates taint through `new File(allowedDir, name)`, does NOT recognise the
- * custom `validateWithinDirectory(...)` canonical-containment guard as a barrier,
- * and therefore reports false-positive path-injection alerts at every downstream
- * filesystem sink (e.g. `DocumentUpload2Action` line 301, code-scanning alert
- * #26023).
- *
- * Because the helper is in-source, a Models-as-Data `neutral` / `summary` model
- * does NOT suppress the body-based flow — only a QL barrier
- * (`PathInjectionSanitizer`) does. That is what this file adds.
+ * The standard queries do NOT read this file. What counts for code scanning is the
+ * model file `path-validation-sanitizers.yml` in
+ * `.github/codeql/extensions/carlos-java-models/models`. See README.md.
  *
  * SCOPE — only methods that genuinely enforce containment or strip path
  * metacharacters are listed. `resolveTrustedPath`, `resolveConfiguredDirectory`,

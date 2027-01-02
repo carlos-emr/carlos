@@ -25,8 +25,8 @@
  * the network.
  *
  * <p>In MVC terms the module is a view renderer, like a JSP view: it turns a typed model into
- * output and never sees the HTTP request. Controllers (Struts {@code *2Action}s and the managers
- * they call) decide responses and user messages. The legacy facades ({@code ConvertToEdoc},
+ * output and never sees the HTTP request. Controllers and the managers they call decide
+ * responses and user messages. The legacy facades ({@code ConvertToEdoc},
  * {@code Doc2PDF}) translate paths, build an {@code HtmlPdfRenderRequest} and map the result back
  * to their older contracts. This module renders.</p>
  *
@@ -52,7 +52,7 @@
  *       class in it except {@code HtmlPdfRenderService} is package-private.</li>
  * </ul>
  *
- * <p>Nothing in the module imports {@code jakarta.servlet}, Struts, a DAO, a manager or a legacy
+ * <p>Nothing in the module imports {@code jakarta.servlet}, Spring MVC, a DAO, a manager or a legacy
  * facade, and nothing below the facades knows an HTTP status code. {@code support} and
  * {@code engine} types are public only because {@code service} uses them; treat them as
  * module-internal. {@code HtmlPdfArchitectureUnitTest} enforces these rules by reading the source

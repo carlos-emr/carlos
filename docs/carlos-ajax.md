@@ -1,6 +1,9 @@
 # CarlosAjax — AJAX Utility Design Specification
 
-> **Note**: This document is a **design specification** for a library that has not yet been implemented. `CarlosAjax`, `carlos-ajax.js`, and the `global-head.jspf` include described below do not yet exist in the codebase. This spec defines the API contract, behavioral requirements, and integration points for implementation during the Prototype.js migration (see `docs/prototype-to-vanilla-js-migration-plan.md`, Phase 0c).
+> **Note**: This is the design of `CarlosAjax` in `share/javascript/carlos-ajax.js`, which `includes/global-head.jspf` links. It
+> took the place of Prototype.js (see `docs/prototype-to-vanilla-js-migration-plan.md`, Phase 0c) and serves the pages that are not
+> finished yet. New and finished pages use `carlosPage.send`, `get` and `load`, see
+> [Requests from a script](architecture/pages.md#requests-from-a-script).
 
 ## Overview
 

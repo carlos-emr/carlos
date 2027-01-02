@@ -28,8 +28,8 @@
     _admin.dhdr.config write can save; others see the form read-only.
 
     Parameters: reads only the "model" request attribute (DhdrSettingsViewModel), set by
-    ViewDhdrSettings2Action (GET admin/dhdr/settings) or SaveDhdrSettings2Action (POST
-    admin/dhdr/settings/save) after their privilege checks.
+    DhdrSettingsController (GET admin/dhdr/settings, POST admin/dhdr/settings/save) after the
+    privilege check.
 
     Security: the form is a real POST form with an action, so CSRFGuard adds its token. It carries
     the settings' version, and a save from an older version is refused. Every value is encoded
@@ -44,6 +44,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>

@@ -25,7 +25,7 @@
  *
  * <p>Classes here are static and dependency-free; data access stays in the
  * DAO layer and view assembly stays in the province-specific assemblers or
- * JSP gates.</p>
+ * controllers.</p>
  *
  * @since 2026-09-26
  */

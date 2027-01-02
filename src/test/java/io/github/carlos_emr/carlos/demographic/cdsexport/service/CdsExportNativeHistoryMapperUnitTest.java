@@ -1519,7 +1519,7 @@ class CdsExportNativeHistoryMapperUnitTest {
     @Test
     void shouldNameTheAttachedDocumentAndCarryTheExactLink_atTheHeadOfTheClinicalNote()
             throws Exception {
-        // ManageDocument2Action.saveDocNote: the note recording a filed document and its link.
+        // ManageDocumentController.saveDocNote: the note recording a filed document and its link.
         var result =
                 map(
                         CdsCategory.CLINICAL_NOTES,

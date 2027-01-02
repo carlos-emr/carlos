@@ -572,7 +572,7 @@ class PathValidationUtilsUnitTest {
         @Test
         @DisplayName("should reject upload content that is not a file")
         void shouldRejectUploadContent_whenNotAFile() {
-            // The Struts interceptor entry point must reject non-File content (e.g. String/byte[]).
+            // Content that is no File (e.g. String/byte[]) must be refused.
             assertThatThrownBy(() -> PathValidationUtils.validateUploadContent("not-a-file"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("not a file");

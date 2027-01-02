@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // rx-represcribe-long-term: the Rx page's "Represcribe Long Term Meds" link (#cmdRePrescribe, SearchDrug3.jsp).
-// It posts rx/rePrescribe2 method=repcbAllLongTerm, which stages a copy of each of the patient's current long-term
-// drugs; Save Only (rx/WriteScript updateSaveAllDrugs) stores the copies and archives each original as
+// It posts rx/rePrescribeAllLongTerm, which stages a copy of each of the patient's current long-term
+// drugs; Save Only (rx/writeScriptSaveAllDrugs) stores the copies and archives each original as
 // "represcribed". rx-fax-reprint-represcribe and rx-med-history cover re-prescribing ticked drugs; no check pressed
 // this link. The drugs table has no column linking a copy to its original, so a copy is matched to its original by
 // name, instructions and long-term flag.
@@ -69,12 +69,10 @@ async function workflow(s) {
   await s.step('the link stages one card for each current long-term drug and none for the others', async () => {
     h.assert((await stagedNames()).length === 0, 'Cards were staged before the link was pressed');
     const [staged] = await Promise.all([
-      answered(rx, response => isPost('/rx/rePrescribe2')(response)
-        && new URLSearchParams(response.request().postData() || '').get('method') === 'repcbAllLongTerm',
-        'the long-term re-prescribe (rx/rePrescribe2 repcbAllLongTerm)'),
+      answered(rx, isPost('/rx/rePrescribeAllLongTerm'), 'the long-term re-prescribe (rx/rePrescribeAllLongTerm)'),
       rx.locator('#cmdRePrescribe').click(),
     ]);
-    h.assert(staged.status() === 200, `rx/rePrescribe2 answered HTTP ${staged.status()}`);
+    h.assert(staged.status() === 200, `rx/rePrescribeAllLongTerm answered HTTP ${staged.status()}`);
     await rx.waitForFunction(count => document.querySelectorAll("[id^='drugName_']").length >= count, longTerm.length,
       { timeout: 20000 });
     await rx.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
@@ -87,9 +85,8 @@ async function workflow(s) {
 
   await s.step('Save Only stores a dated long-term copy of each and archives each original as re-prescribed', async () => {
     const [saved] = await Promise.all([
-      answered(rx, response => isPost('/rx/WriteScript')(response)
-        && new URL(response.url()).searchParams.get('parameterValue') === 'updateSaveAllDrugs',
-        'Save Only (rx/WriteScript updateSaveAllDrugs)'),
+      answered(rx, response => isPost('/rx/writeScriptSaveAllDrugs')(response),
+        'Save Only (rx/writeScriptSaveAllDrugs)'),
       rx.locator('#saveOnlyButton').click(),
     ]);
     h.assert(saved.status() === 200, `Save Only answered HTTP ${saved.status()}`);

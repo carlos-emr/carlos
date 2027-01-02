@@ -68,7 +68,7 @@ class OceanEReferralAttachmentUtilUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should clear only the consultation patient's Ocean batches and leave another patient's alone")
     void shouldScopeQueueRemovalToPatient_whenDetaching() {
-        OceanEReferralAttachmentUtil.detachOceanEReferralConsult("555", 123, "D");
+        OceanEReferralAttachmentUtil.detachOceanEReferralConsult("555", 123, "D", dataDao);
 
         verify(dataDao).removeRecentByDocumentId(eq(555), eq("D"), eq(123), any(Date.class));
         verifyNoMoreInteractions(dataDao, attachmentDao);
@@ -77,14 +77,14 @@ class OceanEReferralAttachmentUtilUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource({"0, 123", "555, 0", "555,"})
     void shouldLeaveTheQueueAlone_whenTheRecordNeverWaitedForOcean(String docId, Integer demographicNo) {
-        OceanEReferralAttachmentUtil.detachOceanEReferralConsult(docId, demographicNo, "D");
+        OceanEReferralAttachmentUtil.detachOceanEReferralConsult(docId, demographicNo, "D", dataDao);
 
         verifyNoMoreInteractions(dataDao, attachmentDao);
     }
 
     @Test
     void shouldAppendUnderTheParentLock_whenQueuingADocument() {
-        OceanEReferralAttachmentUtil.attachOceanEReferralConsult("555", 123, "D");
+        OceanEReferralAttachmentUtil.attachOceanEReferralConsult("555", 123, "D", attachmentDao);
         org.mockito.Mockito.verify(attachmentDao).appendRecent(org.mockito.ArgumentMatchers.eq(123),
                 org.mockito.ArgumentMatchers.any(java.util.Date.class), org.mockito.ArgumentMatchers.eq(555),
                 org.mockito.ArgumentMatchers.eq("D"));

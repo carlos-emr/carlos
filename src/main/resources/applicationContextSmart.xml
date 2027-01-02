@@ -27,14 +27,18 @@
                            http://www.springframework.org/schema/beans/spring-beans.xsd"
        default-lazy-init="true">
 
+    <!--
+      Page controllers take the clock and the region guard directly, because making them reads
+      nothing, and every other bean of this file as an ObjectProvider.
+    -->
     <bean id="smartClock"
           class="java.time.Clock"
           factory-method="systemUTC"
-          lazy-init="true"/>
+          lazy-init="false"/>
 
     <bean id="smartFeatureAvailability"
           class="io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability"
-          lazy-init="true"/>
+          lazy-init="false"/>
 
     <bean id="smartOriginValidator"
           class="io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator"
@@ -189,6 +193,7 @@
         </constructor-arg>
         <constructor-arg ref="fhirR4ResourcePolicy"/>
         <constructor-arg ref="smartClock"/>
+        <property name="maintenanceFilter" ref="CdsImportMaintenanceFilter"/>
         <property name="accountLivenessResolver" ref="accountLivenessResolver"/>
     </bean>
 
@@ -198,6 +203,7 @@
         <constructor-arg ref="smartAuthorizationService"/>
         <constructor-arg ref="smartDirectOneIdVerifier"/>
         <constructor-arg ref="securityInfoManagerImpl"/>
+        <property name="maintenanceFilter" ref="CdsImportMaintenanceFilter"/>
         <property name="caseManagementManager" ref="caseManagementManager"/>
         <property name="demographicDao" ref="demographicDao"/>
         <property name="demographicMergedDao" ref="demographicMergedDaoImpl"/>

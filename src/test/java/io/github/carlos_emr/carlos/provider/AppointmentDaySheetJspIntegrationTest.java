@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.provider;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
@@ -13,16 +14,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
-import io.github.carlos_emr.carlos.commn.dao.EFormDao;
-import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupAccessRestrictionDao;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
@@ -39,24 +38,31 @@ import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
-import io.github.carlos_emr.carlos.managers.AppManager;
 import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
-import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import io.github.carlos_emr.carlos.provider.service.SchedulePageScriptService;
+import io.github.carlos_emr.carlos.provider.web.MainMenuViewModel;
+import io.github.carlos_emr.carlos.provider.web.MainMenuViewModelAssembler;
+import io.github.carlos_emr.carlos.provider.web.ProviderScheduleController;
+import io.github.carlos_emr.carlos.provider.web.ScheduleDayViewModelAssembler;
+import io.github.carlos_emr.carlos.provider.web.ScheduleMonthViewModelAssembler;
+import io.github.carlos_emr.carlos.provider.web.TabAlertsRefreshViewModel;
+import io.github.carlos_emr.carlos.provider.web.TabAlertsRefreshViewModelAssembler;
 import io.github.carlos_emr.carlos.schedule.service.LegacyScheduleDayPreloader;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleViewAuditService;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleResourceResolver;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.ScheduleWorkspacePreferences;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver;
 import io.github.carlos_emr.carlos.sec.LoginFilter;
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.UserActivityFilter;
-import io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean;
 import java.net.URI;
 import java.nio.file.Path;
 import java.sql.Date;
@@ -155,7 +161,7 @@ class AppointmentDaySheetJspIntegrationTest {
         when(userProperties.getProp(VIEWER, UserProperty.CONSULTATION_TEAM_WARNING)).thenReturn(allTeams);
         ConsultationRequestDao consultations = mock(ConsultationRequestDao.class);
         when(consultations.getCountReferralsAfterCutOffDateAndNotCompleted(any())).thenReturn(3);
-        // ConsultTag resolves these beans through the servlet context.
+        // Servlet-context beans exposed for the rendered page.
         when(TAG_CONTEXT.getBean(ConsultationRequestDao.class)).thenReturn(consultations);
         when(TAG_CONTEXT.getBean(UserPropertyDAO.class)).thenReturn(userProperties);
         DemographicDao patients = mock(DemographicDao.class);
@@ -210,33 +216,58 @@ class AppointmentDaySheetJspIntegrationTest {
         MyGroupDao groups = mock(MyGroupDao.class);
         MyGroupAccessRestrictionDao restrictions = mock(MyGroupAccessRestrictionDao.class);
 
+        ScheduleWorkspacePreferenceResolver workspace = mock(ScheduleWorkspacePreferenceResolver.class);
+        when(workspace.resolve(VIEWER)).thenReturn(new ScheduleWorkspacePreferences(false, true, true));
+
+        ScheduleResourceResolver resourceResolver =
+                new ScheduleResourceResolver(security, sites, groups, restrictions, PROVIDERS);
+        TabAlertsRefreshViewModelAssembler tabAlerts = mock(TabAlertsRefreshViewModelAssembler.class);
+        when(tabAlerts.assemble(eq("oscar_aged_consults"), any())).thenReturn(
+                new TabAlertsRefreshViewModel("oscar_aged_consults", 3, 0, false));
+        MainMenuViewModelAssembler menuAssembler = mock(MainMenuViewModelAssembler.class);
+        when(menuAssembler.assemble(any(), any())).thenAnswer(_ -> new MainMenuViewModel(
+                "/carlos", "/carlos/images/oscar_logo_small.png", false, false, false,
+                true, false, false, false, false, false, false, false, false,
+                "/carlos/provider/providercontrol", null, "/carlos/demographic/ViewSearch",
+                "/carlos/web/inboxhub/Inboxhub?method=displayInboxForm", "#",
+                "/carlos/web/inboxhub/Inboxhub?method=displayInboxForm&unclaimed=1", "#",
+                "/carlos/tickler/ViewTicklerMain", "/carlos/messenger/DisplayMessages",
+                "/carlos/encounter/IncomingConsultation", "/carlos/documentManager/ViewDocumentReport",
+                "/carlos/report/ViewReportindex", "/carlos/admin/ManageBillingReferral",
+                "/carlos/oscarWorkflow/WorkFlowList", "/carlos/programs/ProgramWaitlist",
+                "/carlos/administration", "/carlos/web/dashboard/display/sharedOutcomesDashboard",
+                "/carlos/Scratch", "/carlos/provider/ViewProviderPreference", "/carlos/logoutPage",
+                false, false, false, 0, false, 0, false, 0, 0, true, false, false, false, false,
+                false, 0L, false, false, false, List.of(), "", List.of(), false, "Dana FAKE-Viewer"));
+        ScheduleDayViewModelAssembler dayAssembler = new ScheduleDayViewModelAssembler(
+                security,
+                userProperties,
+                PROVIDERS,
+                preferences,
+                sites,
+                groups,
+                restrictions,
+                mock(ScheduleTemplateCodeDao.class),
+                scheduleDates,
+                mock(ProviderSiteDao.class),
+                mock(LookupListManager.class),
+                preventions,
+                preloader,
+                resourceResolver,
+                mock(ClinicMessageManager.class),
+                AUDIT,
+                new SchedulePageScriptService(userProperties),
+                menuAssembler,
+                tabAlerts);
+
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
-                .isolateClass(ProviderPreferencesUIBean.class)
                 .bean(SecurityInfoManager.class, security)
                 .bean(SecObjPrivilegeDao.class, privileges())
-                .bean(ProviderDao.class, PROVIDERS)
-                .bean(ProviderPreferenceDao.class, preferences)
-                .bean(EFormDao.class, mock(EFormDao.class))
-                .bean(EncounterFormDao.class, mock(EncounterFormDao.class))
-                .bean(MyGroupAccessRestrictionDao.class, restrictions)
-                .bean(MyGroupDao.class, groups)
                 .bean(AppointmentStatusDao.class, statuses)
-                .bean(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class))
-                .bean(ProviderSiteDao.class, mock(ProviderSiteDao.class))
-                .bean(ScheduleDateDao.class, scheduleDates)
-                .bean(ScheduleTemplateCodeDao.class, mock(ScheduleTemplateCodeDao.class))
-                .bean(SiteDao.class, sites)
-                .bean(ScheduleResourceResolver.class,
-                        new ScheduleResourceResolver(security, sites, groups, restrictions, PROVIDERS))
-                .bean(UserPropertyDAO.class, userProperties)
-                .bean(AppManager.class, mock(AppManager.class))
-                .bean(ClinicMessageManager.class, mock(ClinicMessageManager.class))
-                .bean(DashboardManager.class, mock(DashboardManager.class))
-                .bean(LegacyScheduleDayPreloader.class, preloader)
-                .bean(LookupListManager.class, mock(LookupListManager.class))
-                .bean(PreventionManager.class, preventions)
-                .bean(ScheduleViewAuditService.class, AUDIT)
+                .controller(ProviderScheduleController.class, () -> new ProviderScheduleController(
+                        security, workspace, mock(AppointmentStatusTransitionService.class),
+                        dayAssembler, mock(ScheduleMonthViewModelAssembler.class)))
                 .start();
     }
 
@@ -261,6 +292,18 @@ class AppointmentDaySheetJspIntegrationTest {
         viewerLastName = "FAKE-Viewer";
     }
 
+    @ParameterizedTest
+    @CsvSource({"viewall, 0", "weekView, true"})
+    void shouldArriveComplete_atTheAddressOfTheSchedule(String parameter, String value) throws Exception {
+        visit(11, 501, patient(501, "Firstchart"), "t", "09:00", "09:14");
+
+        JspRenderServer.RenderedPage page = open(server.open("/provider/providercontrol"), parameter, value);
+
+        assertThat(cellOf(page.document(), 11).text()).containsIgnoringCase("Firstchart");
+        assertThat(page.document().getElementById("contextPath")).isNotNull();
+        assertThat(page.body().stripTrailing()).contains("</html>").endsWith("</html>");
+    }
+
     @Test
     void shouldRenderTheOverdueConsultationCount_beforeAnyBrowserRefresh() throws Exception {
         Document page = open("viewall", "0");
@@ -278,8 +321,8 @@ class AppointmentDaySheetJspIntegrationTest {
 
         Document page = open("viewall", "0");
 
-        assertThat(cellOf(page, 11).select("a[title=Lookup]").attr("onclick")).contains("222222/501");
-        assertThat(cellOf(page, 12).select("a[title=Lookup]").attr("onclick")).contains("222222/502");
+        assertThat(cellOf(page, 11).select("a[title=Lookup]").attr("data-url")).contains("222222/501");
+        assertThat(cellOf(page, 12).select("a[title=Lookup]").attr("data-url")).contains("222222/502");
         verify(PROVIDERS).getProvider(VIEWER);
     }
 
@@ -338,7 +381,7 @@ class AppointmentDaySheetJspIntegrationTest {
         assertThat(cellOf(page, 11).text()).containsIgnoringCase("Openchart");
         Element closed = onlyOccupied(page);
         assertThat(closed.attr("rowspan")).isEqualTo("3");
-        assertThat(closed.select("a, img, [title], [onclick]")).isEmpty();
+        assertThat(closed.select("a, img, [title], [onclick], [data-url], [data-on-click]")).isEmpty();
         // The class and colour of the block say nothing of the visit's status either.
         assertThat(closed.outerHtml()).doesNotContain("Cancelled").doesNotContain("#3ea4e1");
         assertThat(page.html()).doesNotContainIgnoringCase("Closedchart").doesNotContain("FAKE reason 12")
@@ -519,7 +562,9 @@ class AppointmentDaySheetJspIntegrationTest {
         refresh.addAll(List.of("/carlos/csrfguard", "/carlos/share/javascript/logoutBroadcast.js",
                 "/carlos/provider/ViewTabAlertsRefresh?id=oscar_new_lab",
                 "/carlos/status/SessionHeartbeat?autoRefresh=true", "/carlos/library/fontawesome/webfonts/fa-solid-900.woff2"));
-        assertThat(refresh).contains("/carlos/provider/ViewSchedulePageJs")
+        assertThat(refresh)
+                .anyMatch(address -> address.startsWith("/carlos/js/provider/schedulePage.js?v="))
+                .anyMatch(address -> address.startsWith("/carlos/js/provider/appointmentDay.js?v="))
                 .anyMatch(address -> address.startsWith("/carlos/css/topnav.css?v="))
                 .contains("/carlos/images/oscar_logo_small.png");
 
@@ -567,8 +612,7 @@ class AppointmentDaySheetJspIntegrationTest {
         }
         AccountLivenessResolver accounts = mock(AccountLivenessResolver.class);
         when(accounts.isLoginLive(42)).thenReturn(true);
-        LoginFilter signIn = new LoginFilter();
-        ReflectionTestUtils.invokeMethod(signIn, "setAccountLivenessResolver", accounts);
+        LoginFilter signIn = new LoginFilter(accounts);
         MockHttpServletResponse response = new MockHttpServletResponse();
         signIn.doFilter(request, response, (next, answer) ->
                 new UserActivityFilter().doFilter(next, answer, new MockFilterChain()));
@@ -580,8 +624,12 @@ class AppointmentDaySheetJspIntegrationTest {
     }
 
     private static Document open(String parameter, String value, String languages) throws Exception {
-        return server.request(PAGE)
-                .header("Accept-Language", languages)
+        return open(server.open("/provider/providercontrol").header("Accept-Language", languages), parameter, value).document();
+    }
+
+    private static JspRenderServer.RenderedPage open(JspRenderServer.Request page, String parameter, String value)
+            throws Exception {
+        return page
                 .parameter("year", String.valueOf(DAY.getYear()))
                 .parameter("month", String.valueOf(DAY.getMonthValue()))
                 .parameter("day", String.valueOf(DAY.getDayOfMonth()))
@@ -602,13 +650,12 @@ class AppointmentDaySheetJspIntegrationTest {
                     info.setLoggedInProvider(signedIn);
                     LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
                 })
-                .assertOk()
-                .document();
+                .assertOk();
     }
 
     /** The cell whose link opens the appointment with this number. */
     private static Element cellOf(Document page, int appointment) {
-        Elements cells = page.select("td.appt:has(a[onclick*=appointment_no=" + appointment + "&])");
+        Elements cells = page.select("td.appt:has(a[data-url*=appointment_no=" + appointment + "&])");
         assertThat(cells).as("cells of appointment " + appointment).hasSize(1);
         return cells.first();
     }
@@ -674,7 +721,11 @@ class AppointmentDaySheetJspIntegrationTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.getRoles(any())).thenReturn(List.of(doctor));
         Answer<Boolean> right = call -> {
+            String object = call.getArgument(1);
             String patient = call.getArgument(3) == null ? null : String.valueOf(call.<Object>getArgument(3));
+            if ("_appointment".equals(object)) {
+                return true;
+            }
             return generalRights && (patient == null || !CLOSED.contains(Integer.valueOf(patient)));
         };
         when(security.hasPrivilege(any(), any(), any(), nullable(String.class))).thenAnswer(right);

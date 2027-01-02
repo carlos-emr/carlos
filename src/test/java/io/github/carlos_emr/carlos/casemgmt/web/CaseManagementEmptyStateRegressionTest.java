@@ -65,22 +65,28 @@ class CaseManagementEmptyStateRegressionTest {
     void shouldRenderHistoryEmptyState_whenHistoryIsEmpty() throws IOException {
         String jsp = Files.readString(SHOW_HISTORY_JSP, StandardCharsets.UTF_8);
 
-        assertConditionalMessage(jsp, "history", "casemgmt.showHistory.msgNoHistory");
-        assertThat(jsp).contains("<c:forEach var=\"note\" items=\"${history}\"");
+        assertConditionalMessage(jsp, "page.entries", "casemgmt.showHistory.msgNoHistory");
+        assertThat(jsp).contains("<c:forEach var=\"entry\" items=\"${page.entries}\"");
     }
 
     @Test
     @DisplayName("CPP panel should stay blank when no notes exist")
     void shouldRenderBlankNotesPanel_whenNotesAreEmpty() throws IOException {
         String jsp = Files.readString(VIEW_NOTES_JSP, StandardCharsets.UTF_8);
+        String model = Files.readString(
+                resolveProjectPath(Path.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CppBoxViewModel.java")),
+                StandardCharsets.UTF_8);
 
         // An empty section is one blank row, as in the navbar modules: no placeholder sentence.
         assertThat(jsp)
                 .doesNotContain(RETIRED_NO_NOTES_KEY)
                 .doesNotContain("cpp-empty-state")
-                .contains("<c:if test=\"${empty Notes}\"><li>&nbsp;</li></c:if>")
-                .contains("for (int i = 0; i < notes.size(); i++)")
-                .contains("String htmlNoteTxt = SafeEncode.forHtml(note.getNote() + addlData);");
+                .contains("<c:if test=\"${empty cppBox.notes}\"><li>&nbsp;</li></c:if>")
+                .contains("<c:forEach var=\"note\" items=\"${cppBox.notes}\">")
+                .contains("${carlos:forHtmlContentWithBreaks(note.displayText)}");
+        assertThat(model)
+                .contains("for (int i = 0; i < noteList.size(); i++)")
+                .contains("String displayText = rawNote + Objects.toString(addlData, \"\");");
     }
 
     @Test

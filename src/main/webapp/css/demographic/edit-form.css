@@ -1,0 +1,87 @@
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * Derived from WEB-INF/jsp/demographic/edit.jsp, edit-form-personal.jsp, and edit-form-clinical.jsp.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+.record-alert-container {
+    position: fixed;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9999;
+    min-width: 300px;
+    max-width: 600px;
+}
+
+.edit-select-wide {
+    width: 200px;
+}
+
+.edit-select-status {
+    width: 120px;
+}
+
+.edit-ver-input {
+    width: 20% !important;
+}
+
+.edit-inline-input {
+    display: inline;
+    width: auto;
+}
+
+.edit-notes-area {
+    width: 100%;
+}
+
+.edit-alert-label-col {
+    width: 7%;
+}
+
+.edit-consent-label-col {
+    width: 16%;
+    vertical-align: top;
+}
+
+.edit-consent-desc-col {
+    padding-left: 10px;
+    vertical-align: top;
+}
+
+.edit-consent-actions-col {
+    width: 31%;
+    vertical-align: top;
+}
+
+.edit-consent-optout {
+    color: #FF0000;
+    white-space: nowrap;
+}
+
+.edit-consent-optin {
+    color: #008000;
+    white-space: nowrap;
+}
+
+.edit-consent-program-col {
+    width: 30%;
+}

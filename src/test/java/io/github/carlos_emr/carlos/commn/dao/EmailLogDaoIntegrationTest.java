@@ -418,13 +418,28 @@ class EmailLogDaoIntegrationTest extends CarlosTestBase {
         entityManager.clear();
 
         List<EmailLog> result = emailLogDao.getEmailStatusByDateDemographicSenderStatus(
-                timestamp, timestamp, null, "smoke.sender@example.org", "SUCCESS");
+                timestamp, timestamp, null, "smoke.sender@example.org", EmailLog.EmailStatus.SUCCESS);
 
         assertThat(result).extracting(EmailLog::getId).contains(log.getId());
 
         List<EmailLog> demographicFiltered = emailLogDao.getEmailStatusByDateDemographicSenderStatus(
-                timestamp, timestamp, "999999", "smoke.sender@example.org", "SUCCESS");
+                timestamp, timestamp, 999999, "smoke.sender@example.org", EmailLog.EmailStatus.SUCCESS);
 
         assertThat(demographicFiltered).extracting(EmailLog::getId).doesNotContain(log.getId());
+    }
+
+    @Test
+    @DisplayName("should list the emails of every sender in every state when neither is chosen")
+    void shouldFindEveryEmail_withoutAChosenSenderAndState() {
+        EmailLog log = new EmailLog();
+        log.setFromEmail("smoke.sender@example.org");
+        log.setStatus(EmailLog.EmailStatus.FAILED);
+        log.setTimestamp(new Date());
+        entityManager.persist(log);
+        entityManager.flush();
+
+        assertThat(emailLogDao.getEmailStatusByDateDemographicSenderStatus(
+                log.getTimestamp(), log.getTimestamp(), null, "", null))
+                .extracting(EmailLog::getId).contains(log.getId());
     }
 }

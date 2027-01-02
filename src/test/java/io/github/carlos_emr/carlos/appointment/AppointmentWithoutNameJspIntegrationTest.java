@@ -12,10 +12,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
-import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
+import io.github.carlos_emr.carlos.appointment.gate.ViewEditAppointmentWriteController;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentGroupService;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentGroupSlotLoader;
+import io.github.carlos_emr.carlos.appointment.web.AppointmentGroupController;
+import io.github.carlos_emr.carlos.appointment.web.EditAppointmentViewModelAssembler;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
@@ -78,7 +79,8 @@ class AppointmentWithoutNameJspIntegrationTest {
         List<Appointment> sameTime = List.of(nameless, booking(78, COLLEAGUE, "FAKE-Walkin, Wim"));
         OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
         when(appointments.find(77)).thenReturn(nameless);
-        when(appointments.search_otherappt(any(), any(), any(), any(), any())).thenReturn(sameTime);
+        when(appointments.find(Integer.valueOf(77))).thenReturn(nameless);
+        when(appointments.findOverlapping(any(), any(), any())).thenReturn(sameTime);
 
         AppointmentStatus toDo = new AppointmentStatus();
         toDo.setStatus("t");
@@ -92,28 +94,30 @@ class AppointmentWithoutNameJspIntegrationTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
 
+        AppointmentGroupSlotLoader slots =
+                new AppointmentGroupSlotLoader(appointments, groups, mock(ScheduleDateDao.class));
+
+        EditAppointmentViewModelAssembler editAssembler = new EditAppointmentViewModelAssembler(
+                mock(DemographicCustDao.class),
+                mock(EncounterFormDao.class),
+                mock(DemographicManager.class),
+                appointments,
+                mock(ProviderDataDao.class),
+                mock(SiteDao.class),
+                mock(ProviderDao.class),
+                mock(BillingONCHeader1Dao.class),
+                mock(BillingONExtDao.class),
+                mock(LookupListManager.class),
+                mock(AppointmentTypeDao.class),
+                statuses);
         server = JspRenderServer.builder(directory)
                 .jsp(EDIT, GROUP)
                 .grantRole("doctor", "x", security)
-                .bean(OscarAppointmentDao.class, appointments)
-                .bean(AppointmentArchiveDao.class, mock(AppointmentArchiveDao.class))
-                .bean(AppointmentStatusDao.class, statuses)
-                .bean(AppointmentTypeDao.class, mock(AppointmentTypeDao.class))
-                .bean(BillingONCHeader1Dao.class, mock(BillingONCHeader1Dao.class))
-                .bean(BillingONExtDao.class, mock(BillingONExtDao.class))
-                .bean(CaseManagementManager.class, mock(CaseManagementManager.class))
                 .bean(CdsSourceFieldPresenceResolver.class, mock(CdsSourceFieldPresenceResolver.class))
-                .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
-                .bean(DemographicManager.class, mock(DemographicManager.class))
-                .bean(EncounterFormDao.class, mock(EncounterFormDao.class))
-                .bean(LookupListManager.class, mock(LookupListManager.class))
-                .bean(MyGroupDao.class, groups)
-                .bean(ProgramManager.class, mock(ProgramManager.class))
-                .bean(ProviderDao.class, mock(ProviderDao.class))
-                .bean(ProviderDataDao.class, mock(ProviderDataDao.class))
-                .bean(ProviderManager.class, mock(ProviderManager.class))
-                .bean(ScheduleDateDao.class, mock(ScheduleDateDao.class))
-                .bean(SiteDao.class, mock(SiteDao.class))
+                .controller(ViewEditAppointmentWriteController.class,
+                        () -> new ViewEditAppointmentWriteController(appointments, security, editAssembler))
+                .controller(AppointmentGroupController.class,
+                        () -> new AppointmentGroupController(mock(AppointmentGroupService.class), slots))
                 .start();
     }
 
@@ -125,7 +129,7 @@ class AppointmentWithoutNameJspIntegrationTest {
     @Test
     @DisplayName("the form opens with an empty name, for Update stores what the field holds")
     void shouldLeaveTheNameEmpty_onTheEditAppointmentForm() throws Exception {
-        Document form = server.request(EDIT)
+        Document form = server.open("/appointment/editappointment")
                 .parameter("appointment_no", "77").parameter("provider_no", USER).parameter("demographic_no", "0")
                 .render(AppointmentWithoutNameJspIntegrationTest::signIn).assertOk().document();
 
@@ -136,7 +140,7 @@ class AppointmentWithoutNameJspIntegrationTest {
     @Test
     @DisplayName("Group Action opens, with this booking marked and the one under a name not")
     void shouldMarkOnlyThisBooking_onTheGroupPage() throws Exception {
-        Document page = server.request(GROUP).post()
+        Document page = server.open("/appointment/appointmentgrouprecords").post()
                 .parameter("appointment_no", "77").parameter("provider_no", USER).parameter("demographic_no", "0")
                 .parameter("appointment_date", "2027-02-01").parameter("start_time", "09:00")
                 .parameter("end_time", "09:29").parameter("keyword", "")

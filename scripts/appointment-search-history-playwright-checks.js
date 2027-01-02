@@ -27,7 +27,7 @@ const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow } = require('./lib/workflow-session');
 
-const RESULT_ROWS = 'table.table tr[onclick^="selectSlot"]';
+const RESULT_ROWS = 'table.table tr[data-on-click="appointmentsearch.selectSlot"]';
 
 /** One search result as the page encodes it in its own onclick handler. */
 function parseSlot(onclick) {
@@ -36,12 +36,27 @@ function parseSlot(onclick) {
   return { provider: match[1], date: `${match[2]}-${match[3]}-${match[4]}`, start: match[5], end: match[6], duration: Number(match[7]) };
 }
 
+/** One search result read from the row's data-* attributes. */
+async function readSlot(row) {
+  const provider = await row.getAttribute('data-provider-no');
+  const year = await row.getAttribute('data-year');
+  const month = await row.getAttribute('data-month');
+  const day = await row.getAttribute('data-day');
+  const start = await row.getAttribute('data-start-time');
+  const end = await row.getAttribute('data-end-time');
+  const duration = Number(await row.getAttribute('data-duration'));
+  h.assert(provider && /^\d{4}$/.test(year || '') && /^\d{2}$/.test(month || '') && /^\d{2}$/.test(day || '')
+    && /^\d{2}:\d{2}$/.test(start || '') && /^\d{2}:\d{2}$/.test(end || '') && Number.isFinite(duration),
+    'A search result row does not carry the slot data attributes the page documents');
+  return { provider, date: `${year}-${month}-${day}`, start, end, duration };
+}
+
 async function readResults(popup) {
   const rows = popup.locator(RESULT_ROWS);
   const slots = [];
   for (let i = 0; i < await rows.count(); i++) {
     const row = rows.nth(i);
-    const slot = parseSlot(await row.getAttribute('onclick'));
+    const slot = await readSlot(row);
     const cells = (await row.locator('td').allInnerTexts()).map(text => text.trim());
     h.assert(cells[0] === slot.date && cells[1] === slot.start,
       'A search result row renders a date or time other than the slot its click would book');
@@ -57,7 +72,7 @@ async function submitSearch(popup) {
   await ui.clickAndAwaitReload(popup, popup.locator('form[name="searchForm"] button[type="submit"]'),
     { timeout: 20000, label: 'appointment search Submit' });
   await h.assertNotErrorPage(popup, 'the appointment search results');
-  h.assert(new URL(popup.url()).searchParams.get('method') === 'search', 'Submit did not run the search');
+  h.assert(new URL(popup.url()).pathname.endsWith('/appointment/appointmentsearchResults'), 'Submit did not run the search');
   return readResults(popup);
 }
 
@@ -174,7 +189,7 @@ async function workflow(s) {
   });
 
   await s.step('clicking the first offered slot opens the add-appointment popup for that slot', async () => {
-    const first = parseSlot(await search.locator(RESULT_ROWS).first().getAttribute('onclick'));
+    const first = await readSlot(search.locator(RESULT_ROWS).first());
     const add = await s.popup(search, search.locator(RESULT_ROWS).first(), 'add-appointment');
     const url = new URL(add.url());
     const [year, month, day] = first.date.split('-');

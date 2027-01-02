@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.appointment.service;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.appointment.service.RecurringAppointmentService.Operation;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
@@ -47,6 +48,7 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private RecurringAppointmentService service;
     private Map<String, String> values;
+    private Operation operation;
 
     @BeforeEach void setup() {
         when(user.getLoggedInProviderNo()).thenReturn("999998");
@@ -56,7 +58,8 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
         service = proxied(appointments);
         values = new HashMap<>(Map.of("provider_no", "999998", "appointment_date", "2027-01-31",
                 "start_time", "10:00", "end_time", "10:14", "demographic_no", "1", "keyword", "Recurrence fixture",
-                "groupappt", "Add Group Appointment", "everyNum", "1", "everyUnit", "week", "endDate", "14/02/2027"));
+                "everyNum", "1", "everyUnit", "week", "endDate", "14/02/2027"));
+        operation = Operation.ADD;
         values.put("notes", "PW_RECURRENCE_INTEGRATION");
         values.put("status", "t");
         values.put("reasonCode", "-1"); // The stock appointment form's "Other" option.
@@ -74,6 +77,10 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
                 .setParameter("marker", "PW_RECURRENCE_INTEGRATION").getResultList();
     }
 
+    private int apply(int program) {
+        return service.apply(user, operation, AppointmentForms.of(values), AppointmentForms.recurrence(values), program);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"t", "N"})
     void shouldRejectEntireSeries_whenALaterOccurrenceOverlapsDoNotBook(String status) {
@@ -88,7 +95,7 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
         block.setStatus(status);
         appointments.persist(block);
         em.flush();
-        assertThatThrownBy(() -> service.apply(user, values, 10016))
+        assertThatThrownBy(() -> apply(10016))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Do Not Book");
         assertThat(rows()).isEmpty();
     }
@@ -108,7 +115,7 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
             appointments.persist(block);
         }
         em.flush();
-        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+        assertThat(apply(10016)).isEqualTo(3);
         assertThat(rows()).hasSize(3);
     }
 
@@ -133,10 +140,10 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
         try (var properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(settings);
             if (programsEnabled) {
-                assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+                assertThat(apply(10016)).isEqualTo(3);
                 assertThat(rows()).hasSize(3);
             } else {
-                assertThatThrownBy(() -> service.apply(user, values, 10016))
+                assertThatThrownBy(() -> apply(10016))
                         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Do Not Book");
                 assertThat(rows()).isEmpty();
             }
@@ -145,12 +152,12 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
 
     @Test void createsRepeatsFromSavedAppointmentAndRepeatedSubmitDoesNotDuplicate() {
         values.put("endDate", "31/01/2027");
-        assertThat(service.apply(user, values, 10016)).isEqualTo(1);
+        assertThat(apply(10016)).isEqualTo(1);
         Appointment anchor = rows().getFirst();
         values.put("appointment_no", anchor.getId().toString());
         values.put("endDate", "14/02/2027");
-        assertThat(service.apply(user, values, 10016)).isEqualTo(2);
-        assertThat(service.apply(user, values, 10016)).isZero();
+        assertThat(apply(10016)).isEqualTo(2);
+        assertThat(apply(10016)).isZero();
         assertThat(rows()).hasSize(3).allSatisfy(a -> {
             assertThat(a.getCreateDateTime()).isEqualTo(anchor.getCreateDateTime());
             assertThat(a.getCreator()).isEqualTo(anchor.getCreator());
@@ -164,7 +171,7 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
     void shouldExtendLegacyMultilineSeriesWithoutDuplicates_whenLineEndingsAreNormalized() {
         values.put("endDate", "31/01/2027");
         values.put("reason", "Legacy\r\nreason");
-        service.apply(user, values, 10016);
+        apply(10016);
         Appointment anchor = rows().getFirst();
         // Hibernate uses field access: represent a pre-fix CRLF row without calling the new setters.
         em.createNativeQuery("UPDATE appointment SET reason=:reason WHERE appointment_no=:id")
@@ -173,14 +180,14 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
         values.put("appointment_no", anchor.getId().toString());
         values.put("endDate", "14/02/2027");
 
-        assertThat(service.apply(user, values, 10016)).isEqualTo(2);
+        assertThat(apply(10016)).isEqualTo(2);
         em.flush();
         em.clear();
-        assertThat(service.apply(user, values, 10016)).isZero();
+        assertThat(apply(10016)).isZero();
         assertThat(rows()).hasSize(3);
-        values.put("groupappt", "Group Update");
+        operation = Operation.UPDATE;
         values.put("reason", "Updated\r\nreason");
-        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+        assertThat(apply(10016)).isEqualTo(3);
         em.flush();
         em.clear();
         assertThat(rows()).hasSize(3).allSatisfy(a -> assertThat(a.getReason()).isEqualTo("Updated\nreason"));
@@ -189,7 +196,7 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
     @Test
     void shouldManageAndExtendSeriesWithoutDuplicatingAnchor_whenProgramIdIsNull() {
         values.put("endDate", "31/01/2027");
-        assertThat(service.apply(user, values, 0)).isEqualTo(1);
+        assertThat(apply(0)).isEqualTo(1);
         Appointment anchor = rows().getFirst();
         em.createNativeQuery("UPDATE appointment SET program_id = NULL WHERE appointment_no = :id")
                 .setParameter("id", anchor.getId())
@@ -198,45 +205,45 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
 
         values.put("appointment_no", anchor.getId().toString());
         values.put("endDate", "14/02/2027");
-        assertThat(service.apply(user, values, 0)).isEqualTo(2);
+        assertThat(apply(0)).isEqualTo(2);
         em.flush();
         em.clear();
         assertThat(rows()).extracting(a -> a.getAppointmentDate().toString())
                 .containsExactly("2027-01-31", "2027-02-07", "2027-02-14");
 
-        values.put("groupappt", "Group Update");
+        operation = Operation.UPDATE;
         values.put("reason", "Updated with null program");
-        assertThat(service.apply(user, values, 0)).isEqualTo(3);
+        assertThat(apply(0)).isEqualTo(3);
         em.flush();
         em.clear();
         assertThat(rows()).hasSize(3).allSatisfy(a -> assertThat(a.getReason()).isEqualTo("Updated with null program"));
 
-        values.put("groupappt", "Group Cancel");
-        assertThat(service.apply(user, values, 0)).isEqualTo(3);
+        operation = Operation.CANCEL;
+        assertThat(apply(0)).isEqualTo(3);
         em.flush();
         em.clear();
         assertThat(rows()).hasSize(3).allSatisfy(a -> assertThat(a.getStatus()).isEqualTo("C"));
 
-        values.put("groupappt", "Group Delete");
-        assertThat(service.apply(user, values, 0)).isEqualTo(3);
+        operation = Operation.DELETE;
+        assertThat(apply(0)).isEqualTo(3);
         em.flush();
         em.clear();
         assertThat(rows()).isEmpty();
     }
 
     @Test void updatesCancelsAndArchivesEveryMatchingDate() {
-        service.apply(user, values, 10016);
+        apply(10016);
         values.put("appointment_no", rows().getFirst().getId().toString());
-        values.put("groupappt", "Group Update");
+        operation = Operation.UPDATE;
         values.put("reason", "Changed for the whole series");
-        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+        assertThat(apply(10016)).isEqualTo(3);
         assertThat(rows()).allSatisfy(a -> assertThat(a.getReason()).isEqualTo(values.get("reason")));
-        values.put("groupappt", "Group Cancel");
-        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+        operation = Operation.CANCEL;
+        assertThat(apply(10016)).isEqualTo(3);
         assertThat(rows()).allSatisfy(a -> assertThat(a.getStatus()).isEqualTo("C"));
-        values.put("groupappt", "Group Delete");
+        operation = Operation.DELETE;
         when(security.hasPrivilege(user, "_appointment", "u", null)).thenReturn(false);
-        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+        assertThat(apply(10016)).isEqualTo(3);
         assertThat(rows()).isEmpty();
         Number count = (Number) em.createNativeQuery("SELECT COUNT(*) FROM appointmentArchive WHERE notes='PW_RECURRENCE_INTEGRATION'").getSingleResult();
         assertThat(count.intValue()).isEqualTo(9);
@@ -246,12 +253,12 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
         values.put("endDate", "31/01/2027");
         values.put("style", "legacy");
         values.put("billing", "BILL");
-        service.apply(user, values, 10016);
+        apply(10016);
         values.put("appointment_no", rows().getFirst().getId().toString());
         values.put("endDate", "14/02/2027");
         values.remove("style");
         values.remove("billing");
-        assertThat(service.apply(user, values, 10016)).isEqualTo(2);
+        assertThat(apply(10016)).isEqualTo(2);
         em.flush();
         em.clear();
         assertThat(rows()).allSatisfy(a -> {
@@ -261,7 +268,7 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test void updatesPreserveEachOccurrencesUnsubmittedMetadataButAllowExplicitClearing() {
-        service.apply(user, values, 10016);
+        apply(10016);
         List<Appointment> series = rows();
         for (int i = 0; i < series.size(); i++) {
             series.get(i).setStyle("style-" + i);
@@ -269,9 +276,9 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
         }
         em.flush();
         values.put("appointment_no", series.getFirst().getId().toString());
-        values.put("groupappt", "Group Update");
+        operation = Operation.UPDATE;
         values.put("reason", "updated reason");
-        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+        assertThat(apply(10016)).isEqualTo(3);
         em.flush();
         em.clear();
         series = rows();
@@ -282,7 +289,7 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
         }
         values.put("style", "");
         values.put("billing", "");
-        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+        assertThat(apply(10016)).isEqualTo(3);
         em.flush();
         em.clear();
         assertThat(rows()).allSatisfy(a -> {
@@ -292,17 +299,17 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test void doesNotIgnoreUnsavedChangesOrInvalidEndDate() {
-        service.apply(user, values, 10016);
+        apply(10016);
         values.put("appointment_no", rows().getFirst().getId().toString());
         values.put("reason", "Unsaved change");
-        assertThatIllegalArgumentException().isThrownBy(() -> service.apply(user, values, 10016))
+        assertThatIllegalArgumentException().isThrownBy(() -> apply(10016))
                 .withMessageContaining("Save changes");
         assertThat(rows()).hasSize(3).allSatisfy(a -> assertThat(a.getReason()).isEmpty());
     }
 
     @Test void invalidRangeWritesNothing() {
         values.put("endDate", "30/01/2027");
-        assertThatIllegalArgumentException().isThrownBy(() -> service.apply(user, values, 10016))
+        assertThatIllegalArgumentException().isThrownBy(() -> apply(10016))
                 .withMessageContaining("end date");
         assertThat(rows()).isEmpty();
     }
@@ -310,7 +317,7 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
     @Test void preservesNonPatientBookingsAndTextProviderIdentifiers() {
         values.put("demographic_no", "");
         values.put("provider_no", "LOCUM");
-        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+        assertThat(apply(10016)).isEqualTo(3);
         assertThat(rows()).allSatisfy(a -> {
             assertThat(a.getDemographicNo()).isZero();
             assertThat(a.getProviderNo()).isEqualTo("LOCUM");
@@ -318,51 +325,51 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test void managementBoundsActualMembersInsteadOfAnUnusedDailyPattern() {
-        service.apply(user, values, 10016);
+        apply(10016);
         values.put("appointment_no", rows().getFirst().getId().toString());
         values.put("everyUnit", "day");
         values.put("endDate", "31/01/2030");
-        values.put("groupappt", "Group Cancel");
-        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+        operation = Operation.CANCEL;
+        assertThat(apply(10016)).isEqualTo(3);
         assertThat(rows()).allSatisfy(a -> assertThat(a.getStatus()).isEqualTo("C"));
     }
 
     @Test void managesLegacyMonthEndSeriesWithoutMissingDriftedDates() {
         values.put("everyUnit", "month");
         values.put("endDate", "31/03/2027");
-        service.apply(user, values, 10016);
+        apply(10016);
         List<Appointment> series = rows();
         series.get(2).setAppointmentDate(Date.valueOf("2027-03-28"));
         appointments.merge(series.get(2));
         em.flush();
         values.put("appointment_no", series.getFirst().getId().toString());
-        values.put("groupappt", "Group Cancel");
-        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+        operation = Operation.CANCEL;
+        assertThat(apply(10016)).isEqualTo(3);
         assertThat(rows()).allSatisfy(a -> assertThat(a.getStatus()).isEqualTo("C"));
     }
 
     @Test void preservesWriteOnlyAccessForNewRecurringBookings() {
         when(security.hasPrivilege(eq(user), eq("_appointment"), eq("u"), isNull())).thenReturn(false);
-        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+        assertThat(apply(10016)).isEqualTo(3);
     }
 
     @Test void refusesDeleteWithoutDeleteRightAndRefusesLockedSeriesBeforeArchiving() {
-        service.apply(user, values, 10016);
+        apply(10016);
         values.put("appointment_no", rows().getFirst().getId().toString());
-        values.put("groupappt", "Group Delete");
+        operation = Operation.DELETE;
         when(security.hasPrivilege(user, "_appointment", "d", null)).thenReturn(false);
-        assertThatThrownBy(() -> service.apply(user, values, 10016)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> apply(10016)).isInstanceOf(SecurityException.class);
         when(security.hasPrivilege(user, "_appointment", "d", null)).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 1)).thenReturn(false);
-        assertThatThrownBy(() -> service.apply(user, values, 10016))
+        assertThatThrownBy(() -> apply(10016))
                 .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException.class);
         assertThat(rows()).hasSize(3);
     }
 
     @Test void requiresAppointmentPrivileges() {
-        values.put("groupappt", "Group Update");
+        operation = Operation.UPDATE;
         when(security.hasPrivilege(eq(user), eq("_appointment"), eq("u"), isNull())).thenReturn(false);
-        assertThatThrownBy(() -> service.apply(user, values, 10016)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> apply(10016)).isInstanceOf(SecurityException.class);
         assertThat(rows()).isEmpty();
     }
 
@@ -376,7 +383,7 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
             appointments.persist(invocation.getArgument(0));
             return null;
         }).when(failing).persist(any(Appointment.class));
-        assertThatThrownBy(() -> proxied(failing).apply(user, values, 10016))
+        assertThatThrownBy(() -> proxied(failing).apply(user, operation, AppointmentForms.of(values), AppointmentForms.recurrence(values), 10016))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("second insert");
         new TransactionTemplate(transactions).executeWithoutResult(status -> assertThat(rows()).isEmpty());
     }

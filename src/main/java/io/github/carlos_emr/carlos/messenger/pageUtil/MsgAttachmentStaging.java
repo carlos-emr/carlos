@@ -84,7 +84,7 @@ public final class MsgAttachmentStaging {
     /** Form and query parameter carrying a compose window's key. */
     public static final String KEY_PARAMETER = "attachmentKey";
 
-    /** Request attribute by which an action hands the compose page the key to keep. */
+    /** Request attribute by which a controller hands the compose page the key to keep. */
     public static final String KEY_ATTRIBUTE = MsgAttachmentStaging.class.getName() + ".key";
 
     /** Compose windows with attachments per session; staging for another drops the oldest. */
@@ -115,6 +115,10 @@ public final class MsgAttachmentStaging {
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9_-]{22}");
 
     private static final SecureRandom RANDOM = new SecureRandom();
+
+    /** Why the documents of a chart were refused. The column that stores them limits what a message holds. */
+    static final String PDFS_TOO_LARGE = "The chosen chart documents are too large to send in one message."
+            + " Attach fewer of them to each message.";
 
     private MsgAttachmentStaging() {
     }

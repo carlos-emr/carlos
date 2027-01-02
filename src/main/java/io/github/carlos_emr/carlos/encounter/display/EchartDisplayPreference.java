@@ -47,7 +47,7 @@ public enum EchartDisplayPreference {
     /**
      * File the left-nav Documents list into one folder per document type. Off until the provider
      * opts in: on release/2026.08 an unset preference has always listed documents newest first
-     * ({@code EctDisplayDocs2Action}), and this setting reads the same property.
+     * ({@code EctDisplayDocsController}), and this setting reads the same property.
      */
     GROUP_DOCUMENTS_BY_TYPE("echart_show_group_document_by_type", false),
 

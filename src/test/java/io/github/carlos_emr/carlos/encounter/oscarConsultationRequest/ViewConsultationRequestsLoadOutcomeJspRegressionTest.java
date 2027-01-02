@@ -11,9 +11,9 @@
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
+ * GNU General Public License for more details.
  *
- * You should have received a copy of the GNU Affero General Public License
+ * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -38,13 +38,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * The team consultation list must say what happened when it is not a plain list (issue #5775).
- *
- * <p>The page used to call the loader and ignore its result. A load that failed, at the time
- * because one patient on the page was restricted, was drawn as an empty table: indistinguishable
- * from a team with no consultations, and with no Next button. The loader's own behaviour is covered
- * by {@code EctViewConsultationRequestsUtilUnitTest}; these tests pin the page's side of it, which
- * no compiler checks.</p>
+ * The team and patient consultation lists must say what happened when loading fails or rows are withheld (issue #5775).
  */
 @DisplayName("Consultation list load outcome on the page (#5775)")
 @Tag("unit")
@@ -53,8 +47,14 @@ class ViewConsultationRequestsLoadOutcomeJspRegressionTest {
 
     private static final Path LIST_JSP = Path.of(
             "src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/ViewConsultationRequests.jsp");
+    private static final Path LIST_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/"
+                    + "CarlosConsultationListViewModelAssembler.java");
     private static final Path PATIENT_LIST_JSP = Path.of(
             "src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/DisplayDemographicConsultationRequests.jsp");
+    private static final Path PATIENT_LIST_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/"
+                    + "CarlosDemographicConsultationsViewModelAssembler.java");
     private static final String KEY_PREFIX = "encounter.oscarConsultationRequest.ViewConsultationRequests.";
     private static final String LOAD_FAILED_KEY = KEY_PREFIX + "msgListLoadFailed";
     private static final String RESTRICTED_ROWS_KEY = KEY_PREFIX + "msgRestrictedRowsOmitted";
@@ -65,30 +65,28 @@ class ViewConsultationRequestsLoadOutcomeJspRegressionTest {
     }
 
     @Test
-    @DisplayName("should keep the loader's result instead of discarding it")
+    @DisplayName("should keep the loader's failure outcome instead of presenting an empty list")
     void shouldKeepLoadResult_fromPageLoader() throws IOException {
-        String page = page();
+        String assembler = Files.readString(LIST_ASSEMBLER, StandardCharsets.UTF_8);
 
-        assertThat(page).contains("boolean consultationListLoaded = theRequests.estConsultationPageByTeam(");
-        // The call whose result the page discarded.
-        assertThat(page).doesNotContain("theRequests.estConsultationVecByTeam(");
+        assertThat(assembler)
+                .contains("consultationRequestDao.getConsultationListRows(filter)")
+                .contains("loaded = false;")
+                .contains("restrictedRows = readableRows.size() != pageRows.size();");
     }
 
     @Test
     @DisplayName("should report a failed load and withheld rows above the table")
     void shouldReportFailureAndWithheldRows_aboveTheTable() throws IOException {
         String page = page();
-        int load = page.indexOf("theRequests.estConsultationPageByTeam(");
-        int failed = page.indexOf("<% if (!consultationListLoaded) { %>");
+        int failed = page.indexOf("<c:when test=\"${not page.loaded}\">");
         int failedMessage = page.indexOf("<fmt:message key=\"" + LOAD_FAILED_KEY + "\"/>");
-        int restricted = page.indexOf("<% } else if (theRequests.hasRestrictedRows()) { %>");
+        int restricted = page.indexOf("<c:when test=\"${page.restrictedRows}\">");
         int restrictedMessage = page.indexOf("<fmt:message key=\"" + RESTRICTED_ROWS_KEY + "\"/>");
         int table = page.indexOf(RESULTS_TABLE);
 
         assertThat(table).as("results table").isPositive();
-        // In this order: loaded before anything is said, and both notices before the table, where
-        // an empty table cannot be read as "no consultations".
-        assertThat(new int[] {load, failed, failedMessage, restricted, restrictedMessage, table})
+        assertThat(new int[] {failed, failedMessage, restricted, restrictedMessage, table})
                 .doesNotContain(-1)
                 .isSorted();
     }
@@ -96,24 +94,27 @@ class ViewConsultationRequestsLoadOutcomeJspRegressionTest {
     @Test
     @DisplayName("should offer the next page from the lookahead row, not from the rows it may show")
     void shouldOfferNextPage_fromLookaheadRow() throws IOException {
+        String assembler = Files.readString(LIST_ASSEMBLER, StandardCharsets.UTF_8);
         String page = page();
 
-        assertThat(page).contains("if (theRequests.hasMoreRows()) {");
-        // Rows withheld for restricted patients made this false on a page that had a successor.
-        assertThat(page).doesNotContain("theRequests.ids.size() > limit");
+        assertThat(assembler)
+                .contains("limit + 1")
+                .contains("hasMoreRows = fetched.size() > limit;");
+        assertThat(page).contains("<c:if test=\"${page.hasMoreRows}\">");
     }
 
     /** The patient's own list is a DataTable: empty, it reads "No data available in table". */
     @Test
     @DisplayName("should report a failed load above the patient's own consultation list too")
     void shouldReportFailure_aboveThePatientList() throws IOException {
+        String assembler = Files.readString(PATIENT_LIST_ASSEMBLER, StandardCharsets.UTF_8);
         String page = Files.readString(PATIENT_LIST_JSP, StandardCharsets.UTF_8);
-        int load = page.indexOf("boolean consultationListLoaded = theRequests.estConsultationVecByDemographic(");
-        int failed = page.indexOf("<% if (!consultationListLoaded) { %>");
+        int failed = page.indexOf("<c:if test=\"${not page.loaded}\">");
         int failedMessage = page.indexOf("<fmt:message key=\"" + LOAD_FAILED_KEY + "\"/>");
         int table = page.indexOf("<table id=\"consultTable\"");
 
-        assertThat(new int[] {load, failed, failedMessage, table}).doesNotContain(-1).isSorted();
+        assertThat(assembler).contains("loaded = false;");
+        assertThat(new int[] {failed, failedMessage, table}).doesNotContain(-1).isSorted();
     }
 
     @ParameterizedTest(name = "oscarResources_{0}.properties")

@@ -22,6 +22,10 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import java.util.function.Supplier;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -29,7 +33,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ServletActionContext;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -43,8 +46,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 /**
- * One request, one mocked privilege manager and the two static mocks every OneId action reads
- * ({@code ServletActionContext} and {@code LoggedInInfo}). The actions under test take their
+ * One request, one mocked privilege manager and the static mock of {@code LoggedInInfo} every OneId
+ * action reads. The actions under test take their
  * collaborators through the constructor, so nothing here touches {@code SpringUtils}.
  *
  * <p>FAKE data only: the signed-in user is a made-up provider {@code 999998} with security number 42.</p>
@@ -56,10 +59,11 @@ final class OneIdActionScenario implements AutoCloseable {
     static final String REMOTE_ADDR = "10.1.2.3";
 
     final MockHttpServletRequest request = new MockHttpServletRequest();
-    final MockHttpServletResponse response = new MockHttpServletResponse();
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    /** The billing region in the settings of CARLOS. */
+    String region = "ON";
     final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
     final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
-    private final MockedStatic<ServletActionContext> servletContext = mockStatic(ServletActionContext.class);
     private final MockedStatic<LoggedInInfo> loggedInInfoStatic = mockStatic(LoggedInInfo.class);
 
     OneIdActionScenario(String method) {
@@ -69,22 +73,25 @@ final class OneIdActionScenario implements AutoCloseable {
         Security security = mock(Security.class);
         when(security.getSecurityNo()).thenReturn(SECURITY_NO);
         when(loggedInInfo.getLoggedInSecurity()).thenReturn(security);
-        when(loggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
-        servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletContext.when(ServletActionContext::getResponse).thenReturn(response);
+        withProvider(PROVIDER_NO);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
-    }
-
-    /** Hands the action this request, for example the one a filter passed on. */
-    void serve(HttpServletRequest filtered) {
-        servletContext.when(ServletActionContext::getRequest).thenReturn(filtered);
     }
 
     /** Makes the session belong to this user instead of the made-up default one. */
     void signInAs(Security user) {
         when(loggedInInfo.getLoggedInSecurity()).thenReturn(user);
-        when(loggedInInfo.getLoggedInProviderNo()).thenReturn(user.getProviderNo());
+        withProvider(user.getProviderNo());
+    }
+
+    /** The provider number of a login is always that of its provider. */
+    private void withProvider(String providerNo) {
+        Provider provider = new Provider();
+        provider.setProviderNo(providerNo);
+        provider.setLastName("FAKE-Signedin");
+        provider.setFirstName("FAKE");
+        when(loggedInInfo.getLoggedInProvider()).thenReturn(provider);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn(providerNo);
     }
 
     /** Makes the session carry no signed-in user at all. */
@@ -105,6 +112,26 @@ final class OneIdActionScenario implements AutoCloseable {
                 .thenAnswer(call -> !(object.equals(call.getArgument(1)) && right.equals(call.getArgument(2))));
     }
 
+    /**
+     * Lets the page servlet answer {@link #request} at this address.
+     *
+     * @param controller builds the controller, whose declared rights are asked of {@link #securityInfoManager}
+     * @return the page that is shown, or {@code null}
+     */
+    <T> String send(Class<T> type, Supplier<T> controller, String address) throws Exception {
+        CarlosProperties settings = CarlosProperties.getInstance();
+        String before = settings.getProperty("billregion");
+        settings.setProperty("billregion", region);
+        try (PageServletFixture pages = PageServletFixture.with(securityInfoManager, type, controller)) {
+            request.setRequestURI(PageServletFixture.CONTEXT_PATH + address);
+            request.setServletPath(address);
+            response = pages.send(request);
+            return response.getForwardedUrl();
+        } finally {
+            settings.setProperty("billregion", before == null ? "" : before);
+        }
+    }
+
     /** An availability that says the deployment is in the Ontario billing region. */
     static OneIdFeatureAvailability ontario() {
         return new OneIdFeatureAvailability(() -> "ON");
@@ -118,6 +145,5 @@ final class OneIdActionScenario implements AutoCloseable {
     @Override
     public void close() {
         loggedInInfoStatic.close();
-        servletContext.close();
     }
 }

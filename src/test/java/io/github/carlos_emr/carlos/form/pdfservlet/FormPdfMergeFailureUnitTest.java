@@ -1,14 +1,12 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.form.pdfservlet;
 
-import io.github.carlos_emr.carlos.eform.util.EFormPDFServlet;
+import io.github.carlos_emr.carlos.eform.util.EFormPdfController;
+import io.github.carlos_emr.carlos.eform.util.EFormPdfRenderer;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import jakarta.servlet.ServletContext;
-import jakarta.servlet.http.HttpServlet;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -18,9 +16,9 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockServletConfig;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -29,6 +27,8 @@ import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
@@ -89,8 +89,6 @@ class FormPdfMergeFailureUnitTest extends CarlosUnitTestBase {
     }
 
     private MockHttpServletResponse exportTwoPages(SecondComponent second) throws Exception {
-        HttpServlet servlet = servletWithPages(second);
-        servlet.init(new MockServletConfig());
         var request = new MockHttpServletRequest("POST", "/eform/createpdf");
         var response = new MockHttpServletResponse();
         var actor = new LoggedInInfo();
@@ -100,19 +98,14 @@ class FormPdfMergeFailureUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(actor, "_eform", "r", "123")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 123)).thenReturn(true);
+        EFormPdfController controller = new EFormPdfController(security);
 
-        servlet.service(request, response);
+        try (var renderer = mockStatic(EFormPdfRenderer.class, Mockito.CALLS_REAL_METHODS)) {
+            renderer.when(() -> EFormPdfRenderer.generatePDFDocumentBytes(any(), any(), anyInt()))
+                    .thenAnswer(inv -> pageBytes(inv.getArgument(2), second));
+            controller.createPdf(request, response);
+        }
         return response;
-    }
-
-    private static HttpServlet servletWithPages(SecondComponent second) {
-        return new EFormPDFServlet() {
-            @Override
-            protected ByteArrayOutputStream generatePDFDocumentBytes(HttpServletRequest request,
-                    ServletContext context, int page) throws IOException {
-                return pageBytes(page, second);
-            }
-        };
     }
 
     private static ByteArrayOutputStream pageBytes(int page, SecondComponent second) throws IOException {

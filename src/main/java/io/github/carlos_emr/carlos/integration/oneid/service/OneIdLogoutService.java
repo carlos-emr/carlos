@@ -49,7 +49,6 @@ import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -283,25 +282,11 @@ public class OneIdLogoutService {
     }
 
     private OneIdRateLimiter resolveRateLimiter() {
-        if (rateLimiter != null) {
-            return rateLimiter;
-        }
-        try {
-            return SpringUtils.getBean(OneIdRateLimiter.class);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
+        return rateLimiter;
     }
 
     private PlatformTransactionManager resolveTransactionManager() {
-        if (transactionManager != null) {
-            return transactionManager;
-        }
-        try {
-            return SpringUtils.getBean(PlatformTransactionManager.class);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
+        return transactionManager;
     }
 
     private <T> T runInReadCommittedTransactionIfAvailable(Supplier<T> work) {
@@ -526,13 +511,13 @@ public class OneIdLogoutService {
     }
 
     /**
-     * Coordinates ONE ID federated logout inside {@link io.github.carlos_emr.carlos.login.Logout2Action}.
+     * Coordinates ONE ID federated logout inside {@link io.github.carlos_emr.carlos.login.LogoutController}.
      *
      * <p>Snapshots the live ONE ID handle before local session invalidation (the caller ALWAYS
      * invalidates {@code HttpSession} immediately regardless of whether this method succeeds or
      * encounters CDS maintenance/DB/broker errors). During CDS maintenance or MariaDB errors, sets
      * the node-local deny-latch + deferred reconciliation and returns {@code brokerLogoutDeferred=true}
-     * so {@code Logout2Action} renders local completion directly instead of redirecting into a 503
+     * so {@code LogoutController} renders local completion directly instead of redirecting into a 503
      * maintenance barrier.</p>
      *
      * @param rawHandleFromSession String snapshot of Direct or Step-Up handle taken before invalidation (may be null)
@@ -738,14 +723,8 @@ public class OneIdLogoutService {
     }
 
     private <T> T runInTransactionIfAvailable(java.util.function.Supplier<T> work) {
-        if (io.github.carlos_emr.carlos.utility.SpringUtils.getBeanFactory() == null) {
-            return work.get();
-        }
-        org.springframework.transaction.PlatformTransactionManager txManager;
-        try {
-            txManager = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                    org.springframework.transaction.PlatformTransactionManager.class);
-        } catch (RuntimeException ignored) {
+        PlatformTransactionManager txManager = resolveTransactionManager();
+        if (txManager == null) {
             return work.get();
         }
         return new org.springframework.transaction.support.TransactionTemplate(txManager)

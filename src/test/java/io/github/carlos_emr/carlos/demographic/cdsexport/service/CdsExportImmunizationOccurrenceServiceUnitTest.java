@@ -100,7 +100,7 @@ class CdsExportImmunizationOccurrenceServiceUnitTest {
         verify(f.captures).authorizeSources(f.lease, f.patient, f.tables, f.control);
     }
 
-    // An imported vaccine edited in CARLOS: AddPrevention2Action never edits in place, it
+    // An imported vaccine edited in CARLOS: PreventionRecordController never edits in place, it
     // soft-deletes the imported row and saves a new version that records it as previousId. The
     // current version is exported through the native path; the imported elements stay in the
     // import's retained source and its receipt lists them as replaced.

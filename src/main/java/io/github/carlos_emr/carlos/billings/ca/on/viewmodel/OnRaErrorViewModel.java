@@ -27,8 +27,7 @@ import java.util.List;
 /**
  * Immutable view model for {@code billing/CA/ON/onGenRAError.jsp}, the
  * Billing Reconciliation - Error Report page. Built by
- * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaErrorViewModelAssembler}
- * after the action validates the {@code rano} parameter.
+ * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaErrorViewModelAssembler}.
  *
  * @since 2026-04-25
  */

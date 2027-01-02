@@ -31,11 +31,21 @@ import java.nio.file.Path;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController;
+import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
+import io.github.carlos_emr.carlos.lab.service.LabPatientUnlinkService;
+import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
+import io.github.carlos_emr.carlos.mds.web.OpenEChartViewModel;
+import io.github.carlos_emr.carlos.mds.web.PatientSearchViewModelAssembler;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.ui.ExtendedModelMap;
+
+import static org.mockito.Mockito.mock;
 
 /**
  * Pages that link to a patient or a claim by its number: the Open E-Chart page only accepts a numeric
@@ -59,23 +69,24 @@ class NumericLinkNumberJspRegressionTest {
     @Test
     @DisplayName("should send anything but a patient number to the patient search before the page is drawn")
     void shouldRedirectToPatientSearch_whenPatientNumberIsNotNumeric() throws IOException {
+        LabPatientController controller = new LabPatientController(mock(PatientLabRoutingDao.class),
+                mock(LabAssignmentReviewService.class), mock(MrpRoutingService.class),
+                mock(LabPatientUnlinkService.class), mock(PatientSearchViewModelAssembler.class));
+        for (String valid : new String[] {"123", "0042"}) {
+            ExtendedModelMap model = new ExtendedModelMap();
+            assertThat(controller.showChart(valid, "5", "HL7", null, model)).isEqualTo("oscarMDS/OpenEChart");
+            assertThat(((OpenEChartViewModel) model.getAttribute("page")).chartUrl())
+                    .startsWith("/encounter/IncomingEncounter?demographicNo=" + valid + "&");
+        }
+        for (String notANumber : NOT_NUMBERS) {
+            ExtendedModelMap model = new ExtendedModelMap();
+            assertThat(controller.showChart(notANumber, "5", "HL7", "FAKE", model))
+                    .as("redirects \"%s\"", notANumber)
+                    .startsWith("redirect:/oscarMDS/ViewPatientSearch?search_mode=search_name&limit1=0&limit2=10");
+            assertThat(model.getAttribute("page")).isNull();
+        }
         String jsp = read("oscarMDS/OpenEChart.jsp");
-        String read = "String demographicNo = request.getParameter(\"demographicNo\");";
-        String guard = "if (demographicNo == null || !demographicNo.matches(";
-        int readAt = jsp.indexOf(read);
-        int guardAt = jsp.indexOf(guard);
-        int redirectAt = jsp.indexOf("response.sendRedirect(redirectURL);", guardAt);
-        int returnAt = jsp.indexOf("return;", redirectAt);
-
-        assertThat(readAt).as("the page reads the patient number").isNotNegative();
-        assertThat(guardAt).as("the check follows the read").isGreaterThan(readAt);
-        assertThat(redirectAt).as("a failed check redirects").isGreaterThan(guardAt);
-        assertThat(returnAt).as("and stops").isGreaterThan(redirectAt);
-        assertThat(jsp.indexOf("<html>")).as("before anything is drawn").isGreaterThan(returnAt);
-        assertThat(jsp.indexOf("demographicNo", readAt + read.length()))
-                .as("no use of the number before the check").isEqualTo(guardAt + "if (".length());
-
-        assertNumbersOnly(patternAt(jsp, guardAt));
+        assertThat(jsp).doesNotContain("request.getParameter(\"demographicNo\")");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -85,33 +96,32 @@ class NumericLinkNumberJspRegressionTest {
             "billing/CA/BC/genTAS00ByOfficeNo.jsp"})
     @DisplayName("should link an office number to its claim only when it is numeric")
     void shouldLinkOfficeNumber_onlyWhenNumeric(String page) throws IOException {
-        String jsp = read(page);
-        String declaration = "boolean officeNoLinked = result.getOfficeNo() != null && result.getOfficeNo().matches(";
-        int declaredAt = jsp.indexOf(declaration);
-        assertThat(declaredAt).as("the row decides whether its office number links").isNotNegative();
-        assertNumbersOnly(patternAt(jsp, declaredAt));
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/RemittanceViewModelAssembler.java"));
+        String declaration = "boolean numeric = result.getOfficeNo() != null && result.getOfficeNo().matches(";
+        int declaredAt = assembler.indexOf(declaration);
+        assertThat(declaredAt).as("the assembler decides whether its office number links").isNotNegative();
+        assertNumbersOnly(patternAt(assembler, declaredAt));
 
+        String jsp = read(page);
         int linkAt = jsp.indexOf("reprocessBill?billingmaster_no=");
-        assertThat(linkAt).as("the claim link").isGreaterThan(declaredAt);
+        assertThat(linkAt).as("the claim link").isPositive();
         assertThat(jsp.indexOf("reprocessBill?billingmaster_no=", linkAt + 1)).as("one claim link per row").isNegative();
-        int openAt = jsp.lastIndexOf("<% if (officeNoLinked) { %><a", linkAt);
-        assertThat(openAt).as("the link's start tag is written only when linked").isGreaterThan(declaredAt);
-        assertThat(jsp.substring(openAt, linkAt)).as("inside that check").doesNotContain("<% }");
-        int startTagEnd = jsp.indexOf("\">", linkAt);
-        assertThat(jsp.substring(startTagEnd)).as("the check ends with the start tag")
-                .startsWith("\"><% } %>")
-                .contains("<% if (officeNoLinked) { %></a><% } %>");
+        assertThat(jsp).contains("<c:when test=\"${row.officeNoLinked()}\"><a href=");
     }
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"billing/CA/BC/genTAS00.jsp", "billing/CA/BC/genTAS01.jsp"})
     @DisplayName("should keep a moved payee's numeric folio out of local claim links")
     void shouldLeaveTransferredFolioUnlinked_whenListingRemittanceDetails(String page) throws IOException {
-        String jsp = read(page);
-        int start = jsp.indexOf("boolean officeNoLinked = ");
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/RemittanceViewModelAssembler.java"));
+        int start = assembler.indexOf("boolean officeNoLinked = ");
         assertThat(start).isNotNegative();
-        String condition = jsp.substring(start, jsp.indexOf(';', start));
-        assertThat(condition).contains("&& !\"S00\".equals(result.getS00Type())");
+        String condition = assembler.substring(start, assembler.indexOf(';', start));
+        assertThat(condition).contains("!RECORD_TYPE_TRANSFERRED.equals(s00Type)");
+        assertThat(assembler).contains("RECORD_TYPE_TRANSFERRED = \"S00\"");
+        assertThat(read(page)).contains("<c:when test=\"${row.officeNoLinked()}\">");
     }
 
     private static void assertNumbersOnly(Pattern numbers) {

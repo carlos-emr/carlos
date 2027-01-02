@@ -60,16 +60,15 @@ The change does not rename existing accounts or rewrite privilege rows.
 
 ## Concurrent changes
 
-Role assignments (`ProviderRoleUpdateService`), role rights (`ProviderPrivilegeService`), login creation,
-edits and removal, and MFA resets each run in one transaction that first takes the shared administration
+Role assignments (`ProviderRoleUpdateService`), role names (`RoleCatalogueService`), role rights
+(`ProviderPrivilegeService`), login creation, edits and removal, and MFA resets each run in one transaction that first takes the shared administration
 lock (`SecRoleDao.lockRoleAdministration`). The role and login paths then recheck the acting
 administrator's own `_admin` / `_admin.userAdmin` write authority
 (`UserAdminTargetValidator.lockForStaffAdministration`) and the target under that lock, so a
 change to the administrator's roles committed a moment earlier is seen before anything is written.
 Role assignments also lock the target provider and assignment rows, and refuse a form whose
-previous role no longer matches the stored one. The Provider Role page makes each change through
-`UserAdminTargetValidator.changeStaffRole`, so the role row, its recycle-bin copy and the OSCAR
-program membership are written in that one transaction or not at all.
+previous role no longer matches the stored one. The role row, its recycle-bin copy, the OSCAR
+program membership and the audit row are written in that one transaction or not at all.
 
 ## Multisite installations: the super-root role is the unrestricted administrator
 
@@ -102,7 +101,7 @@ stays unrestricted.
 ## Related checks
 
 - Unit and integration tests: `UserAdminTargetValidatorUnitTest`,
-  `UserAdminTargetValidatorIntegrationTest`, `ProviderPrivilegeServiceUnitTest`,
+  `UserAdminTargetValidatorIntegrationTest`, `ProviderPrivilegeServiceUnitTest`, `RoleControllerUnitTest`,
   `ProviderRoleUpdateServiceUnitTest`, `AdminPrivilegeBoundaryAndMultisiteUnitTest`,
   `ClinicRoleAdministrationConcurrencyIntegrationTest`.
 - `scripts/delegated-admin-installed-playwright-checks.js` runs against an installed deployment. It
@@ -111,7 +110,5 @@ stays unrestricted.
 - `scripts/admin-role-management-playwright-checks.js` checks the role-rights page (ProviderPrivilege)
   for each grant. A delegated `_admin.userAdmin` write holder sees the list only: no Add form and no row
   Update or Delete.
-- Two installed checks need the `caisi-admin` profile:
-  - `scripts/admin-issue-editor-save-playwright-checks.js`: issue Edit saves the existing row in place.
-  - `scripts/admin-facility-messages-playwright-checks.js`: an all-facilities message saves in place, and a
-    malformed expiry is answered 400.
+- `scripts/admin-issue-editor-save-playwright-checks.js`: issue Edit saves the existing row in place.
+- `scripts/admin-messages-playwright-checks.js`: a clinic message is edited in place, expired and deleted.

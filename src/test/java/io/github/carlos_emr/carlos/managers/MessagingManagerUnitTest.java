@@ -28,7 +28,9 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
 import io.github.carlos_emr.carlos.messenger.data.MessengerSystemMessage;
+import io.github.carlos_emr.carlos.messenger.service.MessageDeliveryService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 
@@ -69,6 +71,7 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
     @Mock private MessengerDemographicManager mockMessengerDemographicManager;
 
     private MessagingManagerImpl manager;
+    private RecordingTransactionManager transactions;
     private LoggedInInfo loggedInInfo;
 
     @BeforeEach
@@ -82,14 +85,22 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
         registerMock(UserPropertyDAO.class, mock(UserPropertyDAO.class));
         registerMock(ProviderDataDao.class, mock(ProviderDataDao.class));
 
+        transactions = new RecordingTransactionManager();
         manager = new MessagingManagerImpl();
         injectDependency(manager, "messageListDao", mockMessageListDao);
         injectDependency(manager, "messageTblDao", mockMessageTblDao);
         injectDependency(manager, "securityInfoManager", mockSecurityInfoManager);
         injectDependency(manager, "oscarCommLocationsDao", mockOscarCommLocationsDao);
         injectDependency(manager, "messengerDemographicManager", mockMessengerDemographicManager);
+        injectDependency(manager, "transactionManager", transactions);
 
         loggedInInfo = mock(LoggedInInfo.class);
+    }
+
+    /** System messages are written with the mocks of this test for the contacts that this group manager knows. */
+    private void deliverTo(MessengerGroupManager groups) {
+        injectDependency(manager, "messageDeliveryService",
+                new MessageDeliveryService(groups, mockOscarCommLocationsDao, mockMessageTblDao, mockMessageListDao));
     }
 
     private void grantMsgReadPrivilege() {
@@ -433,6 +444,124 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
     }
 
     // -----------------------------------------------------------------------
+    // setStatusOfMessages
+    // -----------------------------------------------------------------------
+
+    @Nested
+    @DisplayName("setStatusOfMessages")
+    class SetStatusOfMessages {
+
+        @BeforeEach
+        void openMailbox() {
+            lenient().when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+            OscarCommLocations firstClinic = new OscarCommLocations();
+            firstClinic.setId(37);
+            OscarCommLocations secondClinic = new OscarCommLocations();
+            secondClinic.setId(38);
+            lenient().when(mockOscarCommLocationsDao.findByCurrent1(1)).thenReturn(List.of(firstClinic, secondClinic));
+        }
+
+        private MessageList received(int location, int facility) {
+            MessageList row = new MessageList();
+            row.setProviderNo("999998");
+            row.setRemoteLocation(location);
+            row.setDestinationFacilityId(facility);
+            row.setStatus("sent");
+            return row;
+        }
+
+        @Test
+        void shouldChangeOnlyWhatArrivedAtThisClinic_whenTheProviderNumberIsUsedElsewhere() {
+            grantMsgWritePrivilege();
+            MessageList legacy = received(0, 0);
+            MessageList firstClinic = received(37, 0);
+            MessageList secondClinic = received(38, -1);
+            MessageList otherClinic = received(99, 0);
+            MessageList otherFacility = received(37, 9);
+            when(mockMessageListDao.findByProviderNoAndMessageNo("999998", 100L))
+                    .thenReturn(List.of(legacy, firstClinic, otherClinic, secondClinic, otherFacility));
+
+            assertThat(manager.setStatusOfMessages(loggedInInfo, List.of(100L), MessageList.STATUS_READ)).isZero();
+
+            assertThat(List.of(legacy, firstClinic, secondClinic)).extracting(MessageList::getStatus).containsOnly("read");
+            assertThat(List.of(otherClinic, otherFacility)).extracting(MessageList::getStatus).containsOnly("sent");
+            verify(mockMessageListDao, times(3)).merge(any());
+        }
+
+        @Test
+        void shouldGoOnAndCount_whenSomeMessagesCannotBeChanged() {
+            grantMsgWritePrivilege();
+            MessageList first = received(0, 0);
+            MessageList last = received(0, 0);
+            when(mockMessageListDao.findByProviderNoAndMessageNo("999998", 100L)).thenReturn(List.of(first));
+            when(mockMessageListDao.findByProviderNoAndMessageNo("999998", 200L))
+                    .thenThrow(new org.springframework.dao.DataRetrievalFailureException("FAKE text of the message"));
+            when(mockMessageListDao.findByProviderNoAndMessageNo("999998", 300L)).thenReturn(List.of(received(99, 0)));
+            when(mockMessageListDao.findByProviderNoAndMessageNo("999998", 400L)).thenReturn(List.of());
+            when(mockMessageListDao.findByProviderNoAndMessageNo("999998", 500L)).thenReturn(List.of(last));
+
+            try (LogCapture logs = LogCapture.forLogger(MessagingManagerImpl.class)) {
+                assertThat(manager.setStatusOfMessages(loggedInInfo, Arrays.asList(100L, 200L, 300L, 400L, null, 0L, -5L, 500L),
+                        MessageList.STATUS_DELETED)).as("200, 300 and the three that are no message numbers").isEqualTo(5);
+
+                assertThat(logs.messages()).singleElement().asString().contains("200", "DataRetrievalFailureException")
+                        .doesNotContain("FAKE text");
+            }
+            assertThat(first.getStatus()).isEqualTo(MessageList.STATUS_DELETED);
+            assertThat(last.getStatus()).isEqualTo(MessageList.STATUS_DELETED);
+            verify(mockMessageListDao, times(2)).merge(any());
+        }
+
+        @Test
+        void shouldChangeNothing_whenTheClinicIsUnknown() {
+            grantMsgWritePrivilege();
+            when(mockOscarCommLocationsDao.findByCurrent1(1))
+                    .thenThrow(new org.springframework.dao.DataRetrievalFailureException("FAKE"));
+
+            assertThatThrownBy(() -> manager.setStatusOfMessages(loggedInInfo, List.of(100L), MessageList.STATUS_READ))
+                    .isInstanceOf(org.springframework.dao.DataRetrievalFailureException.class);
+
+            verifyNoInteractions(mockMessageListDao);
+        }
+
+        @Test
+        void shouldRefuse_withoutTheRightToWrite() {
+            assertThatThrownBy(() -> manager.setStatusOfMessages(loggedInInfo, List.of(100L), MessageList.STATUS_READ))
+                    .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_msg)");
+
+            verifyNoInteractions(mockMessageListDao);
+        }
+
+        @Test
+        @DisplayName("should run each message in its own transaction and roll back only the failing one")
+        void shouldRollBackOnlyFailingMessage_whenBatchUpdatesMessages() {
+            grantMsgWritePrivilege();
+            MessageList first = received(0, 0);
+            first.setId(1);
+            first.setMessage(10L);
+            MessageList failing = received(0, 0);
+            failing.setId(2);
+            failing.setMessage(11L);
+            when(mockMessageListDao.findByProviderNoAndMessageNo("999998", 10L)).thenReturn(List.of(first));
+            when(mockMessageListDao.findByProviderNoAndMessageNo("999998", 11L)).thenReturn(List.of(failing));
+            doAnswer(invocation -> {
+                if (invocation.getArgument(0) == failing) {
+                    throw new org.springframework.dao.DataRetrievalFailureException("simulated failure");
+                }
+                return null;
+            }).when(mockMessageListDao).merge(any());
+
+            int unchanged = manager.setStatusOfMessages(loggedInInfo, List.of(10L, 11L), MessageList.STATUS_READ);
+
+            assertThat(unchanged).isEqualTo(1);
+            assertThat(first.getStatus()).isEqualTo(MessageList.STATUS_READ);
+            assertThat(transactions.begun).isEqualTo(2);
+            assertThat(transactions.commits).isEqualTo(1);
+            assertThat(transactions.rollbacks).isEqualTo(1);
+        }
+    }
+
+    // -----------------------------------------------------------------------
     // saveMessage
     // -----------------------------------------------------------------------
 
@@ -599,42 +728,6 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
     }
 
     // -----------------------------------------------------------------------
-    // removeDuplicates
-    // -----------------------------------------------------------------------
-
-    @Nested
-    @DisplayName("removeDuplicates")
-    class RemoveDuplicates {
-
-        @Test
-        @DisplayName("should remove duplicate strings from array")
-        void shouldRemoveDuplicates_fromTheRecipientList() {
-            String[] input = {"111", "222", "111", "333", "222"};
-
-            String[] result = manager.removeDuplicates(input);
-
-            assertThat(result).containsExactlyInAnyOrder("111", "222", "333");
-        }
-
-        @Test
-        @DisplayName("should return same array when no duplicates")
-        void shouldReturnSame_whenNoDuplicates() {
-            String[] input = {"111", "222", "333"};
-
-            String[] result = manager.removeDuplicates(input);
-
-            assertThat(result).containsExactlyInAnyOrder("111", "222", "333");
-        }
-
-        @Test
-        @DisplayName("should throw NullPointerException when input is null")
-        void shouldThrowException_whenInputIsNull() {
-            assertThatNullPointerException()
-                    .isThrownBy(() -> manager.removeDuplicates(null));
-        }
-    }
-
-    // -----------------------------------------------------------------------
     // createContactIdentifierList (static utility)
     // -----------------------------------------------------------------------
 
@@ -674,6 +767,7 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
         void shouldReturnEmptyDelegateName_whenDelegateRecordIsGone() {
             ProviderDataDao providers = mock(ProviderDataDao.class);
             registerMock(ProviderDataDao.class, providers);
+            injectDependency(manager, "providerDataDao", providers);
             when(providers.findByProviderNo("999103")).thenReturn(null);
 
             assertThat(manager.getDelegateName("999103")).isEmpty();
@@ -684,6 +778,7 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
         void shouldNameTheDelegateLastNameFirst_whenTheRecordExists() {
             ProviderDataDao providers = mock(ProviderDataDao.class);
             registerMock(ProviderDataDao.class, providers);
+            injectDependency(manager, "providerDataDao", providers);
             ProviderData delegate = new ProviderData();
             delegate.setLastName("FAKE-DELEGATE");
             delegate.setFirstName("Sam");
@@ -697,7 +792,7 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
         void shouldDeliverToTheLiveRecipients_whenOneRecipientIsDeactivated() {
             grantMsgWritePrivilege();
             MessengerGroupManager groups = mock(MessengerGroupManager.class);
-            registerMock(MessengerGroupManager.class, groups);
+            deliverTo(groups);
             io.github.carlos_emr.carlos.messenger.data.MsgProviderData live =
                     new io.github.carlos_emr.carlos.messenger.data.MsgProviderData();
             live.setId(new ContactIdentifier("999105"));
@@ -739,7 +834,7 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
         void shouldLogNothing_whenEveryRecipientIsActive() {
             grantMsgWritePrivilege();
             MessengerGroupManager groups = mock(MessengerGroupManager.class);
-            registerMock(MessengerGroupManager.class, groups);
+            deliverTo(groups);
             when(groups.getMemberData(any(LoggedInInfo.class), any(ContactIdentifier.class))).thenAnswer(invocation -> {
                 io.github.carlos_emr.carlos.messenger.data.MsgProviderData member =
                         new io.github.carlos_emr.carlos.messenger.data.MsgProviderData();
@@ -777,7 +872,7 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
         void shouldLinkThePatientsToTheReturnedMessage_whenTheMessageNamesPatients() {
             grantMsgWritePrivilege();
             MessengerGroupManager groups = mock(MessengerGroupManager.class);
-            registerMock(MessengerGroupManager.class, groups);
+            deliverTo(groups);
             io.github.carlos_emr.carlos.messenger.data.MsgProviderData live =
                     new io.github.carlos_emr.carlos.messenger.data.MsgProviderData();
             live.setId(new ContactIdentifier("999105"));
@@ -806,7 +901,7 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
         void shouldSendNothing_whenARequiredRecipientIsDeactivated() {
             grantMsgWritePrivilege();
             MessengerGroupManager groups = mock(MessengerGroupManager.class);
-            registerMock(MessengerGroupManager.class, groups);
+            deliverTo(groups);
             io.github.carlos_emr.carlos.messenger.data.MsgProviderData live =
                     new io.github.carlos_emr.carlos.messenger.data.MsgProviderData();
             live.setId(new ContactIdentifier("999105"));
@@ -835,7 +930,7 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
         void shouldDeliverToEveryRecipient_whenEachRequiredRecipientIsActive() {
             grantMsgWritePrivilege();
             MessengerGroupManager groups = mock(MessengerGroupManager.class);
-            registerMock(MessengerGroupManager.class, groups);
+            deliverTo(groups);
             when(groups.getMemberData(any(LoggedInInfo.class), any(ContactIdentifier.class))).thenAnswer(invocation -> {
                 io.github.carlos_emr.carlos.messenger.data.MsgProviderData member =
                         new io.github.carlos_emr.carlos.messenger.data.MsgProviderData();
@@ -871,7 +966,7 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
         void shouldSendNothing_whenEveryRecipientIsDeactivated() {
             grantMsgWritePrivilege();
             MessengerGroupManager groups = mock(MessengerGroupManager.class);
-            registerMock(MessengerGroupManager.class, groups);
+            deliverTo(groups);
             when(groups.getMemberData(any(LoggedInInfo.class), any(ContactIdentifier.class))).thenReturn(null);
             MessengerSystemMessage systemMessage = new MessengerSystemMessage(new String[] {"999104"});
             systemMessage.setSubject("FAKE subject");

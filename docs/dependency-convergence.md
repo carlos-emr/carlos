@@ -29,7 +29,7 @@ the BOM's major.minor version (`2.22`), the scheme Jackson uses since 2.20.
 
 The guarded families are those `pom.xml` keeps on one version property or BOM: Jackson
 (except `jackson-annotations`), HttpClient 5, HttpCore 5, Spring Framework, Spring
-Security, Log4j 2, Bouncy Castle, HAPI HL7 v2, HAPI FHIR, FHIR core, Drools with KIE, Struts,
+Security, Log4j 2, Bouncy Castle, HAPI HL7 v2, HAPI FHIR, FHIR core, Drools with KIE,
 JasperReports, POI and Tomcat.
 
 `dependencyConvergence` is deliberately not used: it also fails every harmless upward mediation
@@ -83,9 +83,7 @@ model compiler and code generator.
 
 | Artifact | Resolved | Asked for | Why it stays |
 |----------|----------|-----------|--------------|
-| `org.apache.logging.log4j:log4j-api` | `${log4j2.version}` | 2.26.1 (Struts) | Log4j moves as one family |
 | `org.ehcache:ehcache` | 3.10.8 (CXF) | 3.12.0 (WSS4J) | not yet reviewed for a move |
-| `org.jboss.logging:jboss-logging` | 3.6.1.Final (Hibernate) | 3.6.3.Final (`hibernate-models`) | not yet reviewed for a move |
 
 Remove an entry when its downgrade goes away; add one only with its reason.
 

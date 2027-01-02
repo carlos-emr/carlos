@@ -1,0 +1,43 @@
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+.label {
+    font-weight: bold;
+}
+
+.rx-report {
+    width: 100%;
+    height: 100%;
+    border-spacing: 0;
+}
+
+.rx-report > tbody > tr > td {
+    padding: 0;
+    vertical-align: top;
+}
+
+.rx-report-header {
+    width: 100%;
+    border-spacing: 0;
+    background-color: black;
+}
+
+.rx-report-header > tbody > tr > td {
+    padding: 3px;
+}
+
+.rx-report-title-cell {
+    width: 66%;
+    text-align: left;
+}
+
+.rx-report-title {
+    color: white;
+    margin-left: 5px;
+}
+
+.rx-report-actions {
+    text-align: right;
+}

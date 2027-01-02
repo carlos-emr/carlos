@@ -51,16 +51,21 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
+import io.github.carlos_emr.carlos.commn.model.EmailLog;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
+import io.github.carlos_emr.carlos.documentManager.PdfPreviewCapabilityService;
+import io.github.carlos_emr.carlos.email.core.EmailAttachmentSettings;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -97,6 +102,8 @@ class EmailComposeManagerDocumentAttachmentUnitTest {
     private DocumentAttachmentManager documentAttachmentManager;
     @Mock
     private FormsManager formsManager;
+    @Mock
+    private PdfPreviewCapabilityService previews;
 
     /** The real file manager, so the copy really lands where the preview check looks. */
     @Spy
@@ -120,6 +127,7 @@ class EmailComposeManagerDocumentAttachmentUnitTest {
         ReflectionTestUtils.setField(emailComposeManager, "nioFileManager", nioFileManager);
         ReflectionTestUtils.setField(emailComposeManager, "attachmentOwnershipService", attachmentOwnershipService);
         ReflectionTestUtils.setField(emailComposeManager, "formsManager", formsManager);
+        ReflectionTestUtils.setField(emailComposeManager, "pdfPreviewCapabilityService", previews);
     }
 
     @AfterEach
@@ -288,6 +296,107 @@ class EmailComposeManagerDocumentAttachmentUnitTest {
                 .isSameAs(failure);
 
         assertThat(first).doesNotExist();
+    }
+
+    /** An eForm that asks for itself, document 9702 and encounter form 9703 to be attached. */
+    private static EmailAttachmentSettings eFormWithItsAttachments(boolean attachItself) {
+        return new EmailAttachmentSettings("9701", String.valueOf(PATIENT), null, new String[]{"9702"}, null, null,
+                new String[]{"9703"}, attachItself, false, false, false, false, false, null, null, null, null, null,
+                null, null);
+    }
+
+    private static MockHttpServletRequest requestOfAUser() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
+        return request;
+    }
+
+    @Test
+    @DisplayName("should make every chosen file ready for the window, under a name that says nothing about the patient")
+    void shouldMakeEveryChosenFileReady_forTheWindow() throws Exception {
+        MockHttpServletRequest request = requestOfAUser();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        Path eForm = renderedTempFile("FAKE-Smith-letter");
+        Path document = renderedTempFile("FAKE-Smith-scan");
+        Path form = renderedTempFile("FAKE-Smith-form");
+        when(securityInfoManager.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
+        when(attachmentOwnershipService.allBelongToDemographic(any(DocumentType.class), eq(PATIENT), any())).thenReturn(true);
+        when(documentAttachmentManager.renderDocument(any(), eq(DocumentType.EFORM), eq(9701))).thenReturn(eForm);
+        when(documentAttachmentManager.renderDocument(any(), eq(DocumentType.DOC), eq(9702))).thenReturn(document);
+        when(formsManager.renderForm(request, response, 9703, PATIENT)).thenReturn(form);
+        when(previews.issue(eq(request), any(), any())).thenAnswer(call -> "token of " + call.getArgument(2));
+
+        List<EmailAttachment> files = emailComposeManager.prepareAttachments(request, response,
+                eFormWithItsAttachments(true), PATIENT);
+
+        assertThat(files).extracting(EmailAttachment::getDocumentType, EmailAttachment::getDocumentId,
+                EmailAttachment::getFileName, EmailAttachment::getFilePath, EmailAttachment::getPreviewToken)
+                .containsExactly(
+                        tuple(DocumentType.EFORM, 9701, "attachment_001.pdf", eForm.toString(), "token of " + eForm),
+                        tuple(DocumentType.DOC, 9702, "attachment_002.pdf", document.toString(), "token of " + document),
+                        tuple(DocumentType.FORM, 9703, "attachment_003.pdf", form.toString(), "token of " + form));
+    }
+
+    @Test
+    @DisplayName("should delete the files made so far when the user may not read a later kind of record")
+    void shouldDeleteTheFilesMadeSoFar_whenALaterRightIsMissing() throws Exception {
+        MockHttpServletRequest request = requestOfAUser();
+        Path eForm = renderedTempFile("FAKE-letter");
+        when(securityInfoManager.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_edoc"), anyString(), nullable(String.class))).thenReturn(false);
+        when(attachmentOwnershipService.allBelongToDemographic(any(DocumentType.class), eq(PATIENT), any())).thenReturn(true);
+        when(documentAttachmentManager.renderDocument(any(), eq(DocumentType.EFORM), eq(9701))).thenReturn(eForm);
+
+        assertThatThrownBy(() -> emailComposeManager.prepareAttachments(request, new MockHttpServletResponse(),
+                eFormWithItsAttachments(true), PATIENT)).isInstanceOf(SecurityException.class).hasMessageContaining("_edoc");
+
+        assertThat(eForm).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("should leave the eForm itself out when it asks for that")
+    void shouldLeaveTheEFormOut_whenItAsksForThat() throws Exception {
+        MockHttpServletRequest request = requestOfAUser();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        Path document = renderedTempFile("FAKE-scan");
+        Path form = renderedTempFile("FAKE-form");
+        when(securityInfoManager.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
+        when(attachmentOwnershipService.allBelongToDemographic(any(DocumentType.class), eq(PATIENT), any())).thenReturn(true);
+        when(documentAttachmentManager.renderDocument(any(), eq(DocumentType.DOC), eq(9702))).thenReturn(document);
+        when(formsManager.renderForm(request, response, 9703, PATIENT)).thenReturn(form);
+
+        assertThat(emailComposeManager.prepareAttachments(request, response, eFormWithItsAttachments(false), PATIENT))
+                .extracting(EmailAttachment::getDocumentType).containsExactly(DocumentType.DOC, DocumentType.FORM);
+    }
+
+    @Test
+    @DisplayName("should make new files for the copy of an earlier email, and leave the record of that email alone")
+    void shouldMakeNewFiles_forTheCopyOfAnEarlierEmail() throws Exception {
+        MockHttpServletRequest request = requestOfAUser();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        Path stored = Files.write(documentDir.resolve("FAKE-stored-letter.pdf"),
+                "%PDF-1.4 FAKE stored letter".getBytes(StandardCharsets.US_ASCII));
+        Path form = renderedTempFile("FAKE-form");
+        when(documentAttachmentManager.renderDocument(any(), eq(DocumentType.DOC), eq(9702))).thenReturn(stored);
+        when(formsManager.renderForm(request, response, 9703, PATIENT)).thenReturn(form);
+        when(previews.issue(eq(request), any(), any())).thenReturn("token");
+        EmailAttachment sentDocument = new EmailAttachment("attachment_001.pdf", null, DocumentType.DOC, 9702);
+        EmailLog earlier = new EmailLog();
+        earlier.setDemographic(new Demographic(PATIENT));
+        earlier.setEmailAttachments(List.of(sentDocument,
+                new EmailAttachment("attachment_002.pdf", null, DocumentType.FORM, 9703)));
+
+        List<EmailAttachment> files = emailComposeManager.prepareAttachmentsAgain(request, response, earlier,
+                earlier.getEmailAttachments());
+
+        created = Path.of(files.get(0).getFilePath());
+        assertThat(PathValidationUtils.isInApplicationTempDirectory(created.toFile())).isTrue();
+        assertThat(created).hasSameBinaryContentAs(stored);
+        assertThat(files).extracting(EmailAttachment::getFileName, EmailAttachment::getDocumentId,
+                EmailAttachment::getPreviewToken).containsExactly(
+                        tuple("attachment_001.pdf", 9702, "token"), tuple("attachment_002.pdf", 9703, "token"));
+        assertThat(files.get(1).getFilePath()).isEqualTo(form.toString());
+        assertThat(sentDocument.getFilePath()).isNull();
     }
 
     /** A PDF the renderer would have written: a fresh file in its own application temp folder. */

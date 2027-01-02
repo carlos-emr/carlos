@@ -25,82 +25,55 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.BillingService" %>
-
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.BillingServiceDao" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    if (session.getAttribute("user") == null) {
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-    }
-%>
-<html>
-    <head>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-    <title>CARLOS Providers</title>
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/share/css/oscar.css">
-    </head>
-    <%
-        String form = request.getParameter("form"), field = request.getParameter("field");
-        if (form != null && !form.matches("[a-zA-Z_][a-zA-Z0-9_]*")) { form = ""; }
-        if (field != null && !field.matches("[a-zA-Z_][a-zA-Z0-9_]*")) { field = ""; }
-    %>
-    <script language="JavaScript">
-    function posttoText(index){
-    <%if (form == null || form.isEmpty() || field == null || field.isEmpty()) {%>
-    alert("Error: Missing form configuration. Cannot transfer the selected code.");
-    return;
-    <%} else {%>
-    self.close();
-    opener.document["<carlos:encode value='<%= form %>' context="javaScriptBlock"/>"]["<carlos:encode value='<%= field %>' context="javaScriptBlock"/>"].value = index;
-    opener.focus();
-    <%}%>
-    }
-    </script>
-    <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0">
-    <table width="100%" border="0" cellspacing="0" cellpadding="0"
-    bgcolor="#D3D3D3">
+    <title>CARLOS Service Codes</title>
+    <carlos:stylesheet href="/share/css/oscar.css"/>
+    <carlos:stylesheet href="/css/billing/CA/BC/supportPicker.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/BC/supportPicker.js" defer="defer"/>
+</head>
+<body class="carlos-support-body">
+<table class="carlos-support-banner">
     <tr>
-    <td height="40" width="25"></td>
-    <td width="90%" align="left">
-    <p><font face="Verdana" color="#4D4D4D"><b><font
-    size="4">oscar<font size="3">Service Codes</font></font></b></font></p>
-    </td>
+        <td class="carlos-support-banner-spacer"></td>
+        <td class="carlos-support-banner-title">CARLOS Service Codes</td>
     </tr>
-    </table>
-    <br>
-    <table width="100%" border="0" cellspacing="5" cellpadding="0">
-    <tr bgcolor="#D4D4D4">
-    <td>Link</td>
-    <td>Description</td>
+</table>
+<br/>
+<table class="carlos-support-table"
+       data-start="billing.supportPicker"
+       data-form-name="${carlos:forHtmlAttribute(page.formName())}"
+       data-field-name="${carlos:forHtmlAttribute(page.fieldName())}">
+    <tr class="carlos-support-header">
+        <td>Link</td>
+        <td>Description</td>
     </tr>
-    <%
-        boolean color = false;
-        BillingServiceDao dao = SpringUtils.getBean(BillingServiceDao.class);
-        for (BillingService bs : dao.findAll()) {
-    %>
-    <tr <%=((color) ? "bgcolor=\"#F6F6F6\"" : "")%> align="left"
-    valign="top">
-    <td class="SmallerText"><a href=#
-    onClick="posttoText('<carlos:encode value='<%= StringUtils.noNull(bs.getServiceCode()) %>' context="javaScriptAttribute"/>');"><carlos:encode value='<%= StringUtils.noNull(bs.getServiceCode()) %>' context="html"/></a>
-    </td>
-    <td class="SmallerText"><carlos:encode value='<%= StringUtils.noNull(bs.getDescription()) %>' context="html"/></td>
+    <c:forEach var="row" items="${page.rows()}" varStatus="ctr">
+        <tr class="carlos-support-row ${ctr.index % 2 == 1 ? 'carlos-support-row-alt' : ''}">
+            <td class="SmallerText">
+                <a href="#"
+                   data-on-click="billing.supportPicker.pick"
+                   data-code="${carlos:forHtmlAttribute(row.code())}"><carlos:encode value="${row.code()}"/></a>
+            </td>
+            <td class="SmallerText"><carlos:encode value="${row.description()}"/></td>
+        </tr>
+    </c:forEach>
+    <tr class="carlos-support-header">
+        <td colspan="2">&nbsp;</td>
     </tr>
-    <%
-            color = !(color);
-        }
-    %>
-    <tr bgcolor="#D4D4D4">
-    <td colspan="5">&nbsp</td>
-    </tr>
-    </table>
-    </body>
-    </html>
+</table>
+</body>
+</html>

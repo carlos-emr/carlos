@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
+import io.github.carlos_emr.carlos.documentManager.PdfPreviewCapabilityService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
@@ -69,6 +70,7 @@ class EmailComposeManagerWiringUnitTest {
             beans.registerSingleton("formsManager", mock(FormsManager.class));
             beans.registerSingleton("patientConsentManager", mock(PatientConsentManager.class));
             beans.registerSingleton("nioFileManager", mock(NioFileManager.class));
+            beans.registerSingleton("pdfPreviewCapabilityService", mock(PdfPreviewCapabilityService.class));
             context.register(EmailComposeManager.class);
             context.refresh();
             EmailComposeManager manager = context.getBean(EmailComposeManager.class);

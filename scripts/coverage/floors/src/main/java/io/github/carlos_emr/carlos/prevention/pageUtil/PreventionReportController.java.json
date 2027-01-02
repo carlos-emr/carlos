@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prevention/pageUtil/PreventionReportController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 88,
+    "lines": 89.28571428571429,
+    "instructions": 96.3302752293578,
+    "branches": 78.57142857142857,
+    "sourceBlob": "57f7ecd4cfa878009dfc4cdeb530710ad610f59a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

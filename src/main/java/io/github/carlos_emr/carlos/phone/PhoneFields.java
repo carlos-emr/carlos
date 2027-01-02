@@ -153,63 +153,59 @@ public final class PhoneFields {
                 "WEB-INF/jsp/admin/provideraddarecordhtm.jsp#xml_p_fax",
                 "WEB-INF/jsp/admin/providerupdateprovider.jsp#xml_p_fax"));
         list.add(contactKey("property", "rxPhone", PHONE, "Prescription phone", null, PROPERTY,
-                "WEB-INF/jsp/provider/providerPhone.jsp#faxNumber",
                 "WEB-INF/jsp/provider/providerpreference.jsp#rxPhone"));
         list.add(contactKey("property", "faxnumber", FAX, "Prescription fax", null, PROPERTY,
-                "WEB-INF/jsp/provider/providerFax.jsp#faxNumber",
                 "WEB-INF/jsp/provider/providerpreference.jsp#faxnumber"));
         list.add(contactKey("property", "appointmentCardPhone", PHONE, "Appointment card phone", null, PROPERTY,
-                "WEB-INF/jsp/provider/providerpreference.jsp#appointmentCardPhone",
-                "WEB-INF/jsp/provider/setAppointmentCardPrefs.jsp#appointmentCardPhone.value"));
+                "WEB-INF/jsp/provider/providerpreference.jsp#appointmentCardPhone"));
         list.add(contactKey("property", "appointmentCardFax", FAX, "Appointment card fax", null, PROPERTY,
-                "WEB-INF/jsp/provider/providerpreference.jsp#appointmentCardFax",
-                "WEB-INF/jsp/provider/setAppointmentCardPrefs.jsp#appointmentCardFax.value"));
-        list.add(contactKey("property", "pref.fax", FAX, "Fax", null, PROPERTY,
-                "WEB-INF/jsp/provider/UserPreferences.jsp#pref.fax"));
+                "WEB-INF/jsp/provider/providerpreference.jsp#appointmentCardFax"));
+        // Stored by older versions; no page shows it.
+        list.add(contactKey("property", "pref.fax", FAX, "Fax", null, PROPERTY));
         // Older keys, still read as a fallback by AppointmentCardContact and never written.
         list.add(contactKey("property", "APPT_CARD_PHONE", PHONE, "Appointment card phone", null, PROPERTY));
         list.add(contactKey("property", "APPT_CARD_FAX", FAX, "Appointment card fax", null, PROPERTY));
         list.add(contact("clinic", "clinic_phone", PHONE, "Phone", null, CLINIC,
-                "WEB-INF/jsp/admin/clinicAdmin.jsp#clinic.clinicPhone"));
+                "WEB-INF/jsp/admin/clinicAdmin.jsp#clinicPhone"));
         list.add(contact("clinic", "clinic_fax", FAX, "Fax", null, CLINIC,
-                "WEB-INF/jsp/admin/clinicAdmin.jsp#clinic.clinicFax"));
+                "WEB-INF/jsp/admin/clinicAdmin.jsp#clinicFax"));
         list.add(contactList("clinic", "clinic_delim_phone", PHONE, "Other phones", CLINIC,
-                "WEB-INF/jsp/admin/clinicAdmin.jsp#clinic.clinicDelimPhone"));
+                "WEB-INF/jsp/admin/clinicAdmin.jsp#clinicDelimPhone"));
         list.add(contactList("clinic", "clinic_delim_fax", FAX, "Other faxes", CLINIC,
-                "WEB-INF/jsp/admin/clinicAdmin.jsp#clinic.clinicDelimFax"));
+                "WEB-INF/jsp/admin/clinicAdmin.jsp#clinicDelimFax"));
         list.add(contact("site", "phone", PHONE, "Phone", null, SITE,
-                "WEB-INF/jsp/admin/sitesAdminDetail.jsp#site.phone"));
+                "WEB-INF/jsp/admin/sitesAdminDetail.jsp#phone"));
         list.add(contact("site", "fax", FAX, "Fax", null, SITE,
-                "WEB-INF/jsp/admin/sitesAdminDetail.jsp#site.fax"));
+                "WEB-INF/jsp/admin/sitesAdminDetail.jsp#fax"));
         list.add(contact("Contact", "residencePhone", PHONE, "Residence phone", CONTACT_NOTES, CONTACT,
-                "WEB-INF/jsp/demographic/addEditContact.jsp#contact.residencePhone",
-                "WEB-INF/jsp/demographic/addEditProfessionalContact.jsp#pcontact.residencePhone"));
+                "WEB-INF/jsp/demographic/addEditContact.jsp#residencePhone",
+                "WEB-INF/jsp/demographic/addEditProfessionalContact.jsp#residencePhone"));
         list.add(contact("Contact", "cellPhone", PHONE, "Cell phone", CONTACT_NOTES, CONTACT,
-                "WEB-INF/jsp/demographic/addEditContact.jsp#contact.cellPhone",
-                "WEB-INF/jsp/demographic/addEditProfessionalContact.jsp#pcontact.cellPhone"));
+                "WEB-INF/jsp/demographic/addEditContact.jsp#cellPhone",
+                "WEB-INF/jsp/demographic/addEditProfessionalContact.jsp#cellPhone"));
         list.add(contact("Contact", "workPhone", PHONE, "Work phone", CONTACT_NOTES, CONTACT,
-                "WEB-INF/jsp/demographic/addEditContact.jsp#contact.workPhone",
-                "WEB-INF/jsp/demographic/addEditProfessionalContact.jsp#pcontact.workPhone"));
+                "WEB-INF/jsp/demographic/addEditContact.jsp#workPhone",
+                "WEB-INF/jsp/demographic/addEditProfessionalContact.jsp#workPhone"));
         list.add(contact("Contact", "fax", FAX, "Fax", CONTACT_NOTES, CONTACT,
-                "WEB-INF/jsp/demographic/addEditContact.jsp#contact.fax",
-                "WEB-INF/jsp/demographic/addEditProfessionalContact.jsp#pcontact.fax"));
+                "WEB-INF/jsp/demographic/addEditContact.jsp#fax",
+                "WEB-INF/jsp/demographic/addEditProfessionalContact.jsp#fax"));
         list.add(contact("Contact", "workPhoneExtension", EXT, "Work phone extension", CONTACT_NOTES, CONTACT,
-                "WEB-INF/jsp/demographic/addEditContact.jsp#contact.workPhoneExtension",
-                "WEB-INF/jsp/demographic/addEditProfessionalContact.jsp#pcontact.workPhoneExtension"));
+                "WEB-INF/jsp/demographic/addEditContact.jsp#workPhoneExtension",
+                "WEB-INF/jsp/demographic/addEditProfessionalContact.jsp#workPhoneExtension"));
         list.add(contact("professionalSpecialists", "phone", PHONE, "Phone", SPECIALIST_NOTES, SPECIALIST,
                 "WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp#phone",
-                "WEB-INF/jsp/demographic/addEditProfessionalContact.jsp#pcontact.workPhone"));
+                "WEB-INF/jsp/demographic/addEditProfessionalContact.jsp#workPhone"));
         list.add(contact("professionalSpecialists", "fax", FAX, "Fax", SPECIALIST_NOTES, SPECIALIST,
                 "WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp#fax",
-                "WEB-INF/jsp/demographic/addEditProfessionalContact.jsp#pcontact.fax"));
+                "WEB-INF/jsp/demographic/addEditProfessionalContact.jsp#fax"));
         list.add(contact("professionalSpecialists", "privatePhoneNumber", PHONE, "Private phone", SPECIALIST_NOTES,
                 SPECIALIST,
                 "WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp#privatePhoneNumber",
-                "WEB-INF/jsp/demographic/addEditProfessionalContact.jsp#pcontact.residencePhone"));
+                "WEB-INF/jsp/demographic/addEditProfessionalContact.jsp#residencePhone"));
         list.add(contact("professionalSpecialists", "cellPhoneNumber", PHONE, "Cell phone", SPECIALIST_NOTES,
                 SPECIALIST,
                 "WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp#cellPhoneNumber",
-                "WEB-INF/jsp/demographic/addEditProfessionalContact.jsp#pcontact.cellPhone"));
+                "WEB-INF/jsp/demographic/addEditProfessionalContact.jsp#cellPhone"));
         list.add(contact("professionalSpecialists", "pagerNumber", PHONE, "Pager", SPECIALIST_NOTES, SPECIALIST,
                 "WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp#pagerNumber"));
         list.add(contact("pharmacyInfo", "phone1", PHONE, "Phone 1", PHARMACY_NOTES, PHARMACY,

@@ -146,7 +146,7 @@ function exemptArguments(file) {
       current = null;
       if (variableNames(rule.variables).some((name) => PATH_VARIABLES.has(name)) && rule.operator.includes('/carlos')) {
         const head = routeOf(file, line, id[1], rule);
-        current = { id: id[1], line, route: head.route, shape: head.shape, args: new Set(), removals: new Map(), methods: new Set(), hasMethodLink: false };
+        current = { id: id[1], line, route: head.route, shape: head.shape, args: new Set(), removals: new Map(), methods: new Set(), hasMethodLink: false, formClass: null };
         byId.set(id[1], current);
         readRemovals(rule);
       }
@@ -168,6 +168,9 @@ function exemptArguments(file) {
       } else {
         current.methods = new Set([...current.methods].filter((m) => linkMethods.has(m)));
       }
+    } else if (rule.variables === 'ARGS:/\\A(?-i:form_class)\\z/') {
+      const exactFormClass = /^@streq\s+(\S+)$/.exec(rule.operator);
+      if (exactFormClass) current.formClass = exactFormClass[1];
     }
     readRemovals(rule);
   }

@@ -4,22 +4,35 @@
 
     Both medication tables show the recorded status independently of row colour.
 --%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<% if (io.github.carlos_emr.carlos.prescript.data.MedicationTimeline.isVoidedOrder(prescriptDrug)) { %>
-    <strong class="rx-import-status"><fmt:message key="carlosrx.status.voidedOrder"/></strong>
-<% } else if (prescriptDrug.isArchived()) { %>
-    <strong class="rx-import-status"><fmt:message key="carlosrx.print.archived"/></strong>
-<% } else if (importedStatus != null) { %>
-    <strong class="rx-import-status">
-        <% if ("SUSPENDED".equals(importedStatus)) { %><fmt:message key="WriteScript.msgRxStatus.Suspended"/>
-        <% } else if ("NEW".equals(importedStatus)) { %><fmt:message key="WriteScript.msgRxStatus.New"/>
-        <% } else if ("HISTORICAL".equals(importedStatus)) { %><fmt:message key="SearchDrug.msgInactive"/>
-        <% } else if ("CURRENT".equals(importedStatus)) { %><fmt:message key="SearchDrug.msgShowCurrent"/>
-        <% } else { %><fmt:message key="WriteScript.msgUnknown"/><% } %>
-    </strong>
-<% } else if (UniqueMedicationList.uncertainStatus(prescriptDrug, partial)) { %>
-    <strong class="rx-import-status"><fmt:message key="dms.documentList.msgStatus"/> &middot; <fmt:message key="WriteScript.msgUnknown"/></strong>
-<% } else if (!noteRow && !UniqueMedicationList.isActive(prescriptDrug)) { %>
-    <strong class="rx-import-status"><fmt:message key="SearchDrug.msgInactive"/></strong>
-<% } %>
+<c:choose>
+    <c:when test="${rxMedicationStatus eq 'VOIDED'}">
+        <strong class="rx-import-status"><fmt:message key="carlosrx.status.voidedOrder"/></strong>
+    </c:when>
+    <c:when test="${rxMedicationStatus eq 'ARCHIVED'}">
+        <strong class="rx-import-status"><fmt:message key="carlosrx.print.archived"/></strong>
+    </c:when>
+    <c:when test="${rxMedicationStatus eq 'SUSPENDED'}">
+        <strong class="rx-import-status"><fmt:message key="WriteScript.msgRxStatus.Suspended"/></strong>
+    </c:when>
+    <c:when test="${rxMedicationStatus eq 'NEW'}">
+        <strong class="rx-import-status"><fmt:message key="WriteScript.msgRxStatus.New"/></strong>
+    </c:when>
+    <c:when test="${rxMedicationStatus eq 'HISTORICAL'}">
+        <strong class="rx-import-status"><fmt:message key="SearchDrug.msgInactive"/></strong>
+    </c:when>
+    <c:when test="${rxMedicationStatus eq 'CURRENT'}">
+        <strong class="rx-import-status"><fmt:message key="SearchDrug.msgShowCurrent"/></strong>
+    </c:when>
+    <c:when test="${rxMedicationStatus eq 'UNKNOWN_IMPORTED'}">
+        <strong class="rx-import-status"><fmt:message key="WriteScript.msgUnknown"/></strong>
+    </c:when>
+    <c:when test="${rxMedicationStatus eq 'UNCERTAIN'}">
+        <strong class="rx-import-status"><fmt:message key="dms.documentList.msgStatus"/> &middot; <fmt:message key="WriteScript.msgUnknown"/></strong>
+    </c:when>
+    <c:when test="${rxMedicationStatus eq 'INACTIVE'}">
+        <strong class="rx-import-status"><fmt:message key="SearchDrug.msgInactive"/></strong>
+    </c:when>
+</c:choose>

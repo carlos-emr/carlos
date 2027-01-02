@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
 
-import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
 import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
 
 public interface DiagnosticCodeDao extends AbstractCodeSystemDao<DiagnosticCode> {
@@ -56,6 +55,4 @@ public interface DiagnosticCodeDao extends AbstractCodeSystemDao<DiagnosticCode>
     List<io.github.carlos_emr.carlos.commn.dao.projection.DiagnosticCodeRow> findDiagnosictsAndCtlDiagCodesByServiceType(String serviceType);
 
     DiagnosticCode findByCode(String code);
-
-    AbstractCodeSystemModel<?> findByCodingSystem(String codingSystem);
 }

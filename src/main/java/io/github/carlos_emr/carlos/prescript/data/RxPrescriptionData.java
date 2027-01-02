@@ -31,11 +31,13 @@
 
 package io.github.carlos_emr.carlos.prescript.data;
 
+import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.prescript.sig.NoQuantityReason;
 import io.github.carlos_emr.carlos.prescript.sig.SigClarification;
@@ -43,7 +45,6 @@ import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.providers.data.ProSignatureData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
-import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -183,7 +184,7 @@ public class RxPrescriptionData {
         if (ids.isEmpty()) return Map.of();
         var dao = SpringUtils.getBean(DrugDao.class);
         var selected = dao.findSelectedForPatient(patient, ids);
-        var evidence = CdsImportedDispenseUnitResolver.resolveWithHistory(selected, dao::findByDemographicId);
+        var evidence = resolveDispenseUnits(selected, dao::findByDemographicId);
         var byId = new HashMap<Integer, Prescription>();
         for (Drug drug : selected) {
             byId.put(drug.getId(), prescriptionFromDrug(drug, evidence.state(drug)));
@@ -200,8 +201,16 @@ public class RxPrescriptionData {
     }
 
     private static CdsImportedDispenseUnitResolver resolveDispenseUnits(Collection<Drug> drugs) {
-        return CdsImportedDispenseUnitResolver.resolveWithHistory(drugs,
+        return resolveDispenseUnits(drugs,
                 patient -> SpringUtils.getBean(DrugDao.class).findByDemographicId(patient));
+    }
+
+    private static CdsImportedDispenseUnitResolver resolveDispenseUnits(
+            Collection<Drug> orders, IntFunction<List<Drug>> patientHistory) {
+        return CdsImportedDispenseUnitResolver.resolveWithHistory(orders, patientHistory,
+                (patient, targets, rows) -> SpringUtils.getBean(CdsImportPreparationDao.class)
+                        .forEachMedicationReceipt(patient, targets, rows),
+                () -> SpringUtils.getBean(CdsImportConfigurationService.class).nativeBaselineKeys());
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -446,7 +455,7 @@ public class RxPrescriptionData {
     public Prescription[] getPrescriptionsByPatientForExport(int demographicNo) {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
         var chart = dao.findByDemographicIdOrderByPositionForExport(demographicNo, null);
-        return toPatientPrescriptions(demographicNo, chart, CdsImportedDispenseUnitResolver.resolveWithHistory(chart, patient -> chart));
+        return toPatientPrescriptions(demographicNo, chart, resolveDispenseUnits(chart, patient -> chart));
     }
 
     private Prescription[] toPatientPrescriptions(int demographicNo, List<Drug> drugs) {
@@ -667,7 +676,7 @@ public class RxPrescriptionData {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
 
         var drugs = dao.findByDemographicId(demographicNo);
-        var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(drugs, patient -> drugs);
+        var dispensing = resolveDispenseUnits(drugs, patient -> drugs);
         for (Drug drug : drugs) {
             if ((drug.isCurrent() && !drug.isArchived() && !drug.isDeleted() && !drug.isDiscontinued()) || drug.isLongTerm()) {
                 lst.add(toPrescription(drug, demographicNo, dispensing));
@@ -689,7 +698,7 @@ public class RxPrescriptionData {
 
     private Prescription[] activePrescriptions(int demographicNo, List<Drug> drugs) {
         List<Prescription> lst = new ArrayList<>();
-        var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(drugs, patient -> drugs);
+        var dispensing = resolveDispenseUnits(drugs, patient -> drugs);
         for (Drug drug : drugs) {
             Prescription p = toPrescription(drug, demographicNo, dispensing);
             if (MedicationActivity.isActive(drug)) {
@@ -748,7 +757,7 @@ public class RxPrescriptionData {
         List<Prescription> result = new ArrayList<>();
         var chart = dao.findByDemographicId(demographicNo);
         var drugs = currentOnly ? UniqueMedicationList.currentForDisplay(chart) : UniqueMedicationList.select(chart);
-        var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(drugs, patient -> chart);
+        var dispensing = resolveDispenseUnits(drugs, patient -> chart);
         for (Drug drug : drugs) {
             Prescription prescription = toPrescription(drug, demographicNo, dispensing);
             prescription.setPosition(drug.getPosition());
@@ -784,11 +793,6 @@ public class RxPrescriptionData {
         io.github.carlos_emr.carlos.commn.model.Favorite result = dao.find(favoriteId);
         if (result == null) return null;
         return toFavorite(result);
-    }
-
-    public boolean deleteFavorite(int favoriteId) {
-        FavoriteDao dao = SpringUtils.getBean(FavoriteDao.class);
-        return dao.remove(favoriteId);
     }
 
     /**
@@ -845,19 +849,6 @@ public class RxPrescriptionData {
         PrescriptionDao dao = SpringUtils.getBean(PrescriptionDao.class);
         dao.persist(rx);
         return rx.getId().toString();
-    }
-
-    public int setScriptComment(String scriptNo, String comment) {
-        PrescriptionDao dao = SpringUtils.getBean(PrescriptionDao.class);
-        return dao.updatePrescriptionsByScriptNo(Integer.parseInt(scriptNo), comment);
-    }
-
-    public String getScriptComment(String scriptNo) {
-        PrescriptionDao dao = SpringUtils.getBean(PrescriptionDao.class);
-        io.github.carlos_emr.carlos.commn.model.Prescription p = dao.find(ConversionUtils.fromIntString(scriptNo));
-        if (p == null) return null;
-
-        return p.getComments();
     }
 
     /**
@@ -2073,6 +2064,14 @@ public class RxPrescriptionData {
             return legacy != null && org.apache.commons.lang3.time.DateUtils.isSameDay(legacy, end);
         }
 
+        /** Whether the written course ends after the last year that an end date can be stored in. */
+        public boolean isEndBeyondCalendar() {
+            // Without a duration, the dispensed amount gives the course if it is a time, such as 90 days.
+            boolean hasCourse = StringUtils.isBlank(duration) ? isMitte()
+                    : numericCourse(duration) != null && RxUtil.findNDays(durationUnit) > 0;
+            return hasCourse && getRxDate() != null && calculatedCourseEnd() == null;
+        }
+
         /** End dates have day precision. Include every fill before rounding a partial day upward. */
         private Date calculatedCourseEnd() {
             return calculatedCourseEnd(false);
@@ -2838,29 +2837,6 @@ public class RxPrescriptionData {
 
         public boolean Save() {
             return Save(null);
-        }
-
-
-        public boolean Print(LoggedInInfo loggedInInfo) {
-            PrescriptionDao dao = SpringUtils.getBean(PrescriptionDao.class);
-            io.github.carlos_emr.carlos.commn.model.Prescription p = dao.find(ConversionUtils.fromIntString(getScript_no()));
-            String providerNo = loggedInInfo.getLoggedInProviderNo();
-
-            if (p == null) return false;
-
-            String dates_reprinted = p.getDatesReprinted();
-            String now = DateUtils.format("yyyy-MM-dd HH:mm:ss", new Date());
-            if (dates_reprinted != null && dates_reprinted.length() > 0) {
-                dates_reprinted += "," + now + ";" + providerNo;
-            } else {
-                dates_reprinted = now + ";" + providerNo;
-            }
-            p.setDatesReprinted(dates_reprinted);
-            dao.merge(p);
-            this.setNumPrints(this.getNumPrints() + 1);
-
-            return true;
-
         }
 
         public int getNextPosition() {

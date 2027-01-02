@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
 
-import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
 import io.github.carlos_emr.carlos.commn.model.Ichppccode;
 
 /**
@@ -56,8 +55,6 @@ public interface IchppccodeDao extends AbstractCodeSystemDao<Ichppccode> {
     List<Ichppccode> searchCode(String term);
 
     Ichppccode findByCode(String code);
-
-    AbstractCodeSystemModel<?> findByCodingSystem(String codingSystem);
 
     List<Ichppccode> search_research_code(String code, String code1, String code2, String desc, String desc1, String desc2);
 }

@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Modifications by CARLOS Contributors, 2026.
 // Coverage plan §2.5 encounter forms. User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸
-// Forms menu ▸ <form> ▸ fill ▸ Save (form/formname, or the form's own route) ▸ reopen from the
+// Forms menu ▸ <form> ▸ fill ▸ Save (form/SaveForm, or the form's own route) ▸ reopen from the
 // E-Chart's saved-forms entry (form/forwardshortcutname?formId=latest) ▸ Print where the form
 // prints server-side. Table-driven over the Ontario encounter forms (Annual Health Review, Mental
 // Health Form 1, Form 14 and Form 42, Discharge Summary, Palliative Care, Peri-Menopausal, MMSE,
@@ -103,12 +103,12 @@ const FORMS = [
       { link: 'Referral', page: '/form/formmhreferral', pathname: '/form/formmhreferralprint' },
       { link: 'Assessment', page: '/form/formmhassessment', pathname: '/form/formmhassessmentprint' },
       { link: 'Outcome', page: '/form/formmhoutcome', pathname: '/form/formmhoutcomeprint' }] } },
-  // The shipped registration points at the Struts 1 route SetupForm.do. The chart opened it as a raw URL and the
+  // The shipped registration names the OSCAR 19 address SetupForm.do. The chart opened it as a raw URL and the
   // application answered 404 (finding 103, fixed in #4667: the route now resolves to SetupForm). That row only opens,
   // so nothing downstream of the open can hold it up; the form behind it is VT2.
   { key: 'VT', title: 'Vascular Tracker', path: '../form/SetupForm.do', query: 'formName=VTForm&',
     table: 'formVTForm', openOnly: true, ready: { button: 'Update VT' } },
-  // The same form registered the way the route is mapped (SetupForm without the .do suffix, which the action's own
+  // The same form registered the way the route is mapped (SetupForm without the .do suffix, which the controller's own
   // registration check now accepts either way). It saves through form/SubmitForm, names its inputs
   // `value(Name)` (the column is Name), and has an Update VT button instead of Save. Its Save answered 400 (finding
   // 254) and every load and Update VT threw a TypeError from the missing eye-exam inputs (finding 255); both are fixed
@@ -330,6 +330,13 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
     sql.execute(`INSERT INTO encounterForm (form_value,form_name,form_table,hidden)
       SELECT ${h.sqlString(value)},${h.sqlString(name)},${h.sqlString(form.table)},COALESCE(MAX(hidden),0)+1 FROM encounterForm`);
   }
+  // CARLOS keeps the Discharge Summary out of its lists since V1.0.59.104, whatever a registration calls it. A clinic's own
+  // inventory can list it again, so this run does the same for the time it needs the menu entry.
+  if (chosen.some(form => form.key === 'DS')) {
+    const listed = sql.value("SELECT listed FROM native_form_source WHERE source_key='formDischargeSummary'");
+    s.cleanup(() => sql.execute(`UPDATE native_form_source SET listed=${h.sqlString(listed)} WHERE source_key='formDischargeSummary'`));
+    sql.execute("UPDATE native_form_source SET listed='listed' WHERE source_key='formDischargeSummary'");
+  }
   // FIXTURE, not an assertion: the Mental Health referral warns about a patient who is not rostered. The
   // warning is the form's behaviour; a rostered fixture lets the check reach the form's own controls.
   sql.execute(`UPDATE demographic SET roster_status='RO' WHERE demographic_no=${patient} AND last_name=${h.sqlString(marker)}`);
@@ -423,7 +430,7 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
         const originalUrl = page.url();
         let posts = 0;
         const countPost = request => {
-          if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/form/formname')) posts++;
+          if (request.method() === 'POST' && /\/form\/SaveForm(?:AndClose|AndPrint)?$/.test(new URL(request.url()).pathname)) posts++;
         };
         page.on('request', countPost);
         try {
@@ -459,7 +466,7 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
         const originalUrl = page.url();
         let posts = 0;
         const countPost = request => {
-          if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/form/formname')) posts++;
+          if (request.method() === 'POST' && /\/form\/SaveForm(?:AndClose|AndPrint)?$/.test(new URL(request.url()).pathname)) posts++;
         };
         page.on('request', countPost);
         try {
@@ -514,7 +521,7 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
       }, 'typing into the form');
       // Forms that share a table (Annual V2) are counted from where this row started.
       entry.before = Number(sql.value(`SELECT COUNT(*) FROM ${form.table} WHERE demographic_no=${patient}`));
-      const savePath = form.savePath || '/form/formname';
+      const savePath = form.savePath || '/form/SaveForm';
       const posted = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(savePath));
       // A form whose id is not in the URL has no URL to wait for: wait for the navigation the Save starts. The load state of
       // the page it is already on would resolve at once, and the redisplay concern would then judge the old document.
@@ -589,7 +596,7 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
           await page.locator(`[name="${next.prose}"]`).first().waitFor({ state: 'visible' });
           await page.locator(`[name="${next.prose}"]`).first().fill(text);
         }, `typing into the ${next.link} page`);
-        const posted = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/form/formname'));
+        const posted = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/form/SaveForm'));
         const landed = page.waitForURL(url => url.pathname.endsWith('/form/forwardname'), { waitUntil: 'domcontentloaded' });
         posted.catch(() => {});
         landed.catch(() => {});
@@ -688,7 +695,7 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
         const before = sql.rows(`SELECT * FROM formVTForm WHERE ID=${entry.id} AND demographic_no=${patient}`);
         const count = Number(sql.value(`SELECT COUNT(*) FROM formVTForm WHERE demographic_no=${patient}`));
         const posted = page.waitForResponse(response => response.request().method() === 'POST'
-          && new URL(response.url()).pathname.endsWith('/form/SubmitForm'));
+          && new URL(response.url()).pathname.endsWith('/form/SubmitFormAndExit'));
         const closed = page.waitForEvent('close');
         const refreshed = fresh.waitForResponse(response => new URL(response.url()).pathname.endsWith('/encounter/displayForms'));
         for (const pending of [posted, closed, refreshed]) pending.catch(() => {});
@@ -698,7 +705,7 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
         const response = await posted;
         h.assert(response.status() === 200, 'VT Save & Exit was not accepted');
         const submitted = new URLSearchParams(response.request().postData() || '');
-        h.assert(submitted.get('submit') === 'exit' && submitted.get('demographic_no') === patient
+        h.assert(submitted.getAll('submit').length === 0 && submitted.get('demographic_no') === patient
           && submitted.get('value(formId)') === entry.id, 'VT Save & Exit did not submit its own patient and record');
         await closed;
         h.assert((await refreshed).status() === 200, 'VT completion did not refresh its own Forms module');
@@ -800,16 +807,16 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
     }
     // The browser is handed the refusal as a 200, so the real answer is read in transit.
     let seen;
-    await page.route('**/form/formname?*', async route => {
+    await page.route('**/form/SaveFormAndPrint?*', async route => {
       const response = await route.fetch();
       const body = await response.body();
       seen = { status: response.status(), headers: response.headers(), body };
       await passOn(route, response, body);
     });
-    const answered = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/form/formname'));
+    const answered = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/form/SaveFormAndPrint'));
     await button.click({ noWaitAfter: true });
     await answered;
-    await page.unroute('**/form/formname?*');
+    await page.unroute('**/form/SaveFormAndPrint?*');
     assertPageNotInstalled(seen, spec.button);
   }
 
@@ -851,7 +858,7 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
         });
         const revised = `${entry.text} (revised)`;
         await entry.page.locator(`[name="${form.prose}"]`).first().fill(revised);
-        const posted = entry.page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/form/formname'));
+        const posted = entry.page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/form/SaveForm'));
         posted.catch(() => {});
         await h.withExpectedDialogs(entry.page, () => entry.page.getByRole('button', { name: 'Save', exact: true }).first().click());
         const response = await posted;

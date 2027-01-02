@@ -25,10 +25,16 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.demographic.cdsimport.assembler.CdsImportViewModelAssembler;
+import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsUploadDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportAccessService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsUploadService;
@@ -39,8 +45,6 @@ import jakarta.servlet.ServletInputStream;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
-import org.apache.struts2.ActionContext;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -69,16 +73,12 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
         return Stream.of(
                 Arguments.of((Object) null), Arguments.of((Object) new String[0]),
                 Arguments.of((Object) new String[] {"1"}),
-                        Arguments.of((Object) new String[] {"3"}),
-                Arguments.of((Object) new String[] {"02"}),
-                        Arguments.of((Object) new String[] {" 2"}),
-                Arguments.of((Object) new String[] {"2", "2"}),
-                        Arguments.of((Object) new String[] {"2", "1"}));
-    }
-
-    @AfterEach
-    void clearContext() {
-        ActionContext.clear();
+                        Arguments.of((Object) new String[] {"2"}),
+                Arguments.of((Object) new String[] {"4"}),
+                Arguments.of((Object) new String[] {"03"}),
+                        Arguments.of((Object) new String[] {" 3"}),
+                Arguments.of((Object) new String[] {"3", "3"}),
+                        Arguments.of((Object) new String[] {"3", "2"}));
     }
 
     @ParameterizedTest
@@ -96,7 +96,7 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
         for (String operation :
                 new String[] {
-                    "begin", "chunk", "finish", "abandon", "submit", "resume", "cancel", "review"
+                    "begin", "append", "finish", "abandon", "submit", "resume", "cancel", "review"
                 }) {
             var request =
                     new MockHttpServletRequest() {
@@ -111,29 +111,20 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
                     .setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", actor);
             if (versions != null)
                 request.addParameter(CdsWebService.API_VERSION_PARAMETER, versions);
+            // What an older page still sends besides the number must not hide that it has to load again.
+            request.addParameter("operation", operation);
             var response = new MockHttpServletResponse();
-            ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
-            if ("submit".equals(operation)) {
-                new SubmitCdsImport2Action(
-                                new CdsWebService(access), submissions, securityInfoManager)
-                        .execute();
-            } else if (Set.of("resume", "cancel", "review").contains(operation)) {
-                var action =
-                        new CdsImportControl2Action(
-                                new CdsWebService(access), imports, securityInfoManager);
-                action.setOperation(operation);
-                action.execute();
-            } else {
-                var action =
-                        new CdsUpload2Action(
-                                new CdsWebService(access), uploads, securityInfoManager);
-                action.setOperation(operation);
-                action.execute();
-            }
+            boolean upload = Set.of("begin", "append", "finish", "abandon").contains(operation);
+            PageRequests.call(
+                    upload
+                            ? new CdsUploadController(new CdsWebService(access), uploads, securityInfoManager)
+                            : new CdsImportRunController(new CdsWebService(access), imports, submissions,
+                                    mock(CdsImportViewModelAssembler.class), securityInfoManager),
+                    operation, request, response);
             assertThat(response.getStatus()).as(operation).isEqualTo(409);
-            assertThat(response.getHeader(CdsWebService.API_VERSION_HEADER)).isEqualTo("2");
+            assertThat(response.getHeader(CdsWebService.API_VERSION_HEADER)).isEqualTo("3");
             assertThat(response.getContentAsString())
-                    .contains("IMPORT_CLIENT_REFRESH_REQUIRED", "\"apiVersion\":2");
+                    .contains("IMPORT_CLIENT_REFRESH_REQUIRED", "\"apiVersion\":3");
             verifyNoInteractions(uploads, imports, submissions);
         }
     }
@@ -143,7 +134,7 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
             throws Exception {
         var request = new MockHttpServletRequest();
         request.setMethod("POST");
-        request.addParameter("apiVersion", "2");
+        request.addParameter("apiVersion", "3");
         request.addParameter("operation", "begin");
         web.parameters(request, Set.of("operation"));
         request.addParameter("path", "/private/source");
@@ -151,9 +142,9 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
                 .hasMessage("IMPORT_PARAMETERS_INVALID");
         var response = new MockHttpServletResponse();
         web.json(response, 200, Map.of("ok", true, "apiVersion", 1));
-        assertThat(response.getHeader(CdsWebService.API_VERSION_HEADER)).isEqualTo("2");
+        assertThat(response.getHeader(CdsWebService.API_VERSION_HEADER)).isEqualTo("3");
         assertThat(response.getContentAsString())
-                .contains("\"ok\":true", "\"apiVersion\":2")
+                .contains("\"ok\":true", "\"apiVersion\":3")
                 .doesNotContain("\"apiVersion\":1");
     }
 
@@ -166,7 +157,7 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> web.parameters(request, Set.of("type")))
                 .hasMessage("IMPORT_CLIENT_REFRESH_REQUIRED");
         request.setMethod("POST");
-        request.addParameter("apiVersion", "2");
+        request.addParameter("apiVersion", "3");
         assertThatThrownBy(() -> web.readOnlyParameters(request, Set.of("type")))
                 .hasMessage("IMPORT_PARAMETERS_INVALID");
     }
@@ -174,78 +165,46 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldPreserveRequestContractUnderFrameworkBinding_withoutActionPropertyOrWorkflowError()
             throws Exception {
-        var request = new MockHttpServletRequest();
-        request.setMethod("POST");
-        request.addParameter("apiVersion", "2");
-        request.addParameter("operation", "begin");
-        var response = new MockHttpServletResponse();
         var uploads = mock(CdsUploadService.class);
-        var action =
-                org.mockito.Mockito.spy(
-                        new CdsUpload2Action(
-                                new CdsWebService(mock(CdsImportAccessService.class)),
-                                uploads,
-                                securityInfoManager));
-        var previous = ActionContext.getContext();
-        var previousDispatcher = org.apache.struts2.dispatcher.Dispatcher.getInstance();
-        var dispatcher =
-                new org.apache.struts2.dispatcher.Dispatcher(
-                        request.getServletContext(),
-                        Map.of("config", "struts-default.xml", "struts.devMode", "false"));
-        dispatcher.init();
-        try {
-            var container = dispatcher.getContainer();
-            container
-                    .getInstance(org.apache.struts2.ognl.ThreadAllowlist.class)
-                    .allowClassHierarchy(action.getClass());
-            var stack =
-                    container
-                            .getInstance(org.apache.struts2.util.ValueStackFactory.class)
-                            .createValueStack();
-            stack.push(action);
-            var context =
-                    stack.getActionContext()
-                            .withContainer(container)
-                            .withValueStack(stack)
-                            .withServletRequest(request)
-                            .withServletResponse(response)
-                            .withParameters(
-                                    org.apache.struts2.dispatcher.HttpParameters.create(
-                                                    request.getParameterMap())
-                                            .build())
-                            .bind();
-            var invocation = mock(org.apache.struts2.ActionInvocation.class);
-            var proxy = mock(org.apache.struts2.ActionProxy.class);
-            when(proxy.getMethod()).thenReturn("execute");
-            when(invocation.getProxy()).thenReturn(proxy);
-            when(invocation.getAction()).thenReturn(action);
-            when(invocation.getInvocationContext()).thenReturn(context);
-            when(invocation.getStack()).thenReturn(stack);
-            when(invocation.invoke()).thenReturn("none");
-            var interceptor = new org.apache.struts2.interceptor.parameter.ParametersInterceptor();
-            container.inject(interceptor);
-            interceptor.setRequireAnnotations("true");
-            interceptor.init();
-            try {
-                assertThat(interceptor.intercept(invocation)).isEqualTo("none");
-            } finally {
-                interceptor.destroy();
-            }
-            org.mockito.Mockito.verify(action).setOperation("begin");
-            assertThat(action.hasErrors()).isFalse();
-            web.parameters(request, Set.of("operation"));
-            verifyNoInteractions(uploads);
-        } finally {
-            dispatcher
-                    .getContainer()
-                    .getInstance(org.apache.struts2.ognl.ThreadAllowlist.class)
-                    .clearAllowlist();
-            dispatcher.cleanup();
-            if (previousDispatcher == null)
-                org.apache.struts2.dispatcher.Dispatcher.clearInstance();
-            else org.apache.struts2.dispatcher.Dispatcher.setInstance(previousDispatcher);
-            if (previous == null) ActionContext.clear();
-            else previous.bind();
+        var receipt =
+                new CdsUploadDto(
+                        "FAKE-upload", "FAKE.xml", 12, 0, 8, 0, "RECEIVING", null, null, null, null, 1, null);
+        when(uploads.begin("web-42", "FAKE.xml", 12)).thenReturn(receipt);
+        LoggedInInfo actor = mock(LoggedInInfo.class);
+        Security security = new Security();
+        security.setSecurityNo(42);
+        when(actor.getLoggedInSecurity()).thenReturn(security);
+        when(actor.getLoggedInProviderNo()).thenReturn("999998");
+        try (var pages =
+                PageServletFixture.with(
+                        securityInfoManager,
+                        CdsUploadController.class,
+                        () ->
+                                new CdsUploadController(
+                                        new CdsWebService(mock(CdsImportAccessService.class)),
+                                        uploads,
+                                        securityInfoManager))) {
+            var request = pages.signedIn("POST", "/form/cdsUploadBegin");
+            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
+            // No property of the action takes the version; that must be no reason to refuse the form.
+            request.addParameter("apiVersion", "3");
+            request.addParameter("fileName", "FAKE.xml");
+            request.addParameter("expectedBytes", "12");
+
+            var response = pages.send(request);
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getHeader(CdsWebService.API_VERSION_HEADER)).isEqualTo("3");
+            assertThat(response.getContentAsString()).contains("\"ok\":true", "\"apiVersion\":3");
+            verify(uploads).begin("web-42", "FAKE.xml", 12);
+
+            // The service reads the parameters itself, and still refuses one that it does not know.
+            request.addParameter("path", "/private/source");
+            response = pages.send(request);
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentAsString()).contains("IMPORT_PARAMETERS_INVALID");
+            verifyNoMoreInteractions(uploads);
         }
     }
 }

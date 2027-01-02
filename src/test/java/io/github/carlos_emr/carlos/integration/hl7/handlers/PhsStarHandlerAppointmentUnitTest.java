@@ -138,12 +138,12 @@ class PhsStarHandlerAppointmentUnitTest extends CarlosUnitTestBase {
         archiveDao = createAndRegisterMock(AppointmentArchiveDao.class);
         preferenceDao = createAndRegisterMock(ProviderPreferenceDao.class);
         ProviderDao providerDao = createAndRegisterMock(ProviderDao.class);
-        createAndRegisterMock(ProgramDao.class);
+        ProgramDao programDao = createAndRegisterMock(ProgramDao.class);
         createAndRegisterMock(AdmissionDao.class);
-        createAndRegisterMock(DemographicExtDao.class);
-        createAndRegisterMock(DemographicArchiveDao.class);
-        createAndRegisterMock(DemographicExtArchiveDao.class);
-        createAndRegisterMock(PhoneOriginalDao.class);
+        DemographicExtDao demographicExtDao = createAndRegisterMock(DemographicExtDao.class);
+        DemographicArchiveDao demographicArchiveDao = createAndRegisterMock(DemographicArchiveDao.class);
+        DemographicExtArchiveDao demographicExtArchiveDao = createAndRegisterMock(DemographicExtArchiveDao.class);
+        PhoneOriginalDao phoneOriginalDao = createAndRegisterMock(PhoneOriginalDao.class);
         PlatformTransactionManager transactions = createAndRegisterMock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
 
@@ -159,7 +159,10 @@ class PhsStarHandlerAppointmentUnitTest extends CarlosUnitTestBase {
         otherIds = mockStatic(OtherIdManager.class);
         otherIds.when(() -> OtherIdManager.searchTable(OtherIdManager.PROVIDER, "STAR", "FAKE-STAR-77"))
                 .thenReturn(new OtherId(OtherIdManager.PROVIDER, Integer.parseInt(PROVIDER), "STAR", "FAKE-STAR-77"));
-        handler = new PhsStarHandler();
+        handler = new PhsStarHandler(demographicDao, appointmentDao, archiveDao, providerDao, programDao,
+                transactions, demographicExtDao, demographicArchiveDao, demographicExtArchiveDao,
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class),
+                phoneOriginalDao, preferenceDao);
     }
 
     @AfterEach

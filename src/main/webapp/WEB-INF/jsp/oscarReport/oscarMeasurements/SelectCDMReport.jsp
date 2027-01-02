@@ -28,57 +28,28 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-
-<link rel="stylesheet" type="text/css"
-      href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="oscarReport.CDMReport.btnContinue" var="continueLabel"/>
+<c:set var="ctx" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${ctx}/images/favicon.ico"/>
         <title><fmt:message key="oscarReport.CDMReport.msgSelectCDMGroup"/></title>
-
-        <script type="text/javascript">
-            function set(target) {
-                document.forms[0].forward.value = target;
-            };
-
-            function checkGroup() {
-                var cdmGroupSelect = document.forms[0].elements['value(CDMgroup)'];
-                if (cdmGroupSelect.options.length == 0) {
-                    alert('A Measurement Group is required for this type of report');
-                    return;
-                }
-                document.forms[0].submit();
-            }
-        </script>
-
+        <carlos:stylesheet href="/encounter/encounterStyles.css"/>
+        <carlos:stylesheet href="/css/report/cdmReport.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/report/cdmReport.js" defer="defer"/>
     </head>
 
     <body class="BodyStyle" vlink="#0000FF">
-    <!--  -->
-    <form action="${pageContext.request.contextPath}/oscarReport/oscarMeasurements/SelectCDMReport" method="post">
+    <form action="${ctx}/oscarReport/oscarMeasurements/PatientsMetGuidelineCDMReport" method="post">
         <table class="MainTable" id="scrollNumber1" name="encounterTable">
             <tr class="MainTableTopRow">
                 <td class="MainTableTopRowLeftColumn"><fmt:message key="oscarReport.CDMReport.msgReport"/></td>
@@ -88,15 +59,13 @@
                             <td><fmt:message key="oscarReport.CDMReport.msgTitle"/></td>
                             <td><fmt:message key="oscarReport.CDMReport.msgSelectCDMGroup"/>
                                 <select name="value(CDMgroup)">
-                                    <c:forEach var="CDMGroup" items="${CDMGroups}">
-                                        <option value="${carlos:forHtmlAttribute(CDMGroup.groupName)}">
-                                                ${carlos:forHtml(CDMGroup.groupName)}
+                                    <c:forEach var="groupName" items="${CDMGroups}">
+                                        <option value="${carlos:forHtmlAttribute(groupName)}">
+                                                ${carlos:forHtml(groupName)}
                                         </option>
                                     </c:forEach>
-                            </select></td>
-                            <td style="text-align: right"><a
-                                    href="<%=request.getContextPath()%>/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
-                                    href="<%=request.getContextPath()%>/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
+                                </select></td>
+                            <td class="cdm-text-right"><%@ include file="/WEB-INF/jsp/includes/about-license-links.jspf" %></td>
                         </tr>
                     </table>
                 </td>
@@ -104,37 +73,35 @@
             <tr>
                 <td class="MainTableLeftColumn"></td>
                 <td class="MainTableRightColumn">
-                    <table border=0 cellspacing=4 width=900>
+                    <table border="0" cellspacing="4" width="900">
                         <tr>
                             <td>
                                 <table>
-                                    <input type="hidden" name="forward" value="error"/>
                                     <tr>
                                         <td width="450" class="fieldBox"><fmt:message key="oscarReport.CDMReport.msgPercentageOfPatientWhoMetGuideline"/>
                                         </td>
-
-                                        <td width="120" class="fieldBox"><input type="button"
-                                                                                name="button"
-                                                                                value="<fmt:message key="oscarReport.CDMReport.btnContinue"/>"
-                                                                                onclick="set('patientWhoMetGuideline');submit();checkGroup();"/>
+                                        <td width="120" class="fieldBox"><input type="submit"
+                                                                                value="${carlos:forHtmlAttribute(continueLabel)}"
+                                                                                formaction="${ctx}/oscarReport/oscarMeasurements/PatientsMetGuidelineCDMReport"
+                                                                                data-on-click="cdm.check-group"/>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td width="450" class="fieldBox"><fmt:message key="oscarReport.CDMReport.msgPercentageOfPatientInAbnormalRange"/>
                                         </td>
-                                        <td width="120" class="fieldBox"><input type="button"
-                                                                                name="button"
-                                                                                value="<fmt:message key="oscarReport.CDMReport.btnContinue"/>"
-                                                                                onclick="set('patientInAbnormalRange');submit();checkGroup();"/>
+                                        <td width="120" class="fieldBox"><input type="submit"
+                                                                                value="${carlos:forHtmlAttribute(continueLabel)}"
+                                                                                formaction="${ctx}/oscarReport/oscarMeasurements/PatientsInAbnormalRangeCDMReport"
+                                                                                data-on-click="cdm.check-group"/>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td width="450" class="fieldBox"><fmt:message key="oscarReport.CDMReport.msgFrequencyOfRelevantTestsBeingPerformed"/>
                                         </td>
-                                        <td width="120" class="fieldBox"><input type="button"
-                                                                                name="button"
-                                                                                value="<fmt:message key="oscarReport.CDMReport.btnContinue"/>"
-                                                                                onclick="set('freqencyOfReleventTests');submit();checkGroup();"/>
+                                        <td width="120" class="fieldBox"><input type="submit"
+                                                                                value="${carlos:forHtmlAttribute(continueLabel)}"
+                                                                                formaction="${ctx}/oscarReport/oscarMeasurements/FrequencyOfRelevantTestsCDMReport"
+                                                                                data-on-click="cdm.check-group"/>
                                         </td>
                                     </tr>
                                 </table>

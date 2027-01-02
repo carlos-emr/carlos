@@ -34,8 +34,7 @@ async function editQuantity(rx, key, din, typed, quantity, amount) {
     rx.waitForResponse(response => {
       const request = response.request();
       const params = new URLSearchParams(request.postData() || '');
-      return request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/rx/WriteScript')
-        && params.get('parameterValue') === 'updateDrug' && params.get('action') === 'updateQty'
+      return request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/rx/writeScriptUpdateQuantity')
         && params.get('randomId') === key && params.get('quantity') === typed;
     }),
     field.blur(),

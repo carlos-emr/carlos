@@ -292,7 +292,7 @@ class CdsExportNativeReportMapperUnitTest {
         assertThat(received.dates().get("ReceivedDateTime").lexical()).startsWith("2026-07-10");
     }
 
-    /** An Add HTML document (AddEditHtml2Action): status H, its content in docxml, no file. */
+    /** An Add HTML document (AddEditHtmlController): status H, its content in docxml, no file. */
     private static CdsExportCapturedTextRowDto html(String body) {
         var document = edit(edit(edit(document(), "status", "H"), "docxml", body), "contenttype", "text/html");
         return edit(document, "docfilename", "20260709123000html");

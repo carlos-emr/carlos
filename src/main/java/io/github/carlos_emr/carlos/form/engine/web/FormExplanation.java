@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.ResourceBundle;
+import org.springframework.ui.Model;
 
 /**
  * The page that is shown when a form cannot be. It says what cannot be opened, that nothing was lost and what to do, in
@@ -39,8 +40,9 @@ import java.util.ResourceBundle;
  * @param patient chart whose name may be shown, 0 when access to it was not checked
  */
 public record FormExplanation(int status, String language, String title, String form, String text, int patient, List<Link> links) {
-    static final String VIEW = "/WEB-INF/jsp/form/engine/unavailable.jsp";
-    static final String ATTRIBUTE = "formExplanation";
+    private static final String PAGE = "form/engine/unavailable";
+    /** Request attribute with this record. */
+    static final String ATTRIBUTE = "page";
 
     /** @param url address from the application root */
     public record Link(String label, String url) { }
@@ -98,13 +100,24 @@ public record FormExplanation(int status, String language, String title, String 
         return Objects.requireNonNullElse(locale, Locale.ENGLISH);
     }
 
-    /** Sends the page. The status is set, not sent as an error, so that the container does not replace the page with its own. */
+    /**
+     * The answer of a handler. The status is set, not sent as an error, so that the container does not replace the page with
+     * its own.
+     */
+    String show(Model model, HttpServletResponse response) {
+        response.setStatus(status);
+        JsonReply.noStore(response);
+        model.addAttribute(ATTRIBUTE, this);
+        return PAGE;
+    }
+
+    /** Sends the page from a filter, which has no handler to answer for it. The status is set for the same reason. */
     public void show(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         response.resetBuffer();
         response.setStatus(status);
         response.setContentType("text/html;charset=UTF-8");
         JsonReply.noStore(response);
         request.setAttribute(ATTRIBUTE, this);
-        request.getRequestDispatcher(VIEW).forward(request, response);
+        request.getRequestDispatcher("/WEB-INF/jsp/" + PAGE + ".jsp").forward(request, response);
     }
 }

@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpreadsheetCsv;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Generates the INR lab measurement report with OWASP HTML encoding and spreadsheet-safe
@@ -50,16 +49,24 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  */
 public class INRReporter implements Reporter {
 
+    private final ReportManager reportManager;
+    private final DxresearchDAO dxresearchDao;
+
     /**
-     * Creates a new instance of INRReporter
+     * Creates a new instance of INRReporter.
+     *
+     * @param reportManager ReportManager used to load template metadata
+     * @param dxresearchDao DxresearchDAO used to query INR report rows
      */
-    public INRReporter() {
+    public INRReporter(ReportManager reportManager, DxresearchDAO dxresearchDao) {
+        this.reportManager = reportManager;
+        this.dxresearchDao = dxresearchDao;
     }
 
     @Override
     public boolean generateReport(HttpServletRequest request) {
         String templateId = request.getParameter("templateId");
-        ReportObject curReport = (new ReportManager()).getReportTemplateNoParam(templateId);
+        ReportObject curReport = reportManager.getReportTemplateNoParam(templateId);
         String fromDate = request.getParameter("from_date");
         String toDate = request.getParameter("to_date");
         StringBuilder csvBody = new StringBuilder();
@@ -85,12 +92,11 @@ public class INRReporter implements Reporter {
         String cssCurrent = "";
         boolean firstRow = true;
         try {
-            DxresearchDAO dao = SpringUtils.getBean(DxresearchDAO.class);
             long demographicNo = -1;
             rsHtml.append("<table class=\"reportTable\">\n");
             header.append("<th class=\"reportHeader\">Last Name</th><th class=\"reportHeader\">First Name</th><th class=\"reportHeader\">DOB</th><th class=\"reportHeader\">MRP</th><th class=\"reportHeader\">INR</th><th class=\"reportHeader\">Observation Date</th><th class=\"reportHeader\">DX Code</th>");
             csvHeader.append("Last Name,First Name,DOB,MRP,INR,Observation Date,Dx Code");
-            for (Object[] o : dao.getDataForInrReport(start, end)) {
+            for (Object[] o : dxresearchDao.getDataForInrReport(start, end)) {
                 Demographic d = (Demographic) o[0];
                 Measurement m = (Measurement) o[1];
                 Dxresearch dx = (Dxresearch) o[2];

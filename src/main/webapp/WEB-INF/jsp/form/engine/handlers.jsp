@@ -20,7 +20,7 @@
   Administration report: installed forms, saved records without a form, and faults, each with what to do about it. It shows
   counts only. The choice of lines and their order are part of the address, so the page needs no script.
 
-  Request attribute: availability (AvailabilityPage) from form/nativeHandlers.
+  Request attribute: page (AvailabilityPage) from form/nativeHandlers.
 
   @since 2026-12-22
 --%>
@@ -28,7 +28,6 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<c:set var="page" value="${requestScope.availability}"/>
 <c:set var="choice" value="${page.choice()}"/>
 <c:set var="root" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
 <fmt:setLocale value="${page.language()}"/>
@@ -57,11 +56,11 @@
     </p>
     <c:if test="${page.notListed() gt 0}">
         <p id="not-listed"><fmt:message key="form.engine.report.notListed"/>:
-            <a href="${root}${carlos:forHtmlAttribute(page.notListedUrl())}">${page.notListed()}</a></p>
+            <a href="${root}${carlos:forHtmlAttribute(page.notListedUrl())}">${carlos:forHtmlContent(page.notListed())}</a></p>
     </c:if>
     <ul class="nav nav-tabs mb-3">
-        <li class="nav-item"><a class="nav-link${choice.all() ? '' : ' active'}" ${choice.all() ? '' : 'aria-current="page"'} href="${root}${carlos:forHtmlAttribute(page.showUrl(false))}"><fmt:message key="form.engine.report.attention"/> <span class="badge ${page.attention() gt 0 ? 'text-bg-warning' : 'text-bg-success'}">${page.attention()}</span></a></li>
-        <li class="nav-item"><a class="nav-link${choice.all() ? ' active' : ''}" ${choice.all() ? 'aria-current="page"' : ''} href="${root}${carlos:forHtmlAttribute(page.showUrl(true))}"><fmt:message key="form.engine.report.all"/> <span class="badge text-bg-secondary">${page.report().lines().size()}</span></a></li>
+        <li class="nav-item"><a class="nav-link${choice.all() ? '' : ' active'}" ${choice.all() ? '' : 'aria-current="page"'} href="${root}${carlos:forHtmlAttribute(page.showUrl(false))}"><fmt:message key="form.engine.report.attention"/> <span class="badge ${page.attention() gt 0 ? 'text-bg-warning' : 'text-bg-success'}">${carlos:forHtmlContent(page.attention())}</span></a></li>
+        <li class="nav-item"><a class="nav-link${choice.all() ? ' active' : ''}" ${choice.all() ? 'aria-current="page"' : ''} href="${root}${carlos:forHtmlAttribute(page.showUrl(true))}"><fmt:message key="form.engine.report.all"/> <span class="badge text-bg-secondary">${carlos:forHtmlContent(page.report().lines().size())}</span></a></li>
     </ul>
     <form method="get" action="${root}/form/nativeHandlers" class="row g-2 align-items-end mb-3">
         <input type="hidden" name="show" value="${choice.all() ? 'all' : 'attention'}">
@@ -100,7 +99,7 @@
                     <thead>
                     <tr>
                         <c:forEach var="column" items="${page.columns()}">
-                            <th scope="col" aria-sort="${page.sorted(column)}"><a href="${root}${carlos:forHtmlAttribute(page.sortUrl(column))}"><fmt:message key="form.engine.report.column.${column.name()}"/></a>
+                            <th scope="col" aria-sort="${carlos:forHtmlAttribute(page.sorted(column))}"><a href="${root}${carlos:forHtmlAttribute(page.sortUrl(column))}"><fmt:message key="form.engine.report.column.${column.name()}"/></a>
                                 <c:if test="${column eq choice.sort()}"><i class="fa-solid ${choice.descending() ? 'fa-caret-down' : 'fa-caret-up'}" aria-hidden="true"></i></c:if></th>
                         </c:forEach>
                         <th scope="col"><fmt:message key="form.engine.report.column.remedy"/></th>
@@ -121,7 +120,7 @@
                                 <c:if test="${line.required()}"><br><span class="badge text-bg-info"><fmt:message key="form.engine.report.column.required"/></span></c:if></td>
                             <td><i class="fa-solid ${line.needsAttention() ? 'fa-triangle-exclamation text-warning' : 'fa-circle-check text-success'}" aria-hidden="true"></i>
                                 <fmt:message key="form.engine.report.state.${line.state()}"/></td>
-                            <td class="text-end">${line.records()}</td>
+                            <td class="text-end">${carlos:forHtmlContent(line.records())}</td>
                             <td class="text-nowrap"><carlos:encode value="${page.saved(line)}"/></td>
                             <td><fmt:message key="form.engine.report.remedy.${page.remedy(line)}"/>
                                 <c:if test="${not empty line.detail()}"><br><small class="text-body-secondary text-break"><carlos:encode value="${line.detail()}"/></small></c:if></td>

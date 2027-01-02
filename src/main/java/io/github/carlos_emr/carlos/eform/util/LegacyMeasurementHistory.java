@@ -46,9 +46,8 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
  *
  * <p>The route the forms call still exists ({@code encounter/oscarMeasurements/SetupDisplayHistory}),
  * renamed from the {@code oscarEncounter/...do} spelling they hardcode. Aliasing the old URL onto it
- * would not help: it reads its demographic from {@code EctSessionBean} in the HTTP session, requires
- * {@code _measurement} write, and returns a full JSP page, and the render browser holds no session
- * by design.</p>
+ * would not help: it answers a signed-in user with a full JSP page, and the render browser holds no
+ * session by design.</p>
  *
  * <p>Callers must invoke this during the string phase, before any {@code EForm.add*()} call —
  * {@code EFormBase.getFormHtml()} re-serializes a cached jsoup document over later string edits, so
@@ -109,8 +108,7 @@ public final class LegacyMeasurementHistory {
      * {@code oscarEncounter/oscarMeasurements/SetupDisplayHistory.do} route.
      *
      * <p>The route was renamed, not removed ({@code encounter/oscarMeasurements/SetupDisplayHistory}),
-     * but the render surface cannot use it: the action reads its demographic from {@code EctSessionBean}
-     * in the HTTP session, requires {@code _measurement} write, and returns a full JSP page — and the
+     * but the render surface cannot use it: it answers a signed-in user with a full JSP page, and the
      * render browser holds no session by design. Aliasing the old URL would yield a {@code 401}.</p>
      *
      * <p>Embedding is not merely the tidier option, it is the only workable one: the forms issue a
@@ -129,12 +127,8 @@ public final class LegacyMeasurementHistory {
      * viewer has a {@code LoggedInInfo}, the renderer has a grant minted for the provider who
      * initiated it.</p>
      *
-     * <p><strong>The gate is deliberately weaker than the route it replaces.</strong>
-     * {@code EctSetupDisplayHistory2Action:58} demands {@code _measurement} <em>write</em>; all three
-     * call sites here demand {@code read}. That is a considered choice, not an oversight: requiring
-     * write to look at a chart is stricter than read-only access to the data warrants, and the legacy
-     * route's own {@code "w"} on a read-only view is itself questionable. Anyone tightening this to
-     * write should change the legacy route in the same pass rather than only this adapter.</p>
+     * <p>All three call sites ask for {@code _measurement} read for the patient, as the route itself
+     * does ({@code MeasurementHistoryController}).</p>
      *
      * @param html the stored form markup; returned untouched when it does not fetch the legacy route
      * @param eForm the form being rendered, supplying the demographic and {@code fdid}

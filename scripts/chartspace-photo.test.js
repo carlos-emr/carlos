@@ -13,7 +13,7 @@ const I18N = {
   photo: { take: 'Take a photo', upload: 'Upload a photo', saving: 'Saving', unknown: 'Check Documents', savingContinues: 'Saving; closing keeps saving', cancel: 'Cancel', close: 'Close', saved: 'Saved', failed: 'Failed', wrongType: 'Wrong type', unreadable: 'Unreadable', open: 'Open the photo' }
 };
 const NONE = { status: 'EMPTY', items: [] };
-const photo = (n) => ({ title: 'FAKE photo ' + n, date: '2026-12-0' + n, path: '/documentManager/ManageDocument?method=display&doc_no=' + n + '&providerNo=999998' });
+const photo = (n) => ({ title: 'FAKE photo ' + n, date: '2026-12-0' + n, path: '/documentManager/ManageDocumentDisplay?doc_no=' + n + '&providerNo=999998' });
 
 /** Loads the module on a fake window; fetch answers from a queue the test controls. */
 function setUp(windowProps) {

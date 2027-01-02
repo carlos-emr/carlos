@@ -31,20 +31,21 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.eform.util.EFormBrowserRenderPageServlet;
+import io.github.carlos_emr.carlos.eform.util.EFormBrowserRenderPageController;
+import io.github.carlos_emr.carlos.eform.util.EFormRenderAssetController;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderPdfHtmlComposer;
+import io.github.carlos_emr.carlos.eform.util.EFormRenderSignatureController;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServlet;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -62,16 +63,15 @@ import org.springframework.mock.web.MockHttpSession;
 /**
  * Pure black-box characterization tests for Track 1 Batch 4a (eForm Browser PDF Pipeline).
  *
- * <p>Exercises the three mapped loopback PDF servlets strictly through their external Tier A
- * {@code web.xml} URL patterns via {@link WebXmlServletDispatchTestHarness} and exercises the
- * Tier B {@link EFormBrowserRenderPageServlet} and {@link EFormRenderPdfHtmlComposer} public
- * contracts.</p>
+ * <p>Exercises the three mapped loopback PDF controllers through their registered {@link PageRoutes}
+ * patterns and exercises {@link EFormBrowserRenderPageController} and
+ * {@link EFormRenderPdfHtmlComposer} contracts.</p>
  *
  * @since 2026-12-18
  */
 @Tag("unit")
 @Tag("cleanroom")
-@Isolated("Mutates global CarlosProperties EFORM_IMAGES_DIR during servlet file-streaming tests")
+@Isolated("Mutates global CarlosProperties EFORM_IMAGES_DIR during asset file-streaming tests")
 @DisplayName("Track 1 Batch 4a Clean-Room Characterization")
 class Batch4aCharacterizationTest extends CarlosUnitTestBase {
 
@@ -81,105 +81,105 @@ class Batch4aCharacterizationTest extends CarlosUnitTestBase {
     private static final String EFORM_IMAGES_DIR_PROP = "EFORM_IMAGES_DIR";
 
     private SecurityInfoManager securityInfoManager;
+    private EFormDao eFormDao;
+    private EFormDataDao eFormDataDao;
+    private EFormValueDao eFormValueDao;
+    private DigitalSignatureManager digitalSignatureManager;
 
     @BeforeEach
     void setUpBatch4aMocks() {
         securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
-        createAndRegisterMock(EFormDataDao.class);
-        createAndRegisterMock(EFormValueDao.class);
-        createAndRegisterMock(DigitalSignatureManager.class);
+        eFormDao = createAndRegisterMock(EFormDao.class);
+        eFormDataDao = createAndRegisterMock(EFormDataDao.class);
+        eFormValueDao = createAndRegisterMock(EFormValueDao.class);
+        digitalSignatureManager = createAndRegisterMock(DigitalSignatureManager.class);
+    }
+
+    private EFormBrowserRenderPageController renderPageController() {
+        return new EFormBrowserRenderPageController(eFormDataDao, securityInfoManager, eFormValueDao, eFormDao);
+    }
+
+    private EFormRenderAssetController renderAssetController() {
+        return new EFormRenderAssetController(securityInfoManager);
+    }
+
+    private EFormRenderSignatureController renderSignatureController() {
+        return new EFormRenderSignatureController(eFormValueDao, eFormDataDao, digitalSignatureManager);
     }
 
     @Test
     void shouldPreserveBrowserRenderServletContract_forExternalCallers() throws NoSuchMethodException {
-        assertThat(Modifier.isFinal(EFormBrowserRenderPageServlet.class.getModifiers())).isTrue();
-        assertThat(HttpServlet.class.isAssignableFrom(EFormBrowserRenderPageServlet.class)).isTrue();
-        assertThat(EFormBrowserRenderPageServlet.class.getConstructor()).isNotNull();
-
-        Method doGet = EFormBrowserRenderPageServlet.class.getMethod(
-                "doGet", HttpServletRequest.class, HttpServletResponse.class);
-        assertThat(Modifier.isFinal(doGet.getModifiers())).isTrue();
+        assertThat(Modifier.isFinal(EFormBrowserRenderPageController.class.getModifiers())).isTrue();
+        assertThat(EFormBrowserRenderPageController.class.getConstructor(
+                EFormDataDao.class, SecurityInfoManager.class, EFormValueDao.class, EFormDao.class)).isNotNull();
     }
 
     @Test
-    void shouldResolveMappedServlets_forAllBatch4aPdfRoutes() throws Exception {
-        assertThat(WebXmlServletDispatchTestHarness.resolveServletClassByUrlPattern(RENDER_PAGE_URL))
-                .isPresent()
-                .get()
-                .asString()
-                .isNotBlank();
-        assertThat(WebXmlServletDispatchTestHarness.resolveServletClassByUrlPattern(IMAGE_VIEW_URL))
-                .isPresent()
-                .get()
-                .asString()
-                .isNotBlank();
-        assertThat(WebXmlServletDispatchTestHarness.resolveServletClassByUrlPattern(SIGNATURE_VIEW_URL))
-                .isPresent()
-                .get()
-                .asString()
-                .isNotBlank();
+    void shouldResolveMappedServlets_forAllBatch4aPdfRoutes() {
+        assertThat(PageRoutes.of(RENDER_PAGE_URL).controller())
+                .isEqualTo(EFormBrowserRenderPageController.class.getName());
+        assertThat(PageRoutes.of(IMAGE_VIEW_URL).controller())
+                .isEqualTo(EFormRenderAssetController.class.getName());
+        assertThat(PageRoutes.of(SIGNATURE_VIEW_URL).controller())
+                .isEqualTo(EFormRenderSignatureController.class.getName());
     }
 
     @Test
     void shouldRejectNonLoopbackRequests_onRenderPageServlet() throws Exception {
-        HttpServlet servlet = WebXmlServletDispatchTestHarness.instantiateServletByUrlPattern(RENDER_PAGE_URL);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", RENDER_PAGE_URL);
         request.setRemoteAddr("192.0.2.10");
         request.setParameter("fdid", "42");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        servlet.service(request, response);
+        renderPageController().renderPage(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
     }
 
     @Test
     void shouldRejectNonLoopbackRequests_onImageServlet() throws Exception {
-        HttpServlet servlet = WebXmlServletDispatchTestHarness.instantiateServletByUrlPattern(IMAGE_VIEW_URL);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", IMAGE_VIEW_URL);
         request.setRemoteAddr("198.51.100.7");
         request.setParameter("imagefile", "background.png");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        servlet.service(request, response);
+        renderAssetController().renderAsset(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
     }
 
     @Test
     void shouldRejectNonLoopbackRequests_onSignatureServlet() throws Exception {
-        HttpServlet servlet = WebXmlServletDispatchTestHarness.instantiateServletByUrlPattern(SIGNATURE_VIEW_URL);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", SIGNATURE_VIEW_URL);
         request.setRemoteAddr("203.0.113.5");
         request.setParameter("digitalSignatureId", "15");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        servlet.service(request, response);
+        renderSignatureController().renderSignature(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
     }
 
     @Test
     void shouldReturnBadRequest_whenRenderPageMissingOrNonNumericFdid() throws Exception {
-        HttpServlet servlet = WebXmlServletDispatchTestHarness.instantiateServletByUrlPattern(RENDER_PAGE_URL);
+        EFormBrowserRenderPageController controller = renderPageController();
 
         MockHttpServletRequest missingRequest = new MockHttpServletRequest("GET", RENDER_PAGE_URL);
         missingRequest.setRemoteAddr("127.0.0.1");
         MockHttpServletResponse missingResponse = new MockHttpServletResponse();
-        servlet.service(missingRequest, missingResponse);
+        controller.renderPage(missingRequest, missingResponse);
         assertThat(missingResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
         MockHttpServletRequest invalidRequest = new MockHttpServletRequest("GET", RENDER_PAGE_URL);
         invalidRequest.setRemoteAddr("::1");
         invalidRequest.setParameter("fdid", "not-a-number");
         MockHttpServletResponse invalidResponse = new MockHttpServletResponse();
-        servlet.service(invalidRequest, invalidResponse);
+        controller.renderPage(invalidRequest, invalidResponse);
         assertThat(invalidResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 
     @Test
     void shouldReturnForbidden_whenBrowserRenderTokenMissingOrInvalid() throws Exception {
-        HttpServlet servlet = WebXmlServletDispatchTestHarness.instantiateServletByUrlPattern(RENDER_PAGE_URL);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", RENDER_PAGE_URL);
         request.setRemoteAddr("127.0.0.1");
         request.setParameter("browserRender", "true");
@@ -187,20 +187,19 @@ class Batch4aCharacterizationTest extends CarlosUnitTestBase {
         request.setParameter("renderToken", "invalid-token");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        servlet.service(request, response);
+        renderPageController().renderPage(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
     }
 
     @Test
     void shouldReturnForbiddenWithoutCreatingSession_whenSessionRenderUnauthenticated() throws Exception {
-        HttpServlet servlet = WebXmlServletDispatchTestHarness.instantiateServletByUrlPattern(RENDER_PAGE_URL);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", RENDER_PAGE_URL);
         request.setRemoteAddr("127.0.0.1");
         request.setParameter("fdid", "123");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        servlet.service(request, response);
+        renderPageController().renderPage(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(request.getSession(false)).isNull();
@@ -209,12 +208,12 @@ class Batch4aCharacterizationTest extends CarlosUnitTestBase {
     @Test
     @Tag("spec-fix")
     void shouldReturnUnauthorizedBeforeFilenameValidation_whenImageRequestIsUnauthenticated() throws Exception {
-        HttpServlet servlet = WebXmlServletDispatchTestHarness.instantiateServletByUrlPattern(IMAGE_VIEW_URL);
+        EFormRenderAssetController controller = renderAssetController();
 
         MockHttpServletRequest missingRequest = new MockHttpServletRequest("GET", IMAGE_VIEW_URL);
         missingRequest.setRemoteAddr("127.0.0.1");
         MockHttpServletResponse missingResponse = new MockHttpServletResponse();
-        servlet.service(missingRequest, missingResponse);
+        controller.renderAsset(missingRequest, missingResponse);
         assertThat(missingResponse.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
         assertThat(missingRequest.getSession(false)).isNull();
 
@@ -222,36 +221,35 @@ class Batch4aCharacterizationTest extends CarlosUnitTestBase {
         traversalRequest.setRemoteAddr("127.0.0.1");
         traversalRequest.setParameter("imagefile", "../secret.png");
         MockHttpServletResponse traversalResponse = new MockHttpServletResponse();
-        servlet.service(traversalRequest, traversalResponse);
+        controller.renderAsset(traversalRequest, traversalResponse);
         assertThat(traversalResponse.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
         assertThat(traversalRequest.getSession(false)).isNull();
     }
 
     @Test
     void shouldReturnBadRequest_whenImageFileParamIsMissingOrTraversal() throws Exception {
-        HttpServlet servlet = WebXmlServletDispatchTestHarness.instantiateServletByUrlPattern(IMAGE_VIEW_URL);
+        EFormRenderAssetController controller = renderAssetController();
 
         MockHttpServletRequest missingRequest = authenticatedLoopbackRequest(IMAGE_VIEW_URL);
         MockHttpServletResponse missingResponse = new MockHttpServletResponse();
-        servlet.service(missingRequest, missingResponse);
+        controller.renderAsset(missingRequest, missingResponse);
         assertThat(missingResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
         MockHttpServletRequest traversalRequest = authenticatedLoopbackRequest(IMAGE_VIEW_URL);
         traversalRequest.setParameter("imagefile", "../secret.png");
         MockHttpServletResponse traversalResponse = new MockHttpServletResponse();
-        servlet.service(traversalRequest, traversalResponse);
+        controller.renderAsset(traversalRequest, traversalResponse);
         assertThat(traversalResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 
     @Test
     void shouldReturnUnauthorizedWithoutCreatingSession_whenImageRequestHasNoSessionOrGrant() throws Exception {
-        HttpServlet servlet = WebXmlServletDispatchTestHarness.instantiateServletByUrlPattern(IMAGE_VIEW_URL);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", IMAGE_VIEW_URL);
         request.setRemoteAddr("127.0.0.1");
         request.setParameter("imagefile", "background.png");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        servlet.service(request, response);
+        renderAssetController().renderAsset(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
         assertThat(request.getSession(false)).isNull();
@@ -264,7 +262,6 @@ class Batch4aCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq(SecurityInfoManager.READ), isNull()))
                 .thenReturn(true);
 
-        HttpServlet servlet = WebXmlServletDispatchTestHarness.instantiateServletByUrlPattern(IMAGE_VIEW_URL);
         MockHttpServletRequest request = authenticatedLoopbackRequest(IMAGE_VIEW_URL);
         request.setParameter("imagefile", "empty.png");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -272,7 +269,7 @@ class Batch4aCharacterizationTest extends CarlosUnitTestBase {
         String previousImagesDir = CarlosProperties.getInstance().getProperty(EFORM_IMAGES_DIR_PROP);
         CarlosProperties.getInstance().setProperty(EFORM_IMAGES_DIR_PROP, tempDir.toString());
         try {
-            servlet.service(request, response);
+            renderAssetController().renderAsset(request, response);
         } finally {
             restoreProperty(EFORM_IMAGES_DIR_PROP, previousImagesDir);
         }
@@ -289,7 +286,6 @@ class Batch4aCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq(SecurityInfoManager.READ), isNull()))
                 .thenReturn(true);
 
-        HttpServlet servlet = WebXmlServletDispatchTestHarness.instantiateServletByUrlPattern(IMAGE_VIEW_URL);
         MockHttpServletRequest request = authenticatedLoopbackRequest(IMAGE_VIEW_URL);
         request.setParameter("imagefile", "diagram.svg");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -297,7 +293,7 @@ class Batch4aCharacterizationTest extends CarlosUnitTestBase {
         String previousImagesDir = CarlosProperties.getInstance().getProperty(EFORM_IMAGES_DIR_PROP);
         CarlosProperties.getInstance().setProperty(EFORM_IMAGES_DIR_PROP, tempDir.toString());
         try {
-            servlet.service(request, response);
+            renderAssetController().renderAsset(request, response);
         } finally {
             restoreProperty(EFORM_IMAGES_DIR_PROP, previousImagesDir);
         }
@@ -320,7 +316,7 @@ class Batch4aCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_prevention"), eq(SecurityInfoManager.READ), isNull()))
                 .thenReturn(true);
 
-        HttpServlet servlet = WebXmlServletDispatchTestHarness.instantiateServletByUrlPattern(IMAGE_VIEW_URL);
+        EFormRenderAssetController controller = renderAssetController();
 
         MockHttpServletRequest vaccineReq = authenticatedLoopbackRequest(IMAGE_VIEW_URL);
         vaccineReq.setParameter("imagefile", "vaccine-brands.json");
@@ -333,8 +329,8 @@ class Batch4aCharacterizationTest extends CarlosUnitTestBase {
         String previousImagesDir = CarlosProperties.getInstance().getProperty(EFORM_IMAGES_DIR_PROP);
         CarlosProperties.getInstance().setProperty(EFORM_IMAGES_DIR_PROP, tempDir.toString());
         try {
-            servlet.service(vaccineReq, vaccineResp);
-            servlet.service(otherReq, otherResp);
+            controller.renderAsset(vaccineReq, vaccineResp);
+            controller.renderAsset(otherReq, otherResp);
         } finally {
             restoreProperty(EFORM_IMAGES_DIR_PROP, previousImagesDir);
         }
@@ -345,12 +341,11 @@ class Batch4aCharacterizationTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReturnUnauthorized_whenSignatureRequestLacksRenderGrant() throws Exception {
-        HttpServlet servlet = WebXmlServletDispatchTestHarness.instantiateServletByUrlPattern(SIGNATURE_VIEW_URL);
         MockHttpServletRequest request = authenticatedLoopbackRequest(SIGNATURE_VIEW_URL);
         request.setParameter("digitalSignatureId", "42");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        servlet.service(request, response);
+        renderSignatureController().renderSignature(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
     }

@@ -146,7 +146,7 @@ public class OneIdAuthorizationFlowService {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     /**
-     * Launch instruction returned to web actions so they emit {@code 303 See Other} with
+     * Launch instruction returned to controllers so they emit {@code 303 See Other} with
      * {@code Cache-Control: no-store} and {@code Referrer-Policy: no-referrer}.
      */
     public record LaunchOutcome(
@@ -157,7 +157,7 @@ public class OneIdAuthorizationFlowService {
     }
 
     /**
-     * Callback/continuation outcome telling the web action where to {@code 303} redirect.
+     * Callback/continuation outcome telling the controller where to {@code 303} redirect.
      */
     public record CallbackOutcome(
             boolean success,

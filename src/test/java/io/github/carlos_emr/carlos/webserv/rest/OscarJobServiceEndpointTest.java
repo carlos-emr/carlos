@@ -57,6 +57,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.OscarJob;
 import io.github.carlos_emr.carlos.commn.model.OscarJobType;
 import io.github.carlos_emr.carlos.commn.jobs.OscarJobExecutingManager;
@@ -67,6 +68,7 @@ import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.OscarJobResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.OscarJobTypeResponse;
+import org.springframework.scheduling.TaskScheduler;
 
 /**
  * CXF local-transport endpoint tests for {@link OscarJobService} using CXF local transport.
@@ -89,11 +91,19 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
     @Mock
     private SecurityInfoManager mockSecurityInfoManager;
 
+    @Mock
+    private ProviderDao mockProviderDao;
+
+    @Mock
+    private TaskScheduler mockTaskScheduler;
+
     @Override
     protected Object getServiceBean() {
         OscarJobService service = new OscarJobService();
         injectDependency(service, "oscarJobManager", mockOscarJobManager);
         injectDependency(service, "securityInfoManager", mockSecurityInfoManager);
+        injectDependency(service, "providerDao", mockProviderDao);
+        injectDependency(service, "taskScheduler", mockTaskScheduler);
         return service;
     }
 
@@ -180,7 +190,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
                         .type(MediaType.APPLICATION_FORM_URLENCODED).post(form)) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(stored.isEnabled()).isTrue();
-            scheduler.verify(() -> OscarJobUtils.scheduleJob(stored));
+            scheduler.verify(() -> OscarJobUtils.scheduleJob(stored, mockProviderDao, mockTaskScheduler));
         }
     }
 
@@ -211,7 +221,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
         try (var requests = Executors.newFixedThreadPool(2)) {
             var save = requests.submit(() -> {
                 try (var scheduler = mockStatic(OscarJobUtils.class)) {
-                    scheduler.when(() -> OscarJobUtils.scheduleJob(any(OscarJob.class))).thenAnswer(call -> {
+                    scheduler.when(() -> OscarJobUtils.scheduleJob(any(OscarJob.class), eq(mockProviderDao), eq(mockTaskScheduler))).thenAnswer(call -> {
                         reachedScheduler.countDown();
                         disableAcknowledged.await(2, TimeUnit.SECONDS);
                         scheduledJobs.put(jobId, timer);
@@ -248,6 +258,8 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
         };
         injectDependency(service, "oscarJobManager", mockOscarJobManager);
         injectDependency(service, "securityInfoManager", mockSecurityInfoManager);
+        injectDependency(service, "providerDao", mockProviderDao);
+        injectDependency(service, "taskScheduler", mockTaskScheduler);
         return service;
     }
 
@@ -390,12 +402,12 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
         void shouldConfirmActivationOnlyWhenThePersistedJobWasScheduled(boolean activated) {
             OscarJob stored = persistedEdit(true);
             try (var scheduler = mockStatic(OscarJobUtils.class)) {
-                scheduler.when(() -> OscarJobUtils.scheduleJob(stored)).thenReturn(activated);
+                scheduler.when(() -> OscarJobUtils.scheduleJob(stored, mockProviderDao, mockTaskScheduler)).thenReturn(activated);
                 try (RestTestResponse response = post(true)) {
                     assertThat(response.getStatus()).isEqualTo(200);
                     assertThat(response.readEntity(JsonNode.class).path("scheduleActivation").asText())
                         .isEqualTo(activated ? "ACTIVE" : "FAILED");
-                    scheduler.verify(() -> OscarJobUtils.scheduleJob(stored));
+                    scheduler.verify(() -> OscarJobUtils.scheduleJob(stored, mockProviderDao, mockTaskScheduler));
                 }
             }
         }
@@ -579,7 +591,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
             when(mockOscarJobManager.getJob(any(LoggedInInfo.class), eq(5))).thenReturn(job);
 
             try (var scheduler = mockStatic(OscarJobUtils.class)) {
-                var schedule = scheduler.when(() -> OscarJobUtils.scheduleJob(job));
+                var schedule = scheduler.when(() -> OscarJobUtils.scheduleJob(job, mockProviderDao, mockTaskScheduler));
                 if ("rejected".equals(outcome)) {
                     schedule.thenThrow(new RejectedExecutionException("FAKE scheduler refusal"));
                 } else {
@@ -592,7 +604,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
                 assertThat(json.get("jobs").get(0).get("cronExpression").asText()).isEqualTo("0 15 * * * *");
                 assertThat(json.get("scheduleActivation").asText()).isEqualTo("active".equals(outcome) ? "ACTIVE" : "FAILED");
                 verify(mockOscarJobManager).updateJob(any(LoggedInInfo.class), eq(job));
-                scheduler.verify(() -> OscarJobUtils.scheduleJob(job));
+                scheduler.verify(() -> OscarJobUtils.scheduleJob(job, mockProviderDao, mockTaskScheduler));
             }
         }
 

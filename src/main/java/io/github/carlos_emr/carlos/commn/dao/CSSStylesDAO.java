@@ -37,4 +37,7 @@ import io.github.carlos_emr.carlos.commn.model.CssStyle;
 
 public interface CSSStylesDAO extends AbstractDao<CssStyle> {
     List<CssStyle> findAll();
+
+    /** Locks the row until the transaction ends. @return {@code null} if there is no such style or it is deleted */
+    CssStyle findActiveForUpdate(Integer id);
 }

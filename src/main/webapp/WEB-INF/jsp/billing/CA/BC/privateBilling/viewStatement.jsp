@@ -25,28 +25,26 @@
     Purpose: Display unpaid BC private billing statement summaries with provider filtering
              and batch/single print preview selection.
     Features: Scriptlet-free JSTL/EL rendering, OWASP encoding via CARLOS taglib,
-              en_CA currency formatting, and semantic CARLOS DOM controls.
+              en_CA currency formatting, pinned assets, and semantic CARLOS DOM controls.
     Parameters: Request attributes providers, providerId, and bills populated by
-                BcPrivateBillingStatement2Action.
+                PrivateStatementController.
     @since 2026-12-19
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r" reverse="true">
-    <c:redirect url="/securityError?type=_billing"/>
-</security:oscarSec>
 <fmt:setLocale value="en_CA"/>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
+<html lang="${pageContext.request.locale.language}">
 <head>
     <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <title><fmt:message key="admin.admin.PrivateBillingStatement"/></title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <fmt:message key="admin.admin.PrivateBillingStatement" var="statementTitle"/>
+    <title><carlos:encode value="${statementTitle}"/></title>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="bg-light">
 <div id="carlos-bc-private-billing-container"
@@ -55,7 +53,7 @@
      data-preview-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/privateBilling/StatementPreview"
      data-provider-id="${carlos:forHtmlAttribute(providerId)}">
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
-        <h1 class="h4 mb-0"><fmt:message key="admin.admin.PrivateBillingStatement"/></h1>
+        <h1 class="h4 mb-0"><carlos:encode value="${statementTitle}"/></h1>
     </div>
 
     <div class="card shadow-sm mb-3">
@@ -175,7 +173,7 @@
         </div>
     </div>
 </div>
-<script src="${pageContext.request.contextPath}/share/javascript/carlosCsrfForm.js"></script>
-<script src="${pageContext.request.contextPath}/js/bc-private-billing-statements.js"></script>
+<carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+<carlos:script src="/js/bc-private-billing-statements.js" defer="defer"/>
 </body>
 </html>

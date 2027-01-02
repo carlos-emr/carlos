@@ -5,11 +5,12 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:setBundle basename="cdsImportMessages" var="cds"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="sourceFieldsTitle" bundle="${cds}"/></title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body><main class="container-fluid p-3" id="cdsSourceFields">
     <h1 class="h4"><fmt:message key="sourceFieldsTitle" bundle="${cds}"/> — <carlos:encode value="${model.category}"/></h1>

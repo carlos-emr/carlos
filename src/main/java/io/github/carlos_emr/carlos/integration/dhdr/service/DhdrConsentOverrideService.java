@@ -201,7 +201,7 @@ public class DhdrConsentOverrideService {
      * @param request      HttpServletRequest the user's request
      * @param providerNo   String the signed-in user
      * @param locale       Locale the user's language, for CMS
-     * @param availability DhdrAvailability DHDR's state as the action read it; DHDR is enabled
+     * @param availability DhdrAvailability DHDR's state as the controller read it; DHDR is enabled
      * @param command      DhdrConsentDecisionCommand the decision, already checked
      * @return DhdrConsentStep what the page shows next
      */
@@ -269,7 +269,7 @@ public class DhdrConsentOverrideService {
      * @param request      HttpServletRequest the user's request
      * @param providerNo   String the signed-in user
      * @param locale       Locale the user's language, for CMS
-     * @param availability DhdrAvailability DHDR's state as the action read it; DHDR is enabled
+     * @param availability DhdrAvailability DHDR's state as the controller read it; DHDR is enabled
      * @param command      DhdrConsentContextCommand the decision, and the other session it takes over, if any
      * @return DhdrConsentStep what the page shows next
      */
@@ -805,7 +805,7 @@ public class DhdrConsentOverrideService {
      *
      * @param request      HttpServletRequest the user's request
      * @param providerNo   String the signed-in user
-     * @param availability DhdrAvailability DHDR's state as the action read it; DHDR is enabled
+     * @param availability DhdrAvailability DHDR's state as the controller read it; DHDR is enabled
      * @param command      DhdrViewletOutcomeCommand the ending and the codes, already checked
      * @return DhdrConsentStep {@code OUTCOME_RECORDED} with the close and the search, or why not
      */

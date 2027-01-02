@@ -24,12 +24,6 @@
 /*
  * Browser regression checks for patient letters and envelopes (issue #3963).
  *
- * Before the fix:
- *   - Uploading a letter template stored the Struts temp name (upload_*.tmp), and under
- *     Struts 7 the upload never reached the action at all.
- *   - GET /report/GenerateEnvelopes with no patient selected threw a NullPointerException (500).
- *   - The printer-name preference was written unescaped into the PDF's JavaScript.
- *
  * This script asserts that:
  *   1. Envelopes with no (or no usable) demos redisplay Generate Letters with a notice, not a 500.
  *   2. Envelopes for a real patient stream a PDF (%PDF) with no error page appended.
@@ -103,7 +97,7 @@ const stamp = `${Date.now()}_${process.pid}`;
 const documentDirectory = process.env.LETTER_DOCUMENT_DIR;
 const reportName = `PW_LETTER_${stamp}`;
 // Spaces and a path prefix exercise the sanitizer; the stored name must be the basename with
-// spaces turned into underscores, never the Struts upload_*.tmp name.
+// spaces turned into underscores, never the name of the temporary file of the upload.
 const uploadName = `PW Letter ${stamp}.html`;
 const expectedStoredName = `PW_Letter_${stamp}.html`;
 
@@ -284,7 +278,7 @@ function isPdf(buffer) {
 }
 
 function pdfHasTrailingHtml(buffer) {
-  // A named Struts result after a streamed PDF shows up as HTML appended after %%EOF.
+  // A page drawn after a streamed PDF shows up as HTML appended after %%EOF.
   const text = buffer.toString('latin1');
   const eof = text.lastIndexOf('%%EOF');
   return eof >= 0 && /<html|<!DOCTYPE/i.test(text.slice(eof));
@@ -410,7 +404,7 @@ async function uploadTemplate(context) {
     reportLetterId = (cells[0] || '').trim();
     const storedName = (cells[3] || '').trim();
     expect(storedName === expectedStoredName, 'manage-letters: original file name stored', { storedName, expectedStoredName });
-    expect(!/^upload_/i.test(storedName) && !/\.tmp$/i.test(storedName), 'manage-letters: not the Struts temp name', { storedName });
+    expect(!/^upload_/i.test(storedName) && !/\.tmp$/i.test(storedName), 'manage-letters: not the name of the temporary file', { storedName });
 
     const download = await context.request.get(appUrl(`/report/DownloadLetter?reportID=${encodeURIComponent(reportLetterId)}`));
     const disposition = download.headers()['content-disposition'] || '';

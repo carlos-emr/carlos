@@ -23,67 +23,27 @@
 <%--
   Purpose: Supports onAddEdit3rdAddr in the Ontario billing workflow.
   Expected request model data includes: addrModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/billing/CA/ON/onAddEdit3rdAddr.js" defer="defer"/>
         <title>Add/Edit Service Code</title>
-        <link rel="stylesheet" type="text/css" href="billingON.css"/>
-        <link rel="StyleSheet" type="text/css" href="${pageContext.request.contextPath}/web.css"/>
-        <!-- calendar stylesheet -->
-        <link rel="stylesheet" type="text/css" media="all"
-              href="${pageContext.request.contextPath}/share/calendar/calendar.css" title="win2k-cold-1"/>
-        <!-- main calendar program -->
-        <script type="text/javascript" src="${pageContext.request.contextPath}/share/calendar/calendar.js"></script>
-        <!-- language for the calendar -->
-        <script type="text/javascript"
-                src="${pageContext.request.contextPath}/share/calendar/lang/<fmt:message key="global.javascript.calendar"/>">
-        </script>
-        <!-- the following script defines the Calendar.setup helper function, which makes
-               adding a calendar a matter of 1 or 2 lines of code. -->
-        <script type="text/javascript"
-                src="${pageContext.request.contextPath}/share/calendar/calendar-setup.js"></script>
+        <carlos:stylesheet href="/billing/CA/ON/billingON.css"/>
+        <carlos:stylesheet href="/web.css"/>
         <fmt:message key="billing.billingOnFavourite.msgConfirmSave" var="confirmSaveMessage"/>
-        <script language="JavaScript">
-
-            <!--
-            function setfocus() {
-                // forms[0] is the saved-company <select> dropdown; forms[1]
-                // is the company-name <input type="text"> on the add/edit
-                // details form. Auto-focus and select-all so the user can
-                // type-to-replace. (Was previously forms[0], which silently
-                // threw because <select> has no .select().)
-                document.forms[1].company_name.focus();
-                document.forms[1].company_name.select();
-            }
-
-            // Search checks nothing on this page. The service-code checks it used to call came from the service-code
-            // page this one was copied from, and read fields this page doesn't have, so every click threw (#4962).
-            function onSearch() {
-                return true;
-            }
-
-            function onSave() {
-                return confirm('${carlos:forJavaScript(confirmSaveMessage)}');
-            }
-
-            function upCaseCtrl(ctrl) {
-                ctrl.value = ctrl.value.toUpperCase();
-            }
-
-            //-->
-
-        </script>
     </head>
-    <body bgcolor="ivory" onLoad="setfocus()" topmargin="0" leftmargin="0"
+    <body bgcolor="ivory" topmargin="0" leftmargin="0"
           rightmargin="0">
         <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <center>
@@ -96,7 +56,7 @@
 
     <table BORDER="0" CELLPADDING="0" CELLSPACING="0" WIDTH="100%"
            class="myYellow">
-        <form method="post" name="baseur0" action="${pageContext.request.contextPath}/billing/CA/ON/OnAddEdit3rdAddr">
+        <form method="post" name="baseur0" action="${pageContext.request.contextPath}/billing/CA/ON/OnAddEdit3rdAddrSearch">
 
             <tr>
                 <td align="right" width="50%"><select name="company_name"
@@ -106,19 +66,20 @@
                         <option value="<carlos:encode value='${propT["company_name"]}' context='htmlAttribute'/>"><carlos:encode value='${propT["company_name"]}' context='html'/></option>
                     </c:forEach>
                 </select></td>
-                <td><input type="hidden" name="submit" value="Search"> <input
-                        type="submit" name="action" value=" Edit "></td>
+                <td><input type="submit" value=" Edit "></td>
             </tr>
         </form>
     </table>
     <table width="100%" border="0" cellspacing="2" cellpadding="2">
-        <form method="post" name="baseurl" action="${pageContext.request.contextPath}/billing/CA/ON/OnAddEdit3rdAddr">
+        <%-- Save changes the address that the search has found, or adds one under a name that it has not found. --%>
+        <form method="post" name="baseurl"
+              action="${pageContext.request.contextPath}${empty addrModel.id ? '/billing/CA/ON/OnAddEdit3rdAddrAdd' : '/billing/CA/ON/OnAddEdit3rdAddrSave'}">
             <tr class="myGreen">
                 <td align="right"><b>Company Name</b></td>
-                <td><input type="text" name="company_name"
+                <td><input type="text" name="company_name" data-start="focus-and-select"
                            value="<carlos:encode value='${addrModel.companyName}' context='htmlAttribute'/>" size='40'
-                           maxlength='50'/> <input type="submit" data-carlos-phone-skip name="submit" value="Search"
-                                                   onclick="javascript:return onSearch();"></td>
+                           maxlength='50'/> <input type="submit" data-carlos-phone-skip value="Search"
+                                                   formaction="${pageContext.request.contextPath}/billing/CA/ON/OnAddEdit3rdAddrSearch"></td>
             </tr>
             <tr class="myIvory">
                 <td align="right"><b>Attention</b></td>
@@ -154,23 +115,23 @@
                 <td align="right"><b><label for="telephone">Tel.</label></b></td>
                 <td><input data-carlos-phone="phone" type="text" name="telephone" id="telephone"
                            value="<carlos:encode value='${addrModel.telephone}' context='htmlAttribute'/>" size='40'
-                           maxlength='50'/><c:if test="${not empty phoneMessagesByInput.telephone}"><span role="alert"><c:out value="${phoneMessagesByInput.telephone}"/></span></c:if></td>
+                           maxlength='50'/><c:if test="${not empty phoneMessagesByInput.telephone}"><span role="alert"><carlos:encode value="${phoneMessagesByInput.telephone}"/></span></c:if></td>
             </tr>
             <tr class="myIvory">
                 <td align="right"><b><label for="fax">Fax</label></b></td>
                 <td><input data-carlos-phone="fax" type="text" name="fax" id="fax"
                            value="<carlos:encode value='${addrModel.fax}' context='htmlAttribute'/>" size='40' maxlength='50'/>
-                <c:if test="${not empty phoneMessagesByInput.fax}"><span role="alert"><c:out value="${phoneMessagesByInput.fax}"/></span></c:if></td>
+                <c:if test="${not empty phoneMessagesByInput.fax}"><span role="alert"><carlos:encode value="${phoneMessagesByInput.fax}"/></span></c:if></td>
             </tr>
             <tr>
-                <td align="center" class="myGreen" colspan="2"><input
-                        type="hidden" name="action" value="<carlos:encode value='${addrModel.action}' context='htmlAttribute'/>"> <%-- The action saves when "submit" is "Save": the button always sends that value, and only its label is
-                     translated (#4962). --%><button
-                        type="submit" name="submit" value="Save"
-                        onclick="javascript:return onSave();"><fmt:message key="admin.resourcebaseurl.btnSave"/></button> <input type="button"
+                <td align="center" class="myGreen" colspan="2"><c:if test="${addrModel.searchedName != null}"><input
+                        type="hidden" name="searchedName" value="<carlos:encode value='${addrModel.searchedName}' context='htmlAttribute'/>"></c:if> <button
+                        type="submit"
+                        data-on-click="billing.thirdPartyEdit.confirmSave"
+                        data-confirm-message="${carlos:forHtmlAttribute(confirmSaveMessage)}"><fmt:message key="admin.resourcebaseurl.btnSave"/></button> <input type="button"
                                                                       name="Cancel"
                                                                       value="<fmt:message key="admin.resourcebaseurl.btnExit"/>"
-                                                                      onClick="window.close()"> <input type="hidden"
+                                                                      data-on-click="close-window"> <input type="hidden"
                                                                                                        name="id"
                                                                                                        value="<carlos:encode value='${addrModel.id}' context='htmlAttribute'/>"/>
                 </td>
@@ -178,7 +139,4 @@
         </form>
     </table>
     </body>
-    <script type="text/javascript">
-        //Calendar.setup( { inputField : "billingservice_date", ifFormat : "%Y-%m-%d", showsTime :false, button : "billingservice_date_cal", singleClick : true, step : 1 } );
-    </script>
 </html>

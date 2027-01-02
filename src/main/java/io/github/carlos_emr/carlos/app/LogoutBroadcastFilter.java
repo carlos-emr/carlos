@@ -81,17 +81,16 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *   <li>Not an AJAX request (no {@code X-Requested-With: XMLHttpRequest} header)</li>
  *   <li>User has a valid session ({@code session.getAttribute("user") != null}); login
  *       submissions may be wrapped before that attribute exists, but the script is appended only
- *       after the Struts action creates the authenticated session</li>
+ *       after the sign-in handler has created the authenticated session</li>
  *   <li>URL is not in the exclusion list (configurable via {@code exclusions} init-param)</li>
  *   <li>URL is not a known static asset prefix such as {@code /library/} or {@code /share/}</li>
  * </ul>
  *
  * <p>The filter wraps only requests that already have an authenticated session or are known to
- * establish one during the Struts action chain ({@code POST /login} and
- * {@code POST /forcepasswordresetSubmit}). Path matching is case-insensitive after request-path
- * normalization; the camel-case route name above documents the Struts action, while comparisons
- * use the normalized lower-case form. Wrapped responses configure the 1 MB injection buffer
- * lazily after downstream code marks the response as HTML.
+ * establish one while they run ({@code POST /login} and {@code POST /forcepasswordresetSubmit}). Path
+ * matching is case-insensitive after request-path normalization: comparisons use the lower-case form
+ * of these addresses. Wrapped responses configure the 1 MB injection buffer lazily after downstream
+ * code marks the response as HTML.
  *
  * <p>The injected script reads the {@code INACTIVITY_LIMIT_MINS} property (default 60)
  * to set a client-side safety net timeout for prolonged network outages. The property
@@ -354,7 +353,7 @@ public class LogoutBroadcastFilter implements Filter {
     /**
      * Identifies login submissions that may create an authenticated session during the chain.
      *
-     * <p>These paths start anonymous, but they need wrapping before Struts runs so the first
+     * <p>These paths start anonymous, but they need wrapping before the sign-in handler runs so the first
      * post-login HTML response can receive the logout heartbeat script. The post-chain session
      * check in {@link #doFilter(ServletRequest, ServletResponse, FilterChain)} still prevents
      * injection when authentication fails.</p>
@@ -413,9 +412,9 @@ public class LogoutBroadcastFilter implements Filter {
     /**
      * Returns a context-relative request path for filter matching.
      *
-     * <p>During a {@code RequestDispatcher.forward()} — e.g. a Struts action forwarding its route to
-     * an internal {@code /WEB-INF/jsp} view — {@code getServletPath()}/{@code getRequestURI()} reflect
-     * the forward <em>target</em> (the JSP), not the route the client requested. The exclusion list is
+     * <p>During a {@code RequestDispatcher.forward()}, which is how every page behind a controller is
+     * drawn, {@code getServletPath()}/{@code getRequestURI()} reflect the forward <em>target</em> (the
+     * JSP below {@code /WEB-INF/jsp}), not the route the client requested. The exclusion list is
      * configured with client-facing routes, and the heartbeat script is appended on the FORWARD
      * dispatch, so matching against the forward target would silently miss excluded routes on the very
      * dispatch where injection happens. When the original request URI is available via the standard
@@ -649,7 +648,7 @@ public class LogoutBroadcastFilter implements Filter {
         /**
          * Lets downstream writer flushes reach the outer response wrapper.
          *
-         * <p>Struts/Tomcat forwards call {@code resetBuffer()} before dispatching to the result JSP.
+         * <p>A Tomcat forward calls {@code resetBuffer()} before it dispatches to the JSP.
          * This filter suppresses {@link DelegatingServletResponse#flushBuffer()} before chain
          * completion, but writer flushes themselves must pass through so Jasper can drain its final
          * JSP buffer into the outer sanitization wrapper instead of truncating the page tail.</p>
@@ -824,11 +823,11 @@ public class LogoutBroadcastFilter implements Filter {
         /**
          * Defers writer-backed response commits until after the filter chain returns.
          *
-         * <p>Tomcat 11 forwards need to reset the response buffer before dispatching to a JSP result.
-         * A downstream {@code flushBuffer()} during action/interceptor rendering must therefore not
-         * commit writer-backed responses before Struts reaches the result forward. Stream-backed
-         * responses still pass through immediately because binary/direct responses are never
-         * candidates for appended logout script injection.</p>
+         * <p>A Tomcat 11 forward has to reset the response buffer before it dispatches to a JSP. A
+         * {@code flushBuffer()} in a filter or a handler must therefore not commit a writer-backed
+         * response before the forward to the page. Stream-backed responses still pass through
+         * immediately because binary/direct responses are never candidates for appended logout script
+         * injection.</p>
          *
          * @throws IOException if the wrapped response cannot flush
          */

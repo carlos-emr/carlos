@@ -40,11 +40,24 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
+import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.OscarAuditLogger;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.xml.sax.Attributes;
 import org.xml.sax.SAXException;
 import org.xml.sax.helpers.DefaultHandler;
@@ -52,7 +65,10 @@ import org.xml.sax.helpers.DefaultHandler;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.HandlerClassFactory;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
+import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
 public class DataUtils {
@@ -183,6 +199,23 @@ public class DataUtils {
         logger.info("DataUtils.populateLabs: Got handler: " + (msgHandler != null ? msgHandler.getClass().getName() : "null"));
 
         DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
+        // MessageUploader is not registered in test-context-full.xml; assemble it from context beans.
+        MessageUploader messageUploader = new MessageUploader(
+                SpringUtils.getBean(PatientLabRoutingDao.class),
+                SpringUtils.getBean(ProviderLabRoutingDao.class),
+                SpringUtils.getBean(RecycleBinDao.class),
+                SpringUtils.getBean(Hl7TextInfoDao.class),
+                SpringUtils.getBean(Hl7TextMessageDao.class),
+                SpringUtils.getBean(MeasurementsExtDao.class),
+                SpringUtils.getBean(MeasurementDao.class),
+                SpringUtils.getBean(FileUploadCheckDao.class),
+                SpringUtils.getBean(DemographicManager.class),
+                SpringUtils.getBean(DemographicMergedDao.class),
+                SpringUtils.getBean(MrpRoutingService.class),
+                SpringUtils.getBean(ProviderDao.class),
+                SpringUtils.getBean(LabRoutingLookupDao.class),
+                SpringUtils.getBean(PlatformTransactionManager.class),
+                new OscarAuditLogger(SpringUtils.getBean(OscarLogDao.class)));
 
         List<Integer> demos = demographicDao.getActiveDemographicIds();
         for (Integer demoId : demos) {
@@ -192,7 +225,9 @@ public class DataUtils {
 
                 String savePath = getCanonicalPath(labId);
                 save(savePath, lab.getBytes());
-                String status = msgHandler.parse(LoggedInInfo.getLoggedInInfoAsCurrentClassAndMethod(), "CML", savePath, 99, "127.0.0.1");
+                // CMLHandler only uses MessageUploader from the three handler collaborators.
+                String status = msgHandler.parse(LoggedInInfo.getLoggedInInfoAsCurrentClassAndMethod(), "CML",
+                        savePath, 99, "127.0.0.1", messageUploader, null, null);
                 if (logger.isInfoEnabled()) {
                     if ("success".equals(status)) {
                         logger.info("Added lab: " + labId);

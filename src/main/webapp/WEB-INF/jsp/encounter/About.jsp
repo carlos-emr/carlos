@@ -29,8 +29,8 @@
 
     Purpose:
     Authenticated "About" dialog reached from the eChart, prescription, fax
-    cover page and messenger toolbars via the extensionless Struts route
-    /encounter/ViewAbout (see struts-clinical.xml -> ViewClinical2Action).
+    cover page and messenger toolbars via the extensionless address
+    /encounter/ViewAbout (EncounterWindowController).
 
     Content contract:
     - The build stamp lives in a `.build_info` element. Automated browser
@@ -46,10 +46,11 @@
     @since 2026-09-18
 --%>
 
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
@@ -57,6 +58,8 @@
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <meta charset="UTF-8">
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
+        <carlos:stylesheet href="/css/carlosPage.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
         <title><fmt:message key="global.about"/> CARLOS EMR</title>
     </head>
 
@@ -69,13 +72,13 @@
                 <span class="fw-semibold"><fmt:message key="global.about"/> CARLOS EMR</span>
             </div>
             <div class="text-muted small">
-                <a href="javascript:window.close()"><fmt:message key="global.btnClose"/></a>
+                <button type="button" class="link-button" data-on-click="close-window"><fmt:message key="global.btnClose"/></button>
             </div>
         </div>
 
         <p class="build_info text-muted small">
-            build date: <%= SafeEncode.forHtmlContent(CarlosProperties.getBuildDate()) %><br/>
-            build tag: <%= SafeEncode.forHtmlContent(CarlosProperties.getBuildTag()) %>
+            build date: <carlos:encode value="${page.buildDate}"/><br/>
+            build tag: <carlos:encode value="${page.buildTag}"/>
         </p>
 
         <div class="bg-light border rounded p-3 mb-3">
@@ -167,7 +170,7 @@
         </div>
 
         <p class="text-end">
-            <a href="javascript:window.close()"><fmt:message key="global.btnClose"/></a>
+            <button type="button" class="link-button" data-on-click="close-window"><fmt:message key="global.btnClose"/></button>
         </p>
 
     </div>

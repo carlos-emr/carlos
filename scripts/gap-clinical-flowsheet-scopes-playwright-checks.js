@@ -38,10 +38,10 @@ async function workflow(s) {
   const log = serverLogFromEnvironment();
   if (!log.configured) throw new h.SkipCheck('A readable LAB_UPLOAD_JOURNAL_UNIT or LAB_UPLOAD_SERVER_LOG is required to verify rule-free flowsheets');
   const logMark = log.mark();
-  await s.step('the configured server log records a refused Health Tracker GET', async () => {
+  await s.step('the configured server log records a refused GET of a delete address', async () => {
     // This endpoint rejects GET before reading or saving any patient data. Its fresh WARN proves
     // the configured stream is live even when a successful flowsheet request logs nothing.
-    const response = await authenticatedProbe(s, `${s.config.baseUrl}/encounter/oscarMeasurements/HealthTrackerUpdate`, {maxRedirects: 0});
+    const response = await authenticatedProbe(s, `${s.config.baseUrl}/encounter/oscarMeasurements/DeleteData`, {maxRedirects: 0});
     const status = response.status();
     const allow = response.headers().allow;
     await response.dispose();
@@ -49,8 +49,8 @@ async function workflow(s) {
     const deadline = Date.now() + 5000;
     do {
       if (splitLogEvents(log.since(logMark)).some(event => event.level === 'WARN'
-        && /HealthTrackerUpdate2Action/.test(event.logger)
-        && /Rejected Health Tracker save with method GET/.test(event.text))) return;
+        && /HttpMethodGuardFilter/.test(event.logger)
+        && /Blocked GET request on mutator endpoint: \/encounter\/oscarMeasurements\/DeleteData /.test(event.text))) return;
       await new Promise(resolve => setTimeout(resolve, 200));
     } while (Date.now() < deadline);
     h.assert(false, `The configured server log did not record the live method-refusal probe: ${log.source}`);

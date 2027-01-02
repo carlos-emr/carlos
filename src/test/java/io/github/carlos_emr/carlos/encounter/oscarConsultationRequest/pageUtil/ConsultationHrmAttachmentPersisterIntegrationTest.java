@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
@@ -51,6 +52,7 @@ class ConsultationHrmAttachmentPersisterIntegrationTest extends CarlosTestBase {
     @Autowired private ConsultationRequestDao requests;
     @Autowired private ConsultDocsDao attachments;
     @Autowired private ConsultationRequestExtDao extensions;
+    @Autowired private io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDao attachmentDataDao;
     @Autowired private PlatformTransactionManager transactions;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
     private TransactionTemplate tx;
@@ -72,7 +74,7 @@ class ConsultationHrmAttachmentPersisterIntegrationTest extends CarlosTestBase {
         when(security.hasPrivilege(eq(info), eq("_con"), eq("w"), anyInt())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(eq(info), anyInt())).thenReturn(true);
         when(security.hasPrivilege(info, "_hrm", "r", (String) null)).thenReturn(true);
-        var target = new ConsultationHrmAttachmentPersister(requests, attachments, extensions, security);
+        var target = new ConsultationHrmAttachmentPersister(requests, attachments, extensions, security, attachmentDataDao);
         var proxy = new ProxyFactory(target);
         proxy.setProxyTargetClass(true);
         proxy.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
@@ -175,9 +177,24 @@ class ConsultationHrmAttachmentPersisterIntegrationTest extends CarlosTestBase {
                     for (int row : rows) result.add(new HashMap<>(java.util.Map.of("relationship", row)));
                     return result;
                 });
+        var detailsFactory = new ConsultationRequestDetailsFactory(
+                requests, extensions,
+                mock(io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao.class),
+                demographics,
+                mock(io.github.carlos_emr.carlos.commn.dao.ContactDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao.class),
+                mock(ProviderDao.class),
+                attachments,
+                mock(io.github.carlos_emr.carlos.managers.LookupListManager.class),
+                security,
+                mock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ClinicDAO.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao.class));
         var loader = new ConsultationEditSnapshotLoader(requests, extensions, attachments, security, panels, mock(UnavailableHrmAttachmentService.class),
                 mock(io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService.class),
-                mock(io.github.carlos_emr.carlos.documentManager.AttachmentSelectionAccess.class));
+                mock(io.github.carlos_emr.carlos.documentManager.AttachmentSelectionAccess.class),
+                new ConsultationFormValuesLoader(panels, demographics, mock(ProviderDao.class)),
+                detailsFactory);
         var proxy = new ProxyFactory(loader);
         proxy.setProxyTargetClass(true);
         proxy.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));

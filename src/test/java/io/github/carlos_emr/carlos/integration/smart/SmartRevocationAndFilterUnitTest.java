@@ -32,6 +32,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
@@ -52,7 +53,6 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationS
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirR4EndpointDispatcher;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
-import io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrants2Action;
 import io.github.carlos_emr.carlos.integration.smart.web.SmartBrowser;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
@@ -70,6 +70,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
+import org.apache.logging.log4j.CloseableThreadContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -77,6 +78,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+
 
 /**
  * Unit tests for Batch 11a Tier 1 {@link FhirSmartProtocolFilter}, {@link SmartBrowser}, and
@@ -118,13 +120,15 @@ class SmartRevocationAndFilterUnitTest {
         req.addHeader("Origin", "https://partner.example.test");
         MockHttpServletResponse res = new MockHttpServletResponse();
 
-        filter.doFilter(req, res, chain);
+        try (var _ = CloseableThreadContext.put(RequestNumber.KEY, "FAKE-number")) {
+            filter.doFilter(req, res, chain);
+        }
         verify(chain, never()).doFilter(any(), any());
         assertThat(res.getStatus()).isEqualTo(200);
         assertThat(res.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(res.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
         assertThat(res.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
-        assertThat(res.getHeader("X-Correlation-ID")).isNotBlank();
+        assertThat(res.getHeader("X-Correlation-ID")).isEqualTo("FAKE-number");
         assertThat(res.getHeader("Access-Control-Allow-Origin")).isEqualTo("https://partner.example.test");
         assertThat(res.getContentAsString()).contains("authorization_endpoint").contains("private_key_jwt");
 
@@ -554,11 +558,13 @@ class SmartRevocationAndFilterUnitTest {
         when(guard.isEnabled()).thenReturn(true);
         when(guard.getLogicalSessionExtractor().extract(any()).getKey()).thenReturn("FAKE-session-key");
         when(guard.getTokenService().getMasterToken("FAKE-session-key")).thenReturn("FAKE-csrf-token");
-        try (var csrf = org.mockito.Mockito.mockStatic(org.owasp.csrfguard.CsrfGuard.class)) {
+        try (var csrf = org.mockito.Mockito.mockStatic(org.owasp.csrfguard.CsrfGuard.class);
+             var _ = CloseableThreadContext.put(RequestNumber.KEY, "FAKE-number")) {
             csrf.when(org.owasp.csrfguard.CsrfGuard::getInstance).thenReturn(guard);
             authFilter.doFilter(consentReq, consentRes, mock(FilterChain.class));
         }
 
+        assertThat(consentRes.getHeader("X-Correlation-ID")).isEqualTo("FAKE-number");
         assertThat(consentReq.getAttribute("smartDeniedReason")).isEqualTo("Paused");
         assertThat(consentRes.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/smart/denied.jsp");
         verify(authSvc).abandonPendingConsent(pending.handle());
@@ -632,93 +638,27 @@ class SmartRevocationAndFilterUnitTest {
         when(sec.hasPrivilege(admin, io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges.SMART_ADMIN, "w", null))
                 .thenReturn(true);
 
-        try {
-            org.apache.struts2.ActionContext.of().bind();
-            MockHttpServletRequest bulkReq = new MockHttpServletRequest("POST", "/carlos/admin/smart/revokeGrants");
-            bulkReq.setContextPath("/carlos");
-            bulkReq.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
-            MockHttpServletResponse bulkRes = new MockHttpServletResponse();
-            org.apache.struts2.ServletActionContext.setRequest(bulkReq);
-            org.apache.struts2.ServletActionContext.setResponse(bulkRes);
+        SmartAuditService audit = mock(SmartAuditService.class);
+        SmartAdminService service = new SmartAdminService(mock(SmartPlatformConfigDao.class),
+                mock(SmartClientDao.class), mock(SmartSigningKeyDao.class), mock(SmartKeyEnvelopeService.class),
+                null, sec, audit, FIXED_CLOCK);
+        service.setRevocationCollaborator(collab);
+        assertThatThrownBy(() -> service.revokeGrants(admin, null, null, false))
+                .isInstanceOf(io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException.class);
+        assertThatThrownBy(() -> service.revokeGrants(admin, "   ", null, false))
+                .isInstanceOf(io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException.class);
+        assertThatThrownBy(() -> service.revokeGrants(admin, null, "   ", false))
+                .isInstanceOf(io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException.class);
+        org.mockito.Mockito.verifyNoInteractions(collab, audit);
 
-            SmartAuditService audit = mock(SmartAuditService.class);
-            SmartAdminService service = new SmartAdminService(mock(SmartPlatformConfigDao.class),
-                    mock(SmartClientDao.class), mock(SmartSigningKeyDao.class), mock(SmartKeyEnvelopeService.class),
-                    null, sec, audit, FIXED_CLOCK);
-            service.setRevocationCollaborator(collab);
-            for (String scope : new String[]{null, "unknown", "provider", "client"}) {
-                for (String value : new String[]{null, "", "   ", "9".repeat(129)}) {
-                    var invalid = new RevokeSmartGrants2Action(sec, service);
-                    invalid.setScope(scope);
-                    if ("client".equals(scope)) {
-                        invalid.setTargetClientId(value);
-                    } else {
-                        invalid.setTargetProviderNo(value);
-                    }
-                    MockHttpServletResponse invalidRes = new MockHttpServletResponse();
-                    org.apache.struts2.ServletActionContext.setResponse(invalidRes);
-                    invalid.execute();
-                    assertThat(invalidRes.getStatus()).isEqualTo(400);
-                }
-            }
-            var conflict = new RevokeSmartGrants2Action(sec, service);
-            conflict.setTargetProviderNo("999998");
-            conflict.setScope("all");
-            org.apache.struts2.ServletActionContext.setResponse(bulkRes);
-            conflict.execute();
-            assertThat(bulkRes.getStatus()).isEqualTo(400);
-            for (String field : new String[]{"targetClientId", "targetProviderNo"}) {
-                bulkReq.setParameter(field, "");
-                var ambiguous = new RevokeSmartGrants2Action(sec, service);
-                ambiguous.setScope("all");
-                MockHttpServletResponse rejected = new MockHttpServletResponse();
-                org.apache.struts2.ServletActionContext.setResponse(rejected);
-                ambiguous.execute();
-                assertThat(rejected.getStatus()).isEqualTo(400);
-                bulkReq.removeParameter(field);
-            }
-            bulkReq.setMethod("GET");
-            var guarded = new RevokeSmartGrants2Action(sec, service);
-            guarded.setScope("all");
-            var getResponse = new MockHttpServletResponse();
-            org.apache.struts2.ServletActionContext.setResponse(getResponse);
-            guarded.execute();
-            assertThat(getResponse.getStatus()).isEqualTo(405);
-            bulkReq.setMethod("POST");
-            var unprivileged = new RevokeSmartGrants2Action(
-                    mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), service);
-            unprivileged.setScope("all");
-            assertThatThrownBy(unprivileged::execute).isInstanceOf(SecurityException.class);
-            assertThatThrownBy(() -> service.revokeGrants(admin, null, null, false))
-                    .isInstanceOf(io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException.class);
-            assertThatThrownBy(() -> service.revokeGrants(admin, "   ", null, false))
-                    .isInstanceOf(io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException.class);
-            assertThatThrownBy(() -> service.revokeGrants(admin, null, "   ", false))
-                    .isInstanceOf(io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException.class);
-            org.mockito.Mockito.verifyNoInteractions(collab, audit);
+        service.revokeGrants(admin, null, null, true);
+        verify(collab).revokeAll("ADMIN_SMART_REVOKE_ALL");
+        verify(collab, never()).revokeAllOneIdBacked(any());
 
-            bulkRes = new MockHttpServletResponse();
-            org.apache.struts2.ServletActionContext.setResponse(bulkRes);
-            var bulkAction = new RevokeSmartGrants2Action(sec, service);
-            bulkAction.setScope("all");
-            bulkAction.execute();
-            assertThat(bulkRes.getStatus()).isEqualTo(303);
-            verify(collab).revokeAll("ADMIN_SMART_REVOKE_ALL");
-            verify(collab, never()).revokeAllOneIdBacked(any());
-
-            MockHttpServletResponse provRes = new MockHttpServletResponse();
-            org.apache.struts2.ServletActionContext.setResponse(provRes);
-            var provAction = new RevokeSmartGrants2Action(sec, service);
-            provAction.setScope("provider");
-            provAction.setTargetProviderNo(" 999998 ");
-            provAction.execute();
-            assertThat(provRes.getStatus()).isEqualTo(303);
-            verify(collab).revokeByProviderNo("999998", "ADMIN_SMART_REVOKE");
-            verify(audit).recordSuccess(admin.getLoggedInProviderNo(), null, "ADMIN_SMART_REVOKE",
-                    "ADMIN", null, null, "999998");
-        } finally {
-            org.apache.struts2.ActionContext.clear();
-        }
+        service.revokeGrants(admin, null, " 999998 ", false);
+        verify(collab).revokeByProviderNo("999998", "ADMIN_SMART_REVOKE");
+        verify(audit).recordSuccess(admin.getLoggedInProviderNo(), null, "ADMIN_SMART_REVOKE",
+                "ADMIN", null, null, "999998");
     }
 
     @Test

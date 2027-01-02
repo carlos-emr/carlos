@@ -30,89 +30,28 @@
 
 --%>
 
-<%@ page import="java.util.*" %>
-
-
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.reporting" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.reporting");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-<%
-    String tdTitleColor = "#CCCC99";
-    String tdSubtitleColor = "#CCFF99";
-    String tdInterlColor = "white";
-    String startDate = request.getParameter("startDate");
-    String endDate = request.getParameter("endDate");
-    Properties prop = null;
-    // Provider list and name map are populated by LogReport2Action using parameterized SQL.
-    @SuppressWarnings("unchecked")
-    java.util.Vector<Properties> vecProvider = (java.util.Vector<Properties>) request.getAttribute("vecProvider");
-    Properties propName = (Properties) request.getAttribute("propName");
-    if (vecProvider == null) vecProvider = new java.util.Vector<>();
-    if (propName == null) propName = new Properties();
-%>
-
-
-
-
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="admin.logReport.alertDates" var="alertDatesLabel"/>
+<carlos:scriptPolicy/>
 <html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
 
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css"/>
+        <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
 
-        <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-        <script src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+        <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+        <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/admin/logReport.js" defer="defer"/>
 
-        <script type="text/javascript" src="<%=request.getContextPath() %>/library/flatpickr/flatpickr.min.js"></script>
-
-        <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-
-        <link href="<%=request.getContextPath() %>/library/flatpickr/flatpickr.min.css" rel="stylesheet" type="text/css">
-
-
-        <link rel="stylesheet" href="<%=request.getContextPath() %>/css/fontawesome-all.min.css">
         <title><fmt:message key="admin.logReport.title"/></title>
-        <script language="JavaScript">
-
-            <!--
-            function setfocus() {
-                this.focus();
-                //  document.titlesearch.keyword.select();
-            }
-
-            function onSub() {
-                if (document.myform.startDate.value == "" || document.myform.endDate.value == "") {
-                    alert("<fmt:message key='admin.logReport.alertDates'/>");
-                    return false;
-                } else {
-                    return true;
-                }
-            }
-
-            //-->
-        </script>
 
         <style>
 
@@ -124,7 +63,9 @@
 
     </head>
     <body>
-    <form name="myform" class="card card-body bg-body-tertiary" action="${pageContext.request.contextPath}/admin/LogReport" method="POST" onSubmit="return(onSub());">
+    <form name="myform" class="card card-body bg-body-tertiary" action="${pageContext.request.contextPath}/admin/LogReportRun" method="POST"
+          data-start="admin.logReport" data-on-submit="admin.validateLogReport"
+          data-alert-dates="${carlos:forHtmlAttribute(alertDatesLabel)}">
         <fieldset>
             <h3><fmt:message key="admin.logReport.heading"/> <small><fmt:message key="admin.logReport.subheading"/></small></h3>
 
@@ -134,18 +75,10 @@
 
                 <select name="providerNo">
                     <option value="*"><fmt:message key="admin.logReport.all"/></option>
-                    <%
-                        for (int i = 0; i < vecProvider.size(); i++) {
-                            String prov = ((Properties) vecProvider.get(i)).getProperty("providerNo", "");
-                            String selected = request.getParameter("providerNo");
-                    %>
-                    <option value="<carlos:encode value='<%= prov %>' context="htmlAttribute"/>"
-                            <% if ((selected != null) && (selected.equals(prov))) { %> selected
-                            <% } %>><carlos:encode value='<%= ((Properties) vecProvider.get(i)).getProperty("name", "") %>' context="html"/>
-                    </option>
-                    <%
-                        }
-                    %>
+                    <c:forEach var="provider" items="${providers}">
+                        <option value="<carlos:encode value='${provider.number}' context="htmlAttribute"/>"
+                                <c:if test="${provider.number eq form.providerNo}">selected</c:if>><carlos:encode value='${provider.name}'/></option>
+                    </c:forEach>
                 </select>
             </div>
 
@@ -153,14 +86,14 @@
                 <label><fmt:message key="admin.logReport.contentType"/>:</label>
                 <select name="content">
                     <option value="admin"><fmt:message key="admin.logReport.content.admin"/></option>
-                    <option value="login" <c:if test="${param.content eq 'login'}">selected</c:if>><fmt:message key="admin.logReport.content.login"/></option>
+                    <option value="login" <c:if test="${form.forLogins()}">selected</c:if>><fmt:message key="admin.logReport.content.login"/></option>
                 </select>
             </div>
 
             <div class="col-md-4">
                 <label><fmt:message key="admin.logReport.startDate"/>:</label>
                 <div class="input-group">
-                    <input type="text" name="startDate" id="startDate1" value="<carlos:encode value='<%= startDate!=null?startDate:"" %>' context="htmlAttribute"/>"
+                    <input type="text" name="startDate" id="startDate1" value="<carlos:encode value='${form.startDate}' context="htmlAttribute"/>"
                            pattern="^\d{4}-((0\d)|(1[012]))-(([012]\d)|3[01])$" autocomplete="off"/>
                     <span class="input-group-text"><i class="fa-solid fa-calendar"></i></span>
                 </div>
@@ -169,7 +102,7 @@
             <div class="col-md-4">
                 <label><fmt:message key="admin.logReport.endDate"/>:</label>
                 <div class="input-group">
-                    <input type="text" name="endDate" id="endDate1" value="<carlos:encode value='<%= endDate!=null?endDate:"" %>' context="htmlAttribute"/>"
+                    <input type="text" name="endDate" id="endDate1" value="<carlos:encode value='${form.endDate}' context="htmlAttribute"/>"
                            pattern="^\d{4}-((0\d)|(1[012]))-(([012]\d)|3[01])$" autocomplete="off"/>
                     <span class="input-group-text"><i class="fa-solid fa-calendar"></i></span>
                 </div>
@@ -183,87 +116,54 @@
             </div><!--row-->
         </fieldset>
     </form>
-    <%
-        String dateError = (String) request.getAttribute("dateError");
-        if (dateError != null && !dateError.isEmpty()) {
-    %>
-    <div class="alert alert-danger" role="alert"><carlos:encode value='<%= dateError %>' context="html"/></div>
-    <%
-        }
-        out.flush();
-        //String startDate = "";
-        //String endDate = "";
-        Vector<Properties> vec = (Vector<Properties>) request.getAttribute("vec");
-        Boolean bAllAttr = (Boolean) request.getAttribute("bAll");
-        boolean bAll = bAllAttr != null && bAllAttr;
-        String providerNo = (String) request.getAttribute("providerNo");
-        if (providerNo == null) providerNo = "";
-        if (vec == null) vec = new Vector<Properties>();
-    %>
-    <fmt:message var="allProviderLabel" key="admin.logReport.all"/>
-    <%
-        String allProviderLabel = (String) pageContext.findAttribute("allProviderLabel");
-    %>
+    <c:if test="${not empty dateError}">
+    <div class="alert alert-danger" role="alert"><carlos:encode value='${dateError}'/></div>
+    </c:if>
     <c:if test="${reportFailed}">
     <div class="alert alert-danger" role="alert"><fmt:message key="admin.logReport.reportFailed"/></div>
     </c:if>
     <c:if test="${not reportFailed}">
-    <h4><%
-        if (propName.getProperty(providerNo, "").equals("")) {
-            out.print(allProviderLabel);
-        } else {
-            out.print(SafeEncode.forHtml(propName.getProperty(providerNo, "")));
-        }
-    %> - <fmt:message key="admin.logReport.title"/></h4>
+    <fmt:message var="chosenProvider" key="admin.logReport.all"/>
+    <c:forEach var="provider" items="${providers}">
+        <c:if test="${provider.number eq form.providerNo and not empty provider.name}"><c:set var="chosenProvider" value="${provider.name}"/></c:if>
+    </c:forEach>
+    <h4><carlos:encode value='${chosenProvider}'/> - <fmt:message key="admin.logReport.title"/></h4>
 
-    <button class="btn float-end" onClick="window.print()" style="margin-bottom:4px">
+    <button type="button" class="btn float-end" data-on-click="print-page" style="margin-bottom:4px">
         <i class="fa-solid fa-print"></i> <fmt:message key="admin.logReport.print"/>
     </button>
 
 
-    <p><fmt:message key="admin.logReport.period"/> ( <carlos:encode value='<%= startDate == null ? "" : startDate %>' context="html"/> ~ <carlos:encode value='<%= endDate == null ? "" : endDate %>' context="html"/>)</p>
+    <p><fmt:message key="admin.logReport.period"/> ( <carlos:encode value='${form.startDate}'/> ~ <carlos:encode value='${form.endDate}'/>)</p>
     <table class="table table-bordered table-striped table-hover table-sm">
-        <tr bgcolor="<%=tdTitleColor%>">
+        <tr bgcolor="#CCCC99">
             <TH><fmt:message key="admin.logReport.table.time"/></TH>
             <TH><fmt:message key="admin.logReport.table.action"/></TH>
             <TH><fmt:message key="admin.logReport.table.content"/></TH>
             <TH><fmt:message key="admin.logReport.table.keyword"/></TH>
             <TH><fmt:message key="admin.logReport.table.ip"/></TH>
-            <% if (bAll) { %>
+            <c:if test="${rows ne null and form.forAllProviders()}">
             <TH><fmt:message key="admin.logReport.table.provider"/></TH>
-            <% } %>
+            </c:if>
             <TH><fmt:message key="admin.logReport.table.demo"/></TH>
             <TH><fmt:message key="admin.logReport.table.data"/></TH>
         </tr>
-                <%
-String catName = "";
-String color = "";
-int codeNum = 0;
-int vecNum = 0;
-for (int i = 0; i < vec.size(); i++) {
-	prop = (Properties) vec.get(i);
-    color = i%2==0?tdInterlColor:"white";
-%>
-        <tr bgcolor="<%=color %>" align="center">
-            <td><carlos:encode value='<%= prop.getProperty("dateTime", "") %>' context="html"/></td>
-            <td><carlos:encode value='<%= prop.getProperty("action", "") %>' context="html"/></td>
-            <td><carlos:encode value='<%= prop.getProperty("content", "") %>' context="html"/></td>
-            <td><carlos:encode value='<%= prop.getProperty("contentId", "") %>' context="html"/></td>
-            <td><carlos:encode value='<%= prop.getProperty("ip", "") %>' context="html"/></td>
-            <% if (bAll) { %>
-            <td><carlos:encode value='<%= propName.getProperty(prop.getProperty("provider_no"), "") %>' context="html"/></td>
-            <% } %>
-            <td><carlos:encode value='<%= prop.getProperty("demographic_no", "") %>' context="html"/></td>
-            <c:set var="logData" value='<%= prop.getProperty("data", "") %>' scope="page"/>
-            <td>${carlos:forHtmlContentWithBreaks(logData)}</td>
+        <c:forEach var="row" items="${rows}">
+        <tr bgcolor="white" align="center">
+            <td><carlos:encode value='${row.time}'/></td>
+            <td><carlos:encode value='${row.action}'/></td>
+            <td><carlos:encode value='${row.content}'/></td>
+            <td><carlos:encode value='${row.contentId}'/></td>
+            <td><carlos:encode value='${row.ip}'/></td>
+            <c:if test="${rows ne null and form.forAllProviders()}">
+            <td><carlos:encode value='${row.providerName}'/></td>
+            </c:if>
+            <td><carlos:encode value='${row.demographicNo}'/></td>
+            <td>${carlos:forHtmlContentWithBreaks(row.data)}</td>
         </tr>
-
-                <% } %>
+        </c:forEach>
+    </table>
     </c:if>
 
-        <script type="text/javascript">
-            flatpickr("#startDate1", {dateFormat: "Y-m-d", allowInput: true});
-            flatpickr("#endDate1", {dateFormat: "Y-m-d", allowInput: true});
-        </script>
     </body>
 </html>

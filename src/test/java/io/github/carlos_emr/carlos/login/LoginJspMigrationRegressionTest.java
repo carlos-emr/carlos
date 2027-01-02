@@ -22,6 +22,12 @@
  */
 package io.github.carlos_emr.carlos.login;
 
+import io.github.carlos_emr.carlos.admin.web.AdministrationController;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
+import io.github.carlos_emr.carlos.login.gate.ViewForcePasswordResetController;
+import io.github.carlos_emr.carlos.login.gate.ViewPublicPageController;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -40,12 +46,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /**
- * Locks the migrated root login/error pages onto Struts-backed routes and
+ * Locks the migrated root login/error pages onto their addresses and
  * internal WEB-INF views.
  *
  * <p>These tests are configuration guardrails, not a substitute for action-level unit tests or
@@ -59,12 +67,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("security")
 class LoginJspMigrationRegressionTest {
 
-    private static final Path STRUTS_LOGIN_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts-login.xml");
-    private static final Path STRUTS_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts.xml");
-    private static final Path STRUTS_INTEGRATION_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts-integration.xml");
     private static final Path WEB_XML =
             Path.of("src/main/webapp/WEB-INF/web.xml");
     private static final Path CSRF_GUARD =
@@ -80,18 +82,20 @@ class LoginJspMigrationRegressionTest {
             Path.of("src/main/webapp/WEB-INF/QuatroShelter.properties");
     private static final Path PROVIDER_MAIN_MENU =
             Path.of("src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp");
-    private static final Path PROVIDER_CONTROL =
-            Path.of("src/main/webapp/WEB-INF/jsp/provider/providercontrol.jsp");
     private static final Path APPOINTMENT_PROVIDER_ADMIN_DAY =
             Path.of("src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp");
     private static final Path PROVIDER_SCHEDULE_PAGE_JS =
-            Path.of("src/main/webapp/WEB-INF/jsp/provider/schedulePage.js.jsp");
+            Path.of("src/main/webapp/js/provider/schedulePage.js");
+    private static final Path SCHEDULE_PAGE_SCRIPT_SERVICE =
+            Path.of("src/main/java/io/github/carlos_emr/carlos/provider/service/SchedulePageScriptService.java");
     private static final Path ADMINISTRATION_LEFT_NAV =
             Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf");
     private static final Path LOGIN_ACTION =
             Path.of("src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java");
+    private static final Path LOGIN_MESSAGES =
+            Path.of("src/main/java/io/github/carlos_emr/carlos/login/LoginMessages.java");
     private static final Path FORCE_PASSWORD_RESET_GATE =
-            Path.of("src/main/java/io/github/carlos_emr/carlos/login/gate/ViewForcePasswordReset2Action.java");
+            Path.of("src/main/java/io/github/carlos_emr/carlos/login/gate/ViewForcePasswordResetController.java");
     private static final Path FORCE_PASSWORD_RESET_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/login/forcepasswordreset.jsp");
     private static final Path LOGIN_JSP =
@@ -163,7 +167,7 @@ class LoginJspMigrationRegressionTest {
         String head = Files.readString(WEBAPP.resolve("WEB-INF/jspf/login-shell-head.jspf"));
         String css = Files.readString(WEBAPP.resolve("share/css/login-shell.css"));
 
-        assertThat(head).contains("/share/css/login-shell.css").containsOnlyOnce("<link ");
+        assertThat(head).contains("/share/css/login-shell.css").containsOnlyOnce("<carlos:stylesheet ").doesNotContain("<link ");
         assertThat(css).contains("font-family: system-ui").doesNotContain("@font-face", "@import");
     }
 
@@ -249,43 +253,41 @@ class LoginJspMigrationRegressionTest {
                 .containsSubsequence("if (activeElement", "return;", "document.loginForm.username.focus()");
     }
 
-    @Test
-    @DisplayName("struts login config should expose the migrated page actions and internal view targets")
-    void shouldExposeMigratedPageActions_inStrutsLoginConfig() throws IOException {
-        String struts = Files.readString(STRUTS_LOGIN_XML, StandardCharsets.UTF_8);
+    @ParameterizedTest
+    @CsvSource({"index, login/index", "logoutPage, login/logout", "loginfailed, login/loginfailed",
+            "securityError, error/securityError",
+            "errorpage, error/errorpage", "failure, error/failure"})
+    @DisplayName("should show the migrated pages at their addresses")
+    void shouldShowMigratedPage_atItsAddress(String address, String page) throws Exception {
+        IntegrationPages pages = IntegrationPages.around(new ViewPublicPageController(), mock(SecurityInfoManager.class));
 
-        assertThat(struts).contains("<action name=\"index\"");
-        assertThat(struts).contains("<action name=\"logoutPage\"");
-        assertThat(struts).contains("<action name=\"loginfailed\"");
-        assertThat(struts).contains("<action name=\"forcepasswordreset\"");
-        assertThat(struts).contains("<action name=\"forcepasswordresetSubmit\"");
-        assertThat(struts).contains("<action name=\"mfa/loginMfa\"");
-        assertThat(struts).doesNotContain("<action name=\"location\"");
-        assertThat(struts).doesNotContain("<action name=\"select_facility\"");
-        assertThat(struts).contains("<action name=\"securityError\"");
-        assertThat(struts).contains("<action name=\"errorpage\"");
-        assertThat(struts).contains("<action name=\"failure\"");
-        assertThat(struts).contains("<action name=\"closenreload\"");
-        assertThat(struts).contains("/WEB-INF/jsp/login/index.jsp");
-        assertThat(struts).contains("/WEB-INF/jsp/error/errorpage.jsp");
-        assertThat(struts).contains("/WEB-INF/jsp/common/closenreload.jsp");
-        assertThat(actionBlock(struts, "login"))
-                .contains("<result name=\"error\">/WEB-INF/jsp/login/loginfailed.jsp</result>");
-        assertThat(actionBlock(struts, "forcepasswordresetSubmit"))
-                .contains("<result name=\"error\">/WEB-INF/jsp/login/loginfailed.jsp</result>");
-        assertThat(struts).doesNotContain("/WEB-INF/jsp/error/WEB-INF/jsp/error/");
-        assertThat(struts).doesNotContain("/WEB-INF/jsp/common/WEB-INF/jsp/common/");
+        pages.get("/" + address);
+
+        assertThat(pages.page()).isEqualTo(page);
+        assertThat(Path.of("src/main/webapp/WEB-INF/jsp", page + ".jsp")).isRegularFile();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/login", "/forcepasswordresetSubmit", "/mfa/loginMfa"})
+    @DisplayName("should show the refusal page when signing in fails")
+    void shouldShowRefusalPage_forEveryStepOfTheSignIn(String address) {
+        assertThat(PageRoutes.of(address).controllerType()).isEqualTo(Login2Action.class);
+        assertThat(PageRoutes.of(address).page("error")).isEqualTo("/WEB-INF/jsp/login/loginfailed.jsp");
+        assertThat(PageRoutes.of(address).page("mfaHandler")).isEqualTo("/WEB-INF/jsp/mfa/mfa_handler.jsp");
     }
 
     @Test
-    @DisplayName("MFA submit route should be mapped and CSRF protected")
-    void shouldMapAndProtectMfaSubmitRoute_whenOtpFormPosts() throws IOException {
-        String struts = Files.readString(STRUTS_LOGIN_XML, StandardCharsets.UTF_8);
+    @DisplayName("should not bring back the retired facility and location pages")
+    void shouldNotAnswer_forRetiredLoginPages() {
+        assertThat(PageRoutes.has("/location")).isFalse();
+        assertThat(PageRoutes.has("/select_facility")).isFalse();
+    }
+
+    @Test
+    @DisplayName("MFA submit form should be CSRF protected")
+    void shouldProtectMfaSubmitRoute_whenOtpFormPosts() throws IOException {
         String mfaOtpJsp = Files.readString(MFA_OTP_HANDLER_JSP, StandardCharsets.UTF_8);
 
-        assertThat(struts)
-                .contains("<action name=\"mfa/loginMfa\" class=\"io.github.carlos_emr.carlos.login.Login2Action\">")
-                .contains("<result name=\"mfaHandler\">/WEB-INF/jsp/mfa/mfa_handler.jsp</result>");
         assertThat(mfaOtpJsp)
                 .contains("action=\"<%= request.getContextPath() %>/mfa/loginMfa\"")
                 .contains("<%@ taglib prefix=\"csrf\" uri=\"https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld\" %>")
@@ -299,12 +301,8 @@ class LoginJspMigrationRegressionTest {
     @DisplayName("welcome page and error handling should point at the new action and WEB-INF error view")
     void webXmlShouldUseMigratedLoginAndErrorTargets() throws IOException {
         String webXml = Files.readString(WEB_XML, StandardCharsets.UTF_8);
-        String strutsXml = Files.readString(STRUTS_XML, StandardCharsets.UTF_8);
         int loginFilterIndex = filterMappingIndex(webXml, "LoginFilter");
-        int sectionRootCompatibilityIndex = filterMappingIndex(webXml, "SectionRootCompatibilityFilter");
-        int prepareIndex = filterMappingIndex(webXml, "struts2-prepare");
         int loggedInUserIndex = filterMappingIndex(webXml, "LoggedInUserFilter");
-        int executeIndex = filterMappingIndex(webXml, "struts2-execute");
 
         assertThat(webXml).contains("<welcome-file>index</welcome-file>");
         assertThat(webXml).contains("<location>/WEB-INF/jsp/error/errorpage.jsp</location>");
@@ -313,28 +311,16 @@ class LoginJspMigrationRegressionTest {
         assertThat(webXml).doesNotContain("<welcome-file>index.htm</welcome-file>");
         assertThat(webXml).doesNotContain("<url-pattern>*.do</url-pattern>");
         assertThat(webXml).contains("<filter-name>RootEntryRedirectFilter</filter-name>");
-        assertThat(webXml).contains("<filter-name>SectionRootCompatibilityFilter</filter-name>");
-        assertThat(webXml).contains("org.apache.struts2.dispatcher.filter.StrutsPrepareFilter");
-        assertThat(webXml).contains("org.apache.struts2.dispatcher.filter.StrutsExecuteFilter");
         assertThat(filterMappingBlock(webXml, "CsrfGuardScriptInjectionFilter"))
                 .contains("<dispatcher>FORWARD</dispatcher>")
                 .doesNotContain("<dispatcher>REQUEST</dispatcher>");
-        assertThat(webXml).doesNotContain("StrutsPrepareAndExecuteFilter");
         assertThat(loginFilterIndex).isGreaterThan(-1);
-        assertThat(sectionRootCompatibilityIndex).isGreaterThan(loginFilterIndex);
-        assertThat(prepareIndex).isGreaterThan(-1);
-        assertThat(prepareIndex).isGreaterThan(loginFilterIndex);
-        assertThat(loggedInUserIndex).isGreaterThan(prepareIndex);
-        assertThat(executeIndex).isGreaterThan(loggedInUserIndex);
-        assertThat(strutsXml).contains("woff|woff2|ttf");
-        assertThat(strutsXml).contains("html|htm");
-        assertThat(strutsXml).contains("^(/[^/]+)?/WEB-INF/.*");
+        assertThat(loggedInUserIndex).isGreaterThan(loginFilterIndex);
     }
 
     @Test
     @DisplayName("administration section home should keep the clean public route")
     void shouldKeepCleanPublicRoute_forAdministrationSectionHome() throws IOException {
-        String integrationStruts = Files.readString(STRUTS_INTEGRATION_XML, StandardCharsets.UTF_8);
         String personaService = Files.readString(
                 Path.of("src/main/java/io/github/carlos_emr/carlos/webserv/rest/PersonaService.java"),
                 StandardCharsets.UTF_8);
@@ -343,27 +329,49 @@ class LoginJspMigrationRegressionTest {
                 Files.readString(APPOINTMENT_PROVIDER_ADMIN_DAY, StandardCharsets.UTF_8);
         String administrationLeftNav = Files.readString(ADMINISTRATION_LEFT_NAV, StandardCharsets.UTF_8);
 
-        assertThat(actionBlock(integrationStruts, "administration/index"))
-                .contains("class=\"io.github.carlos_emr.carlos.administration.gate.ViewAdministrationIndex2Action\"")
-                .contains("<result name=\"success\">/WEB-INF/jsp/administration/index.jsp</result>");
-        assertThat(actionBlock(integrationStruts, "administration"))
-                .contains("class=\"io.github.carlos_emr.carlos.administration.gate.ViewAdministrationIndex2Action\"")
-                .contains("<result name=\"success\">/WEB-INF/jsp/administration/index.jsp</result>");
+        for (String address : List.of("/administration", "/administration/", "/administration/index")) {
+            assertThat(PageRoutes.of(address).controllerType()).as(address).isEqualTo(AdministrationController.class);
+            assertThat(PageRoutes.of(address).page()).as(address)
+                    .isEqualTo("/WEB-INF/jsp/administration/index.jsp");
+        }
         assertThat(MENU_CONFIG).doesNotExist();
         assertThat(personaService)
                 .contains("../administration")
                 .doesNotContain("../administration/")
                 .doesNotContain("../administration/index");
-        assertThat(mainMenu)
-                .contains("String administrationUrl = request.getContextPath() + \"/administration\"")
-                .contains("data-menu-url=\"<%=SafeEncode.forHtmlAttribute(administrationUrl)%>\" data-menu-section")
+        String mainMenuAssembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/provider/web/MainMenuViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
+        String mainMenuItems = Files.readString(
+                Path.of("src/main/webapp/WEB-INF/tags/provider/mainMenuItems.tag"),
+                StandardCharsets.UTF_8);
+        assertThat(mainMenu).contains("<jsp:include page=\"/provider/MainMenuFragment\"/>");
+        assertThat(mainMenuAssembler)
+                .contains("String administrationUrl = ctx + \"/administration\";")
                 .doesNotContain("/administration/")
                 .doesNotContain("/administration/index");
+        assertThat(mainMenuItems)
+                .contains("data-menu-url=\"${carlos:forHtmlAttribute(menu.administrationUrl)}\" data-menu-section")
+                .doesNotContain("/administration/")
+                .doesNotContain("/administration/index");
+        String scheduleDayAssembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/provider/web/ScheduleDayViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
+        String appointmentDayJs = Files.readString(
+                Path.of("src/main/webapp/js/provider/appointmentDay.js"), StandardCharsets.UTF_8);
         assertThat(appointmentProviderAdminDay)
-                .contains("String scheduleAdministrationUrl = request.getContextPath() + \"/administration\"")
-                .contains("openScheduleSection")
-                .contains("scheduleAdministrationUrlForJsAttribute")
-                .contains("newWindow(\"<%= request.getContextPath() %>/administration\", \"admin\")")
+                .contains("data-on-click=\"schedule.openSection\"")
+                .contains("data-url=\"${carlos:forHtmlAttribute(page.administrationUrl)}\"")
+                .doesNotContain("/administration/")
+                .doesNotContain("/administration/index");
+        assertThat(scheduleDayAssembler)
+                .contains("ctx + \"/administration\"")
+                .contains("menu.administrationUrl()")
+                .doesNotContain("/administration/")
+                .doesNotContain("/administration/index");
+        assertThat(appointmentDayJs)
+                .contains("'schedule.openSection'")
+                .contains("newWindow(s.adminUrl, 'admin');")
                 .doesNotContain("/administration/")
                 .doesNotContain("/administration/index");
         assertThat(administrationLeftNav)
@@ -381,15 +389,18 @@ class LoginJspMigrationRegressionTest {
         String passwordExpiryWarningFunction =
                 functionBlock(providerSchedulePageJs, "showPasswordExpiryWarning");
 
-        assertThat(appointmentProviderAdminDay)
-                .contains("<body")
-                .contains("showPasswordExpiryWarning();");
+        String appointmentDayJs = Files.readString(
+                Path.of("src/main/webapp/js/provider/appointmentDay.js"), StandardCharsets.UTF_8);
+        assertThat(appointmentProviderAdminDay).contains("<body");
+        assertThat(appointmentDayJs).contains("showPasswordExpiryWarning();");
+        String schedulePageScriptService = Files.readString(SCHEDULE_PAGE_SCRIPT_SERVICE, StandardCharsets.UTF_8);
+        assertThat(schedulePageScriptService)
+                .contains("provider.changePassword.msgAccountExpiringWithDays");
         assertThat(providerSchedulePageJs)
                 .contains("function showPasswordExpiryWarning()")
                 .contains("function popupPageOfChangePassword()")
                 .contains("password-expiry-warning")
                 .contains("document.createElement(\"div\")")
-                .contains("provider.changePassword.msgAccountExpiringWithDays")
                 .contains("changePasswordLink.href")
                 .contains("/provider/ViewProviderChangePassword")
                 .contains("showPasswordExpiryWarning();")
@@ -403,28 +414,13 @@ class LoginJspMigrationRegressionTest {
     }
 
     @Test
-    @DisplayName("provider control should include schedule JSPs directly")
-    void providerControlShouldIncludeScheduleJspsDirectly() throws IOException {
-        String providerControl = Files.readString(PROVIDER_CONTROL, StandardCharsets.UTF_8);
-
-        assertThat(providerControl)
-                .contains("{\"day\", \"/WEB-INF/jsp/provider/appointmentprovideradminday.jsp\"}")
-                .contains("{\"month\", \"/WEB-INF/jsp/provider/appointmentprovideradminmonth.jsp\"}")
-                .contains("ProviderAppointmentReadGate.hasAccess")
-                .contains("keep the shared appointment gate above")
-                .doesNotContain("out.clearBuffer()")
-                .doesNotContain("{\"day\", \"/provider/ViewAppointmentAdminDay\"}")
-                .doesNotContain("{\"month\", \"/provider/ViewAppointmentAdminMonth\"}");
-    }
-
-    @Test
     @DisplayName("login failure JSP should preserve local resources without Host header leakage")
     void shouldSecureLoginFailureJsp_withoutHostHeaderLeakage() throws IOException {
         String loginFailedJsp = Files.readString(LOGIN_FAILED_JSP, StandardCharsets.UTF_8);
 
         assertThat(loginFailedJsp)
                 .contains("request.getAttribute(\"errormsg\")")
-                .contains("Login2Action.resolveLoginFailedErrorCode(request, request.getParameter(\"errorCode\"))")
+                .contains("LoginMessages.resolveLoginFailedErrorCode(request, request.getParameter(\"errorCode\"))")
                 .doesNotContain("request.getParameter(\"errormsg\")");
         assertThat(loginFailedJsp.indexOf("request.getAttribute(\"errormsg\")"))
                 .isLessThan(loginFailedJsp.indexOf("request.getParameter(\"errorCode\")"));
@@ -532,26 +528,21 @@ class LoginJspMigrationRegressionTest {
     @DisplayName("forced password reset should use the credential cache token and no userName session dependency")
     void shouldUseCredentialCacheToken_forForcedPasswordReset() throws IOException {
         String loginAction = Files.readString(LOGIN_ACTION, StandardCharsets.UTF_8);
+        String loginMessages = Files.readString(LOGIN_MESSAGES, StandardCharsets.UTF_8);
         String forcePasswordResetGate = Files.readString(FORCE_PASSWORD_RESET_GATE, StandardCharsets.UTF_8);
         String forcePasswordResetJsp = Files.readString(FORCE_PASSWORD_RESET_JSP, StandardCharsets.UTF_8);
         String loginFilter = Files.readString(LOGIN_FILTER, StandardCharsets.UTF_8);
 
         assertThat(forcePasswordResetGate)
-                .contains("GET, HEAD")
-                .contains("if (session == null)")
-                .contains("Login2Action.hasValidLoginCredentialsToken(request)")
-                .contains("Login2Action.loginFailedRedirectUrl(request,")
-                .contains("\"provider.providerchangepassword.errorSessionExpired\"")
+                .contains("@GetMapping(\"/forcepasswordreset\")")
+                .contains("session == null || !LoginCredentialCache.getInstance().remembers(session)")
+                .contains("LoginMessages.loginFailedAddress(\"provider.providerchangepassword.errorSessionExpired\")")
+                .contains("return \"login/forcepasswordreset\"")
                 .doesNotContain("getAttribute(\"userName\")")
                 .doesNotContain("setAttribute(\"userName\"")
-                .doesNotContain("Session expired. Please log in again.")
-                .doesNotContain("String result = super.execute()");
-        assertThat(actionBlock(Files.readString(STRUTS_LOGIN_XML, StandardCharsets.UTF_8), "forcepasswordreset"))
-                .contains("class=\"io.github.carlos_emr.carlos.login.gate.ViewForcePasswordReset2Action\"")
-                .contains("<result name=\"success\">/WEB-INF/jsp/login/forcepasswordreset.jsp</result>");
-        assertThat(actionBlock(Files.readString(STRUTS_LOGIN_XML, StandardCharsets.UTF_8), "forcepasswordresetSubmit"))
-                .contains("class=\"io.github.carlos_emr.carlos.login.Login2Action\"")
-                .contains("<result name=\"forcepasswordreset\">/WEB-INF/jsp/login/forcepasswordreset.jsp</result>");
+                .doesNotContain("Session expired. Please log in again.");
+        PageRoutes.Route form = PageRoutes.of("/forcepasswordreset");
+        assertThat(form.controllerType()).isEqualTo(ViewForcePasswordResetController.class);
         assertThat(loginFilter).contains("\"/forcepasswordresetSubmit\"");
         assertThat(loginAction)
                 .contains("LOGIN_CREDENTIALS_TOKEN_ATTR")
@@ -560,15 +551,14 @@ class LoginJspMigrationRegressionTest {
                 .contains("LoginCredentialCache.getInstance().store")
                 .contains("session.setAttribute(LOGIN_CREDENTIALS_TOKEN_ATTR, token)")
                 .contains("response.sendRedirect(ContainerRequestPath.localPath(request, \"/forcepasswordreset\"))")
-                .contains("hasValidLoginCredentialsToken")
                 .contains("loginFailedRedirectUrl")
-                .contains("URLEncoder.encode(safeCode, StandardCharsets.UTF_8)")
                 .contains("removeAttributesFromSession(request);")
                 .doesNotContain("FORCE_PASSWORD_RESET_PENDING_ATTR")
                 .doesNotContain("session.setAttribute(\"userName\"")
                 .doesNotContain("Your old password, does NOT match")
                 .doesNotContain("Your new password, does NOT match")
                 .doesNotContain("Your new password, is the same");
+        assertThat(loginMessages).contains("URLEncoder.encode(safeCode, StandardCharsets.UTF_8)");
         assertThat(countOccurrences(loginAction, "removeAttributesFromSession(request);"))
                 .isGreaterThanOrEqualTo(3);
         assertThat(loginAction).doesNotContain("session.removeAttribute(\"userName\")");
@@ -641,20 +631,6 @@ class LoginJspMigrationRegressionTest {
             }
             searchFrom = end + mappingEnd.length();
         }
-    }
-
-    private static String actionBlock(String strutsXml, String actionName) {
-        String actionStart = "<action name=\"" + actionName + "\"";
-        String actionEnd = "</action>";
-        int start = strutsXml.indexOf(actionStart);
-        if (start < 0) {
-            return "";
-        }
-        int end = strutsXml.indexOf(actionEnd, start);
-        if (end < 0) {
-            return "";
-        }
-        return strutsXml.substring(start, end + actionEnd.length());
     }
 
     private static String functionBlock(String source, String functionName) {

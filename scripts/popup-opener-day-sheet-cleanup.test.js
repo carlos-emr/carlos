@@ -193,13 +193,13 @@ test('a slot with no template duration takes its length from the same URL end ti
   for(const end of ['','08%3A54','x%3A10'])assert.throws(()=>nativeSlot(LINK.replace('duration=15','duration=').replace('end_time=08%3A69',`end_time=${end}`),BASE),/native slot (end )?time is invalid/);
 });
 test('slot cleanup identity agrees with the actual JSP end-time function across hour boundaries',()=>{
-  const jsp=fs.readFileSync(path.join(__dirname,'../src/main/webapp/WEB-INF/jsp/appointment/addappointment.jsp'),'utf8');
-  const start=jsp.indexOf('function calculateEndTime() {'),end=jsp.indexOf('\n            function onNotBook()',start);
+  const script=fs.readFileSync(path.join(__dirname,'../src/main/webapp/js/appointment/addAppointment.js'),'utf8');
+  const start=script.indexOf('function calculateEndTime() {'),end=script.indexOf('\n    function onNotBook()',start);
   assert.ok(start>=0&&end>start);
-  const functionSource=jsp.slice(start,end).replace(/<fmt:message key="[^"]+"\/>/g,'message');
+  const functionSource=script.slice(start,end);
   for(const [time,duration] of [['08:55',15],['08:00',1],['08:00',60],['09:45',30],['23:45',15]]){
     const form=Object.fromEntries(Object.entries({start_time:time,duration:String(duration),end_time:'',keyword:'Fixture',demographic_no:'41',status:''}).map(([name,value])=>[name,{value}]));
-    const context={document:{ADDAPPT:form},showJSAlert:()=>assert.fail('Native duration should be valid')};
+    const context={document:{ADDAPPT:form},showJSAlert:()=>assert.fail('Native duration should be valid'),message:()=>'message'};
     vm.runInNewContext(functionSource+'\ncalculateEndTime();',context);
     const link=LINK.replace('08%3A55',encodeURIComponent(time)).replace('duration=15',`duration=${duration}`);
     assert.equal(nativeSlot(link,BASE).end,form.end_time.value);

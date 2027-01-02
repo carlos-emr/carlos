@@ -1,21 +1,21 @@
 <%-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later --%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ page import="io.github.carlos_emr.carlos.medication.AllergyAlerts" %>
 <%-- Included only inside the patient-specific allergy read check. --%>
-<% if (!rxSidebarComplete) { %>
+<c:if test="${not rxSidebarAllergies.complete}">
     <p class="PropSheetMenuItemLevel1" role="alert"><strong><fmt:message key="WriteScript.allergyCheck.failed"/></strong></p>
-<% } %>
-<% Allergy[] sidebarAllergies = io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.summary(allergies);
-   if (rxSidebarComplete && sidebarAllergies.length == 0) { %>
+</c:if>
+<c:if test="${rxSidebarAllergies.complete and empty rxSidebarAllergies.summaryEntries}">
     <p class="PropSheetMenuItemLevel1">None recorded</p>
-<% } %>
-<% for (Allergy entry : sidebarAllergies) { %>
+</c:if>
+<c:forEach var="entry" items="${rxSidebarAllergies.summaryEntries}">
     <p class="PropSheetMenuItemLevel1" style="overflow-wrap:anywhere;white-space:normal">
-        <strong style="display:block"><carlos:encode value='<%= entry.getDescription() %>' context="html"/></strong>
-        <% if (!AllergyAlerts.isNoKnownDrugAllergies(entry)) { %>
-            <carlos:encode value='<%= entry.getSeverityOfReactionDesc() %>' context="html"/>
-            &middot; <carlos:encode value='<%= entry.getReaction() == null || entry.getReaction().isBlank() ? "Reaction not recorded" : entry.getReaction() %>' context="html"/>
-        <% } %>
+        <strong style="display:block"><carlos:encode value="${entry.description}" context="html"/></strong>
+        <c:if test="${not entry.nkda}">
+            <carlos:encode value="${entry.severity}" context="html"/>
+            &middot; <c:choose><c:when test="${empty entry.reaction}">Reaction not recorded</c:when><c:otherwise><carlos:encode value="${entry.reaction}" context="html"/></c:otherwise></c:choose>
+        </c:if>
     </p>
-<% } %>
+</c:forEach>

@@ -26,7 +26,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil.EDocSort;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDocs2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,13 +41,13 @@ import java.util.function.BiFunction;
 /**
  * The "Photo" widget (#4349): one photo of the patient, shown in the box, under a bar with a camera
  * button, which takes a photo with the webcam, and a "+" button, which uploads one. Each new photo
- * is filed in the chart as a "photo" document ({@code ChartSpacePhotoAction}) and replaces the one
+ * is filed in the chart as a "photo" document ({@code ChartSpacePhotoController}) and replaces the one
  * the box showed; the earlier ones stay in the chart, in the Documents box and the document manager.
  *
  * <p>The photo shown is the newest of the patient's active "photo" documents that this widget filed
  * (source {@link ChartSpacePhotoPersister#SOURCE}) and that is stored as a JPEG, PNG or WebP image;
  * a photo filed elsewhere (a scanned photo in the document manager) is not taken for it. The page
- * draws it from the legacy document display ({@code documentManager/ManageDocument?method=display}),
+ * draws it from the document display ({@code documentManager/ManageDocumentDisplay}),
  * which checks the provider's access to the document's patient and audits every view, as opening it
  * from Documents does. Seeing it needs {@code _edoc r} for the patient; the bar's buttons need
  * {@code _edoc w}, which the page is told separately. No settings; at most one per layout. The stored
@@ -134,7 +133,7 @@ public class PhotoWidgetType implements ChartSpaceWidgetType {
         }
         EDoc photo = newest.get();
         return RowBlockDto.of(List.of(new RowBlockDto.Row(photo.getDescription(), "",
-                RowBlockDto.isoDay(EctDisplayDocs2Action.observationDate(photo.getObservationDate())), "",
+                RowBlockDto.isoDay(photo.observationDay()), "",
                 DocumentBlockLoader.viewerPath(photo, info.getLoggedInProviderNo()), List.of())));
     }
 

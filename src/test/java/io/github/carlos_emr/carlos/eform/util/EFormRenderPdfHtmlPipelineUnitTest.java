@@ -504,7 +504,7 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty(EFORM_IMAGES_DIR_PROP, tempDir.toString());
         EFormRenderTokenService tokenService = EFormRenderTokenService.getInstance();
         try (EFormRenderTokenService.RenderLease lease = tokenService.lease(888, "999998")) {
-            String composed = EFormPdfHtmlPipeline.compose(888, eForm, List.of(), "/carlos", lease.token());
+            String composed = EFormPdfHtmlPipeline.compose(888, eForm, List.of(), "/carlos", lease.token(), eFormDao);
 
             // Preserves Quirks Mode (no synthetic DOCTYPE)
             assertThat(composed.trim().toLowerCase(java.util.Locale.ROOT)).doesNotStartWith("<!doctype");
@@ -1105,7 +1105,7 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
         String previousDir = CarlosProperties.getInstance().getProperty(EFORM_IMAGES_DIR_PROP);
         CarlosProperties.getInstance().setProperty(EFORM_IMAGES_DIR_PROP, tempDir.toString());
         try {
-            String composed = EFormPdfHtmlPipeline.compose(889, eForm, List.of(), "", null);
+            String composed = EFormPdfHtmlPipeline.compose(889, eForm, List.of(), "", null, eFormDao);
             assertThat(composed.toLowerCase(java.util.Locale.ROOT)).startsWith("<!doctype html>");
             assertThat(composed)
                     .doesNotContain("id=\"StampSignature\"")
@@ -1122,7 +1122,7 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
         try {
             EForm eForm = new EForm();
             eForm.setFormHtml("<html><body><p>Minimal</p></body></html>");
-            String composed = EFormPdfHtmlPipeline.compose(890, eForm, List.of(), "", null);
+            String composed = EFormPdfHtmlPipeline.compose(890, eForm, List.of(), "", null, eFormDao);
             assertThat(composed)
                     .doesNotContain("jquery-3.7.1.min.js")
                     .doesNotContain("carlosEformRendererApCacheUrl")
@@ -1176,7 +1176,7 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
     }
 
     /** Composes a stored form as the PDF renderer does, with {@code images} as the eForm image folder. */
-    private static Composed compose(String storedHtml, Path images, EFormValue... values) {
+    private Composed compose(String storedHtml, Path images, EFormValue... values) {
         EForm eForm = new EForm();
         eForm.setFormHtml(storedHtml);
         eForm.setFid("12");
@@ -1185,7 +1185,7 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty(EFORM_IMAGES_DIR_PROP, images.toString());
         EFormRenderTokenService tokenService = EFormRenderTokenService.getInstance();
         try (EFormRenderTokenService.RenderLease lease = tokenService.lease(891, "999998")) {
-            String html = EFormPdfHtmlPipeline.compose(891, eForm, List.of(values), "/carlos", lease.token());
+            String html = EFormPdfHtmlPipeline.compose(891, eForm, List.of(values), "/carlos", lease.token(), eFormDao);
             return new Composed(html, tokenService.peek(lease.token()));
         } finally {
             restoreProperty(EFORM_IMAGES_DIR_PROP, previousDir);

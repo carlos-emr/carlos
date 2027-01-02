@@ -23,20 +23,9 @@
 <%--
   Purpose: Supports billingON_dx_desc in the Ontario billing workflow.
   Expected request model data includes: dxDescModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnDiagDescriptionViewModel" %>
-<%@page import="io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingDiagCodeViewModelAssembler" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%
-    // ViewBillingOnDiagDesc2Action enforces _billing r and assembles the
-    // truncated description via BillingDiagCodeViewModelAssembler.assembleDescription.
-    BillingOnDiagDescriptionViewModel dxDescModel =
-            (BillingOnDiagDescriptionViewModel) request.getAttribute("dxDescModel");
-    if (dxDescModel == null) {
-        dxDescModel = BillingOnDiagDescriptionViewModel.builder().build();
-    }
-%><carlos:encode value="${dxDescModel.description}" context="html"/>
+<carlos:encode value="${dxDescModel.description}" context="html"/>

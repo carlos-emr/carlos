@@ -15,18 +15,25 @@ const MARK = 'FAKE-PW0123456789abcdef';
 const jsp = name => fs.readFileSync(path.join(BASE, 'src/main/webapp/WEB-INF/jsp', name), 'utf8');
 // Execute the native validators rather than reproducing their conditions.
 function nativePostal(form) {
-  const source = jsp('demographic/demographiceditdemographic.js.jsp');
-  const postal = source.slice(source.indexOf('function isPostalCode('), source.indexOf('function isPostalCode2()'));
-  const canadian = source.slice(source.indexOf('function isCanadian()'), source.indexOf('function updateProvinces('));
-  const context = { document: { updatedelete: form }, alert() {} };
-  vm.runInNewContext(`${postal}\n${canadian}\nresult = isPostalCode();`, context);
+  const script = name => fs.readFileSync(path.join(BASE, 'src/main/webapp/js/demographic', name), 'utf8');
+  const source = script('record-navigation.js');
+  const postal = source.slice(source.indexOf('function isPostalCode('), source.indexOf('function updateProvinces('));
+  const context = { document: { updatedelete: form }, alert() {}, recordNavigationData: { msgInvalidPostalCode: 'native-validation-message' } };
+  vm.runInNewContext(`${script('record-inputs.js')}\n${postal}\nresult = isPostalCode();`, context);
   return context.result;
 }
 function nativeTickler(form) {
-  const source = jsp('tickler/ticklerAdd.jsp');
-  const validator = source.slice(source.indexOf('function validateDemoNo()'), source.indexOf('function refresh()', source.indexOf('function validateDemoNo()')))
-    .replace(/<%[\s\S]*?%>/g, '').replace(/<carlos:encode[\s\S]*?\/>/g, 'native-validation-message');
-  const context = { document: { serviceform: form }, CarlosTicklerValidation: { show() {} }, IsDate: value => !Number.isNaN(new Date(value).getTime()) };
+  assert.match(jsp('tickler/ticklerAdd.jsp'), /<carlos:script src="\/js\/tickler\/ticklerAdd\.js"/);
+  const source = fs.readFileSync(path.join(BASE, 'src/main/webapp/js/tickler/ticklerAdd.js'), 'utf8');
+  const start = source.indexOf('function isValidDate(');
+  const end = source.indexOf('function enableSubmitButtons(', start);
+  assert.ok(start >= 0 && end > start, 'ticklerAdd.js defines isValidDate() and validateDemoNo()');
+  const validator = source.slice(start, end);
+  const context = {
+    document: { serviceform: form },
+    CarlosTicklerValidation: { show() {} },
+    msg: () => 'native-validation-message',
+  };
   vm.runInNewContext(`${validator}\nresult = validateDemoNo();`, context);
   return context.result;
 }
@@ -55,7 +62,7 @@ function postalFixture() {
   } };
   return { s, state };
 }
-const postalForm = state => ({ postal: { value: state.postal, focus() {} }, province: { options: [{ value: state.uiProvince }], selectedIndex: 0 } });
+const postalForm = state => ({ postal: { value: state.postal, focus() {} }, province: { value: state.uiProvince } });
 test('original native Canadian form rejects the unseeded workflow postal fixture', () => {
   const { state } = postalFixture(); assert.equal(nativePostal(postalForm(state)), false);
 });
@@ -163,9 +170,10 @@ test('Field Note detail uses the native required bounded dates in the same share
   const detail = new URL(routes[1], 'https://127.0.0.1/carlos/');
   assert.equal(detail.searchParams.get('residentId'), '0'); assert.equal(detail.searchParams.get('residentName'), 'x');
   assert.equal(detail.searchParams.get('date_start'), '2026-01-01'); assert.equal(detail.searchParams.get('date_end'), '2026-12-31');
-  const native = jsp('eform/fieldNoteReport/fieldnotereportdetail.jsp');
-  assert.match(native, /request\.getParameter\("date_start"\)/); assert.match(native, /request\.getParameter\("date_end"\)/);
-  assert.match(native, /FieldNoteDateRange\.parse\(dateStart, dateEnd\)/);
+  const native = fs.readFileSync(path.join(__dirname,
+    '../src/main/java/io/github/carlos_emr/carlos/eform/web/FieldNoteController.java'), 'utf8');
+  assert.match(native, /@RequestParam\(name = "date_start"\) String start/); assert.match(native, /@RequestParam\(name = "date_end"\) String end/);
+  assert.match(native, /FieldNoteDateRange\.parse\(start, end\)/);
   assert.match(source, /\[\.\.\.FIELD_NOTE,/); assert.match(source, /for \(const route of FIELD_NOTE\)/);
   assert.match(source, /classify\(await get\('full', route\)\) !== 'served'/);
   assert.match(source, /classify\(await get\('doctor', route\)\) === 'served'/);

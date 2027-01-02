@@ -59,7 +59,8 @@ class ConsultationEditSnapshotLoaderUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(user, "_con", "r", (String) null)).thenReturn(!"module".equals(denied));
 
         var loader = new ConsultationEditSnapshotLoader(requests, extras, attachments, security, panels, unavailable,
-                mock(AttachmentOwnershipService.class), mock(AttachmentSelectionAccess.class));
+                mock(AttachmentOwnershipService.class), mock(AttachmentSelectionAccess.class),
+                mock(ConsultationFormValuesLoader.class), mock(ConsultationRequestDetailsFactory.class));
         assertThatThrownBy(() -> loader.load(user, "7", "99", null, null)).isInstanceOf(SecurityException.class);
         verify(requests, never()).getConsultation(any());
         verifyNoInteractions(extras, attachments, panels, unavailable);
@@ -81,7 +82,7 @@ class ConsultationEditSnapshotLoaderUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(ProviderLabRoutingDao.class);
         createAndRegisterMock(QueueDocumentLinkDao.class);
-        createAndRegisterMock(ProviderDao.class);
+        var providers = createAndRegisterMock(ProviderDao.class);
         var stored = new ConsultationRequest();
         org.springframework.test.util.ReflectionTestUtils.setField(stored, "id", 7);
         stored.setDemographicId(42);
@@ -108,11 +109,13 @@ class ConsultationEditSnapshotLoaderUnitTest extends CarlosUnitTestBase {
         when(ownership.retainOwned(eq(DocumentType.DOC), eq(42), any(), any())).thenReturn(List.of(listed.get(0)));
         when(ownership.retainOwned(eq(DocumentType.EFORM), eq(42), any(), any())).thenReturn(List.of(eForm));
         when(selections.isMissing(DocumentType.DOC, 42, "12")).thenReturn(true);
+        var detailsFactory = mock(ConsultationRequestDetailsFactory.class);
+        when(detailsFactory.create()).thenReturn(mock(EctConsultationFormRequestUtil.class));
         var loader = new ConsultationEditSnapshotLoader(requests, mock(ConsultationRequestExtDao.class), attachments, security,
-                manager, mock(UnavailableHrmAttachmentService.class), ownership, selections);
+                manager, mock(UnavailableHrmAttachmentService.class), ownership, selections,
+                new ConsultationFormValuesLoader(manager, demographics, providers), detailsFactory);
 
         try (var documents = mockStatic(EDocUtil.class);
-             var details = mockConstruction(EctConsultationFormRequestUtil.class);
              var labs = mockConstruction(CommonLabResultData.class, (mock, context) ->
                      when(mock.populateLabResultsData(any(), any(), any(), eq(true))).thenReturn(new ArrayList<>()))) {
             documents.when(() -> EDocUtil.listDocs(user, "42", "7", EDocUtil.ATTACHED)).thenReturn(listed);

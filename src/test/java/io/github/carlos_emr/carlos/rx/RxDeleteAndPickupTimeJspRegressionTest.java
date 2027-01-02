@@ -27,41 +27,62 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RxDeleteAndPickupTimeJspRegressionTest {
 
     private static final Path SEARCH_DRUG_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp");
+    private static final Path SEARCH_DRUG_JS = Path.of("src/main/webapp/js/rx/searchDrug.js");
     private static final Path STATIC_SCRIPT_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/StaticScript2.jsp");
+    private static final Path STATIC_SCRIPT_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/prescript/web/StaticScriptViewModelAssembler.java");
     private static final Path RX_RECORD_JSP = Path.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf");
     private static final String KEY = "SearchDrug.js.deleteRefused";
 
     @Test
     @DisplayName("should tell the prescriber when the Del request is refused or fails")
     void shouldReportRefusedDelete_whenDeleteRequestFails() throws IOException {
-        String source = Files.readString(SEARCH_DRUG_JSP, StandardCharsets.UTF_8);
-        int start = source.indexOf("function Delete2(element){");
+        String jsp = Files.readString(SEARCH_DRUG_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(SEARCH_DRUG_JS, StandardCharsets.UTF_8);
+        int start = js.indexOf("function delete2(element) {");
         assertThat(start).isPositive();
-        String delete2 = source.substring(start, source.indexOf("return false;", start));
+        String delete2 = js.substring(start, js.indexOf("return false;", start));
 
-        assertThat(delete2).contains("\"/rx/deleteRx?parameterValue=Delete2\"").contains("onFailure: reportRefusedDelete");
-        assertThat(source).contains("<fmt:message key=\"" + KEY + "\"             var=\"msg_deleteRefused\"/>");
-        assertThat(source).contains("deleteRefused: '${carlos:forJavaScript(msg_deleteRefused)}',");
-        assertThat(source).containsPattern("function reportRefusedDelete\\(\\) \\{\\s*alert\\(jsMsg\\.deleteRefused\\);\\s*\\}");
+        assertThat(jsp)
+                .contains("<carlos:script src=\"/js/rx/searchDrug.js\" defer=\"defer\"/>")
+                .contains("<fmt:message key=\"" + KEY + "\" var=\"msg_deleteRefused\"/>")
+                .contains("data-msg-delete-refused=\"${carlos:forHtmlAttribute(msg_deleteRefused)}\"");
+        assertThat(delete2)
+                .contains("'/rx/deleteDrug'")
+                .contains("onFailure: reportRefusedDelete");
+        assertThat(js)
+                .contains("deleteRefused: ds.msgDeleteRefused || '',")
+                .containsPattern("function reportRefusedDelete\\(\\) \\{\\s*window\\.alert\\(jsMsg\\.deleteRefused\\);\\s*\\}");
     }
 
     @Test
     @DisplayName("should not compare the formatted pick-up time with locale-dependent text")
     void shouldNotCompareFormattedPickupTime_withLocaleText() throws IOException {
-        String source = Files.readString(STATIC_SCRIPT_JSP, StandardCharsets.UTF_8);
+        String jsp = Files.readString(STATIC_SCRIPT_JSP, StandardCharsets.UTF_8);
+        String assembler = Files.readString(STATIC_SCRIPT_ASSEMBLER, StandardCharsets.UTF_8);
 
-        assertThat(source).doesNotContain("\"12:00 AM\"");
-        assertThat(source).contains("if (!((drug.pickupTime).equals(\"\"))) {");
+        assertThat(jsp)
+                .doesNotContain("\"12:00 AM\"")
+                .contains("<c:if test=\"${not empty drug.pickupTime}\">")
+                .contains("<carlos:encode value=\"${drug.pickupTime}\"/>");
+        assertThat(assembler)
+                .doesNotContain("\"12:00 AM\"")
+                .contains("drug.pickupTime == null ? \"\" : drug.pickupTime,");
     }
 
     @Test
     @DisplayName("should show a midnight pick-up on the drug record as the date alone, by the same rule")
     void shouldShowMidnightPickupAsDateOnly_onDrugRecord() throws IOException {
         String source = Files.readString(RX_RECORD_JSP, StandardCharsets.UTF_8);
+        String assembler = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/prescript/web/RxRecordDetailsViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
 
-        assertThat(source).contains("SimpleDateFormat dateOnlyFormatter = new SimpleDateFormat(\"yyyy-MM-dd\");");
-        assertThat(source).contains("(StaticScriptBean.hasPickupTime(drug.getPickUpDateTime()) ? dateTimeFormatter : dateOnlyFormatter)"
-                + ".format(drug.getPickUpDateTime())");
+        assertThat(source).contains("<carlos:encode value=\"${rxRecordDetails.pickupDateTime}\" context=\"html\"/>");
+        assertThat(assembler).contains("SimpleDateFormat dateOnlyFormatter = new SimpleDateFormat(\"yyyy-MM-dd\");");
+        assertThat(assembler).containsSubsequence(
+                "(StaticScriptBean.hasPickupTime(drug.getPickUpDateTime()) ? dateTimeFormatter : dateOnlyFormatter)",
+                ".format(drug.getPickUpDateTime())");
     }
 
     @ParameterizedTest

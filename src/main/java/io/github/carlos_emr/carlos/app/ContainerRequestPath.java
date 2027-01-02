@@ -8,17 +8,15 @@ import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
- * Canonical container-path and context-path utilities for servlet filters and actions.
+ * Canonical container-path and context-path utilities for servlet filters and controllers.
  *
  * <p>Security filters that decide by path must judge the path that will actually run. Tomcat
  * keeps {@link HttpServletRequest#getRequestURI()} exactly as the client sent it (percent-encoded,
- * with path parameters and dot segments), but maps the request, and Struts selects the action,
- * from the decoded and normalised servlet path. For {@code GET /carlos/tickler/%61ddTickler} the raw
- * URI names no known action while {@code addTickler} runs, and {@code /carlos/ws/%2e%2e/admin/x}
- * starts with an exempt prefix while {@code /admin/x} runs; both were already true under Struts 7.4.
- * Struts 7.5 (S2-086) goes further and maps from {@code servletPath + pathInfo} alone, so
- * {@code /carlos/tickler/addTickler;.ico}, which 7.4 refused, now runs {@code addTickler} while its
- * raw URI ends in {@code .ico}. Comparing against this path closes all three gaps.
+ * with path parameters and dot segments), but it maps the request, and the page servlet chooses the
+ * handler, by the decoded and normalised path. So the raw URI can name something else than what runs:
+ * {@code /carlos/tickler/%41ddTickler} names no known address, {@code /carlos/ws/%2e%2e/admin/x} starts
+ * with an exempt prefix, and {@code /carlos/tickler/AddTickler;.ico} looks like a picture, while
+ * {@code /tickler/AddTickler}, {@code /admin/x} and again {@code /tickler/AddTickler} run.
  *
  * <p>Application-generated destinations (redirects, cookie paths, injected script bases) must also
  * derive their context prefix from the container's configured {@link ServletContext#getContextPath()}

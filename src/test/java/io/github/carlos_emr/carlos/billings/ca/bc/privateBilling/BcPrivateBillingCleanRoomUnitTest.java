@@ -31,10 +31,15 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillFixture;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillViewModel;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillViewModel.Recipient;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingView2Action;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingViewBean;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillReceiptViewModel;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillReceiptViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingPreferencesViewModel;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingPreferencesViewModelAssembler;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
@@ -280,12 +285,16 @@ class BcPrivateBillingCleanRoomUnitTest {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProvider()).thenReturn(signedInProvider);
 
+        BillingPreferencesViewModel preferencesPage =
+                new BillingPreferencesViewModelAssembler(propertyDao, preferencesDao, resolver, clinicDao)
+                        .assemble(loggedInInfo);
+
+        String prefsCss = Files.readString(
+                Path.of("src/main/webapp/css/billing/CA/BC/billingPreferences.css"), StandardCharsets.UTF_8);
+        assertThat(prefsCss).contains("white-space: pre-line");
+
         try (JspRenderServer server = JspRenderServer.builder(tempDir)
                 .jsp(BILLING_PREFS_JSP)
-                .bean("propertyDao", propertyDao)
-                .bean("billingPreferencesDAO", preferencesDao)
-                .bean("bcPayeeAndClinicDisplayResolver", resolver)
-                .bean("clinicDAO", clinicDao)
                 .grantRole("doctor", "r")
                 .start()) {
             JspRenderServer.RenderedPage page = server.render(BILLING_PREFS_JSP, req -> {
@@ -297,11 +306,13 @@ class BcPrivateBillingCleanRoomUnitTest {
                 req.setAttribute("serviceLocationList", List.of());
                 req.setAttribute("providerList", List.of());
                 req.setAttribute("invoicePayeeInfo", "FAKE Payee <Corp>");
+                req.setAttribute("preferencesPage", preferencesPage);
             }).assertOk();
 
             assertThat(page.body())
                     .contains("Please Make Cheque Payable To:")
-                    .contains("white-space: pre-line")
+                    .contains("billingPreferences.css")
+                    .contains("payee-preline")
                     .contains("FAKE Payee &lt;Corp&gt;")
                     .contains("FAKE Clinic")
                     .contains("Telephone: 604-555-0100")
@@ -348,16 +359,6 @@ class BcPrivateBillingCleanRoomUnitTest {
         provider.setLastName("Clinician");
         when(providerDao.getProvider("999998")).thenReturn(provider);
 
-        BillingViewBean bean = new BillingViewBean();
-        bean.setBillingNo("5001");
-        bean.setBillingMasterNo("5001");
-        bean.setPatientNo("1001");
-        bean.setApptProviderNo("999998");
-        bean.setBillingProvider("999998");
-        bean.setBillingType("PRI");
-        bean.setBillItem(new ArrayList<>());
-        bean.setDefaultPayeeInfo("Dr. FAKE <Payee>\nSuite 300");
-
         Demographic demo = new Demographic();
         demo.setDemographicNo(1001);
         demo.setFirstName("FAKE");
@@ -372,35 +373,29 @@ class BcPrivateBillingCleanRoomUnitTest {
         when(demographicManager.getDemographic(any(), eq(1001))).thenReturn(demo);
         when(demographicManager.getDemographic(any(), eq("1001"))).thenReturn(demo);
 
-        BillingView2Action formBean = mock(BillingView2Action.class);
-        when(formBean.getRecipientName()).thenReturn("FAKE Recipient");
-        when(formBean.getRecipientAddress()).thenReturn("10 Pine St");
-        when(formBean.getRecipientCity()).thenReturn("Vancouver");
-        when(formBean.getRecipientProvince()).thenReturn("BC");
-        when(formBean.getRecipientPostal()).thenReturn("V6B 1A1");
-        when(formBean.getMessageNotes()).thenReturn("FAKE invoice note");
+        BcBillViewModel bill = new BcBillFixture(5001, demo)
+                .to(new Recipient("FAKE Recipient", "10 Pine St", "Vancouver", "BC", "V6B 1A1"))
+                .note("FAKE invoice note").payee("Dr. FAKE <Payee>\nSuite 300").stored();
 
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
 
+        BcBillReceiptViewModel receiptPage =
+                new BcBillReceiptViewModelAssembler(billingHistoryDao, clinicDao, resolver).assemble(bill);
+
+        String receiptCss = Files.readString(
+                Path.of("src/main/webapp/css/billing/CA/BC/billReceipt.css"), StandardCharsets.UTF_8);
+        assertThat(receiptCss).contains("white-space: pre-line");
+
         try (JspRenderServer server = JspRenderServer.builder(tempDir)
                 .jsp(BILL_RECEIPT_JSP)
-                .bean("bcPayeeAndClinicDisplayResolver", resolver)
-                .bean("billingPaymentTypeDao", paymentTypeDao)
-                .bean("billingHistoryDao", billingHistoryDao)
-                .bean("demographicCustDao", demographicCustDao)
-                .bean("demographicManager", demographicManager)
-                .bean("clinicDAO", clinicDao)
-                .bean("diagnosticCodeDao", diagnosticCodeDao)
-                .bean("providerDao", providerDao)
                 .grantRole("doctor", "r")
                 .start()) {
             JspRenderServer.RenderedPage page = server.render(BILL_RECEIPT_JSP, req -> {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
                 LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), loggedInInfo);
-                req.setAttribute("billingViewBean", bean);
-                req.setAttribute("billingViewForm", formBean);
-                req.setAttribute("receiptBillingNos", List.of("5001"));
+                req.setAttribute("billView", bill);
+                req.setAttribute("receiptPage", receiptPage);
             }).assertOk();
 
             Document html = page.document();
@@ -412,7 +407,8 @@ class BcPrivateBillingCleanRoomUnitTest {
             assertThat(faxCell.text()).contains("604-555-0299");
 
             assertThat(page.body())
-                    .contains("white-space: pre-line")
+                    .contains("billReceipt.css")
+                    .contains("payeePreline")
                     .contains("Please Make Cheque Payable")
                     .contains("Dr. FAKE &lt;Payee&gt;")
                     .doesNotContain("Dr. FAKE <Payee>");
@@ -421,9 +417,8 @@ class BcPrivateBillingCleanRoomUnitTest {
 
     @Test
     void shouldDeclareExplicitSpringQualifiers_withCaseInsensitivePriQueries() throws Exception {
-        var actionCtor = BcPrivateBillingStatement2Action.class.getDeclaredConstructors()[0];
-        var actionParams = actionCtor.getParameters();
-        var prefQualifier = actionParams[4].getAnnotation(org.springframework.beans.factory.annotation.Qualifier.class);
+        var collaborators = PrivateStatementLoader.class.getDeclaredConstructors()[0].getParameters();
+        var prefQualifier = collaborators[4].getAnnotation(org.springframework.beans.factory.annotation.Qualifier.class);
         assertThat(prefQualifier).isNotNull();
         assertThat(prefQualifier.value()).isEqualTo("BillingPreferencesDAO");
 

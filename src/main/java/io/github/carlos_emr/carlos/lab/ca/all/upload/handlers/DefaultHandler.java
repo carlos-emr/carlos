@@ -54,7 +54,9 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
+import io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.carlos.lab.ca.all.util.LabFileText;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -78,7 +80,15 @@ public class DefaultHandler implements MessageHandler {
         return hl7Type;
     }
 
+    @Override
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
+        throw new IllegalStateException("MessageUploader must be supplied");
+    }
+
+    @Override
+    public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr,
+                        MessageUploader messageUploader, RepeatedLabReport repeatedLabReport,
+                        PhsStarHandlerFactory phsStarHandlerFactory) {
         logger.info("DefaultHandler.parse: fileId=");
         Document xmlDoc = getXML(fileName);
 
@@ -119,11 +129,11 @@ public class DefaultHandler implements MessageHandler {
                         msgCount++;
                         String typeToUse = typeToFile(serviceName);
                         logger.debug("using xml HL7 Type {}", LogSafe.sanitize(typeToUse));
-                        MessageUploader.routeReport(loggedInInfo, serviceName, typeToUse, hl7Body, fileId);
+                        messageUploader.routeReport(loggedInInfo, serviceName, typeToUse, hl7Body, fileId);
                     }
                 }
             } catch (Exception e) {
-                MessageUploader.clean(fileId);
+                messageUploader.clean(fileId);
                 logger.error("ERROR: {}", LogSafe.exceptionTrace(e));
                 return null;
             }
@@ -142,10 +152,10 @@ public class DefaultHandler implements MessageHandler {
                     logger.info("using HL7 Type {} (serviceName: {})",
                             LogSafe.sanitize(typeToUse),
                             LogSafe.sanitize(serviceName)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-                    MessageUploader.routeReport(loggedInInfo, serviceName, typeToUse, msg, fileId);
+                    messageUploader.routeReport(loggedInInfo, serviceName, typeToUse, msg, fileId);
                 }
             } catch (Exception e) {
-                MessageUploader.clean(fileId);
+                messageUploader.clean(fileId);
                 logger.error("ERROR: {}", LogSafe.exceptionTrace(e));
                 return null;
             }

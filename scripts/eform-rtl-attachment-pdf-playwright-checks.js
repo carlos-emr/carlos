@@ -19,7 +19,7 @@
  * letter, must SHOW on the saved letter (the "Attached Files" panel, the hidden attachment input
  * the toolbar re-submits, the toolbar badge) and must APPEAR in the PDF from every download path:
  * the toolbar's Download (saveAndDownloadEForm), its Save PDF Only menu item, and printControl.js's
- * PDF button (print=true, the legacy alias AddEForm2Action folds into the same download). Appearing
+ * PDF button (print=true, the legacy alias AddEFormController folds into the same download). Appearing
  * is proven by page count: the merged PDF must carry more pages than the same letter downloaded
  * before the attachment, and all paths must agree. When poppler's pdftotext is on PATH the letter's typed
  * marker (and, for labs/HRM/eForms, a family-specific text) is also required in the PDF text.

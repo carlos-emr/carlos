@@ -215,8 +215,8 @@ public record BillingMoney(BigDecimal amount, Currency currency) implements Comp
 
     /**
      * Parse a money amount that must be non-negative. Throws
-     * {@link BillingValidationException} (which Struts maps to
-     * {@code billingValidationError.jsp}) on null/blank/unparseable/negative
+     * {@link BillingValidationException} (which {@code OntarioBillingFailures}
+     * answers with {@code billingValidationError.jsp}) on null/blank/unparseable/negative
      * input, so the operator sees a form-validation banner rather than the
      * generic 500 page that {@code BillingONCHeader1.setTotal}'s raw
      * {@link IllegalArgumentException} would otherwise produce.

@@ -51,14 +51,18 @@ test('ignores results after their prescription was removed', () => {
 });
 
 function allergyRequests() {
-  const jsp = readFileSync(require.resolve('../src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
-  const script = jsp.slice(jsp.indexOf('function checkAllergy('), jsp.indexOf('function checkIfInactive('));
+  const js = readFileSync(require.resolve('../src/main/webapp/js/rx/searchDrug.js'), 'utf8');
+  const start = js.indexOf('function checkAllergy(');
+  const end = js.indexOf('function checkIfInactive(', start);
+  assert.ok(start >= 0 && end > start, 'checkAllergy not found in js/rx/searchDrug.js');
+  const script = js.slice(start, end);
   const document = fixture().document;
   let probe;
   const context = {
-    ctx: '', document, CarlosAllergyAlert: {render},
+    ctx: '', demoNo: '42', document, CarlosAllergyAlert: {render},
     CarlosAjax: {request(url, options) { probe = options; return probe; }}
   };
+  context.window = context;
   runInNewContext(script, context);
   return (card, atc, din) => {
     document.getElementById = card.document.getElementById;

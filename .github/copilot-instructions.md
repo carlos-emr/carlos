@@ -2,7 +2,7 @@
 
 > **Source of truth**: `CLAUDE.md` at repository root. Last synced: April 2026.
 > **Specialized agents**: See `.github/agents/` for domain-specific guidance (security, backend, testing, database, frontend).
-> **Path-specific rules**: See `.github/instructions/` for auto-applied rules on JSP, Action, test, and SQL files.
+> **Path-specific rules**: See `.github/instructions/` for auto-applied rules on JSP, Controller, test, and SQL files.
 > **Release policy**: `docs/release-process.md` is authoritative for branch targets, CalVer versions, snapshots, tags, hotfixes, and forward merges.
 > Start normal work from and target `develop`. Start a supported-release fix from and target the oldest affected `release/YYYY.MM`, then forward-merge it into newer lines while preserving target version and SCM metadata. Target `main` only for current-train release preparation or a necessary, narrowly scoped release-infrastructure correction. Never tag a snapshot or move, delete, or reuse a release tag, and never edit a Flyway migration present in a published tag.
 
@@ -11,7 +11,7 @@
 ## Core Context
 
 **Domain**: Canadian healthcare EMR system with multi-jurisdictional compliance (BC, ON, generic)
-**Stack**: Java 25, Spring 7.0.6, Struts 7.1.1, Hibernate 7.2.7, Maven 3, Tomcat 11.0, MariaDB/MySQL
+**Stack**: Java 25, Spring 7.0.11 with Spring MVC, Hibernate 7.2.7, Maven 3, Tomcat 11.0, MariaDB/MySQL
 **Architecture**: Multi-layered healthcare web application with complex medical database schema
 **Regulatory**: HIPAA/PIPEDA compliance REQUIRED - PHI protection is CRITICAL
 
@@ -20,9 +20,9 @@
 | Category | Technology | Version |
 |----------|-----------|---------|
 | Language | Java | 25 |
-| Framework | Spring Framework | 7.0.6 |
+| Framework | Spring Framework | 7.0.11 |
 | Security | Spring Security | 7.0.4 |
-| Web | Struts | 7.1.1 |
+| Web | Spring MVC | 7.0.11 |
 | ORM | Hibernate | 7.2.7 |
 | Server | Apache Tomcat | 11.0 |
 | Database | MariaDB/MySQL | - |
@@ -74,39 +74,55 @@ debug-on / debug-off                 # Toggle DEBUG/INFO logging levels
    - Java: `Encode.forHtml(value)`
    - Context-specific variants: `forHtmlAttribute`, `forJavaScript`, `forCssString`, `forUri`, `forUriComponent`
 2. **Parameterized queries ONLY** -- never string concatenation in SQL
-3. **`SecurityInfoManager.hasPrivilege()`** checks in ALL actions (FIRST operation)
+3. **A declared right** on EVERY handler (`@RequiresPrivilege`, `@RequiresSignIn` or `@PublicPage`), and **`SecurityInfoManager.hasPrivilege()`** as the FIRST operation where the right is for one patient
 4. **`PathValidationUtils`** for ALL file path operations with user input
 5. **PHI must NEVER** be logged or exposed in error messages
 6. **CSRF tokens** are auto-injected by CSRFGuard 4.5 -- no manual handling needed
 
-## Struts2 "2Action" Pattern
+## Web Pages (Spring MVC)
 
-All new Struts2 actions use `*2Action.java` naming. See `carlos-backend` agent for full template and categories.
+Read `docs/web-pages.md` before you add or change a page. See `carlos-backend` agent for the full template and the rules. Spring MVC replaced Struts.
 
 ```java
-public class Feature2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+@Controller
+public class ExampleController {
+    private final ExampleService examples;
 
-    public String execute() {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_object", "r", null)) {
-            throw new SecurityException("missing required security object");
-        }
-        return "success";
+    public ExampleController(ExampleService examples) {
+        this.examples = examples;
+    }
+
+    @GetMapping("/example/Examples")
+    @RequiresPrivilege("_object")                             // MANDATORY: who may use it
+    public String show(Model model) {
+        model.addAttribute("examples", examples.all());
+        return "example/examples";                            // /WEB-INF/jsp/example/examples.jsp
+    }
+
+    @PostMapping("/example/ExamplesSave")                     // a write never answers GET
+    @RequiresPrivilege(value = "_object", level = SecurityInfoManager.WRITE)
+    public String save(@ModelAttribute ExampleForm form, LoggedInInfo user) {
+        examples.save(user, form);
+        return "redirect:/example/Examples";
     }
 }
 ```
 
-**Imports**: Use `org.apache.struts2.ActionSupport` (NOT `com.opensymphony.xwork2.*`)
-
-**Struts config is modular** -- 17 domain-specific `struts-*.xml` files. Add new actions to the appropriate domain file, NOT `struts.xml`.
+- One object serves all requests: only `final` fields, set by the constructor.
+- Each operation has its own address without extension. No parameter chooses an operation.
+- A form class has exactly the fields of its form. Never use an entity.
 
 ## Spring Integration
 
 ```java
-private SomeManager someManager = SpringUtils.getBean(SomeManager.class);
+private final SomeManager someManager;
+
+public ExampleService(SomeManager someManager) {
+    this.someManager = someManager;
+}
 ```
+
+Do not add new `field = SpringUtils.getBean(...)` shims.
 
 ## Testing
 
@@ -169,7 +185,7 @@ For detailed guidance on specific domains, invoke these agents:
 | Agent | Domain |
 |-------|--------|
 | `carlos-security` | OWASP encoding, SecurityInfoManager, PathValidationUtils, CSRF, PHI |
-| `carlos-backend` | 2Action patterns, Spring/Struts/Hibernate, Drools, REST/SOAP, fax |
+| `carlos-backend` | Page controllers, Spring/Hibernate, Drools, REST/SOAP, fax |
 | `carlos-testing` | JUnit 5, CarlosTestBase, BDD naming, 13 integration pitfalls |
 | `carlos-database` | Schema, migrations, HQL, dual HBM/JPA, audit trails, DAO patterns |
 | `carlos-frontend` | JSP OWASP EL, Bootstrap 5, jQuery migration, medical forms |

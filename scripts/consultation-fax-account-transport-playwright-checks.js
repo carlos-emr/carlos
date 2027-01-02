@@ -52,9 +52,8 @@ async function workflow(s) {
   const original = jobs.rows();
   h.assert(original.length === 4, 'Could not seed the migration queue');
   const page = await s.context.newPage();
-  const schedulerStatus = () => page.waitForResponse(response => response.request().method() === 'POST'
-    && new URL(response.url()).pathname.endsWith('/admin/ManageFax')
-    && /(^|&)method=getFaxSchedularStatus(&|$)/.test(response.request().postData() || ''), { timeout: 30000 });
+  const schedulerStatus = () => page.waitForResponse(response =>
+    new URL(response.url()).pathname.endsWith('/admin/FaxSchedulerStatus'), { timeout: 30000 });
   let initial;
   try {
     await s.step(STEP.blocked, async () => {
@@ -84,13 +83,9 @@ async function workflow(s) {
     await s.step(STEP.inbox, async () => {
       // Exercise the actual panel after the initial request finishes. Do not disturb on-disk faxes.
       await page.locator('#pendingFaxesSection').waitFor({ state: 'visible' });
-      const endpoint = '**/admin/ManageFax*';
+      const endpoint = '**/admin/PendingIncomingFaxes*';
       let reply = { success: false };
-      const pendingScan = route => {
-        const form = new URLSearchParams(route.request().postData() || '');
-        if (form.get('method') !== 'getPendingIncomingFaxes') return route.fallback();
-        return route.fulfill({ json: reply });
-      };
+      const pendingScan = route => route.fulfill({ json: reply });
       await page.route(endpoint, pendingScan);
       try {
         const warning = page.locator('#pendingFaxesUnavailable');

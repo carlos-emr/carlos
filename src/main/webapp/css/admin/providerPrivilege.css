@@ -1,0 +1,64 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Styles for Administration > Provider Privileges page.
+ */
+.provider-privilege-header-table {
+    width: 100%;
+}
+
+.provider-privilege-filter-cell {
+    width: 600px;
+}
+
+.provider-privilege-alert {
+    width: 100%;
+    text-align: center;
+}
+
+.provider-privilege-table {
+    width: 100%;
+}
+
+.provider-privilege-col-role {
+    width: 300px;
+}
+
+.provider-privilege-col-object {
+    width: 200px;
+}
+
+.provider-privilege-col-rights {
+    width: 300px;
+}
+
+.provider-privilege-row-even {
+    background-color: #f5f5f5;
+}
+
+.provider-privilege-row-odd {
+    background-color: #ffffff;
+}
+
+.provider-privilege-rights-cell {
+    text-align: left;
+}
+
+.provider-privilege-priority-select {
+    width: 50px;
+}
+
+.provider-privilege-action-cell {
+    text-align: center;
+}
+
+.provider-privilege-provider-disabled {
+    background-color: silver;
+    color: silver;
+}
+
+.provider-privilege-provider-enabled {
+    background-color: white;
+    color: black;
+}

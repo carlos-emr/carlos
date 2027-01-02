@@ -51,7 +51,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -124,17 +123,16 @@ class ReportTemplateReportingAccountIntegrationTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest();
         request.setParameter("templateId", "1");
         var report = mock(ReportObjectGeneric.class);
-        when(report.buildParameterizedSql(request.getParameterMap())).thenReturn(new ParameterizedSql(
+        var manager = mock(ReportManager.class);
+        when(report.buildParameterizedSql(manager, request.getParameterMap())).thenReturn(new ParameterizedSql(
                 "SELECT prevention_date FROM preventions WHERE demographic_no = ?", List.of(1)));
         var service = new ReportTemplateQueryService((ignored, deadlineNanos) -> openReporting(),
                 QueryByExampleSqlValidator::validateTemplateStatement, () -> properties);
-        var reporter = new SQLReporter(ReportResultBudget.Limits.defaults(), System::nanoTime, service);
+        when(manager.getReportTemplateNoParam("1")).thenReturn(report);
+        var reporter = new SQLReporter(manager, templates, ReportResultBudget.Limits.defaults(), System::nanoTime, service);
 
-        try (var managers = mockConstruction(ReportManager.class, (manager, context) ->
-                when(manager.getReportTemplateNoParam("1")).thenReturn(report))) {
-            assertThat(reporter.generateReport(request)).isTrue();
-            assertThat(request.getAttribute("csv").toString()).contains("2019-01-01");
-        }
+        assertThat(reporter.generateReport(request)).isTrue();
+        assertThat(request.getAttribute("csv").toString()).contains("2019-01-01");
     }
 
     @Test

@@ -5,11 +5,9 @@
  * Measurements (admin iframe) ▸ Edit Measurement Group popup ▸ pick a group ▸ Modify
  * Measurement Types ▸ Add / Delete a type, and ▸ Delete (confirm) the group.
  *
- * encounter/oscarMeasurements/EditMeasurementGroup (EctEditMeasurementGroup2Action:
- * forward=add|delete persists/removes measurementGroup rows) and .../SelectMeasurementGroup
- * (EctSelectMeasurementGroup2Action: forward=delete removes a whole group and its style row)
- * have no POST check, are outside the GET-rejection contract, and their names have no
- * mutator prefix; the dispatch key is `forward=`, which HttpMethodGuardFilter never reads.
+ * encounter/oscarMeasurements/EditMeasurementGroupAddTypes and EditMeasurementGroupRemoveTypes
+ * add and remove measurementGroup rows, DeleteMeasurementGroup removes a whole group and its
+ * style row (all in MeasurementGroupController). HttpMethodGuardFilter does not know the first two.
  * Each write is driven through the page on owned group 1 (request captured), then replayed
  * as GET/HEAD against owned groups 2/3; all probes are asserted in the LAST step.
  *
@@ -88,53 +86,53 @@ async function workflow(s) {
   let dropped;
   let types;
 
-  await step('Modify Measurement Types ▸ Add puts the owned type into owned group 1 (POST EditMeasurementGroup forward=add)', async () => {
+  await step('Modify Measurement Types ▸ Add puts the owned type into owned group 1 (POST EditMeasurementGroupAddTypes)', async () => {
     types = await openGroupEditor('measurement-group-types');
     await types.locator('#selectedGroupName').selectOption(g1);
     await land(types, 'SetupEditMeasurementGroup', () => types.getByRole('button', { name: 'Modify Measurement Types', exact: true }).click());
     await types.locator('select[name="selectedAddTypes"]').selectOption(typeB.display);
-    added = await captureRequest(types, url => url.pathname.endsWith('/oscarMeasurements/EditMeasurementGroup'),
+    added = await captureRequest(types, url => url.pathname.endsWith('/oscarMeasurements/EditMeasurementGroupAddTypes'),
       () => land(types, 'SetupEditMeasurementGroup', () => types.getByRole('button', { name: 'Add', exact: true }).click()));
-    h.assert(added.params.get('forward') === 'add' && added.params.get('groupName') === g1, 'Add did not post forward=add for group 1');
+    h.assert(added.params.get('groupName') === g1, 'Add did not post group 1');
     await expectValue(sql, member(g1, typeB), '1', 'Add did not put the type into group 1');
   });
 
   await step('the Add replayed as GET/HEAD against owned group 2 is recorded', async () => {
-    await ledger.probe(s, { label: 'oscarMeasurements/EditMeasurementGroup forward=add', path: added.path,
+    await ledger.probe(s, { label: 'oscarMeasurements/EditMeasurementGroupAddTypes', path: added.path,
       params: replayParams(added.params, { groupName: g2 }), snapshot: () => sql.value(member(g2, typeB)) });
   });
 
-  await step('Modify Measurement Types ▸ Delete takes the type out of group 1 (POST EditMeasurementGroup forward=delete)', async () => {
+  await step('Modify Measurement Types ▸ Delete takes the type out of group 1 (POST EditMeasurementGroupRemoveTypes)', async () => {
     await types.locator('select[name="selectedDeleteTypes"]').selectOption(typeB.display);
-    removed = await captureRequest(types, url => url.pathname.endsWith('/oscarMeasurements/EditMeasurementGroup'),
+    removed = await captureRequest(types, url => url.pathname.endsWith('/oscarMeasurements/EditMeasurementGroupRemoveTypes'),
       () => land(types, 'SetupEditMeasurementGroup', () => types.getByRole('button', { name: 'Delete', exact: true }).click()));
-    h.assert(removed.params.get('forward') === 'delete', 'Delete did not post forward=delete');
+    h.assert(removed.params.get('groupName') === g1, 'Delete did not post group 1');
     await expectValue(sql, member(g1, typeB), '0', 'Delete did not remove the type from group 1');
     h.assert(sql.value(member(g1, typeA)) === '1', 'Delete removed an unselected type');
     await types.close();
   });
 
   await step('the type Delete replayed as GET/HEAD against owned group 2 is recorded', async () => {
-    await ledger.probe(s, { label: 'oscarMeasurements/EditMeasurementGroup forward=delete', path: removed.path,
+    await ledger.probe(s, { label: 'oscarMeasurements/EditMeasurementGroupRemoveTypes', path: removed.path,
       params: replayParams(removed.params, { groupName: g2, selectedDeleteTypes: typeA.display }),
       snapshot: () => sql.value(member(g2, typeA)) });
   });
 
-  await step('Edit Measurement Group ▸ Delete removes owned group 1 after one confirmation (POST SelectMeasurementGroup forward=delete)', async () => {
+  await step('Edit Measurement Group ▸ Delete removes owned group 1 after one confirmation (POST DeleteMeasurementGroup)', async () => {
     const popup = await openGroupEditor('measurement-group-delete');
     await popup.locator('#selectedGroupName').selectOption(g1);
     const dialogs = await h.withExpectedDialogs(popup, async () => {
-      dropped = await captureRequest(popup, url => url.pathname.endsWith('/oscarMeasurements/SelectMeasurementGroup'),
-        () => land(popup, 'SelectMeasurementGroup', () => popup.getByRole('button', { name: 'Delete', exact: true }).click()));
+      dropped = await captureRequest(popup, url => url.pathname.endsWith('/oscarMeasurements/DeleteMeasurementGroup'),
+        () => land(popup, 'SetupGroupList', () => popup.getByRole('button', { name: 'Delete', exact: true }).click()));
     });
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Group delete did not confirm exactly once');
-    h.assert(dropped.params.get('forward') === 'delete', 'Group delete did not post forward=delete');
+    h.assert(dropped.params.get('selectedGroupName') === g1, 'Group delete did not post group 1');
     await expectValue(sql, groupRows(g1), '0|0', 'Group delete left rows of group 1');
     await popup.close();
   });
 
   await step('the group Delete replayed as GET/HEAD against owned group 3 is recorded', async () => {
-    await ledger.probe(s, { label: 'oscarMeasurements/SelectMeasurementGroup forward=delete', path: dropped.path,
+    await ledger.probe(s, { label: 'oscarMeasurements/DeleteMeasurementGroup', path: dropped.path,
       params: replayParams(dropped.params, { selectedGroupName: g3 }), snapshot: () => sql.value(groupRows(g3)) });
   });
 

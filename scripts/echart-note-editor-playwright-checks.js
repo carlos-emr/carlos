@@ -44,7 +44,7 @@
  * signed or saved, so no casemgmt_note row is ever written.
  *
  * ONLY ITS OWN ROWS, AND ONLY WHEN IT CAN TELL WHICH THOSE ARE. The autosave
- * REPLACES the provider's draft for the patient (CaseManagementEntry2Action
+ * REPLACES the provider's draft for the patient (CaseManagementEntryController
  * .autosave() deletes by provider, patient and program before it inserts), and
  * opening the chart restores an existing draft into the textarea first. So if
  * the test provider already holds a draft for this patient, typing would fold
@@ -52,7 +52,7 @@
  * clinician's draft: the check refuses before it clicks, with a SKIP naming
  * the way out (another patient, or the draft signed or discarded). The lock
  * delete is scoped to THIS browser session: casemgmt_note_lock records the HTTP
- * session id that took the lock (CaseManagementEntry2Action.isNoteEdited), the
+ * session id that took the lock (CaseManagementEntryController.isNoteEdited), the
  * same id the JSESSIONID cookie carries, so the delete names that id together
  * with the test provider and the patient, and a lock any other session holds
  * on the same patient is left where it is. Cleanup runs through runCheck()'s
@@ -80,9 +80,9 @@ const {
 } = require('./lib/playwright-harness');
 const { clickOpensPopupOrNavigates } = require('./lib/playwright-ui');
 const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 const NOTE_TEXTAREA = '#caseManagementEntryForm textarea[name="caseNote_note"]';
-const AUTOSAVE_URL = /\/CaseManagementEntry(\?|$)/;
 /** backup() fires 5s after the last timer tick when the note changed; allow for a slow page. */
 const AUTOSAVE_WAIT_MS = 30000;
 
@@ -103,8 +103,7 @@ async function openChartWithoutBaseline(context, masterPage, recorder, timeout) 
 
 /** Is this the draft autosave the note editor POSTs after typing? */
 function isAutosaveRequest(request) {
-  return request.method() === 'POST' && AUTOSAVE_URL.test(request.url())
-    && /(^|&)method=autosave(&|$)/.test(request.postData() || '');
+  return isNotePost(request, 'saveDraft');
 }
 
 /**
@@ -247,7 +246,7 @@ async function main() {
       if(drafts)break;
       await new Promise(resolve=>setTimeout(resolve,100));
     } while(Date.now()<persistenceDeadline);
-    assert(drafts >= 1, 'the autosave answered 200 but wrote no casemgmt_tmpsave row, so the POST did not reach the action');
+    assert(drafts >= 1, 'the autosave answered 200 but wrote no casemgmt_tmpsave row, so the POST did not reach the controller');
 
     assertStrictPage(recorder, ['echart']);
     console.log('  typed into the note for the selected patient: console clean, autosave POST carried the CSRF-TOKEN header and was stored');
@@ -263,5 +262,5 @@ if (require.main === module) {
 }
 
 module.exports = {
-  AUTOSAVE_URL, NOTE_TEXTAREA, cleanup, fixture, isAutosaveRequest, main, openChartWithoutBaseline,
+  NOTE_TEXTAREA, cleanup, fixture, isAutosaveRequest, main, openChartWithoutBaseline,
 };

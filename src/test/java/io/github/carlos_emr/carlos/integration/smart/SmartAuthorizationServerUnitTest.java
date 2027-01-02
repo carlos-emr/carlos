@@ -42,6 +42,7 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -57,7 +58,8 @@ import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4RestEndpointDispatc
 import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4RestService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
-import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunch2Action;
+import io.github.carlos_emr.carlos.integration.smart.web.SmartLaunchController;
+import io.github.carlos_emr.carlos.integration.smart.web.SmartLaunchForm;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartExpiryService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
@@ -126,6 +128,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
  * Unit tests for Track 2 Batch 11a SMART-on-FHIR v2.0 Authorization Server protocol, cryptography,
@@ -471,15 +476,14 @@ class SmartAuthorizationServerUnitTest {
         var request = new MockHttpServletRequest("POST", "/logout");
         request.setSession(departing);
         var revoker = mock(io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
+        io.github.carlos_emr.carlos.integration.smart.service.SmartSessionBinding.registerRevoker(
+                departing.getServletContext(), () -> revoker);
         var factory = mock(org.springframework.beans.factory.BeanFactory.class);
         when(factory.containsBean("smartGrantRevocationCollaborator")).thenReturn(true);
         try (var spring = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
             spring.when(io.github.carlos_emr.carlos.utility.SpringUtils::getBeanFactory).thenReturn(factory);
             spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
                     io.github.carlos_emr.carlos.managers.UserSessionManager.class)).thenReturn(sessions);
-            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                    io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class))
-                    .thenReturn(revoker);
             spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
                     io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService.class))
                     .thenReturn(mock(io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService.class));
@@ -491,10 +495,8 @@ class SmartAuthorizationServerUnitTest {
             var firstGrant = authService.authenticateBearerToken(firstToken, "first-active").grantId();
             var firstLaunchHashes = List.copyOf(launchesByHash.keySet());
             String secondToken = issueSessionToken(second, "second");
-            org.apache.struts2.ActionContext.of().bind();
-            org.apache.struts2.ServletActionContext.setRequest(request);
-            org.apache.struts2.ServletActionContext.setResponse(new MockHttpServletResponse());
-            new io.github.carlos_emr.carlos.login.Logout2Action().logout();
+            newController(io.github.carlos_emr.carlos.login.LogoutController.class).logout(request, new MockHttpServletResponse(),
+                    new org.springframework.ui.ExtendedModelMap());
 
             assertThat(departing.isInvalid()).isTrue();
             assertThat(sessions.getRegisteredSession(42)).isSameAs(local ? second.getSession() : null);
@@ -504,7 +506,6 @@ class SmartAuthorizationServerUnitTest {
                     .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(401));
             assertThat(authService.authenticateBearerToken(secondToken, "second-active").securityNo()).isEqualTo(42);
         } finally {
-            org.apache.struts2.ActionContext.clear();
             if (!departing.isInvalid()) {
                 sessions.unregisterUserSession(42, departing);
             }
@@ -572,32 +573,23 @@ class SmartAuthorizationServerUnitTest {
         request.setSecure(true);
         staff.setSession(request.getSession());
         request.getSession().setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
-        var action = new CreateSmartLaunch2Action(securityInfoManager, launchService);
-        action.setDemographicNo(1001);
+        var action = new SmartLaunchController(securityInfoManager, providerOf(launchService));
+        var form = new SmartLaunchForm(1001, null);
         String handle;
-        try {
-            org.apache.struts2.ActionContext.of().bind();
-            org.apache.struts2.ServletActionContext.setRequest(request);
-            var denied = new MockHttpServletResponse();
-            org.apache.struts2.ServletActionContext.setResponse(denied);
-            action.execute();
-            assertThat(denied.getStatus()).isEqualTo(403);
-            verify(securityInfoManager).hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", (String) null);
-            assertThat(launchesByHash).isEmpty();
-            request.getSession().setAttribute(
-                    io.github.carlos_emr.carlos.mobile.MobileBrowser.class.getName() + ".verifiedLogin", 42);
-            var response = new MockHttpServletResponse();
-            org.apache.struts2.ServletActionContext.setResponse(response);
-            action.execute();
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-            var launch = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
-            assertThat(launch.size()).isEqualTo(2);
-            assertThat(launch.path("iss").asText()).isEqualTo(BASE_FHIR_URL);
-            handle = launch.path("launch").asText();
-        } finally {
-            org.apache.struts2.ActionContext.clear();
-        }
+        var denied = new MockHttpServletResponse();
+        action.launch(form, PageRequests.noProblems(), staff, request, denied);
+        assertThat(denied.getStatus()).isEqualTo(403);
+        assertThat(launchesByHash).isEmpty();
+        request.getSession().setAttribute(
+                io.github.carlos_emr.carlos.mobile.MobileBrowser.class.getName() + ".verifiedLogin", 42);
+        var response = new MockHttpServletResponse();
+        action.launch(form, PageRequests.noProblems(), staff, request, response);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        var launch = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
+        assertThat(launch.size()).isEqualTo(2);
+        assertThat(launch.path("iss").asText()).isEqualTo(BASE_FHIR_URL);
+        handle = launch.path("launch").asText();
         String verifier = "FAKE-pkce-verifier-value-with-sufficient-entropy-0123456789";
         var staged = authService.stageAuthorizeRequest(CLIENT_ID, REDIRECT_URI, "code",
                 "launch patient/Patient.rs", "fake-state-123", BASE_FHIR_URL, handle,

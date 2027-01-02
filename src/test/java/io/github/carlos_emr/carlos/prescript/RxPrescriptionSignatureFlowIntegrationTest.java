@@ -13,6 +13,9 @@
  */
 package io.github.carlos_emr.carlos.prescript;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.prescript.web.SavedPrescriptionController;
+import io.github.carlos_emr.carlos.signature.action.SaveSignatureUploadController;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -28,48 +31,57 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("prescript")
 class RxPrescriptionSignatureFlowIntegrationTest {
 
-    private static final Path STRUTS_PRESCRIPTION_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts-prescription.xml");
-    private static final Path STRUTS_INTEGRATION_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts-integration.xml");
     private static final Path VIEW_SCRIPT_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/rx/ViewScript2.jsp");
+    private static final Path VIEW_SCRIPT_JS =
+            Path.of("src/main/webapp/js/rx/viewScript.js");
+    private static final Path VIEW_SCRIPT_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/prescript/web/RxViewScriptViewModelAssembler.java");
     private static final Path PREVIEW_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/rx/Preview2.jsp");
+    private static final Path PREVIEW_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/prescript/web/RxPreviewViewModelAssembler.java");
 
     @Test
     void shouldKeepPrescriptionSignatureUploadAndAssociation_whenBrowserFlowWiringChanges() throws Exception {
-        String strutsPrescription = Files.readString(STRUTS_PRESCRIPTION_XML, StandardCharsets.UTF_8);
-        String strutsIntegration = Files.readString(STRUTS_INTEGRATION_XML, StandardCharsets.UTF_8);
         String viewScript = Files.readString(VIEW_SCRIPT_JSP, StandardCharsets.UTF_8);
+        String viewScriptJs = Files.readString(VIEW_SCRIPT_JS, StandardCharsets.UTF_8);
+        String viewScriptAssembler = Files.readString(VIEW_SCRIPT_ASSEMBLER, StandardCharsets.UTF_8);
 
-        assertThat(strutsIntegration)
-                .contains("<action name=\"signature_pad/SaveSignatureUpload\"")
-                .contains("class=\"io.github.carlos_emr.carlos.signature.action.SaveSignatureUpload2Action\"");
-        assertThat(strutsPrescription)
-                .contains("<action name=\"rx/saveDigitalSignature\"")
-                .contains("class=\"io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribe2Action\"")
-                .contains("method=\"saveDigitalSignature\"")
-                .contains("<allowed-methods>saveDigitalSignature</allowed-methods>");
+        assertThat(PageRoutes.of("/signature_pad/SaveSignatureUpload").controllerType())
+                .isEqualTo(SaveSignatureUploadController.class);
+        PageRoutes.Route association = PageRoutes.of("/rx/saveDigitalSignature");
+        assertThat(association.controllerType()).isEqualTo(SavedPrescriptionController.class);
+        assertThat(association.handler()).isEqualTo("sign");
 
         assertThat(viewScript)
+                .contains("<carlos:script src=\"/js/rx/viewScript.js\" defer=\"defer\"/>")
                 .contains("id=\"signatureFrame\"")
+                .contains("src=\"${carlos:forHtmlAttribute(viewScript.signatureIframeSrc)}\"");
+        assertThat(viewScriptAssembler)
+                .contains("/signature_pad/tabletSignature?inWindow=true&")
                 .contains("saveToDB=true")
-                .contains("ModuleType.PRESCRIPTION")
+                .contains("ModuleType.PRESCRIPTION");
+        assertThat(viewScriptJs)
                 .contains("/rx/saveDigitalSignature")
-                .contains("method=saveDigitalSignature")
+                .contains("digitalSignatureId=")
                 .contains("setDigitalSignatureToRx(signId, scriptId)")
-                .contains("refreshImage();");
+                .contains("refreshImage(")
+                .contains("refreshImage();")
+                .contains("/imageRenderingServlet?source=signature_stored&digitalSignatureId=");
     }
 
     @Test
     void shouldKeepStoredPrescriptionSignatureRendering_whenPreviewWiringChanges() throws Exception {
         String preview = Files.readString(PREVIEW_JSP, StandardCharsets.UTF_8);
+        String previewAssembler = Files.readString(PREVIEW_ASSEMBLER, StandardCharsets.UTF_8);
 
         assertThat(preview)
                 .contains("id=\"signature\"")
-                .contains("ImageRenderingServlet.Source.signature_stored")
+                .contains("src=\"${carlos:forHtmlAttribute(preview.signatureUrl)}\"");
+        assertThat(previewAssembler)
+                .contains("imageRenderingServlet?source=signature_stored")
                 .contains("bean.getStashItem(0).getDigitalSignatureId()")
-                .contains("digitalSignatureId=\" + bean.getStashItem(0).getDigitalSignatureId()");
+                .contains("/imageRenderingServlet?source=signature_stored&digitalSignatureId=\" + storedId");
     }
 }

@@ -29,12 +29,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCredentialVaultDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCredentialVaultEntry;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralSettings2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralAdministrationController;
 import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4ResourcePolicy;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
@@ -44,22 +45,23 @@ import io.github.carlos_emr.carlos.integration.smart.model.SmartAuditLog;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
-import io.github.carlos_emr.carlos.integration.smart.web.ViewSmartClients2Action;
+import io.github.carlos_emr.carlos.integration.smart.web.SmartAdminController;
+import io.github.carlos_emr.carlos.integration.smart.web.SmartAdminDoneForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Table;
+import java.util.Locale;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 import org.springframework.test.util.ReflectionTestUtils;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /** The generic platform must never resolve the provincial settings, vault or audit table. */
 @Tag("unit")
@@ -122,25 +124,16 @@ class SmartPlatformIsolationUnitTest {
         var referral = mock(EReferralConfigDao.class);
         var messages = mock(EReferralMessageLogDao.class);
         var staff = new LoggedInInfo();
-        var request = new MockHttpServletRequest("GET", "/carlos/admin/smart/viewClients");
-        var response = new MockHttpServletResponse();
-        request.getSession().setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
         when(security.hasPrivilege(any(), eq(SmartPrivileges.SMART_ADMIN), eq("r"), eq(null))).thenReturn(true);
         when(security.hasPrivilege(any(), eq(SmartPrivileges.EREFERRAL_ADMIN), eq("r"), eq(null))).thenReturn(true);
         when(admin.platformConfig(staff)).thenReturn(config);
-        try {
-            ActionContext.of().bind();
-            ServletActionContext.setRequest(request);
-            ServletActionContext.setResponse(response);
-            assertThat(new ViewSmartClients2Action(security, admin).execute()).isEqualTo("success");
-            assertThat(request.getAttribute("smartConfig")).isSameAs(config);
-            assertThat(request.getAttribute("canWriteSmart")).isEqualTo(false);
-            new ViewEReferralSettings2Action(security, new SmartFeatureAvailability(() -> "BC"), referral, messages,
-                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService.class)).execute();
-            assertThat(response.getStatus()).isEqualTo(404);
-            verifyNoInteractions(referral, messages);
-        } finally {
-            ActionContext.clear();
-        }
+        var page = new ExtendedModelMap();
+        assertThat(new SmartAdminController(security, providerOf(admin))
+                .show(new SmartAdminDoneForm(null, null, null, null), staff, Locale.ENGLISH, page))
+                .isEqualTo("integration/smart/adminClients");
+        assertThat(page).containsEntry("smartConfig", config).containsEntry("canWriteSmart", false);
+        assertThat(IntegrationPages.of(EReferralAdministrationController.class, security, referral, messages)
+                .in("BC").get("/admin/ereferral/viewSettings").getStatus()).isEqualTo(404);
+        verifyNoInteractions(referral, messages);
     }
 }

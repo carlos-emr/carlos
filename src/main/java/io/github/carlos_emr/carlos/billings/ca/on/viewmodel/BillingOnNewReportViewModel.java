@@ -50,6 +50,9 @@ public final class BillingOnNewReportViewModel {
         }
     }
 
+    /** Serializable provider option for JSON data attributes consumed by page scripts. */
+    public record ProviderChoice(String value, String text) {}
+
     /** One report-table cell, optionally rendered as a popup link by the JSP. */
     public record ReportCell(
             String text,
@@ -123,6 +126,25 @@ public final class BillingOnNewReportViewModel {
     public List<String> getTotalRow() { return totalRow; }
     public List<ProviderOption> getProviderOptions() { return providerOptions; }
     public List<SiteOption> getSiteOptions() { return siteOptions; }
+
+    /**
+     * Maps each clinic name to its provider choices for JSON serialization in the page script.
+     *
+     * @return Map&lt;String, List&lt;ProviderChoice&gt;&gt; clinic-keyed provider options
+     */
+    public Map<String, List<ProviderChoice>> getSiteProvidersMap() {
+        if (!multisitesEnabled || siteOptions.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<String, List<ProviderChoice>> map = new LinkedHashMap<>();
+        for (SiteOption site : siteOptions) {
+            List<ProviderChoice> choices = site.providers().stream()
+                    .map(p -> new ProviderChoice(p.providerNo(), p.displayName()))
+                    .toList();
+            map.put(site.name(), choices);
+        }
+        return map;
+    }
 
     public static Builder builder() { return new Builder(); }
 

@@ -100,10 +100,14 @@ class EChartLayoutRegressionTest {
     @DisplayName("should render notes panel when standalone filter data is absent")
     void shouldRenderNotesPanel_whenStandaloneFilterDataIsAbsent() throws IOException {
         String jsp = Files.readString(CHART_NOTES, StandardCharsets.UTF_8);
+        String model = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ChartNotesViewModel.java"),
+                StandardCharsets.UTF_8);
 
-        assertThat(jsp).contains("if (providers != null)");
-        assertThat(jsp).contains("if (roles != null)");
-        assertThat(jsp).contains("if (issues != null)");
+        assertThat(model)
+                .contains("if (providersAttr instanceof Set<?> providerSet)")
+                .contains("if (rolesAttr instanceof List<?> roleList)")
+                .contains("if (issuesAttr instanceof List<?> issueList)");
         assertThat(jsp).contains("id=\"encMainDivWrapper\"");
         assertThat(jsp).contains("id=\"newNoteImg\"");
     }

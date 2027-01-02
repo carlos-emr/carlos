@@ -231,7 +231,7 @@ class ClinicalReportSqlJdbcUnitTest {
 
     @ParameterizedTest(name = "refused: {0}")
     @ValueSource(booleans = {true, false})
-    @DisplayName("should log a denominator failure as an error, but not a refusal, which the action logs as a warning")
+    @DisplayName("should log a denominator failure as an error, but not a refusal, which the controller logs as a warning")
     void shouldLogAnErrorOnlyForAFailure_whenTheDenominatorQueryThrows(boolean refused) {
         SQLDenominator denominator = new SQLDenominator();
         denominator.setSQL("select demographic_no from demographic");

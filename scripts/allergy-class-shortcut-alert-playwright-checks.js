@@ -52,7 +52,7 @@ const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 
 const NAME = 'allergy-class-shortcut-alert';
-const SAVE_PATH = /\/rx\/addAllergy2?$/;
+const SAVE_PATH = /\/rx\/addAllergy$/;
 /** AllergyAtcClass.TYPE_CODE: an ATC class allergen, shown as "ATC Class". */
 const ATC_CLASS_TYPE = '8';
 const SHORTCUTS = [
@@ -143,13 +143,13 @@ async function prescribe(s, drug) {
     await search.waitFor({ state: 'visible' });
     // One key at a time: the picker debounces, and a fill() can skip the request.
     await Promise.all([
-      rx.waitForResponse(r => r.url().includes('/rx/searchDrug') && r.request().method() === 'POST', { timeout: 60000 }),
+      rx.waitForResponse(r => r.url().includes('/rx/searchDrugSuggestions') && r.request().method() === 'POST', { timeout: 60000 }),
       search.pressSequentially(drug.term, { delay: 120 }),
     ]);
     const items = rx.locator('ul.ui-autocomplete li');
     await items.first().waitFor({ state: 'visible' });
     const [probe] = await Promise.all([
-      rx.waitForResponse(r => r.url().includes('/rx/showAllergy') && r.request().method() === 'POST', { timeout: 60000 }),
+      rx.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/checkDrugAllergies') && r.request().method() === 'POST', { timeout: 60000 }),
       items.first().click(),
     ]);
     h.assert(probe.status() < 400, `The allergy check answered HTTP ${probe.status()}`);
@@ -188,7 +188,7 @@ async function workflow(s) {
     legacyIds[shortcut.key] = seedLegacyShortcutAllergy(s, shortcut, reactions[`${shortcut.key}Legacy`]);
   }
   const all = Object.values(reactions);
-  // With this preference on, the allergy check answers only the most severe match (RxShowAllergy2Action).
+  // With this preference on, the allergy check answers only the most severe match (RxAllergyWarningService).
   const highestOnly = sql.value("SELECT `value` FROM SystemPreferences WHERE name='rx_show_highest_allergy_warning'") === 'true';
   if (highestOnly) console.log('    (rx_show_highest_allergy_warning is on: each step expects only the most severe match)');
 
@@ -199,7 +199,7 @@ async function workflow(s) {
   await s.step('the Penicillin and Sulfa shortcuts record the ATC class allergens J01C and J01E, with no DrugRef id', async () => {
     for (const shortcut of SHORTCUTS) {
       const [opened] = await Promise.all([
-        list.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/addReaction2'), { timeout: 30000 }),
+        list.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/addReaction'), { timeout: 30000 }),
         list.locator(`input[value="${shortcut.button}"]`).click(),
       ]);
       h.assert(opened.status() < 400, `The ${shortcut.button} shortcut's form answered HTTP ${opened.status()}`);
@@ -282,7 +282,7 @@ async function workflow(s) {
     await list.reload({ waitUntil: 'domcontentloaded' });
     await list.locator(`#allergy_${original}`).waitFor({ state: 'visible' });
     await Promise.all([
-      list.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/addReaction2'), { timeout: 30000 }),
+      list.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/addReaction'), { timeout: 30000 }),
       list.locator(`#allergy_${original} a.modifyAllergyLink`).click(),
     ]);
     const form = list.locator('#RxAddAllergyForm');

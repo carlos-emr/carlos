@@ -68,17 +68,17 @@ async function workflow(s) {
   const box = name => wcb.locator(`[name="${name}"]`).first();
   const boxes = async () => Object.fromEntries(await Promise.all(['w_icd9', 'w_bp', 'w_noi'].map(async n => [n, await box(n).inputValue()])));
   /** Type into the box, press its Search link, and return the lookup popup once it has loaded. */
-  async function lookup(field, fn, text) {
+  async function lookup(field, kind, text) {
     await box(field).fill(text);
-    const popup = await s.popup(wcb, wcb.locator(`a[onclick*="${fn}('WCBForm','${field}')"]`), `wcb-lookup-${field}`);
+    const popup = await s.popup(wcb, wcb.locator(`a[data-on-click="billing.bc.wcb.lookup"][data-lookup="${kind}"][data-field="${field}"]`), `wcb-lookup-${field}`);
     await popup.waitForLoadState('domcontentloaded');
     await h.assertNotErrorPage(popup, `the ${field} lookup`);
     return popup;
   }
-  const codeLinks = popup => popup.locator('a[onclick*="posttoText("]');
+  const codeLinks = popup => popup.locator('a[data-on-click="billing.supportPicker.pick"]');
   /** Pick `code` in the popup: the popup closes and the box holds the code. */
   async function pick(popup, field, code) {
-    const link = popup.locator(`a[onclick*="posttoText('${code}')"]`);
+    const link = popup.locator(`a[data-on-click="billing.supportPicker.pick"][data-code="${code}"]`);
     h.assert(await link.count() >= 1, `The ${field} lookup does not list ${code}`);
     await Promise.all([popup.waitForEvent('close', { timeout: TIMEOUT }), link.first().click({ noWaitAfter: true })]);
     await wcb.waitForFunction(([name, value]) => document.WCBForm[name].value === value, [field, code], { timeout: TIMEOUT });
@@ -103,14 +103,14 @@ async function workflow(s) {
     wcb = await s.popup(form, form.locator('#wcbForms a', { hasText: 'New WCB Form' }), 'wcb-form');
     await wcb.waitForLoadState('domcontentloaded');
     await h.assertNotErrorPage(wcb, 'WCB form');
-    for (const [field, fn] of [['w_icd9', 'popICD9List'], ['w_bp', 'popBodyPartList'], ['w_noi', 'popNOIList']]) {
+    for (const [field, kind] of [['w_icd9', 'icd9'], ['w_bp', 'bodyPart'], ['w_noi', 'noi']]) {
       h.assert(await box(field).count() === 1, `The WCB form has no ${field} box`);
-      h.assert(await wcb.locator(`a[onclick*="${fn}('WCBForm','${field}')"]`).count() === 1, `The WCB form has no Search link for ${field}`);
+      h.assert(await wcb.locator(`a[data-on-click="billing.bc.wcb.lookup"][data-lookup="${kind}"][data-field="${field}"]`).count() === 1, `The WCB form has no Search link for ${field}`);
     }
   });
 
   await s.step(STEP.icd9, async () => {
-    const popup = await lookup('w_icd9', 'popICD9List', icd9);
+    const popup = await lookup('w_icd9', 'icd9', icd9);
     const listed = await codeLinks(popup).count();
     h.assert(listed > 0, `The ICD9 lookup lists no code for "${icd9}"`);
     const before = await boxes();
@@ -121,7 +121,7 @@ async function workflow(s) {
   });
 
   await s.step(STEP.bodyPart, async () => {
-    const popup = await lookup('w_bp', 'popBodyPartList', marker);
+    const popup = await lookup('w_bp', 'bodyPart', marker);
     const listed = await codeLinks(popup).evaluateAll(links => links.map(link => link.textContent.trim()));
     h.assert(JSON.stringify(listed) === JSON.stringify([owned.bp]), `The Body Part lookup for the marker lists ${JSON.stringify(listed)}`);
     const before = await boxes();
@@ -132,7 +132,7 @@ async function workflow(s) {
   });
 
   await s.step(STEP.injury, async () => {
-    const popup = await lookup('w_noi', 'popNOIList', marker);
+    const popup = await lookup('w_noi', 'noi', marker);
     const listed = await codeLinks(popup).evaluateAll(links => links.map(link => link.textContent.trim()));
     h.assert(JSON.stringify(listed) === JSON.stringify([owned.noi]), `The Nature of Injury lookup for the marker lists ${JSON.stringify(listed)}`);
     const before = await boxes();
@@ -150,12 +150,12 @@ async function workflow(s) {
       await wcb.locator('#w_side').selectOption(value);
       h.assert(await wcb.locator('#w_side').inputValue() === value, `Cannot choose WorkSafeBC side ${value}`);
     }
-    for (const [field, fn, code, text] of [
-      ['w_bp', 'popBodyPartList', '01100', 'BRAIN'],
-      ['w_noi', 'popNOIList', '01000', 'BONES'],
+    for (const [field, kind, code, text] of [
+      ['w_bp', 'bodyPart', '01100', 'BRAIN'],
+      ['w_noi', 'noi', '01000', 'BONES'],
     ]) {
       for (const search of ['', text]) {
-        const popup = await lookup(field, fn, search);
+        const popup = await lookup(field, kind, search);
         const before = await boxes();
         await pick(popup, field, code);
         const after = await boxes();

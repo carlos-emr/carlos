@@ -4,8 +4,8 @@
  * BC Invoice List: the ticked-bill Settle and Reprocess And Resubmit buttons.
  *
  * Bill Status (billing/CA/BC/reprocessBill, billStatus.jsp) lists a patient's bills with a box on each row; Settle and
- * Reprocess And Resubmit post the ticked rows (billCheck) to the same route, which reprocesses each from its stored
- * values (BillingReProcessBill2Action's mass edit). billing-bc-bill-status-filters checks only the list's filters,
+ * Reprocess And Resubmit post the ticked rows (billCheck) to an address each, which saves every claim from its stored
+ * values and opens Bill Status again (AdjustBillService.saveSelected). billing-bc-bill-status-filters checks only the list's filters,
  * and billing-bc-reprocess-bill settles one bill through the adjust bill page; no check presses these buttons.
  *
  * User path: Master record ▸ Billing ▸ Invoice List ▸ tick bills ▸ Settle; then tick a rejected bill ▸ Reprocess
@@ -16,7 +16,7 @@
  *   - LAST: Reprocess And Resubmit puts exactly the ticked rejected bill back to Not Submitted (queued for the next
  *     Teleplan file), changing nothing else on it, leaves the two settled bills unchanged, and sends nothing.
  * "Sends nothing": resubmitting only re-queues a bill; the Teleplan file is made and sent from Administration ▸
- * Billing (ManageTeleplan2Action, the only caller of TeleplanAPI). The step asserts that no batch, Teleplan log line
+ * Billing (TeleplanFileController and TeleplanSendController). The step asserts that no batch, Teleplan log line
  * or submission link was written and the Teleplan sequence did not move, that HOME_DIR (the Teleplan output
  * directory, which must exist when set; unset, the step says it did not look) gained no file, and that the browser
  * opened no Teleplan page and wrote to no other host.
@@ -69,7 +69,7 @@ async function workflow(s) {
     rejected: bc.seedOwnedBcBill(s, { billingtype: 'MSP', status: 'R', amount: '45.00' }),
     private: bc.seedOwnedBcBill(s, { billingtype: 'Pri', status: 'P', amount: '100.00' }),
   };
-  // As a bill saved through the bill form holds them (BillingSaveBilling2Action), since a reprocess writes them again
+  // As a bill saved through the bill form holds them (BillingSaveBillingController), since a reprocess writes them again
   // from the patient and provider: the creation date without a time, the name check, and the provider's billing and
   // practitioner numbers, and no referral type for a claim without a referring practitioner.
   const masters = Object.values(bills).map(({ billingmasterNo }) => billingmasterNo).join(',');
@@ -102,12 +102,12 @@ async function workflow(s) {
   const base = new URL(s.config.baseUrl);
   const record = request => requests.push({ url: request.url(), method: request.method() });
   s.context.on('request', record);
-  async function press(button) {
-    await Promise.all([
-      invoices.waitForURL(url => url.pathname.endsWith('/billing/CA/BC/reprocessBill'), { timeout: TIMEOUT, waitUntil: 'domcontentloaded' }),
-      invoices.locator(button).click(),
-    ]);
-    await invoices.waitForLoadState('networkidle');
+  async function press(button, address) {
+    const saved = invoices.waitForRequest(request => request.method() === 'POST'
+      && new URL(request.url()).pathname.endsWith(address), { timeout: TIMEOUT });
+    await ui.clickAndAwaitReload(invoices, button, { label: button, timeout: TIMEOUT });
+    await saved;
+    h.assert(new URL(invoices.url()).pathname.endsWith('/billing/CA/BC/reprocessBill'), `${button} did not lead back to Bill Status`);
     await h.assertNotErrorPage(invoices, 'BC Bill Status after the ticked-bill save');
   }
   async function tick(names) {
@@ -158,7 +158,7 @@ async function workflow(s) {
     await amount.press('Space');
     h.assert(await invoices.locator('#resultsTable th[aria-sort="descending"]').innerText() === 'AMT',
       'The selected bills were not sorted before settlement');
-    await press('#settleButton');
+    await press('#settleButton', '/billing/CA/BC/reprocessBillSettleSelected');
     const after = snapshot();
     for (const name of ['first', 'second']) {
       h.assert(after[name].master.billingstatus === 'S', `The ticked ${name} bill is ${after[name].master.billingstatus}, not settled`);
@@ -190,7 +190,7 @@ async function workflow(s) {
     const before = snapshot();
     const firstRequest = requests.length;
     await tick(['rejected']);
-    await press('#resubmitButton');
+    await press('#resubmitButton', '/billing/CA/BC/reprocessBillResubmitSelected');
     const after = snapshot();
     h.assert(after.rejected.master.billingstatus === 'O',
       `The ticked rejected bill is ${after.rejected.master.billingstatus}, not back to Not Submitted`);

@@ -58,7 +58,6 @@ import io.github.carlos_emr.carlos.commn.model.MdsMSH;
 import io.github.carlos_emr.carlos.commn.model.MdsZRG;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -66,11 +65,55 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 
 public class MDSResultsData {
-    private ConsultDocsDao consultDocsDao = SpringUtils.getBean(ConsultDocsDao.class);
-    private ConsultResponseDocDao consultResponseDocDao = SpringUtils.getBean(ConsultResponseDocDao.class);
-    private LabPatientPhysicianInfoDao labPPIDao = SpringUtils.getBean(LabPatientPhysicianInfoDao.class);
-    private PatientLabRoutingDao PLRDao = SpringUtils.getBean(PatientLabRoutingDao.class);
-    private EFormDocsDao eformDocsDao = SpringUtils.getBean(EFormDocsDao.class);
+    private final ConsultDocsDao consultDocsDao;
+    private final ConsultResponseDocDao consultResponseDocDao;
+    private final LabPatientPhysicianInfoDao labPPIDao;
+    private final PatientLabRoutingDao PLRDao;
+    private final EFormDocsDao eformDocsDao;
+    private final LabTestResultsDao labTestResultsDao;
+    private final ProviderLabRoutingDao providerLabRoutingDao;
+    private final MdsMSHDao mdsMSHDao;
+
+    /**
+     * Creates an MDSResultsData helper backed by the supplied DAOs.
+     *
+     * @param consultDocsDao ConsultDocsDao consultation request attachment DAO
+     * @param consultResponseDocDao ConsultResponseDocDao consultation response attachment DAO
+     * @param labPPIDao LabPatientPhysicianInfoDao CML patient/physician info DAO
+     * @param plrDao PatientLabRoutingDao patient lab routing DAO
+     * @param eformDocsDao EFormDocsDao eForm attachment DAO
+     * @param labTestResultsDao LabTestResultsDao lab test results DAO
+     * @param providerLabRoutingDao ProviderLabRoutingDao provider lab routing DAO
+     * @param mdsMSHDao MdsMSHDao MDS message header DAO
+     */
+    public MDSResultsData(ConsultDocsDao consultDocsDao,
+                          ConsultResponseDocDao consultResponseDocDao,
+                          LabPatientPhysicianInfoDao labPPIDao,
+                          PatientLabRoutingDao plrDao,
+                          EFormDocsDao eformDocsDao,
+                          LabTestResultsDao labTestResultsDao,
+                          ProviderLabRoutingDao providerLabRoutingDao,
+                          MdsMSHDao mdsMSHDao) {
+        this.consultDocsDao = consultDocsDao;
+        this.consultResponseDocDao = consultResponseDocDao;
+        this.labPPIDao = labPPIDao;
+        this.PLRDao = plrDao;
+        this.eformDocsDao = eformDocsDao;
+        this.labTestResultsDao = labTestResultsDao;
+        this.providerLabRoutingDao = providerLabRoutingDao;
+        this.mdsMSHDao = mdsMSHDao;
+    }
+
+    /**
+     * Creates an {@code MDSResultsData} helper for CML version-chain and accession lookups,
+     * requiring only {@link LabPatientPhysicianInfoDao}.
+     *
+     * @param labPPIDao LabPatientPhysicianInfoDao CML patient/physician info DAO
+     * @return MDSResultsData helper configured for CML version-chain lookup
+     */
+    public static MDSResultsData forCmlVersionChain(LabPatientPhysicianInfoDao labPPIDao) {
+        return new MDSResultsData(null, null, labPPIDao, null, null, null, null, null);
+    }
 
     static Logger logger = MiscUtils.getLogger();
 
@@ -243,8 +286,7 @@ public class MDSResultsData {
     }
 
     public int findCMLAdnormalResults(String labId) {
-        LabTestResultsDao dao = SpringUtils.getBean(LabTestResultsDao.class);
-        return dao.findByAbnAndPhysicianId("A", ConversionUtils.fromIntString(labId)).size();
+        return labTestResultsDao.findByAbnAndPhysicianId("A", ConversionUtils.fromIntString(labId)).size();
     }
 
     public void populateMDSResultsData(String providerNo, String demographicNo, String patientFirstName, String patientLastName, String patientHealthNumber, String status) {
@@ -279,12 +321,11 @@ public class MDSResultsData {
 
         try {
 
-            ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
             List<Object[]> searchResult;
             if (demographicNo == null) {
-                searchResult = dao.findMdsResultResultDataByManyThings(status, providerNo, patientLastName, patientFirstName, patientHealthNumber);
+                searchResult = providerLabRoutingDao.findMdsResultResultDataByManyThings(status, providerNo, patientLastName, patientFirstName, patientHealthNumber);
             } else {
-                searchResult = dao.findMdsResultResultDataByDemoId(demographicNo);
+                searchResult = providerLabRoutingDao.findMdsResultResultDataByDemoId(demographicNo);
             }
 
             for (Object[] o : searchResult) {
@@ -442,18 +483,17 @@ public class MDSResultsData {
         labResults = new ArrayList<LabResultData>();
 
         try {
-            ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
             List<Object[]> searchResult = null;
 
             if (labNo != null && labNo.intValue() > 0) {
                 searchResult = demographicNo == null
-                        ? dao.findMdsResultResultDataByLabNo(labNo)
-                        : dao.findMdsResultResultDataByDemographicNoAndLabNo(Integer.parseInt(demographicNo), labNo);
+                        ? providerLabRoutingDao.findMdsResultResultDataByLabNo(labNo)
+                        : providerLabRoutingDao.findMdsResultResultDataByDemographicNoAndLabNo(Integer.parseInt(demographicNo), labNo);
             } else {
                 if (demographicNo == null) {
-                    searchResult = dao.findMdsResultResultDataByManyThings(status, providerNo, patientLastName, patientFirstName, patientHealthNumber);
+                    searchResult = providerLabRoutingDao.findMdsResultResultDataByManyThings(status, providerNo, patientLastName, patientFirstName, patientHealthNumber);
                 } else {
-                    searchResult = dao.findMdsResultResultDataByDemoId(demographicNo);
+                    searchResult = providerLabRoutingDao.findMdsResultResultDataByDemoId(demographicNo);
                 }
             }
 
@@ -575,8 +615,7 @@ public class MDSResultsData {
     }
 
     public String findMDSAccessionNumber(String labId) {
-        MdsMSHDao dao = SpringUtils.getBean(MdsMSHDao.class);
-        MdsMSH m = dao.find(ConversionUtils.fromIntString(labId));
+        MdsMSH m = mdsMSHDao.find(ConversionUtils.fromIntString(labId));
         if (m != null) {
             return justGetAccessionNumber(m.getControlId());
         }
@@ -754,8 +793,7 @@ public class MDSResultsData {
             if (accessionNum == null || accessionNum.isBlank()) {
                 return labId;
             }
-            MdsMSHDao dao = SpringUtils.getBean(MdsMSHDao.class);
-            for (Object[] o : dao.findLabsByAccessionNumAndId(ConversionUtils.fromIntString(labId), "%" + accessionNum + "%")) {
+            for (Object[] o : mdsMSHDao.findLabsByAccessionNumAndId(ConversionUtils.fromIntString(labId), "%" + accessionNum + "%")) {
                 MdsMSH a = (MdsMSH) o[0];
                 MdsMSH b = (MdsMSH) o[1];
 

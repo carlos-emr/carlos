@@ -35,40 +35,43 @@ import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
+import jakarta.servlet.jsp.jstl.core.Config;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.mockito.InOrder;
 import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.math.BigDecimal;
+import java.util.Locale;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
  * Unit tests for {@link BillingCorrectionService} input-validation paths.
  *
  * <p>The validation logic was extracted from the legacy
- * {@code BillingCorrection2Action} (753 lines, conflated gate + business
- * logic) so it could be tested without {@code MockedStatic<LoggedInInfo>} +
- * {@code MockedStatic<ServletActionContext>} ceremony. The service takes
+ * {@code BillingCorrectionController} (753 lines, conflated gate + business
+ * logic) so it could be tested without {@code MockedStatic<LoggedInInfo>}
+ * ceremony. The service takes
  * {@link LoggedInInfo} and {@link jakarta.servlet.http.HttpServletRequest}
  * as method parameters, so each test constructs a plain mock and calls the
  * method directly.</p>
  *
  * <p>Regression armor for the audit-trail integrity guarantees: the
  * service MUST throw {@link BillingValidationException} on validated-input
- * failures rather than returning a silent {@code "closeReload"} /
- * {@code "failure"} result that masks write rejection as a successful
- * page-reload. A future refactor that re-introduces silent returns must
+ * failures rather than returning, which would show a rejected write as a
+ * successful one. A future refactor that re-introduces silent returns must
  * fail these tests loudly.</p>
  *
  * <p><strong>Round-5 throw paths cross-referenced upstream:</strong></p>
@@ -133,7 +136,7 @@ class BillingCorrectionServiceValidationThrowsUnitTest extends CarlosUnitTestBas
     void shouldThrowBillingValidationException_whenUpdateInvoiceBillingNoIsNonNumeric() {
         BillingCorrectionService service = newService();
         // Non-empty, non-null but unparseable: indicates tampering / browser
-        // auto-fill regression — throw rather than silent "closeReload".
+        // auto-fill regression — throw rather than a silent return.
         mockRequest.setParameter("xml_billing_no", "not-a-number");
 
         assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, mockRequest))
@@ -155,34 +158,16 @@ class BillingCorrectionServiceValidationThrowsUnitTest extends CarlosUnitTestBas
                 .hasMessageContaining("not found");
     }
 
-    /**
-     * The service funnels every non-add3rdPartyPayment request through
-     * updateInvoice, including the GET-load path that opens the correction
-     * page (which posts no xml_billing_no). That path returns the dedicated
-     * "loadOnly" result, distinct from the post-save "closeReload" path so
-     * the result vocabulary stays semantically honest. Both map to the same
-     * JSP, so the user-facing render is identical.
-     */
-    @Test
-    void shouldReturnLoadOnly_whenUpdateInvoiceXmlBillingNoIsAbsent() {
+    @ParameterizedTest
+    @NullAndEmptySource
+    void shouldThrowBillingValidationException_whenTheFormNamesNoBill(String billNo) {
+        mockRequest.setParameter("xml_billing_no", billNo);
         BillingCorrectionService service = newService();
-        // No xml_billing_no parameter at all (the GET-load case).
 
-        String result = service.updateInvoice(loggedInInfo, mockRequest);
-
-        assertThat(result).isEqualTo("loadOnly");
-        verify(bCh1Dao, never()).find(Mockito.anyInt());
-    }
-
-    @Test
-    void shouldReturnLoadOnly_whenUpdateInvoiceXmlBillingNoIsEmpty() {
-        BillingCorrectionService service = newService();
-        mockRequest.setParameter("xml_billing_no", "");
-
-        String result = service.updateInvoice(loggedInInfo, mockRequest);
-
-        assertThat(result).isEqualTo("loadOnly");
-        verify(bCh1Dao, never()).find(Mockito.anyInt());
+        assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, mockRequest))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("invalid bill identifier");
+        verifyNoInteractions(bCh1Dao);
     }
 
     @Test
@@ -303,6 +288,9 @@ class BillingCorrectionServiceValidationThrowsUnitTest extends CarlosUnitTestBas
     @Test
     void shouldMergeHeader_afterCreatingThirdPartyPayment() {
         BillingCorrectionService service = newService();
+        // The digits of the dates are those of the page, not of the browser.
+        mockRequest.addHeader("Accept-Language", "fa-IR");
+        Config.set(mockRequest.getSession(), Config.FMT_LOCALE, Locale.CANADA_FRENCH);
         mockRequest.setParameter("billing_no", "12345");
         mockRequest.setParameter("amtPaid", "100.00");
         mockRequest.setParameter("payMethod", "CASH");
@@ -315,14 +303,13 @@ class BillingCorrectionServiceValidationThrowsUnitTest extends CarlosUnitTestBas
         when(bCh1Dao.findForUpdate(Integer.valueOf(12345))).thenReturn(bCh1);
         when(billingPaymentTypeDao.find("CASH")).thenReturn(Mockito.mock(BillingPaymentType.class));
 
-        String result = service.addThirdPartyPayment(loggedInInfo, mockRequest);
+        service.addThirdPartyPayment(loggedInInfo, mockRequest);
 
-        assertThat(result).isEqualTo("success");
         InOrder inOrder = Mockito.inOrder(bPaymentDao, bCh1Dao);
         inOrder.verify(bCh1Dao).findForUpdate(12345);
         inOrder.verify(bPaymentDao).createPayment(
                 Mockito.same(bCh1),
-                Mockito.eq(mockRequest.getLocale()),
+                Mockito.eq(Locale.CANADA_FRENCH),
                 Mockito.eq("P"),
                 Mockito.eq(new BigDecimal("100.00")),
                 Mockito.eq("CASH"),
@@ -330,6 +317,8 @@ class BillingCorrectionServiceValidationThrowsUnitTest extends CarlosUnitTestBas
         inOrder.verify(bCh1Dao).merge(Mockito.same(bCh1));
         verify(billExtDao).setExtItem(Mockito.eq(12345), Mockito.eq(700052),
                 Mockito.eq(BillingONExtDao.KEY_PAYMENT), Mockito.eq("100.00"), Mockito.any(), Mockito.eq('1'));
+        verify(billExtDao).setExtItem(Mockito.eq(12345), Mockito.eq(700052), Mockito.eq(BillingONExtDao.KEY_PAY_DATE),
+                Mockito.matches("[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(:[0-9]{2})?"), Mockito.any(), Mockito.eq('1'));
     }
 
     @Test

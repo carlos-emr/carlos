@@ -92,7 +92,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>CARLOS EMR - Authorize a third-party application</title>
-    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     <%@ include file="/WEB-INF/jspf/login-shell-head.jspf" %>
     <script>
         // tiny DOM helpers

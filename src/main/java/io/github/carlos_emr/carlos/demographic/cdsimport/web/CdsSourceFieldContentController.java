@@ -1,0 +1,68 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.demographic.cdsimport.web;
+
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsClinicalSourceService;
+import java.util.Set;
+
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+/** Original logical value download uses exact patient/category/opaque field ownership and bounded streaming. */
+@Controller
+public class CdsSourceFieldContentController {
+    private final CdsClinicalSourceService source;
+    private final CdsWebService web;
+
+    public CdsSourceFieldContentController(CdsWebService web, CdsClinicalSourceService source) {
+        this.web = web;
+        this.source = source;
+    }
+
+    @GetMapping("/demographic/cdsSourceFieldContent")
+    @RequiresPrivilege("_demographic")
+    public void download(@ModelAttribute CdsSourceFieldContentForm form, HttpServletRequest request,
+            HttpServletResponse response) throws Exception {
+        try {
+            var actor = web.authenticated(request);
+            web.readOnlyParameters(request, Set.of("demographicNo", "category", "fieldId"));
+            var field = source.original(actor, form.demographicNo(), form.category(), form.fieldId());
+            response.setHeader("Cache-Control", "no-store");
+            response.setHeader("X-Content-Type-Options", "nosniff");
+            response.setHeader("Content-Security-Policy", "sandbox");
+            response.setContentType("application/octet-stream");
+            response.setHeader(
+                    "Content-Disposition",
+                    "attachment; filename=\"cds-source-field-" + field.id() + ".bin\"");
+            response.setContentLengthLong(source.contentLength(field));
+            if (!"HEAD".equals(request.getMethod()))
+                source.writeOriginal(field, response.getOutputStream());
+        } catch (Exception failure) {
+            web.failure(response, failure);
+        }
+    }
+}

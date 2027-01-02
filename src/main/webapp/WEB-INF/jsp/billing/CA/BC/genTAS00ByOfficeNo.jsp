@@ -22,224 +22,109 @@
     Hamilton
     Ontario, Canada
 
-
+    Modifications by CARLOS Contributors, 2027: migrated to script-free JSTL/EL rendering with external JS/CSS.
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.billing,_admin" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.billing");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="java.util.*, java.sql.*, io.github.carlos_emr.*"
-         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanAmount" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS00" %>
-<%@ page import="io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao" %>
-<%@ page import="io.github.carlos_emr.Misc" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%--
+  Page role: Displays BC MSP Teleplan remittance lines across all remittances for one office folio number.
+  Expected request model data: claimHistory (RemittanceViewModel.ClaimHistoryView).
+--%>
+<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%
-    TeleplanS00Dao teleplanS00Dao = SpringUtils.getBean(TeleplanS00Dao.class);
-%>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/billing/billing.css">
+    <carlos:stylesheet href="/billing/billing.css"/>
+    <carlos:stylesheet href="/css/billing/CA/BC/remittanceReports.css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
     <title>Teleplan Reconcilliation</title>
-    <script language="JavaScript">
-
-        function popupPage(vheight, vwidth, varpage) { //open a new popup window
-            var page = "" + varpage;
-            windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes";
-            var popup = window.open(page, "attachment", windowprops);
-            if (popup != null) {
-                if (popup.opener == null) {
-                    popup.opener = self;
-                }
-                popup.focus();
-            }
-        }
-    </script>
 </head>
-
-<body bgcolor="#EBF4F5" text="#000000" leftmargin="0" topmargin="0"
-      marginwidth="0" marginheight="0">
-
+<body class="bc-remittance-body">
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
-    <tr bgcolor="#486ebd">
-        <th align='LEFT'><input type='button' name='print' value='Print'
-                                onClick='window.print()'></th>
-        <th align='CENTER'><font face="Arial, Helvetica, sans-serif"
-                                 color="#FFFFFF">Teleplan Reconcilliation - Billed Report</font></th>
-        <th align='RIGHT'><input type='button' name='close' value='Close'
-                                 onClick='window.close()'></th>
+    <tr class="bc-remittance-banner">
+        <th align="left"><input type="button" name="print" value="Print" data-on-click="print-page"/></th>
+        <th align="center"><span class="bc-remittance-banner-title">Teleplan Reconcilliation - Billed Report</span></th>
+        <th align="right"><input type="button" name="close" value="Close" data-on-click="close-window"/></th>
     </tr>
 </table>
-<%
-    GregorianCalendar now = new GregorianCalendar();
-    int curYear = now.get(Calendar.YEAR);
-    int curMonth = (now.get(Calendar.MONTH) + 1);
-    int curDay = now.get(Calendar.DAY_OF_MONTH);
-
-    String nowDate = String.valueOf(curYear) + "/" + String.valueOf(curMonth) + "/" + String.valueOf(curDay);
-%>
-
-<% String raNo = "", flag = "", plast = "", pfirst = "", pohipno = "", proNo = "";
-    String filepath = "", filename = "", header = "", headerCount = "", total = "", paymentdate = "", payable = "", totalStatus = "", deposit = ""; //request.getParameter("filename");
-    String transactiontype = "", providerno = "", specialty = "", account = "", patient_last = "", patient_first = "", provincecode = "", hin = "", ver = "", billtype = "", location = "";
-    String servicedate = "", serviceno = "", servicecode = "", amountsubmit = "", amountpay = "", amountpaysign = "", explain = "", error = "";
-    String proFirst = "", proLast = "", demoFirst = "", demoLast = "", apptDate = "", apptTime = "", checkAccount = "";
-
-
-    String officeNo = request.getParameter("officeNo");
-%>
-<table width="100%" border="1" cellspacing="0" cellpadding="0"
-       bgcolor="#EFEFEF">
-    <form>
+<table width="100%" border="1" cellspacing="0" cellpadding="0" class="bc-remittance-table">
+    <tr>
+        <td width="5%" height="16">Office No</td>
+        <td width="5%" height="16">Practitioner</td>
+        <td width="5%" height="16">Service Code</td>
+        <td height="16">Payment Date</td>
+        <td width="5%" height="16" align="right">Billed Amount</td>
+        <td width="5%" height="16" align="right">Paid Amount</td>
+        <td width="2%" height="16">EP1</td>
+        <td width="2%" height="16">EP2</td>
+        <td width="2%" height="16">EP3</td>
+        <td width="2%" height="16">AJC1</td>
+        <td width="5%" height="16">AJA1</td>
+        <td width="2%" height="16">AJC2</td>
+        <td width="5%" height="16">AJA2</td>
+        <td width="2%" height="16">AJC3</td>
+        <td width="5%" height="16">AJA3</td>
+        <td width="2%" height="16">AJC4</td>
+        <td width="5%" height="16">AJA4</td>
+        <td width="2%" height="16">AJC5</td>
+        <td width="5%" height="16">AJA5</td>
+        <td width="2%" height="16">AJC6</td>
+        <td width="5%" height="16">AJA6</td>
+        <td width="2%" height="16">AJC7</td>
+        <td width="5%" height="16">AJA7</td>
+        <td width="10%" height="16">Status</td>
+    </tr>
+    <c:forEach var="row" items="${claimHistory.rows()}">
         <tr>
-            <td width="5%" height="16">Office No</td>
-            <td width="5%" height="16">Practitioner</td>
-            <td width="5%" height="16">Service Code</td>
-            <td height="16">Payment Date</td>
-            <td width="5%" height="16" alight="right">Billed Amount</td>
-            <td width="5%" height="16" align="right">Paid Amount</td>
-            <td width="2%" height="16">EP1</td>
-            <td width="2%" height="16">EP2</td>
-            <td width="2%" height="16">EP3</td>
-            <td width="2%" height="16">AJC1</td>
-            <td width="5%" height="16">AJA1</td>
-            <td width="2%" height="16">AJC2</td>
-            <td width="5%" height="16">AJA2</td>
-            <td width="2%" height="16">AJC3</td>
-            <td width="5%" height="16">AJA3</td>
-            <td width="2%" height="16">AJC4</td>
-            <td width="5%" height="16">AJA4</td>
-            <td width="2%" height="16">AJC5</td>
-            <td width="5%" height="16">AJA5</td>
-            <td width="2%" height="16">AJC6</td>
-            <td width="5%" height="16">AJA6</td>
-            <td width="2%" height="16">AJC7</td>
-            <td width="5%" height="16">AJA7</td>
-            <td width="10%" height="16">Status</td>
+            <td width="5%" height="16"><c:choose><c:when test="${row.officeNoLinked()}"><a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/reprocessBill?billingmaster_no=${carlos:forUriComponent(row.officeNo())}" data-on-click="open-window" data-window="attachment" data-window-size="750x700"><carlos:encode value="${row.officeNo()}" context="html"/></a></c:when><c:otherwise><carlos:encode value="${row.officeNo()}" context="html"/></c:otherwise></c:choose>&nbsp;</td>
+            <td width="5%" height="16"><carlos:encode value="${row.practitionerNo()}" context="html"/>&nbsp;</td>
+            <td width="5%" height="16"><carlos:encode value="${row.billFeeSchedule()}" context="html"/>&nbsp;</td>
+            <td height="16"><carlos:encode value="${row.payment()}" context="html"/>&nbsp;</td>
+            <td width="5%" height="16" align="right"><carlos:encode value="${row.billAmount()}" context="html"/>&nbsp;</td>
+            <td width="5%" height="16" align="right"><carlos:encode value="${row.paidAmount()}" context="html"/></td>
+            <td width="2%" height="16"><carlos:encode value="${row.exp1()}" context="html"/>&nbsp;</td>
+            <td width="2%" height="16"><carlos:encode value="${row.exp2()}" context="html"/>&nbsp;</td>
+            <td width="2%" height="16"><carlos:encode value="${row.exp3()}" context="html"/>&nbsp;</td>
+            <td width="2%" height="16"><carlos:encode value="${row.ajc1()}" context="html"/>&nbsp;</td>
+            <td width="5%" height="16"><carlos:encode value="${row.aja1()}" context="html"/>&nbsp;</td>
+            <td width="2%" height="16"><carlos:encode value="${row.ajc2()}" context="html"/>&nbsp;</td>
+            <td width="5%" height="16"><carlos:encode value="${row.aja2()}" context="html"/>&nbsp;</td>
+            <td width="2%" height="16"><carlos:encode value="${row.ajc3()}" context="html"/>&nbsp;</td>
+            <td width="5%" height="16"><carlos:encode value="${row.aja3()}" context="html"/>&nbsp;</td>
+            <td width="2%" height="16"><carlos:encode value="${row.ajc4()}" context="html"/>&nbsp;</td>
+            <td width="5%" height="16"><carlos:encode value="${row.aja4()}" context="html"/>&nbsp;</td>
+            <td width="2%" height="16"><carlos:encode value="${row.ajc5()}" context="html"/>&nbsp;</td>
+            <td width="5%" height="16"><carlos:encode value="${row.aja5()}" context="html"/>&nbsp;</td>
+            <td width="2%" height="16"><carlos:encode value="${row.ajc6()}" context="html"/>&nbsp;</td>
+            <td width="5%" height="16"><carlos:encode value="${row.aja6()}" context="html"/>&nbsp;</td>
+            <td width="2%" height="16"><carlos:encode value="${row.ajc7()}" context="html"/>&nbsp;</td>
+            <%-- Pre-existing layout displays s00Type in this column while aja7 remains omitted. --%>
+            <td width="5%" height="16"><carlos:encode value="${row.s00Type()}" context="html"/>&nbsp;</td>
+            <td width="5%" height="16" align="right"><carlos:encode value="${row.lineStatusLabel()}" context="html"/></td>
         </tr>
-            <%
-              String[] param = new String[1];          
-              param[0] = Misc.forwardZero(officeNo,7);
-              
-              String[] param0 = new String[2];
-              
-              List<TeleplanS00> results = teleplanS00Dao.findByOfficeNumbers(Arrays.asList(new String[]{Misc.forwardZero(officeNo,7)}));
-              int counter = 0;
-              for (TeleplanS00 result:results) {   
-                  counter ++;
-                 account = result.getOfficeNo();
-                 // Only a numeric office number links to its claim.
-                 boolean officeNoLinked = result.getOfficeNo() != null && result.getOfficeNo().matches("\\d+");
-                   
-          %>
-        <tr>
-            <td width="5%" height="16"><% if (officeNoLinked) { %><a
-                    <c:set var="__enc_1"><carlos:encode value='<%= StringUtils.noNull(result.getOfficeNo()) %>' context="uriComponent"/></c:set>
-                    href="javascript: popupPage(700,750,'<%= request.getContextPath() %>/billing/CA/BC/reprocessBill?billingmaster_no=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>')"><% } %><carlos:encode value='<%= StringUtils.noNull(result.getOfficeNo()) %>' context="html"/>
-            <% if (officeNoLinked) { %></a><% } %>&nbsp;
-            </td>
-            <td width="5%" height="16"><%=result.getPractitionerNo()%>&nbsp;
-            </td>
-            <td width="5%" height="16"><%=result.getBillFeeSchedule()%>&nbsp;
-            </td>
-            <td height="16"><%=result.getPayment()%>&nbsp;</td>
-            <td width="5%" height="16" align="right"><%=moneyFormat(result.getBillAmount())%>&nbsp;
-            </td>
-            <td width="5%" height="16" align=right><%=moneyFormat(result.getPaidAmount())%>
-            </td>
-            <td width="2%" height="16"><%=result.getExp1()%>&nbsp;
-            </td>
-            <td width="2%" height="16"><%=result.getExp2()%>&nbsp;
-            </td>
-            <td width="2%" height="16"><%=result.getExp3()%>&nbsp;
-            </td>
-            <td width="2%" height="16"><%=result.getAjc1()%>&nbsp;
-            </td>
-            <td width="5%" height="16"><%=moneyFormat(result.getAja1())%>&nbsp;
-            </td>
-            <td width="2%" height="16"><%=result.getAjc2()%>&nbsp;
-            </td>
-            <td width="5%" height="16"><%=moneyFormat(result.getAja2())%>&nbsp;
-            </td>
-            <td width="2%" height="16"><%=result.getAjc3()%>&nbsp;
-            </td>
-            <td width="5%" height="16"><%=moneyFormat(result.getAja3())%>&nbsp;
-            </td>
-            <td width="2%" height="16"><%=result.getAjc4()%>&nbsp;
-            </td>
-            <td width="5%" height="16"><%=moneyFormat(result.getAja4())%>&nbsp;
-            </td>
-            <td width="2%" height="16"><%=result.getAjc5()%>&nbsp;
-            </td>
-            <td width="5%" height="16"><%=moneyFormat(result.getAja5())%>&nbsp;
-            </td>
-            <td width="2%" height="16"><%=result.getAjc6()%>&nbsp;
-            </td>
-            <td width="5%" height="16"><%=moneyFormat(result.getAja6())%>&nbsp;
-            </td>
-            <td width="2%" height="16"><%=result.getAjc7()%>&nbsp;
-            </td>
-            <!--<td width="5%" height="16"><%=moneyFormat(result.getAja7())%>&nbsp; </td>-->
-            <td width="5%" height="16"><%=result.getS00Type()%>&nbsp;
-            </td>
-            <td width="5%" height="16"
-                align=right><%=String.valueOf(result.getLineCode()).compareTo("P") == 0 ? "Paid as billed" : String.valueOf(result.getLineCode()).compareTo("R") == 0 ? "Refusal" : String.valueOf(result.getLineCode()).compareTo("H") == 0 ? "Recycle" : ""%>
-            </td>
-        </tr>
-            <% }
-       
-          if(counter == 0){%>
-        <tr>
-            <td colspan="23" align="center">No Records found.</td>
-        </tr>
-            <%}else{
-                String s = ""; 
-                if (counter > 1) { s = "s";}%>
-        <tr>
-            <td colspan="23" align="center"><%=counter%> Record<%=s%> found.
-            </td>
-        </tr>
-            <%}
-      %>
-
-
+    </c:forEach>
+    <c:choose>
+        <c:when test="${claimHistory.recordCount() == 0}">
+            <tr>
+                <td colspan="23" align="center">No Records found.</td>
+            </tr>
+        </c:when>
+        <c:otherwise>
+            <tr>
+                <td colspan="23" align="center"><carlos:encode value="${claimHistory.recordCount()}" context="html"/> Record${claimHistory.recordCount() > 1 ? 's' : ''} found.</td>
+            </tr>
+        </c:otherwise>
+    </c:choose>
 </table>
-
-
 </body>
 </html>
-<%!
-    String moneyFormat(String str) {
-        // This page prints the result as it is.
-        return SafeEncode.forHtmlContent(TeleplanAmount.plain(str));
-    }
-%>

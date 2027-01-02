@@ -158,7 +158,7 @@ class OneIdAdminPagesJspIntegrationTest {
                     Map.of(4201, "FAKE-<b>Clinician</b>, FAKE (fakeclinician)", 4203, "4203"));
         }).assertOk().document();
 
-        List<Element> rows = html.select("tr:has(input[value=emergencyUnlink])");
+        List<Element> rows = html.select("tr:has(input[name=targetSecurityNo])");
         assertThat(rows).extracting(row -> row.selectFirst("input[name=targetSecurityNo]").val())
                 .containsExactly("4201", "4203");
         assertThat(rows.get(0).text()).contains("FAKE-<b>Clinician</b>, FAKE (fakeclinician)").contains("Dec 5, 2026");
@@ -166,7 +166,7 @@ class OneIdAdminPagesJspIntegrationTest {
         assertThat(rows).allSatisfy(row -> {
             Element form = row.selectFirst("form");
             assertThat(form.attr("method")).isEqualTo("post");
-            assertThat(form.attr("action")).isEqualTo("/carlos/admin/oneId/recovery");
+            assertThat(form.attr("action")).isEqualTo("/carlos/admin/oneId/recoveryEmergencyUnlink");
             assertThat(form.select("button[type=submit]")).hasSize(1);
             Element reason = form.selectFirst("select[name=reason][required]");
             // One click alone must not remove a link: a reason has to be chosen first.

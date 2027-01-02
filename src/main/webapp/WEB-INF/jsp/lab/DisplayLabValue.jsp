@@ -28,105 +28,55 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="lab.cumulativeLab3.unknownFlag" var="unknownFlag"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_lab" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_lab");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@page import="java.io.Serializable" %>
-<%@page import="java.util.*,io.github.carlos_emr.carlos.lab.ca.on.*,io.github.carlos_emr.carlos.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.lab.ca.on.CommonLabTestValues" %>
-<%@ page import="io.github.carlos_emr.carlos.lab.ca.on.LabResultData" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%
-
-
-    String ran = "" + Math.random();
-
-    String demoNo = request.getParameter("demographicNo");
-    String labType = request.getParameter("labType");
-    String testName = request.getParameter("testName");
-    String identCode = request.getParameter("identCode");
-
-    CommonLabTestValues.TestHistory history = CommonLabTestValues.findTestHistory(labType, Integer.valueOf(demoNo), testName, identCode);
-    ArrayList<Map<String, Serializable>> list = history.values();
-
-%>
-<div class="preventionSection" id="preventionSection<%=ran%>">
-    <div class="headPrevention" id="headPrevention<%=ran%>">
-        <p><a id="ahead<%=ran%>"
-              data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute(testName) %>"
-              href="javascript: function myFunction() {return false; }"> <span
-                title="<%=""%>" style="font-weight: bold;"> <carlos:encode value='<%= StringUtils.maxLenString(testName, 10, 8, "...") %>' context="html"/>
-<%=""/*testName*/%> </span> </a> <!--&nbsp;
-               <a href="">#</a--> <br/>
+<div class="preventionSection" id="preventionSection${carlos:forHtmlAttribute(page.suffix)}">
+    <div class="headPrevention" id="headPrevention${carlos:forHtmlAttribute(page.suffix)}">
+        <p>
+            <span id="ahead${carlos:forHtmlAttribute(page.suffix)}"
+                  data-carlos-tooltip-header="${carlos:forHtmlAttribute(page.testName)}"
+                  style="font-weight:bold;">
+                <carlos:encode value="${page.displayName}"/>
+            </span>
         </p>
     </div>
-    <% if (history.hasUnmatchedResults()) { %>
-    <p class="alert alert-warning" role="alert">
-        <fmt:message key="lab.measurementHistory.unmatched"/>
-    </p>
-    <% } %>
-    <% if (list.isEmpty()) { %>
-    <p class="alert alert-info" data-carlos-lab-history-unavailable="true">
-        <fmt:message key="lab.measurementHistory.unavailable"/>
-    </p>
-    <% } %>
-    <%
-        for (int k = 0; k < list.size(); k++) {
-            // A Map, not a HashMap: BCP results come back as Hashtables, and the cast to HashMap failed the page.
-            Map<String, Serializable> hMap = list.get(k);
-            pageContext.setAttribute("measurementFlag", hMap.get("measurementFlag"));
-            String labNo = String.valueOf(hMap.get("lab_no"));
-            String providerNo = String.valueOf(session.getAttribute("user"));
-            String labDisplayLink = "";
-            if (labType.equals(LabResultData.MDS)) {
-                labDisplayLink = request.getContextPath() + "/oscarMDS/ViewSegmentDisplay?segmentID=" + java.net.URLEncoder.encode(labNo, java.nio.charset.StandardCharsets.UTF_8) + "&providerNo=" + java.net.URLEncoder.encode(providerNo, java.nio.charset.StandardCharsets.UTF_8);
-            } else if (labType.equals(LabResultData.CML)) {
-                labDisplayLink = request.getContextPath() + "/lab/CA/ON/ViewCMLDisplay?segmentID=" + java.net.URLEncoder.encode(labNo, java.nio.charset.StandardCharsets.UTF_8) + "&providerNo=" + java.net.URLEncoder.encode(providerNo, java.nio.charset.StandardCharsets.UTF_8);
-            } else if (labType.equals(LabResultData.HL7TEXT)) {
-                labDisplayLink = request.getContextPath() + "/lab/CA/ALL/ViewLabDisplay?segmentID=" + java.net.URLEncoder.encode(labNo, java.nio.charset.StandardCharsets.UTF_8) + "&providerNo=" + java.net.URLEncoder.encode(providerNo, java.nio.charset.StandardCharsets.UTF_8);
-            } else if (labType.equals(LabResultData.EXCELLERIS)) {
-                labDisplayLink = request.getContextPath() + "/lab/CA/BC/ViewLabDisplay?segmentID=" + java.net.URLEncoder.encode(labNo, java.nio.charset.StandardCharsets.UTF_8) + "&providerNo=" + java.net.URLEncoder.encode(providerNo, java.nio.charset.StandardCharsets.UTF_8);
-            }
-
-    %>
-    <div style="text-align: justify;"
-         data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute(String.valueOf(hMap.get("result")).replaceAll("(?i)<br\\s*/?>", "\n")) %>"
-         data-carlos-tooltip-body="<%= SafeEncode.forHtmlAttribute(String.valueOf(hMap.get("units"))) %> <%= SafeEncode.forHtmlAttribute(String.valueOf(hMap.get("range"))) %>"
-         class="preventionProcedure" id="preventionProcedure<%=""+k+""+ran%>"
-         onclick="javascript:popup(660,960,'<carlos:encode value='<%= labDisplayLink %>' context="javaScriptAttribute"/>','labReport')">
-        <p <%=r(hMap.get("abn"), hMap.get("measurementFlag"))%>><carlos:encode value='<%= String.valueOf(hMap.get("result")) %>' context="htmlWithBreakMarkers"/><c:if test="${measurementFlag eq 'U'}"> <abbr title="${carlos:forHtmlAttribute(unknownFlag)}">?</abbr></c:if>
-            &nbsp;&nbsp;&nbsp; <carlos:encode value='<%= java.util.Objects.toString(hMap.get("collDate"), "") %>' context="html"/>
+    <c:if test="${page.hasUnmatchedResults}">
+        <p class="alert alert-warning" role="alert">
+            <fmt:message key="lab.measurementHistory.unmatched"/>
         </p>
-    </div>
-    <%}%>
+    </c:if>
+    <c:if test="${page.noResults}">
+        <p class="alert alert-info" data-carlos-lab-history-unavailable="true">
+            <fmt:message key="lab.measurementHistory.unavailable"/>
+        </p>
+    </c:if>
+    <c:forEach items="${page.rows}" var="row">
+        <div class="preventionProcedure"
+             id="preventionProcedure${carlos:forHtmlAttribute(row.idSuffix)}"
+             data-carlos-tooltip-header="${carlos:forHtmlAttribute(row.tooltipHeader)}"
+             data-carlos-tooltip-body="${carlos:forHtmlAttribute(row.tooltipBody)}">
+            <c:choose>
+                <c:when test="${not empty row.reportUrl}">
+                    <a href="${carlos:forHtmlAttribute(row.reportUrl)}"
+                       class="lab-value-link ${carlos:forHtmlAttribute(row.rowHighlightClass)}"
+                       data-on-click="open-window"
+                       data-window="labReport"
+                       data-window-size="960x660">
+                        <carlos:encode value="${row.result}" context="htmlWithBreakMarkers"/><c:if test="${row.unknownFlag}"> <abbr title="${carlos:forHtmlAttribute(unknownFlag)}">?</abbr></c:if>
+                        &nbsp;&nbsp;&nbsp; <carlos:encode value="${row.collectionDate}"/>
+                    </a>
+                </c:when>
+                <c:otherwise>
+                    <p class="${carlos:forHtmlAttribute(row.rowHighlightClass)}">
+                        <carlos:encode value="${row.result}" context="htmlWithBreakMarkers"/><c:if test="${row.unknownFlag}"> <abbr title="${carlos:forHtmlAttribute(unknownFlag)}">?</abbr></c:if>
+                        &nbsp;&nbsp;&nbsp; <carlos:encode value="${row.collectionDate}"/>
+                    </p>
+                </c:otherwise>
+            </c:choose>
+        </div>
+    </c:forEach>
 </div>
-
-
-<%!
-    String r(Object sourceFlag, Object measurementFlag) {
-        if ("A".equals(measurementFlag) || "L".equals(measurementFlag)
-                || (measurementFlag == null && "A".equals(sourceFlag))) return "style=\"background: #FFDDDD;\"";
-        if (measurementFlag == null && "2".equals(sourceFlag)) return "style=\"background: #FFCC24;\"";
-        return "";
-    }
-%>

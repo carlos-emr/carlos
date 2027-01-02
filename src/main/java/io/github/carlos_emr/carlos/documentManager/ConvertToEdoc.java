@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.form.util.FormTransportContainer;
@@ -130,6 +129,19 @@ public final class ConvertToEdoc {
     private static final ThreadLocal<WebappRoot> ACTIVE_WEBAPP_ROOT = new ThreadLocal<>();
 
     /**
+     * Spring collaborators required to render HTML to a temporary PDF without container lookups.
+     *
+     * @param nioFileManager       NioFileManager used to persist the rendered temporary PDF
+     * @param htmlPdfRenderService HtmlPdfRenderService used to render HTML to PDF bytes
+     * @param servletContext       ServletContext optional context used to lazily resolve the webapp root
+     */
+    public record Services(
+            NioFileManager nioFileManager,
+            HtmlPdfRenderService htmlPdfRenderService,
+            ServletContext servletContext) {
+    }
+
+    /**
      * Creates an EDoc from an EForm whose PDF has already been generated at the specified path.
      *
      * @param eForm EFormData the electronic form data providing metadata
@@ -162,13 +174,14 @@ public final class ConvertToEdoc {
      * Converts an EForm to a temporary PDF file without creating an EDoc entity.
      * The caller is responsible for deleting the temporary file after use.
      *
-     * @param eform EFormData the electronic form data to convert
+     * @param eform    EFormData the electronic form data to convert
+     * @param services Services injected file, render, and optional servlet context collaborators
      * @return Path the temporary file path to the produced PDF, or null if conversion fails
      */
-    public static Path saveAsTempPDF(EFormData eform) {
+    public static Path saveAsTempPDF(EFormData eform, Services services) {
         String eformString = eform.getFormData();
         String filename = buildFilename(eform.getFormName(), eform.getDemographicId() + "");
-        return execute(eformString, filename, HtmlPdfRenderSource.HRM, null);
+        return execute(eformString, filename, HtmlPdfRenderSource.HRM, null, services);
     }
 
     /**
@@ -176,13 +189,14 @@ public final class ConvertToEdoc {
      * creating an EDoc entity. The caller is responsible for deleting the temporary file after use.
      *
      * @param formTransportContainer FormTransportContainer containing form HTML, metadata, and real path
+     * @param services               Services injected file, render, and optional servlet context collaborators
      * @return Path the temporary file path to the produced PDF, or null if conversion fails
      */
-    public static Path saveAsTempPDF(FormTransportContainer formTransportContainer) {
+    public static Path saveAsTempPDF(FormTransportContainer formTransportContainer, Services services) {
         String htmlString = formTransportContainer.getHTML();
         String explicitRoot = formTransportContainer.getRealPath();
         String filename = buildFilename(formTransportContainer.getFormName(), formTransportContainer.getDemographicNo());
-        return execute(htmlString, filename, HtmlPdfRenderSource.FORM, explicitRoot);
+        return execute(htmlString, filename, HtmlPdfRenderSource.FORM, explicitRoot, services);
     }
 
     /**
@@ -190,12 +204,13 @@ public final class ConvertToEdoc {
      * The caller is responsible for deleting the temporary file after use.
      *
      * @param emailData EmailData containing the encrypted/HTML email message body
+     * @param services  Services injected file, render, and optional servlet context collaborators
      * @return Path the temporary file path to the produced PDF, or null if conversion fails
      */
-    public static Path saveAsTempPDF(EmailData emailData) {
+    public static Path saveAsTempPDF(EmailData emailData, Services services) {
         String htmlString = emailData.getEncryptedMessage();
         String filename = buildFilename("emailbody_", "");
-        return execute(htmlString, filename, HtmlPdfRenderSource.EMAIL, null);
+        return execute(htmlString, filename, HtmlPdfRenderSource.EMAIL, null, services);
     }
 
     /**
@@ -209,11 +224,12 @@ public final class ConvertToEdoc {
      * @param eformString String the raw HTML content to convert
      * @param filename String the base filename for the output PDF
      * @param source HtmlPdfRenderSource which kind of document this is, for the render log line
-     * @param explicitWebappRoot String optional per-call webapp root override; falls back to {@link #webappRoot()}
+     * @param explicitWebappRoot String optional per-call webapp root override; falls back to {@link #webappRoot(ServletContext)}
+     * @param services Services injected file, render, and optional servlet context collaborators
      * @return Path the path to the saved temporary PDF, or null if conversion fails
      */
     private static Path execute(final String eformString, final String filename, final HtmlPdfRenderSource source,
-                                final String explicitWebappRoot) {
+                                final String explicitWebappRoot, final Services services) {
         if (eformString == null) {
             // No source HTML to render. Return null per this method's documented failure contract
             // instead of NPE-ing deep in the Jsoup/Flying Saucer pipeline; callers treat null as a
@@ -223,7 +239,8 @@ public final class ConvertToEdoc {
         }
         Path path = null;
         // Settle the webapp root first, so translating the paths and rendering use the same one.
-        String resolvedRoot = resolveCallWebappRoot(explicitWebappRoot);
+        ServletContext servletContext = services == null ? null : services.servletContext();
+        String resolvedRoot = resolveCallWebappRoot(explicitWebappRoot, servletContext);
         WebappRoot previousRoot = ACTIVE_WEBAPP_ROOT.get();
         try {
             CONVERSION_SLOTS.acquire();
@@ -235,9 +252,13 @@ public final class ConvertToEdoc {
         try (ByteArrayOutputStream os = new ByteArrayOutputStream()) {
             ACTIVE_WEBAPP_ROOT.set(new WebappRoot(resolvedRoot));
             String document = tidyDocumentWithActiveRoot(eformString);
-            renderPDF(document, os, source, resolvedRoot);
-            // Resolve against the current context; do not retain a bean across context reloads.
-            path = SpringUtils.getBean(NioFileManager.class).saveTempFile(filename, os);
+            HtmlPdfRenderService renderService = services == null ? null : services.htmlPdfRenderService();
+            NioFileManager nioFileManager = services == null ? null : services.nioFileManager();
+            if (renderService == null || nioFileManager == null) {
+                throw new IllegalStateException("PDF conversion services are required");
+            }
+            renderPDF(document, os, source, resolvedRoot, renderService);
+            path = nioFileManager.saveTempFile(filename, os);
             if (logger.isDebugEnabled()) {
                 // Filename embeds demographic_no (buildFilename), so it is sanitized before logging.
                 logger.debug("Rendered temporary PDF ({} bytes)", os.size());
@@ -318,21 +339,21 @@ public final class ConvertToEdoc {
     }
 
     /**
-     * Renders the HTML document string to a PDF output stream through {@link HtmlPdfRenderService}, resolved at
-     * call time (this class is static; the bean is not retained across context reloads). The service reads only
-     * the directories of {@link #buildRenderRequest}, makes no network request and prints a simpler version of a
-     * document it cannot lay out as written rather than none at all.
+     * Renders the HTML document string to a PDF output stream through {@link HtmlPdfRenderService}.
+     * The service reads only the directories of {@link #buildRenderRequest}, makes no network request
+     * and prints a simpler version of a document it cannot lay out as written rather than none at all.
      *
      * @param document String the cleaned HTML document string
      * @param os ByteArrayOutputStream the output stream to write the PDF to
      * @param source HtmlPdfRenderSource which kind of document this is
+     * @param resolvedWebappRoot String the resolved webapp root directory
+     * @param service HtmlPdfRenderService injected HTML-to-PDF renderer
      * @throws PDFGenerationException if the service cannot produce a PDF
      * @throws IOException if an I/O error occurs during rendering
      */
     private static void renderPDF(final String document, ByteArrayOutputStream os, HtmlPdfRenderSource source,
-                                  final String resolvedWebappRoot)
+                                  final String resolvedWebappRoot, final HtmlPdfRenderService service)
             throws PDFGenerationException, IOException {
-        HtmlPdfRenderService service = SpringUtils.getBean(HtmlPdfRenderService.class);
         service.renderConversion(buildRenderRequest(document, source, resolvedWebappRoot)).writeTo(os);
     }
 
@@ -343,10 +364,12 @@ public final class ConvertToEdoc {
      *
      * @param tidiedHtml String the HTML after {@link #tidyDocument(String)}
      * @param source HtmlPdfRenderSource which kind of document this is
+     * @param servletContext ServletContext optional context used when no webapp root is cached
      * @return HtmlPdfRenderRequest the request; its base directory is {@code null} when the webapp root cannot be resolved
      */
-    static HtmlPdfRenderRequest buildRenderRequest(String tidiedHtml, HtmlPdfRenderSource source) {
-        return buildRenderRequest(tidiedHtml, source, webappRoot());
+    static HtmlPdfRenderRequest buildRenderRequest(String tidiedHtml, HtmlPdfRenderSource source,
+                                                   ServletContext servletContext) {
+        return buildRenderRequest(tidiedHtml, source, webappRoot(servletContext));
     }
 
     static HtmlPdfRenderRequest buildRenderRequest(String tidiedHtml, HtmlPdfRenderSource source, String webappRootPath) {
@@ -392,11 +415,11 @@ public final class ConvertToEdoc {
         realPath = root;
     }
 
-    private static String resolveCallWebappRoot(String explicitRoot) {
+    private static String resolveCallWebappRoot(String explicitRoot, ServletContext servletContext) {
         if (explicitRoot != null && !explicitRoot.isBlank()) {
             return explicitRoot;
         }
-        return webappRoot();
+        return webappRoot(servletContext);
     }
 
     private static String activeWebappRoot() {
@@ -420,8 +443,11 @@ public final class ConvertToEdoc {
      * rendering use one root: {@link #realPath} if it was set, else the real path of the servlet
      * context, which works on any thread (a fax scheduler has no request); {@code null} if neither
      * resolves. A root found this way becomes {@link #realPath} too.
+     *
+     * @param context ServletContext optional servlet context for lazy resolution
+     * @return String the resolved webapp root, or {@code null} if unavailable
      */
-    static String webappRoot() {
+    static String webappRoot(ServletContext context) {
         String current = realPath;
         if (current != null && !current.isBlank()) {
             return current;
@@ -430,7 +456,6 @@ public final class ConvertToEdoc {
             current = realPath;
             if (current == null || current.isBlank()) {
                 try {
-                    ServletContext context = SpringUtils.getBean(ServletContext.class);
                     String contextRoot = context == null ? null : context.getRealPath("/");
                     if (contextRoot != null && !contextRoot.isBlank()) {
                         realPath = contextRoot;
@@ -574,8 +599,8 @@ public final class ConvertToEdoc {
     }
 
     /**
-     * HTTP request paths routed through Struts need to be
-     * translated into an absolute path to the global image directory.
+     * Translates the application addresses of images and stylesheets, such as
+     * {@code /eform/displayImage?imagefile=...}, into paths of the files themselves.
      */
     private static void translateResourcePaths(Document document) {
         // Keyed by element, not by the candidate paths: every <img> of a repeated src is translated.
@@ -857,7 +882,7 @@ public final class ConvertToEdoc {
 
     /**
      * Translate any given Link or Image element resource path from
-     * a Struts HTTP request parameter or HTTP relative context path.
+     * a request parameter of its address or from a path below the context path.
      * All resource links in the document must be absolute for the PDF
      * creator to work.
      *

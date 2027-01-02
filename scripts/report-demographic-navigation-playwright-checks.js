@@ -319,22 +319,21 @@ async function clickDemographicReportLink(context, reportIndexPage, label) {
 
 // Clicks a query-form submit control and confirms both that the page comes
 // back clean and that the schedule-shell top-nav (#logoutButton) survived the
-// POST/forward. Shared by the Run/Save/Load Query checks below, which all
-// round-trip through the same RptDemographicReport2Action forward and must
-// all preserve the scheduleNav=1 hidden field the same way.
-async function submitQueryFormAndAssertNavBarSurvives(reportPage, submitLabel, buttonName) {
-  // The form's onsubmit="return checkQuery();" blocks submission (via alert())
-  // when no "Search For" field is checked. Without this, a blocked click would
-  // leave the page unchanged - #logoutButton still visible from before - and
-  // this check would report a false pass without ever exercising the POST/
-  // forward it's meant to cover. Track the dialog and require an actual POST
-  // to the form's action instead of inferring success from page state alone.
+// request. Shared by the Run/Save/Load Query checks below, which all show the
+// report page again and must all keep the scheduleNav=1 hidden field.
+async function submitQueryFormAndAssertNavBarSurvives(reportPage, submitLabel, buttonName, method, address) {
+  // The main form's onsubmit="return checkQuery(this);" blocks submission (via
+  // alert()) when no "Search For" field is checked. Without this, a blocked
+  // click would leave the page unchanged - #logoutButton still visible from
+  // before - and this check would report a false pass without ever sending the
+  // request it's meant to cover. Track the dialog and require the request to
+  // the button's address instead of inferring success from page state alone.
   let dialogSeen = false;
   const onDialog = () => { dialogSeen = true; };
   reportPage.on('dialog', onDialog);
 
   const submitted = reportPage.waitForResponse(
-    (response) => response.request().method() === 'POST' && /\/report\/DemographicReport(\?|$)/.test(response.url()),
+    (response) => response.request().method() === method && new URL(response.url()).pathname.endsWith(address),
     { timeout: 15000 },
   ).catch(() => null);
 
@@ -347,7 +346,7 @@ async function submitQueryFormAndAssertNavBarSurvives(reportPage, submitLabel, b
     return;
   }
   if (!response) {
-    findings.push({ label: submitLabel, type: 'submit-did-not-post', detail: `${buttonName} click did not produce a POST to /report/DemographicReport` });
+    findings.push({ label: submitLabel, type: 'submit-did-not-send', detail: `${buttonName} click did not produce a ${method} to ${address}` });
     return;
   }
 
@@ -380,15 +379,14 @@ async function checkScheduleShellMode(context) {
     findings.push({ label, type: 'nav-bar-missing', url: reportPage.url() });
   }
 
-  // Run Query, Save Query, and Load Query all round-trip through the same
-  // form/action and must each preserve scheduleNav the same way; testing
-  // only Run Query would miss a regression specific to the other two submits.
+  // Run Query, Save Query, and Load Query have an address each and must each
+  // preserve scheduleNav; testing only Run Query would miss the other two.
   const demographicNoCheckbox = reportPage.locator('#select_demographic_no');
   if (!await demographicNoCheckbox.count()) {
     findings.push({ label, type: 'missing-run-query-precondition', selector: '#select_demographic_no' });
   } else {
     await demographicNoCheckbox.check();
-    await submitQueryFormAndAssertNavBarSurvives(reportPage, `${label}-run-query`, 'Run Query');
+    await submitQueryFormAndAssertNavBarSurvives(reportPage, `${label}-run-query`, 'Run Query', 'POST', '/report/DemographicReportRun');
   }
 
   const queryNameField = reportPage.locator('#queryName');
@@ -398,7 +396,7 @@ async function checkScheduleShellMode(context) {
     // Uniquely stamped so this run's row is identifiable and safely deletable
     // afterward (see cleanupSavedQueryRow) without touching real saved queries.
     await queryNameField.fill(savedQueryStamp);
-    await submitQueryFormAndAssertNavBarSurvives(reportPage, `${label}-save-query`, 'Save Query');
+    await submitQueryFormAndAssertNavBarSurvives(reportPage, `${label}-save-query`, 'Save Query', 'POST', '/report/DemographicReportSaveQuery');
   }
 
   const savedQuerySelect = reportPage.locator('#savedQuery');
@@ -412,7 +410,7 @@ async function checkScheduleShellMode(context) {
     if (await stampOption.count()) {
       await savedQuerySelect.selectOption({ label: savedQueryStamp });
     }
-    await submitQueryFormAndAssertNavBarSurvives(reportPage, `${label}-load-query`, 'Load Query');
+    await submitQueryFormAndAssertNavBarSurvives(reportPage, `${label}-load-query`, 'Load Query', 'GET', '/report/DemographicReportLoadQuery');
   }
 
   await reportPage.close();

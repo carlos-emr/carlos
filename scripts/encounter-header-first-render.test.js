@@ -8,7 +8,7 @@ const { CALCULATOR_CONTROLS, CALCULATOR_TOGGLE, IDENTITY_LABELS, LANGUAGES, asse
 
 function chartNavigation(overrides = {}) {
   return { isNavigationRequest: () => true,
-    url: () => 'https://fixture.test/carlos/CaseManagementEntry?method=setUpMainEncounter', ...overrides };
+    url: () => 'https://fixture.test/carlos/CaseManagementEntrySetUpMainEncounter?demographicNo=101', ...overrides };
 }
 
 function snapshot(language = 'fr', { empty = false, parser = parseInitialHeader } = {}) {

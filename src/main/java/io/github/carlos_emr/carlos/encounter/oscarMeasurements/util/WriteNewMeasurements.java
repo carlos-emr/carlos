@@ -32,9 +32,7 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.util;
 //used by eforms for writing measurements
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
@@ -42,12 +40,26 @@ import java.util.*;
 
 public class WriteNewMeasurements {
 
-    private static MeasurementTypeDao measurementTypeDao = SpringUtils.getBean(MeasurementTypeDao.class);
-    private static MeasurementDao dao = SpringUtils.getBean(MeasurementDao.class);
+    private final MeasurementDao dao;
 
+    /**
+     * Creates a measurement writer backed by the given DAO.
+     *
+     * @param dao MeasurementDao used to persist new measurements
+     */
+    public WriteNewMeasurements(MeasurementDao dao) {
+        this.dao = Objects.requireNonNull(dao, "dao must not be null");
+    }
 
-
-    static public void write(Vector measures, String demographicNo, String providerNo) {
+    /**
+     * Persists a batch of measurement maps using the provided DAO.
+     *
+     * @param dao MeasurementDao used to persist each measurement
+     * @param measures Vector of measurement attribute maps
+     * @param demographicNo String patient demographic number
+     * @param providerNo String recording provider number
+     */
+    static public void write(MeasurementDao dao, Vector measures, String demographicNo, String providerNo) {
 
         for (int i = 0; i < measures.size(); i++) {
             Hashtable measure = (Hashtable) measures.get(i);
@@ -73,7 +85,15 @@ public class WriteNewMeasurements {
 
     }
 
-    static public void write(Hashtable measure, String demographicNo, String providerNo) {
+    /**
+     * Persists a single measurement map using the provided DAO.
+     *
+     * @param dao MeasurementDao used to persist the measurement
+     * @param measure Hashtable of measurement attributes
+     * @param demographicNo String patient demographic number
+     * @param providerNo String recording provider number
+     */
+    static public void write(MeasurementDao dao, Hashtable measure, String demographicNo, String providerNo) {
         String inputValue = (String) measure.get("value");
         String inputType = (String) measure.get("type");
         String mInstrc = (String) measure.get("measuringInstruction");
@@ -101,6 +121,6 @@ public class WriteNewMeasurements {
         measure.put("comments", comment == null ? "" : comment);
         measure.put("dateObserved", UtilDateUtilities.DateToString(dateObserved, "yyyy-MM-dd HH:mm:ss"));
         measure.put("dateEntered", UtilDateUtilities.DateToString(new Date(), "yyyy-MM-dd HH:mm:ss"));
-        write(measure, demographicNo, providerNo);
+        write(this.dao, measure, demographicNo, providerNo);
     }
 }

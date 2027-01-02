@@ -3,7 +3,10 @@ package io.github.carlos_emr.carlos.admin.service;
 
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
@@ -22,30 +25,71 @@ public class RoleCatalogueService {
         this.targets = targets;
     }
 
+    /** What the catalogue says about a name. */
+    public enum NameState { TOO_SHORT, FREE, EDITABLE, BLOCKED }
+
+    /** @param name the name as it is stored if a role has it, otherwise as it was asked for */
+    public record NameSearch(String name, NameState state) {
+    }
+
     /** Catalogue changes apply across all sites. */
     public boolean isSiteScoped(LoggedInInfo actor) {
         return targets.isSiteScoped(actor);
     }
 
-    /** The hidden form field describes the requested operation only. Recheck both names under the lock. */
+    public List<String> names() {
+        return roles.findAllNames();
+    }
+
+    /**
+     * Looks a name up.
+     *
+     * @param mayChange whether this user may change the catalogue; somebody who only reads it sees every role that exists
+     *                  as {@link NameState#EDITABLE}
+     */
+    @Transactional(readOnly = true)
+    public NameSearch search(LoggedInInfo actor, String name, boolean mayChange) {
+        if (name.length() < 2) {
+            return new NameSearch(name, NameState.TOO_SHORT);
+        }
+        SecRole existing = roles.findByName(name);
+        if (existing != null) {
+            String stored = existing.getName();
+            return new NameSearch(stored, !mayChange || editable(actor, stored) ? NameState.EDITABLE : NameState.BLOCKED);
+        }
+        return new NameSearch(name, available(name) ? NameState.FREE : NameState.BLOCKED);
+    }
+
+    /**
+     * Adds a role.
+     *
+     * @return whether it was stored; a name that is taken or not usable is not
+     * @throws SecurityException for an administrator of single sites
+     */
     @Transactional
-    public boolean save(LoggedInInfo actor, String operation, String name) {
-        targets.lockForStaffAdministration(actor);
-        if (isSiteScoped(actor) || operation == null || !available(name)) {
+    public boolean add(LoggedInInfo actor, String name, String ip) {
+        lock(actor);
+        if (!available(name)) {
             return false;
         }
-        if (operation.equals("add" + name)) {
-            SecRole role = new SecRole();
-            role.setName(name);
-            role.setDescription(name);
-            roles.persist(role);
-            return true;
-        }
-        if (!operation.startsWith("edit")) {
-            return false;
-        }
-        String original = operation.substring(4);
-        SecRole role = roles.findByName(original);
+        SecRole role = new SecRole();
+        role.setName(name);
+        role.setDescription(name);
+        roles.persist(role);
+        audit(actor, LogConst.ADD, name, ip);
+        return true;
+    }
+
+    /**
+     * Gives a role that nobody holds and that has no rights yet another name.
+     *
+     * @return whether it was stored
+     * @throws SecurityException for an administrator of single sites
+     */
+    @Transactional
+    public boolean rename(LoggedInInfo actor, String original, String name, String ip) {
+        lock(actor);
+        SecRole role = available(name) ? roles.findByName(original) : null;
         if (role == null || !original.equals(role.getName()) || !editable(actor, original)) {
             return false;
         }
@@ -54,11 +98,24 @@ public class RoleCatalogueService {
         }
         role.setName(name);
         roles.merge(role);
+        audit(actor, LogConst.UPDATE, name, ip);
         return true;
     }
 
+    /** Names are compared under the lock, so two administrators cannot store the same one. */
+    private void lock(LoggedInInfo actor) {
+        targets.lockForStaffAdministration(actor);
+        if (isSiteScoped(actor)) {
+            throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
+        }
+    }
+
+    private static void audit(LoggedInInfo actor, String action, String name, String ip) {
+        LogAction.addLogStrict(actor.getLoggedInProviderNo(), action, LogConst.CON_ROLE, name, ip, null, null);
+    }
+
     /** A fresh name must not pick up another group's grants or existing assignments. */
-    public boolean available(String name) {
+    private boolean available(String name) {
         if (!usable(name) || roles.findByName(name) != null) {
             return false;
         }
@@ -67,7 +124,7 @@ public class RoleCatalogueService {
     }
 
     /** Renaming only secRole would leave name-based assignments and privileges behind. */
-    public boolean editable(LoggedInInfo actor, String name) {
+    private boolean editable(LoggedInInfo actor, String name) {
         return usable(name) && targets.mayManageExistingRole(actor, name);
     }
 

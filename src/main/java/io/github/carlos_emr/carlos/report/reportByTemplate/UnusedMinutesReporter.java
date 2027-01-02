@@ -38,24 +38,36 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.ScheduleDate;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class UnusedMinutesReporter implements Reporter {
 
+    private final ReportManager reportManager;
+    private final ScheduleTemplateDao scheduleTemplateDao;
+    private final OscarAppointmentDao appointmentDao;
+
     /**
-     * Creates a new instance of UnusedMinutesReporter
+     * Creates a new instance of UnusedMinutesReporter.
+     *
+     * @param reportManager ReportManager used to load template metadata
+     * @param scheduleTemplateDao ScheduleTemplateDao used to load provider schedules
+     * @param appointmentDao OscarAppointmentDao used to load appointments
      */
-    public UnusedMinutesReporter() {
+    public UnusedMinutesReporter(ReportManager reportManager,
+                                 ScheduleTemplateDao scheduleTemplateDao,
+                                 OscarAppointmentDao appointmentDao) {
+        this.reportManager = reportManager;
+        this.scheduleTemplateDao = scheduleTemplateDao;
+        this.appointmentDao = appointmentDao;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public boolean generateReport(HttpServletRequest request) {
         String templateId = request.getParameter("templateId");
-        ReportObject curReport = (new ReportManager()).getReportTemplateNoParam(templateId);
+        ReportObject curReport = reportManager.getReportTemplateNoParam(templateId);
         String date_from = request.getParameter("date_from");
         String date_to = request.getParameter("date_to");
         String provider_no = request.getParameter("provider_no");
@@ -83,16 +95,14 @@ public class UnusedMinutesReporter implements Reporter {
             int codePos;
             int latestApptHour, latestApptMin;
 
-            ScheduleTemplateDao dao = SpringUtils.getBean(ScheduleTemplateDao.class);
-            OscarAppointmentDao apptDao = SpringUtils.getBean(OscarAppointmentDao.class);
-            for (Object[] o : dao.findSchedules(ConversionUtils.fromDateString(date_from), ConversionUtils.fromDateString(date_to), provider_no)) {
+            for (Object[] o : scheduleTemplateDao.findSchedules(ConversionUtils.fromDateString(date_from), ConversionUtils.fromDateString(date_to), provider_no)) {
                 ScheduleTemplate st = (ScheduleTemplate) o[0];
                 ScheduleDate sd = (ScheduleDate) o[1];
 
                 timecodes = st.getTimecode();
                 duration = dayMins / timecodes.length();
 
-                List<Appointment> appts = apptDao.findByDateAndProvider(sd.getDate(), provider_no);
+                List<Appointment> appts = appointmentDao.findByDateAndProvider(sd.getDate(), provider_no);
 
                 codePos = 0;
                 latestApptHour = latestApptMin = 0;

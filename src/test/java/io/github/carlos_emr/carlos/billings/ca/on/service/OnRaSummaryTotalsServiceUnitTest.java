@@ -44,12 +44,9 @@ import static org.mockito.Mockito.when;
 /**
  * Unit tests for {@link OnRaSummaryTotalsService}.
  *
- * <p>Pre-fix: {@code mergeTotals} silently returned on
- * {@code NumberFormatException(raNoStr)} or when the header lookup returned
- * null — the caller (ViewOnGenRaSummary2Action) trusted the merge succeeded
- * and the operator's grid silently drifted out of sync. Now both paths throw
- * {@link BillingValidationException} so the struts exception-mapping renders
- * the validation page.
+ * <p>A number that is no number and a remittance that does not exist are refused with
+ * {@link BillingValidationException}: a summary whose totals were not stored would
+ * otherwise look like one that was.
  *
  * @since 2026-04-30
  */

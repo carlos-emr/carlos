@@ -29,31 +29,41 @@
 
 --%>
 <%--
-    View for AppointmentAddRecord2Action.
+    View for AppointmentBookingController.
     Renders the result of an appointment creation.
 
-    Request attributes (set by action):
-        success          (Boolean) - true when appointment was persisted
-        apptId           (int) - newly created appointment ID
-        printReceipt     (Boolean) - true when print receipt popup should open
-        waitingListName  (String, optional) - name of the waiting list entry to prompt removal
-        waitingListId    (Integer, optional) - waiting list entry ID
+    Request attributes (set by the controller):
+        success                  (Boolean) - true when appointment was persisted
+        apptId                   (int) - newly created appointment ID
+        printReceipt             (Boolean) - true when print receipt popup should open
+        waitingListName          (String, optional) - name of the waiting list entry to prompt removal
+        waitingListId            (Integer, optional) - waiting list entry ID
         waitingListDemographicNo (String, optional) - demographic no for waiting list removal
 
     @since 2026-04-05
 --%>
-<%@ page contentType="text/html;charset=UTF-8" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/appointment/appointmentResult.js" defer="defer"/>
     </head>
     <body>
-    <center>
+    <c:set var="receiptUrl" value=""/>
+    <c:if test="${success and printReceipt}">
+        <c:set var="receiptUrl" value="${pageContext.request.contextPath}/appointment/printappointment?appointment_no=${carlos:forUriComponent(apptId)}"/>
+    </c:if>
+    <center data-start="appointment.addResult"
+            data-success="${success ? 'true' : 'false'}"
+            data-receipt-url="${carlos:forHtmlAttribute(receiptUrl)}">
         <table border="0" cellspacing="0" cellpadding="0" width="90%">
             <tr bgcolor="#486ebd">
                 <th align="CENTER"><font face="Helvetica" color="#FFFFFF">
@@ -67,15 +77,11 @@
              (issue #4673). --%>
         <c:if test="${not empty requestScope.waitingListName}">
             <form name="updateWLFrm" method="post"
-                  action="${pageContext.request.contextPath}/waitinglist/RemoveFromWaitingList">
+                  action="${pageContext.request.contextPath}/waitinglist/RemoveFromWaitingList"
+                  data-waiting-list-prefix="Click OK to remove patient from the waiting list: "
+                  data-waiting-list-name="${carlos:forHtmlAttribute(requestScope.waitingListName)}">
                 <input type="hidden" name="listId" value="${carlos:forHtmlAttribute(requestScope.waitingListId)}"/>
                 <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(requestScope.waitingListDemographicNo)}"/>
-                <script language="JavaScript">
-                    var removeList = confirm("Click OK to remove patient from the waiting list: ${carlos:forJavaScript(requestScope.waitingListName)}");
-                    if (removeList) {
-                        document.forms[0].submit();
-                    }
-                </script>
             </form>
         </c:if>
 
@@ -83,12 +89,6 @@
             <c:when test="${success}">
                 <p>
                 <h1><fmt:message key="appointment.addappointment.msgAddSuccess"/></h1>
-                <script language="JavaScript">
-                    <c:if test="${printReceipt}">
-                    popupPage(350, 750, '${pageContext.request.contextPath}/appointment/printappointment?appointment_no=${carlos:forJavaScript(carlos:forUriComponent(apptId))}');
-                    </c:if>
-                    <%@ include file="refreshScheduleAndClose.jspf" %>
-                </script>
             </c:when>
             <c:otherwise>
                 <p>
@@ -99,7 +99,7 @@
         <p></p>
         <hr width="90%"/>
         <form>
-            <input type="button" value="<fmt:message key="global.btnClose"/>" onClick="closeit()">
+            <input type="button" value="<fmt:message key="global.btnClose"/>" data-on-click="appointment.refreshAndClose">
         </form>
     </center>
     </body>

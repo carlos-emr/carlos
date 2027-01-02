@@ -27,213 +27,88 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
---%>
+    Modifications by CARLOS Contributors, 2026.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
+--%>
 <%--
     Chart Forms list (formlist.jsp), served by /encounter/ViewFormlist.
-    Lists every saved form of one patient, grouped by form type, newest first
-    within each type, and pages through them ten rows at a time.
-
-    Parameters:
-      demographic_no  the patient whose forms are listed
-      provider_no     optional; carried into each form link and the paging links
-      limit1          index of the first row shown, counted across all form types
-      limit2          rows per page
-
-    The page window and its Previous/Next links are worked out over the whole
-    list by FormListPageCalculator, so a page never holds more than limit2 rows
-    whichever form types they come from (issue #5684). A row's "(current)"
-    label and highlight still depend on the row before it in its form type, so
-    every row is walked and only the page's rows are rendered.
-
-    A record that this installation cannot open is listed with a warning, and its
-    link leads to the explanation. What could not be read at all is said above the
-    list, so that it is never taken for "no forms".
-
+    Lists every saved form of one patient, grouped by form type, newest first within each type,
+    and pages through them with FormListPageCalculator via CarlosFormListViewModelAssembler.
     @since 2001 (original), paging restored 2026-11-05
 --%>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
-<fmt:setBundle basename="oscarResources"/>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_eChart" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_eChart");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page
-        import="io.github.carlos_emr.carlos.encounter.data.*" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.data.EctFormData" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.data.FormListPageCalculator" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.form.engine.history.ChartForms" %>
-<%@ page import="io.github.carlos_emr.carlos.form.engine.history.FormHistory" %>
-<%@ page import="io.github.carlos_emr.carlos.form.engine.history.HistoryEntry" %>
-<%@ page import="io.github.carlos_emr.carlos.form.engine.status.HandlerProblem" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.PatientRecordAccess" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="java.util.ArrayList" %>
-<%@ page import="java.util.List" %>
-<%@ page import="java.util.Objects" %>
-
-<%
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    String provNo = request.getParameter("provider_no");
-    String demoNo = request.getParameter("demographic_no");
-    String deepcolor = "#CCCCFF", weakcolor = "#EEEEFF", tableTitle = "#99ccff";
-%>
-
-<%
-    String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(demoNo);
-    if (patient == null) {
-        response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-        return;
-    }
-    ChartForms chartForms;
-    try {
-        chartForms = SpringUtils.getBean(FormHistory.class).chart(loggedInInfo, Integer.parseInt(patient));
-    } catch (SecurityException noAccess) {
-        response.sendRedirect(request.getContextPath() + "/securityError?type=_form");
-        return;
-    }
-
-    // Every form type's rows are loaded before any is rendered: the page window is counted
-    // across all form types, so its bounds and the Next link need the whole list's size.
-    List<EctFormData.PatientForm[]> patientFormsByType = new ArrayList<EctFormData.PatientForm[]>();
-    int totalFormRows = 0;
-    for (List<HistoryEntry> records : chartForms.byForm(EctFormData.CHART_ORDER)) {
-        EctFormData.PatientForm[] pforms = records.stream().map(EctFormData.PatientForm::new)
-                .sorted(EctFormData.PatientForm.CREATED_DATE_COMPARATOR).toArray(EctFormData.PatientForm[]::new);
-        patientFormsByType.add(pforms);
-        totalFormRows += pforms.length;
-    }
-    FormListPageCalculator.Page formListPage = FormListPageCalculator.calculate(
-            request.getParameter("limit1"), request.getParameter("limit2"), totalFormRows);
-
-    // Paging links keep the patient and, when the list was opened with one, the provider.
-    String formListPagingUrl = request.getContextPath() + "/encounter/ViewFormlist?demographic_no="
-            + SafeEncode.forUriComponent(demoNo)
-            + (provNo == null ? "" : "&provider_no=" + SafeEncode.forUriComponent(provNo));
-    String formListPreviousUrl = formListPagingUrl + "&limit1=" + formListPage.previousOffset()
-            + "&limit2=" + formListPage.size();
-    String formListNextUrl = formListPagingUrl + "&limit1=" + formListPage.nextOffset()
-            + "&limit2=" + formListPage.size();
-%>
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="encounter.formlist.title"/></title>
-        <link rel="stylesheet" type="text/css" href="encounterStyles.css">
-        <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/fontawesome-all.min.css">
-        <script type="text/javascript" language=javascript>
-
-            function popupPageK(winname, page) {
-                windowprops = "height=700,width=960,location=no,"
-                    + "scrollbars=yes,menubars=no,toolbars=no,resizable=yes,top=0,left=0";
-                var popup = window.open(page, winname, windowprops);
-                popup.focus();
-
-            }
-        </script>
+        <carlos:stylesheet href="/css/carlosPage.css"/>
+        <carlos:stylesheet href="/encounter/encounterStyles.css"/>
+        <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+        <carlos:stylesheet href="/css/encounter/formlist.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
     </head>
-    <body bgcolor="ivory" onLoad="setfocus()" topmargin="0" leftmargin="0"
-          rightmargin="0">
-    <table border=0 cellspacing=0 cellpadding=0 width="100%">
-        <tr bgcolor="<%=deepcolor%>">
-            <th><font face="Helvetica"><fmt:message key="encounter.formlist.msgFormList"/></font></th>
-        </tr>
-    </table>
-    <center>
-        <% for (HandlerProblem problem : chartForms.problems()) { %>
-        <p role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
-            <% if (problem.label() != null) { %><b><carlos:encode value='<%= problem.label() %>'/>:</b><% } %>
-            <carlos:encode value='<%= problem.clinical() %>'/></p>
-        <% } %>
-        <table BORDER="0" CELLPADDING="2" CELLSPACING="2" WIDTH="65%" BGCOLOR="white">
-            <tr BGCOLOR="<%=tableTitle%>">
-                <th width=35% nowrap><fmt:message key="encounter.formlist.formName"/></th>
-                <th width=30% nowrap><fmt:message key="encounter.formlist.formCreated"/></th>
-                <th width=35% nowrap><fmt:message key="encounter.formlist.formEditedTime"/></th>
-            </tr>
-
-            <%
-                int formRowIndex = 0;
-                for (int j = 0; j < patientFormsByType.size(); j++) {
-                    EctFormData.PatientForm[] pforms = patientFormsByType.get(j);
-
-                    String current = "";
-                    for (int i = 0; i < pforms.length; i++, formRowIndex++) {
-                        EctFormData.PatientForm pfrm = pforms[i];
-                        String created = pfrm.getCreated();
-
-                        // yellow highlight the key forms. formCreated is nullable, hence the
-                        // null-safe comparison. A row's highlight depends on the row before it
-                        // in its form type, so it is worked out for rows on other pages too,
-                        // and only this page's rows are rendered.
-                        boolean yellow = !Objects.equals(current, created);
-                        current = created;
-                        if (!formListPage.contains(formRowIndex)) {
-                            continue;
-                        }
-
-                        // formEdited is nullable in formBPMH; render a missing time as blank.
-                        String edited = pfrm.edited == null ? "" : pfrm.getEdited();
-                        String winName = pfrm.getFormName() + demoNo + created;
-                        int hash = Math.abs(winName.hashCode());
-                        String formUrl = request.getContextPath() + pfrm.jsp
-                                + (provNo == null ? "" : "&provNo=" + SafeEncode.forUriComponent(provNo));
-            %>
-            <tr bgcolor='<%= yellow ? "yellow" : j%2 == 0 ? (i%2 == 0 ?weakcolor:deepcolor) : (i%2 == 0 ?"white":"#eeeeee")%>'>
-                <td><a href=# onClick="popupPageK('<carlos:encode value='<%= hash + \"started\" %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= formUrl %>' context="javaScriptAttribute"/>'); return false;">
-
-                    <carlos:encode value='<%= pfrm.getFormName() + (yellow ? " (current)" : "") %>' context="html"/>
-                </a>
-                <% if (pfrm.problem != null) { %>
-                    <i class="fa-solid fa-triangle-exclamation" role="img" aria-label="<carlos:encode value='<%= pfrm.problem %>' context="htmlAttribute"/>" title="<carlos:encode value='<%= pfrm.problem %>' context="htmlAttribute"/>"></i>
-                <% } %></td>
-                <td style='text-align: center'><carlos:encode value='<%= created %>' context="html"/>
-                </td>
-                <td style='text-align: center'><carlos:encode value='<%= edited %>' context="html"/>
-                </td>
-            </tr>
-            <%
-                    }
-                }
-            %>
-            <%
-                if (formListPage.hasPrevious() || formListPage.hasNext()) {
-            %>
+    <body class="formlist-body" data-start="window-focus">
+        <table class="formlist-banner" role="presentation">
             <tr>
-                <td colspan=3 style='text-align: center'>
-                    <% if (formListPage.hasPrevious()) { %>
-                    <a href="<carlos:encode value='<%= formListPreviousUrl %>' context="htmlAttribute"/>"><fmt:message key="encounter.formlist.formLastpage"/></a>
-                    <% } %>
-                    <% if (formListPage.hasPrevious() && formListPage.hasNext()) { %>
-                    |
-                    <% } %>
-                    <% if (formListPage.hasNext()) { %>
-                    <a href="<carlos:encode value='<%= formListNextUrl %>' context="htmlAttribute"/>"><fmt:message key="encounter.formlist.formNextPage"/></a>
-                    <% } %>
-                </td>
+                <td class="heading-cell"><fmt:message key="encounter.formlist.msgFormList"/></td>
             </tr>
-            <%
-                }
-            %>
-
         </table>
-    </center>
+        <div class="formlist-container">
+            <c:forEach var="problem" items="${page.problems}">
+                <p role="alert">
+                    <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                    <c:if test="${problem.label ne null}">
+                        <strong><carlos:encode value="${problem.label}"/>:</strong>
+                    </c:if>
+                    <carlos:encode value="${problem.clinical}"/>
+                </p>
+            </c:forEach>
+            <table class="formlist-table">
+                <tr class="formlist-header-row">
+                    <th scope="col" class="formlist-col-name"><fmt:message key="encounter.formlist.formName"/></th>
+                    <th scope="col" class="formlist-col-created"><fmt:message key="encounter.formlist.formCreated"/></th>
+                    <th scope="col" class="formlist-col-edited"><fmt:message key="encounter.formlist.formEditedTime"/></th>
+                </tr>
+                <c:forEach var="row" items="${page.rows}">
+                    <tr class="${carlos:forHtmlAttribute(row.rowClass)}">
+                        <td>
+                            <%-- Keep window.opener (no rel="noopener") so form/form-completion.js can refresh this list on save. --%>
+                            <a href="${carlos:forHtmlAttribute(row.formUrl)}"
+                               data-on-click="open-window"
+                               data-window="${carlos:forHtmlAttribute(row.windowName)}"
+                               data-window-size="960x700"><carlos:encode value="${row.formName}"/><c:if test="${row.currentRow}"> (current)</c:if></a>
+                            <c:if test="${row.problem ne null}">
+                                <i class="fa-solid fa-triangle-exclamation" role="img"
+                                   aria-label="${carlos:forHtmlAttribute(row.problem)}"
+                                   title="${carlos:forHtmlAttribute(row.problem)}"></i>
+                            </c:if>
+                        </td>
+                        <td class="formlist-center"><carlos:encode value="${row.created}"/></td>
+                        <td class="formlist-center"><carlos:encode value="${row.edited}"/></td>
+                    </tr>
+                </c:forEach>
+                <c:if test="${page.hasPrevious or page.hasNext}">
+                    <tr>
+                        <td colspan="3" class="formlist-center">
+                            <c:if test="${page.hasPrevious}">
+                                <a href="${carlos:forHtmlAttribute(page.previousUrl)}"><fmt:message key="encounter.formlist.formLastpage"/></a>
+                            </c:if>
+                            <c:if test="${page.hasPrevious and page.hasNext}"> | </c:if>
+                            <c:if test="${page.hasNext}">
+                                <a href="${carlos:forHtmlAttribute(page.nextUrl)}"><fmt:message key="encounter.formlist.formNextPage"/></a>
+                            </c:if>
+                        </td>
+                    </tr>
+                </c:if>
+            </table>
+        </div>
     </body>
 </html>

@@ -28,305 +28,59 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-
-<%@page import="org.apache.commons.lang3.StringUtils" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin.reporting" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin.reporting");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpreadsheetCsv" %>
-<%@page import="io.github.carlos_emr.carlos.report.data.DemographicSets, io.github.carlos_emr.carlos.demographic.data.*, java.util.*, io.github.carlos_emr.carlos.providers.data.*, io.github.carlos_emr.carlos.util.*, io.github.carlos_emr.carlos.report.ClinicalReports.*, io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.*" %>
-<%@page import="org.apache.commons.csv.CSVFormat,org.apache.commons.csv.CSVPrinter" %>
-<%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString" %>
-<%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBeanHandler" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean" %>
-<%@ page import="io.github.carlos_emr.carlos.report.ClinicalReports.ReportEvaluator" %>
-<%@ page import="io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalReportManager" %>
-<%@ page import="io.github.carlos_emr.carlos.report.ClinicalReports.Numerator" %>
-<%@ page import="io.github.carlos_emr.carlos.report.ClinicalReports.Denominator" %>
-<%@ page import="io.github.carlos_emr.carlos.providers.data.ProviderData" %>
+<%--
+    Clinical Reports page rendered from ClinicalReportsViewModel prepared by
+    ClinicalReportsViewModelAssembler. Formula-guarded CSV drafts are assembled server-side.
+    @since 2027-01-01
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-
-
-<%@ page import="io.github.carlos_emr.carlos.utility.TableSortValues" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%
-    String provider = (String) session.getAttribute("user");
-
-    String numeratorId = (String) request.getAttribute("numeratorId");
-    String denominatorId = (String) request.getAttribute("denominatorId");
-
-    ClinicalReportManager reports = ClinicalReportManager.getInstance();
-
-    List<Denominator> denominatorList = reports.getDenominatorList();
-    List<Numerator> numeratorList = reports.getNumeratorList();
-
-    Hashtable rep = new Hashtable();
-    Hashtable repNum = new Hashtable();
-
-
-    Integer max_numerator = (Integer) request.getAttribute("max_numerator");
-
-    Hashtable arrRepNum[] = new Hashtable[11];
-    for (int x = 0; x < 11; x++) {
-        arrRepNum[x] = new Hashtable();
-    }
-    Object numer_val[] = new Object[11];
-    Object numer_startDate[] = new Object[11];
-    Object numer_endDate[] = new Object[11];
-
-    String arrNumeratorId[] = new String[11];
-    for (int x = 0; x < 11; x++) {
-        arrNumeratorId[x] = (String) request.getAttribute("numerator" + x + "Id");
-    }
-
-
-    EctMeasurementTypesBeanHandler hd = new EctMeasurementTypesBeanHandler();
-    Vector<EctMeasurementTypesBean> vec = hd.getMeasurementTypeVector();
-
-    HashMap measurementTitles = new HashMap();
-    for (EctMeasurementTypesBean measurementTypes : vec) {
-        measurementTitles.put(measurementTypes.getType(), measurementTypes.getTypeDisplayName());
-    }
-
-
-    DemographicSets demoSets = new DemographicSets();
-    List<String> demoSetList = demoSets.getDemographicSets();
-
-    List<Map<String, String>> providers = ProviderData.getProviderList();
-
-    String[] headings = (String[]) request.getAttribute("showfields");
-%>
-
-
-<html>
-
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="report.ClinicalReports.title"/></title>
-        <base href="<carlos:encode value='<%= request.getContextPath() + "/" %>' context="htmlAttribute"/>">
-        <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css">
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/calendar/calendar.css" title="win2k-cold-1"/>
-
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar.js"></script>
-        <script type="text/javascript"
-                src="<%= request.getContextPath() %>/share/calendar/lang/<fmt:message key="global.javascript.calendar"/>"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
-
-        <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-
-
-        <style type="text/css">
-            table.outline {
-                margin-top: 50px;
-                border-bottom: 1pt solid #888888;
-                border-left: 1pt solid #888888;
-                border-top: 1pt solid #888888;
-                border-right: 1pt solid #888888;
-            }
-
-            table.grid {
-                border-bottom: 1pt solid #888888;
-                border-left: 1pt solid #888888;
-                border-top: 1pt solid #888888;
-                border-right: 1pt solid #888888;
-            }
-
-            td.gridTitles {
-                border-bottom: 2pt solid #888888;
-                font-weight: bold;
-                text-align: center;
-            }
-
-            td.gridTitlesWOBottom {
-                font-weight: bold;
-                text-align: center;
-            }
-
-            td.middleGrid {
-                border-left: 1pt solid #888888;
-                border-right: 1pt solid #888888;
-                text-align: center;
-            }
-        </style>
-
-        <style type="text/css">
-
-            table.results {
-                margin-top: 3px;
-                margin-left: 3px;
-                /*border-bottom: 1pt solid #888888;
-                border-left: 1pt solid #888888;
-                border-top: 1pt solid #888888;
-                border-right: 1pt solid #888888;*/
-                border: 1pt solid #888888;
-                border-collapse: collapse;
-            }
-
-            table.results th {
-                border: 1px solid grey;
-                padding: 2px;
-                text-decoration: none;
-            }
-
-            table.results td {
-                border: 1px solid lightgrey;
-                padding-left: 2px;
-                padding-right: 2px;
-            }
-
-            tr.red td {
-                background-color: red;
-                padding-left: 2px;
-                padding-right: 2px;
-            }
-        </style>
-
-
-        <script type="text/javascript">
-            var denominator_fields = new Array();
-            var denom_xtras;
-            denominator_fields[denominator_fields.length] = "denominator_provider_no";
-            denominator_fields[1] = "denominator_patientSet";
-
-
-            function processExtraFields(t) {
-                var currentDenom = t.options[t.selectedIndex].value;
-                //console.log(currentDenom);
-                //Hide all extra denom fields
-                for (i = 0; i < denominator_fields.length; i++) {
-                    document.getElementById(denominator_fields[i]).style.display = 'none';
-                }
-                try {
-                    var fields_to_turn_on = denom_xtras[currentDenom];
-                    //console.log("fields to turn on " + fields_to_turn_on[0]);
-                    //get list of extra
-                    for (i = 0; i < fields_to_turn_on.length; i++) {
-                        //console.log(i+" "+document.getElementById(fields_to_turn_on[i]).style.display);
-                        document.getElementById(fields_to_turn_on[i]).style.display = '';
-                        //console.log(i+" "+document.getElementById(fields_to_turn_on[i]).style.display);
-                    }
-                } catch (e) {
-
-                }
-
-                //console.log("going out");
-            }
-
-
-            var numerator_fields = new Array();
-            var numer_xtras;
-            numerator_fields[numerator_fields.length] = "numerator_measurements";
-            numerator_fields[1] = "numerator_value";
-            numerator_fields[2] = "numerator_startDate";
-            numerator_fields[3] = "numerator_endDate";
-
-
-            function processExtraFieldsNumerator(t) {
-                var currentDenom = t.options[t.selectedIndex].value;
-                //console.log(currentDenom);
-                //Hide all extra denom fields
-                for (i = 0; i < numerator_fields.length; i++) {
-                    document.getElementById(numerator_fields[i]).style.display = 'none';
-                }
-                try {
-                    var fields_to_turn_on = numer_xtras[currentDenom];
-                    //console.log("fields to turn on " + fields_to_turn_on[0]);
-                    //get list of extra
-                    for (i = 0; i < fields_to_turn_on.length; i++) {
-                        //console.log(i+" "+document.getElementById(fields_to_turn_on[i]).style.display);
-                        document.getElementById(fields_to_turn_on[i]).style.display = '';
-                        //console.log(i+" "+document.getElementById(fields_to_turn_on[i]).style.display);
-                    }
-                } catch (e) {
-
-                }
-
-                //console.log("going out");
-            }
-
-
-            <%
-            for(int x=0;x<11;x++) {
-            %>
-            var numerator<%=x%>_fields = new Array();
-            var numer<%=x%>_xtras;
-            numerator<%=x%>_fields[numerator<%=x%>_fields.length] = "numerator<%=x%>_measurements";
-            numerator<%=x%>_fields[1] = "numerator<%=x%>_value";
-            numerator<%=x%>_fields[2] = "numerator<%=x%>_startDate";
-            numerator<%=x%>_fields[3] = "numerator<%=x%>_endDate";
-
-
-            function processExtraFieldsNumerator<%=x%>(t) {
-                var currentDenom = t.options[t.selectedIndex].value;
-
-                for (i = 0; i < numerator<%=x%>_fields.length; i++) {
-                    document.getElementById(numerator<%=x%>_fields[i]).style.display = 'none';
-                }
-
-                try {
-                    var fields_to_turn_on = numer<%=x%>_xtras[currentDenom];
-
-                    for (i = 0; i < fields_to_turn_on.length; i++) {
-                        document.getElementById(fields_to_turn_on[i]).style.display = '';
-                    }
-                } catch (e) {
-
-                }
-            }
-
-            <% } %>
-
-
-            var num_numerators = 0;
-
-            function showNextNumerator() {
-                if (num_numerators <= 11) {
-                    $("#fieldNumerator" + num_numerators).show();
-                    num_numerators++;
-                    if (num_numerators > 11) {
-                        $("#addNumeratorBtn").hide();
-                    }
-                }
-            }
-
-            <%if(max_numerator != null) {%>
-            $(document).ready(function () {
-                var maxNumerator = <%=max_numerator%>;
-                if (maxNumerator != -1) {
-                    for (var x = 0; x <= maxNumerator; x++) {
-                        showNextNumerator();
-                    }
-                }
-            });
-            <%}%>
-        </script>
-
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/share/css/OscarStandardLayout.css"/>
+        <carlos:stylesheet href="/share/calendar/calendar.css" media="all" title="win2k-cold-1"/>
+        <carlos:stylesheet href="/css/report/clinicalReports.css"/>
+        <carlos:script src="/share/calendar/calendar.js" defer="defer"/>
+        <c:choose>
+            <c:when test="${page.calendarLang eq 'calendar-fr.js'}">
+                <carlos:script src="/share/calendar/lang/calendar-fr.js" defer="defer"/>
+            </c:when>
+            <c:when test="${page.calendarLang eq 'calendar-es.js'}">
+                <carlos:script src="/share/calendar/lang/calendar-es.js" defer="defer"/>
+            </c:when>
+            <c:when test="${page.calendarLang eq 'calendar-pl.js'}">
+                <carlos:script src="/share/calendar/lang/calendar-pl.js" defer="defer"/>
+            </c:when>
+            <c:when test="${page.calendarLang eq 'calendar-pt.js'}">
+                <carlos:script src="/share/calendar/lang/calendar-pt.js" defer="defer"/>
+            </c:when>
+            <c:otherwise>
+                <carlos:script src="/share/calendar/lang/calendar-en.js" defer="defer"/>
+            </c:otherwise>
+        </c:choose>
+        <carlos:script src="/share/calendar/calendar-setup.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/report/clinicalReports.js" defer="defer"/>
         <%@ include file="/WEB-INF/jsp/common/carlosTableAssets.jspf" %>
     </head>
-
     <body class="BodyStyle" vlink="#0000FF">
-    <!--  -->
+    <fmt:message key="report.ClinicalReports.btnAddNumerator" var="btnAddNumeratorLabel"/>
+    <fmt:message key="report.ClinicalReports.btnEvaluate" var="btnEvaluateLabel"/>
+    <fmt:message key="report.ClinicalReports.msgExporttoCSV" var="btnExportCsvLabel"/>
+    <fmt:message key="report.ClinicalReports.msgExporttoXLS" var="btnExportXlsLabel"/>
+    <div id="clinicalReportsRoot"
+         data-start="report.clinical"
+         data-clinical-config="${carlos:forJsonAttribute(page.clientConfig)}">
     <table class="MainTable" id="scrollNumber1" name="encounterTable">
         <tr class="MainTableTopRow">
             <td class="MainTableTopRowLeftColumn" width="100">
@@ -335,16 +89,11 @@
             <td class="MainTableTopRowRightColumn">
                 <table class="TopStatusBar">
                     <tr>
-                        <td>
-                            <carlos:encode value='<%= (String) request.getAttribute("name") %>'/>
-                        </td>
-                        <td>&nbsp;
-
-                        </td>
+                        <td><carlos:encode value="${page.reportName}"/></td>
+                        <td>&nbsp;</td>
                         <td style="text-align:right">
-                            <a
-                                href="<%=request.getContextPath()%>/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a>
-                            | <a href="<%=request.getContextPath()%>/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a>
+                            <a href="${pageContext.request.contextPath}/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a>
+                            | <a href="${pageContext.request.contextPath}/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a>
                         </td>
                     </tr>
                 </table>
@@ -353,589 +102,230 @@
         <tr>
             <td class="MainTableLeftColumn" valign="top">
                 &nbsp;
-                <%
-                    ArrayList<ReportEvaluator> arrList = (ArrayList) session.getAttribute("ClinicalReports");
-                    if (arrList != null) {
-                %>
-                <%-- A form, not a link: the remove route accepts only the form post. --%>
-                <form method="post" action="<%= request.getContextPath() %>/report/RemoveClinicalReport" style="display:inline;">
-                    <input type="hidden" name="clear" value="yes"/>
-                    <a href="javascript:void(0);" onclick="this.closest('form').submit();"><fmt:message key="report.ClinicalReports.msgClear"/></a>
+                <c:if test="${not empty page.historyItems}">
+                <form method="post" action="${pageContext.request.contextPath}/report/RemoveAllClinicalReports" class="clinical-report-inline-form">
+                    <button type="submit" class="clinical-report-action-link"><fmt:message key="report.ClinicalReports.msgClear"/></button>
                 </form>
-                <ul style="list-style-type:square; margin-left:1px;padding-left:4px;padding-top:2px;margin-top:2px;">
-                    <% for (int i = 0; i < arrList.size(); i++) {
-                        ReportEvaluator re = arrList.get(i);
-                    %>
-                    <li title="<carlos:encode value='<%= re.getName() %>' context="htmlAttribute"/>"><%=re.getNumeratorCount()%> / <%=re.getDenominatorCount()%>&nbsp;
-                        <a style="text-decoration:none;" target="_blank" href="<carlos:encode value='<%= request.getContextPath() + "/report/ViewReportExport?key=" + re.getKey() %>' context="htmlAttribute"/>"><fmt:message key="report.ClinicalReports.msgCSV"/></a>&nbsp;
-                        <form method="post" action="<%= request.getContextPath() %>/report/RemoveClinicalReport" style="display:inline;">
-                            <input type="hidden" name="key" value="<carlos:encode value='<%= re.getKey() %>' context="htmlAttribute"/>"/>
-                            <a style="text-decoration:none;" href="javascript:void(0);" onclick="this.closest('form').submit();"><fmt:message key="report.ClinicalReports.msgDel"/></a>
+                <ul class="clinical-report-history-list">
+                    <c:forEach var="historyItem" items="${page.historyItems}">
+                    <li title="${carlos:forHtmlAttribute(historyItem.name)}"><carlos:encode value="${historyItem.numeratorCount}"/> / <carlos:encode value="${historyItem.denominatorCount}"/>&nbsp;
+                        <a style="text-decoration:none;" target="_blank" rel="noopener"
+                           href="${pageContext.request.contextPath}/report/ViewReportExport?key=${carlos:forUriComponent(historyItem.key)}"><fmt:message key="report.ClinicalReports.msgCSV"/></a>&nbsp;
+                        <form method="post" action="${pageContext.request.contextPath}/report/RemoveClinicalReport" class="clinical-report-inline-form">
+                            <input type="hidden" name="key" value="${carlos:forHtmlAttribute(historyItem.key)}"/>
+                            <button type="submit" class="clinical-report-action-link"><fmt:message key="report.ClinicalReports.msgDel"/></button>
                         </form>
                     </li>
-                    <% }%>
+                    </c:forEach>
                 </ul>
-                <a style="text-decoration:none;" target="_blank" href="<%= request.getContextPath() %>/report/ViewReportExport"><fmt:message key="report.ClinicalReports.msgCSV"/></a>
-                <%}%>
-
+                <a style="text-decoration:none;" target="_blank" rel="noopener" href="${pageContext.request.contextPath}/report/ViewReportExport"><fmt:message key="report.ClinicalReports.msgCSV"/></a>
+                </c:if>
             </td>
             <td valign="top" class="MainTableRightColumn">
                 <div>
-                    <%-- A numerator or denominator that is not in the list: a stale page, or a changed report file. --%>
-                    <% if (Boolean.TRUE.equals(request.getAttribute("clinicalReportUnknown"))) { %>
-                    <p class="clinical-report-unknown" role="alert"><fmt:message key="report.ClinicalReports.unknownReport"/></p>
-                    <% } %>
-                    <% if (Boolean.TRUE.equals(request.getAttribute("clinicalReportInvalidValue"))) { %>
-                    <p class="clinical-report-invalid-value" role="alert"><fmt:message key="report.ClinicalReports.invalidValue"/></p>
-                    <% } %>
+                    <c:if test="${page.unknownReport}">
+                        <p class="clinical-report-unknown" role="alert"><fmt:message key="report.ClinicalReports.unknownReport"/></p>
+                    </c:if>
+                    <c:if test="${page.invalidValue}">
+                        <p class="clinical-report-invalid-value" role="alert"><fmt:message key="report.ClinicalReports.invalidValue"/></p>
+                    </c:if>
                     <fieldset>
                         <form action="${pageContext.request.contextPath}/RunClinicalReport" method="post">
-                            <!--
-                            <label for="asOfDate" >As Of Date:</label><input type="text" name="asOfDate" id="asOfDate" value="<%=""%>" size="9" > <a id="date"><img title="Calendar" src="<%= request.getContextPath() %>/images/cal.gif" alt="Calendar" border="0" /></a> <br>
-                            -->
                             <fieldset>
                                 <legend><fmt:message key="report.ClinicalReports.msgNumerator"/></legend>
-
-                                <select name="numerator" id="numerator"
-                                        onchange="javascript:processExtraFieldsNumerator(this)">
-                                    <%
-                                        for (Numerator n : numeratorList) {
-                                            if (n.hasReplaceableValues()) {
-                                                repNum.put(n.getId(), n.getReplaceableKeys());
-                                            }
-
-                                    %>
-                                    <option value="<carlos:encode value='<%= n.getId() %>' context="htmlAttribute"/>"  <%=sel(numeratorId, n.getId())%> ><carlos:encode value='<%= n.getNumeratorName() %>'/>
-                                    </option>
-                                    <%}%>
+                                <select name="numerator" id="numerator" data-on-change="report.clinical.updateNumerator">
+                                    <c:forEach var="opt" items="${page.numeratorOptions}">
+                                        <option value="${carlos:forHtmlAttribute(opt.value)}"<c:if test="${opt.selected}"> selected</c:if>><carlos:encode value="${opt.label}"/></option>
+                                    </c:forEach>
                                 </select>
-
                                 <select id="numerator_measurements" name="numerator_measurements">
-                                    <% for (EctMeasurementTypesBean measurementTypes : vec) {%>
-                                    <option value="<%=SafeEncode.forHtmlAttribute(measurementTypes.getType())%>"  <%=sel(measurementTypes.getType(), "" + request.getAttribute("numerator_measurements"))%>   ><%=SafeEncode.forHtmlContent(measurementTypes.getTypeDisplayName())%>
-                                        (<%=SafeEncode.forHtmlContent(measurementTypes.getType())%>) (<%=SafeEncode.forHtmlContent(measurementTypes.getMeasuringInstrc()) %>)
-                                    </option>
-                                    <% }%>
+                                    <c:forEach var="opt" items="${page.measurementOptions}">
+                                        <option value="${carlos:forHtmlAttribute(opt.value)}"<c:if test="${opt.selected}"> selected</c:if>><carlos:encode value="${opt.label}"/></option>
+                                    </c:forEach>
                                 </select>
                                 <div id="numerator_value">
-                                    <%
-                                        numer_val[0] = "";
-                                        if (request.getAttribute("numerator_value") != null) {
-                                            numer_val[0] = request.getAttribute("numerator_value");
-                                        }
-                                    %>
-                                    <fmt:message key="report.ClinicalReports.msgValue"/> : <input type="text"
-                                                                                                   name="numerator_value"
-                                                                                                   value="<carlos:encode value='<%= String.valueOf(numer_val[0]) %>' context="htmlAttribute"/>"><br>
-
+                                    <fmt:message key="report.ClinicalReports.msgValue"/> :
+                                    <input type="text" name="numerator_value" value="${carlos:forHtmlAttribute(page.primaryNumeratorValue)}"><br>
                                 </div>
                                 <div id="numerator_startDate">
-                                    <%
-                                        numer_startDate[0] = "";
-                                        if (request.getAttribute("numerator_startDate") != null) {
-                                            numer_startDate[0] = request.getAttribute("numerator_startDate");
-                                        }
-                                    %>
-                                    Start Date : <input type="text" name="numerator_startDate"
-                                                        value="<carlos:encode value='<%= String.valueOf(numer_startDate[0]) %>' context="htmlAttribute"/>"><br>
-
+                                    Start Date :
+                                    <input type="text" name="numerator_startDate" value="${carlos:forHtmlAttribute(page.primaryNumeratorStartDate)}"><br>
                                 </div>
                                 <div id="numerator_endDate">
-                                    <%
-                                        numer_endDate[0] = "";
-                                        if (request.getAttribute("numerator_endDate") != null) {
-                                            numer_endDate[0] = request.getAttribute("numerator_endDate");
-                                        }
-                                    %>
-                                    End Date : <input type="text" name="numerator_endDate"
-                                                      value="<carlos:encode value='<%= String.valueOf(numer_endDate[0]) %>' context="htmlAttribute"/>"><br>
-
+                                    End Date :
+                                    <input type="text" name="numerator_endDate" value="${carlos:forHtmlAttribute(page.primaryNumeratorEndDate)}"><br>
                                 </div>
-
                                 <br/>
                             </fieldset>
 
-
-                            <!-- start of extra numerators -->
-
-                            <%for (int i = 0; i < 11; i++) { %>
-
-                            <fieldset style="display:none" id="fieldNumerator<%=i%>">
+                            <c:forEach var="extra" items="${page.extraNumerators}">
+                            <fieldset class="clinical-report-extra-numerator" id="fieldNumerator${carlos:forHtmlAttribute(extra.index)}">
                                 <legend><fmt:message key="report.ClinicalReports.msgNumerator"/></legend>
-
-                                <select name="numerator<%=i %>" id="numerator<%=i %>"
-                                        onchange="javascript:processExtraFieldsNumerator<%=i %>(this)">
+                                <select name="numerator${carlos:forHtmlAttribute(extra.index)}"
+                                        id="numerator${carlos:forHtmlAttribute(extra.index)}"
+                                        data-on-change="report.clinical.updateExtraNumerator"
+                                        data-index="${carlos:forHtmlAttribute(extra.index)}">
                                     <option value=""><fmt:message key="report.ClinicalReports.selectBelow"/></option>
-                                    <%
-                                        for (Numerator n : numeratorList) {
-                                            if (n.hasReplaceableValues()) {
-                                                arrRepNum[i].put(n.getId(), n.getReplaceableKeys());
-                                            }
-
-                                    %>
-                                    <option value="<carlos:encode value='<%= n.getId() %>' context="htmlAttribute"/>"  <%=sel(arrNumeratorId[i], n.getId())%> ><carlos:encode value='<%= n.getNumeratorName() %>'/>
-                                    </option>
-                                    <%}%>
+                                    <c:forEach var="opt" items="${extra.numeratorOptions}">
+                                        <option value="${carlos:forHtmlAttribute(opt.value)}"<c:if test="${opt.selected}"> selected</c:if>><carlos:encode value="${opt.label}"/></option>
+                                    </c:forEach>
                                 </select>
-
-                                <select id="numerator<%=i %>_measurements" name="numerator<%=i %>_measurements">
-                                    <% for (EctMeasurementTypesBean measurementTypes : vec) {%>
-                                    <option value="<%=SafeEncode.forHtmlAttribute(measurementTypes.getType())%>"  <%=sel(measurementTypes.getType(), "" + request.getAttribute("numerator" + i + "_measurements"))%>   ><%=SafeEncode.forHtmlContent(measurementTypes.getTypeDisplayName())%>
-                                        (<%=SafeEncode.forHtmlContent(measurementTypes.getType())%>) (<%=SafeEncode.forHtmlContent(measurementTypes.getMeasuringInstrc()) %>)
-                                    </option>
-                                    <% }%>
+                                <select id="numerator${carlos:forHtmlAttribute(extra.index)}_measurements"
+                                        name="numerator${carlos:forHtmlAttribute(extra.index)}_measurements">
+                                    <c:forEach var="opt" items="${extra.measurementOptions}">
+                                        <option value="${carlos:forHtmlAttribute(opt.value)}"<c:if test="${opt.selected}"> selected</c:if>><carlos:encode value="${opt.label}"/></option>
+                                    </c:forEach>
                                 </select>
-                                <div id="numerator<%=i %>_value">
-                                    <%
-                                        numer_val[i] = "";
-                                        if (request.getAttribute("numerator" + i + "_value") != null) {
-                                            numer_val[i] = request.getAttribute("numerator" + i + "_value");
-                                        }
-                                    %>
-                                    <fmt:message key="report.ClinicalReports.msgValue"/> : <input type="text"
-                                                                                                   name="numerator<%=i %>_value"
-                                                                                                   value="<carlos:encode value='<%= String.valueOf(numer_val[i]) %>' context="htmlAttribute"/>"><br>
-
+                                <div id="numerator${carlos:forHtmlAttribute(extra.index)}_value">
+                                    <fmt:message key="report.ClinicalReports.msgValue"/> :
+                                    <input type="text" name="numerator${carlos:forHtmlAttribute(extra.index)}_value"
+                                           value="${carlos:forHtmlAttribute(extra.criteriaValue)}"><br>
                                 </div>
-                                <div id="numerator<%=i %>_startDate">
-                                    <%
-                                        numer_startDate[i] = "";
-                                        if (request.getAttribute("numerator" + i + "_startDate") != null) {
-                                            numer_startDate[i] = request.getAttribute("numerator" + i + "_startDate");
-                                        }
-                                    %>
-                                    Start Date : <input type="text" name="numerator<%=i %>_startDate"
-                                                        value="<carlos:encode value='<%= String.valueOf(numer_startDate[i]) %>' context="htmlAttribute"/>"><br>
-
+                                <div id="numerator${carlos:forHtmlAttribute(extra.index)}_startDate">
+                                    Start Date :
+                                    <input type="text" name="numerator${carlos:forHtmlAttribute(extra.index)}_startDate"
+                                           value="${carlos:forHtmlAttribute(extra.startDate)}"><br>
                                 </div>
-                                <div id="numerator<%=i %>_endDate">
-                                    <%
-                                        numer_endDate[i] = "";
-                                        if (request.getAttribute("numerator" + i + "_endDate") != null) {
-                                            numer_endDate[i] = request.getAttribute("numerator" + i + "_endDate");
-                                        }
-                                    %>
-                                    End Date : <input type="text" name="numerator<%=i %>_endDate"
-                                                      value="<carlos:encode value='<%= String.valueOf(numer_endDate[i]) %>' context="htmlAttribute"/>"><br>
-
+                                <div id="numerator${carlos:forHtmlAttribute(extra.index)}_endDate">
+                                    End Date :
+                                    <input type="text" name="numerator${carlos:forHtmlAttribute(extra.index)}_endDate"
+                                           value="${carlos:forHtmlAttribute(extra.endDate)}"><br>
                                 </div>
                                 <br/>
                             </fieldset>
+                            </c:forEach>
 
-                            <% } %>
-                            <!-- end of extra numerators -->
-
-                            <input type="button" value="<fmt:message key='report.ClinicalReports.btnAddNumerator'/>" onClick="showNextNumerator()"
-                                   id="addNumeratorBtn"/>
+                            <input type="button" value="${carlos:forHtmlAttribute(btnAddNumeratorLabel)}"
+                                   data-on-click="report.clinical.addNumerator" id="addNumeratorBtn"/>
                             <br/>
                             <br/>
 
                             <fieldset>
                                 <legend><fmt:message key="report.ClinicalReports.msgDenominator"/></legend>
-
-                                <select id="denominator" name="denominator"
-                                        onchange="javascript:processExtraFields(this)">
-                                    <%
-                                        for (Denominator d : denominatorList) {
-                                            if (d.hasReplaceableValues()) {
-                                                rep.put(d.getId(), d.getReplaceableKeys());
-                                            }
-                                    %>
-                                    <option value="<carlos:encode value='<%= d.getId() %>' context="htmlAttribute"/>" <%=sel(denominatorId, d.getId())%> ><carlos:encode value='<%= d.getDenominatorName() %>'/>
-                                    </option>
-                                    <%}%>
+                                <select id="denominator" name="denominator" data-on-change="report.clinical.updateDenominator">
+                                    <c:forEach var="opt" items="${page.denominatorOptions}">
+                                        <option value="${carlos:forHtmlAttribute(opt.value)}"<c:if test="${opt.selected}"> selected</c:if>><carlos:encode value="${opt.label}"/></option>
+                                    </c:forEach>
                                 </select>
-
-                                <%
-                                    String defaultDenominatorProviderNo = provider;
-                                    if (request.getAttribute("denominator_provider_no") != null) {
-                                        defaultDenominatorProviderNo = (String) request.getAttribute("denominator_provider_no");
-                                    }
-                                %>
                                 <select id="denominator_provider_no" name="denominator_provider_no">
-                                    <%for (Map<String, String> h : providers) {%>
-                                    <option value="<carlos:encode value='<%= h.get("providerNo") %>' context="htmlAttribute"/>" <%= (h.get("providerNo").equals(defaultDenominatorProviderNo) ? " selected" : "")%>><carlos:encode value='<%= h.get("lastName") %>'/> <carlos:encode value='<%= h.get("firstName") %>'/>
-                                    </option>
-                                    <%}%>
+                                    <c:forEach var="opt" items="${page.providerOptions}">
+                                        <option value="${carlos:forHtmlAttribute(opt.value)}"<c:if test="${opt.selected}"> selected</c:if>><carlos:encode value="${opt.label}"/></option>
+                                    </c:forEach>
                                 </select>
                                 <div id="denominator_patientSet" name="denominator_patientSet">
-                                    <%
-                                        String defaultDenominatorPatientSet = "";
-                                        if (request.getAttribute("denominator_patientSet") != null) {
-                                            defaultDenominatorPatientSet = (String) request.getAttribute("denominator_patientSet");
-                                        }
-                                    %>
-                                    <%for (String listName : demoSetList) {%>
-                                    <input type="checkbox" name="denominator_patientSet"
-                                           value="<carlos:encode value='<%= listName %>' context="htmlAttribute"/>" <%=listName.equals(defaultDenominatorPatientSet) ? " checked=\"checked\" " : "" %>><carlos:encode value='<%= listName %>'/>
-                                    <br>
-                                    <%}%>
+                                    <c:forEach var="opt" items="${page.patientSetOptions}">
+                                        <input type="checkbox" name="denominator_patientSet"
+                                               value="${carlos:forHtmlAttribute(opt.value)}"<c:if test="${opt.checked}"> checked="checked"</c:if>><carlos:encode value="${opt.label}"/>
+                                        <br>
+                                    </c:forEach>
                                 </div>
-
                             </fieldset>
 
                             <fieldset>
                                 <legend><fmt:message key="report.ClinicalReports.Fieldstoinclude"/></legend>
-                                <input type="checkbox"
-                                       name="showfields" <%=dchecked((String[]) request.getAttribute("showfields"), "lastName")%>
-                                       value="lastName"><fmt:message key="report.ClinicalReports.msgLastName"/></input>
-                                <input type="checkbox"
-                                       name="showfields" <%=dchecked((String[]) request.getAttribute("showfields"), "firstName")%>
-                                       value="firstName"><fmt:message key="report.ClinicalReports.msgFirstName"/></input>
-                                <input type="checkbox"
-                                       name="showfields" <%=dchecked((String[]) request.getAttribute("showfields"), "sex")%>
-                                       value="sex"><fmt:message key="report.ClinicalReports.msgSex"/></input>
-                                <input type="checkbox"
-                                       name="showfields" <%=dchecked((String[]) request.getAttribute("showfields"), "phone")%>
-                                       value="phone"><fmt:message key="report.ClinicalReports.msgPhone"/></input>
-                                <input type="checkbox"
-                                       name="showfields" <%=dchecked((String[]) request.getAttribute("showfields"), "address")%>
-                                       value="address"><fmt:message key="report.ClinicalReports.msgAddress"/></input>
+                                <input type="checkbox" name="showfields" value="lastName"<c:if test="${page.showLastName}"> checked</c:if>><fmt:message key="report.ClinicalReports.msgLastName"/>
+                                <input type="checkbox" name="showfields" value="firstName"<c:if test="${page.showFirstName}"> checked</c:if>><fmt:message key="report.ClinicalReports.msgFirstName"/>
+                                <input type="checkbox" name="showfields" value="sex"<c:if test="${page.showSex}"> checked</c:if>><fmt:message key="report.ClinicalReports.msgSex"/>
+                                <input type="checkbox" name="showfields" value="phone"<c:if test="${page.showPhone}"> checked</c:if>><fmt:message key="report.ClinicalReports.msgPhone"/>
+                                <input type="checkbox" name="showfields" value="address"<c:if test="${page.showAddress}"> checked</c:if>><fmt:message key="report.ClinicalReports.msgAddress"/>
                                 <br/>
-                                <%for (int rm = 0; rm < 3; rm++) {%>
-                                <select name="report_measurement<%=rm%>">
+                                <select name="report_measurement0">
                                     <option value="-1"><fmt:message key="report.ClinicalReports.msgNoMeasurements"/></option>
-                                    <% for (EctMeasurementTypesBean measurementTypes : vec) {
-                                        String measInst = measurementTypes.getMeasuringInstrc();
-                                        if (measInst.length() > 25) {
-                                            measInst = StringUtils.abbreviate(measurementTypes.getMeasuringInstrc(), 25);
-                                        }
-                                    %>
-                                    <option value="<%=SafeEncode.forHtmlAttribute(measurementTypes.getType())%>" <%=sel(measurementTypes.getType(), "" + request.getAttribute("report_measurement" + rm))%> ><%=SafeEncode.forHtmlContent(measurementTypes.getTypeDisplayName())%>
-                                        (<%=SafeEncode.forHtmlContent(measurementTypes.getType())%>) (<%=SafeEncode.forHtmlContent(measInst) %>)
-                                    </option>
-                                    <% }%>
+                                    <c:forEach var="opt" items="${page.reportMeasurement0}">
+                                        <option value="${carlos:forHtmlAttribute(opt.value)}"<c:if test="${opt.selected}"> selected</c:if>><carlos:encode value="${opt.label}"/></option>
+                                    </c:forEach>
                                 </select>
-                                <%}%>
-
-
+                                <select name="report_measurement1">
+                                    <option value="-1"><fmt:message key="report.ClinicalReports.msgNoMeasurements"/></option>
+                                    <c:forEach var="opt" items="${page.reportMeasurement1}">
+                                        <option value="${carlos:forHtmlAttribute(opt.value)}"<c:if test="${opt.selected}"> selected</c:if>><carlos:encode value="${opt.label}"/></option>
+                                    </c:forEach>
+                                </select>
+                                <select name="report_measurement2">
+                                    <option value="-1"><fmt:message key="report.ClinicalReports.msgNoMeasurements"/></option>
+                                    <c:forEach var="opt" items="${page.reportMeasurement2}">
+                                        <option value="${carlos:forHtmlAttribute(opt.value)}"<c:if test="${opt.selected}"> selected</c:if>><carlos:encode value="${opt.label}"/></option>
+                                    </c:forEach>
+                                </select>
                             </fieldset>
 
-                            <%
-                                String includeNonPositiveResultsCheck = "";
-                                if (request.getAttribute("includeNonPositiveResults") != null && (Boolean) request.getAttribute("includeNonPositiveResults") == true) {
-                                    includeNonPositiveResultsCheck = " checked=\"checked\" ";
-                                }
-                            %>
-                            <input type="checkbox" name="includeNonPositiveResults"
-                                   id="includeNonPositiveResults" <%=includeNonPositiveResultsCheck %>/>&nbsp;Include All Results (includes results where numerator evaluates to false)
-
+                            <input type="checkbox" name="includeNonPositiveResults" id="includeNonPositiveResults"<c:if test="${page.includeNonPositiveResults}"> checked="checked"</c:if>/>&nbsp;Include All Results (includes results where numerator evaluates to false)
                             <br/>
-                            <input type="submit" value="<fmt:message key="report.ClinicalReports.btnEvaluate"/>"/>
+                            <input type="submit" value="${carlos:forHtmlAttribute(btnEvaluateLabel)}"/>
                         </form>
                     </fieldset>
-
                 </div>
 
-                <% if (request.getAttribute("denominator") != null) {%>
+                <c:if test="${page.hasSummary}">
                 <div>
-                    <H3><fmt:message key="report.ClinicalReports.msgResults"/></H3>
+                    <h3><fmt:message key="report.ClinicalReports.msgResults"/></h3>
                     <ul>
-                        <li><fmt:message key="report.ClinicalReports.msgNumerator"/>:   <%=request.getAttribute("numerator")%>
-                        </li>
-                        <li><fmt:message key="report.ClinicalReports.msgDenominator"/>: <%=request.getAttribute("denominator")%>
-                        </li>
-                        <li><fmt:message key="report.ClinicalReports.msgPercentage"/>:  <%=request.getAttribute("percentage")%> %
-                        </li>
+                        <li><fmt:message key="report.ClinicalReports.msgNumerator"/>: <carlos:encode value="${page.summaryNumerator}"/></li>
+                        <li><fmt:message key="report.ClinicalReports.msgDenominator"/>: <carlos:encode value="${page.summaryDenominator}"/></li>
+                        <li><fmt:message key="report.ClinicalReports.msgPercentage"/>: <carlos:encode value="${page.summaryPercentage}"/> %</li>
                     </ul>
-                    CSV:<input type="text" size="30" value="<carlos:encode value='<%= (String) request.getAttribute("csv") %>' context="htmlAttribute"/>"/>
+                    CSV:<input type="text" size="30" value="${carlos:forHtmlAttribute(page.summaryCsv)}"/>
                 </div>
-                <%}%>
+                </c:if>
 
+                <c:if test="${page.hasResults}">
+                    <c:if test="${page.restrictedPatientsOmitted}">
+                    <div class="alert alert-warning" role="status" id="restrictedPatientsOmitted">
+                        <fmt:message key="report.msgRestrictedPatientsOmitted"/>
+                    </div>
+                    </c:if>
 
-                <%
+                    <table data-carlos-table class="carlos-sort-arrows tabular_list results" id="results_table">
+                        <thead>
+                        <tr>
+                            <c:forEach var="colHeader" items="${page.headers}">
+                                <th scope="col"><span data-table-sort><carlos:encode value="${colHeader}"/></span></th>
+                            </c:forEach>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <c:forEach var="resultRow" items="${page.resultRows}">
+                            <tr<c:if test="${resultRow.failed}"> class="red"</c:if>>
+                                <c:forEach var="cell" items="${resultRow.cells}">
+                                    <c:choose>
+                                        <c:when test="${cell.sortable}">
+                                            <td data-sort-type="${carlos:forHtmlAttribute(cell.sortType)}"
+                                                data-sort-value="${carlos:forHtmlAttribute(cell.sortValue)}"><carlos:encode value="${cell.text}"/></td>
+                                        </c:when>
+                                        <c:otherwise>
+                                            <td><carlos:encode value="${cell.text}"/></td>
+                                        </c:otherwise>
+                                    </c:choose>
+                                </c:forEach>
+                            </tr>
+                        </c:forEach>
+                        </tbody>
+                    </table>
 
-                    String[] outputfields = {"_demographic_no", "_report_result"};
-
-                    Hashtable forView = new Hashtable();
-                    if (request.getAttribute("extraValues") != null) {
-                        List<Map.Entry<String, String>> extraValues = (List) request.getAttribute("extraValues");
-
-                        for (Map.Entry<String, String> kv : extraValues) {
-                            String[] temp = new String[outputfields.length + 1];
-                            System.arraycopy(outputfields, 0, temp, 0, outputfields.length);
-                            temp[outputfields.length] = "" + kv.getKey();
-                            outputfields = temp;
-
-                            forView.put(kv.getKey(), kv.getValue());
-                        }
-                    }
-
-                    String clinicalExportToken = null;
-                    boolean clinicalExportOversized = false;
-                    if (request.getAttribute("list") != null) {
-                        DemographicNameAgeString deName = DemographicNameAgeString.getInstance();
-                        DemographicData demoData = new DemographicData();
-                        io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.BoundedCsvWriter swr =
-                                io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.newClinicalCsvWriter();
-                        // Every header and data cell goes through SpreadsheetCsv.sanitizeCell (issue #5846):
-                        // patient names, addresses and measurement text are free text, and a leading = + - @
-                        // would run as a formula when the CSV is opened in Excel or LibreOffice. A guarded
-                        // cell gains a leading tab; ClinicalExport.jsp removes it again for the XLSX copy,
-                        // where strings stay strings. The on-screen table is encoded separately, below.
-                        CSVPrinter csvp = new CSVPrinter(swr, CSVFormat.DEFAULT);
-                        ArrayList<Hashtable> resultList = (ArrayList) request.getAttribute("list");
-                        List<Hashtable> list = deName.readableRows(LoggedInInfo.getLoggedInInfoFromSession(request), resultList, "_demographic_no");
-                        if (list.size() < resultList.size()) {
-                %>
-                <div class="alert alert-warning" role="status" id="restrictedPatientsOmitted">
-                    <fmt:message key="report.msgRestrictedPatientsOmitted"/>
-                </div>
-                <%      } %>
-
-                <table data-carlos-table class="carlos-sort-arrows tabular_list results" id="results_table">
-                    <thead>
-                    <tr>
-                        <%
-                            for (String heading : headings) {
-                                csvp.print(SpreadsheetCsv.sanitizeCell(head(heading)));
-                        %>
-                        <th scope="col"><span data-table-sort><carlos:encode value='<%= head(heading) %>'/></span></th>
-                        <%}%>
-
-                        <%
-                            for (int i = 0; i < outputfields.length; i++) {
-                                csvp.print(SpreadsheetCsv.sanitizeCell(replaceHeading(outputfields[i], forView, measurementTitles)));
-                        %>
-                        <th scope="col"><span data-table-sort><carlos:encode value='<%= replaceHeading(outputfields[i], forView, measurementTitles) %>'/></span></th>
-                        <%}%>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    <%
-                        csvp.println();
-                        for (Hashtable h : list) {
-
-                        Map<String, String> demoHash = deName.getNameAgeSexHashtable(LoggedInInfo.getLoggedInInfoFromSession(request), "" + h.get("_demographic_no"));
-                            io.github.carlos_emr.carlos.commn.model.Demographic demoObj = demoData.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), "" + h.get("_demographic_no"));
-
-                            String colour = "";
-                            if (h.get("_report_result") != null && ("" + h.get("_report_result")).equals("false")) {
-                                colour = "class=red";
-                            }
-                    %>
-                    <tr <%=colour%> >
-
-                         <%for(String heading:headings){
-                             csvp.print(SpreadsheetCsv.sanitizeCell(commonRow(heading,demoHash, demoObj)));
-                        %>
-                           <td><carlos:encode value='<%= commonRow(heading,demoHash, demoObj) %>' context="html"/></td>
-                        <%}%>
-
-                        <%
-                            for (String outputfield : outputfields) {
-                                Object result = h.get(outputfield);
-                                Object displayed = display(result);
-                                csvp.print(SpreadsheetCsv.sanitizeCell("" + displayed));
-                                TableSortValues.Key sortKey = TableSortValues.reportKey(
-                                        result instanceof EctMeasurementsDataBean ? ((EctMeasurementsDataBean) result).getDateObserved() : displayed);
-                        %>
-                        <td data-sort-type="<carlos:encode value='<%= sortKey.type() %>' context="htmlAttribute"/>"
-                            data-sort-value="<carlos:encode value='<%= sortKey.value() %>' context="htmlAttribute"/>">
-                            <carlos:encode value='<%= String.valueOf(displayed) %>'/>
-                        </td>
-                        <%}%>
-                    </tr>
-                    <%
-                            csvp.println();
-                        }%>
-                    </tbody>
-                </table>
-                <%
-                        session.removeAttribute("clinicalReportCSV");
-                        if (swr.isExceeded()) {
-                            clinicalExportOversized = true;
-                        } else {
-                            String generatedCsv = swr.toString();
-                            LoggedInInfo clinicalLogin = LoggedInInfo.getLoggedInInfoFromSession(request);
-                            String clinicalProviderNo = clinicalLogin != null ? clinicalLogin.getLoggedInProviderNo() : (String) session.getAttribute("user");
-                            clinicalExportToken = io.github.carlos_emr.carlos.report.export.ScopedExportDrafts
-                                    .putClinicalCsv(session, clinicalProviderNo, generatedCsv).orElse(null);
-                            clinicalExportOversized = clinicalExportToken == null && !generatedCsv.isEmpty();
-                        }
-                    }
-                %>
-                <% if (clinicalExportToken != null) { %>
-                <form method="post" action="<%= request.getContextPath() %>/report/ViewClinicalExport">
-                    <input type="hidden" name="exportToken"
-                           value="<carlos:encode value='<%= clinicalExportToken %>' context="htmlAttribute"/>">
-                    <input type="submit" name="getCSV"
-                           value="<fmt:message key="report.ClinicalReports.msgExporttoCSV"/>">
-                    <input type="submit" name="getXLS"
-                           value="<fmt:message key="report.ClinicalReports.msgExporttoXLS"/>">
-                </form>
-                <% } else if (clinicalExportOversized) { %>
-                <div class="alert alert-warning" role="alert">
-                    Report export exceeds the configured download size limit. Narrow the report criteria to export.
-                </div>
-                <% } %>
+                    <c:choose>
+                        <c:when test="${not empty page.exportToken}">
+                            <form method="post" action="${pageContext.request.contextPath}/report/ClinicalReportExportCsv">
+                                <input type="hidden" name="exportToken" value="${carlos:forHtmlAttribute(page.exportToken)}">
+                                <input type="submit" name="getCSV" value="${carlos:forHtmlAttribute(btnExportCsvLabel)}">
+                                <input type="submit" name="getXLS"
+                                       formaction="${pageContext.request.contextPath}/report/ClinicalReportExportSpreadsheet"
+                                       value="${carlos:forHtmlAttribute(btnExportXlsLabel)}">
+                            </form>
+                        </c:when>
+                        <c:when test="${page.exportOversized}">
+                            <div class="alert alert-warning" role="alert">
+                                Report export exceeds the configured download size limit. Narrow the report criteria to export.
+                            </div>
+                        </c:when>
+                    </c:choose>
+                </c:if>
             </td>
         </tr>
         <tr>
-            <td class="MainTableBottomRowLeftColumn">
-                &nbsp;
-            </td>
-            <td class="MainTableBottomRowRightColumn" valign="top">
-                &nbsp;
-            </td>
+            <td class="MainTableBottomRowLeftColumn">&nbsp;</td>
+            <td class="MainTableBottomRowRightColumn" valign="top">&nbsp;</td>
         </tr>
     </table>
-    <!-- div>
-       ToDos
-       <ul>
-          <li>-Show values of values in question.  ie Date of last BP measurement. Value of last A1C</li>
-          <li>-export PDF pretty version</li>
-
-       </ul>
-    </div  -->
-    <script type="text/javascript">
-        //Calendar.setup( { inputField : "asOfDate", ifFormat : "%Y-%m-%d", showsTime :false, button : "date", singleClick : true, step : 1 } );
-        denom_xtras = new Array();
-        numer_xtras = new Array();
-
-        <%
-            for(int x=0;x<11;x++) {
-                %>numer<%=x%>_xtras = new Array();
-        <%
-            }
-        %>
-        <% Enumeration e = rep.keys();
-           while (e.hasMoreElements()) {
-            String key = (String) e.nextElement();
-            String[] repValues = (String[]) rep.get(key);%>
-        var repVal<%=key%> = new Array();
-        <%for (int i = 0; i < repValues.length; i++) {%>
-        repVal<%=key%>[<%=i%>] = "denominator_<%=repValues[i]%>";
-        <%}%>
-        denom_xtras['<%=key%>'] = repVal<%=key%>;
-        <% }%>
-
-        <% Enumeration e2 = repNum.keys();
-           while (e2.hasMoreElements()) {
-            String key = (String) e2.nextElement();
-            String[] repNumValues = (String[]) repNum.get(key);%>
-        var repNumVal<%=key%> = new Array();
-        <%for (int i = 0; i < repNumValues.length; i++) {%>
-        repNumVal<%=key%>[<%=i%>] = "numerator_<%=repNumValues[i]%>";
-        <%}%>
-        numer_xtras['<%=key%>'] = repNumVal<%=key%>;
-        <% }%>
-
-
-
-        <% for(int x=0;x<arrRepNum.length;x++) {
-            Enumeration en = arrRepNum[x].keys();
-            while (en.hasMoreElements()) {
-                 String key = (String) en.nextElement();
-                 String[] repNumValues = (String[]) arrRepNum[x].get(key);%>
-        var repNumVal<%=x%><%=key%> = new Array();
-        <%for (int i = 0; i < repNumValues.length; i++) {%>
-        repNumVal<%=x%><%=key%>[<%=i%>] = "numerator<%=x%>_<%=repNumValues[i]%>";
-        <%}%>
-        numer<%=x%>_xtras['<%=key%>'] = repNumVal<%=x%><%=key%>;
-        <%	}
-         } %>
-
-
-        processExtraFields(document.getElementById('denominator'));
-        processExtraFieldsNumerator(document.getElementById('numerator'));
-
-        <%for(int x=0;x<11;x++) {%>
-        processExtraFieldsNumerator<%=x%>(document.getElementById('numerator<%=x%>'));
-        <%}%>
-
-    </script>
+    </div>
     </body>
 </html>
-<%!
-    Object display(Object obj) {
-        if (obj == null) {
-            return "";
-        }
-
-        if (obj instanceof EctMeasurementsDataBean) {
-            EctMeasurementsDataBean md = (EctMeasurementsDataBean) obj;
-            return md.getDateObserved() + ": " + md.getDataField();
-        }
-
-
-        return obj;
-    }
-
-    String dchecked(String[] first, String second) {
-        String ret = "checked";
-        if (first != null && second != null) {
-            boolean found = false;
-            for (String s : first) {
-                if (s.equals(second)) {
-                    found = true;
-                }
-            }
-            if (!found) {
-                ret = "";
-            }
-        }
-        return ret;
-    }
-
-    String sel(String s1, String s2) {
-        String ret = "";
-        if (s1 != null && s2 != null && s1.equals(s2)) {
-            ret = "selected";
-        }
-        return ret;
-    }
-
-    String replaceHeading(String s, Map h, Map mTitle) {
-        if (s != null && s.equals("_demographic_no")) {
-            return "Demographic #";
-        } else if (s.equals("_report_result")) {
-            return "Report Result";
-        } else if (s.startsWith("report_measurement")) {
-            String type = (String) h.get(s);
-            return "Latest " + mTitle.get(type);
-        }
-        return s;
-    }
-
-    String head(String heading) {
-        if (heading == null) {
-            return "";
-        }
-
-        if ("lastName".equals(heading)) {
-            return "Last Name";
-        } else if ("firstName".equals(heading)) {
-            return "First Name";
-        } else if ("sex".equals(heading)) {
-            return "Sex";
-        } else if ("phone".equals(heading)) {
-            return "Phone #";
-        } else if ("address".equals(heading)) {
-            return "Address";
-        }
-        return heading;
-    }
-
-
-    String commonRow(String heading,Map<String, String> demoHash,io.github.carlos_emr.carlos.commn.model.Demographic demoObj){
-        if (heading == null) {
-            return "";
-        }
-
-        if ("lastName".equals(heading)) {
-           return demoHash.get("lastName");
-        } else if ("firstName".equals(heading)) {
-           return demoHash.get("firstName");
-        } else if ("sex".equals(heading)) {
-           return demoHash.get("sex");
-        } else if ("phone".equals(heading)) {
-            return demoObj.getPhone();
-        } else if ("address".equals(heading)) {
-            return demoObj.getAddress() + " " + demoObj.getCity() + " " + demoObj.getProvince() + " " + demoObj.getPostal();
-        }
-        return heading;
-    }
-
-
-%>

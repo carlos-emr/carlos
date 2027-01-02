@@ -58,6 +58,18 @@ The [root](REUSE.toml), [database](database/mysql/REUSE.toml) and
 [source](src/REUSE.toml) annotations record that choice for CI files, published
 migrations and sealed eForm scripts whose original headers remain in place.
 
+Truly new work is under AGPL-3.0-or-later, and new pages in `docs/` are under CC BY 4.0. A
+file derived from a GPL file, technically or in its creative expression, is under
+GPL-3.0-or-later and keeps the original copyright notice in full. The
+[header guide](docs/copyright-header-carlos.md#which-licence-a-new-file-gets)
+explains the rule with examples.
+
+The page framework in `io.github.carlos_emr.carlos.app.mvc` is new work under
+AGPL-3.0-or-later. The files there that continue older classes or settings are under
+GPL-3.0-or-later, as their headers say: they answer failures, choose the language, apply the
+browser policies and read forms with files. Controllers, services and form classes that continue
+older GPL code are under GPL-3.0-or-later too. Their headers name the original copyright holders.
+
 Files that CARLOS wrote for the Schedule Workspace are under AGPL-3.0-or-later.
 Files inherited from OSCAR or OpenO and code contributed under the GPL keep
 their original copyright notices under GPL-3.0-or-later. Three Schedule Workspace
@@ -153,7 +165,7 @@ and the licence text in `WEB-INF/licenses/`.
 
 The [CARLOS WAR](docs/soap-wsdl-provider.md) includes
 [Spring Web MVC 7.0.11](https://repo.maven.apache.org/maven2/org/springframework/spring-webmvc/7.0.11/spring-webmvc-7.0.11.pom)
-for SOAP, REST and OAuth dispatch under the [Apache License 2.0](LICENSES/Apache-2.0.txt).
+for web pages, SOAP, REST and OAuth dispatch under the [Apache License 2.0](LICENSES/Apache-2.0.txt).
 The Spring Web MVC JAR retains its original `META-INF/license.txt` and
 `META-INF/notice.txt` files.
 
@@ -164,6 +176,12 @@ under the [Apache License 2.0](LICENSES/Apache-2.0.txt) and
 (Copyright © 2010– FasterXML.com) under the [BSD 2-Clause License](LICENSES/BSD-2-Clause.txt).
 Both JARs retain their original `META-INF/LICENSE` files. The WAR includes
 this notice and the full terms of both licences under `META-INF/`.
+
+To check the values of a form, the WAR includes
+[Hibernate Validator 9.1.6.Final](https://repo.maven.apache.org/maven2/org/hibernate/validator/hibernate-validator/9.1.6.Final/hibernate-validator-9.1.6.Final.pom),
+[Jakarta Validation API 3.1.1](https://repo.maven.apache.org/maven2/jakarta/validation/jakarta.validation-api/3.1.1/jakarta.validation-api-3.1.1.pom) and
+[ClassMate 1.7.1](https://repo.maven.apache.org/maven2/com/fasterxml/classmate/1.7.1/classmate-1.7.1.pom)
+under the [Apache License 2.0](LICENSES/Apache-2.0.txt).
 
 WSDL model tests and reference clients use [Metro JAX-WS 4.0.5](https://repo.maven.apache.org/maven2/com/sun/xml/ws/jaxws-rt/4.0.5/jaxws-rt-4.0.5.pom)
 on the test classpath. The [SOAP comparison](docs/soap-metro-comparison.md) uses a separate Maven

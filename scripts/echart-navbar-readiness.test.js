@@ -5,6 +5,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withDataset } = require('./lib/dataset-double');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
 const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 const chartHelper = chartActionUrlSource(source);
@@ -12,7 +13,7 @@ const ajaxSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/shar
 const { watchNavbarRecovery } = require('./patient-photo-upload-playwright-checks');
 const { consumeInjectedFault } = require('./echart-navbar-retry-playwright-checks');
 const start = source.indexOf('    function updateNavbarLoadState(');
-const end = source.indexOf('// display in place editor', start);
+const end = source.indexOf('    /** The people who wrote on a history item', start);
 assert.ok(start > 0 && end > start);
 const script = source.slice(start, end);
 const loadDivStart = source.indexOf('    function loadDiv(');
@@ -27,7 +28,7 @@ const onIssueUpdateScript = source.slice(onIssueUpdateStart, onIssueUpdateEnd);
 function makeDom() {
   const elements = {};
   function element(id = '') {
-    return {
+    return withDataset({
       id, attrs: {}, children: [], html: '', getHeight: () => 400,
       setAttribute(name, value) { this.attrs[name] = value; },
       querySelector() { return null; },
@@ -37,7 +38,7 @@ function makeDom() {
       },
       closest(selector) { return this.parent && selector === '#' + this.parent.id ? this.parent : null; },
       update(html) { if (this.throwRender) throw new Error('fragment failed'); this.html = html; },
-    };
+    });
   }
   for (const id of ['leftNavBar', 'rightNavBar', 'leftColLoader', 'rightColLoader']) elements[id] = element(id);
   return { elements, element };
@@ -149,7 +150,7 @@ test('the chart asks for the eConsult box next to the consultations', () => {
   const econsult = urls.findIndex(url => url.startsWith('/carlos/encounter/displayEconsultation?'));
   assert.ok(econsult > 0, 'no request for the eConsult box');
   assert.match(urls[econsult - 1], /\/encounter\/displayConsultation\?/);
-  // The box's id and command are the action's own (EctDisplayEconsult2Action.getCmd).
+  // The box's id and command are the panel controller's own (EctDisplayEconsultController.getCmd).
   assert.equal(new URLSearchParams(requests[econsult].options.postBody).get('cmd'), 'eConsult');
   assert.equal(elements.eConsult.parent, elements.leftNavBar);
 });
@@ -280,7 +281,7 @@ test('HTTP errors, aborts, timeouts and non-display POSTs do not schedule a retr
   h.complete(0, {status: 403});
   h.requests[1].listeners.abort();
   h.requests[2].listeners.timeout();
-  h.complete(12, {status: 0, networkError: true}); // CPP list uses CaseManagementView.
+  h.complete(12, {status: 0, networkError: true}); // CPP list uses CaseManagementViewListNotes.
   assert.deepEqual(Array.from(h.state().failed), ['preventions', 'tickler', 'msgs', 'FamHistory']);
   assert.equal(h.timers.length, 0);
 });
@@ -436,7 +437,7 @@ test('non-display, mutating, cross-origin, and suffixed URLs never schedule a re
     '/carlos/encounter/SaveEncounter2',
     'https://evil.example/carlos/encounter/displayPrevention?hC=fff',
     '/carlos/encounter/displayPrevention/extra',
-    '/carlos/CaseManagementView?method=save',
+    '/carlos/CaseManagementViewClientHistorySave',
   ];
   for (const url of blocked) {
     h.context.requestNavbarColumn(url, 'preventions', 'cmd=preventions', 'leftNavBar');
@@ -646,8 +647,8 @@ test('watchNavbarRecovery reconciles only confirmed recovered display failures a
 });
 
 test('consumeInjectedFault removes only recorded injected request failures and unambiguous console errors', () => {
-  const urlFam = 'https://127.0.0.1/carlos/CaseManagementView?method=listNotes&issue_code=FamHistory';
-  const urlNotes = 'https://127.0.0.1/carlos/CaseManagementView?method=viewNotes';
+  const urlFam = 'https://127.0.0.1/carlos/CaseManagementViewListNotes?issue_code=FamHistory';
+  const urlNotes = 'https://127.0.0.1/carlos/CaseManagementViewNotesPage';
   const urlMsgs = 'https://127.0.0.1/carlos/encounter/displayMessages?hC=009999';
   const reqInjectedFam = { id: 'injected-fam' };
   const reqUnrelatedNotes = { id: 'unrelated-notes' };
@@ -919,8 +920,7 @@ test('loadCppPanelsBatch consolidates four CPP quadrants into one POST and isola
 
   assert.equal(requests.length, 1);
   const batchUrl = new URL(requests[0].url, 'https://example.invalid');
-  assert.equal(batchUrl.pathname, '/carlos/CaseManagementView');
-  assert.equal(batchUrl.searchParams.get('method'), 'listNotesBatch');
+  assert.equal(batchUrl.pathname, '/carlos/CaseManagementViewListNotesBatch');
   assert.equal(batchUrl.searchParams.get('chartContext'), 'tok1');
   const params = new URLSearchParams(requests[0].options.postBody);
   assert.equal(params.get('appointment_no'), '42');
@@ -959,7 +959,7 @@ test('loadCppPanelsBatch consolidates four CPP quadrants into one POST and isola
   assert.equal(elements.divR2I2.html, '<p>Updated</p>');
 });
 
-test('a single visible CPP panel keeps the visit on its listNotes reload URL', () => {
+test('a single visible CPP panel keeps the visit on its reload URL', () => {
   const start = source.indexOf('    function loadCppPanelsBatch(');
   const end = source.indexOf('    // --- Notes pagination state ---', start);
   const loads = [];
@@ -972,7 +972,7 @@ test('a single visible CPP panel keeps the visit on its listNotes reload URL', (
   ctx.showCustomIssueNotes('', 'R1I2', '', '');
   assert.equal(loads.length, 1);
   assert.equal(loads[0].id, 'divR1I2');
-  assert.equal(loads[0].url.searchParams.get('method'), 'listNotes');
+  assert.equal(loads[0].url.pathname, '/carlos/CaseManagementViewListNotes');
   assert.equal(loads[0].url.searchParams.get('appointment_no'), '42');
   assert.equal(loads[0].url.searchParams.get('chartContext'), 'tok1');
 });

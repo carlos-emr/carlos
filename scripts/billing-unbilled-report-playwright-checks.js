@@ -25,7 +25,7 @@
  * took names out of billing addresses, which end up in access logs and history).
  *
  * The BC screen exists only on a BC install: BcBillingProvinceInterceptor
- * (struts-billing.xml, #6097) answers every billing/CA/BC route with 404 where
+ * (#6097) answers every billing/CA/BC route with 404 where
  * `billregion` is not BC. CARLOS_SUITE_PROVINCE names the installed province
  * (the suite sets it). On BC, or when it is unset, the BC screen and its steps are
  * driven as pages that must work; on any other province they are asserted to be

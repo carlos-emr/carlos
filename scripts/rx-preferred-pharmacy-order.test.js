@@ -5,34 +5,60 @@ const test = require('node:test');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const source = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/SelectPharmacy2.jsp', 'utf8');
-const start = source.indexOf('$(".pharmacyItem").click(function () {');
-const end = source.indexOf('$(".deletePharm").click', start);
-assert.ok(start >= 0 && end > start);
+const source = fs.readFileSync('src/main/webapp/js/rx/selectPharmacy.js', 'utf8');
+for (const workspace of ['rx', 'carlosrx']) {
+  const jsp = fs.readFileSync(`src/main/webapp/WEB-INF/jsp/${workspace}/SelectPharmacy2.jsp`, 'utf8');
+  assert.match(jsp, /\/js\/rx\/selectPharmacy\.js/);
+  assert.match(jsp, /data-on-click="rx\.selectPharmacy\.choose"/);
+}
 
 function choose(existing, id, ready = true) {
   const requests = [], alerts = [];
   const entries = existing.map(pharmId => ({ pharmId }));
-  let handler, success, failure, reloads = 0;
-  const row = { click: fn => { handler = fn; }, attr() { return row; }, css() { return row; } };
+  let starter, handlers = {}, success, failure, reloads = 0;
+  const row = { attr() { return row; }, css() { return row; }, each() {} };
+  const doc = {
+    getElementById: elId => elId === 'demographicNo' ? { value: '123' } : null,
+  };
   function $(selector) {
+    if (selector === doc) return { ajaxError() {} };
     if (selector === '.pharmacyItem') return row;
     if (selector === 'html, body') return { animate() {} };
     if (typeof selector === 'object') return { attr: name => selector[name] };
-    // The empty list contains presentation divs that must not count as pharmacies.
-    const rows = selector === '#preferredList div' ? (entries.length ? entries : [{}, {}]) : entries;
-    assert.ok(['#preferredList div', '#preferredList > div[pharmId]'].includes(selector));
-    return { length: rows.length, each(fn) { for (const entry of rows) if (fn.call(entry) === false) break; } };
+    if (selector === '#preferredList div' || selector === '#preferredList > div[pharmId]') {
+      // The empty list contains presentation divs that must not count as pharmacies.
+      const rows = selector === '#preferredList div' ? (entries.length ? entries : [{}, {}]) : entries;
+      return { length: rows.length, each(fn) { for (const entry of rows) if (fn.call(entry) === false) break; } };
+    }
+    if (/^#pharmacy[A-Za-z]*Search$/.test(selector)) return { val: () => '' };
+    assert.fail(`Unexpected selector: ${selector}`);
   }
   $.post = (url, data, callback) => {
+    if (String(url).includes('/patientPharmacies')) {
+      if (ready) data([]);
+      return { fail() { return this; } };
+    }
     requests.push(new URLSearchParams(data));
     success = callback;
     return { fail(fn) { failure = fn; return this; } };
   };
-  vm.runInNewContext(source.slice(start, end).replace(/<%=.*?%>/g, '/carlos/rx/managePharmacy'),
-    { $, demo: '123', preferredListReady: ready, ShowSpin() {}, HideSpin() {},
-      alert: msg => alerts.push(msg), window: { location: { reload() { reloads++; } } } });
-  const click = pharmId => handler.call({ pharmId });
+  const carlosPage = {
+    start(name, fn) { if (name === 'rx.selectPharmacy') starter = fn; },
+    on(type, map) { handlers[type] = map; },
+  };
+  const win = { jQuery: $, location: { reload() { reloads++; } } };
+  vm.runInNewContext(source, {
+    carlosPage, document: doc, window: win,
+    alert: msg => alerts.push(msg),
+    URLSearchParams, encodeURIComponent,
+  });
+  assert.ok(starter, 'rx.selectPharmacy starter not registered');
+  starter({ dataset: { settings: JSON.stringify({
+    basePath: '/rx',
+    patientPharmaciesUrl: '/carlos/rx/patientPharmacies',
+    setPreferredPharmacyUrl: '/carlos/rx/setPreferredPharmacy',
+  }) } });
+  const click = pharmId => handlers.click['rx.selectPharmacy.choose']({ pharmId }, { target: { closest: () => null } });
   click(id);
   return { requests, alerts, click, succeed: data => success(data), fail: () => failure?.(), reloads: () => reloads };
 }

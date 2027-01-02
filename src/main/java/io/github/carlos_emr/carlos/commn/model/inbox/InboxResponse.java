@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.commn.model.inbox;
 
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 
@@ -96,7 +97,7 @@ public class InboxResponse {
         this.inboxDemographicCounts = inboxDemographicCounts;
     }
 
-    public List<LabResultData> getLabResultData(LoggedInInfo loggedInInfo) {
+    public List<LabResultData> getLabResultData(LoggedInInfo loggedInInfo, HRMDocumentDao hrmDocumentDao) {
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
         SimpleDateFormat sdfDateOnly = new SimpleDateFormat("yyyy-MM-dd");
         List<LabResultData> resultDataList = new ArrayList<LabResultData>();
@@ -112,7 +113,8 @@ public class InboxResponse {
             if (StringUtils.isEmpty(inboxItem.getFirstName()) || StringUtils.isEmpty(inboxItem.getLastName())) {
                 resultData.patientName = "Not, Assigned";
                 if ("HRM".equals(inboxItem.getId().getLabType())) {
-                    resultData = HRMResultsData.populateHrmResultWithDemographicFromReport(loggedInInfo, resultData);
+                    resultData = HRMResultsData.populateHrmResultWithDemographicFromReport(
+                            loggedInInfo, resultData, hrmDocumentDao);
                 }
             }
             resultData.resultStatus = inboxItem.getResultStatus();

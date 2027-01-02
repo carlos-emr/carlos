@@ -96,10 +96,10 @@ async function workflow(s) {
   let history;
   await s.step('the group page and its history show the stored reading', async () => {
     const group = await openGroup('vitals-last-value');
-    const last = group.locator('tr.note').filter({ has: group.locator('i.fa-clock[onclick*="type=BP"]') });
+    const last = group.locator('tr.note').filter({ has: group.locator('button.plain-button[data-popup-url*="type=BP"]:has(i.fa-clock)') });
     h.assert((await last.innerText()).includes(VALUES.BP) && (await last.innerText()).includes(marker),
       'The group page does not show the last stored BP reading');
-    history = await s.popup(group, last.locator('i.fa-clock'), 'vitals-history');
+    history = await s.popup(group, last.locator('button.plain-button[data-popup-url*="type=BP"]'), 'vitals-history');
     const row = history.locator('tr.data').filter({ has: history.locator(`input[name="deleteCheckbox"][value="${ids.BP}"]`) });
     h.assert((await row.locator('td[title="data"]').innerText()).trim() === VALUES.BP, 'History shows the wrong value');
     h.assert((await row.locator('td[title="comments"]').innerText()).trim() === marker, 'History lost the comment');
@@ -109,7 +109,7 @@ async function workflow(s) {
   });
 
   await s.step('the old measurement index opened from history lists every stored type', async () => {
-    const index = await s.popup(history, history.locator('input[onclick*="SetupHistoryIndex"]'), 'vitals-index');
+    const index = await s.popup(history, history.locator('input[data-popup-url*="SetupHistoryIndex"]'), 'vitals-index');
     for (const type of Object.keys(VALUES)) {
       await index.locator('#measurementsHistoryTbl tbody td:first-child', { hasText: new RegExp(`^\\s*${type}\\s*$`) })
         .waitFor({ state: 'visible' });
@@ -119,7 +119,7 @@ async function workflow(s) {
 
   await s.step('Delete archives exactly the selected reading and the group page drops it', async () => {
     await history.locator(`input[name="deleteCheckbox"][value="${ids.BP}"]`).check();
-    await clickAndAwaitReload(history, history.locator('input[onclick="submit();"]'), { label: 'history Delete' });
+    await clickAndAwaitReload(history, history.locator('input[type="submit"][value="Delete"]'), { label: 'history Delete' });
     await expectValue(sql, `SELECT COUNT(*) FROM measurements WHERE id=${ids.BP}`, '0', 'The selected reading was not deleted');
     h.assert(sql.value(`SELECT COUNT(*) FROM measurementsDeleted WHERE originalId=${ids.BP} AND demographicNo=${patient}
       AND type='BP' AND dataField=${h.sqlString(VALUES.BP)} AND measuringInstruction=${h.sqlString(instruction)}
@@ -131,9 +131,9 @@ async function workflow(s) {
       'The deleted reading is still listed in history');
     await history.close();
     const group = await openGroup('vitals-after-delete');
-    h.assert(await group.locator('i.fa-clock[onclick*="type=BP"]').count() === 0,
+    h.assert(await group.locator('button.plain-button[data-popup-url*="type=BP"]:has(i.fa-clock)').count() === 0,
       'The group page still offers the deleted BP reading as the last value');
-    await group.locator('i.fa-clock[onclick*="type=TEMP"]').waitFor({ state: 'visible' });
+    await group.locator('button.plain-button[data-popup-url*="type=TEMP"]:has(i.fa-clock)').waitFor({ state: 'visible' });
     await group.close();
   });
 
@@ -165,7 +165,7 @@ async function workflow(s) {
 
   await s.step('the group page shows the last value of every stored type', async () => {
     const group = await openGroup('vitals-last-values');
-    const last = group.locator('tr.note').filter({ has: group.locator('i.fa-clock[onclick*="type=HR"]') });
+    const last = group.locator('tr.note').filter({ has: group.locator('button.plain-button[data-popup-url*="type=HR"]:has(i.fa-clock)') });
     h.assert(await last.count() === 1,
       'The group page does not show the last Heart Rate reading; its last-value line is gated on a non-empty'
       + ' measuring instruction, which Heart Rate readings do not have');

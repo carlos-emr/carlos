@@ -39,14 +39,17 @@ import static org.mockito.Mockito.*;
 class CdsLegacyFhirProjectionUnitTest
         extends io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase {
     private DemographicManager patients;
+    private OscarFhirResourceManager resources;
     private OscarFhirConfigurationManager context;
     private LoggedInInfo actor;
     private Demographic patient;
 
     @BeforeEach
     void prepareAuthorizedImportedPatient() {
-        patients = createAndRegisterMock(DemographicManager.class);
-        var projections = createAndRegisterMock(CdsLegacyProjectionService.class);
+        patients = mock(DemographicManager.class);
+        var projections = mock(CdsLegacyProjectionService.class);
+        resources = new OscarFhirResourceManager(
+                null, patients, null, null, null, null, projections, null);
         context = mock(OscarFhirConfigurationManager.class);
         actor = mock(LoggedInInfo.class);
         when(context.getLoggedInInfo()).thenReturn(actor);
@@ -61,7 +64,7 @@ class CdsLegacyFhirProjectionUnitTest
     void shouldRefusePatientResource_whenStructuredDemographicsCannotBeRepresented() {
         when(patients.getDemographic(actor, 51)).thenReturn(patient);
         assertThatThrownBy(
-                        () -> OscarFhirResourceManager.getPatientByDemographicNumber(context, 51))
+                        () -> resources.getPatientByDemographicNumber(context, 51))
                 .isInstanceOf(ca.uhn.fhir.rest.server.exceptions.UnprocessableEntityException.class)
                 .hasMessageContaining("cannot represent");
     }
@@ -71,7 +74,7 @@ class CdsLegacyFhirProjectionUnitTest
             shouldRefusePatientSearchBeforeResourceConstruction_whenImportedDemographicsWouldBeOmitted() {
         when(patients.getActiveDemosByHealthCardNo(actor, "test", "ON"))
                 .thenReturn(List.of(patient));
-        assertThatThrownBy(() -> OscarFhirResourceManager.getPatientsByPHN(context, "test", "ON"))
+        assertThatThrownBy(() -> resources.getPatientsByPHN(context, "test", "ON"))
                 .isInstanceOf(ca.uhn.fhir.rest.server.exceptions.UnprocessableEntityException.class)
                 .hasMessageContaining("cannot represent");
     }

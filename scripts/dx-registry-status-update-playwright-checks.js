@@ -8,8 +8,8 @@
 // Asserts: a multi-code search adds every selected code once; a partial start
 // date persists as YYYY-MM-01 plus its partial-date format and redisplays as
 // entered, also after Resolve; a date that does not exist is refused with a
-// message and changes nothing; an unknown code is refused visibly, and the error page's Resolve
-// posts through the oscarDxResearch alias; re-adding a resolved code
+// message and changes nothing; an unknown code is refused visibly, and the error page
+// can still resolve a diagnosis; re-adding a resolved code
 // reactivates the same row; Delete from active archives it (status D); the
 // report's Active/Resolved/Deleted/All filters list exactly the owned rows
 // with DB-identical code, status and start date; Clear empties the code list;
@@ -29,9 +29,9 @@ const CODES = { '401': 'ESSENTIAL HYPERTENSION', '272': 'DIS OF LIPOID METABOLIS
 // PartialDate.DXRESEARCH / PartialDate.DXRESEARCH_STARTDATE
 const PARTIAL = 'table_name=3 AND field_name=4';
 
-/** Wait for the POST the registry's hidden action form sends, by route suffix. */
-function awaitUpdate(page, route) {
-  return page.waitForRequest(r => r.method() === 'POST' && new URL(r.url()).pathname.endsWith(route));
+/** Wait for the POST the registry's hidden action form sends. */
+function awaitUpdate(page) {
+  return page.waitForRequest(r => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/oscarResearch/oscarDxResearch/dxResearchUpdate'));
 }
 
 async function workflow(s) {
@@ -90,7 +90,7 @@ async function workflow(s) {
   await s.step('a partial start date persists with its format and redisplays as entered', async () => {
     await registry.locator(`#startdate1st${ids['401']}`).click();
     await registry.locator(`#startdatenew${ids['401']}`).fill('2019-03');
-    const posted = awaitUpdate(registry, '/oscarResearch/dxresearch/dxResearchUpdate');
+    const posted = awaitUpdate(registry);
     await clickAndAwaitReload(registry, rowOf('401').getByRole('link', { name: 'Update', exact: true }));
     await posted;
     await expectValue(sql, `SELECT CONCAT(start_date, status) FROM dxresearch WHERE dxresearch_no=${ids['401']}`, '2019-03-01A',
@@ -119,7 +119,7 @@ async function workflow(s) {
     await clickAndAwaitReload(registry, registry.locator('[name="codeAdd"]'));
     assert((await registry.locator('.action-errors').innerText()).includes('Z9Z9'), 'Unknown code produced no visible error');
     assert(sql.value(`SELECT COUNT(*) FROM dxresearch WHERE demographic_no=${patient}`) === '3', 'An unknown code changed the registry');
-    const posted = awaitUpdate(registry, '/oscarResearch/oscarDxResearch/dxResearchUpdate');
+    const posted = awaitUpdate(registry);
     await clickAndAwaitReload(registry, rowOf('272').getByRole('link', { name: 'Resolve', exact: true }));
     await posted;
     await expectValue(sql, `SELECT status FROM dxresearch WHERE dxresearch_no=${ids['272']}`, 'C', 'Resolve from the error page did not persist');
@@ -177,7 +177,7 @@ async function workflow(s) {
   }
   const codeRows = () => report.locator('table#codeSearch tbody tr').filter({ has: report.locator('td') });
 
-  await s.step('code autocomplete (dxCodeSearchJSON) adds each owned code to the search', async () => {
+  await s.step('code autocomplete (dxCodeSearchICD9JSON) adds each owned code to the search', async () => {
     await report.locator('#codesearch').waitFor({ state: 'visible' });
     for (const [code, description] of Object.entries(CODES)) {
       await report.locator('#codingSystem').selectOption('icd9');

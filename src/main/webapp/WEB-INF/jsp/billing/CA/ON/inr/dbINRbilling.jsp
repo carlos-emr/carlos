@@ -23,52 +23,46 @@
 <%--
     dbINRbilling.jsp (WEB-INF view)
 
-    View fragment for InrBillingCreate2Action.
     Renders success/failure confirmation and closes the popup.
 
-    Request Attributes (set by InrBillingCreate2Action):
+    Request Attributes:
     - billSaved (Boolean): true if the billing record was saved successfully
 
     @since 2026-04-05
 --%>
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<html>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-    <script language="JavaScript">
-        function start() { this.focus(); }
-    </script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/inr/dbINRbilling.js" defer="defer"/>
+    <title>ADD A BILLING RECORD</title>
 </head>
-<body onload="start()">
+<body>
+<div data-start="billing.inrCreateResult"></div>
 <center>
     <table border="0" cellspacing="0" cellpadding="0" width="90%">
         <tr bgcolor="#486ebd">
             <th align="CENTER"><font face="Helvetica" color="#FFFFFF">ADD A BILLING RECORD</font></th>
         </tr>
     </table>
-    <%
-        Boolean billSaved = (Boolean) request.getAttribute("billSaved");
-        if (Boolean.TRUE.equals(billSaved)) {
-    %>
-    <p><h1>Successful Addition of a billing Record.</h1></p>
-    <script language="JavaScript">
-        self.close();
-        self.opener.refresh();
-    </script>
-    <%
-        } else {
-    %>
-    <p><h1>Sorry, addition has failed.</h1></p>
-    <%
-        }
-    %>
+    <c:choose>
+        <c:when test="${billSaved}">
+            <p><h1>Successful Addition of a billing Record.</h1></p>
+            <div data-start="billing.inrCreateResult.saved"></div>
+        </c:when>
+        <c:otherwise>
+            <p><h1>Sorry, addition has failed.</h1></p>
+        </c:otherwise>
+    </c:choose>
     <p></p>
     <hr width="90%"/>
-    <form><input type="button" value="Close this window" onClick="window.close()"></form>
+    <form><input type="button" value="Close this window" data-on-click="close-window"></form>
 </center>
 </body>
 </html>

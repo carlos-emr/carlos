@@ -127,6 +127,7 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
         };
 
         injectDependency(service, "eformReportToolManager", mockEFormReportToolManager);
+        injectDependency(service, "eformDao", mockEFormDao);
         injectDependency(service, "preventionReportDao", mockPreventionReportDao);
         injectDependency(service, "securityInfoManager", mockSecurityInfoManager);
         injectDependency(service, "demographicSetsManager", mockDemographicSetsManager);

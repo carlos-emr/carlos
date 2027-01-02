@@ -132,7 +132,7 @@ class EctViewConsultationRequestsUtilUnitTest extends CarlosUnitTestBase {
         registerMock(ConsultationRequestExtDao.class, extensions);
         registerMock(DemographicManager.class, demographics);
         registerMock(ProviderDao.class, providers);
-        util = new EctViewConsultationRequestsUtil();
+        util = new EctViewConsultationRequestsUtil(requests, demographics, providers, extensions);
     }
 
     private ConsultationListFilterDto filter() {
@@ -385,7 +385,7 @@ class EctViewConsultationRequestsUtilUnitTest extends CarlosUnitTestBase {
         var manager = new io.github.carlos_emr.carlos.managers.DemographicManagerImpl();
         injectDependency(manager, "securityInfoManager", security);
         injectDependency(manager, "demographicDao", patients);
-        registerMock(DemographicManager.class, manager);
+        util = new EctViewConsultationRequestsUtil(requests, manager, providers, extensions);
         // Patient 42 is restricted for this user; 41 and 43 are readable.
         when(security.hasDemographicReadPrivileges(any(), any()))
                 .thenAnswer(call -> !((Collection<?>) call.getArgument(1)).contains(42));
@@ -458,5 +458,24 @@ class EctViewConsultationRequestsUtilUnitTest extends CarlosUnitTestBase {
     void shouldOmitMissingParts_whenFormattingSpecialistName(String last, String first, String expected) {
         assertThat(
                 EctViewConsultationRequestsUtil.formatSpecialistName(last, first)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "[{index}] service=''{0}'' specialist=''{1}'' -> ''{2}''")
+    @CsvSource(value = {
+            "Cardiology|Smith, John|Cardiology - Smith, John",
+            "Cardiology|N/A|Cardiology",
+            "Cardiology|'  N/A  '|Cardiology",
+            "Cardiology|''|Cardiology",
+            "Cardiology|'   '|Cardiology",
+            "Cardiology|NULL|Cardiology",
+            "''|Smith, John|Smith, John",
+            "NULL|'  Smith, John  '|Smith, John",
+            "'  Cardiology  '|'  Smith, John '|Cardiology - Smith, John",
+            "''|N/A|''",
+            "NULL|NULL|''"
+    }, delimiter = '|', nullValues = "NULL")
+    @DisplayName("should combine service and specialist without stray separators")
+    void shouldBuildReferralLabel_forServiceAndSpecialistCombinations(String service, String specialist, String expected) {
+        assertThat(EctViewConsultationRequestsUtil.referralLabel(service, specialist)).isEqualTo(expected);
     }
 }

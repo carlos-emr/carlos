@@ -41,7 +41,7 @@ const HUBS = [
   {
     name: 'Prescriptions',
     skip: [
-      { match: /^\*$/, reason: 'setProviderStaleDate changes the provider\'s stale-date preference' },
+      { match: /^\*$/, reason: 'opens the preference window for the drug views, not a page of the patient' },
       { match: /^copy$/i, reason: 'copyFavorite writes a favourite' },
     ],
     minimum: 5,

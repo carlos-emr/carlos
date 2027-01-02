@@ -4,12 +4,10 @@
  */
 package io.github.carlos_emr.carlos.appointment.pageUtil;
 
-import java.util.Enumeration;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 
 /**
@@ -41,13 +39,8 @@ public final class AppointmentEditConflict {
      */
     public static final String ROW_PARAMETER_PREFIX = "appointment_version";
 
-    /** Struts result the form's write actions map to {@link #VIEW}. */
-    public static final String RESULT = "editConflict";
-
-    /** The refusal page; the group page forwards to it directly. */
+    /** The refusal page for a page that forwards to it itself. */
     public static final String VIEW = "/WEB-INF/jsp/appointment/appointmentEditConflict.jsp";
-
-    private static final String ROW_NUMBER_PREFIX = "appointment_no";
 
     private AppointmentEditConflict() { }
 
@@ -63,74 +56,18 @@ public final class AppointmentEditConflict {
     /**
      * Answers a stale form: HTTP 409, never cached, and the appointment the refusal page offers to
      * reopen. Only the appointment number (digits) and a well-formed provider number are passed on;
-     * nothing else the stale form posted is echoed.
+     * nothing else the stale form posted is echoed. The caller shows the page {@code appointment/appointmentEditConflict}.
      *
      * @param request the refused post
      * @param response its response
-     * @return {@link #RESULT}
      */
-    public static String refuse(HttpServletRequest request, HttpServletResponse response) {
+    public static void refuse(HttpServletRequest request, HttpServletResponse response) {
         response.setStatus(HttpServletResponse.SC_CONFLICT);
         response.setHeader("Cache-Control", "no-store");
         request.setAttribute("appointmentConflictNo", digits(request.getParameter("appointment_no")));
         String providerNo = request.getParameter("provider_no");
         request.setAttribute("appointmentConflictProviderNo",
                 providerNo != null && providerNo.matches("[A-Za-z0-9]{1,6}") ? providerNo : null);
-        return RESULT;
-    }
-
-    /**
-     * Locks every appointment the posted form names with a version and says whether any of them
-     * changed, or is gone, since the form was rendered. Must be called inside the transaction that
-     * performs the write, before the first write, so the comparison and the write see the same
-     * rows: the locks are held until that transaction ends.
-     *
-     * <p>Checked are the form's own appointment ({@code appointment_no} with {@value #PARAMETER})
-     * and, on the group page, each selected row ({@code one<N>} or {@code two<N>} ticked) that
-     * carries {@code appointment_no<N>} and {@code appointment_version<N>}. Rows without a version
-     * are not checked.</p>
-     *
-     * @param appointments the DAO whose {@code findForUpdate} takes the row locks
-     * @param request the form post
-     * @return {@code true} when at least one versioned appointment no longer matches
-     */
-    public static boolean staleUnderLock(OscarAppointmentDao appointments, HttpServletRequest request) {
-        String version = submittedVersion(request);
-        if (version != null && changed(appointments, request.getParameter("appointment_no"), version)) {
-            return true;
-        }
-        for (Enumeration<String> names = request.getParameterNames(); names.hasMoreElements(); ) {
-            String name = names.nextElement();
-            if (!name.startsWith(ROW_PARAMETER_PREFIX)) {
-                continue;
-            }
-            String row = name.substring(ROW_PARAMETER_PREFIX.length());
-            String rowVersion = request.getParameter(name);
-            if (digits(row) == null || rowVersion == null || rowVersion.isBlank()
-                    || (request.getParameter("one" + row) == null && request.getParameter("two" + row) == null)) {
-                continue;
-            }
-            if (changed(appointments, request.getParameter(ROW_NUMBER_PREFIX + row), rowVersion.trim())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean changed(OscarAppointmentDao appointments, String appointmentNo, String version) {
-        String id = digits(appointmentNo);
-        if (id == null) {
-            // A version with no usable appointment number cannot be verified; the write routes
-            // answer the malformed number themselves.
-            return false;
-        }
-        Appointment current;
-        try {
-            current = appointments.findForUpdate(Integer.valueOf(id));
-        } catch (NumberFormatException overflow) {
-            return false;
-        }
-        return current == null || !version.equals(current.getEditVersion());
     }
 
     private static String digits(String value) {

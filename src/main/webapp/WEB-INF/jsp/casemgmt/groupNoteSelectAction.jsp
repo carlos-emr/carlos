@@ -27,20 +27,18 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>"><head><title>Group note saved</title></head>
-<body><p>Group note saved.</p><script>
-    window.addEventListener('load', function () {
-        try {
-            // The chart window asks about these charts when its note is saved again.
-            if (window.opener && typeof window.opener.groupNoteShared === 'function') {
-                window.opener.groupNoteShared('${carlos:forJavaScriptBlock(param.groupNoteId)}', '${carlos:forJavaScriptBlock(param.groupNoteCharts)}');
-            }
-        } finally {
-            window.close();
-        }
-    });
-</script></body></html>
+<html lang="${pageContext.response.locale.language}">
+<head>
+    <meta charset="UTF-8">
+    <title>Group note saved</title>
+    <carlos:script src="/js/casemgmt/groupNoteSelectAction.js" defer="defer"/>
+</head>
+<body data-group-note-id="${carlos:forHtmlAttribute(param.groupNoteId)}"
+      data-group-note-charts="${carlos:forHtmlAttribute(param.groupNoteCharts)}">
+<p>Group note saved.</p>
+</body>
+</html>

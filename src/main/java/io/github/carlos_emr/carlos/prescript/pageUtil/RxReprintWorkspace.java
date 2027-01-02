@@ -46,10 +46,9 @@ import org.springframework.web.util.WebUtils;
  * patient, and readers look the entry up by the patient their own request resolved to, so one
  * patient's reprint can never be rendered for another.
  * <p>
- * Writers are {@code RxRePrescribe2Action.reprint} / {@code reprint2}; the save paths of
- * {@code RxWriteScript2Action} and {@code RxViewScript2Action} clear the patient's entry; readers
- * are {@code RxViewScript2Action}, ViewScript2.jsp, Preview2.jsp and the fax header binding in
- * {@code FrmCustomedPDFServlet}.
+ * {@code SavedPrescriptionController.reprint} stores an entry, and {@code RxSavePrescriptionController} and
+ * {@code RxStashController} clear it; {@code PrintedPrescriptionController}, ViewScript2.jsp, Preview2.jsp and the
+ * fax header binding in {@link RxFaxContentLoader} read it.
  *
  * @since 2026-09-24
  */
@@ -163,12 +162,12 @@ public final class RxReprintWorkspace {
 
     private static final String REQUEST_ENTRY = RxReprintWorkspace.class.getName() + ".viewEntry";
 
-    /** Pins the workspace chosen by the action so concurrent reprints cannot change its render. */
+    /** Pins the workspace chosen by the controller so concurrent reprints cannot change its render. */
     public static void pinForRequest(HttpServletRequest request, Entry entry) {
         request.setAttribute(REQUEST_ENTRY, entry == null ? Boolean.FALSE : entry);
     }
 
-    /** Uses the action's pinned workspace, or resolves it normally for a standalone view. */
+    /** Uses the controller's pinned workspace, or resolves it normally for a standalone view. */
     public static Entry findForRequest(HttpServletRequest request, HttpSession session, int demographicNo) {
         Object pinned = request.getAttribute(REQUEST_ENTRY);
         if (pinned instanceof Entry entry) {

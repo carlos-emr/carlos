@@ -99,6 +99,16 @@ one row of a custom prevention selection, so check compatibility before rollback
 
 ## Changes to know before upgrading or rolling back
 
+- **Pages without Struts.** Spring MVC answers the pages of CARLOS now, and
+  Apache Struts is gone. The pages look and work as before, and there is no
+  migration. Three things may need a look. Bookmarks and links of your own with
+  `?method=` in the address, and firewall rules of your own that name such an
+  address, may have to follow a
+  [new address](spring-mvc-migration.md#operations-with-an-address-of-their-own);
+  installed eForms and outside systems keep theirs. Programs that read the log
+  find page classes under names that end in `Controller` instead of `2Action`.
+  Site-specific Struts configuration has no effect any more. What was corrected
+  on the way is in the [list of differences](spring-mvc-migration.md#differences).
 - **Spring configuration.** CARLOS has removed AspectJ. REST auditing and CDS
   authorization now use Spring advisors with Spring's infrastructure-only
   auto-proxy creator. A second auto-proxy creator in the same context stops

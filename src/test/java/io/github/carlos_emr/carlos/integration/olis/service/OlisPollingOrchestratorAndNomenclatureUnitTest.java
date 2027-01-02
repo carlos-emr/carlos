@@ -198,7 +198,7 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
         OlisProviderPollState t1 = target(1L, OlisProviderPollState.SCOPE_PROVIDER_Z04, "MDL", "FAKE-MD-1");
         OlisProviderPollState t2 = target(2L, OlisProviderPollState.SCOPE_FACILITY_Z06, "FAC", "FAKE-FAC-2");
         when(stateDao.findEnabledTargets()).thenReturn(List.of(t1, t2));
-        when(stateDao.find(1L)).thenReturn(t1);
+        when(stateDao.findForUpdate(1L)).thenReturn(t1);
         when(stateDao.saveOrUpdate(any())).thenAnswer(inv -> inv.getArgument(0));
 
         when(lockDao.tryAcquireLease(any(), any(), any(), any(), any())).thenReturn(true);
@@ -247,7 +247,7 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
 
         OlisProviderPollState t1 = target(10L, OlisProviderPollState.SCOPE_PROVIDER_Z04, "MDL", "FAKE-MD-10");
         when(stateDao.findEnabledTargets()).thenReturn(List.of(t1));
-        when(stateDao.find(10L)).thenReturn(t1);
+        when(stateDao.findForUpdate(10L)).thenReturn(t1);
         when(stateDao.saveOrUpdate(any())).thenAnswer(inv -> inv.getArgument(0));
         when(lockDao.tryAcquireLease(any(), any(), any(), any(), any())).thenReturn(true);
         when(lockDao.renewLease(any(), any(), any(), any(), any())).thenReturn(true);
@@ -598,8 +598,8 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
         OlisProviderPollState neverSucceeded = target(2L, OlisProviderPollState.SCOPE_PROVIDER_Z04, "MDL", "FAKE-MD-9");
         neverSucceeded.setLastUpdateDate(null);
         when(stateDao.findEnabledTargets()).thenReturn(List.of(healthy, neverSucceeded));
-        when(stateDao.find(1L)).thenReturn(healthy);
-        when(stateDao.find(2L)).thenReturn(neverSucceeded);
+        when(stateDao.findForUpdate(1L)).thenReturn(healthy);
+        when(stateDao.findForUpdate(2L)).thenReturn(neverSucceeded);
         when(stateDao.saveOrUpdate(any())).thenAnswer(inv -> inv.getArgument(0));
 
         when(lockDao.tryAcquireLease(any(), any(), any(), any(), any())).thenReturn(true);

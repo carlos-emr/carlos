@@ -15,6 +15,7 @@ const {consumeUnloadBeacons}=require('./echart-note-draft-recovery-playwright-ch
 const {markProblems,takeProblems}=require('./lib/form-problems');
 const {heldClinicalRequests}=require('./lib/held-clinical-requests');
 const {textPdf}=require('./lib/stored-pdf-documents');
+const { isNotePost, noteAddress } = require('./lib/chart-note-addresses');
 function preflightConfig(){if(process.env.CARLOS_DISPOSABLE_HOST!=='true'||process.env.EXCLUSIVE!=='1')
   throw new h.SkipCheck('Populated merge acceptance requires CARLOS_DISPOSABLE_HOST=true and EXCLUSIVE=1');}
 function assertExclusiveRows(actual,expected,label){assert.deepEqual([...actual].sort(),[...expected].sort(),label+': missing, foreign or duplicate clinical rows');}
@@ -98,7 +99,7 @@ async function workflow(s){
       });
       await concern(phase+' '+patient.tag+' measurements',async()=>{
         const index=await s.popup(chart,chart.getByRole('link',{name:'Measurements',exact:true}).first(),'merge-clinical-measurements');labels.add('merge-clinical-measurements');
-        const history=await s.popup(index,index.locator('a[onclick*="SetupDisplayHistory?type=WT"]').first(),'merge-clinical-measurement-history');labels.add('merge-clinical-measurement-history');
+        const history=await s.popup(index,index.locator('a[href*="SetupDisplayHistory?type=WT"]').first(),'merge-clinical-measurement-history');labels.add('merge-clinical-measurement-history');
         h.assert(new URL(history.url()).searchParams.get('demographicNo')===patient.patient,'Measurement history selected another source patient');
         const ids=s.sql.rows('SELECT id FROM measurements WHERE demographicNo=? ORDER BY id',[patient.patient]).flat();
         assertExclusiveRows(await history.locator('input[name="deleteCheckbox"]').evaluateAll(inputs=>inputs.map(input=>input.value)),ids,'Source WT history');
@@ -111,21 +112,21 @@ async function workflow(s){
   try{await merge(s,{
     async prepare(ids){
       fixture=populatedMergeFixture(s,ids,lifecycle);
-      guard=heldClinicalRequests(s,{identity:s.marker,matches:url=>url.origin===new URL(s.config.baseUrl).origin&&['/admin/MergeRecords','/CaseManagementEntry','/documentManager/ManageDocument'].some(path=>url.pathname.endsWith(path)),select:request=>{
+      guard=heldClinicalRequests(s,{identity:s.marker,matches:url=>url.origin===new URL(s.config.baseUrl).origin&&['/admin/MergePatientRecords','/admin/UnmergePatientRecords',noteAddress('saveDraft'),'/documentManager/ManageDocumentDisplay'].some(path=>url.pathname.endsWith(path)),select:request=>{
         const url=new URL(request.url());
-        if(url.pathname.endsWith('/documentManager/ManageDocument')&&url.searchParams.get('method')==='display'){
+        if(url.pathname.endsWith('/documentManager/ManageDocumentDisplay')){
           const ids=url.searchParams.getAll('doc_no');
           h.assert(request.method()==='GET'&&ids.length===1&&fixture.fixtures.some(patient=>patient.docs.some(doc=>doc.id===ids[0])),'Native PDF preview escaped the owned document namespace');
           return {kind:'document-read',write:false,documentId:ids[0]};
         }
         if(request.method()!=='POST')return null;
         const data=new URLSearchParams(request.postData()||'');
-        if(new URL(request.url()).pathname.endsWith('/admin/MergeRecords')){
+        if(/\/admin\/(?:Merge|Unmerge)PatientRecords$/.test(url.pathname)){
           const owned=s.sql.rows('SELECT demographic_no FROM demographic WHERE last_name=?',[s.marker]).flat();
           h.assert(data.getAll('records').length>0&&data.getAll('records').every(id=>owned.includes(id)),'Native merge selected an unowned patient');
-          h.assert(['merge','unmerge'].includes(data.get('mergeAction')),'Unfamiliar native merge operation');return {kind:'merge',write:true};
+          return {kind:'merge',write:true};
         }
-        if(data.get('method')==='autosave'){h.assert(false,'Read-only clinical inspection attempted an autosave');}
+        if(isNotePost(request,'saveDraft')){h.assert(false,'Read-only clinical inspection attempted an autosave');}
         return null;
       }});s.cleanup(()=>guard.cleanup());await guard.install();
       for(const patient of fixture.fixtures)await inspect(patient,'before merge');

@@ -31,47 +31,13 @@
 
 
 
-<%@include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-
-
-<%@page import="java.util.Properties" %>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-
-
-
-<%@page import="io.github.carlos_emr.CarlosProperties" %>
-
-
-
-
-
-<%@page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%-- The chart includes this page, and an included page does not see the bundle its parent chose. --%>
-<% pageContext.setAttribute("pageLocale", LocaleUtils.resolveBundleLocale(request)); %>
-<fmt:setLocale value="${pageLocale}"/>
+<fmt:setLocale value="${page.bundleLocale}"/>
 <fmt:setBundle basename="oscarResources"/>
-
-<% java.util.Properties oscarVariables = CarlosProperties.getInstance(); %>
 <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
 
 <div id="cppBoxes">
@@ -106,16 +72,11 @@
      echart_show_ocean admin toggle (default "on" when unset, same as OSCAR19's
      echartPreferencesMap.getOrDefault("echart_show_ocean", true)), and the provider's own
      "Display OCEAN UI" eChart preference (default "on"; see EchartDisplayPreferenceResolver). --%>
-<%
-    EchartDisplayPreferenceResolver caseManagementViewEchartResolver = SpringUtils.getBean(EchartDisplayPreferenceResolver.class);
-    boolean echartShowOcean = caseManagementViewEchartResolver.isOceanShown(caseManagementViewEchartResolver.resolve(
-            LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo()));
-    if (echartShowOcean) {
-%>
-<fmt:message key="chartspace.chartSpace.oceanUnavailable" var="oceanUnavailable"/>
-<fmt:message key="chartspace.chartSpace.oceanAddressRefused" var="oceanAddressRefused"/>
-<div id="ocean_placeholder" style="display:none"
-     data-unavailable-message="${carlos:forHtmlAttribute(oceanUnavailable)}"
-     data-address-refused-message="${carlos:forHtmlAttribute(oceanAddressRefused)}">
-</div>
-<% } %>
+<c:if test="${page.showOcean}">
+    <fmt:message key="chartspace.chartSpace.oceanUnavailable" var="oceanUnavailable"/>
+    <fmt:message key="chartspace.chartSpace.oceanAddressRefused" var="oceanAddressRefused"/>
+    <div id="ocean_placeholder" style="display:none"
+         data-unavailable-message="${carlos:forHtmlAttribute(oceanUnavailable)}"
+         data-address-refused-message="${carlos:forHtmlAttribute(oceanAddressRefused)}">
+    </div>
+</c:if>

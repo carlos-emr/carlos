@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import java.util.List;
 
 public final class BillingCreateBillingForm {
     private static final Logger _log = MiscUtils.getLogger();
@@ -693,41 +692,4 @@ public final class BillingCreateBillingForm {
     public void setRequestId(String requestId) {
         this.requestId = requestId;
     }
-
-    /**
-     * Set the form parameters with the values of the ServiceCodesAssociation
-     *
-     * @param assoc ServiceCodeAssociation
-     */
-    public void setServiceCodeAssociation(ServiceCodeAssociation assoc) {
-        this.xml_other1 = assoc.getServiceCode();
-        List dxcodes = assoc.getDxCodes();
-        for (int i = 0; i < dxcodes.size(); i++) {
-            if (i == 0) {
-                this.xml_diagnostic_detail1 = (String) dxcodes.get(i);
-            } else if (i == 1) {
-                this.xml_diagnostic_detail2 = (String) dxcodes.get(i);
-            } else if (i == 2) {
-                this.xml_diagnostic_detail3 = (String) dxcodes.get(i);
-            }
-        }
-    }
-
-    public ServiceCodeAssociation getSvcAssoc() {
-        ServiceCodeAssociation svc = new ServiceCodeAssociation();
-        svc.setServiceCode(this.xml_other1);
-        if (!this.getXml_diagnostic_detail1().trim().equals("")) {
-            svc.addDXCode(this.getXml_diagnostic_detail1().trim());
-        }
-        if (!this.getXml_diagnostic_detail2().trim().equals("")) {
-            svc.addDXCode(this.getXml_diagnostic_detail2().trim());
-        }
-
-        if (!this.getXml_diagnostic_detail3().trim().equals("")) {
-            svc.addDXCode(this.getXml_diagnostic_detail3().trim());
-        }
-
-        return svc;
-    }
-
 }

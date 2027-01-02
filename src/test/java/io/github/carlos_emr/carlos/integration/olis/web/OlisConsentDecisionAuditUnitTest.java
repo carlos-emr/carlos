@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsAttempts;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsEndpoint;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsEventResult;
@@ -25,7 +26,6 @@ import io.github.carlos_emr.carlos.integration.cms.service.ContextServiceHarness
 import io.github.carlos_emr.carlos.integration.dhdr.dto.PcoiViewletLaunch;
 import io.github.carlos_emr.carlos.integration.dhdr.service.PcoiViewletLaunchResolver;
 import io.github.carlos_emr.carlos.integration.dhdr.service.PcoiViewletMessageParser;
-import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.consent.OlisConsentOverrideCoordinator;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisAlertEventDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
@@ -42,9 +42,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
 import java.util.Optional;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -54,6 +51,7 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+
 
 /**
  * A clinician's decision to override a consent block is on record, with who consented and the reason, before
@@ -77,7 +75,7 @@ class OlisConsentDecisionAuditUnitTest {
     private final CmsUserContextLoader users = mock(CmsUserContextLoader.class);
     private final DemographicDao patients = mock(DemographicDao.class);
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/olis/consentContext");
-    private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private MockHttpServletResponse response;
 
     private OlisConsentOverrideLog recorded;
     private int recordsMade;
@@ -110,14 +108,6 @@ class OlisConsentDecisionAuditUnitTest {
         LoggedInInfo user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(true), user);
-        ActionContext.of().bind();
-        ServletActionContext.setRequest(request);
-        ServletActionContext.setResponse(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        ActionContext.clear();
     }
 
     @Test
@@ -242,8 +232,6 @@ class OlisConsentDecisionAuditUnitTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
-        OlisFeatureAvailability available = mock(OlisFeatureAvailability.class);
-        when(available.isAvailable()).thenReturn(true);
         OlisConfig config = new OlisConfig();
         config.setEnabled(true);
         OlisConfigDao configs = mock(OlisConfigDao.class);
@@ -255,8 +243,8 @@ class OlisConsentDecisionAuditUnitTest {
                         mock(OlisTransactionLogDao.class), overrideLog, mock(OlisAlertEventDao.class),
                         ContextServiceHarness.CLOCK));
 
-        new SubmitOlisConsentContext2Action(security, available, configs, patients, grants, launchContexts, endpoints,
-                users, coordinator, ContextServiceHarness.CLOCK).execute();
+        response = IntegrationPages.of(OlisConsentController.class, security, configs, patients, grants, launchContexts,
+                endpoints, users, coordinator, ContextServiceHarness.CLOCK).send("/olis/consentContext", request);
     }
 
     private static Demographic patient() {

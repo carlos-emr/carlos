@@ -37,7 +37,10 @@ import java.util.List;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MessageDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MshDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObrDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObxDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7OrcDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Message;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Obr;
@@ -52,9 +55,9 @@ import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting;
+import org.springframework.transaction.PlatformTransactionManager;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.MSH;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.PID;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
@@ -62,7 +65,19 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
 
 public class Message {
     Logger _logger = MiscUtils.getLogger();
-    private Hl7MessageDao hl7MessageDao = SpringUtils.getBean(Hl7MessageDao.class);
+    private final Hl7MessageDao hl7MessageDao;
+    private final Hl7MshDao hl7MshDao;
+    private final Hl7PidDao hl7PidDao;
+    private final Hl7OrcDao hl7OrcDao;
+    private final Hl7ObrDao hl7ObrDao;
+    private final Hl7ObxDao hl7ObxDao;
+    private final Hl7LinkDao hl7LinkDao;
+    private final PatientLabRoutingDao patientLabRoutingDao;
+    private final ProviderLabRoutingDao providerLabRoutingDao;
+    private final ProviderDao providerDao;
+    private final DemographicDao demographicDao;
+    private final MrpRoutingService mrpRoutingService;
+    private final PlatformTransactionManager transactionManager;
 
     private static final String lineBreak = "\n";
 
@@ -70,11 +85,34 @@ public class Message {
     private MSH msh = null;
     private Node current;
 
-    private PatientLabRoutingDao patientLabRoutingDao = SpringUtils.getBean(PatientLabRoutingDao.class);
-    private ProviderLabRoutingDao providerLabRoutingDao = SpringUtils.getBean(ProviderLabRoutingDao.class);
-
-    public Message(String now) {
+    public Message(String now,
+                   Hl7MessageDao hl7MessageDao,
+                   Hl7MshDao hl7MshDao,
+                   Hl7PidDao hl7PidDao,
+                   Hl7OrcDao hl7OrcDao,
+                   Hl7ObrDao hl7ObrDao,
+                   Hl7ObxDao hl7ObxDao,
+                   Hl7LinkDao hl7LinkDao,
+                   PatientLabRoutingDao patientLabRoutingDao,
+                   ProviderLabRoutingDao providerLabRoutingDao,
+                   ProviderDao providerDao,
+                   DemographicDao demographicDao,
+                   MrpRoutingService mrpRoutingService,
+                   PlatformTransactionManager transactionManager) {
         this.current = null;
+        this.hl7MessageDao = hl7MessageDao;
+        this.hl7MshDao = hl7MshDao;
+        this.hl7PidDao = hl7PidDao;
+        this.hl7OrcDao = hl7OrcDao;
+        this.hl7ObrDao = hl7ObrDao;
+        this.hl7ObxDao = hl7ObxDao;
+        this.hl7LinkDao = hl7LinkDao;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+        this.providerLabRoutingDao = providerLabRoutingDao;
+        this.providerDao = providerDao;
+        this.demographicDao = demographicDao;
+        this.mrpRoutingService = mrpRoutingService;
+        this.transactionManager = transactionManager;
     }
 
     // Parses HL7 message. Splits at the line breaks and then checks to see what the
@@ -123,8 +161,8 @@ public class Message {
         hl7MessageDao.persist(h);
         int parent = h.getId();
 
-        msh.ToDatabase(parent);
-        int id = pid.ToDatabase(parent);
+        msh.ToDatabase(parent, hl7MshDao);
+        int id = pid.ToDatabase(parent, hl7PidDao, hl7OrcDao, hl7ObrDao, hl7ObxDao);
         linkToProvider(parent, id);
         patientRouteReport(parent);
     }
@@ -147,7 +185,7 @@ public class Message {
             providerLabRoutingDao.persist(l);
             return;
         }
-        ProviderLabRouting routing = new ProviderLabRouting();
+        ProviderLabRouting routing = new ProviderLabRouting(providerLabRoutingDao, transactionManager);
         for (String prov : providers) {
             routing.routeMagic(parent, prov, "BCP");
         }
@@ -159,7 +197,7 @@ public class Message {
     // from them to an active one: nobody opens the inbox of a retired account.
     private List<String> resolveProviders(int pidId) {
         List<String> providers = new ArrayList<>();
-        List<Hl7Obr> obrs = SpringUtils.getBean(Hl7ObrDao.class).findByPid(pidId);
+        List<Hl7Obr> obrs = hl7ObrDao.findByPid(pidId);
         if (obrs.isEmpty()) {
             return providers;
         }
@@ -170,8 +208,7 @@ public class Message {
                 addResolvedProviders(providers, copiedTo);
             }
         }
-        MrpRoutingService mrpRouting = SpringUtils.getBean(MrpRoutingService.class);
-        providers.removeIf(providerNo -> !mrpRouting.reachesActiveInbox(providerNo, "BCP"));
+        providers.removeIf(providerNo -> !mrpRoutingService.reachesActiveInbox(providerNo, "BCP"));
         return providers;
     }
 
@@ -195,8 +232,7 @@ public class Message {
 
     // One doctor can have two provider records, an old and a current one, with the same number.
     private List<String> getProviderNosFromBillingNo(String providerMinistryNo) {
-        ProviderDao dao = SpringUtils.getBean(ProviderDao.class);
-        List<Provider> providers = dao.getBillableProvidersByOHIPNo(providerMinistryNo);
+        List<Provider> providers = providerDao.getBillableProvidersByOHIPNo(providerMinistryNo);
         // The lookup answers null when nobody has the number.
         return providers == null ? List.of() : providers.stream().map(Provider::getProviderNo).toList();
     }
@@ -215,12 +251,12 @@ public class Message {
         l.setDemographicNo(demographicNo == null ? 0 : demographicNo);
         patientLabRoutingDao.persist(l);
 
-        for (Hl7Pid patient : SpringUtils.getBean(Hl7PidDao.class).findByMessageId(segmentID)) {
+        for (Hl7Pid patient : hl7PidDao.findByMessageId(segmentID)) {
             Hl7Link link = new Hl7Link();
             link.setId(patient.getId());
             link.setDemographicNo(demographicNo == null ? 0 : demographicNo);
             if (demographicNo != null) link.setStatus("N");
-            SpringUtils.getBean(Hl7LinkDao.class).persist(link);
+            hl7LinkDao.persist(link);
         }
 
         // NOT ALL DOCS WANT ALL LABS ECHO'D INTO THERE INBOX
@@ -231,14 +267,14 @@ public class Message {
 
     // Never guess from name/sex or take the first of several patients. A supplied DOB must agree.
     private Integer matchPatient(int segmentID) {
-        List<Hl7Pid> pids = SpringUtils.getBean(Hl7PidDao.class).findByMessageId(segmentID);
+        List<Hl7Pid> pids = hl7PidDao.findByMessageId(segmentID);
         if (pids.size() != 1) return null;
         Hl7Pid patient = pids.get(0);
         Date dob = patient.getDateOfBirth();
         String phn = patient.getExternalId();
         if (phn == null || phn.isBlank()) return null;
         if (dob == null && pid != null && !pid.get("date_of_birth", "").isBlank()) return null;
-        List<Demographic> matches = SpringUtils.getBean(DemographicDao.class).findActiveByExactHin(phn).stream()
+        List<Demographic> matches = demographicDao.findActiveByExactHin(phn).stream()
                 .filter(demo -> dob == null || matchesBirthDate(demo, dob)).toList();
         return matches.size() == 1 ? matches.get(0).getDemographicNo() : null;
     }
@@ -256,19 +292,17 @@ public class Message {
     ////
     public void patientProviderRoute(String lab_no, String demographic_no) {
 
-        DemographicDao dao = SpringUtils.getBean(DemographicDao.class);
-        Demographic demo = dao.getDemographic(demographic_no);
+        Demographic demo = demographicDao.getDemographic(demographic_no);
 
         if (demo != null) {
             String prov_no = demo.getProviderNo();
 
             if (prov_no != null && !prov_no.trim().equals("")) {
-                ProviderLabRoutingDao pDao = SpringUtils.getBean(ProviderLabRoutingDao.class);
-                List<ProviderLabRoutingModel> routings = pDao
+                List<ProviderLabRoutingModel> routings = providerLabRoutingDao
                         .findByLabNoAndLabTypeAndProviderNo(ConversionUtils.fromIntString(lab_no), "BCP", prov_no);
 
                 if (!routings.isEmpty()) {
-                    ProviderLabRouting router = new ProviderLabRouting();
+                    ProviderLabRouting router = new ProviderLabRouting(providerLabRoutingDao, transactionManager);
                     router.routeMagic(ConversionUtils.fromIntString(lab_no), prov_no, "BCP");
                 } else {
                     MiscUtils.getLogger().debug("prov was " + prov_no);

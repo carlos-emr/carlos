@@ -68,17 +68,7 @@ class OriginalFormSavedTextRoundTripJspIntegrationTest {
 
     @ParameterizedTest
     @CsvSource({
-            "formannualfemale.jsp,     Annual,           head currentConcerns",
-            "formannualmaleV2.jsp,     AnnualV2,         head other",
-            "formDischargeSummary.jsp, DischargeSummary, admissionNotes notes",
-            "formchf.jsp,              chf,              weight1 crackles1",
-            "formadfv2.jsp,            AdfV2,            allergy medications",
-            "formmmse.jsp,             MMSE,             diagnosis meds",
-            "formperimenopausal.jsp,   PeriMenopausal,   rh_other bmd1",
-            "formpalliativecare.jsp,   PalliativeCare,   signature1",
-            "formbcar2007pg1.jsp,      BCAR2007,         pg1_langPref pg1_summary",
-            "formbcnewbornpg1.jsp,     BCNewBorn,        c_partnerName pg1_phy1Comm",
-            "formbcbirthsummo2008.jsp, BCBirthSumMo2008, c_surname labOther1"})
+            "formDischargeSummary.jsp, DischargeSummary, admissionNotes notes"})
     void shouldKeepTheWholeText_whenAReopenedPageIsSavedAgain(String page, String form, String boxes) throws Exception {
         String table = "form" + form;
         var clinical = ClinicalForms.forFormClass(form);

@@ -38,13 +38,14 @@
 <fmt:setBundle basename="oscarResources"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <c:set var="reportUrl" value="${ctx}/admin/olis/consentReport"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <meta charset="UTF-8"/>
     <title><fmt:message key="olis.consentReport.title"/></title>
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/share/css/olis.css"/>
+    <carlos:stylesheet href="/share/css/olis.css"/>
 </head>
 <body class="bg-light">
 <main class="container-fluid py-3">
@@ -65,8 +66,13 @@
                 </div>
                 <div class="col-md-2">
                     <label for="olisConsentDemographicNo" class="form-label small mb-1"><fmt:message key="olis.consentReport.filter.demographicNo"/></label>
-                    <input id="olisConsentDemographicNo" name="demographicNo" type="text" class="form-control form-control-sm"
-                           value="${carlos:forHtmlAttribute(olisDemoFilter)}"/>
+                    <input id="olisConsentDemographicNo" name="demographicNo" type="text"
+                           class="form-control form-control-sm${olisDemoFilterInvalid ? ' is-invalid' : ''}"
+                           value="${carlos:forHtmlAttribute(olisDemoFilter)}"
+                           aria-invalid="${olisDemoFilterInvalid ? 'true' : 'false'}"<c:if test="${olisDemoFilterInvalid}"> aria-describedby="olisConsentDemographicNoError"</c:if>/>
+                    <c:if test="${olisDemoFilterInvalid}">
+                        <div id="olisConsentDemographicNoError" class="invalid-feedback" role="alert"><fmt:message key="ereferral.admin.audit.error.patient"/></div>
+                    </c:if>
                 </div>
                 <div class="col-md-2">
                     <label for="olisConsentLimit" class="form-label small mb-1"><fmt:message key="olis.consentReport.filter.limit"/></label>
@@ -121,7 +127,7 @@
                         </td>
                     </tr>
                 </c:forEach>
-                <c:if test="${empty olisConsentRows}">
+                <c:if test="${empty olisConsentRows and not olisDemoFilterInvalid}">
                     <tr><td colspan="9" class="text-body-secondary text-center py-3"><fmt:message key="olis.consentReport.empty"/></td></tr>
                 </c:if>
                 </tbody>

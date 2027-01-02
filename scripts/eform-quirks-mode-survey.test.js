@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. */
 'use strict';
 // The eForm quirks-mode survey (scripts/eform-quirks-mode-survey.js, docs/eform-corpus-soak-method.md)
 // imitates the rule by which CARLOS gives a stored eForm a doctype. These tests pin that imitation to
@@ -6,11 +6,13 @@
 // measures a rule CARLOS no longer applies. They also pin the compatibility layer's unitless-length
 // rewrite, whose mistakes would read as "emulation does not help".
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { readForm, carlosDocumentString, addPxToUnitlessLengths, quirksEmulation, bucket } = require('./eform-quirks-mode-survey');
+const { readForm, carlosDocumentString, addPxToUnitlessLengths, quirksEmulation, bucket, publicSummary } =
+  require('./eform-quirks-mode-survey');
 
 const ROOT = path.join(__dirname, '..');
 const read = (relative) => fs.readFileSync(path.join(ROOT, relative), 'utf8');
@@ -74,4 +76,44 @@ test('results are bucketed by how far and how many controls moved', () => {
   assert.equal(bucket({ controls: 10, moved: 4, far: 1 }), '> 10 px, under a quarter of controls');
   assert.equal(bucket({ controls: 10, moved: 9, far: 8 }), '> 10 px, three quarters or more');
   assert.equal(bucket({ domMismatch: true }), 'not comparable');
+});
+
+test('the public survey counts repeat movement once per form and keeps per-form details private', () => {
+  const aligned = { controls: 4, moved: 0, far: 0 };
+  const mismatch = { domMismatch: true };
+  const results = [
+    { path: 'FAKE-clinic/form.html', changed: true, repeat: { moved: 3 },
+      carlos: { ...aligned, overlay: true }, emulated: aligned },
+    { path: 'FAKE-stable.html', changed: false, repeat: { moved: 0 }, carlos: aligned,
+      emulated: { controls: 4, moved: 2, far: 0 } },
+    { path: 'FAKE-incomparable.html', changed: false, carlos: mismatch, emulated: mismatch },
+    { path: 'FAKE-error.html', changed: false, error: 'FAKE private rendering error' },
+  ];
+  const detailedReport = JSON.stringify(results);
+  assert.deepEqual(publicSummary(5, results), {
+    distinct: 5, rendered: 4, errors: 1,
+    declaredDoctype: { controls: 4, moved: 2, incomparable: 1 },
+    unstableRepeatRenders: 1,
+    forms: {
+      overlay: {
+        'unstable between two authored renders': { 'Doctype alone (B)': 1, 'Compatibility layer (C)': 1 },
+      },
+      other: {
+        'aligned (<= 2 px)': { 'Doctype alone (B)': 1, 'Compatibility layer (C)': 0 },
+        'off by 2-10 px': { 'Doctype alone (B)': 0, 'Compatibility layer (C)': 1 },
+        'not comparable': { 'Doctype alone (B)': 1, 'Compatibility layer (C)': 1 },
+      },
+    },
+  });
+  assert.equal(JSON.stringify(results), detailedReport);
+});
+
+test('the survey CLI reports invalid arguments without echoing private form paths', () => {
+  const script = path.join(__dirname, 'eform-quirks-mode-survey.js');
+  const result = spawnSync(process.execPath, [script, 'corpus', 'FAKE-clinic/form.html'], { encoding: 'utf8' });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /survey/i);
+  assert.doesNotMatch(result.stderr, /FAKE-clinic/);
 });

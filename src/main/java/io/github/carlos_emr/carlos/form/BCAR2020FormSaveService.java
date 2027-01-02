@@ -24,6 +24,12 @@ import org.springframework.transaction.annotation.Transactional;
 /** Saves each BC-AR 2020 version, including both field tables, in one transaction. */
 @Service
 public class BCAR2020FormSaveService {
+    // List of global fields that exist on all pages
+    private static final Set<String> GLOBAL_FIELDS = Set.of(
+            "t_patientSurname", "t_patientGivenName", "t_patientAddress", "t_patientCity",
+            "t_patientProvince", "t_patientPostal", "t_patientPhone", "t_patientHIN",
+            "t_patientPhoneWork", "t_patientPhoneCell", "d_confirmedEDD");
+
     private final FormBCAR2020Dao bcar2020Dao;
     private final FormBCAR2020DataDao bcar2020DataDao;
     private final FormBCAR2020TextDao bcar2020TextDao;
@@ -100,7 +106,7 @@ public class BCAR2020FormSaveService {
         if (!securityInfoManager.hasPrivilege(info, "_demographic", "w", demographicNo)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
-        FrmBCAR2020Record.requireFormOfPatient(bcar2020Dao, formId, demographicNo);
+        requireFormOfPatient(bcar2020Dao, formId, demographicNo);
         if ((formId > 0 || installed) && bcar2020Dao.lockLatestRevision(demographicNo) != Math.max(0, formId)) {
             throw new StaleFormRevisionException();
         }
@@ -191,7 +197,7 @@ public class BCAR2020FormSaveService {
     private void applyText(int formId, String providerNo, int page, String key, Map<String, String> values,
                            Map<String, String> current, List<FormBCAR2020Text> records) {
         String value = StringUtils.trimToNull(values.get(key));
-        int fieldPage = FrmBCAR2020Record.isGlobalFieldName(key) ? 0 : page;
+        int fieldPage = isGlobalFieldName(key) ? 0 : page;
         String previous = current.get(fieldPage + "_" + key);
         if (previous == null) {
             if (value != null) records.add(new FormBCAR2020Text(formId, providerNo, fieldPage, key, value));
@@ -204,7 +210,7 @@ public class BCAR2020FormSaveService {
     private void applyData(int formId, String providerNo, int page, String key, Map<String, String> values,
                            Map<String, String> current, List<FormBCAR2020Data> records) {
         String value = StringUtils.trimToNull(values.get(key));
-        int fieldPage = FrmBCAR2020Record.isGlobalFieldName(key) ? 0 : page;
+        int fieldPage = isGlobalFieldName(key) ? 0 : page;
         String previous = current.get(fieldPage + "_" + key);
         if (previous == null) {
             if (value != null) {
@@ -261,5 +267,33 @@ public class BCAR2020FormSaveService {
         }
 
         return recordMap;
+    }
+
+    /**
+     * Classifies legacy storage names so the native layout can select the correct page coordinate.
+     *
+     * @param fieldName String legacy field name without a display suffix
+     * @return boolean {@code true} when the answer is stored once on page zero and shared across pages
+     */
+    public static boolean isGlobalFieldName(String fieldName) {
+        return fieldName != null && GLOBAL_FIELDS.contains(fieldName);
+    }
+
+    /**
+     * Refuses a stored BC-AR 2020 form (formId above 0) that is not this patient's; 0 is a new, empty form.
+     *
+     * @param formDao FormBCAR2020Dao form header DAO
+     * @param formId int stored form identifier, or zero for a new form
+     * @param demographicNo int patient identifier expected to own the form
+     * @throws SecurityException if {@code formId} is positive and missing or belongs to another patient
+     */
+    static void requireFormOfPatient(FormBCAR2020Dao formDao, int formId, int demographicNo) {
+        if (formId <= 0) {
+            return;
+        }
+        FormBCAR2020 form = formDao.find(formId);
+        if (form == null || form.getDemographicNo() == null || form.getDemographicNo() != demographicNo) {
+            throw new SecurityException("BC-AR 2020 form is not this patient's");
+        }
     }
 }

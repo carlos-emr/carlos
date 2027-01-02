@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Resolves the form and patient identity an interactive APCache lookup runs under.
@@ -68,17 +67,19 @@ public final class ApCacheLookupParameterResolver {
     /**
      * The eForm id the lookup runs against.
      *
+     * @param request      HttpServletRequest carrying form identifiers
+     * @param eFormDataDao EFormDataDao used to resolve the saved form row when only {@code fdid} is provided
      * @return the digits-only form id from {@code fid} or, failing that, {@code efmfid}; else the
      *     form id of the saved form named by {@code fdid}; {@code null} when none of these yields
      *     one, in which case the caller must refuse the lookup rather than construct an
      *     {@code EForm} from it
      */
-    public static String resolveFid(HttpServletRequest request) {
+    public static String resolveFid(HttpServletRequest request, EFormDataDao eFormDataDao) {
         String fid = requestedFid(request);
         if (fid != null) {
             return fid;
         }
-        EFormData saved = savedForm(request);
+        EFormData saved = savedForm(request, eFormDataDao);
         return saved == null || saved.getFormId() == null ? null : saved.getFormId().toString();
     }
 
@@ -101,15 +102,17 @@ public final class ApCacheLookupParameterResolver {
     /**
      * The patient the lookup runs for.
      *
+     * @param request      HttpServletRequest carrying patient identifiers
+     * @param eFormDataDao EFormDataDao used to resolve the saved form row when only {@code fdid} is provided
      * @return the patient of the saved form named by {@code fdid} when the form id comes from that
      *     row; otherwise the first of {@code demographic_no} and {@code efmdemographic_no} that is
      *     neither blank nor the text {@code null}, or {@code null} when neither is. Not validated
      *     beyond presence: the value only ever reaches the database as a bound query parameter, and
      *     patient-independent forms legitimately run without one
      */
-    public static String resolveDemographicNo(HttpServletRequest request) {
+    public static String resolveDemographicNo(HttpServletRequest request, EFormDataDao eFormDataDao) {
         if (requestedFid(request) == null) {
-            EFormData saved = savedForm(request);
+            EFormData saved = savedForm(request, eFormDataDao);
             if (saved != null) {
                 return saved.getDemographicId() == null ? null : saved.getDemographicId().toString();
             }
@@ -172,13 +175,13 @@ public final class ApCacheLookupParameterResolver {
     }
 
     /** The saved form the request's {@code fdid} names, or {@code null} when it names none. */
-    private static EFormData savedForm(HttpServletRequest request) {
+    private static EFormData savedForm(HttpServletRequest request, EFormDataDao eFormDataDao) {
         String fdid = firstNumeric(request, "fdid");
         if (fdid == null) {
             return null;
         }
         try {
-            return SpringUtils.getBean(EFormDataDao.class).find(Integer.valueOf(fdid));
+            return eFormDataDao.find(Integer.valueOf(fdid));
         } catch (NumberFormatException _) {
             return null;
         }

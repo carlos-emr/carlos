@@ -21,8 +21,7 @@
  *   1. Save PDF Only produces a real PDF download and retains the editor window;
  *   2. toolbar Download produces the same packet;
  *   3. the form's own "PDF" / "Submit & PDF" buttons (printControl.js) still produce a real PDF
- *      download (they used to be a plain Save: the print flag was never posted, and the server had
- *      no mapped result for it anyway); "PDF" leaves the window open, "Submit & PDF" auto-closes it
+ *      download, not a plain Save; "PDF" leaves the window open, "Submit & PDF" auto-closes it
  *      after the download like a plain Submit. The floating toolbar hides these buttons, so the
  *      check dispatches their click: forms and scripts that call them remain supported;
  *   4. Print Only PDF prints current unsaved editor content without saving or navigating;

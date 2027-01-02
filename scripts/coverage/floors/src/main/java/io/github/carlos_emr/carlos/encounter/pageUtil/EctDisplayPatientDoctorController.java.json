@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayPatientDoctorController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 27,
+    "lines": 74.07,
+    "instructions": 60.91,
+    "branches": 50.0,
+    "sourceBlob": "56a500be4b80c36052f3e2811fe485fb034d486b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

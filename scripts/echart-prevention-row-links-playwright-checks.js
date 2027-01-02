@@ -22,7 +22,7 @@
  *   3. That row then opens the newest record by id, with the date it shows.
  *
  * The read-only fallback (a provider without `_prevention w` keeps the list link
- * on every row) is covered by EctDisplayPrevention2ActionUnitTest.
+ * on every row) is covered by EctDisplayPreventionControllerUnitTest.
  *
  * Owns its FAKE-PW patient and every prevention and draft it creates, so it
  * needs a disposable database: TEST_PASSWORD, TEST_PIN and MYSQL_PASSWORD.
@@ -143,7 +143,7 @@ async function workflow(s) {
     await editor.locator('[name="comments"]').first().fill(marker);
     const refresh = chart.waitForResponse(response => response.url().includes('/encounter/displayPrevention')
       && response.request().method() !== 'OPTIONS');
-    await editor.locator('input[type="submit"][name="action"]').first().click();
+    await editor.locator('#savePrevention').click();
     if (!editor.isClosed()) await editor.waitForEvent('close');
     await expectValue(sql, `SELECT COUNT(*) FROM preventions WHERE demographic_no=${patient}
       AND prevention_type=${sqlString(prevention)} AND deleted='0' AND DATE(prevention_date)='${SAVED_DATE}'`,
@@ -211,7 +211,7 @@ async function workflow(s) {
       const editor = await s.popup(index,
         index.locator(`[onclick*="ViewAddPreventionData?id=${id}&"]`).first(), `prevention-${label}-edit`);
       await editor.locator('[name="comments"]').first().fill(`${marker}-${label}`);
-      await editor.locator('input[type="submit"][name="action"]').first().click();
+      await editor.locator('#savePrevention').click();
       if (!editor.isClosed()) await editor.waitForEvent('close');
       const previous = id;
       await expectValue(sql, `SELECT deleted FROM preventions WHERE id=${previous}`, '1',

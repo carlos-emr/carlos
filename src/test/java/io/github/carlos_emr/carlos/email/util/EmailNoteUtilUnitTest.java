@@ -54,13 +54,14 @@ class EmailNoteUtilUnitTest extends CarlosUnitTestBase {
 
     private final EformDataManager eforms = mock(EformDataManager.class);
     private final FormsManager forms = mock(FormsManager.class);
+    private final ProviderExtDao providerExtDao = mock(ProviderExtDao.class);
     private final LoggedInInfo user = new LoggedInInfo();
 
     @BeforeEach
     void setUp() {
         registerMock(EformDataManager.class, eforms);
         registerMock(FormsManager.class, forms);
-        registerMock(ProviderExtDao.class, mock(ProviderExtDao.class));
+        registerMock(ProviderExtDao.class, providerExtDao);
         registerMock(SecurityInfoManager.class, mock(SecurityInfoManager.class));
         registerMock(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class));
         registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
@@ -120,7 +121,7 @@ class EmailNoteUtilUnitTest extends CarlosUnitTestBase {
                      (data, context) -> when(data.getLab(any())).thenReturn(lab))) {
             documents.when(() -> EDocUtil.getEDocFromDocId("5")).thenReturn(document);
             reports.when(() -> HRMUtil.getHRMDocumentById(any(), anyInt())).thenReturn(report);
-            return new EmailNoteUtil(user, log).createNote();
+            return new EmailNoteUtil(user, log, eforms, forms, providerExtDao).createNote();
         }
     }
 

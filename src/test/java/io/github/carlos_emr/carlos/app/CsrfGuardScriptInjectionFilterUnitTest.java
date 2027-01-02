@@ -88,7 +88,7 @@ class CsrfGuardScriptInjectionFilterUnitTest {
     @Test
     @DisplayName("should inject CSRFGuard script for extensionless request to forwarded JSP")
     void shouldInjectCsrfGuardScript_forExtensionlessRequestToForwardedJsp() throws Exception {
-        // DemographicAdd is a representative extensionless Struts route from struts-demographic.xml.
+        // Like every page, DemographicAdd has an address without extension.
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/demographic/DemographicAdd");
         request.setContextPath("/carlos");
         request.setDispatcherType(DispatcherType.REQUEST);

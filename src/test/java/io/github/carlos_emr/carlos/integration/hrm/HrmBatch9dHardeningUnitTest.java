@@ -29,7 +29,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -38,8 +37,6 @@ import static org.mockito.Mockito.when;
 import com.jcraft.jsch.JSch;
 import com.jcraft.jsch.KeyPair;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
-import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.pageUtil.ReadHRMFile;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmConfigUpdateRequest;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmCredentialVaultException;
@@ -61,13 +58,9 @@ import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailabilit
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmSftpPollingOrchestrator;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClient;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.JschHrmSftpClient;
-import io.github.carlos_emr.carlos.integration.hrm.web.HrmAdminConfigViewModel;
-import io.github.carlos_emr.carlos.integration.hrm.web.SaveHrmConfig2Action;
-import io.github.carlos_emr.carlos.integration.hrm.web.ViewHrmConfig2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
@@ -88,14 +81,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.QualifierAnnotationAutowireCandidateResolver;
 import org.springframework.beans.factory.config.DependencyDescriptor;
@@ -103,8 +94,6 @@ import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -461,7 +450,7 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldPreserveOrClearKnownHostsAndRevalidateStoredKeyOnPassphraseChange_inVaultAndAction() throws Exception {
+    void shouldPreserveOrClearKnownHostsAndRevalidateStoredKeyOnPassphraseChange_inVault() throws Exception {
         AtomicReference<HrmSftpConfig> stored = new AtomicReference<>();
         HrmSftpConfigDao configDao = mock(HrmSftpConfigDao.class);
         when(configDao.findSingleton()).thenAnswer(inv -> Optional.ofNullable(stored.get()));
@@ -516,34 +505,6 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         clearKnownHosts.setEnabled(true);
         vault.saveConfigInternal(clearKnownHosts, "999998");
         assertThat(stored.get().getKnownHostsEntry()).isNull();
-
-        // SaveHrmConfig2Action binds clearKnownHosts=true cleanly
-        registerMock(OscarLogDao.class, mock(OscarLogDao.class));
-        LoggedInInfo loggedInInfo = new LoggedInInfo();
-        Provider provider = new Provider();
-        provider.setProviderNo("999998");
-        loggedInInfo.setLoggedInProvider(provider);
-        when(sec.hasPrivilege(loggedInInfo, "_hrm.administrator", "w", null)).thenReturn(true);
-
-        HrmCredentialVaultService mockVault = mock(HrmCredentialVaultService.class);
-        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/admin/SaveHrmConfig");
-        req.getSession(true).setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
-        req.setParameter("sftpHost", "sftp.fake.invalid");
-        req.setParameter("sftpPort", "22");
-        req.setParameter("clearKnownHosts", "true");
-        MockHttpServletResponse resp = new MockHttpServletResponse();
-
-        try (MockedStatic<ServletActionContext> ctxMock = mockStatic(ServletActionContext.class)) {
-            ctxMock.when(ServletActionContext::getRequest).thenReturn(req);
-            ctxMock.when(ServletActionContext::getResponse).thenReturn(resp);
-            SaveHrmConfig2Action action = new SaveHrmConfig2Action(
-                    sec, new HrmFeatureAvailability(() -> "ON"), mockVault, null, null);
-            action.execute();
-        }
-
-        ArgumentCaptor<HrmConfigUpdateRequest> reqCaptor = ArgumentCaptor.forClass(HrmConfigUpdateRequest.class);
-        verify(mockVault).saveConfig(eq(loggedInInfo), reqCaptor.capture());
-        assertThat(reqCaptor.getValue().isClearKnownHosts()).isTrue();
     }
 
     @Test
@@ -562,48 +523,17 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldAcceptPartialPollStatusAndHardenAdminJspAndLeftNav_inAdminUi() throws Exception {
-        SecurityInfoManager sec = mock(SecurityInfoManager.class);
-        LoggedInInfo loggedInInfo = new LoggedInInfo();
-        Provider provider = new Provider();
-        provider.setProviderNo("999998");
-        loggedInInfo.setLoggedInProvider(provider);
-        when(sec.hasPrivilege(loggedInInfo, "_hrm.administrator", "r", null)).thenReturn(true);
-        when(sec.hasPrivilege(loggedInInfo, "_hrm.administrator", "w", null)).thenReturn(true);
-
-        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/admin/ViewHrmConfig");
-        req.getSession(true).setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
-        req.setParameter("outcome", "POLL_COMPLETED");
-        req.setParameter("pollStatus", "PARTIAL");
-        MockHttpServletResponse resp = new MockHttpServletResponse();
-
-        try (MockedStatic<ServletActionContext> ctxMock = mockStatic(ServletActionContext.class)) {
-            ctxMock.when(ServletActionContext::getRequest).thenReturn(req);
-            ctxMock.when(ServletActionContext::getResponse).thenReturn(resp);
-            ViewHrmConfig2Action action = new ViewHrmConfig2Action(
-                    sec, new HrmFeatureAvailability(() -> "ON"), null, null, null);
-            assertThat(action.execute()).isEqualTo("success");
-        }
-
-        HrmAdminConfigViewModel vm = (HrmAdminConfigViewModel) req.getAttribute(ViewHrmConfig2Action.VIEW_MODEL_ATTR);
-        assertThat(vm).isNotNull();
-        assertThat(vm.pollStatusCode()).isEqualTo("PARTIAL");
-
-        // Verify JSP hardening invariants
-        String adminConfigJsp = Files.readString(
-                Path.of("src/main/webapp/WEB-INF/jsp/hospitalReportManager/adminHrmConfig.jsp"),
-                StandardCharsets.UTF_8);
-        assertThat(adminConfigJsp)
-                .contains("min=\"1048576\" max=\"26214400\"")
-                .contains("name=\"clearKnownHosts\"");
-
+    void shouldLeadToTheHrmPages_withEitherAdministratorRight() throws Exception {
         String leftNavJspf = Files.readString(
                 Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf"),
                 StandardCharsets.UTF_8);
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/admin/web/AdministrationIndexViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
+        assertThat(assembler)
+                .contains("hasAny(user, SecurityInfoManager.READ, \"_admin.hrm\", \"_hrm.administrator\")");
         assertThat(leftNavJspf)
                 .doesNotContain("objectName=\"_admin.hrm,_hrm.administrator\"")
-                .contains("objectName=\"_admin.hrm\"")
-                .contains("objectName=\"_hrm.administrator\"")
                 .contains("${carlos:forHtmlAttribute(ctx)}/admin/ViewHrmConfig")
                 .contains("${carlos:forHtmlAttribute(ctx)}/admin/ViewHrmCategories");
     }

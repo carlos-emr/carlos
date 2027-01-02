@@ -54,21 +54,6 @@ public class ProviderBillCenter {
         return retval;
     }
 
-    public boolean hasProvider(String provider_no) {
-        boolean retval = false;
-        if (dao.find(provider_no) != null) {
-            retval = true;
-        }
-        return retval;
-    }
-
-    public void addBillCenter(String provider_no, String billCenterCode) {
-        io.github.carlos_emr.carlos.commn.model.ProviderBillCenter pbc = new io.github.carlos_emr.carlos.commn.model.ProviderBillCenter();
-        pbc.setProviderNo(provider_no);
-        pbc.setBillCenterCode(billCenterCode);
-        dao.persist(pbc);
-    }
-
     public String getBillCenter(String provider_no) {
         String billCenterCode = "";
 
@@ -77,18 +62,6 @@ public class ProviderBillCenter {
             billCenterCode = pbc.getBillCenterCode();
         }
         return billCenterCode;
-    }
-
-    public void updateBillCenter(String provider_no, String billCenterCode) {
-        if (!hasProvider(provider_no)) {
-            addBillCenter(provider_no, billCenterCode);
-        } else {
-            io.github.carlos_emr.carlos.commn.model.ProviderBillCenter pbc = dao.find(provider_no);
-            if (pbc != null) {
-                pbc.setBillCenterCode(billCenterCode);
-                dao.merge(pbc);
-            }
-        }
     }
 
     public Properties getAllBillCenter() {

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditDocumentController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 139,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "f70ce5dd90138d51891292af781aba28c51dab30"
+  },
+  "evidenceSha256": "5cbdf731caacccc600e0b10133e53d5437f9e8b512c1589c412a6e0b6ef5af97"
+}

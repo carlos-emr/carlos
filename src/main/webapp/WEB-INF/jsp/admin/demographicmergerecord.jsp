@@ -1,4 +1,3 @@
-<!DOCTYPE html>
 <%--
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
@@ -29,322 +28,174 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicMergeSearch" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setLocale value="<%= io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request) %>"/>
-<fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
+<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
+<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_demographic" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_demographic");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%
-
-    DemographicMergeSearch mergeSearch = (DemographicMergeSearch) request.getAttribute("mergeSearch");
-    int offset = mergeSearch.offset();
-    int limit = mergeSearch.limit();
-    String strOffset = Integer.toString(offset);
-    String strLimit = Integer.toString(limit);
-    String outcome = request.getParameter("outcome");
-    boolean mergedSearch = mergeSearch.merged();
-    if (outcome != null) {
-        if (outcome.equals("success")) {
-%>
-<script language="JavaScript">
-    alert("<fmt:message key='admin.demographicmergerecord.msgMergeSuccess'/>");
-</script>
-<%
-} else if (outcome.equals("failure")) {
-%>
-<script language="JavaScript">
-    alert("<fmt:message key='admin.demographicmergerecord.msgMergeFailed'/>");
-</script>
-<%
-} else if (outcome.equals("successUnMerge")) {
-%>
-<script language="JavaScript">
-    alert("<fmt:message key='admin.demographicmergerecord.msgUnmergeSuccess'/>");
-</script>
-<%
-} else if (outcome.equals("failureUnMerge")) {
-%>
-<script language="JavaScript">
-    alert("<fmt:message key='admin.demographicmergerecord.msgUnmergeFailed'/>");
-</script>
-<%
-        }
-    }
-%>
-
-<%@ page import="java.util.*, io.github.carlos_emr.carlos.demographic.data.DemographicMerged" %>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-<%
-    List<Demographic> demoList = (List<Demographic>) request.getAttribute("mergeSearchResults");
-    String keyword = mergeSearch.keyword();
-    String orderBy = mergeSearch.orderBy();
-    String searchMode = mergeSearch.mode();
-
-%>
-
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="demographic.zdemographicfulltitlesearch.msgDobFormat" var="dobFormatMessage"/>
+<fmt:message key="admin.demographicmergerecord.confirmMerge" var="confirmMergeMessage"/>
+<c:choose>
+    <c:when test="${param.outcome eq 'success'}"><fmt:message key="admin.demographicmergerecord.msgMergeSuccess" var="outcomeMessage"/></c:when>
+    <c:when test="${param.outcome eq 'failure'}"><fmt:message key="admin.demographicmergerecord.msgMergeFailed" var="outcomeMessage"/></c:when>
+    <c:when test="${param.outcome eq 'successUnMerge'}"><fmt:message key="admin.demographicmergerecord.msgUnmergeSuccess" var="outcomeMessage"/></c:when>
+    <c:when test="${param.outcome eq 'failureUnMerge'}"><fmt:message key="admin.demographicmergerecord.msgUnmergeFailed" var="outcomeMessage"/></c:when>
+</c:choose>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="admin.admin.mergeRec"/></title>
-    <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/dobSearchKeyword.js"></script>
-    <fmt:message key="demographic.zdemographicfulltitlesearch.msgDobFormat" var="dobFormatMessage"/>
-    <script language="JavaScript">
-        var DOB_FORMAT_MESSAGE = '${carlos:forJavaScript(dobFormatMessage)}';
-        function setfocus() {
-            document.titlesearch.keyword.focus();
-            document.titlesearch.keyword.select();
-        }
-
-        function checkTypeIn() {
-            var form = document.titlesearch;
-            var keyword = form.keyword;
-            // Preserve Ontario card-swiping support when selecting a patient.
-            if (/^%b610054[0-9]{10}/.test(keyword.value)) {
-                keyword.value = keyword.value.substring(8, 18);
-                form.search_mode.value = 'search_hin';
-                return true;
-            }
-            if (form.search_mode.value === 'search_dob') {
-                var value = keyword.value.trim();
-                // Server-populated/restored values need not fire an input event.
-                if (/^[0-9]{8}$/.test(value)) {
-                    keyword.value = CarlosDobSearch.format(value);
-                    value = keyword.value;
-                }
-                if (value.length > 0 && !CarlosDobSearch.isValid(value)) {
-                    alert(DOB_FORMAT_MESSAGE);
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        function confirmMerge() {
-            const message = "<fmt:message key='admin.demographicmergerecord.confirmMerge'/>";
-            const userConfirmed = confirm(message);
-            if (!userConfirmed) {
-                return false;
-            }
-            return checkTypeIn();
-        }
-
-        function UnMerge() {
-            document.mergeform.mergeAction.value = "unmerge";
-        }
-
-        function popupWindow(page) {
-            windowprops = "height=660, width=960, location=no, scrollbars=yes, menubars=no, toolbars=no, resizable=yes, top=0, left=0";
-            var popup = window.open(page, "labreport", windowprops);
-            popup.focus();
-        }
-    </SCRIPT>
-    <!--base target="pt_srch_main"-->
-
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:script src="/share/javascript/dobSearchKeyword.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/admin/demographicmergerecord.js" defer="defer"/>
     <style>
         input[type="radio"] {
             margin-left: 8px;
         }
     </style>
-
-
 </head>
-<body onLoad="setfocus()">
-<div class="container-fluid card card-body bg-body-tertiary">
+<body>
+<div class="container-fluid card card-body bg-body-tertiary"
+     data-start="admin.demographicmergerecord"
+     data-outcome-message="${carlos:forHtmlAttribute(outcomeMessage)}"
+     data-dob-format-message="${carlos:forHtmlAttribute(dobFormatMessage)}"
+     data-confirm-merge-message="${carlos:forHtmlAttribute(confirmMergeMessage)}">
     <h3><fmt:message key="admin.admin.mergeRec"/></h3>
 
-    <form method="post" name="titlesearch" action="${pageContext.request.contextPath}/admin/DemographicMergeRecord" class="d-flex flex-wrap align-items-center gap-2"
-          onSubmit="return checkTypeIn()">
+    <form method="post" name="titlesearch" action="${pageContext.request.contextPath}/admin/DemographicMergeRecord"
+          class="d-flex flex-wrap align-items-center gap-2" data-on-submit="admin.demographicmergerecord.search">
         <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
 
         <label for="merge-keyword"><fmt:message key="admin.demographicmergerecord.searchPrompt"/></label>
 
-        <input type="radio" id="merge-mode-name" name="search_mode" value="search_name" <%=searchMode.equals("search_name")?"checked":""%>>
+        <input type="radio" id="merge-mode-name" name="search_mode" value="search_name" ${mergeSearch.mode() eq 'search_name' ? 'checked' : ''}>
         <label for="merge-mode-name"><fmt:message key="admin.demographicmergerecord.name"/></label>
-        <input type="radio" id="merge-mode-phone" name="search_mode" value="search_phone" <%=searchMode.equals("search_phone")?"checked":""%>>
+        <input type="radio" id="merge-mode-phone" name="search_mode" value="search_phone" ${mergeSearch.mode() eq 'search_phone' ? 'checked' : ''}>
         <label for="merge-mode-phone"><fmt:message key="admin.demographicmergerecord.phone"/></label>
-        <input type="radio" id="merge-mode-dob" name="search_mode" value="search_dob" <%=searchMode.equals("search_dob")?"checked":""%>>
+        <input type="radio" id="merge-mode-dob" name="search_mode" value="search_dob" ${mergeSearch.mode() eq 'search_dob' ? 'checked' : ''}>
         <label for="merge-mode-dob"><fmt:message key="admin.demographicmergerecord.dob"/></label>
-        <input type="radio" id="merge-mode-address" name="search_mode" value="search_address" <%=searchMode.equals("search_address")?"checked":""%>>
+        <input type="radio" id="merge-mode-address" name="search_mode" value="search_address" ${mergeSearch.mode() eq 'search_address' ? 'checked' : ''}>
         <label for="merge-mode-address"><fmt:message key="admin.demographicmergerecord.address"/></label>
-        <input type="radio" id="merge-mode-hin" name="search_mode" value="search_hin" <%=searchMode.equals("search_hin")?"checked":""%>>
+        <input type="radio" id="merge-mode-hin" name="search_mode" value="search_hin" ${mergeSearch.mode() eq 'search_hin' ? 'checked' : ''}>
         <label for="merge-mode-hin"><fmt:message key="admin.demographicmergerecord.hin"/></label>
 
-        <input type="text" id="merge-keyword" NAME="keyword" class="form-control"
-               oninput="if(document.titlesearch.search_mode.value === 'search_dob') CarlosDobSearch.formatInput(this);" MAXLENGTH="100" value="<%=(keyword != null)?SafeEncode.forHtmlAttribute(keyword):""%>">
-        <INPUT TYPE="hidden" NAME="orderby" VALUE="last_name">
-        <INPUT TYPE="hidden" NAME="limit1" VALUE="0">
-        <INPUT TYPE="hidden" NAME="limit2" VALUE="10">
+        <input type="text" id="merge-keyword" name="keyword" class="form-control"
+               data-start="focus-and-select" data-on-input="admin.demographicmergerecord.formatDob"
+               maxlength="100" value="${carlos:forHtmlAttribute(mergeSearch.keyword())}">
+        <input type="hidden" name="orderby" value="last_name">
+        <input type="hidden" name="limit1" value="0">
+        <input type="hidden" name="limit2" value="10">
 
-        <INPUT class="btn btn-secondary" TYPE="SUBMIT" NAME="button" VALUE="<fmt:message key='Search'/>">
-        <button class="btn btn-secondary" type="submit" name="dboperation" value="demographic_search_merged"><fmt:message key="admin.demographicmergerecord.searchMergedRecords"/></button>
+        <input class="btn btn-secondary" type="submit" name="button" value="<fmt:message key='Search'/>">
+        <button class="btn btn-secondary" type="submit" name="mergedOnly" value="true"><fmt:message key="admin.demographicmergerecord.searchMergedRecords"/></button>
     </form>
-</div><!--well-->
+</div>
 
-<% if (request.getParameter("keyword") != null) {%>
+<c:choose>
+    <c:when test="${mergeSearch.keyword() ne null}">
+        <i><fmt:message key="admin.demographicmergerecord.resultsBasedOnKeywords"/></i> : <carlos:encode value="${mergeSearch.keyword()}"/>
 
-        <i><fmt:message key="admin.demographicmergerecord.resultsBasedOnKeywords"/></i> : <carlos:encode value='<%= StringUtils.noNull(request.getParameter("keyword")) %>' context="html"/>
+        <form id="search-sort" method="post" action="${pageContext.request.contextPath}/admin/DemographicMergeRecord">
+            <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
+            <input type="hidden" name="keyword" value="${carlos:forHtmlAttribute(mergeSearch.keyword())}"/>
+            <input type="hidden" name="mergedOnly" value="${carlos:forHtmlAttribute(mergeSearch.merged())}"/>
+            <input type="hidden" name="search_mode" value="${carlos:forHtmlAttribute(mergeSearch.mode())}"/>
+            <input type="hidden" name="limit2" value="${carlos:forHtmlAttribute(mergeSearch.limit())}"/>
+            <input type="hidden" name="limit1" value="0"/>
+        </form>
+        <form id="search-page" method="post" action="${pageContext.request.contextPath}/admin/DemographicMergeRecord">
+            <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
+            <input type="hidden" name="keyword" value="${carlos:forHtmlAttribute(mergeSearch.keyword())}"/>
+            <input type="hidden" name="mergedOnly" value="${carlos:forHtmlAttribute(mergeSearch.merged())}"/>
+            <input type="hidden" name="search_mode" value="${carlos:forHtmlAttribute(mergeSearch.mode())}"/>
+            <input type="hidden" name="limit2" value="${carlos:forHtmlAttribute(mergeSearch.limit())}"/>
+            <input type="hidden" name="orderby" value="${carlos:forHtmlAttribute(mergeSearch.orderBy())}"/>
+        </form>
+        <div class="text-center">
+            <form method="post" name="mergeform" action="${pageContext.request.contextPath}/admin/MergePatientRecords"
+                  data-on-submit="admin.demographicmergerecord.confirmMerge">
+                <input type="hidden" name="provider_no" value="${carlos:forHtmlAttribute(providerNo)}"/>
 
-<form id="search-sort" method="post" action="${pageContext.request.contextPath}/admin/DemographicMergeRecord">
-    <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
-    <c:forTokens var="searchField" items="keyword,dboperation,outofdomain" delims=",">
-        <input type="hidden" name="${carlos:forHtmlAttribute(searchField)}" value="${carlos:forHtmlAttribute(param[searchField])}"/>
-    </c:forTokens>
-    <input type="hidden" name="search_mode" value="<%=SafeEncode.forHtmlAttribute(searchMode)%>"/>
-    <input type="hidden" name="limit2" value="<%=limit%>"/>
-    <input type="hidden" name="limit1" value="0"/>
-</form>
-<form id="search-page" method="post" action="${pageContext.request.contextPath}/admin/DemographicMergeRecord">
-    <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
-    <c:forTokens var="searchField" items="keyword,dboperation,outofdomain" delims=",">
-        <input type="hidden" name="${carlos:forHtmlAttribute(searchField)}" value="${carlos:forHtmlAttribute(param[searchField])}"/>
-    </c:forTokens>
-    <input type="hidden" name="search_mode" value="<%=SafeEncode.forHtmlAttribute(searchMode)%>"/>
-    <input type="hidden" name="limit2" value="<%=limit%>"/>
-    <input type="hidden" name="orderby" value="<%=SafeEncode.forHtmlAttribute(orderBy)%>"/>
-</form>
-<CENTER>
-    <form method="post" name="mergeform" action="MergeRecords" onSubmit="return confirmMerge()">
-        <input type="hidden" name="mergeAction" value="merge"/>
-        <input type="hidden" name="provider_no" value="<carlos:encode value='<%= session.getAttribute("user") != null ? (String)session.getAttribute("user") : "" %>' context="htmlAttribute"/>"/>
+                <table class="table table-striped table-sm">
+                    <tr>
+                        <th style="text-align:center; width:5%"></th>
+                        <c:if test="${not mergeSearch.merged()}">
+                            <th style="text-align:center; width:5%"><fmt:message key="admin.demographicmergerecord.mainRecord"/></th>
+                        </c:if>
+                        <th style="text-align:center; width:10%"><b><button type="submit" class="btn btn-link p-0" form="search-sort" name="orderby" value="demographic_no"><fmt:message key="admin.demographicmergerecord.demographic"/></button></b></th>
+                        <th style="text-align:center; width:20%"><b><button type="submit" class="btn btn-link p-0" form="search-sort" name="orderby" value="last_name"><fmt:message key="admin.demographicmergerecord.lastName"/></button></b></th>
+                        <th style="text-align:center; width:20%"><b><button type="submit" class="btn btn-link p-0" form="search-sort" name="orderby" value="first_name"><fmt:message key="admin.demographicmergerecord.firstName"/></button></b></th>
+                        <th style="text-align:center; width:10%"><b><button type="submit" class="btn btn-link p-0" form="search-sort" name="orderby" value="age"><fmt:message key="admin.demographicmergerecord.age"/></button></b></th>
+                        <th style="text-align:center; width:10%"><b><button type="submit" class="btn btn-link p-0" form="search-sort" name="orderby" value="roster_status"><fmt:message key="admin.demographicmergerecord.rosterStatus"/></button></b></th>
+                        <th style="text-align:center; width:10%"><b><button type="submit" class="btn btn-link p-0" form="search-sort" name="orderby" value="sex"><fmt:message key="admin.demographicmergerecord.sex"/></button></b></th>
+                        <th style="text-align:center; width:10%"><b><button type="submit" class="btn btn-link p-0" form="search-sort" name="orderby" value="date_of_birth"><fmt:message key="admin.demographicmergerecord.dobFormat"/></button></b></th>
+                    </tr>
+                    <c:forEach var="row" items="${mergeRows}">
+                        <tr>
+                            <c:choose>
+                                <c:when test="${mergeSearch.merged() or row.headRecord()}">
+                                    <td style="text-align:center; width:5%; height:25px"><input type="checkbox" name="records" value="${carlos:forHtmlAttribute(row.demographicNo())}"></td>
+                                </c:when>
+                                <c:otherwise>
+                                    <td style="text-align:center; width:5%; height:25px">&nbsp;</td>
+                                </c:otherwise>
+                            </c:choose>
+                            <c:if test="${not mergeSearch.merged()}">
+                                <c:choose>
+                                    <c:when test="${row.headRecord()}">
+                                        <td style="text-align:center; width:5%; height:25px"><input type="radio" name="head" value="${carlos:forHtmlAttribute(row.demographicNo())}"></td>
+                                    </c:when>
+                                    <c:otherwise>
+                                        <td style="text-align:center; width:5%; height:25px">&nbsp;</td>
+                                    </c:otherwise>
+                                </c:choose>
+                            </c:if>
+                            <td style="text-align:center; width:15%; height:25px">
+                                <a href="${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(row.head())}"
+                                   data-on-click="open-window" data-window="labreport" data-window-size="960x660"><carlos:encode value="${row.demographicNo()}"/></a>
+                            </td>
+                            <td style="text-align:center; width:20%; height:25px"><carlos:encode value="${row.lastName()}"/></td>
+                            <td style="text-align:center; width:20%; height:25px"><carlos:encode value="${row.firstName()}"/></td>
+                            <td style="text-align:center; width:10%; height:25px"><carlos:encode value="${row.age()}"/></td>
+                            <td style="text-align:center; width:10%; height:25px"><carlos:encode value="${row.rosterStatus()}"/></td>
+                            <td style="text-align:center; width:10%; height:25px"><carlos:encode value="${row.sex()}"/></td>
+                            <td style="text-align:center; width:10%; height:25px"><carlos:encode value="${row.formattedDob()}"/></td>
+                        </tr>
+                    </c:forEach>
+                </table>
 
-        <table class="table table-striped  table-sm">
-            <tr>
-                <TH align="CENTER" width="5%"></th>
-                <% if (!mergedSearch) {%>
-                <th align="center" width="5%"><fmt:message key="admin.demographicmergerecord.mainRecord"/></th>
-                <%}%>
-                <TH align="center" width="10%"><b><button type="submit" class="btn btn-link p-0" form="search-sort" name="orderby" value="demographic_no"><fmt:message key="admin.demographicmergerecord.demographic"/></button></b></font><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-                </TH>
-                <TH align="center" width="20%"><b><button type="submit" class="btn btn-link p-0" form="search-sort" name="orderby" value="last_name"><fmt:message key="admin.demographicmergerecord.lastName"/></button> </b></font></TH><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-                <TH align="center" width="20%"><b><button type="submit" class="btn btn-link p-0" form="search-sort" name="orderby" value="first_name"><fmt:message key="admin.demographicmergerecord.firstName"/></button> </b></font></TH><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-                <TH align="center" width="10%"><b><button type="submit" class="btn btn-link p-0" form="search-sort" name="orderby" value="age"><fmt:message key="admin.demographicmergerecord.age"/></button></b></font><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-                </TH>
-                <TH align="center" width="10%"><b><button type="submit" class="btn btn-link p-0" form="search-sort" name="orderby" value="roster_status"><fmt:message key="admin.demographicmergerecord.rosterStatus"/></button></b></font></TH><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-                <TH align="center" width="10%"><b><button type="submit" class="btn btn-link p-0" form="search-sort" name="orderby" value="sex"><fmt:message key="admin.demographicmergerecord.sex"/></button></B></font><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-                </TH>
-                <TH align="center" width="10%"><b><button type="submit" class="btn btn-link p-0" form="search-sort" name="orderby" value="date_of_birth"><fmt:message key="admin.demographicmergerecord.dobFormat"/></button></B></Font><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-                </TH>
-            </tr>
-            <%
-
-                boolean toggleLine = false;
-                int nItems = 0;
-
-                    for (Demographic demo : demoList) {
-
-                        toggleLine = !toggleLine;
-                        nItems++; //to calculate if it is the end of records
-            %>
-            <tr>
-                <%
-                    DemographicMerged dmDAO = new DemographicMerged();
-                    String demographicNo = demo.getDemographicNo().toString();
-                    String head = dmDAO.getHead(demographicNo);
-
-                    // default to head record
-                    boolean isHeadRecord = true;
-
-                    // if record has a head record, then it is not the head record
-                    if (demo.getHeadRecord() != null)
-                        isHeadRecord = false;
-
-                    if (mergedSearch || isHeadRecord) {%>
-                <td align="center" width="5%" height="25"><input type="checkbox" name="records"
-                                                                 value="<carlos:encode value='<%= demographicNo %>' context="htmlAttribute"/>"></td>
-                <%} else {%>
-                <td align="center" width="5%" height="25">&nbsp;</td>
-                <%
-                    }
-                    if (!mergedSearch) {
-                        if (isHeadRecord) {
-                %>
-                <td align="center" width="5%" height="25"><input type="radio" name="head" value="<carlos:encode value='<%= demographicNo %>' context="htmlAttribute"/>">
-                </td>
-                <%} else {%>
-                <td align="center" width="5%" height="25">&nbsp;</td>
-                <%
-                        }
-                    }
-                %>
-                <td width="15%" align="center" height="25">
-
-                        <a href="javascript:popupWindow('<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=<carlos:encode value='<%= head != null ? head : "" %>' context="uriComponent"/>')"><carlos:encode value='<%= demographicNo %>' context="html"/>
-                        </a>
-                    </td>
-                <td align="center" width="20%" height="25"><carlos:encode value='<%= demo.getLastName() %>' context="html"/>
-                </td>
-                <td align="center" width="20%" height="25"><carlos:encode value='<%= demo.getFirstName() %>' context="html"/>
-                </td>
-                <td align="center" width="10%" height="25"><carlos:encode value='<%= demo.getAge() %>' context="html"/>
-                </td>
-                <td align="center" width="10%" height="25"><carlos:encode value='<%= demo.getRosterStatus() %>' context="html"/>
-                </td>
-                <td align="center" width="10%" height="25"><carlos:encode value='<%= demo.getSex() %>' context="html"/>
-                </td>
-                <td align="center" width="10%" height="25"><carlos:encode value='<%= demo.getFormattedDob() %>' context="html"/>
-                </td>
-            </tr>
-            <%
-                    }
-            %>
-
-        </table>
-
-        <br>
-        <% if (mergedSearch) {%>
-
-        <input type="submit" class="btn btn-warning btn-lg" value="<fmt:message key='admin.demographicmergerecord.btnUnmergeSelected'/>" onclick="UnMerge()"/>
-
-        <%} else {%>
-
-        <input type="submit" class="btn btn-primary btn-lg" value="<fmt:message key='admin.demographicmergerecord.btnMergeSelected'/>"/>
-
-        <%}%> <br/>
-
-    </form>
-    <%
-        int nLastPage = 0, nNextPage = 0;
-        nNextPage = Integer.parseInt(strLimit) + Integer.parseInt(strOffset);
-        nLastPage = Integer.parseInt(strOffset) - Integer.parseInt(strLimit);
-        if (nLastPage >= 0) {
-    %> <button type="submit" class="btn btn-link p-0" form="search-page" name="limit1" value="<%=nLastPage%>"><fmt:message key="admin.demographicmergerecord.lastPage"/></button> | <%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%><%
-    }
-    if (nItems == Integer.parseInt(strLimit)) {
-%> <button type="submit" class="btn btn-link p-0" form="search-page" name="limit1" value="<%=nNextPage%>"><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-    <fmt:message key="admin.demographicmergerecord.nextPage"/></button> <%
-    }
-
-
-} else {// end if (request.getParameter("keyword") != null)
-%>
-</center>
-
-<h3 align="center"><fmt:message key="admin.demographicmergerecord.pleaseSearch"/></h3>
-<% } %>
-
-
+                <br>
+                <c:choose>
+                    <c:when test="${mergeSearch.merged()}">
+                        <input type="submit" class="btn btn-warning btn-lg"
+                               value="<fmt:message key='admin.demographicmergerecord.btnUnmergeSelected'/>"
+                               formaction="${pageContext.request.contextPath}/admin/UnmergePatientRecords"/>
+                    </c:when>
+                    <c:otherwise>
+                        <input type="submit" class="btn btn-primary btn-lg"
+                               value="<fmt:message key='admin.demographicmergerecord.btnMergeSelected'/>"/>
+                    </c:otherwise>
+                </c:choose>
+                <br/>
+            </form>
+            <c:if test="${mergeSearch.offset() - mergeSearch.limit() >= 0}">
+                <button type="submit" class="btn btn-link p-0" form="search-page" name="limit1"
+                        value="${carlos:forHtmlAttribute(mergeSearch.offset() - mergeSearch.limit())}"><fmt:message key="admin.demographicmergerecord.lastPage"/></button> |
+            </c:if>
+            <c:if test="${fn:length(mergeRows) == mergeSearch.limit()}">
+                <button type="submit" class="btn btn-link p-0" form="search-page" name="limit1"
+                        value="${carlos:forHtmlAttribute(mergeSearch.offset() + mergeSearch.limit())}"><fmt:message key="admin.demographicmergerecord.nextPage"/></button>
+            </c:if>
+        </div>
+    </c:when>
+    <c:otherwise>
+        <h3 style="text-align:center"><fmt:message key="admin.demographicmergerecord.pleaseSearch"/></h3>
+    </c:otherwise>
+</c:choose>
 </body>
 </html>

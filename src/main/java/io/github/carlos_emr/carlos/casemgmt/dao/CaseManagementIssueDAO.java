@@ -72,6 +72,9 @@ public interface CaseManagementIssueDAO extends io.github.carlos_emr.carlos.comm
      */
     public CaseManagementIssue findById(Long id);
 
+    /** The patient issue row as it is stored now. It is locked until the transaction ends. Null if it has been deleted. */
+    CaseManagementIssue findForUpdate(Long id);
+
     /**
      * Finds at most two patient issues without collapsing duplicate catalogue associations.
      *
@@ -86,12 +89,14 @@ public interface CaseManagementIssueDAO extends io.github.carlos_emr.carlos.comm
     public void deleteIssueById(CaseManagementIssue issue);
 
     /**
-     * Saves each listed patient issue, as {@link #saveIssue(CaseManagementIssue)} does.
+     * Saves the issues that an editor lists. Of an issue that is stored already, only the status is written that the editor has
+     * changed: the diagnosis is that of the row, see {@link CaseManagementIssue#takeOver}. The rows stay locked until the
+     * transaction ends.
      *
      * <p>Note saves pass every issue the editor lists, changed or not. An issue whose own values
      * are unchanged is not written and keeps its {@code update_date}.</p>
      *
-     * @param issuelist issues to insert (no positive identifier) or write
+     * @param issuelist issues to insert (no positive identifier) or write. They have the stored diagnosis and status afterwards.
      */
     public void saveAndUpdateCaseIssues(List<CaseManagementIssue> issuelist);
 

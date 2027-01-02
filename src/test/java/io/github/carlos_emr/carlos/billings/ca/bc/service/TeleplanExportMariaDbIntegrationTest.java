@@ -2,15 +2,25 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
-import io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionActionWCB2Action;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DownloadBilling2Action;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action;
-import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.TeleplanFileController;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbCorrectionController;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbCorrectionLoader;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbCorrectionService;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportController;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportForm;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportLoader;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportService;
+import io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.test.support.ClinicSettings;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.IOException;
@@ -18,7 +28,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import javax.sql.DataSource;
-import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -31,14 +40,19 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.ui.ExtendedModelMap;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /** File writer, scoped publication, rollback and database generation lock contracts. @since 2026-11-09 */
 @Tag("integration") @Tag("dao") @Tag("mariadb-native")
@@ -74,7 +88,9 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         previousLog = jdbc.queryForObject("SELECT COALESCE(MAX(log_no),0) FROM log_teleplantx", Integer.class);
         sequences = jdbc.queryForList("SELECT id, value FROM property WHERE name='teleplan_sequence'");
         clearSeededTableCaches();
-        new io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO().saveUpdateSequence(400);
+        new io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO(
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.PropertyDao.class))
+                .saveUpdateSequence(400);
         clearSeededTableCaches();
         CarlosProperties properties=CarlosProperties.getInstance();
         previousHome=properties.getProperty("HOME_DIR"); previousCenter=properties.getProperty("dataCenterId");
@@ -127,7 +143,13 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
                 BcTeleplanAccessValidator.requireContributors(scope, submission.getCoveredPractitioners());
                 if (submission.getNumClaims() == 0) throw new IllegalStateException("No eligible claims");
                 return submission.prepareBatch(++batchNumber == 1 ? FIRST : SECOND, "K",
-                        String.valueOf(batchNumber), "BC60");
+                        String.valueOf(batchNumber), "BC60",
+                        new io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission.BatchDaos(
+                                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao.class),
+                                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.class),
+                                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao.class),
+                                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanSubmissionLinkDao.class),
+                                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.PropertyDao.class)));
             });
             return 1;
         });
@@ -143,41 +165,26 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
         when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
-        var generate = new MockHttpServletRequest("POST", "/billing/CA/BC/GenerateTeleplanFile");
-        generate.setParameter("providers", "91234");
-        LoggedInInfo.setLoggedInInfoIntoSession(generate.getSession(), login);
+        var controller = newController(TeleplanFileController.class, security, mock(TeleplanBatchSendService.class));
         var generated = new MockHttpServletResponse();
-        var previous = ActionContext.getContext();
-        ActionContext.of().withServletRequest(generate).withServletResponse(generated).bind();
-        try {
-            var action = new GenerateTeleplanFile2Action();
-            ReflectionTestUtils.setField(action, "securityInfoManager", security);
-            assertThat(action.execute()).isEqualTo("success");
-            assertThat(generated.getStatus()).isEqualTo(200);
-            assertThat(generate.getAttribute("error")).isNull();
-            var batch = jdbc.queryForMap("SELECT provideroHipNo, ohipFilename, htmlFilename, "
-                    + "teleplan_msp_practitioners, teleplan_html_practitioners FROM billactivity WHERE creator='BC60'");
-            assertThat(batch).containsEntry("provideroHipNo", "91234");
-            assertThat(batch).containsEntry("teleplan_msp_practitioners", "91234");
-            assertThat(batch).containsEntry("teleplan_html_practitioners", "91234");
+        var page = new ExtendedModelMap();
+        controller.generate("91234", null, login, generated, page);
+        assertThat(generated.getStatus()).isEqualTo(200);
+        assertThat(page.getAttribute("error")).isNull();
+        var batch = jdbc.queryForMap("SELECT provideroHipNo, ohipFilename, htmlFilename, "
+                + "teleplan_msp_practitioners, teleplan_html_practitioners FROM billactivity WHERE creator='BC60'");
+        assertThat(batch).containsEntry("provideroHipNo", "91234");
+        assertThat(batch).containsEntry("teleplan_msp_practitioners", "91234");
+        assertThat(batch).containsEntry("teleplan_html_practitioners", "91234");
 
-            var downloads = new DownloadBilling2Action(security, SpringUtils.getBean(BillActivityDao.class),
-                    SpringUtils.getBean(ProviderDataDao.class));
-            for (String type : java.util.List.of("msp", "html")) {
-                var request = new MockHttpServletRequest("GET", "/billing/CA/BC/DownloadBilling");
-                request.setSession(generate.getSession());
-                request.setParameter("type", type);
-                request.setParameter("filename", (String) batch.get(type.equals("msp") ? "ohipFilename" : "htmlFilename"));
-                var response = new MockHttpServletResponse();
-                ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        for (String type : java.util.List.of("msp", "html")) {
+            var response = new MockHttpServletResponse();
 
-                downloads.execute();
+            controller.download((String) batch.get(type.equals("msp") ? "ohipFilename" : "htmlFilename"), type, login,
+                    new MockHttpServletRequest(), response);
 
-                assertThat(response.getStatus()).isEqualTo(200);
-                assertThat(response.getContentAsByteArray()).isNotEmpty();
-            }
-        } finally {
-            if (previous == null) ActionContext.clear(); else previous.bind();
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getContentAsByteArray()).isNotEmpty();
         }
     }
 
@@ -425,60 +432,56 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     private void makeWcbSource() {
         jdbc.update("UPDATE billing SET billingtype='WCB',status='W' WHERE billing_no=?",BILL);
         jdbc.update("INSERT INTO billingservice (service_code,description,value,billingservice_date,region) VALUES ('19950','FAKE-Wcb-6097','12.34','2026-01-01','BC')");
-        var saved = postWcb("saveAndClose", "");
+        var saved = postWcb("SaveAndClose", "");
         assertThat(saved.response().getStatus()).isEqualTo(200);
-        assertThat(saved.result()).isEqualTo("saveAndClose");
         wcbId = ((Number) saved.request().getAttribute("WCBFormId")).intValue();
-        // BillingSaveBilling2Action stores the link on the claim, never on the clinical form.
+        // BillingSaveBillingController stores the link on the claim, never on the clinical form.
         jdbc.update("UPDATE billingmaster SET billing_code='19950',billingstatus='W',wcb_id=? WHERE billingmaster_no=?",wcbId,MASTER);
         assertThat(jdbc.queryForObject("SELECT billing_no FROM wcb WHERE id=?",Integer.class,wcbId)).isZero();
         assertThat(jdbc.queryForObject("SELECT bill_amount FROM wcb WHERE id=?",String.class,wcbId)).isNull();
     }
 
-    private record WcbPost(String result, MockHttpServletRequest request, MockHttpServletResponse response) {}
+    private record WcbPost(MockHttpServletRequest request, MockHttpServletResponse response) {}
 
-    private WcbPost postWcb(String operation, String extraFee) {
-        var request = new MockHttpServletRequest("POST","/billing/CA/BC/formwcb");
-        var response = new MockHttpServletResponse();
-        request.getSession().setAttribute("user","BC60"); request.setParameter(operation,"true");
-        var login = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
-        io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);
-        var previous=org.apache.struts2.ActionContext.getContext();
-        org.apache.struts2.ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
-        try {
-            var action=new io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBAction22Action();
-            var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
-            when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("_billing"),
-                    org.mockito.ArgumentMatchers.eq("w"),org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
-            org.springframework.test.util.ReflectionTestUtils.setField(action,"securityInfoManager",security);
-            // A browser submits empty text controls too; leave none of the form's String
-            // fields null merely because this integration fixture binds without a browser.
-            for (var setter : action.getClass().getMethods()) {
-                if (setter.getName().startsWith("setW_") && java.util.Arrays.equals(setter.getParameterTypes(),new Class<?>[]{String.class})) {
-                    org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> setter.invoke(action,""));
-                }
-            }
-            action.setDemographic_no("985560"); action.setW_duration("0"); action.setW_feeitem("19950");
-            action.setW_icd9("250"); action.setW_wcbno("123"); action.setW_lname("FAKE"); action.setW_fname("Worker");
-            action.setW_pracno("91234"); action.setW_payeeno("81234");
-            action.setW_dob("1980-01-02"); action.setW_servicedate("2026-11-01"); action.setW_doi("2026-10-31");
-            action.setW_extrafeeitem(extraFee);
-            return new WcbPost(org.junit.jupiter.api.Assertions.assertDoesNotThrow(action::execute), request, response);
-        } finally {
-            if(previous==null) org.apache.struts2.ActionContext.clear(); else previous.bind();
+    /** @param ending what the address of the button has after {@code formwcb} */
+    private WcbPost postWcb(String ending, String extraFee) {
+        var report = new java.util.HashMap<String, String>();
+        // A browser submits empty text controls too.
+        for (var answer : WcbReportForm.class.getDeclaredFields()) {
+            var field = answer.getAnnotation(org.springframework.web.bind.annotation.BindParam.class);
+            if (field != null) report.put(field.value(), "");
+        }
+        report.putAll(java.util.Map.of("demographic_no", "985560", "w_duration", "0", "w_feeitem", "19950", "w_icd9", "250",
+                "w_wcbno", "123", "w_lname", "FAKE", "w_fname", "Worker", "w_pracno", "91234", "w_payeeno", "81234"));
+        report.putAll(java.util.Map.of("w_dob", "1980-01-02", "w_servicedate", "2026-11-01", "w_doi", "2026-10-31", "w_extrafeeitem", extraFee));
+        var everyRight = mock(SecurityInfoManager.class);
+        when(everyRight.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        var reports = new org.springframework.aop.framework.ProxyFactory(
+                new WcbReportService(SpringUtils.getBean(OriginalFormTable.class), SpringUtils.getBean(BillingmasterDAO.class)));
+        reports.setProxyTargetClass(true);
+        reports.addAdvice(new org.springframework.transaction.interceptor.TransactionInterceptor(
+                SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class),
+                new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource()));
+        try (var _ = new ClinicSettings().set("billregion", "BC");
+             var pages = PageServletFixture.with(everyRight, WcbReportController.class, () -> new WcbReportController(
+                     (WcbReportService) reports.getProxy(),
+                     mock(WcbReportLoader.class)))) {
+            var request = pages.signedIn("POST", "/billing/CA/BC/formwcb" + ending);
+            report.forEach(request::setParameter);
+            return new WcbPost(request, org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> pages.send(request)));
         }
     }
 
     @Test
     void shouldHandOffThePersistedLegacyReportAndBothFees_whenSavingAndBillingWithoutAPackage() {
-        var saved = postWcb("saveandbill", "19951");
+        var saved = postWcb("SaveAndBill", "19951");
         assertThat(saved.response().getStatus()).isEqualTo(200);
-        assertThat(saved.result()).isEqualTo("newbill");
+        assertThat(saved.response().getForwardedUrl()).startsWith("/billing?newWCBClaim=1&");
         var request = saved.request();
         assertThat(request.getAttribute("icd9")).isEqualTo("250");
         assertThat(request.getAttribute("serviceDate")).isEqualTo("2026-11-01");
         assertThat(request.getAttribute("billingcodes")).isEqualTo(java.util.List.of("19950", "19951"));
-        assertThat(jdbc.queryForObject("SELECT id FROM wcb WHERE demographic_no=985560 AND provider_no='BC60' "
+        assertThat(jdbc.queryForObject("SELECT id FROM wcb WHERE demographic_no=985560 AND provider_no='999998' "
                 + "AND w_feeitem='19950' AND w_extrafeeitem='19951' AND billing_no=0 AND bill_amount IS NULL",
                 Integer.class)).isEqualTo(request.getAttribute("WCBFormId"));
     }
@@ -499,8 +502,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
                         manifest_sha256, origin, security_no, provider_no, editor_id, source_id, command_sha256, lastUpdateUser)
                     VALUES ('wcb', 985560, ?, 'bc-wcb', '1', ?, 'MOUNTED', 60, 'BC60', ?, 0, ?, 'BC60')
                     """, wcbId, manifest, java.util.UUID.randomUUID().toString(), manifest);
-            var refused = postWcb("saveandbill", "19951");
-            assertThat(refused.result()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+            var refused = postWcb("SaveAndBill", "19951");
             assertThat(refused.response().getStatus()).isEqualTo(409);
             assertThat(refused.request().getAttribute("WCBFormId")).isNull();
             assertThat(refused.request().getAttribute("billingcodes")).isNull();
@@ -562,17 +564,6 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     @org.junit.jupiter.params.provider.ValueSource(strings = {"19950", "19951"})
     void shouldPublishTheCorrectedWorkSafeClaim_afterTheFormAndUnitsCommit(String fee) throws Exception {
         makeWcbSource();
-        var request = new MockHttpServletRequest("POST", "/billing/CA/BC/billingTeleplanCorrectionWCB");
-        request.setParameter("id", String.valueOf(MASTER));
-        request.setParameter("billingNo", String.valueOf(BILL));
-        request.setParameter("correctionFormId", String.valueOf(wcbId));
-        request.setParameter("w_feeitem", fee);
-        request.setParameter("submit", "Submit");
-        var response = new MockHttpServletResponse();
-        var login = mock(LoggedInInfo.class);
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-        var security = mock(SecurityInfoManager.class);
-        when(security.hasPrivilege(login, "_admin.billing", "w", null)).thenReturn(true);
         var patients = mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
         var worker = new io.github.carlos_emr.carlos.commn.model.Demographic(985560, "Worker", "FAKE");
         worker.setHin("9012372173");
@@ -580,25 +571,28 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         worker.setMonthOfBirth("01");
         worker.setDateOfBirth("02");
         worker.setCity("Victoria");
-        when(patients.getDemographic(login, "985560")).thenReturn(worker);
-        var previous = ActionContext.getContext();
-        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
-        try {
-            var action = new TeleplanCorrectionActionWCB2Action();
-            ReflectionTestUtils.setField(action, "securityInfoManager", security);
-            ReflectionTestUtils.setField(action, "demographicManager", patients);
-            action.setStatus("W");
-            action.setProviderNo("91234");
-            action.setBillingUnit("2");
-            action.setW_feeitem(fee);
-            action.setW_duration("1");
-            action.setW_doi("2026-10-31");
-            action.setW_servicedate("2026-11-02");
-            action.setW_icd9("724");
-            action.execute();
-            assertThat(response.getStatus()).isEqualTo(302);
-        } finally {
-            if (previous == null) ActionContext.clear(); else previous.bind();
+        when(patients.getDemographic(any(), eq("985560"))).thenReturn(worker);
+        var everyRight = mock(SecurityInfoManager.class);
+        when(everyRight.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        var corrections = new org.springframework.aop.framework.ProxyFactory(newController(WcbCorrectionService.class, patients));
+        corrections.setProxyTargetClass(true);
+        corrections.addAdvice(new org.springframework.transaction.interceptor.TransactionInterceptor(
+                SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class),
+                new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource()));
+        try (var _ = new ClinicSettings().set("billregion", "BC");
+             var pages = PageServletFixture.with(everyRight, WcbCorrectionController.class, () -> new WcbCorrectionController(
+                     mock(WcbCorrectionLoader.class), (WcbCorrectionService) corrections.getProxy(), everyRight))) {
+            var request = pages.signedIn("POST", "/billing/CA/BC/billingTeleplanCorrectionWCBSave");
+            java.util.Map.of("id", String.valueOf(MASTER), "billingNo", String.valueOf(BILL), "correctionFormId", String.valueOf(wcbId),
+                    "status", "W", "providerNo", "91234", "billingUnit", "2", "w_feeitem", fee).forEach(request::setParameter);
+            java.util.Map.of("w_duration", "1", "w_doi", "2026-10-31", "w_servicedate", "2026-11-02", "w_icd9", "724")
+                    .forEach(request::setParameter);
+            String correctionVersion = LegacyBillingCorrectionVersion.bcWcbCorrection(
+                    SpringUtils.getBean(BillingmasterDAO.class).getBillingmaster(MASTER),
+                    wcbId,
+                    SpringUtils.getBean(WcbDao.class).find(wcbId));
+            request.setParameter("correctionVersion", correctionVersion);
+            assertThat(pages.send(request).getStatus()).isEqualTo(302);
         }
 
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wcb WHERE id=? AND w_servicedate='2026-11-02' "
@@ -626,15 +620,18 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     private io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission build(boolean preview) {
-        var writer=new io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter();
-        writer.setBillingmasterDAO(io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.class));
         var patients = mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
         var patient=new io.github.carlos_emr.carlos.commn.model.Demographic();
         patient.setFirstName("FAKE"); patient.setLastName("Worker"); patient.setSex("M"); patient.setHin("9012372173");
         when(patients.getDemographic(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn(patient);
-        writer.setDemographicManager(patients);
+        var writer = new io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter(
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.class),
+                patients,
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.BillingDao.class),
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao.class),
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class),
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.PropertyDao.class));
         var provider = mock(io.github.carlos_emr.carlos.providers.data.ProviderData.class);
         when(provider.getOhip_no()).thenReturn("91234");
         return writer.getSubmission(null,preview,new io.github.carlos_emr.carlos.providers.data.ProviderData[]{provider},"00001");

@@ -423,7 +423,7 @@ window.popup = function (height, width, url, name) {
                         && liveCsrf.value === pinnedCsrf.value;
                 },
                 send: function (body) {
-                    var base = typeof ctx === "string" ? ctx : "";
+                    var base = typeof ctx === "string" ? ctx : (workspace.dataset.contextPath || "");
                     var headers = {
                         "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"
                     };
@@ -431,7 +431,7 @@ window.popup = function (height, width, url, name) {
                     if (pinnedCsrf.name !== "CSRF-TOKEN") {
                         headers["CSRF-TOKEN"] = pinnedCsrf.value;
                     }
-                    return fetch(base + "/documentManager/SplitDocument", {
+                    return fetch(base + "/documentManager/SplitDocumentPages", {
                         method: "POST",
                         credentials: "same-origin",
                         redirect: "error",
@@ -475,7 +475,7 @@ window.popup = function (height, width, url, name) {
                         builder.removeChild(builder.firstChild);
                     }
                     clearSelection();
-                    var base = typeof ctx === "string" ? ctx : "";
+                    var base = typeof ctx === "string" ? ctx : (workspace.dataset.contextPath || "");
                     var targetUrl = base + "/documentManager/ViewShowDocument?segmentID="
                         + encodeURIComponent(String(data.newDocNum))
                         + "&demoName=" + encodeURIComponent(patientName)
@@ -576,7 +576,6 @@ window.popup = function (height, width, url, name) {
                 pinnedRevision = rev;
 
                 var params = [
-                    "method=split",
                     "document=" + encodeURIComponent(documentId),
                     "queueID=" + encodeURIComponent(queueId),
                     "CSRF-TOKEN=" + encodeURIComponent(csrf.value),

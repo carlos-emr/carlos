@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.data;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,7 +37,7 @@ import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayRx2Action;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayRxController;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -48,12 +49,13 @@ import java.sql.Date;
 import java.util.stream.Stream;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /** Optional source refill facts must survive both legacy loading paths without inventing zero. */
 @Tag("unit")
@@ -111,20 +113,18 @@ class RxPrescriptionDataImportedRefillsUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         var clinic = new Clinic(); clinic.setId(1); clinic.setClinicName("Synthetic clinic");
         when(createAndRegisterMock(ClinicDAO.class).getClinic()).thenReturn(clinic);
-        try (var servlet = mockStatic(ServletActionContext.class);
-                var prescriptions = mockConstruction(RxPrescriptionData.class, (mock, context) ->
+        try (var prescriptions = mockConstruction(RxPrescriptionData.class, (mock, context) ->
                         when(mock.getUniquePrescriptionsByPatient(11)).thenReturn(new RxPrescriptionData.Prescription[]{medication}));
                 var preferences = mockConstruction(CppPreferencesUIBean.class, (mock, context) -> {
                     when(mock.getEnable()).thenReturn("on");
                 })) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            var action = spy(new EctDisplayRx2Action()); doReturn("Medications").when(action).getText(anyString());
+            var action = newController(EctDisplayRxController.class);
             var bean = new EctSessionBean(); bean.setDemographicNo("11"); bean.providerNo = "999998";
-            var display = new NavBarDisplayDAO(); assertThat(action.getInfo(bean, request, display)).isTrue();
+            var display = new NavBarDisplayDAO(); assertThat(action.getInfo(bean, request, PageRequests.messages(), display)).isTrue();
             assertThat(display.numItems()).isEqualTo(1);
             String cpp = display.getItem(0).getLinkTitle();
             var output = new ByteArrayOutputStream();
-            var pdf = new CaseManagementPrintPdf(request, output);
+            var pdf = new CaseManagementPrintPdf(request, output, () -> null, () -> temporal, () -> null);
             pdf.printDocHeaderFooter(); pdf.printRx("11"); pdf.finish();
             try (var document = Loader.loadPDF(output.toByteArray())) {
                 String text = new PDFTextStripper().getText(document);

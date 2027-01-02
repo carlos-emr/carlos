@@ -28,78 +28,44 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Purpose:
+        The waiting lists on which a patient stands. "Remove" posts to
+        waitinglist/RemoveFromWaitingList and opens a small window for the answer.
 
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-%>
-
+    Parameters:
+        Request attribute page (PatientWaitingListsViewModel).
+--%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<link rel="stylesheet" type="text/css"
-      href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
-<html>
+<fmt:message key="oscarwaitinglist.displayPatientWaitingList.confirmRemove" var="confirmRemoveMsg"/>
+<fmt:message key="global.btnClose" var="closeBtnLabel"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <carlos:stylesheet href="/encounter/encounterStyles.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/waitinglist/displayPatientWaitingList.js" defer="defer"/>
         <title><fmt:message key='oscarwaitinglist.displayPatientWaitingList.waitinglist'/></title>
-
     </head>
-    <script>
-        function appendCsrfToken(form) {
-            var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
-            if (csrfEl) {
-                var csrfInput = document.createElement('input');
-                csrfInput.type = 'hidden';
-                csrfInput.name = 'CSRF-TOKEN';
-                csrfInput.value = csrfEl.value;
-                form.appendChild(csrfInput);
-            } else {
-                console.warn('CSRF token not found on page; form submission may be rejected by server.');
-            }
-        }
-
-        function removePatient(demographicNo, waitingList) {
-            var agree = confirm("<fmt:message key='oscarwaitinglist.displayPatientWaitingList.confirmRemove'/>");
-            if (agree) {
-                var form = document.createElement('form');
-                form.method = 'post';
-                form.action = '<%= request.getContextPath() %>/waitinglist/RemoveFromWaitingList';
-                form.target = 'removeWaitingList';
-                var fields = {listId: waitingList, demographicNo: demographicNo};
-                for (var key in fields) {
-                    var input = document.createElement('input');
-                    input.type = 'hidden';
-                    input.name = key;
-                    input.value = fields[key];
-                    form.appendChild(input);
-                }
-                appendCsrfToken(form);
-                document.body.appendChild(form);
-                window.open('', 'removeWaitingList', 'height=50,width=50,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=50,screenY=50,top=0,left=0');
-                form.submit();
-                document.body.removeChild(form);
-            } else {
-                return false;
-            }
-        }
-    </script>
     <body class="BodyStyle" vlink="#0000FF">
     <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
-    <!--  -->
-    <table class="MainTable" id="scrollNumber1" name="encounterTable">
+    <table class="MainTable" id="scrollNumber1" name="encounterTable"
+           data-start="waitinglist.patientList"
+           data-remove-url="${pageContext.request.contextPath}/waitinglist/RemoveFromWaitingList"
+           data-confirm-remove="${carlos:forHtmlAttribute(confirmRemoveMsg)}">
         <tr class="MainTableTopRow">
             <td class="MainTableTopRowLeftColumn"><fmt:message key='oscarwaitinglist.displayPatientWaitingList.waitinglist'/></td>
             <td class="MainTableTopRowRightColumn" width="400">
                 <table class="TopStatusBar">
                     <tr>
                         <td>
-                            <c:if test="${not empty demoInfo}">
-                                ${carlos:forHtml(demoInfo)} <fmt:message key='global.years'/>
-                            </c:if>
+                            <carlos:encode value="${page.patientLine}"/> <fmt:message key='global.years'/>
                         </td>
                     </tr>
                 </table>
@@ -107,7 +73,7 @@
         </tr>
         <tr>
             <td class="MainTableLeftColumn"><a
-                    href="<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=${carlos:forHtmlAttribute(demographicNo)}"><fmt:message key='global.btnBack'/>&nbsp;</a></td>
+                    href="${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(page.patient)}"><fmt:message key='global.btnBack'/>&nbsp;</a></td>
             <td class="MainTableRightColumn">
                 <table border=0 cellspacing=4 width=700>
                     <tr>
@@ -123,15 +89,16 @@
                                     </td>
                                     <td align="left" class="Header" width="100"></td>
                                 </tr>
-                                <c:forEach var="waitingListBean" items="${patientWaitingList.patientWaitingList}">
+                                <c:forEach var="waitingListBean" items="${page.entries}">
                                 <tr class="data">
-                                    <td width="100">${carlos:forHtml(waitingListBean.waitingList)}</td>
-                                    <td width="50">${carlos:forHtml(waitingListBean.position)}</td>
+                                    <td width="100">${carlos:forHtml(waitingListBean.listName)}</td>
+                                    <td width="50"><carlos:encode value="${waitingListBean.position}"/></td>
                                     <td width="100">${carlos:forHtml(waitingListBean.note)}</td>
-                                    <td width="100">${carlos:forHtml(waitingListBean.onListSince)}</td>
+                                    <td width="100">${carlos:forHtml(waitingListBean.since)}</td>
                                     <td><a href="#"
-                                           onClick="removePatient('${carlos:forJavaScript(waitingListBean.demographicNo)}',
-                                           '${carlos:forJavaScript(waitingListBean.waitingListID)}');"><fmt:message key='oscarwaitinglist.displayPatientWaitingList.remove'/></a>
+                                           data-on-click="waitinglist.removePatient"
+                                           data-patient="${carlos:forHtmlAttribute(page.patient)}"
+                                           data-list-id="${carlos:forHtmlAttribute(waitingListBean.listId)}"><fmt:message key='oscarwaitinglist.displayPatientWaitingList.remove'/></a>
                                     </td>
                                 </tr>
                                 </c:forEach>
@@ -141,8 +108,8 @@
                 <table>
                     <tr>
                         <td><input type="button" name="Button"
-                                   value="<fmt:message key='global.btnClose'/>"
-                                   onClick="window.close()"></td>
+                                   value="${carlos:forHtmlAttribute(closeBtnLabel)}"
+                                   data-on-click="close-window"></td>
                     </tr>
                 </table>
             </td>

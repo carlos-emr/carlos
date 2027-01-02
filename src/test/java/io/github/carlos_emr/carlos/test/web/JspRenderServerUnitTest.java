@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.test.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServlet;
 import java.io.IOException;
@@ -20,9 +21,13 @@ import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.stereotype.Controller;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * Pins how {@link JspRenderServer}, the shared fixture of the #6336 JSP render tests, builds its
@@ -73,7 +78,7 @@ class JspRenderServerUnitTest {
     void shouldCopyIncludesTransitively_andSkipIncludedRoutesWithoutAFile() throws Exception {
         Path source = directory.resolve("source");
         write(source, "WEB-INF/jsp/area/page.jsp",
-                "<%@ include file=\"part.jspf\" %><jsp:include page=\"/area/StrutsRoute\"/>page");
+                "<%@ include file=\"part.jspf\" %><jsp:include page=\"/area/IncludedPage\"/>page");
         write(source, "WEB-INF/jsp/area/part.jspf", "<%@ include file=\"/WEB-INF/jspf/nested.jspf\" %>part");
         // Includes its includer again: the copy must not loop.
         write(source, "WEB-INF/jspf/nested.jspf", "<%@ include file=\"/WEB-INF/jsp/area/part.jspf\" %>nested");
@@ -88,13 +93,26 @@ class JspRenderServerUnitTest {
         assertThat(Files.readString(webapp.resolve("WEB-INF/jspf/nested.jspf"), StandardCharsets.UTF_8))
                 .isEqualTo("<%@ include file=\"/WEB-INF/jsp/area/part.jspf\" %>nested");
         assertThat(Files.exists(webapp.resolve("WEB-INF/jsp/area/unrelated.jsp"))).isFalse();
-        assertThat(Files.exists(webapp.resolve("area/StrutsRoute"))).isFalse();
+        assertThat(Files.exists(webapp.resolve("area/IncludedPage"))).isFalse();
         assertThat(present).hasSize(3);
 
         // A second page sharing the fragments copies only what is new.
         write(source, "WEB-INF/jsp/area/second.jsp", "<%@ include file=\"part.jspf\" %>second");
         assertThat(JspRenderServer.assemble(source, webapp, Map.of(), present, "WEB-INF/jsp/area/second.jsp"))
                 .containsExactly("WEB-INF/jsp/area/second.jsp");
+    }
+
+    @Test
+    void shouldCopyTheLinkedFiles_andTheWholeFolderForAChosenName() throws Exception {
+        Path source = directory.resolve("source");
+        write(source, "page.jsp", "<carlos:script src=\"/js/a.js\" defer=\"defer\"/><carlos:stylesheet href=\"/css/a.css\"/>"
+                + "<carlos:script src=\"/js/lang/calendar-${language}.js\"/>");
+        for (String file : List.of("js/a.js", "js/b.js", "css/a.css", "js/lang/calendar-en.js", "js/lang/calendar-fr.js")) {
+            write(source, file, "");
+        }
+
+        assertThat(JspRenderServer.assemble(source, Files.createDirectory(directory.resolve("webapp")), Map.of(), new HashSet<>(),
+                "page.jsp")).containsExactlyInAnyOrder("page.jsp", "js/a.js", "css/a.css", "js/lang/calendar-en.js", "js/lang/calendar-fr.js");
     }
 
     @Test
@@ -189,6 +207,34 @@ class JspRenderServerUnitTest {
             assertThat(SpringUtils.getBeanFactory()).isSameAs(sentinel);
         } finally {
             ReflectionTestUtils.setField(SpringUtils.class, "beanFactory", original);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(classes = {HandlerNeedsRight.class, ClassNeedsRight.class})
+    <T> void shouldNameTheMissingRightsManager_whenAControllerDeclaresARight(Class<T> controller) {
+        JspRenderServer.Builder builder = JspRenderServer.builder(directory).controller(controller, () -> null);
+
+        assertThatThrownBy(builder::start)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContainingAll(controller.getSimpleName(), "no SecurityInfoManager", "grantRole(role, privilege, security)");
+    }
+
+    @Controller
+    static class HandlerNeedsRight {
+        @GetMapping("/jsp-render-fixture/HandlerNeedsRight")
+        @RequiresPrivilege("_fixture")
+        public void show() {
+            // The server reads its declaration and never calls it.
+        }
+    }
+
+    @Controller
+    @RequiresPrivilege("_fixture")
+    static class ClassNeedsRight {
+        @GetMapping("/jsp-render-fixture/ClassNeedsRight")
+        public void show() {
+            // The server reads its declaration and never calls it.
         }
     }
 

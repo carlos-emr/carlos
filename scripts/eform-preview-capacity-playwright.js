@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 async function checkPreviewCapacity(context, options) {
     const { appUrl, fdid, demographicNo } = options;
     const page = await context.newPage();
-    const endpoint = new URL(appUrl('/previewDocs'));
+    const endpoint = new URL(appUrl('/previewEForm'));
     const expectedFailures = new WeakSet();
     const unexpected = [];
     const pageErrors = [];
@@ -19,7 +19,7 @@ async function checkPreviewCapacity(context, options) {
         const url = new URL(request.url());
         if (url.origin !== endpoint.origin || url.pathname !== endpoint.pathname || request.method() !== 'POST') return false;
         const fields = new URLSearchParams(request.postData() || '');
-        return fields.get('method') === 'renderEFormPDF' && fields.get('eFormId') === String(fdid)
+        return fields.get('eFormId') === String(fdid)
             && fields.get('demographicNo') === String(demographicNo);
     };
     page.on('response', response => {
@@ -52,8 +52,8 @@ async function checkPreviewCapacity(context, options) {
         // Exercise the installed entry point against the owned saved form. The library selector
         // excludes the currently-open form to prevent self-attachment, so it has no own-row link.
         pdfCache = [];
-        getPdf('EFORM', String(fdid), new URLSearchParams({
-            method: 'renderEFormPDF', eFormId: String(fdid), demographicNo: String(demographicNo)
+        getPdf('EFORM', String(fdid), 'previewEForm?' + new URLSearchParams({
+            eFormId: String(fdid), demographicNo: String(demographicNo)
         }).toString());
     }, { fdid, demographicNo });
     try {
@@ -83,9 +83,9 @@ async function checkPreviewCapacity(context, options) {
             && document.getElementById('preview-waiting').classList.contains('d-none'));
         assert.equal(attempts, 3, 'Expected exactly two injected busy responses then one real render');
         const cachedVisible = await page.evaluate(({ fdid, demographicNo }) => {
-            getPdf('EFORM', String(fdid), new URLSearchParams({
-                method: 'renderEFormPDF', eFormId: String(fdid), demographicNo: String(demographicNo)
-            }).toString());
+            getPdf('EFORM', String(fdid), 'previewEForm?' + new URLSearchParams({
+            eFormId: String(fdid), demographicNo: String(demographicNo)
+        }).toString());
             return !document.getElementById('pdfObject').classList.contains('d-none')
                 && document.getElementById('pdfObject').src.startsWith('blob:');
         }, { fdid, demographicNo });

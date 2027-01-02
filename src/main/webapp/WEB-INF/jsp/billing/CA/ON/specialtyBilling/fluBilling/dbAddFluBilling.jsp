@@ -23,51 +23,59 @@
 <%--
     dbAddFluBilling.jsp (WEB-INF view)
 
-    View fragment for FluBillingAdd2Action.
+    View fragment for FluBillingAddController.
     Renders success/failure confirmation and closes the popup.
 
-    Request Attributes (set by FluBillingAdd2Action):
+    Request attributes:
     - billSaved (Boolean): true if billing was saved successfully
 
     @since 2026-04-05
 --%>
-<%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-    <script language="JavaScript">
-        function start() { this.focus(); }
-    </script>
+    <title>ADD A BILLING RECORD</title>
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/dbAddFluBilling.js" defer="defer"/>
+    <style>
+        .flu-billing-header {
+            width: 90%;
+            margin: 0 auto;
+            border: 0;
+        }
+        .flu-billing-header td {
+            background-color: #486ebd;
+            color: #ffffff;
+            font-family: Helvetica, Arial, sans-serif;
+        }
+    </style>
 </head>
-<body onload="start()">
-<center>
-    <table border="0" cellspacing="0" cellpadding="0" width="90%">
-        <tr bgcolor="#486ebd">
-            <th align="CENTER"><font face="Helvetica" color="#FFFFFF">ADD A BILLING RECORD</font></th>
+<body>
+<div class="align-center" data-start="billing.fluBillingResult" data-saved="${billSaved eq true ? 'true' : 'false'}">
+    <table class="cell-spacing-0 cell-padding-0 flu-billing-header" role="presentation">
+        <tr>
+            <td class="heading-cell">ADD A BILLING RECORD</td>
         </tr>
     </table>
-    <%
-        Boolean billSaved = (Boolean) request.getAttribute("billSaved");
-        if (Boolean.TRUE.equals(billSaved)) {
-    %>
-    <p><h1>Successful Addition of a billing Record.</h1></p>
-    <script language="JavaScript">
-        self.close();
-        self.opener.refresh();
-    </script>
-    <%
-        } else {
-    %>
-    <p><h1>Sorry, addition has failed.</h1></p>
-    <%
-        }
-    %>
-    <p></p>
-    <hr width="90%"/>
-    <form><input type="button" value="Close this window" onClick="window.close()"></form>
-</center>
+    <c:choose>
+        <c:when test="${billSaved eq true}">
+            <h1>Successful Addition of a billing Record.</h1>
+        </c:when>
+        <c:otherwise>
+            <h1>Sorry, addition has failed.</h1>
+        </c:otherwise>
+    </c:choose>
+    <hr style="width:90%">
+    <button type="button" data-on-click="close-window">Close this window</button>
+</div>
 </body>
 </html>

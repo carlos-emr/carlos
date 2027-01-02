@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.fax.provider.FaxProviderException;
 import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.FaxManager;
 import io.github.carlos_emr.carlos.managers.FilePromotionException;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
@@ -70,7 +69,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -84,10 +82,18 @@ import org.springframework.stereotype.Service;
 public class ConsultationFaxSubmissionService {
 
     static final int MAX_RECIPIENTS_PER_SUBMISSION = 50;
-    static final String RESULT_PREVIEW = "preview";
-    static final String RESULT_FAX_UNCERTAIN = "faxUncertain";
-    static final String RESULT_ERROR = ActionSupport.ERROR;
-    static final String RESULT_SUCCESS = ActionSupport.SUCCESS;
+
+    /** How a submission ended. */
+    public enum Result {
+        /** The faxes are queued. */
+        QUEUED,
+        /** Nothing is queued; the cover page shows what the user has to correct. */
+        CORRECTION,
+        /** The database did not confirm the commit, so the faxes may or may not be queued. */
+        UNCERTAIN,
+        /** Nothing is queued; the request attribute {@code errorMessage} says why. */
+        FAILED
+    }
 
     private static final Logger logger = MiscUtils.getLogger();
     private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
@@ -103,7 +109,7 @@ public class ConsultationFaxSubmissionService {
     private final ClinicDAO clinicDao;
     private final DocumentAttachmentManager documentAttachmentManager;
     private final NioFileManager nioFileManager;
-    private final ConsultationManager consultationManager;
+    private final ConsultationFaxCoverAttachmentsLoader coverAttachments;
 
     /**
      * Constructs the consultation fax submission service with required collaborators.
@@ -115,7 +121,7 @@ public class ConsultationFaxSubmissionService {
      * @param clinicDao                 ClinicDAO clinic metadata DAO
      * @param documentAttachmentManager DocumentAttachmentManager consultation packet renderer
      * @param nioFileManager            NioFileManager temp-to-document promotion manager
-     * @param consultationManager       ConsultationManager consultation attachment metadata manager
+     * @param coverAttachments          ConsultationFaxCoverAttachmentsLoader attachment lists of the cover page
      */
     @Autowired
     public ConsultationFaxSubmissionService(
@@ -126,7 +132,7 @@ public class ConsultationFaxSubmissionService {
             ClinicDAO clinicDao,
             DocumentAttachmentManager documentAttachmentManager,
             NioFileManager nioFileManager,
-            ConsultationManager consultationManager) {
+            ConsultationFaxCoverAttachmentsLoader coverAttachments) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager);
         this.consultationRequestDao = Objects.requireNonNull(consultationRequestDao);
         this.faxConfigDao = Objects.requireNonNull(faxConfigDao);
@@ -134,7 +140,7 @@ public class ConsultationFaxSubmissionService {
         this.clinicDao = Objects.requireNonNull(clinicDao);
         this.documentAttachmentManager = Objects.requireNonNull(documentAttachmentManager);
         this.nioFileManager = Objects.requireNonNull(nioFileManager);
-        this.consultationManager = Objects.requireNonNull(consultationManager);
+        this.coverAttachments = Objects.requireNonNull(coverAttachments);
     }
 
     /**
@@ -144,8 +150,6 @@ public class ConsultationFaxSubmissionService {
      * <p><strong>Preconditions &amp; Authorization Invariants:</strong></p>
      * <ul>
      *   <li>Caller holds {@code _con} READ, {@code _fax} READ, and {@code _fax} WRITE privileges.</li>
-     *   <li>HTTP request method is {@code POST}; non-POST callers receive HTTP 405 with {@code Allow: POST}
-     *       and Struts result {@link ActionSupport#NONE}.</li>
      *   <li>Consultation faxing is enabled in {@link CarlosProperties#isConsultationFaxEnabled()};
      *       otherwise {@link SecurityException} ({@code "consultation fax is disabled"}) is thrown.</li>
      *   <li>The target {@link ConsultationRequest} is loaded once via {@link ConsultationRequestDao#find(Object)},
@@ -167,7 +171,7 @@ public class ConsultationFaxSubmissionService {
      *       the commit outcome is uncertain (a lost commit acknowledgement may have left {@code WAITING}
      *       jobs referencing the promoted/cover-page PDFs). In this state, this method <strong>MUST NOT</strong>
      *       delete any attempt file in {@code DOCUMENT_DIR}, sets HTTP status {@code 503}
-     *       ({@link HttpServletResponse#SC_SERVICE_UNAVAILABLE}), and returns {@code "faxUncertain"}.</li>
+     *       ({@link HttpServletResponse#SC_SERVICE_UNAVAILABLE}), and returns {@link Result#UNCERTAIN}.</li>
      *   <li>{@link SecurityException} is never swallowed anywhere in this workflow and always propagates.</li>
      *   <li>Post-commit {@link LogAction} auditing executes inside a non-fatal catch block so a secondary
      *       audit failure logs a warning and never converts a committed fax into an error.</li>
@@ -190,12 +194,11 @@ public class ConsultationFaxSubmissionService {
      * @param request      HttpServletRequest incoming HTTP request
      * @param response     HttpServletResponse outgoing HTTP response
      * @param input        ConsultationFaxSubmissionInput immutable snapshot of posted cover-page fields
-     * @return String Struts result code ({@code "success"}, {@code "preview"}, {@code "faxUncertain"},
-     *         {@code "error"}, or {@link ActionSupport#NONE})
+     * @return how the submission ended
      * @throws SecurityException if privileges, feature flags, patient access, ownership, or anti-alias
      *                           invariants fail
      */
-    public String submit(
+    public Result submit(
             LoggedInInfo loggedInInfo,
             HttpServletRequest request,
             HttpServletResponse response,
@@ -203,12 +206,6 @@ public class ConsultationFaxSubmissionService {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_fax", SecurityInfoManager.READ, null)
                 || !securityInfoManager.hasPrivilege(loggedInInfo, "_fax", SecurityInfoManager.WRITE, null)) {
             throw new SecurityException(MISSING_FAX_PRIVILEGE);
-        }
-
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return ActionSupport.NONE;
         }
 
         if (!CarlosProperties.getInstance().isConsultationFaxEnabled()) {
@@ -252,13 +249,13 @@ public class ConsultationFaxSubmissionService {
         } catch (IllegalArgumentException parseError) {
             logger.warn("Aborting consultation fax submission due to malformed copy-to recipient payload");
             request.setAttribute("errorMessage", "One or more copy-to fax recipients could not be parsed.");
-            return RESULT_ERROR;
+            return Result.FAILED;
         }
 
         FaxConfig matchedConfig = findMatchingActiveSender(activeAccounts, input.senderFaxNumber());
         if (matchedConfig == null) {
             request.setAttribute("errorMessage", SENDER_NOT_CONFIGURED_MESSAGE);
-            return RESULT_ERROR;
+            return Result.FAILED;
         }
 
         FaxAccount senderAccount = buildSenderAccount(matchedConfig, input);
@@ -279,7 +276,7 @@ public class ConsultationFaxSubmissionService {
         } catch (RecipientCapExceededException capExceeded) {
             request.setAttribute("errorMessage",
                     "Too many fax recipients specified (maximum " + MAX_RECIPIENTS_PER_SUBMISSION + ").");
-            return RESULT_ERROR;
+            return Result.FAILED;
         }
 
         String noteRefusal = input.coverpage() ? FaxCoverForm.noteRefusal(request, input.effectiveCoverNote()) : null;
@@ -298,13 +295,13 @@ public class ConsultationFaxSubmissionService {
             tempCombinedPdf = renderCombinedPdf(request, response);
             if (tempCombinedPdf == null) {
                 request.setAttribute("errorMessage", "Unable to generate consultation fax document.");
-                return RESULT_ERROR;
+                return Result.FAILED;
             }
 
             Path promotedPdf = promoteCombinedPdf(tempCombinedPdf);
             if (promotedPdf == null || promotedPdf.getFileName() == null) {
                 request.setAttribute("errorMessage", "Unable to store consultation fax document.");
-                return RESULT_ERROR;
+                return Result.FAILED;
             }
             attemptFiles.add(promotedPdf);
 
@@ -328,13 +325,13 @@ public class ConsultationFaxSubmissionService {
             String unsupportedImage = UnsupportedImageFormatException.describe(e, request);
             request.setAttribute("errorMessage",
                     unsupportedImage != null ? unsupportedImage : "Unable to prepare consultation fax document.");
-            return RESULT_ERROR;
+            return Result.FAILED;
         } catch (IOException | RuntimeException e) {
             logger.error("Consultation fax batch preparation failed ({})", e.getClass().getSimpleName());
             deleteValidatedAttemptFiles(attemptFiles, Set.of());
             request.setAttribute("printError", Boolean.TRUE);
             request.setAttribute("errorMessage", "Unable to prepare consultation fax jobs.");
-            return RESULT_ERROR;
+            return Result.FAILED;
         } finally {
             cleanupApplicationTempFileSafely(tempCombinedPdf);
         }
@@ -455,7 +452,7 @@ public class ConsultationFaxSubmissionService {
         deduplicated.putIfAbsent(queued, new ValidatedRecipient(typedRecipient, queued));
     }
 
-    private String enterCorrectionWorkflow(
+    private Result enterCorrectionWorkflow(
             LoggedInInfo loggedInInfo,
             HttpServletRequest request,
             String verifiedReqIdStr,
@@ -465,20 +462,20 @@ public class ConsultationFaxSubmissionService {
             List<FaxRecipient> copies,
             String correctionMessage) {
         if ("consultRequest".equals(input.transType())) {
-            EctConsultationFormRequest2Action.describeFaxCoverAttachments(
-                    request, loggedInInfo, verifiedReqIdStr, verifiedDemoStr, consultationManager);
+            coverAttachments.publish(request, loggedInInfo, verifiedReqIdStr, verifiedDemoStr);
         }
         request.setAttribute("transactionType", FaxManager.TransactionType.CONSULTATION.name());
         request.setAttribute("demographicNo", verifiedDemoStr);
         request.setAttribute("transType", input.transType());
         request.setAttribute("accounts", activeAccounts);
-        return FaxCoverForm.correction(
+        FaxCoverForm.correction(
                 request,
                 correctionMessage,
                 input.recipient(),
                 input.recipientFaxNumber(),
                 input.senderFaxNumber(),
                 copies);
+        return Result.CORRECTION;
     }
 
     private Path renderCombinedPdf(HttpServletRequest request, HttpServletResponse response)
@@ -546,7 +543,7 @@ public class ConsultationFaxSubmissionService {
         return jobs;
     }
 
-    private String commitAndAuditBatch(
+    private Result commitAndAuditBatch(
             LoggedInInfo loggedInInfo,
             HttpServletRequest request,
             HttpServletResponse response,
@@ -562,7 +559,7 @@ public class ConsultationFaxSubmissionService {
             logger.error("Consultation fax transactional commit outcome is uncertain ({})",
                     commitFailure.getClass().getSimpleName());
             response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
-            return RESULT_FAX_UNCERTAIN;
+            return Result.UNCERTAIN;
         }
 
         Set<Path> referencedRealPaths = collectReferencedRealPaths(faxJobs);
@@ -580,7 +577,7 @@ public class ConsultationFaxSubmissionService {
         }
 
         request.setAttribute("faxSuccessful", Boolean.TRUE);
-        return RESULT_SUCCESS;
+        return Result.QUEUED;
     }
 
     private Set<Path> collectReferencedRealPaths(List<FaxJob> faxJobs) {

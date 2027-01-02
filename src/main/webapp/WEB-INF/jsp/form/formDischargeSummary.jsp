@@ -66,8 +66,7 @@
     int programNo = 0;
     if (currentProgramId != null && !currentProgramId.isBlank()) {
         try {
-            // providercontrol.jsp copies this session value from a request parameter, so a
-            // non-blank but non-numeric value can reach here; fall back to 0 rather than 500.
+            // The session value need not be a number; fall back to 0 rather than 500.
             programNo = Integer.parseInt(currentProgramId.trim());
         } catch (NumberFormatException programIdNotNumeric) {
             programNo = 0;
@@ -126,28 +125,14 @@
 
         function reset() {
             document.forms[0].target = "apptProviderSearch";
-            document.forms[0].action = "/<%=project_home%>/form/formname";
-        }
-
-        function onPrint() {
-            document.forms[0].submit.value = "print"; //printAR1
-            var ret = checkAllDates();
-            if (ret == true) {
-                //ret = confirm("Do you wish to save this form and view the print preview?");
-                popupFixedPage(650, 850, '<%= request.getContextPath() %>/provider/notice.htm');
-                document.forms[0].action = "<%= request.getContextPath() %>/form/createpdf?__title=&__cfgfile=&__cfgfile=&__template=";
-                document.forms[0].target = "planner";
-                document.forms[0].submit();
-                document.forms[0].target = "apptProviderSearch";
-            }
-            return ret;
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
         }
 
         function onPrintPreview() {
             document.forms[0].submit.value = "save";
             var ret = checkAllDates();
             if (ret) {
-                document.forms[0].action = "/<%=project_home%>/form/formname";
+                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
                 ret = confirm("<fmt:message key="form.dischargeSummary.msgSavePreview"/>");
             }
             return ret;
@@ -155,6 +140,7 @@
 
         function onSave() {
             document.forms[0].submit.value = "save";
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
             var ret = checkAllDates();
             if (ret) {
                 //reset();
@@ -168,6 +154,7 @@
             var ret = checkAllDates();
             if (ret == true) {
                 //reset();
+document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
                 ret = confirm("<fmt:message key='global.msgSaveExit'/>");
             }
             return ret;
@@ -190,12 +177,6 @@
             //    popup.opener = self;
             //}
             popup.focus();
-        }
-
-        function popupFixedPage(vheight, vwidth, varpage) {
-            var page = "" + varpage;
-            windowprop = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=10,screenY=0,top=0,left=0";
-            var popup = window.open(page, "planner", windowprop);
         }
 
         /**
@@ -326,7 +307,7 @@
     <body bgproperties="fixed" topmargin="0" leftmargin="1" rightmargin="1">
     <c:set var="ctx" value="${pageContext.request.contextPath}"
            scope="request"/>
-    <form action="${pageContext.request.contextPath}/form/formname" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
     <input type="hidden" name="demographic_no"
                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="formCreated"

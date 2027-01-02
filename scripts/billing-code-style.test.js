@@ -6,21 +6,94 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/manageCSSStyles.jsp'), 'utf8');
-// nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- Executes only the inline handler from this fixed, checked-in JSP fixture; no user-supplied HTML is accepted or rendered.
-const source = jsp.match(/<script type="text\/javascript">([\s\S]*?)<\/script\s*>/i)[1]
-  .replace(/<fmt:message key="([^"]+)"\s*\/>/g, '$1');
-function setup() {
+const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/admin/manageCSSStyles.js'), 'utf8');
+function makeTarget(extra = {}) {
+  const listeners = new Map();
+  return {
+    value: '',
+    style: {},
+    selectedIndex: 0,
+    options: [{value: '', text: ''}],
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    dispatch(type, event = {}) {
+      for (const fn of listeners.get(type) || []) fn(event);
+    },
+    ...extra,
+  };
+}
+function setup(colourPicker) {
   const nodes = {};
-  for (const id of ['style', 'styleText', 'styleName', 'editStyle', 'method', 'example', 'apply-btn',
+  for (const id of ['style', 'styleText', 'styleName', 'editStyle', 'example', 'apply-btn',
     'font-size', 'font-style', 'font-variant', 'font-weight', 'text-decoration', 'color', 'background-color']) {
-    nodes[id] = {value:'', style:{}, selectedIndex:0, options:[{value:'', text:''}]};
+    nodes[id] = makeTarget();
   }
+  nodes.colorSwatch = makeTarget({type: 'color', value: '#000000'});
+  nodes.backgroundColorSwatch = makeTarget({type: 'color', value: '#ffffff'});
+  nodes.manageCssStylesForm = makeTarget({
+    dataset: {
+      noStyleError: 'admin.manageCodeStyles.noStyleError',
+      noStyleNameError: 'admin.manageCodeStyles.noStyleNameError',
+      confirmDelete: 'admin.manageCodeStyles.confirmDelete',
+    },
+  });
   nodes.style.options = [{value:'-1', text:'None'}, {value:'27', text:'Saved', dataset:{style:'color:#123456;background-color:#ffffff'}}];
   const alerts = [];
-  const context = vm.createContext({document:{getElementById:id => nodes[id] || null}, alert:msg => alerts.push(msg), setInterval() {}});
+  const handlers = {change: {}, input: {}, click: {}};
+  let startFn;
+  const carlosPage = {
+    start(name, fn) {
+      if (name === 'admin.manageCodeStyles') startFn = fn;
+    },
+    on(type, map) {
+      Object.assign(handlers[type], map);
+    },
+  };
+  const doc = makeTarget({getElementById: id => nodes[id] || null});
+  const context = vm.createContext({
+    document: doc,
+    carlosPage,
+    alert: msg => alerts.push(msg),
+    confirm: () => true,
+  });
+  if (colourPicker) context.CarlosColourPicker = colourPicker;
+  context.window = context;
   vm.runInContext(source, context);
-  context.init();
-  return {nodes, context, alerts};
+  assert.equal(typeof startFn, 'function');
+  startFn(nodes.manageCssStylesForm);
+  const api = {
+    checkfields() {
+      let prevented = false;
+      handlers.click['admin.manageCodeStyles.save'](
+        {form: nodes.manageCssStylesForm},
+        {preventDefault() { prevented = true; }},
+      );
+      return !prevented;
+    },
+    deleteStyle() {
+      let prevented = false;
+      handlers.click['admin.manageCodeStyles.delete'](
+        {form: nodes.manageCssStylesForm},
+        {preventDefault() { prevented = true; }},
+      );
+      return !prevented;
+    },
+    edit() {
+      handlers.click['admin.manageCodeStyles.edit']({}, {preventDefault() {}});
+    },
+    reinit() {
+      handlers.click['admin.manageCodeStyles.clear']({}, {preventDefault() {}});
+    },
+    checkColours() {
+      handlers.change['admin.manageCodeStyles.checkColours']();
+    },
+    addStyle(id, option) {
+      handlers.change['admin.manageCodeStyles.addStyle']({id, selectedIndex: 0, options: [option]});
+    },
+  };
+  return {nodes, context: Object.assign(context, api), alerts};
 }
 test('Save preserves a manually entered colour when its picker is empty', () => {
   const {nodes, context} = setup();
@@ -28,7 +101,22 @@ test('Save preserves a manually entered colour when its picker is empty', () => 
   nodes.styleText.value = 'color:#123456;text-decoration:underline;';
   assert.equal(context.checkfields(), true);
   assert.equal(nodes.styleText.value, 'color:#123456;text-decoration:underline;');
-  assert.equal(nodes.method.value, 'save');
+});
+test('Save and Delete each send the form to an address of their own', () => {
+  assert.match(jsp, /<form id="manageCssStylesForm" action="[^"]*\/admin\/manageCSSStylesSave"\s+method="post"/);
+  assert.match(jsp, /data-on-click="admin\.manageCodeStyles\.delete"\s+formaction="[^"]*\/admin\/manageCSSStylesDelete"/);
+});
+test('Delete asks first, and only for a style that is chosen', () => {
+  const {nodes, context} = setup();
+  let answer = true;
+  const questions = [];
+  context.confirm = question => { questions.push(question); return answer; };
+  assert.equal(context.deleteStyle(), false);
+  nodes.style.selectedIndex = 1;
+  assert.equal(context.deleteStyle(), true);
+  answer = false;
+  assert.equal(context.deleteStyle(), false);
+  assert.deepEqual(questions, ['admin.manageCodeStyles.confirmDelete', 'admin.manageCodeStyles.confirmDelete']);
 });
 test('editing a style reads its last declaration without a trailing semicolon', () => {
   const {nodes, context} = setup();
@@ -72,10 +160,10 @@ test('native colour swatches sync with text inputs and replace Tigra picker.js',
   assert.doesNotMatch(jsp, /\/picker\.js|TCP\.popup/);
   assert.match(jsp, /id="colorSwatch"\s+type="color"/);
   assert.match(jsp, /id="backgroundColorSwatch"\s+type="color"/);
-  const {nodes, context} = setup();
-  nodes.colorSwatch = {value:'#000000'};
-  nodes.backgroundColorSwatch = {value:'#ffffff'};
-  context.pickColour('color', '#1248ab');
+  const colourPicker = require('../src/main/webapp/share/javascript/carlos-colour-picker.js');
+  const {nodes, context} = setup(colourPicker);
+  nodes.colorSwatch.value = '#1248ab';
+  nodes.colorSwatch.dispatch('input');
   assert.equal(nodes.color.value, '#1248AB');
   assert.equal(nodes.styleText.value, 'color:#1248AB;');
   assert.equal(nodes.colorSwatch.value, '#1248ab');
@@ -91,34 +179,7 @@ test('native colour swatches sync with text inputs and replace Tigra picker.js',
 
 test('manageCSSStyles binds native swatches through CarlosColourPicker so selecting fallback #000000 commits on close', () => {
   const colourPicker = require('../src/main/webapp/share/javascript/carlos-colour-picker.js');
-  const makeTarget = (extra = {}) => {
-    const listeners = new Map();
-    return {
-      value: '',
-      style: {},
-      selectedIndex: 0,
-      options: [{value: '', text: ''}],
-      addEventListener(type, fn) {
-        if (!listeners.has(type)) listeners.set(type, []);
-        listeners.get(type).push(fn);
-      },
-      dispatch(type, event = {}) {
-        for (const fn of listeners.get(type) || []) fn(event);
-      },
-      ...extra,
-    };
-  };
-  const nodes = {};
-  for (const id of ['style', 'styleText', 'styleName', 'editStyle', 'method', 'example', 'apply-btn',
-    'font-size', 'font-style', 'font-variant', 'font-weight', 'text-decoration', 'color', 'background-color']) {
-    nodes[id] = makeTarget();
-  }
-  nodes.colorSwatch = makeTarget({type: 'color', value: '#000000'});
-  nodes.backgroundColorSwatch = makeTarget({type: 'color', value: '#ffffff'});
-  const doc = makeTarget({getElementById: id => nodes[id] || null});
-  const context = vm.createContext({document: doc, CarlosColourPicker: colourPicker, alert() {}});
-  vm.runInContext(source, context);
-  doc.dispatch('DOMContentLoaded');
+  const {nodes} = setup(colourPicker);
 
   assert.equal(nodes.color.value, '');
   nodes.colorSwatch.dispatch('click');

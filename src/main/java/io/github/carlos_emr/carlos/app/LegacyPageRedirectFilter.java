@@ -28,8 +28,8 @@ import org.apache.tomcat.util.http.InvalidParameterException;
  * {@code GET} or {@code HEAD} for a listed legacy path with a redirect to its route, carrying the
  * query parameters across.</p>
  *
- * <p>A redirect, not a forward or a second Struts action name: the page then runs under its one
- * canonical address, so its relative links resolve and every per-route rule written for that
+ * <p>A redirect, not a forward or a second address of the same handler: the page then runs under its
+ * one canonical address, so its relative links resolve and every per-route rule written for that
  * address (method guard, WAF exclusions, logout broadcast) applies without a second entry. The
  * list is closed. A legacy path is added only when a real form needs it and a route that takes
  * the same parameters exists; there is no pattern rewrite from {@code .jsp} to a guessed

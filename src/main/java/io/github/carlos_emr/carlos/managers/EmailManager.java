@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.EmailConfigDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.EmailLogDaoImpl;
+import io.github.carlos_emr.carlos.commn.dao.ProviderExtDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailConfig;
@@ -61,6 +62,8 @@ import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
+import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService;
+import jakarta.servlet.ServletContext;
 import io.github.carlos_emr.carlos.email.core.EmailConsentRefusedException;
 import io.github.carlos_emr.carlos.email.core.EmailData;
 import io.github.carlos_emr.carlos.email.core.EmailFailureMessage;
@@ -135,6 +138,18 @@ public class EmailManager {
     private SecurityInfoManager securityInfoManager;
     @Autowired
     private EmailComposeManager emailComposeManager;
+    @Autowired
+    private EformDataManager eformDataManager;
+    @Autowired
+    private FormsManager formsManager;
+    @Autowired
+    private ProviderExtDao providerExtDao;
+    @Autowired
+    private NioFileManager nioFileManager;
+    @Autowired
+    private HtmlPdfRenderService htmlPdfRenderService;
+    @Autowired(required = false)
+    private ServletContext servletContext;
 
     /**
      * Sends an email with optional encryption and creates a corresponding email log entry.
@@ -191,7 +206,7 @@ public class EmailManager {
             if (emailData.getIsEncrypted()) {
                 encryptEmail(emailData, madeFiles);
             }
-            EmailSender emailSender = new EmailSender(loggedInInfo, emailLog.getEmailConfig(), emailData);
+            EmailSender emailSender = new EmailSender(loggedInInfo, emailLog.getEmailConfig(), emailData, securityInfoManager);
             emailSender.send();
             updateEmailStatus(loggedInInfo, emailLog, EmailStatus.SUCCESS, "");
             if (emailLog.getChartDisplayOption().equals(ChartDisplayOption.WITH_FULL_NOTE)) {
@@ -378,13 +393,15 @@ public class EmailManager {
      * @param loggedInInfo LoggedInInfo the logged-in user session information
      * @param dateBeginStr String the start date in yyyy-MM-dd format, or null for no start date
      * @param dateEndStr String the end date in yyyy-MM-dd format, or null for no end date
-     * @param demographic_no String the patient demographic number to filter by, or null for all patients
-     * @param senderEmailAddress String the sender email address to filter by, or null for all senders
-     * @param emailStatus String the email status to filter by (SUCCESS, FAILED, etc.), or null for all statuses
+     * @param demographicNo Integer the patient demographic number to filter by, or null for all patients
+     * @param senderEmailAddress String the sender email address to filter by, or blank for all senders
+     * @param emailStatus EmailStatus the email status to filter by, or null for all statuses
      * @return List&lt;EmailStatusResult&gt; list of email status results matching the filter criteria, sorted by timestamp
      * @throws RuntimeException if user lacks _email READ privilege
      */
-    public List<EmailStatusResult> getEmailStatusByDateDemographicSenderStatus(LoggedInInfo loggedInInfo, String dateBeginStr, String dateEndStr, String demographic_no, String senderEmailAddress, String emailStatus) {
+    public List<EmailStatusResult> getEmailStatusByDateDemographicSenderStatus(LoggedInInfo loggedInInfo,
+            String dateBeginStr, String dateEndStr, Integer demographicNo, String senderEmailAddress,
+            EmailStatus emailStatus) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_email", SecurityInfoManager.READ, null)) {
             throw new RuntimeException("missing required sec object (_email)");
         }
@@ -395,7 +412,8 @@ public class EmailManager {
             return Collections.emptyList();
         }
 
-        List<EmailLog> resultList = emailLogDao.getEmailStatusByDateDemographicSenderStatus(dateBegin, dateEnd, demographic_no, senderEmailAddress, emailStatus);
+        List<EmailLog> resultList = emailLogDao.getEmailStatusByDateDemographicSenderStatus(
+                dateBegin, dateEnd, demographicNo, senderEmailAddress, emailStatus);
         var linked = resultList.stream().filter(log -> log.getDemographic() != null).toList();
         var allowed = PatientRecordAccess.unlockedPatients(securityInfoManager, loggedInInfo,
                 linked.stream().map(log -> log.getDemographic().getDemographicNo()).toList());
@@ -466,7 +484,7 @@ public class EmailManager {
             throw new RuntimeException("missing required sec object (_email)");
         }
 
-        EmailNoteUtil emailNoteUtil = new EmailNoteUtil(loggedInInfo, emailLog);
+        EmailNoteUtil emailNoteUtil = new EmailNoteUtil(loggedInInfo, emailLog, eformDataManager, formsManager, providerExtDao);
         String emailNote = emailNoteUtil.createNote();
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -497,10 +515,7 @@ public class EmailManager {
         caseManagementNote.setReporter_caisi_role(role);
         caseManagementNote.setReporter_program_team("0");
         caseManagementNote.setHistory(emailNote);
-        Long noteId = caseManagementManager.saveNoteSimpleReturnID(caseManagementNote);
-
-        CaseManagementNoteLink caseManagementNoteLink = new CaseManagementNoteLink(CaseManagementNoteLink.EMAIL, Long.valueOf(emailLog.getId()), noteId);
-        caseManagementManager.saveNoteLink(caseManagementNoteLink);
+        caseManagementManager.saveEmailNote(caseManagementNote, emailLog.getId());
     }
 
     /**
@@ -632,7 +647,8 @@ public class EmailManager {
         }
         String htmlSafeMessage = Encode.forHtmlContent(emailData.getEncryptedMessage()).replace("\n", "<br>");
         emailData.setEncryptedMessage(htmlSafeMessage);
-        Path encryptedMessagePDF = ConvertToEdoc.saveAsTempPDF(emailData);
+        Path encryptedMessagePDF = ConvertToEdoc.saveAsTempPDF(
+                emailData, new ConvertToEdoc.Services(nioFileManager, htmlPdfRenderService, servletContext));
         if (encryptedMessagePDF == null) {
             // saveAsTempPDF returns null when the conversion fails. This message is stored in the email log, so it names no content.
             throw new EmailSendingException("Encrypted message could not be converted to PDF");
@@ -700,7 +716,7 @@ public class EmailManager {
             LocalDateTime localDateTime = localDate.atTime(localTime);
             return Date.from(localDateTime.atZone(ZoneId.systemDefault()).toInstant());
         } catch (DateTimeParseException e) {
-            logger.error("UNPARSEABLE DATE " + date);
+            logger.warn("A date of the search for sent emails cannot be read");
             return null;
         }
     }

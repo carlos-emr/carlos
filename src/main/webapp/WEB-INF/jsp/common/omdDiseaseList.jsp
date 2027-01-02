@@ -27,60 +27,36 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
-
-<%@page import="io.github.carlos_emr.carlos.utility.OntarioMD,java.util.Map" %>
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
-"http://www.w3.org/TR/html4/loose.dtd">
-
-<html>
+<%--
+    Lists OntarioMD disease guideline links opening via the authenticated redirect popup.
+    Model attribute: page (OntarioMdDiseaseListViewModel).
+    @since 2027-01-01
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>Ontario MD Disease</title>
-    <script type="text/javascript">
-
-        function popupDrugOfChoice(vheight, vwidth, varpage) { //open a new popup window
-            var page = varpage;
-            windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=40,screenY=10,top=10,left=60";
-            var popup = window.open(varpage, "oscarDoc", windowprops);
-            if (popup != null) {
-                if (popup.opener == null) {
-                    popup.opener = self;
-                }
-                popup.focus();
-            }
-        }
-
-        function goDOC() {
-            if (document.RxSearchDrugForm.searchString.value.length == 0) {
-                popupDrugOfChoice(720, 700, 'http://doc.oscartools.org/')
-            } else {
-                var docURL = "http://doc.oscartools.org/search?SearchableText=" + document.RxSearchDrugForm.searchString.value;
-                popupDrugOfChoice(720, 700, docURL);
-            }
-        }
-
-
-        function goOMD(params) {
-            var docURL = "<%= request.getContextPath() %>/common/OntarioMDRedirect?keyword=" + params;
-            popupDrugOfChoice(743, 817, docURL);
-        }
-    </script>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
 </head>
 <body>
 <ul>
-    <%
-        Map<String, String> map = new OntarioMD().getDiseaseList();
-        for (Map.Entry<String, String> entry : map.entrySet()) {
-            String key = entry.getKey();
-            String val = entry.getValue();
-    %>
-    <li>
-        <a href="javascript:void(0)" onclick="goOMD('<%=key%>')"><%=val%>
-        </a>
-    </li>
-
-    <%}%>
+    <c:forEach items="${page.diseases}" var="disease">
+        <li>
+            <a href="${pageContext.request.contextPath}/common/OntarioMDRedirect?keyword=${carlos:forUriComponent(disease.key)}"
+               data-on-click="open-window"
+               data-window="oscarDoc"
+               data-window-size="817x743"><carlos:encode value="${disease.label}"/></a>
+        </li>
+    </c:forEach>
 </ul>
 </body>
 </html>

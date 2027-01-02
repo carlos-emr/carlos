@@ -29,28 +29,30 @@
   @since 2026-12-21
 --%>
 <%@ page contentType="text/html; charset=UTF-8" session="false" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<% pageContext.setAttribute("pageLocale", LocaleUtils.resolveBundleLocale(request)); %>
-<fmt:setLocale value="${pageLocale}"/>
+<c:if test="${not empty smartLocale}">
+    <fmt:setLocale value="${smartLocale}"/>
+</c:if>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!doctype html>
-<html lang="${carlos:forHtmlAttribute(pageLocale.language)}">
+<html lang="${pageContext.response.locale.language}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="smart.consent.title"/></title>
-    <link rel="stylesheet" href="<c:url value='/library/bootstrap/5.3.8/css/bootstrap.min.css'/>">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body>
 <main class="container py-5">
     <h1><fmt:message key="smart.consent.title"/></h1>
-    <p><fmt:message key="smart.consent.msgAllow">
-        <fmt:param value="${carlos:forHtml(smartClient)}"/>
-        <fmt:param value="${carlos:forHtml(smartProvider)}"/>
-    </fmt:message></p>
+    <fmt:message key="smart.consent.msgAllow" var="msgAllow">
+        <fmt:param value="${smartClient}"/>
+        <fmt:param value="${smartProvider}"/>
+    </fmt:message>
+    <p><carlos:encode value="${msgAllow}"/></p>
     <p id="smartPatient">
         <fmt:message key="smart.consent.labelPatient"/> <strong><carlos:encode value="${smartPatient}"/></strong>
         <c:if test="${not empty smartPatientBirthDate}">
@@ -78,8 +80,9 @@
             </ul>
         </div>
     </c:if>
+    <fmt:message key="smart.consent.lifetime" var="lifetimeText"><fmt:param value="${smartLifetime}"/></fmt:message>
     <p id="smartLifetime">
-        <fmt:message key="smart.consent.lifetime"><fmt:param value="${carlos:forHtml(smartLifetime)}"/></fmt:message>
+        <carlos:encode value="${lifetimeText}"/>
         <c:if test="${smartSummary.stayConnected}"><fmt:message key="smart.consent.stayConnected"/></c:if>
     </p>
     <form method="post" action="<c:url value='/smart/consent'/>">

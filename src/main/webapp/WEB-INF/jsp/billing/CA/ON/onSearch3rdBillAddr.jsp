@@ -20,75 +20,29 @@
     CARLOS EMR Project
     https://github.com/carlos-emr/carlos
 --%>
-<%--
-  Purpose: Supports onSearch3rdBillAddr in the Ontario billing workflow.
-  Expected request model data includes: searchAddrModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
-  for dynamic output rendered by the page.
---%>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%-- The window in which a bill picks an address of the bill-to address book. --%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/billing/CA/ON/onSearch3rdBillAddr.js" defer="defer"/>
         <title>Add/Edit 3rd Bill Address</title>
-        <link rel="stylesheet" type="text/css" href="billingON.css"/>
-        <script language="JavaScript">
-
-            function setfocus() {
-                this.focus();
-                document.forms[0].keyword.focus();
-                document.forms[0].keyword.select();
-            }
-
-            function check() {
-                document.forms[0].submit.value = "Search";
-                return true;
-            }
-
-            function setOpenerProperty(path, value) {
-                var tokens = path.match(/[^.\[\]'"]+/g);
-                if (!tokens || tokens.length === 0) return;
-                var obj = opener;
-                for (var i = 0; i < tokens.length - 1; i++) {
-                    if (obj == null) return;
-                    obj = obj[tokens[i]];
-                }
-                if (obj != null) obj[tokens[tokens.length - 1]] = value;
-            }
-
-            <c:if test="${searchAddrModel.paramProvided}">
-
-            function typeInData1(data) {
-                if (opener.updateElement != undefined) {
-                    opener.updateElement('<carlos:encode value="${searchAddrModel.param}" context="javaScriptBlock"/>', data);
-                } else {
-                    setOpenerProperty('<carlos:encode value="${searchAddrModel.param}" context="javaScriptBlock"/>', data);
-                }
-
-                self.close();
-            }
-
-            <c:if test="${searchAddrModel.param2Provided}">
-
-            function typeInData2(data1, data2) {
-                setOpenerProperty('<carlos:encode value="${searchAddrModel.param}" context="javaScriptBlock"/>', data1);
-                setOpenerProperty('<carlos:encode value="${searchAddrModel.param2}" context="javaScriptBlock"/>', data2);
-                self.close();
-            }
-
-            </c:if>
-            </c:if>
-
-        </script>
+        <carlos:stylesheet href="/billing/CA/ON/billingON.css"/>
+        <style>
+            tr.third-party-row { cursor: pointer; }
+            tr.third-party-row:hover { background-color: pink; }
+        </style>
     </head>
-    <body bgcolor="white" bgproperties="fixed" onload="setfocus()" topmargin="0" leftmargin="0" rightmargin="0">
+    <body bgcolor="white" bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0">
 
-    <form method="post" name="titlesearch" action="${pageContext.request.contextPath}/billing/CA/ON/ViewOnSearch3rdBillAddr" onSubmit="return check();">
+    <form method="post" name="titlesearch" action="${pageContext.request.contextPath}/billing/CA/ON/ViewOnSearch3rdBillAddr">
         <table border="0" cellpadding="1" cellspacing="0" width="100%" class="myDarkGreen">
             <tr>
                 <td class="searchTitle" colspan="4"><font color="white">Search
@@ -104,31 +58,27 @@
                 <td class="blueText" nowrap><input type="radio"
                                                    name="search_mode" value="telephone"> Tel.
                 </td>
-                <td valign="middle" rowspan="2" align="left"><input type="text"
+                <td valign="middle" rowspan="2" align="left"><input type="text" data-start="focus-and-select"
                                                                     name="keyword" value="" size="17" maxlength="100">
-                    <input
-                            type="hidden" name="orderby" value="company_name"> <input
-                            type="hidden" name="limit1" value="0"> <input type="hidden"
-                                                                          name="limit2" value="20"> <input type="hidden"
-                                                                                                           name="submit"
-                                                                                                           value='Search'>
                     <input type="submit" value='Search'>
                 </td>
             </tr>
         </table>
         <input type='hidden' name='param'
                value="<carlos:encode value='${searchAddrModel.param}' context='htmlAttribute'/>">
-        <input type='hidden' name='param2'
-               value="<carlos:encode value='${searchAddrModel.param2}' context='htmlAttribute'/>">
+        <c:if test="${searchAddrModel.keyword != null}">
         <table width="95%" border="0">
             <tr>
                 <td align="left">Results based on keyword(s): <carlos:encode value='${searchAddrModel.keyword}' context='html'/>
                 </td>
             </tr>
         </table>
+        </c:if>
     </form>
     <center>
-        <table width="100%" border="0" cellpadding="0" cellspacing="2" class="myYellow">
+        <table width="100%" border="0" cellpadding="0" cellspacing="2" class="myYellow"
+               data-start="billing.thirdPartySearch"
+               data-param="${carlos:forHtmlAttribute(searchAddrModel.param)}">
             <tr class="title">
                 <th width="20%">Attention</th>
                 <th width="20%">Company name</th>
@@ -141,15 +91,15 @@
 
             <c:forEach var="addr" items="${searchAddrModel.addresses}" varStatus="ctr">
                 <c:set var="bgColor" value="${ctr.index % 2 == 0 ? '#EEEEFF' : 'ivory'}"/>
-                <tr align="center" bgcolor="${bgColor}"
-                    onMouseOver="this.style.cursor='pointer';this.style.backgroundColor='pink';"
-                    onMouseout="this.style.backgroundColor='<carlos:encode value="${bgColor}" context="javaScriptAttribute"/>';"
-                    onClick="<carlos:encode value='${addr.onClickHandler}' context='htmlAttribute'/>">
+                <tr align="center" bgcolor="${bgColor}" class="third-party-row" tabindex="0"
+                    data-on-click="billing.thirdPartySearch.pick"
+                    data-on-keydown="billing.thirdPartySearch.pickKey"
+                    data-bill-to="${carlos:forHtmlAttribute(addr.billTo)}">
                     <td><carlos:encode value='${addr.attention}' context='html'/>
                     </td>
-                    <td><carlos:encode value='${addr.companyNameDisplay}' context='html'/>
+                    <td><carlos:encode value='${addr.companyName}' context='html'/>
                     </td>
-                    <td><carlos:encode value='${addr.addressDisplay}' context='html'/>
+                    <td><carlos:encode value='${addr.address}' context='html'/>
                     </td>
                     <td><carlos:encode value='${addr.city}' context='html'/>
                     </td>
@@ -161,32 +111,17 @@
             </c:forEach>
         </table>
 
-        <c:if test="${searchAddrModel.showNoResults}"><fmt:message key="demographic.search.noResultsWereFound"/></c:if>
-        <script language="JavaScript">
-            <!--
-            function last() {
-                document.nextform.action = "${pageContext.request.contextPath}/billing/CA/ON/ViewOnSearch3rdBillAddr?param=<carlos:encode value='${searchAddrModel.param}' context='uriComponent'/>&param2=<carlos:encode value='${searchAddrModel.param2}' context='uriComponent'/>&keyword=<carlos:encode value='${searchAddrModel.keyword}' context='uriComponent'/>&search_mode=<carlos:encode value='${searchAddrModel.searchMode}' context='uriComponent'/>&orderby=<carlos:encode value='${searchAddrModel.orderBy}' context='uriComponent'/>&limit1=${searchAddrModel.prevPageLimit1}&limit2=<carlos:encode value='${searchAddrModel.limit2}' context='uriComponent'/>";
-                document.nextform.submit();
-            }
-
-            function next() {
-                document.nextform.action = "${pageContext.request.contextPath}/billing/CA/ON/ViewOnSearch3rdBillAddr?param=<carlos:encode value='${searchAddrModel.param}' context='uriComponent'/>&param2=<carlos:encode value='${searchAddrModel.param2}' context='uriComponent'/>&keyword=<carlos:encode value='${searchAddrModel.keyword}' context='uriComponent'/>&search_mode=<carlos:encode value='${searchAddrModel.searchMode}' context='uriComponent'/>&orderby=<carlos:encode value='${searchAddrModel.orderBy}' context='uriComponent'/>&limit1=${searchAddrModel.nextPageLimit1}&limit2=<carlos:encode value='${searchAddrModel.limit2}' context='uriComponent'/>";
-                document.nextform.submit();
-            }
-
-            //-->
-        </SCRIPT>
+        <c:if test="${searchAddrModel.keyword != null && empty searchAddrModel.addresses}"><fmt:message key="demographic.search.noResultsWereFound"/></c:if>
 
         <form method="post" name="nextform" action="${pageContext.request.contextPath}/billing/CA/ON/ViewOnSearch3rdBillAddr">
-            <c:if test="${searchAddrModel.showPrevPage}">
-                <input type="submit" class="mbttn" name="submit"
-                       value="<fmt:message key="demographic.demographicsearch2apptresults.btnPrevPage"/>"
-                       onClick="last()">
+            <input type="hidden" name="param" value="<carlos:encode value='${searchAddrModel.param}' context='htmlAttribute'/>">
+            <input type="hidden" name="keyword" value="<carlos:encode value='${searchAddrModel.keyword}' context='htmlAttribute'/>">
+            <input type="hidden" name="search_mode" value="<carlos:encode value='${searchAddrModel.searchMode}' context='htmlAttribute'/>">
+            <c:if test="${searchAddrModel.previousOffset != null}">
+                <button type="submit" class="mbttn" name="limit1" value="${carlos:forHtmlAttribute(searchAddrModel.previousOffset)}"><fmt:message key="demographic.demographicsearch2apptresults.btnPrevPage"/></button>
             </c:if>
-            <c:if test="${searchAddrModel.showNextPage}">
-                <input type="submit" class="mbttn" name="submit"
-                       value="<fmt:message key="demographic.demographicsearch2apptresults.btnNextPage"/>"
-                       onClick="next()">
+            <c:if test="${searchAddrModel.nextOffset != null}">
+                <button type="submit" class="mbttn" name="limit1" value="${carlos:forHtmlAttribute(searchAddrModel.nextOffset)}"><fmt:message key="demographic.demographicsearch2apptresults.btnNextPage"/></button>
             </c:if>
         </form>
         <br>

@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.commn.model.converter.LegacyCharZeroOneBoolea
 import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import io.github.carlos_emr.carlos.phone.PhoneFields;
 import io.github.carlos_emr.carlos.phone.PhoneNumber;
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.Date;
 import java.util.Objects;
@@ -57,15 +58,15 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
-import jakarta.persistence.Transient;
 
 @Entity
 @org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 @Table(name = "demographicExt")
 public class DemographicExt extends AbstractModel<Integer> implements Serializable {
 
-    @Transient
-    private int hashCode = Integer.MIN_VALUE; // primary key
+    @Serial
+    private static final long serialVersionUID = -339291960135289454L;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id; // fields
@@ -177,7 +178,6 @@ public class DemographicExt extends AbstractModel<Integer> implements Serializab
      */
     public void setId(Integer id) {
         this.id = id;
-        this.hashCode = Integer.MIN_VALUE;
     }
 
     /**
@@ -302,27 +302,6 @@ public class DemographicExt extends AbstractModel<Integer> implements Serializab
      */
     public void setHidden(boolean hidden) {
         this.hidden = hidden;
-    }
-
-    public boolean equals(Object obj) {
-        if (null == obj) return false;
-        if (!(obj instanceof DemographicExt)) return false;
-        else {
-            DemographicExt demographicExt = (DemographicExt) obj;
-            if (null == this.getId() || null == demographicExt.getId()) return false;
-            else return (this.getId().equals(demographicExt.getId()));
-        }
-    }
-
-    public int hashCode() {
-        if (Integer.MIN_VALUE == this.hashCode) {
-            if (null == this.getId()) return super.hashCode();
-            else {
-                String hashStr = this.getClass().getName() + ":" + this.getId().hashCode();
-                this.hashCode = hashStr.hashCode();
-            }
-        }
-        return this.hashCode;
     }
 
     public Demographic getDemographic() {

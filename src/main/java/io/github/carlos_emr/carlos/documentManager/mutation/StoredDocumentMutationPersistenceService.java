@@ -177,7 +177,8 @@ public class StoredDocumentMutationPersistenceService {
                 providerInboxRoutingDao,
                 providerLabRoutingDao,
                 queueDocumentLinkDao,
-                (docNo, provNo, labType) -> new ProviderLabRouting().routeMagic(docNo, provNo, labType),
+                (docNo, provNo, labType) -> new ProviderLabRouting(providerLabRoutingDao, transactionManager)
+                        .routeMagic(docNo, provNo, labType),
                 EDocUtil::addDocumentSQL);
     }
 

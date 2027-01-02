@@ -1611,7 +1611,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTemporalReadService.java",
         "src/main/java/io/github/carlos_emr/carlos/managers/AllergyManagerImpl.java",
@@ -1659,7 +1659,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
       ],
@@ -1705,7 +1705,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Appointment.java"
       ],
@@ -1774,7 +1774,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementInfo.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
@@ -1813,7 +1813,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java"
       ],
@@ -1853,7 +1853,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java",
         "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java"
@@ -1899,7 +1899,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java"
       ],
@@ -1954,7 +1954,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Contact.java"
       ],
@@ -1995,7 +1995,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java"
       ],
@@ -2038,7 +2038,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java"
       ],
@@ -2079,7 +2079,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/ProfessionalContact.java"
       ],
@@ -2122,7 +2122,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java"
       ],
@@ -2162,7 +2162,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java#getMiddleNames"
       ],
@@ -2220,7 +2220,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/PharmacyInfo.java"
       ],
@@ -2270,7 +2270,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java"
       ],
@@ -2317,7 +2317,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java"
       ],
@@ -2358,7 +2358,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java"
       ],
@@ -2397,7 +2397,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java"
       ],
@@ -2433,7 +2433,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
@@ -2468,7 +2468,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java"
       ],
@@ -2501,7 +2501,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
@@ -2536,7 +2536,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
@@ -2571,7 +2571,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java"
       ],
@@ -2604,7 +2604,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
@@ -2671,7 +2671,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java",
         "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java"
@@ -2703,7 +2703,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp"
       ],
       "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -2765,7 +2765,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
       ],
@@ -2834,7 +2834,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java",
         "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java"
@@ -2895,7 +2895,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDateService.java"
       ],
@@ -2950,7 +2950,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp"
       ],
       "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -3007,7 +3007,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsLaboratoryReadService.java"
       ],
@@ -3043,7 +3043,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
@@ -3083,7 +3083,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
@@ -3120,12 +3120,11 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
         "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
-        "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java",
-        "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupForm2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
         "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java"
       ],
@@ -3169,7 +3168,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
@@ -3219,7 +3218,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
@@ -3256,7 +3255,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
         "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
@@ -3278,7 +3277,7 @@
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapperUnitTest.java#shouldExportAnArchivedPrescriptionAsNoLongerCurrent_byItsArchiveReason",
         "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxUniquePrescriptionsUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxInteractionWarnings2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxInteractionWarningsControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummaryUnitTest.java"
       ],
       "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
@@ -3323,7 +3322,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
       ],
@@ -3370,12 +3369,11 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
         "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
-        "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java",
-        "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupForm2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
       ],
       "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -3414,7 +3412,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
@@ -3452,7 +3450,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
@@ -3495,7 +3493,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
@@ -3558,13 +3556,12 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
         "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
-        "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
-        "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java",
         "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java",
         "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java",
@@ -3586,7 +3583,6 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/DoseTextUnitTest.java#shouldWritePlainDecimal_forFloatDose",
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeBaselineCodecUnitTest.java#shouldRequireReconciliation_whenTheStoredBaselineIsJsonNull",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java#shouldRequireQuantityReview_whenAUnitlessCurrentAmountContradictsTheStandard",
@@ -3599,7 +3595,6 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverUnitTest.java#shouldVerifyOlderSources_whenOrdersForTheSameProductOverlap",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverUnitTest.java#shouldKeepTheOriginalDispensingEvidence_whenALongTermToggleCopiesAnOrder",
         "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionPatientIsolationUnitTest.java#shouldVerifyInheritedUnitsFromTheOwningChart_whenReadingPatientMedications",
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java#shouldCheckArchivedImportEvidence_whenAddingANativeRenewalToBpmh",
         "src/test/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09MedicationUnitTest.java#shouldKeepTheTwoRecordedUnitRoles_whenReadingTheWireMessage",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java#shouldPreserveUnexposedFields_whenRenamingAnOwnedWholeQuantityFavorite",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java#shouldKeepTheDispensingUnitAndIngredients_whenEditingOnlyTheLegacyFavoriteAmount",
@@ -3642,12 +3637,12 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTemporalReadService.java",
-        "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java",
-        "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupForm2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java",
+        "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/ChartMedications.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java",
         "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
@@ -3655,7 +3650,10 @@
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java",
         "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java",
-        "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java"
+        "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java",
+        "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashSaveService.java",
+        "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSubmittedCardsValidator.java",
+        "src/main/java/io/github/carlos_emr/carlos/prescript/service/RxSavedDrugService.java"
       ],
       "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
       "tests": [
@@ -3666,8 +3664,7 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataImportedRefillsUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummaryUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/pageUtil/FrmFormPatientIsolationUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2ActionTitleUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxControllerTitleUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTemporalUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalPersisterUnitTest.java#shouldRefuseUnrepresentableNativeDatesInCompletePreflight_beforeAnyClinicalDaoWrite",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
@@ -3675,13 +3672,12 @@
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java#shouldRequireAnEndDate_whenTheImportedRenewalHasNoRepresentableTreatmentCourse",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java#shouldHonorClearedDuration_whenCopyingADetailedFavorite",
         "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataRenewalDefaultsIntegrationTest.java#shouldIssueFromAStoredFavoriteWithoutLosingItsCourse",
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionWriteIsolationUnitTest.java#shouldIssueTheUnchangedFavoriteCourseFromTheLegacyForm",
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionWriteIsolationUnitTest.java#shouldKeepEveryDraftUnchanged_whenALegacyFavoriteStillNeedsAnEndDate",
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionCardCorrectionUnitTest.java#shouldRefuseAnUnusableFavoriteEndAndAllowRetryOnTheSameDraft",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerCardCorrectionUnitTest.java#shouldLeaveStoredFavoriteCourseUnchangedOnBlur",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerCardCorrectionUnitTest.java#shouldKeepEveryCardUnchanged_whenAFavoriteOnTheSecondCardNeedsAnEndDate",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerCardCorrectionUnitTest.java#shouldRefuseAnUnusableFavoriteEndAndAllowRetryOnTheSameDraft",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java#shouldRefuseAnUnchangedRenewal_whenSingleDrugWriteReceivesItsPrompt",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java#shouldRequireAnEndDate_whenUpdatingAnIncompleteImportedRenewal",
-        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataRenewalDefaultsUnitTest.java#shouldUseTheMitteSupplyAfterClearingAFavoriteCourseToZero",
-        "scripts/rx-legacy-editor-form.test.js#legacy favorite keeps its recorded course and asks for an end date when its length is unknown"
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataRenewalDefaultsUnitTest.java#shouldUseTheMitteSupplyAfterClearingAFavoriteCourseToZero"
       ],
       "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
     },
@@ -3709,7 +3705,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Document.java"
       ],
@@ -3749,7 +3745,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Document.java"
       ],
@@ -3795,7 +3791,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Document.java"
       ],
@@ -3830,7 +3826,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
       ],
@@ -3864,7 +3860,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
       ],
@@ -3907,7 +3903,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp"
       ],
       "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -3951,7 +3947,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp"
       ],
       "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -3985,7 +3981,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
       ],
@@ -4018,7 +4014,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp"
       ],
       "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -4055,7 +4051,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp"
       ],
       "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -4108,7 +4104,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp"
       ],
       "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -4152,7 +4148,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
       ],
@@ -4188,7 +4184,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp"
       ],
       "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -4238,7 +4234,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp"
       ],
       "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -4269,7 +4265,7 @@
       ],
       "reader": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java",
         "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
       ],
@@ -4293,18 +4289,18 @@
     "Reader review for #5995: CaseManagementNote adds only explicit JPA converters on archived and position. Legacy SQL NULL now hydrates the existing primitive defaults false/0; non-null values, primitive getter/setter APIs, note text, provider identity and observation-date bodies are unchanged. CdsHistoryPersister still writes its explicit archived state. The retained 102 H2 cases, 30 physical BC schema cases and installed note endpoint/CPP workflow cover this hydration repair. Refresh only this complete reader-file hash and regenerate the crosswalk; schema pins, all field/choice dispositions, original retention, error/transaction policies and synthetic structural fixtures remain unchanged.",
     "Review for #5999: Demographic.java adds six database-width constants and six calls in validateFieldLengths for title, official/spoken language, country of origin, newsletter and anonymous. Only demographic web add/update and REST create/update call this validator. Getters, setters, JPA/native mappings, CDS import/export readers and field/choice dispositions are unchanged. Limits follow the baseline schema and the existing V1.0.59.27 newsletter widening to 32; valid Unicode code-point boundaries and NULL/empty values retain the existing policy. Refreshed only this model source fingerprint; schema pins, all 407 field dispositions, 130 choice arms and synthetic fixture bytes remain unchanged.",
     "The exact-path review exposed the guide3.1 legal-middle-name native mapping omission. Signed implementation60ef650da1 adds bounded ordered GIV projection, diagnostic/fallback and prepared capacity guard; crosswalk keeps PartQualifier and other name-purpose data source-only.",
-    "Independent API2 review of25073dbf66: ViewCdsSourceFields2Action retains authenticated GET/HEAD and the same read-only assembler. Its explicit readOnlyParameters path preserves durable versionless HTML links while rejecting an incorrect supplied version or duplicate/unknown parameters. No destination, normalization, original-retention or clinical transaction mapping changed; refreshed only this reviewed reader hash.",
+    "Independent API2 review of25073dbf66: ViewCdsSourceFieldsController retains authenticated GET/HEAD and the same read-only assembler. Its explicit readOnlyParameters path preserves durable versionless HTML links while rejecting an incorrect supplied version or duplicate/unknown parameters. No destination, normalization, original-retention or clinical transaction mapping changed; refreshed only this reviewed reader hash.",
     "Independent review of adf26958a9: medication start reads retain DRUGS_STARTDATE precision independently of written date; an imported incomplete flag with exact-only storage refuses instead of exposing its anchor. Form and CPP string views use explicit unknown/year/month labels, and the Date-only medication summary refuses the imported category before filtering. Native exact-date contracts are preserved. Actual form, CPP, summary and Spring wiring are covered by the 82-case focused consumer run. Only this previously tracked reader hash is refreshed; final integrated and installed checks remain required.",
     "Independent review of 9726b37d54: additive nullable Drug setters preserve the existing primitive APIs; both prescription loading paths and imported synchronization retain each optional refill independently. Imported outline/CPP/PDF reads preserve known refill and substitution information, label an absent companion Unknown, and avoid native Qty stripping. Imported Save no longer infers treatment discontinuation from dispense duration or refills; untouched native calculation remains covered. Reviewed affected bridge/form/CPP/legacy-summary readers are now explicit references in the relevant timing, supply, instructions, lifecycle and dose groups. The focused followup passed 66 component tests; final integrated and installed checks remain separate.",
     "Independent temporal/native and clinical review of the calendar storage bridge: calendar-only years0001–9999 retain their source civil day/precision through native legacy readers, unrepresentable cutover days stop preflight or retain explicit source-only optional projections, and exact timestamps require reverse instant round trips. An actual MySQL9.6/MariaDB11.8.9 connection-local storage probe established early-year support, first-DST-fold loss and DATETIME(0) fractional rounding; all14 persistent schemas were unchanged. Focused component tests cover preflight/no-write, original retention, operator warnings and optional projections. The added actual ORM native cases and final installed candidate remain separate release gates. Demographic optional includes now apply only the requested existing finite category-refusal contract after patient/category authorization; contacts, basic and unrequested categories retain their behavior.",
-    "Reader review for #5626: EctDisplayRx2Action only changes its login lookup to the authorized navbar-module identity. Medication dose, pharmacy instructions, supply/refill and timing rendering, native/source dispositions and partial-date semantics are unchanged. The prescription title/refill reader tests and full unit group pass; only this reviewed reader hash is refreshed.",
+    "Reader review for #5626: EctDisplayRxController only changes its login lookup to the authorized navbar-module identity. Medication dose, pharmacy instructions, supply/refill and timing rendering, native/source dispositions and partial-date semantics are unchanged. The prescription title/refill reader tests and full unit group pass; only this reviewed reader hash is refreshed.",
     "Review for #5661: CdsAppointmentPersister requires DemographicDao and writes the bound local patient name to appointment.name in the scheduler's Last,First form for receipts and appointment cards, with an empty fallback for a missing demographic. A 256-entry LRU name cache is bounded independently of import size and keyed by run, owner epoch and patient, so another import, retry epoch or patient cannot reuse that name. It retains no managed entities. Prepared timing, source-only decisions, field preservation, transaction boundaries and receipt/ID verification are unchanged. CdsCoreProjectionUnitTest covers the stored name, repeated and interleaved lookups, run/epoch isolation and missing-patient behavior.",
     "Review for #5650: Demographic adds 25-code-point pronoun/gender limits, and DemographicService now validates converted POST/PUT demographics before patient, custom-field or waiting-list writes. The refreshed DemographicService.java hash covers only these write-boundary changes; CDS category authorization, source-only disclosure, native/source dispositions and temporal read semantics are unchanged. The focused 117-test Java run covers direct Add/Edit rejection, REST no-write overflow responses and full 25-code-point ASCII/supplementary Unicode capacity, alongside the real-parser crosswalk contracts. The 25 Python crosswalk contracts also pass.",
     "Review for #5476: Demographic.java changes only by adding @XmlSchemaType(dateTime) to getBirthDay, preserving the published SOAP schema when the Calendar XML adapter selects Glassfish. The getter body, native date storage, CDS projection, normalization, source retention and transaction mappings are unchanged. JAXB compatibility fixtures compare the unmodified MOXy XML, and the CDS specification/parser tests retain the existing field mappings. Refreshed only this reviewed source hash.",
-    "Review for #5547: CaseManagementNoteDAOImpl adds only a named reporter-role repair mutation; CDS note queries and native/source projections are unchanged. FrmSetupForm2Action moves form-row extraction to EncounterFormDao with the same patient/record binding, physical column names, SQL NULL retention and trim-to-empty rules; medication prefill and dose/instruction/timing readers are unchanged. Refresh only these two complete reader-file hashes and regenerate the crosswalk without changing schema pins, field dispositions, normalization, source retention or transaction mappings. The typed lookup also translates persistence/transaction failures into the existing controlled pre-prefill HTTP 500 response. The release merge retains #5602 modern CPP prefill and chart-read authorization, with unavailable concerns for form-only access; both patient-isolation and no-chart-read assertions remain alongside the typed DAO and controlled-error checks.",
+    "Review for #5547: CaseManagementNoteDAOImpl adds only a named reporter-role repair mutation; CDS note queries and native/source projections are unchanged. FrmSetupFormController moves form-row extraction to EncounterFormDao with the same patient/record binding, physical column names, SQL NULL retention and trim-to-empty rules; medication prefill and dose/instruction/timing readers are unchanged. Refresh only these two complete reader-file hashes and regenerate the crosswalk without changing schema pins, field dispositions, normalization, source retention or transaction mappings. The typed lookup also translates persistence/transaction failures into the existing controlled pre-prefill HTTP 500 response. The release merge retains #5602 modern CPP prefill and chart-read authorization, with unavailable concerns for form-only access; both patient-isolation and no-chart-read assertions remain alongside the typed DAO and controlled-error checks.",
     "Three-cycle release/main compatibility review: Demographic.java adds only a property-level CalendarDateTimeXmlAdapter annotation and explanatory comments to getBirthDay, restoring the published main Glassfish xs:dateTime birthday output with midnight and the calendar zone offset. The getter body and JPA/native date fields are unchanged. CDS import identity and persistence read/write the explicit year/month/day fields through LocalDate; CDS export constructs cds.DemographicsDocument with XMLBeans from DemographicData.getDob rather than JAXB-marshalling this model. Source retention, scalar normalization, identity matching, native/source dispositions and transaction mappings are therefore unchanged. The scoped adapter is excluded from both production JSON mappers; focused tests cover all nested patient XML boundaries, legacy date-only input, optional nulls, Toronto/Vancouver summer/winter offsets and unchanged numeric JSON. Refreshed only this reviewed model hash and regenerated the crosswalk with the canonical tool; schema pins, all 407 path dispositions, 130 choice-arm reviews and synthetic fixture bytes remain unchanged.",
-    "Review for #5720/#5721 birthday formatter correction: Demographic.getFormattedDob now formats with its returned Calendar timezone instead of the class-initialization timezone cached by DateFormatUtils.ISO_DATE_FORMAT. The six new default-timezone-change cases reproduce the former date shift, and all 27 timezone cases pass in separate Toronto and Tokyo JVMs. Reviewed the CDS identity resolver and persister: they continue to read/write explicit year/month/day components through LocalDate. DemographicExportAction42Action continues to construct the XMLBeans birth date from DemographicData.getDob; none calls getFormattedDob. Native fields, scalar normalization, source retention, identity matching, transactions and all nine demographic crosswalk groups are unchanged. Refreshed only the reviewed Demographic source hash and regenerated the canonical crosswalk; schema pins, 407 path dispositions, 130 choice-arm reviews and synthetic fixture bytes are unchanged.",
-    "Review for #6098 XML profiles: Demographic.java changes only getBirthDay's XML-only adapter annotation from CalendarDateTimeXmlAdapter to BirthdayXmlAdapter. Its published default delegates to the same dateTime adapter; the explicit moxy-date-only-birthday HTTP profile delegates to CalendarXmlAdapter. No getter body, JPA/native fields or JSON binding changes. CdsDemographicPersister writes explicit year/month/day components (lines 296-299), and DemographicExportAction42Action reads DemographicData.getDob (line 753) into XMLBeans; neither uses this JAXB adapter. All 407 source/native path dispositions, 130 choice arms, schema pins and synthetic fixtures remain unchanged. Refreshed only this reviewed model hash after rechecking those call paths.",
+    "Review for #5720/#5721 birthday formatter correction: Demographic.getFormattedDob now formats with its returned Calendar timezone instead of the class-initialization timezone cached by DateFormatUtils.ISO_DATE_FORMAT. The six new default-timezone-change cases reproduce the former date shift, and all 27 timezone cases pass in separate Toronto and Tokyo JVMs. Reviewed the CDS identity resolver and persister: they continue to read/write explicit year/month/day components through LocalDate. DemographicExportController continues to construct the XMLBeans birth date from DemographicData.getDob; none calls getFormattedDob. Native fields, scalar normalization, source retention, identity matching, transactions and all nine demographic crosswalk groups are unchanged. Refreshed only the reviewed Demographic source hash and regenerated the canonical crosswalk; schema pins, 407 path dispositions, 130 choice-arm reviews and synthetic fixture bytes are unchanged.",
+    "Review for #6098 XML profiles: Demographic.java changes only getBirthDay's XML-only adapter annotation from CalendarDateTimeXmlAdapter to BirthdayXmlAdapter. Its published default delegates to the same dateTime adapter; the explicit moxy-date-only-birthday HTTP profile delegates to CalendarXmlAdapter. No getter body, JPA/native fields or JSON binding changes. CdsDemographicPersister writes explicit year/month/day components (lines 296-299), and DemographicExportController reads DemographicData.getDob (line 753) into XMLBeans; neither uses this JAXB adapter. All 407 source/native path dispositions, 130 choice arms, schema pins and synthetic fixtures remain unchanged. Refreshed only this reviewed model hash after rechecking those call paths.",
     "REST/SOAP identifier minimization review: the shared DemographicService changes affect bulk patient-selection DTOs and the locked identifier-preserving write boundary. Existing single-patient HIN disclosure remains behind its scoped demographic read check; SIN is omitted by the named DTO converters. CDS category authorization, source-only disclosure, native/source field dispositions and temporal read semantics are unchanged. The source hash is refreshed for this resource only; schema pins, path classifications, choice evidence and structural fixture bytes remain unchanged. Final-head Java/Python and native acceptance results are recorded in the REST/SOAP acceptance ledger.",
     "Release exporter review: verified DIN-only standard allergy Code against guide section 9; added explicit ATC residual import/export with strict duplicate/conflict/value checks and native class storage. Existing sealed preparation bytes and legacy ATC projection remain unchanged through an omitted-default provenance flag, applied only after seal verification. Archived residual state now emits an explicit warning. Reviewed the changed normalization, persister and import warning paths and the five named preparation/round-trip suites; refreshed only specification review bindings. Native receipts, accepted preparation seals, schema pins and synthetic structural fixture bytes are not rewritten.",
     "2026-11-10 native medication carrier review: the pinned XSD explicitly permits MedicationsAndTreatments/ResidualInfo. Reviewed the exact archive boolean parser, separate clinical-status/archive behavior, unchanged original payload verification before default application, strict unknown/duplicate handling and complete opaque source preservation. The 101 focused native/receiving/coordinated tests pass; this review does not assert vendor-context interpretation by other receivers or qualify unlabelled regional identifiers as DINs.",
@@ -4355,7 +4351,7 @@
     "PR #7199 updates the prescription editor to separate administration steps from monitoring and disposal instructions, recognize single-eye changes in tapers and preserve decimal course lengths during renewal. RxPrescriptionData.getRxDisplay uses the decimal duration for the displayed unit label. The CDS readers keep the recorded dose, timing, quantity, separate dispensing unit and pharmacy instructions. The import and export field mappings are unchanged.",
     "PR #7199 preserves manual quantities when a parenthesized oral dose follows a supply count or a daily limit conflicts with the calculated dose. The editor requests clarification for alternate-day eye schedules. CDS import and export still use the same mappings for recorded quantities, units and durations.",
     "PR #7199 recognizes a dose after a parenthesized frequency, incomplete limits, 2× daily, explicit bilateral drop counts and follow-up after a stop instruction. These changes affect prescription entry. CDS readers still use the recorded quantity, dose, site and timing fields.",
-    "2026-12-12 medication review (#7210) applies the existing concentration and rate reconciliation rule to written denominators such as 250 mg per 5 mL and 25 mcg per hour. A single matching dose unit still needs no reconciliation. RxUtil preserves counted schedules and decimal courses. The parser separates monitoring intervals and digits in measurement names from dose amounts. A closed monitoring note keeps the surrounding course intact. Test strip directions retain the testing frequency. These parsing changes leave the CDS supply and timing mappings unchanged. RxWriteScript2Action clears explicitly emptied refill limits. The source description, standard Strength, wire paths and schema pins are unchanged.",
+    "2026-12-12 medication review (#7210) applies the existing concentration and rate reconciliation rule to written denominators such as 250 mg per 5 mL and 25 mcg per hour. A single matching dose unit still needs no reconciliation. RxUtil preserves counted schedules and decimal courses. The parser separates monitoring intervals and digits in measurement names from dose amounts. A closed monitoring note keeps the surrounding course intact. Test strip directions retain the testing frequency. These parsing changes leave the CDS supply and timing mappings unchanged. RxWriteScriptController clears explicitly emptied refill limits. The source description, standard Strength, wire paths and schema pins are unchanged.",
     "The final RxUtil changes in #7210 keep monitoring rates separate from dose frequencies, withhold quantity suggestions for ambiguous conditional dosing and check written dispensing counts against the full course. These changes affect prescription suggestions. The CDS medication supply and timing fields, units, original XML and schema mappings are unchanged.",
     "PR #7228 returns zero for missing frequency codes and trims padded codes before computing prescription quantities for fixed and ranged intervals. The CDS medication readers use the unchanged unit and recorded dispensing helpers. Supply, timing and XML mappings are unchanged.",
     "PR #7228 handles nullable appointment programs, defers REST phone length checks until normalization, and corrects dose counts and taper totals during prescription entry. The CDS readers and the mappings for stored visit, contact and medication fields are unchanged.",
@@ -4372,32 +4368,32 @@
     "Numeric contact links are parsed independently of directory initialization. Demographic field selection and the CDS export projection are unchanged.",
     "Drug status parsing in RxManagerImpl uses locale-independent enum values and preserves downstream errors. Status filters, clinical data and CDS mappings are unchanged.",
     "PR #7368 reviewed immunization type selection after OSCAR catalogue import. The shared catalogue and alias rules participate in the import fingerprint. A CVC preference replaces a configured Health Canada type only through its matching vaccine. Native type overrides and retained source fields are unchanged. For callers supplying just one DAO, configured injections remain available without a catalogue and unambiguous generics remain available without clinic mappings. A generic picklist entry cannot overwrite a retained configured name when multiple names match a preferred SNOMED ID. Agreeing clinic aliases count as one mapping with the exact name preferred. A retired picklist cannot replace the current prevention type. When an unconfigured generic name has missing or conflicting codes, the chart and printout retain that name for historical lookup and flag the match for verification. The name cannot select a vaccine for a new dose or prove a generic fallback on re-export. When several names share one code, classic sets read the history for each name once. Disagreement between current and retired mappings on the code or preference keeps affected generic names available for historical review and prevents automatic selection. All generic labels of one uniquely configured code use that type for new chart entries. A reminder can count a historical generic dose under that type only when its saved label and code agree. Existing records and exact historical generic exports keep their recorded type.",
-    "Native form review for #7414. FrmSetupForm2Action passes the same chart medications to the Vascular Tracker editor and retry view. Its dose text, pharmacy instructions and partial-date handling are unchanged. BpmhForm2Handler decodes historical OSCAR calendar objects in saved snapshots. This does not change the active prescription, supply or repeat mapping.",
+    "Native form review for #7414. FrmSetupFormController passes the same chart medications to the Vascular Tracker editor and retry view. Its dose text, pharmacy instructions and partial-date handling are unchanged. BpmhForm2Handler decodes historical OSCAR calendar objects in saved snapshots. This does not change the active prescription, supply or repeat mapping.",
     "Removing the unused findNewDrugsSinceDemoKey query from DrugDaoImpl leaves readCdsExportDrugReferenceInputs and its CDS medication field mappings unchanged.",
     "Reviewed the JDOM2 removal (#5482). CdsImmunizationPersister reads the clinic's prevention configuration with XmlUtils.createSecureXmlTreeParser() instead of the JDOM builder: a DTD or external entity is still refused, and a read or parse failure still raises IMMUNIZATION_PREVENTION_CONFIG_UNAVAILABLE. CdsRulesetFingerprint adds the CARLOS XML tree classes to its native class list. Immunization and phone field mappings, conversions and the CDS wire contract are unchanged.",
     "Reviewed the HikariCP datasource migration (#7520). CdsRulesetFingerprint replaces utility/OscarTrackingBasicDataSource with utility/CarlosDataSource, utility/CarlosConnectionCheckout, utility/CarlosConnectionFactory, utility/CarlosDriverConnectionFactory, utility/CarlosHikariPoolBridge, and the generated utility/Forwarding* JDBC delegators (ForwardingCallableStatement, ForwardingConnection, ForwardingDatabaseMetaData, ForwardingPreparedStatement, ForwardingResultSet, ForwardingStatement) in its fingerprinted class list. CDS admission/metadata guards, field mappings, conversions and the CDS wire contract are unchanged.",
-    "Reviewed #7414 pilot retirement in FrmSetupForm2Action. Removing the form/structured SpecializedForms and ObservationForms worksheet dispatch restores the single render path and leaves chart medication reading, dose text, pharmacy instructions, partial-date handling, and CDS mappings unchanged.",
+    "Reviewed #7414 pilot retirement in FrmSetupFormController. Removing the form/structured SpecializedForms and ObservationForms worksheet dispatch restores the single render path and leaves chart medication reading, dose text, pharmacy instructions, partial-date handling, and CDS mappings unchanged.",
     "Reviewed RxWebService for the Jersey migration (#7583). RestRequestContext supplies the first decoded query value for includeMedicationDetails and includeRowVersion. Both options still default to false. Dispensing unit checks, renewal dates and the CDS medication supply and timing mappings are unchanged.",
-    "Reviewed the prescribing changes for #7479. RxPrescriptionData and RxSummary now use UniqueMedicationList.isActive. Imported drugs still require CURRENT and an unarchived row. Only native courses use the new undated and inclusive end-date rules. The REST summary still checks legacy compatibility before filtering. RxManagerImpl drops blank medication lines. RxWriteScript2Action refuses retired editor writes and reads earlier receipts without changing the prescription. The dose, pharmacy instructions, supply, timing and original source fields retain their existing mappings.",
-    "Reviewed the #7584 revisions to RxPrescriptionData, UniqueMedicationList, RxWriteScript2Action, RxUtil and RxSummary. Imported currentness still takes precedence over native date inference. Display fallbacks use the recorded CDS dose text and preserve unit distinctions. Chart summaries do not supply signed fax content. The REST compatibility guard runs before the active filter. Renewal defaults apply to the new course only. Source, supply, timing and substitution mappings are unchanged.",
+    "Reviewed the prescribing changes for #7479. RxPrescriptionData and RxSummary now use UniqueMedicationList.isActive. Imported drugs still require CURRENT and an unarchived row. Only native courses use the new undated and inclusive end-date rules. The REST summary still checks legacy compatibility before filtering. RxManagerImpl drops blank medication lines. RxWriteScriptController refuses retired editor writes and reads earlier receipts without changing the prescription. The dose, pharmacy instructions, supply, timing and original source fields retain their existing mappings.",
+    "Reviewed the #7584 revisions to RxPrescriptionData, UniqueMedicationList, RxWriteScriptController, RxUtil and RxSummary. Imported currentness still takes precedence over native date inference. Display fallbacks use the recorded CDS dose text and preserve unit distinctions. Chart summaries do not supply signed fax content. The REST compatibility guard runs before the active filter. Renewal defaults apply to the new course only. Source, supply, timing and substitution mappings are unchanged.",
     "Reviewed UniqueMedicationList for #7562 after the #7584 release merge. The set lookup preserves the five explicit stop states and the existing case and whitespace normalization. Imported CDS currentness still takes precedence over native course dates. RxUniquePrescriptionsUnitTest covers these paths.",
     "Reviewed the #7584 follow-up. MedicationActivity still uses explicit CDS currentness for imports and applies native status and date rules only to local courses. MedicationDisplay preserves written directions and the recorded CDS dose when building chart text. UniqueMedicationList keeps the existing regimen and import grouping rules. Storage and export are unchanged.",
     "2026-12-15 RxUtil review (#7233, #7223) hardens instruction parsing to linear time, decomposes dose-hold, dose-modification, conditional-threshold, test-supply and intermittent-course helpers, clarifies daytime-restricted hourly schedules and treats blank-form OU consistently with ophthalmic forms. These changes affect free-text direction parsing and quantity suggestions during prescribing; CDS medication import/export mappings, schema pins and recorded prescription fields are unchanged.",
     "2026-12-15 RxUtil SIG parser extraction (#7233, #7223) moves free-text direction parsing, clause classification, ophthalmic site resolution, schedule/duration parsing and exact dispense arithmetic into io.github.carlos_emr.carlos.prescript.sig (SigLexer, SigClauseSplitter, DoseParser, EyeSiteResolver, ScheduleParser, SigParser, DispenseCalculator) behind RxUtil's existing facade. CDS medication import/export mappings, schema pins and recorded prescription fields are unchanged.",
     "2026-12-16 RxUtil review resolution (#7327) documents the typed contract of quantitySuggestionSites, eyeDirectionClarification, instrucParser and isStringToNumber in JavaDoc, and builds the three unchanged legacy dispensing-footer patterns in one annotated method; RxUtil reads and writes the same fields as before. The prescript.sig parser behind the facade withholds malformed mixed fractions, reads spaced dose ranges and spelled-out international units, keeps a frequency when a parenthesis restates the strength in product units, and reads numeric French ou as an alternative. These changes affect free-text direction parsing and quantity suggestions during prescribing; CDS medication import/export mappings, schema pins and recorded prescription fields are unchanged.",
     "2026-12-21 RxUtil reader re-review (#7327) records that RxUtil asks DispenseCountParser.DEFAULT.conflicts for a conflicting dispensing count, quantitySuggestionSites and eyeDirectionClarification read suggestionSites() and saveBlocker() from one SigParser parse, parser clarifications are recorded as policy violations through their message(), and the licence header and Javadoc changed. No Drug or Prescription field read or write was added or removed; CDS medication import/export mappings, schema pins and recorded prescription fields are unchanged.",
-    "2026-12-22 Prescription card quantity (#7327): RxPrescriptionData records on the staged prescription who chose its quantity, the default it started with and why the directions suggest none; RxUtil sets these while it reads directions; RxWriteScript2Action empties a suggested quantity that the directions no longer support and reports the reason. None of the three values is stored. An emptied quantity uses the existing absent-amount state and is stored as NULL. CDS medication import/export mappings, schema pins and recorded prescription fields are unchanged.",
-    "2026-12-23 Prescription directions grammar (#7327): RxUtil passes the product's names, form, strength and unit to the rewritten prescript.sig parser and takes the length, the number of places and the save question from one reading of the stored directions. RxPrescriptionData also keeps, on the staged prescription only, the words of the directions that were not understood. RxWriteScript2Action passes the staged prescription to the eye-direction check instead of its form. No Drug or Prescription field that is stored was added or removed; CDS medication import/export mappings, schema pins and recorded prescription fields are unchanged.",
+    "2026-12-22 Prescription card quantity (#7327): RxPrescriptionData records on the staged prescription who chose its quantity, the default it started with and why the directions suggest none; RxUtil sets these while it reads directions; RxWriteScriptController empties a suggested quantity that the directions no longer support and reports the reason. None of the three values is stored. An emptied quantity uses the existing absent-amount state and is stored as NULL. CDS medication import/export mappings, schema pins and recorded prescription fields are unchanged.",
+    "2026-12-23 Prescription directions grammar (#7327): RxUtil passes the product's names, form, strength and unit to the rewritten prescript.sig parser and takes the length, the number of places and the save question from one reading of the stored directions. RxPrescriptionData also keeps, on the staged prescription only, the words of the directions that were not understood. RxWriteScriptController passes the staged prescription to the eye-direction check instead of its form. No Drug or Prescription field that is stored was added or removed; CDS medication import/export mappings, schema pins and recorded prescription fields are unchanged.",
     "2026-12-23 RxUtil clean-up (#7327): instrucParser spells out the null check of the directions and the legacy footer patterns write \\d for a digit. What RxUtil reads and stores is unchanged.",
-    "2026-12-23 PR #7327 updates prescription quantities after product changes and checks weekly schedules and incompatible activity and mass. RxPrescriptionData retains calculation state and unread text on staged copies. RxWriteScript2Action validates the submitted draft before issue. RxUtil restricts inverse calculations to supported schedules. The CDS schema, export mapping and stored column types are unchanged.",
-    "2026-12-24 PR #7327 Step 1 completion (#7233, #7223, #7335, #7414, #7483): CdsExportMedicationMapper.replaceOdFrequencyWithQd rewrites standalone OD tokens in compound weekly/range frequencies (e.g., OD alternate weeks -> QD alternate weeks, OD-BID -> QD-BID) while preserving QOD; EctDisplayRx2Action strips bare Repeats: footers alongside Qty: footers; RxPrescriptionData.getRxDisplay and getFullFrequency omit null/blank/zero frequency, duration and quantity without mutating stored fields; RxUtil and RxWriteScript2Action retain existing persisted column types and CDS medication import/export mappings unchanged.",
-    "2026-12-24 PR #7327 Stage 2 completion and prescript.sig hardening (#7327): RxPrescriptionData consolidates its non-persisted staged-card calculation fields onto the immutable StagedSig value object; RxUtil avoids redundant direction re-parsing in wholeDurationUnits; RxWriteScript2Action delegates card-edit quantity/notice updates to StagedSigCalculator and adds the POST-only non-mutating previewLegacyQuantity JSON endpoint for WriteScript.jsp. Persisted Drug/Prescription columns, CDS medication import/export mappings and schema pins are unchanged.",
-    "2026-12-25 PR #7327 architectural consolidation and pre-release remediation (#7327): RxPrescriptionData moves remaining non-persisted staged-card provenance, catalogRoute, CardOrigin, DurationProvenance, ExactDoseBounds, and DraftVersion into StagedSig; RxUtil preserves QuantityOrigin.DEFAULT in findDuration and hardens coversAllFills against container, Mitte, PRN, and under-covered multi-fill truncation; RxWriteScript2Action delegates preview/notice formatting to LegacySigPreviewService and StagedSigNoticeFormatter and restricts S19 save-blocker exemptions to unchanged issued renewals. Persisted Drug/Prescription columns, CDS medication import/export mappings, and schema pins are unchanged.",
-    "2026-12-25 PR #7327 review remediation (#7327): RxUtil delegates saved-code duration, dispensing-unit, and legacy preview helpers to the new public SigDispense facade (splitting dispensing arithmetic from SigParser's direction-parsing API) with identical return values; RxWriteScript2Action removes a stale @SuppressFBWarnings annotation and requires non-blank draftRevision on previewLegacyQuantity POSTs (HTTP 409 when missing or stale). Persisted Drug/Prescription columns, CDS medication import/export mappings, and schema pins are unchanged.",
-    "2026-12-25 PR #7327 post-review defect and SonarCloud remediation (#7327): RxPrescriptionData restricts catalogRoute recording to catalog/DB load sites via word-boundary ASCII organ-route matching (never latching manual edits or substring words ending in otic), bridges StagedSig.StoredProvenance.authoredFavoriteEndDate between java.util.Date and java.time.Instant without altering public Prescription APIs, and decomposes getRxDisplay/syncDrug; RxUtil delegates catalogRouteHint to RxPrescriptionData.extractOrganCatalogRoute, calls SigDispense.dispenseAmount(DispenseRequest), and decomposes coversAllFills/setSpecialQuantityRepeat; RxWriteScript2Action records catalogRoute on staged copies and cleans up Sonar constants/shadowing. Persisted Drug/Prescription columns, CDS medication import/export mappings, and schema pins are unchanged.",
-    "2026-12-26 PR #7327 final remediation (#7327): CdsExportMedicationMapper.replaceOdFrequencyWithQd adds a null guard and uses a pre-compiled digit/dot-safe regex without (?i); EctDisplayRx2Action delegates footer stripping to PrescriptionDispensingFooter.stripSummaryFooter; RxPrescriptionData consolidates StagedSig storage (RxDraftVersion, DispenseStorage, Serializable Prescription) and adds structured dose-range/dispensing-footer save checks; RxUtil keeps multi-cycle duration daysOff inclusion guarded by cycles > 0 and non-zero timeline; RxWriteScript2Action hardens Tier A/B/C validation, CSRF/draftRevision checks, and localized policy messages. Persisted Drug/Prescription columns, CDS medication import/export mappings, and schema pins are unchanged.",
-    "2026-12-26 PR #7327 post-review verification fixes (#7327): RxUtil exposes matchesSimpleCatalogStrengthUnit delegating to SigDispense/ProductStrength so LegacySigPreviewService handles attached-unit DrugRef dosages without ad-hoc whitespace splitting; RxWriteScript2Action.validateStashForDirectPersist renders a localized HTML 400 error via reportLegacyHtmlError on Drug.InvalidDoseRangeException when htmlResponse is true while preserving JSON error responses on AJAX/JSON endpoints. Persisted Drug/Prescription columns, CDS medication import/export mappings, and schema pins are unchanged.",
-    "2026-12-26 PR #7327 CI blocker remediation (#7327): RxPrescriptionData moves organ catalog-route parsing into StagedSig.extractOrganCatalogRoute (keeping RxPrescriptionData.extractOrganCatalogRoute as a thin facade) and RxUtil.catalogRouteHint delegates directly to StagedSig so static mocks of RxPrescriptionData during renewal persistence cannot intercept catalog-route extraction; RxWriteScript2Action shares reportInvalidDoseRange(boolean) so legacy updateAndPrint full-page saves render localized HTML alerts on reversed dose ranges alongside validateStashForDirectPersist. Persisted Drug/Prescription columns, CDS medication import/export mappings, and schema pins are unchanged.",
+    "2026-12-23 PR #7327 updates prescription quantities after product changes and checks weekly schedules and incompatible activity and mass. RxPrescriptionData retains calculation state and unread text on staged copies. RxWriteScriptController validates the submitted draft before issue. RxUtil restricts inverse calculations to supported schedules. The CDS schema, export mapping and stored column types are unchanged.",
+    "2026-12-24 PR #7327 Step 1 completion (#7233, #7223, #7335, #7414, #7483): CdsExportMedicationMapper.replaceOdFrequencyWithQd rewrites standalone OD tokens in compound weekly/range frequencies (e.g., OD alternate weeks -> QD alternate weeks, OD-BID -> QD-BID) while preserving QOD; EctDisplayRxController strips bare Repeats: footers alongside Qty: footers; RxPrescriptionData.getRxDisplay and getFullFrequency omit null/blank/zero frequency, duration and quantity without mutating stored fields; RxUtil and RxWriteScriptController retain existing persisted column types and CDS medication import/export mappings unchanged.",
+    "2026-12-24 PR #7327 Stage 2 completion and prescript.sig hardening (#7327): RxPrescriptionData consolidates its non-persisted staged-card calculation fields onto the immutable StagedSig value object; RxUtil avoids redundant direction re-parsing in wholeDurationUnits; RxWriteScriptController delegates card-edit quantity/notice updates to StagedSigCalculator and adds the POST-only non-mutating previewLegacyQuantity JSON endpoint for WriteScript.jsp. Persisted Drug/Prescription columns, CDS medication import/export mappings and schema pins are unchanged.",
+    "2026-12-25 PR #7327 architectural consolidation and pre-release remediation (#7327): RxPrescriptionData moves remaining non-persisted staged-card provenance, catalogRoute, CardOrigin, DurationProvenance, ExactDoseBounds, and DraftVersion into StagedSig; RxUtil preserves QuantityOrigin.DEFAULT in findDuration and hardens coversAllFills against container, Mitte, PRN, and under-covered multi-fill truncation; RxWriteScriptController delegates preview/notice formatting to LegacySigPreviewService and StagedSigNoticeFormatter and restricts S19 save-blocker exemptions to unchanged issued renewals. Persisted Drug/Prescription columns, CDS medication import/export mappings, and schema pins are unchanged.",
+    "2026-12-25 PR #7327 review remediation (#7327): RxUtil delegates saved-code duration, dispensing-unit, and legacy preview helpers to the new public SigDispense facade (splitting dispensing arithmetic from SigParser's direction-parsing API) with identical return values; RxWriteScriptController removes a stale @SuppressFBWarnings annotation and requires non-blank draftRevision on previewLegacyQuantity POSTs (HTTP 409 when missing or stale). Persisted Drug/Prescription columns, CDS medication import/export mappings, and schema pins are unchanged.",
+    "2026-12-25 PR #7327 post-review defect and SonarCloud remediation (#7327): RxPrescriptionData restricts catalogRoute recording to catalog/DB load sites via word-boundary ASCII organ-route matching (never latching manual edits or substring words ending in otic), bridges StagedSig.StoredProvenance.authoredFavoriteEndDate between java.util.Date and java.time.Instant without altering public Prescription APIs, and decomposes getRxDisplay/syncDrug; RxUtil delegates catalogRouteHint to RxPrescriptionData.extractOrganCatalogRoute, calls SigDispense.dispenseAmount(DispenseRequest), and decomposes coversAllFills/setSpecialQuantityRepeat; RxWriteScriptController records catalogRoute on staged copies and cleans up Sonar constants/shadowing. Persisted Drug/Prescription columns, CDS medication import/export mappings, and schema pins are unchanged.",
+    "2026-12-26 PR #7327 final remediation (#7327): CdsExportMedicationMapper.replaceOdFrequencyWithQd adds a null guard and uses a pre-compiled digit/dot-safe regex without (?i); EctDisplayRxController delegates footer stripping to PrescriptionDispensingFooter.stripSummaryFooter; RxPrescriptionData consolidates StagedSig storage (RxDraftVersion, DispenseStorage, Serializable Prescription) and adds structured dose-range/dispensing-footer save checks; RxUtil keeps multi-cycle duration daysOff inclusion guarded by cycles > 0 and non-zero timeline; RxWriteScriptController hardens Tier A/B/C validation, CSRF/draftRevision checks, and localized policy messages. Persisted Drug/Prescription columns, CDS medication import/export mappings, and schema pins are unchanged.",
+    "2026-12-26 PR #7327 post-review verification fixes (#7327): RxUtil exposes matchesSimpleCatalogStrengthUnit delegating to SigDispense/ProductStrength so LegacySigPreviewService handles attached-unit DrugRef dosages without ad-hoc whitespace splitting; RxWriteScriptController.validateStashForDirectPersist renders a localized HTML 400 error via reportLegacyHtmlError on Drug.InvalidDoseRangeException when htmlResponse is true while preserving JSON error responses on AJAX/JSON endpoints. Persisted Drug/Prescription columns, CDS medication import/export mappings, and schema pins are unchanged.",
+    "2026-12-26 PR #7327 CI blocker remediation (#7327): RxPrescriptionData moves organ catalog-route parsing into StagedSig.extractOrganCatalogRoute (keeping RxPrescriptionData.extractOrganCatalogRoute as a thin facade) and RxUtil.catalogRouteHint delegates directly to StagedSig so static mocks of RxPrescriptionData during renewal persistence cannot intercept catalog-route extraction; RxWriteScriptController shares reportInvalidDoseRange(boolean) so legacy updateAndPrint full-page saves render localized HTML alerts on reversed dose ranges alongside validateStashForDirectPersist. Persisted Drug/Prescription columns, CDS medication import/export mappings, and schema pins are unchanged.",
     "2026-12-27 PR #7327 checks product, directions and dispensing edits before applying the unchanged-renewal exemption in either editor. Medication field mappings, imported dates and refill counts are unchanged.",
     "PR #7327 with #7584 retains imported CDS currentness and the recorded dose and strength rules. The chart compares later dosing steps using the SIG parser after removing dispensing details. Renewal grouping and the localized editor recovery link do not change CDS medication field mappings or storage.",
     "PR #7327 with #7597 delegates currentness to MedicationActivity and chart text to MedicationDisplay. The SIG comparison still distinguishes taper steps and merges compatible renewals. The CDS medication fields, stored values and import rules are unchanged.",
@@ -4413,28 +4409,58 @@
     "Reviewed CaseManagementNoteDAOImpl after merging #7541 with #7545. The issue-filtered chart query from #7545 and the note, print and appointment batching from #7541 change separate methods, and the merged file contains both without further edits. Batch loading of note extensions also applies to the extensions that #7545 joins. The note body, author, observation date and precision, CPP issue links and extension values retain their existing mappings.",
     "Reviewed CdsRulesetFingerprint for the SQL parsing changes in #7629. It adds utility/MariaDbSqlParser, which CdsJdbcAdmissionGuard now uses to parse statements, to its fingerprinted class list. Field mappings, conversions and the CDS wire contract are unchanged.",
     "Reviewed CdsRulesetFingerprint after merging #7646 with #7671. The merged class list holds utility/MariaDbSqlParser and the three converters from #7646. Field mappings, conversions and the CDS wire contract are unchanged.",
+    "Reviewed the constructor injection of the page controllers. Two moves need new readers here. SetupFormPageService now holds the chart reading of FrmSetupFormController, including the medication line with its date precision, and RxStashSaveService holds the save of the staged cards from RxWriteScriptController, including the partial written and start dates. Both were moved without a change to the dose text, pharmacy instructions, date precision, currentness or CDS mappings. EctDisplayRxController only receives its collaborators through the constructor.",
+    "Reviewed ViewCdsSourceFieldsController, EctDisplayRxController and RxWriteScriptController after their form values became handler arguments and their addresses declared rights and HTTP methods. The values they read, their conversions and the CDS mappings are unchanged.",
+    "Reviewed the move of the medication panel's shared functions. ChartMedications now holds the order of the medications and the start and end dates that a provider's CPP preferences add, with their recorded precision, from EctDisplayRxController; the medication panel and the ChartSpace medication block both call it. The text was moved without a change to the dose text, pharmacy instructions, date precision, currentness or CDS mappings.",
+    "Reviewed the comment of the chart header in Demographic. It says why the page has to hand over the language: LocaleContextHolder and the JVM default both report the language of the server. No statement of the class changed; its field mappings, conversions and the CDS wire contract are unchanged.",
+    "Reviewed one comment each in Document, RxStashSaveService and RxUtil, which name the callers by what they are, pages and controllers. No statement of the three classes changed; their field mappings, conversions and the CDS wire contract are unchanged.",
     "Reviewed CaseManagementNoteDAOImpl for #7705. The eChart issue usage queries check for existing links by patient and code. Clinical note and history observation dates, source precision and CPP extension values retain their existing CDS mappings.",
     "Reviewed Demographic, CaseManagementNote and the case note and issue DAOs for #7554. Display queries resolve providers separately. CDS still uses the stored provider numbers and demographic columns. The history writer assigns issue links within its transaction. The note body, observation date, CPP extension values and source-only NewCategory mapping are unchanged.",
     "Reviewed the combined CaseManagementNoteDAOImpl changes from #7554 and #7706. The issue usage query checks links by patient and code. The display joins leave the native CDS note and issue-link projections unchanged.",
+    "Reviewed the Spring chart header documentation together with the provider lookup change in Demographic. The combined class differs from the reviewed release implementation only in the comment on the caller’s locale.",
+    "Reviewed RxUtil for #7773 against Cds4SigInterpretationUnitTest. The CDS 4 writer retains the written directions and omits a dose per administration when a daily total is divided or the scope is unresolved. It keeps an explicit frequency such as TID without inferring one from the portion count. The supply and duration mappings are unchanged.",
+    "Reviewed CaseManagementNoteDAOImpl for #7825. The issue-filtered chart print query orders the latest revisions by saved position, observation date and revision ID. Patient and issue selection, CDS clinical note and history observation dates and CPP extension values are unchanged.",
     "#7672 retired the CDS 4 chart writer. Its archive descriptions above document earlier records that remain readable. The current CDS 5.2 medication mapper and restoration tests cover status, original directions, dispensing units and strength. DoseText tests cover decimal formatting. The schema pins, path dispositions, choice arms and synthetic fixtures are unchanged.",
-    "Reviewed BpmhForm2Handler for #7896. The family physician lookup now uses the contact type and preserves provider numbers. Medication selection, dispensing units and the CDS field mappings are unchanged."
+    "Reviewed BpmhForm2Handler for #7896. The family physician lookup now uses the contact type and preserves provider numbers. Medication selection, dispensing units and the CDS field mappings are unchanged.",
+    "Reviewed BpmhForm2Handler for #7912. The change is confined to setFormBeanFamilyDoctor, which fills the family doctor heading of the form by the type of the contact. The medication rows, their archived import evidence, the decoded calendar values and the CDS projections are unchanged.",
+    "Reviewed EctDisplayRxController. The name of its box is now a constant of the class. The medications it reads, their order, dates, dose text, dispensing footer and titles are unchanged.",
+    "Reviewed CaseManagementIssueDAO and its implementation for the issue list of the note editor. Of an issue that is stored already, the editor's save writes only the status that it changed; the new findForUpdate reads one row under a lock. The methods that the CDS import and export call, and the columns they read and write, are unchanged.",
+    "Reviewed CdsExportImmunizationFieldReconciler after a comment got the name of the class that stores the preventions of the prevention window (PreventionRecordController). The reconciler and its mappings are unchanged. PreventionForm stores the same details under the same names as before.",
+    "Reviewed RxPrescriptionData and RxWriteScriptController after two changes. A length or a number of repeats typed at a card is refused when the end of the course lies after the year 9999, which no end date can hold; stored and imported courses are read as before. The unused method that replaced the notes of a printed prescription without comparing them is gone. The fields that the CDS medication readers take and their mappings are unchanged.",
+    "Reviewed RxWriteScriptController and RxStashSaveService after the code of the retired full-page form left them: the second way to change and save a single staged prescription, which no request reached. The cards change and save prescriptions as before; dates, course, amount, unit and repeats of the stored row come from the same code. Two tests named as evidence for the course of a favourite now drive the cards.",
+    "Reviewed RxWriteScriptController after it was divided by operation. The change of a card stays in it; the check of the submitted cards, the end date of a favourite course included, is in RxSubmittedCardsValidator, and the copy of a drug whose mark for long-term medication changes is in RxSavedDrugService; both are named as readers. What is read from and written to a drug row is unchanged. CdsExportNativeMedicationMapper, UniqueMedicationList and RxStashSaveService changed in a comment, and RxStashSaveService holds the token of a submitted draft that the controller computed.",
+    "Reviewed RxSubmittedCardsValidator: a reason or an original drug name that arrives as the text null counts as missing. The stored fields, the dates and the quantities keep their mapping.",
+    "RxSavedDrugService and DrugDaoImpl reviewed with the changes of one saved drug: hide_cpp and position are changed as single columns, the rows written by discontinue are the same",
+    "DrugDaoImpl and RxStashSaveService reviewed with the reasons for a drug: one more read of a drug with a lock, and the name of a class in a comment",
+    "Reviewed ViewCdsSourceFieldsController in its Spring form. The address, the accepted parameters, the right for the patient and category in the assembler, the page and its headers are unchanged. A missing page position still means the first page.",
+    "Reviewed EctDisplayRxController once more. Its handler now calls show of the base class of the boxes, which returns the page of the box itself. The medications it reads, their order, dates, dose text, dispensing footer and titles are unchanged.",
+    "Reviewed SetupFormPageService after it was divided into smaller methods. The medications and allergies that it reads, the order and text of their lines and the medication line with its date precision are unchanged.",
+    "Reviewed EctDisplayRxController after its annotations and the name of its method changed. What it reads of the medications and their preference dates is unchanged.",
+    "Reviewed the classes that the printed prescription leaves behind. RxPrescriptionData loses two methods without a caller: one read the notes of a prescription, the other added a print to its list of prints, which PrescriptionReprintService does under a lock on the row. RxStashSaveService loses the second way to save the open cards, which the window of a printed prescription had; the save of the prescribing page is unchanged. RxSubmittedCardsValidator and RxWriteScriptController answer a dose range that ends below its start in one form only. Doses, dates, course, quantity and repeats of the stored rows and the CDS mappings are unchanged.",
+    "Reviewed the message about a course without an end date. RxPrescriptionData.isEndBeyondCalendar now also answers for a course that comes from a dispensed time, such as 90 days, and RxSubmittedCardsValidator and RxWriteScriptController refuse a card whose course would end after the year 9999. Such a prescription was stored without an end date before. No stored value is computed differently, an imported prescription keeps its recorded end date, and the CDS mappings are unchanged.",
+    "Reviewed the favourites of a prescriber. RxPrescriptionData loses deleteFavorite: its only caller now deletes through FavoriteDao, in RxFavoriteService, after the row is locked and its owner is checked. Reading, staging and storing a favourite are the same, and the CDS mappings are unchanged.",
+    "Reviewed ten implementation files updated during the Spring MVC migration (CaseManagementIssueDAOImpl, OmpO09Builder, CdsImportLedgerService, CdsImportedDispenseUnitResolver, SetupFormPageService, BpmhForm2Handler, RxManagerImpl, RxPrescriptionData, DemographicService, and RxWebService). The changes move lookups to Spring dependency injection, unify transaction execution, and fail on concurrent deletion of a stored issue, with no changes to CDS field mappings, normalization, or import/export behavior.",
+    "Reviewed DemographicService after restoring the SpringUtils.getBean(DemographicDao.class) fallback in applyIdentifierWritePolicy for callers using the legacy 1-arg constructor (production Spring wiring uses the @Autowired 2-arg constructor). CDS field mappings, normalization, and import/export behavior remain unchanged.",
+    "Reviewed UniqueMedicationList after extracting statusKey(Drug, boolean, boolean) for the shared prescribing UI status badge and updating a comment (RxWriteScript2Action -> the prescribing page). CDS medication reading, grouping, normalization, and import/export mappings are unchanged.",
+    "Reviewed RxWriteScriptController after wiring RxPrescribeViewModelAssembler and RxSearchDrugViewModelAssembler into showPrescribingPage and changeToCustomDrug/changeToCustomDrugInCarlosRx for Spring MVC view preparation. CDS medication reading, dose, dispense unit, renewal, and import/export mappings are unchanged.",
+    "Legacy hardcoded JSP forms (SetupFormPageService, BpmhForm2Handler, and their retired tests FrmFormPatientIsolationUnitTest and BpmhForm2HandlerUnitTest) were retired onto native forms (carlos-forms). Removed those retired entries from reader/test lists and reviewedImplementationSha256 with no change to active readers, CDS field mappings, normalization, or import/export behavior."
   ],
   "reviewedImplementationSha256": {
-    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "f470215091cd1b431f95ac43ddf90a8e8de54ef9462f57183c027040adbbfe1e",
-    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAOImpl.java": "de112aa42f82a670c46eaf78f336f2557d5824e243c07da8433a4c83f17811bd",
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "23b4a30073ee0e40c705ca8ac4bcffe514f8ab35de5f4e4d6510d0596703f6eb",
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAOImpl.java": "987367771342bd02b450420f24f6e669541136de0c1d90122002a73fff90a46b",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": "5a3bf7b44aa1b0d45d61f4941ed7c0bbec4696b15615bfa596e3d48e90c94420",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java": "ba309e94cfcca1859ac9fbea539f91b4b0517ce67fd5de87427e5cfb4ec5cc18",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNoteExt.java": "a1fa6312b7ad88d02e86f05a8818463af47a45219fee0f17d411c4ea67fa43b4",
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDao.java": "1235041392f3e76f15eb0610e505bc23824fb52ca4cd677bf71a5a1954b4c9ef",
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDaoImpl.java": "9ecce50920aa7ab992517620f9687741d02fa893f2de7f202170349716da8a60",
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsImportPreparationDao.java": "9fc12bccefd4187f7f7ad0e8ca64e99a02512a5a9923978255241b6562fdcaa7",
-    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": "dc9708cb7ec13e4010f9b346a04be29ae3fb0ff95db379da2de4e972b241aa3e",
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": "f5258e9470859c982d51c435b70ae6f3c5a5d8e662fc745535bcfbd635c0af00",
     "src/main/java/io/github/carlos_emr/carlos/commn/dto/CdsExportSelectionRowDto.java": "8e6a1ce73e7ba0c44151a0bbec5213e3b3d1029aea9a2c726a0833482d4fc6da",
-    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": "cac21975a43685f3fa9d274e0e2d49b0d7a85ee5ff5135f536823135acf70a5f",
+    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": "2650e39fab2914cf16a5b76924607b6e5a87f6a0b0d6d263702b6d6111a7a7f5",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Appointment.java": "b350db3313015cb8d186e2c8a0af08e99c99db7c5bf2d5ebaebaa3aa8db82fc3",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Contact.java": "cacd93980ec88e7935b23dcd774790b7bd494d5a16a1d9be46c96f3cad1d5e22",
-    "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java": "d97ee8633929edce4febf21590ad9ec313fa132b2254c89fbc55749446c8d2c7",
-    "src/main/java/io/github/carlos_emr/carlos/commn/model/Document.java": "22d65a8d05b4c42538b662c17a9a3051f7f50578792e2ffee1488fea3ac6ff03",
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java": "1a81039225c3fa98b5b2454fc8ea42fad27241b66607aee1b88f703a1c511136",
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Document.java": "df7b3f90c50c33aa8d0822f6177227e817dbf3dfce26fa660318f2ee65531d35",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": "abef72a2df94048d9bd5b30286496fbe92aaf9c112f25e46b455546dfb90180a",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/PharmacyInfo.java": "cb33bc966f9ed026f1c2e1a81c9b2abfef2f48b9da449906eb2dbe33a16372ab",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/ProfessionalContact.java": "78dc217e84170c3b5ed334b143deb1621aa7c30b2ca30c63f4dc832dd7845750",
@@ -4454,14 +4480,14 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportClinicalOccurrenceService.java": "f7ea78b7e6349aab11a9252ca08643c5e927e67c20a18da410fca587ca8cda9f",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportContactFieldReconciler.java": "20170ae68fc47035e965b02741f6a2f132c3008d53fba5ecc0603a513bdfbb4c",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapper.java": "8403b84b01bf3fb3f4b209e3b96333c742724cce66b9677069fe11c7c6a11414",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhonesMapper.java": "95eb28c3fa13376e23279bb6f31a0466152e178f11fafd5d7a1b3ee56ddc17c1",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhonesMapper.java": "9bcfd3d229fe0abc28014bbf239d8eb166c9462da0ca2dab82914792b2ad4022",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconciler.java": "81e9b1cd75acfa1a63b51beb5a2a531b929dc1deb6b81c51c535f8f7e130db26",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDrugReferenceLookupService.java": "568eddce17edd100a74676a3776beb49b1af9691b5e52284c301cd3b257ff8db",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDrugReferenceProjectionService.java": "e3cb55c2e030b336022cec278062e2a577621387c424b2f6ea8fae86f91680d7",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDrugReferenceSourceReader.java": "c0f6cb973787cd48deb48b49b1d883cbf001546441a05dcff17378ecc90e55fb",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImmunizationFieldReconciler.java": "85dd21fe24462067c29056a0182eae33c1daa3070254271196646793d5560416",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImmunizationFieldReconciler.java": "45c521d24c04b9a81b3d0a3e4d5a14286999490dd78629b5d08f6ba168a46645",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImmunizationProjectionEvidence.java": "ab141fa82400ed459185cf05858a88e5e913664500bc306b69c936493b6ac084",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportIssueMarkerMapper.java": "bcd46de176891d055e7e05e802ce1e5c8510e77ee7dc92f9dc35907437137840",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportIssueMarkerMapper.java": "cccd4709b6661a920ac42d7d06f160f0513682f24661d48f4492e69c1a3c272d",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconciler.java": "d1563e22d060750a9e7df0d41c4f136f2ba6b8de4988431371c30719e1130a15",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapper.java": "e64311ad45ebc2418e82b7bdb72804dd342c1460868c7a210a90f83388000472",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationReasonMapper.java": "b9692c0f23e0b424a63ea061056fc6ea62dd0075c3df1541560f86fe8c394922",
@@ -4472,7 +4498,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMergedChartMapper.java": "62ee0fc40010db12a6a0d09585bba4bbf04fbe84ef8ac082492823b3fe1ff47e",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMergedChartReadMe.java": "4e53e548c1ba130765e4ff1b49c6803bbd96cd2f70aac95022169dc89551a954",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeFieldAssessments.java": "c88b47a6e8333105a8fa4751bc16e0c985c2764adc6c255e87354d1b35f91f4e",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapper.java": "6f098a033b242a8ecbd6030ba6b2108ff8330e8fafad361f2f712a3aa32a6c1c",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapper.java": "3981a5eb7c8795754e9c2b1a63339163d69c23013e93fa62b75abe9d7faa4be1",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPersonalContactMapper.java": "cf527d1dd97f8e2ee15e5a6027054cb870586953ea6ea75ca86999394fd5e7b1",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPharmacyMapper.java": "66437e9ef35c18198184b5e1d1defc2e4ba6733387fc7a987a0892d0e2c4d0eb",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPreparedMedicationMapper.java": "abf51ca1f7eec99c3b50262afe43acf8258dd83e5383636635736939fa6cef3c",
@@ -4493,7 +4519,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsTemporalDto.java": "997e3523dd4cbd34ce706dbbde8854ba6af944cdb73bd55e4a2d34e22efb9f7b",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsAllergyPersister.java": "175b6f593bdbf814ef5bb59278dea6dd4fd849888c318f505b922659cc459203",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsAllergyResidualReader.java": "cc493a9bec9b6a08955c5d3d46dc87dd28ae27ef0838406d4c827b154241b1fe",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsAppointmentPersister.java": "c28c33b6bd244d29d7057aeb363f5aa209d2eb134748f23e7d8dbb712de76bf7",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsAppointmentPersister.java": "474a9fcc9068a95275d333ae9f08cd5e2e52635a3b53b2c314b0fd1dc99b3f10",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsAppointmentResidualReader.java": "283f577005cce69d268fb8d9c635071047e6ba1138bc8c55605cbf9f9a92f27e",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareImportService.java": "ecdb024427ca4b284e87db141d9781b1d9756cd2d251236d653f98929776b4a6",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareNormalizationService.java": "ae4b1925213c79ec4463f860a4a6f141f43d0b75647fbe88b588bf249aad0d5e",
@@ -4518,10 +4544,10 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationPersister.java": "603dace6ec502d7ba1cfb7d1794ad84172eb0b7c58c21d55ead34fe48e05f6b8",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationResidualReader.java": "a74ae162b896e302456946e22c4c104a89ab9beb33f86802222e153259655176",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportFieldPersister.java": "985ea81fb181325d09bd022f8b0f26265f3ae47f7aba578d3cc7ff183389fddf",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportLedgerService.java": "7ea0db9e42b93b5652af2b033c3b439a579fb9eef488309111a7b1af10e8bdcc",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportLedgerService.java": "42984ee5194377341c0e9b651a442660838cfcbd6572adcedf45bfe44f3f6aba",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportNativeService.java": "c8b3f751e87891fbaa8d632c64351ab01ef11fc665649b8714bdd565dd0a6aa0",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportPlanningService.java": "95d3a6b8df317eda7b5ba471458232baa5a5e025ef3cd57a40cf9c1c6992c4e4",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolver.java": "637db2c07dff61587befd6ad719ebacccf4da9c0bab91879603e46d36d2b3bc1",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolver.java": "307aeba88cb78732e6412049062ca368cafcd760c650dfbe5aba02e21b46a323",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsLaboratoryImportService.java": "9d9b13320e1500b1d55185ff8c9f12e733b9a1a21efabedd7d2c8c5f4ea499e4",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsLaboratoryReadService.java": "5de7a71dece6f948d21923ce20a78514ec06763dafba7ad1dc22ffabee700f03",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationPersister.java": "ac353970d6d137166dc2b61b7ae8be702e3fdf58809c3075b833a57fb6a0413d",
@@ -4539,39 +4565,41 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsPreflightIdentityService.java": "8a11d5551a8545a885e8f933dcdcb3d4b3563c5d749398a29ac057a8b875a1d8",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsProviderResolver.java": "9804196d158cb37f3cd9129b695d2ddb5a7e27eb4d184a7c74bab4fb9fc0c179",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsReportImportService.java": "8f93a6ec7de645ec0432a6604edd12ff8e3cdd1e8cee35af82d43d5819eb32fe",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsReportMediaService.java": "a7be55c248f20c534e8bfbf47143b9469f46aaf90b2118274a508bafb8d9a273",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsReportMediaService.java": "5a4095b4d227a27e9a4499677ac7286874a616828e4e17402a9811bb2747bd01",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java": "9632f5f4fde5117baa6fef6a772a6500ade7120145c0ab3ee8b1a43962a90e48",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextParser.java": "82fcd23b13e8d54f4521b57e379f3036efc8c554cf7ba88ec9769517ec7c40be",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceFieldService.java": "a8e1ab966c3be15ef44ec09ab2054a3c70237e76a6651f07881187a3fcb035a4",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTargetReceiptService.java": "8d0c1c05a86a0407e560d031a1a1cf0394afd7eee6effe2befdac9b0bfac6afb",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTemporalReadService.java": "3dc80b0db1d520fbfa406b88f66093ca33c3b5b91bb4b415671212c5ece3b5c3",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java": "717c30240345da1036229d0200245aa53daa0df68e380887c5fdf1daf3617555",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java": "edbf91c486de5354debae9217c0bb1dd694dcbfbb72fcc48f76287a94f955ee9",
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementInfo.java": "6bc2800d7e373f64ffd02e34052adb1ae3b0618f4afc5cfa03605d12193896b2",
-    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java": "43a7d2eef84f7075881ebdf0a85abf7e115dd036c1f7e70f6cd0a6f09083b9c6",
-    "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupForm2Action.java": "42b974964ee342be22d4637b9da4042932c7bd39032b699c9ea426cf3e2925ae",
-    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": "d0d176075c044b9cca6f0c12d099d3f07acce1d33749fb1d7858bf9344eabd9e",
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/ChartMedications.java": "ea25e896fd2543196e4a9d375c09691a100fdc3ab0f20e671646a449b71fdcc1",
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java": "3364e624a8b7a7cbd3d01322552a712dd63f83f06ae1b732dcdbdaaac61fcbae",
     "src/main/java/io/github/carlos_emr/carlos/managers/AllergyManagerImpl.java": "9b51947262b1021a9b2d46fed4e98b39f4037b4540dd22dc25cbd0b91cbe931b",
-    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": "697cf3a0ba12dd7cd8d316fa4ee06e1895a764c7ca4643086c4a85b58388d3c2",
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": "61b6003e62302f7c7b4d6d0f4228a4a520deb015ef1e7957b0a94aa43c7672b7",
     "src/main/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneParser.java": "d85c5a895e010b869f08bb73590c4ebdccbb9a407ce07c7cc22f0caa53237768",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationActivity.java": "5d55dc78920be91c18804bd0f19307836fdc51c8941e3a9894a2b68efd0ca371",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java": "3ff2bfb59ff0ac3340fe48fc57890ac46bcc6c76d28e3a6029c00890d857e7ac",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "cdedc9541a4869ed2b516720574285fd8aad7782511e4c9bae3e609ac9fe12f5",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": "2b4d167383dc38070158d4bbd4a6b53544ab36e711565baf0e16c1e15c9e3b9e",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": "55ff7aed11db15b4f13a7d404382bba69ec4000f4387e2d7b78ea30b03595f30",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "2104dad17ea463b40f02998731f57cb6f87556ed7a7796ebf2755f30c235ee3e",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "b744d987bb16d19346a583c79e9cc71d7e0dea33eb64a97a67083c11173733ad",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": "3e9aca76ceeb870f7d7bd21be5c7204ea0fbd8387e40dc48bc954f992f11cc16",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashSaveService.java": "d33143622201f496c4e5a1f4640412c1291489b420b589a62b837a028b04ca5d",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSubmittedCardsValidator.java": "73468a4e1b91f8ca1d99ba0915620113d9ed0f1035cdb95396c23e45e03f1132",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java": "82ce72419a89753f50204c6a2e3934030f7b3399d804dccd6375ec70f9480fde",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/service/RxSavedDrugService.java": "80ec3b8289969e44e04facf8ec48c440973be45f30d8e1395f45194ebab270fc",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "4dc93785133ddc72d2099995c6484ee5403c68ef1f06074563e2296465f36784",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionCatalogue.java": "c215c86cee6e3a8eb37a963e8852b651465919d58f2b59d144789bea8f8a4c6c",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDateService.java": "b40545bc54d01abe41e08a19e2f4e1c1f996d2aab59f7c8d99d502a0dcd0b857",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionTypeAliases.java": "38ce6abd1c274e3ada6b14acc174c2fd07c668dfc996192e953dc412820485d1",
-    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": "7fd8c088b863712ea7249f941cc3e83d463d886fe6aef3b8a60d7b8bc9581c8c",
-    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": "01f8cbc0205aa3d7a36ceff59139d12909ab85db00f34119949945e3e32cf1c6",
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": "faf96542a36ba59e475b084261bc8253c88e67284da30b79d9d1d86d3cb8b7a8",
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": "38ddf1dc48b977f488d88b8cc22e32572b3f35482c61624911545baf984f7bee",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": "01ef87e95288ba2ad88a2e1a15c640e12971cebb1d2a357dea0bbbf57ec4e1ba",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java": "269255ece5b3a673ebf4d84194202515761dedc025b9f4b4bcc02fdf5e9de533",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java": "ae74e0ddce310929eaa03ce1920a7f9b8b9bbdb37c1a8ab041203bfcba704655",
-    "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp": "74933d26237fef0ab126164251d0ba0b8d90d7265f8d80e33f85a8b419345e11"
+    "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp": "28b7f5851ac00a6f8129c924b0a5c09eb30fb7a9cc1813e50353dd348b0c0302"
   },
   "schemaPins": {
     "EMR_Data_Migration_Schema.xsd": "2bffde70ae84137624db888611e8a3b919e868789b726ee012d39513ce846726",
     "EMR_Data_Migration_Schema_DT.xsd": "e999fafd945d13a7a2866482e06029cea86b902ce7f30139377a3600c3d9ce31"
   },
-  "scope": "Reachable leaf/attribute/choice contract of the two pinned wire XSDs, shared by explicitly selected PCON-2024-02 and OntarioMD-5.2 logical profiles; documentary review is not certification of all CDS-S logical requirements. Reviewed path groups distinguish native projections from protected generic source preservation. Native projection eligibility can be conditional, as described. On 2026-11-05, Codex independently reviewed the FrmSetupForm2Action reader update for PR #5602: the ongoing-concerns prefill changed, while the reviewed medication dose, pharmacy-instruction and timing mappings and their getDrugList/medicationLine reader behavior remain unchanged. On 2026-11-10, the shared CPP archive and authored PersonalHistory residual contract, sealed-payload defaults and receiving importer were reviewed together with native export round-trip evidence. This documents conditional CARLOS extensions, not standard receiver support for those extensions."
+  "scope": "Reachable leaf/attribute/choice contract of the two pinned wire XSDs, shared by explicitly selected PCON-2024-02 and OntarioMD-5.2 logical profiles; documentary review is not certification of all CDS-S logical requirements. Reviewed path groups distinguish native projections from protected generic source preservation. Native projection eligibility can be conditional, as described. On 2026-11-05, Codex independently reviewed the FrmSetupFormController reader update for PR #5602: the ongoing-concerns prefill changed, while the reviewed medication dose, pharmacy-instruction and timing mappings and their getDrugList/medicationLine reader behavior remain unchanged. On 2026-11-10, the shared CPP archive and authored PersonalHistory residual contract, sealed-payload defaults and receiving importer were reviewed together with native export round-trip evidence. This documents conditional CARLOS extensions, not standard receiver support for those extensions. On 2027-01-02, RxWriteScriptController.java line 102 dropped params=\"!parameterValue\" after retiring RxRetiredEditorController (DEF-206); medication parsing, quantity, and prescribing reader behavior remain unchanged."
 }

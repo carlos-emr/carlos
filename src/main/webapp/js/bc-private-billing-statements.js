@@ -29,7 +29,7 @@
      * Opens the print preview with a POST. The list has no paging and offers Select All, and the
      * server refuses an address over 16 KB, so the selection is sent in the body.
      *
-     * @param {string} previewUrl base Struts preview endpoint URL
+     * @param {string} previewUrl address of the print preview
      * @param {string} billIds JSON array of statement references
      * @param {boolean} billToClinic whether to override payee with clinic info
      * @param {string} providerId provider whose bills are printed, '%' for all
@@ -46,7 +46,7 @@
     /**
      * Opens the statement list for one provider.
      *
-     * @param {string} listUrl base Struts list endpoint URL
+     * @param {string} listUrl address of the statement list
      * @param {string} providerId provider number, '%' for all
      */
     function openStatementList(listUrl, providerId) {
@@ -58,7 +58,7 @@
     /**
      * Opens the print preview for the selected statements.
      *
-     * @param {string} previewUrl base Struts preview endpoint URL
+     * @param {string} previewUrl address of the print preview
      * @param {Array<{demographicNumber: number, recipientId: string}>} selections selected statements
      * @param {boolean} billToClinic whether to override payee with clinic info
      * @param {string} providerId provider whose bills are printed, '%' for all

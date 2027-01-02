@@ -33,7 +33,7 @@
  *                       save-on-switch (noteTxt) name arguments no row here posts
  *   1020, 1050, 1060, 1070, 1080  signature and eForm-editor routes whose arguments are data URIs and HTML documents, not prose
  *   1046-1049, 1088-1090  label layouts and the Host header rule: not prose
- *   1101-1103, 1106, 1110-1112, 1114, 1115, 1119, 1121, 1122, 1124, 1127-1133, 1138-1139, 1142
+ *   1101-1103, 1106, 1110-1112, 1114, 1115, 1119, 1121, 1122, 1124, 1127-1133, 1138-1139, 1142, 1191-1195, 1197
  *                       prose routes outside this plan's route list, still open for a later row
  */
 
@@ -64,46 +64,40 @@ const FACTS = {
     outcome: 'echoed', response: true, responseRules: ['1073'],
     rules: [], route: 'tickler/ListTicklers', method: 'GET', args: ['message'],
   },
-  'bpmh-medication-history': {
-    title: 'Best Possible Medication History',
-    corpusStep: 'Best Possible Medication History: the clinical corpus saves through /formBPMH and lands exactly',
-    rules: ['1146'], route: 'formBPMH', method: 'POST',
-    args: ['form.note', 'bpmhReportedMedication', 'bpmhReportedUse', 'bpmhInstruction'],
-  },
   'rx-special-instruction': {
     title: 'Rx special instruction (staged, then Save Only)',
-    corpusStep: 'Rx special instruction (staged, then Save Only): the clinical corpus saves through /rx/WriteScript and lands exactly',
-    rules: ['1108'], route: 'rx/WriteScript', method: 'POST', args: ['specialInstruction'],
+    corpusStep: 'Rx special instruction (staged, then Save Only): the clinical corpus saves through /rx/writeScriptUpdateSpecialInstruction and lands exactly',
+    rules: ['1108'], route: 'rx/writeScriptUpdateSpecialInstruction', method: 'POST', args: ['specialInstruction'],
   },
-  // Leaving the name field posts customName to rx/WriteScript?parameterValue=saveCustomName (the staged copy only, nothing is
-  // stored yet). Rule 1108 covers both the staging `name` and the uppercase route's `customName` post on leaving the field.
+  // Leaving the name field posts customName to rx/writeScriptSaveCustomName (the staged copy only, nothing is
+  // stored yet). The `name` that rx/writeScriptNewCustomDrug stages first has a rule of its own, 1194.
   'rx-custom-drug-name': {
     title: 'Rx custom drug name (renamed in its own box)',
-    corpusStep: 'Rx custom drug name (renamed in its own box): the clinical corpus is accepted by /rx/WriteScript',
+    corpusStep: 'Rx custom drug name (renamed in its own box): the clinical corpus is accepted by /rx/writeScriptSaveCustomName',
     outcome: 'accepted',
-    rules: ['1108'], route: 'rx/WriteScript', method: 'POST', args: ['name', 'customName'],
+    rules: ['1196'], route: 'rx/writeScriptSaveCustomName', method: 'POST', args: ['customName'],
   },
   // Save Only posts drugName_<n>, stored as drugs.customName; its numeric exclusion complements the staging rule.
   'rx-custom-drug-save': {
     title: 'Rx custom drug name (staged from the search box, then Save Only)',
-    corpusStep: 'Rx custom drug name (staged from the search box, then Save Only): the clinical corpus saves through /rx/WriteScript and lands exactly',
-    rules: ['1108'], afterCrs: ['!ARGS:/^(?-i:drugName_[0-9]+)\\z/'],
+    corpusStep: 'Rx custom drug name (staged from the search box, then Save Only): the clinical corpus saves through /rx/writeScriptSaveAllDrugs and lands exactly',
+    rules: [], afterCrs: ['!ARGS:/^(?-i:drugName_[0-9]+)\\z/'],
     afterCrsTags: ['attack-lfi', 'attack-rfi', 'attack-rce', 'attack-injection-php'],
-    route: 'rx/WriteScript', method: 'POST', args: ['name'],
+    route: 'rx/writeScriptSaveAllDrugs', method: 'POST', args: ['drugName_<n>'],
   },
   'rx-update-script': {
     title: 'Rx sig (parsed on blur, then Save Only)',
-    corpusStep: 'Rx sig (parsed on blur, then Save Only): the clinical corpus saves through /rx/UpdateScript and lands exactly',
+    corpusStep: 'Rx sig (parsed on blur, then Save Only): the clinical corpus saves through /rx/writeScriptParseInstructions and lands exactly',
     rules: ['1109'], afterCrs: ['!ARGS:/^(?-i:instructions_[0-9]+)\\z/'],
     afterCrsTags: ['attack-lfi', 'attack-rfi', 'attack-rce', 'attack-injection-php'],
-    route: 'rx/UpdateScript', method: 'POST', args: ['instruction'],
+    route: 'rx/writeScriptParseInstructions', method: 'POST', args: ['instruction'],
   },
   'rx-comment-save': {
     title: 'Rx comment (More, then Save Only)',
-    corpusStep: 'Rx comment (More, then Save Only): the clinical corpus saves through /rx/WriteScript and lands exactly',
+    corpusStep: 'Rx comment (More, then Save Only): the clinical corpus saves through /rx/writeScriptSaveAllDrugs and lands exactly',
     rules: [], afterCrs: ['!ARGS:/^(?-i:rxComment_[0-9]+)\\z/'],
     afterCrsTags: ['attack-lfi', 'attack-rfi', 'attack-rce', 'attack-injection-php'],
-    route: 'rx/WriteScript', method: 'POST', args: ['rxComment_<n>'],
+    route: 'rx/writeScriptSaveAllDrugs', method: 'POST', args: ['rxComment_<n>'],
   },
   'incoming-encounter-reason': {
     title: 'encounter entry (reason in the query string)',
@@ -113,13 +107,13 @@ const FACTS = {
   },
   'allergy-add': {
     title: 'allergy add',
-    corpusStep: 'allergy add: the clinical corpus saves through /rx/addAllergy2 and lands exactly',
-    rules: ['1113'], route: 'rx/addAllergy2', method: 'POST', args: ['reactionDescription'],
+    corpusStep: 'allergy add: the clinical corpus saves through /rx/addAllergy and lands exactly',
+    rules: ['1113'], route: 'rx/addAllergy', method: 'POST', args: ['reactionDescription'],
   },
   'measurement-data': {
     title: 'measurement dialog (instruction)',
-    corpusStep: 'measurement dialog (instruction): the clinical corpus saves through /encounter/MeasurementData and lands exactly',
-    rules: ['1116'], route: 'encounter/MeasurementData', method: 'POST', args: ['instruction'],
+    corpusStep: 'measurement dialog (instruction): the clinical corpus saves through /encounter/MeasurementDataSave and lands exactly',
+    rules: ['1116'], route: 'encounter/MeasurementDataSave', method: 'POST', args: ['instruction'],
   },
   'measurement-comment': {
     title: 'measurement comment (Vitals)',
@@ -133,8 +127,8 @@ const FACTS = {
   },
   'manage-document': {
     title: 'document description (viewer Save)',
-    corpusStep: 'document description (viewer Save): the clinical corpus saves through /documentManager/ManageDocument and lands exactly',
-    rules: ['1118'], route: 'documentManager/ManageDocument', method: 'POST', args: ['documentDescription'],
+    corpusStep: 'document description (viewer Save): the clinical corpus saves through /documentManager/ManageDocumentUpdate and lands exactly',
+    rules: ['1118'], route: 'documentManager/ManageDocumentUpdate', method: 'POST', args: ['documentDescription'],
   },
   'lab-status': {
     title: 'lab acknowledge with a comment',
@@ -158,8 +152,8 @@ const FACTS = {
   },
   'chart-note': {
     title: 'chart note (case-management entry)',
-    corpusStep: 'chart note (case-management entry): the clinical corpus saves through /CaseManagementEntry and lands exactly',
-    rules: ['1010'], route: 'CaseManagementEntry', method: 'POST', args: ['caseNote_note'],
+    corpusStep: 'chart note (case-management entry): the clinical corpus saves through /CaseManagementEntrySave and lands exactly',
+    rules: ['1010'], route: 'CaseManagementEntrySave', method: 'POST', args: ['caseNote_note'],
   },
   'eform-letter': {
     title: 'eForm save (Rich Text Letter)',
@@ -186,7 +180,7 @@ const FACTS = {
 
 /** The order the rows run in and report in: the plan's route list. */
 const ROW_ORDER = [
-  'tickler-add', 'tickler-edit', 'tickler-list', 'tickler-list-response', 'bpmh-medication-history', 'rx-special-instruction', 'rx-custom-drug-name',
+  'tickler-add', 'tickler-edit', 'tickler-list', 'tickler-list-response', 'rx-special-instruction', 'rx-custom-drug-name',
   'rx-custom-drug-save', 'rx-update-script', 'rx-comment-save', 'incoming-encounter-reason', 'allergy-add',
   'measurement-data', 'measurement-comment', 'prevention-add', 'manage-document', 'lab-status', 'messenger-send',
   'appointment-add', 'appointment-update', 'chart-note', 'eform-letter', 'billing-on-save', 'billing-on-correction',

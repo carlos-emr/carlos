@@ -37,7 +37,7 @@ def check_sources(reference):
             or git("status", "--porcelain", "--untracked-files=all")):
         raise SystemExit("Expected an isolated, clean checkout of " + REFERENCE)
     previous = reference / "src/test" / JAVA
-    archived = ROOT / "src/test/legacy-export" / JAVA
+    archived = ROOT / "scripts/ci/fixtures/legacy-export" / JAVA
     files = sorted(archived.glob("*.java"))
     if len(files) != 23 or any(f.read_bytes() != (previous / f.name).read_bytes() for f in files):
         raise SystemExit("The archived tests and pinned reference differ")

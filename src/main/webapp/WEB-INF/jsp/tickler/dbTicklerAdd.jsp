@@ -23,29 +23,23 @@
     dbTicklerAdd.jsp (WEB-INF view)
 
     Purpose:
-    View fragment for DbTicklerAdd2Action. Renders hidden sentinel elements
-    read by ticklerAdd.jsp iframe.onload to confirm save status.
+    View fragment for AddTicklerController. Renders hidden sentinel elements
+    read by ticklerAdd.js iframe load handler to confirm save status.
 
-    Request Attributes (set by DbTicklerAdd2Action):
-    - rowsAffected (Boolean): true if the tickler was saved successfully
-    - ticklerLinkFailed (Boolean): true if the document link save failed
-    - writeToEncounterFailed (Boolean): true if the encounter note write failed
+    Model Attribute:
+    - page (TicklerAddResultViewModel): save, link, and encounter note flags.
 
     @since 2026-04-05
 --%>
-<%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%
-    Boolean rowsAffected = (Boolean) request.getAttribute("rowsAffected");
-    Boolean ticklerLinkFailed = (Boolean) request.getAttribute("ticklerLinkFailed");
-    Boolean writeToEncounterFailed = (Boolean) request.getAttribute("writeToEncounterFailed");
-%>
-<% if (Boolean.TRUE.equals(rowsAffected)) { %>
-<%-- ticklerAdd.jsp reads this element to confirm the save succeeded before closing --%>
-<span id="tickler-save-ok" style="display:none;"></span>
-<% if (Boolean.TRUE.equals(ticklerLinkFailed)) { %>
-<span id="tickler-save-ok-link-failed" style="display:none;"></span>
-<% } %>
-<% if (Boolean.TRUE.equals(writeToEncounterFailed)) { %>
-<span id="tickler-write-encounter-failed" style="display:none;"></span>
-<% } %>
-<% } %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<c:if test="${page.rowsAffected}">
+<%-- ticklerAdd.js reads this element to confirm the save succeeded before closing --%>
+<span id="tickler-save-ok" hidden></span>
+<c:if test="${page.ticklerLinkFailed}">
+<span id="tickler-save-ok-link-failed" hidden></span>
+</c:if>
+<c:if test="${page.writeToEncounterFailed}">
+<span id="tickler-write-encounter-failed" hidden></span>
+</c:if>
+</c:if>

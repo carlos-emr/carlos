@@ -28,30 +28,42 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%-- Reached only through ViewTabAlertsRefresh2Action, which accepts just the five tab ids below
-     and refuses a tab the user's role cannot see; the equals calls stay null-safe regardless. --%>
-<%
-    String curUser_no = (String) session.getAttribute("user");
-    String tab = request.getParameter("id");
-
-    if ("oscar_new_lab".equals(tab)) { %>
-<oscar:newLab providerNo="<%=curUser_no%>"><fmt:message key="global.lab"/></oscar:newLab>
-<% }
-    if ("oscar_new_msg".equals(tab)) { %>
-<oscar:newMessage providerNo="<%=curUser_no%>"><fmt:message key="global.msg"/></oscar:newMessage>
-<% }
-    if ("oscar_new_tickler".equals(tab)) { %>
-<oscar:newTickler providerNo="<%=curUser_no%>"><fmt:message key="global.btntickler"/></oscar:newTickler>
-<% }
-    if ("oscar_aged_consults".equals(tab)) { %>
-<oscar:agedConsult providerNo="<%=curUser_no%>"><fmt:message key="global.con"/></oscar:agedConsult>
-<%
-    }
-    if ("oscar_scratch".equals(tab)) {
-%>
-<img src='<oscar:filledScratch providerNo="<%=curUser_no%>"></oscar:filledScratch>' border='0' align="absbottom"
-     title="<fmt:message key='ScratchPad.title'/>">
-<% } %>
+<%-- Reached only through SchedulePagesController, which accepts just the five tab ids below
+     and refuses a tab the user's role cannot see. --%>
+<c:choose>
+    <c:when test="${page.tab eq 'oscar_new_lab'}">
+        <c:choose>
+            <c:when test="${page.count gt 0}"><span class='tabalert'>  <fmt:message key="global.lab"/><sup><carlos:encode value="${page.count}"/></sup></span></c:when>
+            <c:otherwise><span>  <fmt:message key="global.lab"/></span></c:otherwise>
+        </c:choose>
+    </c:when>
+    <c:when test="${page.tab eq 'oscar_new_msg'}">
+        <c:choose>
+            <c:when test="${page.count gt 0}"><span class='tabalert'><fmt:message key="global.msg"/><sup><span id='demographicMessageCount' title='New Demographic Messages'><carlos:encode value="${page.demographicCount}"/></span>/<span id='totalMessageCount' title='Total New Messages'><carlos:encode value="${page.count}"/></span></sup></span>  </c:when>
+            <c:otherwise><span><fmt:message key="global.msg"/></span>  </c:otherwise>
+        </c:choose>
+    </c:when>
+    <c:when test="${page.tab eq 'oscar_new_tickler'}">
+        <c:choose>
+            <c:when test="${page.count gt 0}"><span class='tabalert'>  <fmt:message key="global.btntickler"/><sup><carlos:encode value="${page.count}"/></sup></span></c:when>
+            <c:otherwise><span>  <fmt:message key="global.btntickler"/></span></c:otherwise>
+        </c:choose>
+    </c:when>
+    <c:when test="${page.tab eq 'oscar_aged_consults'}">
+        <c:choose>
+            <c:when test="${page.count gt 0}"><span class='tabalert'>  <fmt:message key="global.con"/><sup><carlos:encode value="${page.count}"/></sup></span></c:when>
+            <c:otherwise><span>  <fmt:message key="global.con"/></span></c:otherwise>
+        </c:choose>
+    </c:when>
+    <c:when test="${page.tab eq 'oscar_scratch'}">
+        <c:choose>
+            <c:when test="${page.scratchFilled}"><img src="../images/notepad.gif" border="0" align="absbottom" alt="<fmt:message key='ScratchPad.title'/>" title="<fmt:message key='ScratchPad.title'/>"></c:when>
+            <c:otherwise><img src="../images/notepad_blank.gif" border="0" align="absbottom" alt="<fmt:message key='ScratchPad.title'/>" title="<fmt:message key='ScratchPad.title'/>"></c:otherwise>
+        </c:choose>
+    </c:when>
+</c:choose>

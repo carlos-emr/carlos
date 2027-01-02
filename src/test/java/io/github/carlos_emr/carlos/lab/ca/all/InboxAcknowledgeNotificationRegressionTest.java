@@ -61,26 +61,28 @@ class InboxAcknowledgeNotificationRegressionTest {
                 "labDocumentRows(docId, 'DOC').slideUp()");
     }
 
-    private static final Path LAB_DISPLAY_JSP = Path.of(
-            "src", "main", "webapp", "WEB-INF", "jsp", "lab", "CA", "ALL", "labDisplay.jsp");
-    private static final Path SHOW_DOCUMENT_JSP = Path.of(
-            "src", "main", "webapp", "WEB-INF", "jsp", "documentManager", "showDocument.jsp");
+    private static final Path LAB_DISPLAY_JS = Path.of(
+            "src", "main", "webapp", "js", "lab", "labDisplay.js");
+    private static final Path SHOW_DOCUMENT_JS = Path.of(
+            "src", "main", "webapp", "js", "documentManager", "showDocumentViewer.js");
     private static final Path INBOXHUB_FORM_JSP = Path.of(
-            "src", "main", "webapp", "WEB-INF", "jsp", "web", "inboxhub", "InboxhubForm.jsp");
+            "src", "main", "webapp", "js", "inboxhub", "inboxhubForm.js");
+    private static final Path INBOXHUB_LIST_MODE_JS = Path.of(
+            "src", "main", "webapp", "js", "inboxhub", "inboxhubListMode.js");
     private static final Path INBOXHUB_LIST_MODE_JSP = Path.of(
             "src", "main", "webapp", "WEB-INF", "jsp", "web", "inboxhub", "InboxhubListMode.jsp");
     private static final Path INBOXHUB_VIEW_MODE_JSP = Path.of(
             "src", "main", "webapp", "WEB-INF", "jsp", "web", "inboxhub", "InboxhubViewMode.jsp");
     private static final Path OSCAR_MDS_INDEX_JS = Path.of(
             "src", "main", "webapp", "share", "javascript", "oscarMDSIndex.js");
-    private static final Path REPORT_MACRO_ACTION = Path.of(
+    private static final Path REPORT_REVIEW_CONTROLLER = Path.of(
             "src", "main", "java", "io", "github", "carlos_emr", "carlos", "mds", "pageUtil",
-            "ReportMacro2Action.java");
+            "ReportStatusUpdateController.java");
+    private static final Path LAB_MACRO_SERVICE = Path.of(
+            "src", "main", "java", "io", "github", "carlos_emr", "carlos", "lab", "service",
+            "LabMacroService.java");
     private static final Path HRM_ACTIONS_JS = Path.of(
             "src", "main", "webapp", "hospitalReportManager", "hrmActions.js");
-    private static final Path REPORT_STATUS_UPDATE_ACTION = Path.of(
-            "src", "main", "java", "io", "github", "carlos_emr", "carlos", "mds", "pageUtil",
-            "ReportStatusUpdate2Action.java");
     private static final Path COMMON_LAB_RESULT_DATA = Path.of(
             "src", "main", "java", "io", "github", "carlos_emr", "carlos", "lab", "ca", "on",
             "CommonLabResultData.java");
@@ -92,7 +94,7 @@ class InboxAcknowledgeNotificationRegressionTest {
     @Test
     @DisplayName("should notify the inbox after a lab macro even when the macro does not close the window")
     void shouldNotifyInbox_whenLabMacroDoesNotCloseWindow() throws IOException {
-        String labDisplay = read(LAB_DISPLAY_JSP);
+        String labDisplay = read(LAB_DISPLAY_JS);
 
         int notifyCall = labDisplay.indexOf("notifyInboxhubAfterMacro(formid, json.clearedCount, json);");
         int closeCall = labDisplay.indexOf("if (closeOnSuccess) {");
@@ -110,23 +112,23 @@ class InboxAcknowledgeNotificationRegressionTest {
         // A macro need not acknowledge: one that only files a tickler runs to completion and
         // leaves the lab NEW. Dropping it from the inbox on success alone hides work nobody
         // has done, so both macro handlers gate on the server's acknowledged flag.
-        String labDisplay = read(LAB_DISPLAY_JSP);
+        String labDisplay = read(LAB_DISPLAY_JS);
         assertThat(labDisplay).contains("if (json.acknowledged) {");
         assertThat(labDisplay)
                 .as("closing the window must not take an unacknowledged lab out of the inbox")
                 .contains("closeLabAfterMacro(formid, json.acknowledged);")
-                .contains("if (acknowledged && self.opener && segmentId.length > 0) {");
-        assertThat(read(SHOW_DOCUMENT_JSP)).contains("if (json.acknowledged) {");
-        assertThat(read(REPORT_MACRO_ACTION))
+                .contains("if (acknowledged && opener && segmentId.length > 0) {");
+        assertThat(read(SHOW_DOCUMENT_JS)).contains("if (json.acknowledged) {");
+        assertThat(read(REPORT_REVIEW_CONTROLLER))
                 .as("the server must report acknowledgement separately from success")
-                .contains("result.put(\"acknowledged\", outcome.acknowledged());")
-                .contains("return MacroOutcome.ran(acknowledged, clearedCount, chainUpdate);");
+                .contains("\"acknowledged\", done.acknowledged(),");
+        assertThat(read(LAB_MACRO_SERVICE)).contains("return Outcome.done(acknowledgement);");
     }
 
     @Test
     @DisplayName("should notify the inbox after a document macro")
     void shouldNotifyInbox_whenDocumentMacroSucceeds() throws IOException {
-        assertThat(read(SHOW_DOCUMENT_JSP))
+        assertThat(read(SHOW_DOCUMENT_JS))
                 .as("document macro success handler must notify the Inboxhub")
                 .contains("notifyInboxhubAfterDocMacro(formEl, json.clearedCount);");
     }
@@ -140,10 +142,10 @@ class InboxAcknowledgeNotificationRegressionTest {
         assertThat(read(OSCAR_MDS_INDEX_JS))
                 .contains("segmentID: String(doclabid),")
                 .contains("labType: labType,");
-        assertThat(read(LAB_DISPLAY_JSP))
+        assertThat(read(LAB_DISPLAY_JS))
                 .contains("segmentID: segmentId,")
-                .contains("labType: labType,");
-        assertThat(read(SHOW_DOCUMENT_JSP))
+                .contains("labType,");
+        assertThat(read(SHOW_DOCUMENT_JS))
                 .contains("segmentID: segmentId,")
                 .contains("labType: labType,");
         // Matched as separate fragments, the way the three files above are: the point is that the
@@ -163,7 +165,7 @@ class InboxAcknowledgeNotificationRegressionTest {
 
         assertThat(inboxhubForm)
                 .contains("candidates.filter('[data-lab-type=\"' + labType + '\"]')");
-        assertThat(read(INBOXHUB_LIST_MODE_JSP))
+        assertThat(read(INBOXHUB_LIST_MODE_JS))
                 .as("removeReport must resolve its row through the type-qualified lookup")
                 .contains("inboxhubItemElement(reportId, labType)")
                 .doesNotContain("jQuery(\"#labdoc_\" + reportId)");
@@ -250,7 +252,7 @@ class InboxAcknowledgeNotificationRegressionTest {
     void shouldDecrementStoredTotals_whenRemovingAnInboxRow() throws IOException {
         // The badges are repainted from the hidden inputs on every list draw, so a badge-only
         // edit here is silently undone by the refresh that follows an acknowledgement.
-        String listMode = read(INBOXHUB_LIST_MODE_JSP);
+        String listMode = read(INBOXHUB_LIST_MODE_JS);
 
         assertThat(listMode)
                 .as("removeReport reaches the stored totals through the shared contract, which counts")
@@ -269,10 +271,10 @@ class InboxAcknowledgeNotificationRegressionTest {
         // one left the badge one ahead of the figure the next page load computes.
         assertThat(read(COMMON_LAB_RESULT_DATA))
                 .as("the server must report how many routing rows it cleared")
-                .contains("return new ReportChainUpdate(clearedFromNew, new java.util.ArrayList<>(versions));");
-        assertThat(read(REPORT_MACRO_ACTION))
+                .contains("return new ReportChainUpdate(clearedFromNew, new java.util.ArrayList<>(versions), patientOf(labNo, labType));");
+        assertThat(read(REPORT_REVIEW_CONTROLLER))
                 .as("the macro response must carry that count to the browser")
-                .contains("result.put(\"clearedCount\", outcome.clearedCount());");
+                .contains("\"clearedCount\", done.clearedCount(),");
         assertThat(read(INBOXHUB_FORM_JSP))
                 .as("the listener must move the totals by the reported count, not by one")
                 .contains("const clearedRows = clearedRowsFrom(clearedCount);")
@@ -292,7 +294,7 @@ class InboxAcknowledgeNotificationRegressionTest {
         // matching row. The separate cleared count controls routing totals. Making that
         // count conditional on a row being present dropped older versions from the badge; the inbox
         // collapses a chain and only the newest version ever has a row.
-        assertThat(read(INBOXHUB_LIST_MODE_JSP))
+        assertThat(read(INBOXHUB_LIST_MODE_JS))
                 .as("removeReport counts its call, whether or not a row was on screen, through the "
                         + "shared contract; an unsaid cleared count is one routing row")
                 .contains("dropAcknowledgedInboxhubItem(reportId, resolvedType);")
@@ -316,9 +318,9 @@ class InboxAcknowledgeNotificationRegressionTest {
         // runs — against the one segmentID the request named. Two acknowledging entries
         // therefore clear the SAME routing rows, and summing their counts would move the
         // badge twice for one chain.
-        assertThat(read(REPORT_MACRO_ACTION))
-                .contains("Math.max(clearedCount, other.clearedCount())")
-                .doesNotContain("clearedCount + other.clearedCount()");
+        assertThat(read(LAB_MACRO_SERVICE))
+                .contains("Math.max(clearedCount, other.clearedCount)")
+                .doesNotContain("clearedCount + other.clearedCount");
     }
 
     @Test
@@ -346,10 +348,6 @@ class InboxAcknowledgeNotificationRegressionTest {
         // The posted multiID is the chain the page was RENDERED with. The server ignores it for
         // HL7 and re-derives the chain, and it alone can see which of those rows were still
         // NEW, so a stale or forged chain must not decide how far the badge moves.
-        assertThat(read(REPORT_STATUS_UPDATE_ACTION))
-                .as("the AJAX acknowledge response must carry the cleared count")
-                .contains("json.put(\"clearedCount\", chain.clearedCount());")
-                .contains("writeClearedCount(update.chain());");
         assertThat(read(OSCAR_MDS_INDEX_JS))
                 .as("the browser must ask for that response and use it")
                 .contains("data.ajaxcall = 'yes';")
@@ -367,7 +365,7 @@ class InboxAcknowledgeNotificationRegressionTest {
         // fallback belongs in the notifier, NOT on the window-closing path: a macro with
         // closeOnSuccess:false never closes its window, so hanging it off the close path left
         // exactly the macros this PR exists to fix with a stale row and a stale badge.
-        String labDisplay = read(LAB_DISPLAY_JSP);
+        String labDisplay = read(LAB_DISPLAY_JS);
 
         // Anchored to the notifier's own body. A bare contains("return true;") passes on
         // unrelated handlers elsewhere in this file and pins nothing.
@@ -375,48 +373,26 @@ class InboxAcknowledgeNotificationRegressionTest {
                 .as("posting the message reports success from inside the notifier")
                 .contains("            bc.close();\n"
                         + "            return true;\n"
-                        + "        } catch (e) {")
+                        + "        } catch {")
                 .as("and a failed post falls through to the direct route, not to a bare false")
                 .contains("return dropFromInboxhubDirectly(segmentId, labType, clearedCount, chain);");
         assertThat(labDisplay)
+                .as("uses carlosPage.opener() (covers both popup opener and preview iframe parent)")
+                .contains("const target = carlosPage.opener();")
                 .as("the direct route does the whole job: row and counters, by the server's count")
-                .containsSubsequence("inbox.dropAcknowledgedInboxhubItem(segmentId, labType, clearedCount,",
-                        "chain ? [] : undefined, chain?.affectedVersionIds) === true;")
-                .as("reaching the inbox in preview mode as well as from a popup")
-                .contains("} else if (window.parent !== window")
-                .as("and re-fetching ONLY when the inbox could not deal with the item itself: it "
-                        + "now removes the preview card as well as the list row, and a re-fetch on "
-                        + "top of that reloads every surviving card's iframe. The flag also carries "
-                        + "the paging condition -- while pages remain unloaded the offsets have "
-                        + "shifted and a re-sync is still required -- so this route cannot drift "
-                        + "from the BroadcastChannel listener")
-                .contains("if (!handledInPlace && typeof inbox.fetchInboxhubData === 'function') {\n"
-                        + "                inbox.fetchInboxhubData();")
-
-                .as("with a legacy rung for an Inboxhub loaded before this release — for BOTH "
-                        + "window shapes, since such an inbox can be showing preview cards in an "
-                        + "iframe just as readily as it can have opened this window")
-                .contains("} else if (self.opener && typeof self.opener.removeReport === 'function') {\n"
-                        + "                inbox = self.opener;\n"
-                        + "                legacyInbox = true;\n"
-                        + "            } else if (window.parent !== window\n"
-                        + "                    && typeof window.parent.removeReport === 'function') {\n"
-                        + "                inbox = window.parent;\n"
-                        + "                legacyInbox = true;")
-                .contains("            if (legacyInbox) {\n"
-                        + "                inbox.removeReport(segmentId, labType);")
-                .as("and every guard on a function this code CALLS tests for a function")
-                .doesNotContain("typeof self.opener.removeReport !== 'undefined') {\n"
-                        + "                    self.opener.removeReport(segmentId, labType);");
+                .containsSubsequence("target.dropAcknowledgedInboxhubItem(",
+                        "segmentId, labType, clearedCount, chain ? [] : undefined, chain ? chain.affectedVersionIds : undefined) === true;")
+                .as("and re-fetching ONLY when the inbox could not deal with the item itself")
+                .contains("if (!handled && typeof target.fetchInboxhubData === 'function') {\n"
+                        + "                    target.fetchInboxhubData();")
+                .as("with a legacy rung calling removeReport and checking typeof === 'function'")
+                .contains("if (typeof target.removeReport === 'function') {\n"
+                        + "                target.removeReport(segmentId, labType);");
         assertThat(labDisplay)
                 .as("the close path is row-only again, so closeOnSuccess no longer gates counting")
                 .contains("closeLabAfterMacro(formid, json.acknowledged);")
                 .doesNotContain("inboxNotified");
 
-        // hrmActions.js is the third caller of this contract and was pinned nowhere, so when
-        // the return value was introduced its direct route kept re-fetching unconditionally —
-        // the exact page-boundary and preview-reload cost the flag exists to avoid. Pinned
-        // here alongside labDisplay.jsp so the two cannot drift apart again.
         assertThat(read(HRM_ACTIONS_JS))
                 .as("the HRM viewer reads the same in-place flag")
                 .contains("target.dropAcknowledgedInboxhubItem(idStr, 'HRM', clearedCount) === true;")
@@ -428,10 +404,6 @@ class InboxAcknowledgeNotificationRegressionTest {
     @Test
     @DisplayName("should move nothing when the server reports no rows were cleared")
     void shouldNotDecrement_whenServerReportsZeroClearedRows() throws IOException {
-        // Zero is a real answer, not an absent one. The server reports it when the item's
-        // routing rows had already left NEW — a second window acknowledging a lab already
-        // dealt with, or an inbox viewed on another provider's behalf. Reading it as "the
-        // sender did not say" and moving the badge by one drops a row nobody cleared.
         String inboxhubForm = read(INBOXHUB_FORM_JSP);
 
         assertThat(inboxhubForm)
@@ -447,18 +419,12 @@ class InboxAcknowledgeNotificationRegressionTest {
     @Test
     @DisplayName("should still drop the row when the opener predates the row-only API")
     void shouldFallBackToRemoveReport_whenOpenerHasNoInboxhubRowApi() throws IOException {
-        // removeInboxhubRow only exists on the Inboxhub. An opener without it must still be
-        // told to drop the row: over-counting a badge by one is corrected by the next page
-        // load, whereas an acknowledged lab left visible reads as "the acknowledgement failed".
-        //
-        // === 'function', not !== 'undefined': these branches CALL what they find, so a value
-        // that merely exists would throw where a missing one degrades quietly.
         assertThat(read(OSCAR_MDS_INDEX_JS))
                 .contains("if (typeof self.opener.removeInboxhubRow === 'function') {")
                 .contains("} else if (typeof self.opener.removeReport === 'function') {");
-        assertThat(read(LAB_DISPLAY_JSP))
-                .contains("if (typeof self.opener.removeInboxhubRow === 'function') {")
-                .contains("} else if (typeof self.opener.removeReport === 'function') {");
+        assertThat(read(LAB_DISPLAY_JS))
+                .contains("if (typeof opener.removeInboxhubRow === 'function') {")
+                .contains("} else if (typeof opener.removeReport === 'function') {");
     }
 
     @Test
@@ -518,7 +484,7 @@ class InboxAcknowledgeNotificationRegressionTest {
     void shouldNotNotifyInbox_whenDocumentMacroReportsFailure() throws IOException {
         // RunMacro reports a logical failure as HTTP 200 with {"success": false}; notifying
         // on response.ok alone would drop a document that was never acknowledged.
-        String showDocument = read(SHOW_DOCUMENT_JSP);
+        String showDocument = read(SHOW_DOCUMENT_JS);
 
         int successCheck = showDocument.indexOf("if (!json.success) {");
         int notifyCall = showDocument.indexOf("notifyInboxhubAfterDocMacro(formEl, json.clearedCount);");

@@ -22,89 +22,50 @@
 --%>
 <%--
   Page role: Renders `DisplayHistory.jsp` for the CARLOS EMR workflow.
-  Expected request model data includes: measurementsData.
-  Keep request setup in the paired action and use CARLOS encoding helpers
-  for dynamic output rendered by the page.
+  Expected request model data includes: page (CarlosMeasurementHistoryViewModel.HistoryPage).
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String userroleName = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-%>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-<%
-    String demo = ((Integer) request.getAttribute("demographicNo")).toString();
-%>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <title><fmt:message key="encounter.Index.oldMeasurements"/>
-        </title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-
-        <script src="<%= request.getContextPath() %>/js/global.js"></script>
-
-        <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-        <link href="<%=request.getContextPath() %>/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css" rel="stylesheet" type="text/css">
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="<%=request.getContextPath() %>/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
-        <script src="<%=request.getContextPath() %>/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
-
-        <script>
-            // NOTE
-            // if 404 ie no translation available at URL eg https://localhost:8443/oscar/library/DataTables/i18n/en-GB.json
-            // the data table display will resort to a default of american english
-            jQuery(document).ready(function () {
-                jQuery('#tblDiscs').DataTable({
-                    "order": [],
-                    "bPaginate": false,
-                    "searching": false,
-                    "language": {
-                        "url": "<%=request.getContextPath() %>/library/DataTables/i18n/<fmt:message key="global.i18n.datatablescode"/>.json"
-                    }
-                });
-            });
-        </script>
-
-        <style type="text/css" media="print">
-            .DoNotPrint {
-                display: none;
-            }
-        </style>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <title><fmt:message key="encounter.Index.oldMeasurements"/></title>
+        <base href="${pageContext.request.contextPath}/">
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"/>
+        <carlos:stylesheet href="/css/encounter/measurementHistoryPrint.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js" defer="defer"/>
+        <carlos:script src="/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/dataTable.js" defer="defer"/>
+        <carlos:script src="/js/encounter/measurements/carlosMeasurementHistory.js" defer="defer"/>
     </head>
-    <body
-            onload="window.focus();">
-    <% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><%= error %></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
-    <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/DeleteData2" method="post">
-        <input type="hidden" name="demographicNo" value="<%=demo%>">
+    <body>
+    <c:if test="${not empty actionErrors}">
+        <div class="action-errors">
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+        </div>
+    </c:if>
+    <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/DeleteData" method="post"
+          data-start="measurements.historyFocus">
+        <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(page.demo)}">
 
-        <table style="border-width: 2px; width: 100%; border-spacing: 0px; ">
+        <table style="border-width: 2px; width: 100%; border-spacing: 0;" role="presentation">
             <c:if test="${not empty messages}">
                 <tr>
                     <td>
                         <c:forEach var="msg" items="${messages}">
                             <div class="alert">
-                                ${msg}
+                                <carlos:encode value="${msg}"/>
                             </div>
                         </c:forEach>
                     </td>
@@ -112,8 +73,7 @@
             </c:if>
             <tr>
                 <td>
-
-                    <table style="border-width: 1px; width: 100%; border-spacing: 0px; border-color:black; border-style: solid; ">
+                    <table style="border-width: 1px; width: 100%; border-spacing: 0; border-color: black; border-style: solid;" role="presentation">
                         <tr>
                             <td style="width: 100%; text-align: center;" class="Cell">
                                 <div class="Field2"><fmt:message key="oscarMDS.segmentDisplay.formDetailResults"/></div>
@@ -121,201 +81,155 @@
                         </tr>
                         <tr>
                             <td>
-                                <table style="width: 100%; border-spacing: 0px;">
+                                <table style="width: 100%; border-spacing: 0;" role="presentation">
                                     <tr>
                                         <td>
-
-                                            <table style="width: 66%; border-spacing: 0px;">
+                                            <table style="width: 66%; border-spacing: 0;" role="presentation">
                                                 <tr>
                                                     <td>
                                                         <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formPatientName"/>: </strong>
-                                                            <oscar:nameage demographicNo="<%=demo%>"/></div>
-
+                                                            <carlos:encode value="${page.patientNameAge}"/></div>
                                                     </td>
-                                                    <td>
-                                                    </td>
-                                                </tr>
-                                                <tr>
-                                                    <td>
-                                                    </td>
-                                                    <td>
-                                                    </td>
+                                                    <td></td>
                                                 </tr>
                                             </table>
-
                                         </td>
                                         <td style="width: 33%;"></td>
                                     </tr>
                                 </table>
-
                             </td>
                         </tr>
                     </table>
-
                 </td>
             </tr>
             <tr>
                 <td>
-
-                    <c:if test="${historyPage gt 0 or measurementsData.moreReadings}">
+                    <c:if test="${page.historyPage gt 0 or page.moreReadings}">
                         <p class="mb-1">
-                            <fmt:message key="dms.incomingDocs.page"/> <c:out value="${historyPage + 1}"/>
-                            <c:if test="${measurementsData.moreReadings}"> · <fmt:message key="global.nextPage"/> ↓</c:if>
+                            <fmt:message key="dms.incomingDocs.page"/> <carlos:encode value="${page.pageNumber}"/>
+                            <c:if test="${page.moreReadings}"> · <fmt:message key="global.nextPage"/> ↓</c:if>
                         </p>
                     </c:if>
-                    <table id="tblDiscs" class="table table-sm table-striped">
+                    <table id="tblDiscs" class="table table-sm table-striped"
+                           data-start="data-table"
+                           data-order="[]"
+                           data-paging="false"
+                           data-searching="false"
+                           data-language="${carlos:forJsonAttribute(page.dataTablesLanguage)}">
                         <thead>
                             <tr>
-                                <th class="Header">
+                                <th scope="col" class="Header">
                                     <fmt:message key="encounter.oscarMeasurements.displayHistory.headingType"/>
                                 </th>
-                                <th class="Header">
+                                <th scope="col" class="Header">
                                     <fmt:message key="encounter.oscarMeasurements.displayHistory.headingProvider"/>
                                 </th>
-                                <th class="Header">
+                                <th scope="col" class="Header">
                                     <fmt:message key="encounter.oscarMeasurements.displayHistory.headingMeasuringInstruction"/>
                                 </th>
-                                <th class="Header">
+                                <th scope="col" class="Header">
                                     <fmt:message key="encounter.oscarMeasurements.displayHistory.headingData"/>
                                 </th>
-                                <th class="Header">
+                                <th scope="col" class="Header">
                                     <fmt:message key="encounter.oscarMeasurements.displayHistory.headingComments"/>
                                 </th>
-                                <th class="Header">
+                                <th scope="col" class="Header">
                                     <fmt:message key="encounter.oscarMeasurements.displayHistory.headingObservationDate"/>
                                 </th>
-                                <th class="Header">
+                                <th scope="col" class="Header">
                                     <fmt:message key="encounter.oscarMeasurements.displayHistory.headingDateEntered"/>
                                 </th>
-                                <!-- Delete column shown only if user has rights -->
-                                <security:oscarSec roleName="<%=userroleName%>" objectName="_flowsheet" rights="w">
-                                    <th class="Header DoNotPrint">
+                                <c:if test="${page.canDelete}">
+                                    <th scope="col" class="Header DoNotPrint">
                                         <fmt:message key="encounter.oscarMeasurements.displayHistory.headingDelete"/>
                                     </th>
-                                </security:oscarSec>
+                                </c:if>
                             </tr>
                         </thead>
 
                         <tbody>
-                            <c:forEach var="data" items="${measurementsData.measurementsDataVector}" varStatus="ctr">
-
+                            <c:forEach var="data" items="${page.rows}">
                                 <tr class="data">
-                                    <!-- Type -->
                                     <td>
-                                        <a title="${carlos:forHtmlAttribute(data.typeDescription)}">${carlos:forHtml(data.type)}</a>
+                                        <a title="${carlos:forHtmlAttribute(data.typeDescription)}"><carlos:encode value="${data.type}"/></a>
                                     </td>
-
-                                    <!-- Provider -->
                                     <td>
-                                        ${carlos:forHtml(data.providerFirstName)} ${carlos:forHtml(data.providerLastName)}
+                                        <carlos:encode value="${data.providerName}"/>
                                     </td>
-
-                                    <!-- Measuring Instruction -->
                                     <td>
                                         <c:choose>
-                                            <c:when test="${data.measuringInstrc == 'NULL'}">&nbsp;</c:when>
-                                            <%-- The instruction is stored per reading from the entry form's inputMInstrc-* field,
-                                                 so it is user-controlled text and must be encoded. --%>
-                                            <c:otherwise>${carlos:forHtml(data.measuringInstrc)}</c:otherwise>
+                                            <c:when test="${data.blankInstruction}">&nbsp;</c:when>
+                                            <c:otherwise><carlos:encode value="${data.measuringInstrc}"/></c:otherwise>
                                         </c:choose>
                                     </td>
-
-                                    <!-- Data Field -->
-                                    <td title="data">${carlos:forHtmlContent(data.dataField)}
-                                        <c:if test="${data.sourceLabNo != null}">
-                                            <a class="source-lab" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/lab/CA/ALL/ViewLabDisplay?segmentID=${carlos:forHtmlAttribute(carlos:forUriComponent(data.sourceLabNo))}"
+                                    <td title="data"><carlos:encode value="${data.dataField}"/>
+                                        <c:if test="${not empty data.sourceLabUrl}">
+                                            <a class="source-lab" href="${pageContext.request.contextPath}${carlos:forHtmlAttribute(data.sourceLabUrl)}"
                                                target="_blank" rel="noopener"><fmt:message key="encounter.oscarMeasurements.sourceLab"/></a>
                                         </c:if>
                                     </td>
-
-                                    <!-- Comments -->
-                                    <td title="comments">${carlos:forHtmlContent(data.comments)}</td>
-
-                                    <!-- Observation Date -->
-                                    <td title="observed date">
-                                        <fmt:formatDate value="${data.dateObservedAsDate}" pattern="yyyy-MM-dd"/>
-                                    </td>
-
-                                    <!-- Date Entered -->
-                                    <td title="entered date">
-                                        <fmt:formatDate value="${data.dateEnteredAsDate}" pattern="yyyy-MM-dd"/>
-                                    </td>
-
-                                    <!-- Delete Checkbox (only render if user has write rights) -->
-                                    <security:oscarSec roleName="<%=userroleName%>" objectName="_flowsheet" rights="w">
+                                    <td title="comments"><carlos:encode value="${data.comments}"/></td>
+                                    <td title="observed date"><carlos:encode value="${data.dateObserved}"/></td>
+                                    <td title="entered date"><carlos:encode value="${data.dateEntered}"/></td>
+                                    <c:if test="${page.canDelete}">
                                         <td class="DoNotPrint">
-                                            <input type="checkbox" name="deleteCheckbox" value="${data.id}">
+                                            <input type="checkbox" name="deleteCheckbox" value="${carlos:forHtmlAttribute(data.id)}"
+                                                   aria-label="<fmt:message key='encounter.oscarMeasurements.displayHistory.headingDelete'/>"/>
                                         </td>
-                                    </security:oscarSec>
-
+                                    </c:if>
                                 </tr>
                             </c:forEach>
                         </tbody>
                     </table>
+                </td>
+            </tr>
             <tr>
                 <td>
-                    <table>
+                    <table role="presentation">
                         <tr>
-                            <c:if test="${historyPage gt 0 or measurementsData.moreReadings}">
+                            <c:if test="${page.historyPage gt 0 or page.moreReadings}">
                                 <td>
-                                    <c:if test="${historyPage gt 0}">
-                                        <c:url var="previousHistory" value="/encounter/oscarMeasurements/SetupDisplayHistory">
-                                            <c:param name="demographicNo" value="${demographicNo}"/>
-                                            <c:param name="type" value="${type}"/>
-                                            <c:param name="historyPage" value="${historyPage - 1}"/>
-                                        </c:url>
-                                        <a rel="prev" href="${carlos:forHtmlAttribute(previousHistory)}"><fmt:message key="global.previousPage"/></a>
+                                    <c:if test="${not empty page.previousPageUrl}">
+                                        <a rel="prev" href="${pageContext.request.contextPath}${carlos:forHtmlAttribute(page.previousPageUrl)}"><fmt:message key="global.previousPage"/></a>
                                     </c:if>
-                                    <strong><c:out value="${historyPage + 1}"/></strong>
-                                    <c:if test="${measurementsData.moreReadings}">
-                                        <c:url var="nextHistory" value="/encounter/oscarMeasurements/SetupDisplayHistory">
-                                            <c:param name="demographicNo" value="${demographicNo}"/>
-                                            <c:param name="type" value="${type}"/>
-                                            <c:param name="historyPage" value="${historyPage + 1}"/>
-                                        </c:url>
-                                        <a rel="next" href="${carlos:forHtmlAttribute(nextHistory)}"><fmt:message key="global.nextPage"/></a>
+                                    <strong><carlos:encode value="${page.pageNumber}"/></strong>
+                                    <c:if test="${not empty page.nextPageUrl}">
+                                        <a rel="next" href="${pageContext.request.contextPath}${carlos:forHtmlAttribute(page.nextPageUrl)}"><fmt:message key="global.nextPage"/></a>
                                     </c:if>
                                 </td>
                             </c:if>
-                            <!-- Old Measurements Index button -->
                             <td>
                                 <input type="button" name="Button" class="btn DoNotPrint"
-                                    value="<fmt:message key="encounter.oscarMeasurements.oldmesurementindex"/>"
-                                    onclick="javascript: popupPage(300,800,'<%=request.getContextPath()%>/encounter/oscarMeasurements/SetupHistoryIndex?demographicNo=<%=demo%>')">
+                                       value="<fmt:message key='encounter.oscarMeasurements.oldmesurementindex'/>"
+                                       data-on-click="measurements.historyPopup"
+                                       data-popup-height="300"
+                                       data-popup-width="800"
+                                       data-popup-url="${pageContext.request.contextPath}${carlos:forHtmlAttribute(page.historyIndexUrl)}">
                             </td>
-
-                            <!-- Print button -->
                             <td>
                                 <input type="button" name="Button" class="btn DoNotPrint"
-                                    value="<fmt:message key="encounter.formFemaleAnnual.btnPrintPage"/>"
-                                    onclick="window.print()">
+                                       value="<fmt:message key='encounter.formFemaleAnnual.btnPrintPage'/>"
+                                       data-on-click="print-page">
                             </td>
-
-                            <!-- Close button -->
                             <td>
                                 <input type="button" name="Button" class="btn DoNotPrint"
-                                    value="<fmt:message key="global.btnClose"/>"
-                                    onclick="window.close()">
+                                       value="<fmt:message key='global.btnClose'/>"
+                                       data-on-click="close-window">
                             </td>
-
-                            <!-- Delete button (only show if user has rights AND there is at least one row) -->
-                            <security:oscarSec roleName="<%=userroleName%>" objectName="_flowsheet" rights="w">
-                                <c:if test="${not empty measurementsData.measurementsDataVector}">
-                                    <td>
-                                        <input type="button" name="Button" class="btn DoNotPrint"
-                                            value="<fmt:message key="encounter.oscarMeasurements.displayHistory.headingDelete"/>"
-                                            onclick="submit();">
-                                    </td>
-                                </c:if>
-                            </security:oscarSec>
-
-                            <%-- The loop-scoped 'data' variable no longer exists here. All rows
-                                 describe this measurement type; use its first row's plot capability. --%>
-                            <c:if test="${not empty measurementsData.measurementsDataVector and not empty measurementsData.measurementsDataVector[0].canPlot}">
+                            <c:if test="${page.canDelete and not empty page.rows}">
+                                <td>
+                                    <input type="submit" name="Button" class="btn DoNotPrint"
+                                           value="<fmt:message key='encounter.oscarMeasurements.displayHistory.headingDelete'/>">
+                                </td>
+                            </c:if>
+                            <c:if test="${page.canPlot}">
                                 <td>
                                     <input type="button" name="Button" class="btn DoNotPrint"
-                                        value="<fmt:message key="encounter.oscarMeasurements.displayHistory.plot"/>"
-                                        onclick="javascript: popupPage(600,1000,'<%=request.getContextPath()%>/encounter/GraphMeasurements?demographic_no=<%=demo%>&type=${carlos:forJavaScriptAttribute(carlos:forUriComponent(type))}')">
+                                           value="<fmt:message key='encounter.oscarMeasurements.displayHistory.plot'/>"
+                                           data-on-click="measurements.historyPopup"
+                                           data-popup-height="600"
+                                           data-popup-width="1000"
+                                           data-popup-url="${pageContext.request.contextPath}${carlos:forHtmlAttribute(page.graphUrl)}">
                                 </td>
                             </c:if>
                         </tr>
@@ -323,9 +237,7 @@
                 </td>
             </tr>
         </table>
-        <c:if test="${not empty type}">
-            <input type="hidden" name="type" value="${carlos:forHtmlAttribute(type)}">
-        </c:if>
+        <input type="hidden" name="type" value="${carlos:forHtmlAttribute(page.type)}">
     </form>
     </body>
 </html>

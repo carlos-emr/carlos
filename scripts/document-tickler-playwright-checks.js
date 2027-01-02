@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // document-tickler: making a tickler from a document's Tickler link. The link opens tickler/ForwardDemographicTickler
-// (ForwardDemographicTickler2Action ▸ tickler/ticklerAdd.jsp) with docType=DOC, the document and the patient; Save posts
+// (TicklerWindowController ▸ tickler/ticklerAdd.jsp) with docType=DOC, the document and the patient; Save posts
 // tickler/DbTicklerAdd, which stores the tickler and attaches the document (ticklerdocs). tickler-attachments covers the
 // attachment picker, and tickler-forward-filters leaves this forward out on purpose.
 // User path: Schedule ▸ Search ▸ Master Record ▸ Documents ▸ the owned document's Tickler link ▸ Add Tickler ▸ Save.

@@ -411,7 +411,9 @@ class LoginLockoutConcurrencyUnitTest extends CarlosUnitTestBase {
                     await(startGate);
                     MockHttpServletRequest req = new MockHttpServletRequest();
                     req.setRemoteAddr(WAN_IP);
-                    return WsUtils.checkAuthenticationAndSetLoggedInInfo(req, USER, account, "FAKE-wrong");
+                    return WsUtils.checkAuthenticationAndSetLoggedInInfo(req, USER, account, "FAKE-wrong",
+                            (ProviderDao) beanFactory.getBean("providerDao"), passwords, liveness,
+                            (SoapTokenService) beanFactory.getBean("soapTokenService"));
                 }));
             }
             startGate.countDown();

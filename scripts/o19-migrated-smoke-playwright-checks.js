@@ -565,7 +565,7 @@ function restoreSecurityRows() {
 const BODY_FAILURE_PATTERNS = [
   /CARLOS Error/i,
   /\[Unknown Signature Type Requested\]/i,
-  /org\.apache\.(jasper|struts2?)\..*Exception/,
+  /org\.(apache\.jasper|springframework)\..*Exception/,
   /jakarta\.servlet\.ServletException/,
   /java\.lang\.NullPointerException/,
 ];
@@ -819,15 +819,13 @@ legacyHarness.runLegacyCheck('o19-migrated-smoke',async context=>{
       const page = await adminPage.context().newPage();
       wirePage(page, 'search');
       // The same GET the search form issues (zdemographicfulltitlesearch.jsp):
-      // search_mode plus the form's hidden orderby/dboperation/limit/ptstatus.
+      // search_mode plus the form's hidden orderby/limit/ptstatus.
       await gotoApp(page, '/demographic/DemographicSearch', {
         search_mode: 'search_name',
         keyword: fixtures.patient.lastName,
         orderby: 'last_name, first_name',
-        dboperation: 'search_titlename',
         limit1: 0,
         limit2: 10,
-        displaymode: 'Search',
         ptstatus: 'active',
       });
       const body = await scanBody(page, 'search');

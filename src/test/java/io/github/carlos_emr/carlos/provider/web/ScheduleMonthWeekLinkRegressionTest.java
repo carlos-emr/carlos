@@ -50,22 +50,23 @@ class ScheduleMonthWeekLinkRegressionTest {
 
     private static final Path MONTH_JSP =
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "appointmentprovideradminmonth.jsp");
-    private static final Path PROVIDER_CONTROL_JSP =
-            Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "providercontrol.jsp");
+    private static final Path MONTH_ASSEMBLER =
+            Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "provider", "web",
+                    "ScheduleMonthViewModelAssembler.java");
 
-    /** One week-number cell: the first column of each calendar row ({@code j == -1}). */
+    /** One week-number cell in the finished mini-calendar tables. */
     private static final Pattern WEEK_NUMBER_CELL = Pattern.compile(
-            "if \\(j == -1\\) \\{.*?<%=\\(i \\+ 1\\)%>", Pattern.DOTALL);
+            "<td class=\"mini-week-cell\">.*?<carlos:encode value=\"\\$\\{mWeek\\.weekIndex}\"/>.*?</td>",
+            Pattern.DOTALL);
 
     @Test
-    @DisplayName("should not link week numbers to a display mode the dispatcher does not know")
+    @DisplayName("should not link week numbers to a display mode the schedule does not know")
     void shouldNotLinkWeekNumbers_toRetiredWeekMode() throws IOException {
         String month = Files.readString(MONTH_JSP, StandardCharsets.UTF_8);
-        String dispatcher = Files.readString(PROVIDER_CONTROL_JSP, StandardCharsets.UTF_8);
+        String assembler = Files.readString(MONTH_ASSEMBLER, StandardCharsets.UTF_8);
 
-        // Premise of the bug: the dispatcher has no "week" entry, so any link to it is a 404.
-        assertThat(dispatcher).doesNotContain("{\"week\",");
-        assertThat(month)
+        // The schedule has no sheet of that name (ProviderScheduleControllerUnitTest), so any link to it is a 404.
+        assertThat(month + assembler)
                 .doesNotContain("displaymode=week")
                 .doesNotContain("searchapptweek");
     }
@@ -74,15 +75,16 @@ class ScheduleMonthWeekLinkRegressionTest {
     @DisplayName("should build every week-number link with ScheduleWeekLink")
     void shouldBuildWeekNumberLinks_withScheduleWeekLink() throws IOException {
         String month = Files.readString(MONTH_JSP, StandardCharsets.UTF_8);
+        String assembler = Files.readString(MONTH_ASSEMBLER, StandardCharsets.UTF_8);
 
+        assertThat(assembler).contains("ScheduleWeekLink.href(");
         Matcher cells = WEEK_NUMBER_CELL.matcher(month);
         int found = 0;
         while (cells.find()) {
             found++;
             assertThat(cells.group())
                     .as("week-number cell #%d", found)
-                    .contains("ScheduleWeekLink.href(")
-                    .contains("weekHref != null");
+                    .contains("not empty mWeek.weekHref");
         }
         // The page renders the calendar twice (previous and next month tables).
         assertThat(found).as("week-number cells in the month JSP").isEqualTo(2);
@@ -91,15 +93,16 @@ class ScheduleMonthWeekLinkRegressionTest {
     @Test
     @DisplayName("should resolve the week target from the viewer's saved schedule view and real providers")
     void shouldResolveWeekTarget_fromSavedViewAndExistingProviders() throws IOException {
-        String month = Files.readString(MONTH_JSP, StandardCharsets.UTF_8);
+        String assembler = Files.readString(MONTH_ASSEMBLER, StandardCharsets.UTF_8);
 
         // The sheet a week number opens lists the viewer's SAVED view, not the month's providerview,
         // so the target must know the saved view, and a provider number must belong to a real provider.
-        assertThat(month)
-                .contains("ScheduleWeekLink.weekTarget(providerview, providerPreference.getMyGroupNo(),")
+        assertThat(assembler)
+                .contains("ScheduleWeekLink.weekTarget(")
+                .contains("pref.getMyGroupNo(),")
                 .contains("providerDao.getProvider(")
                 // The day sheet's selector hides what the viewer is restricted from; the week link must too.
-                .contains("myGroupAccessRestrictionDao.findByProviderNo(curUser_no)")
+                .contains("myGroupAccessRestrictionDao.findByProviderNo(curUserNo)")
                 .contains("restrictedNo.equals(restriction.getMyGroupNo())");
     }
 }

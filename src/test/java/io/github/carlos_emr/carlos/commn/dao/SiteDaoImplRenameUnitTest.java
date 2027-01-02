@@ -77,10 +77,12 @@ class SiteDaoImplRenameUnitTest extends CarlosUnitTestBase {
         stored.setSiteId(7);
         stored.setName("FAKE North");
         when(entityManager.find(Site.class, 7)).thenReturn(stored);
-        ProviderSiteDao providerSites = createAndRegisterMock(ProviderSiteDao.class);
+        ProviderSiteDao providerSites = mock(ProviderSiteDao.class);
         when(providerSites.findBySiteId(7)).thenReturn(List.of());
-        createAndRegisterMock(ProviderDao.class);
+        ProviderDao providerDao = mock(ProviderDao.class);
         dao = new SiteDaoImpl();
+        dao.setProviderSiteDao(providerSites);
+        dao.setProviderDao(providerDao);
         ReflectionTestUtils.setField(dao, "entityManager", entityManager);
     }
 

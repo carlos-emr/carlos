@@ -3,23 +3,80 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=require('./lib/read-rx-card-page')(require('node:path').join(__dirname,'../src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp'),'utf8');
 const refresh=source.slice(source.indexOf('function getRenalDosingInformation(divId,atcCode)'),source.indexOf('function getLUC(',source.indexOf('function getRenalDosingInformation(divId,atcCode)')));
+function makeElement(tag) {
+  return {
+    tagName: tag.toUpperCase(),
+    attributes: {},
+    children: [],
+    listeners: {},
+    textContent: '',
+    innerHTML: '',
+    type: '',
+    className: '',
+    open: false,
+    setAttribute(name, value) { this.attributes[name] = String(value); },
+    getAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attributes, name) ? this.attributes[name] : null; },
+    appendChild(child) { this.children.push(child); return child; },
+    addEventListener(event, handler) { this.listeners[event] = handler; },
+    click() { if (this.listeners.click) this.listeners.click(); },
+    find(predicate) {
+      if (predicate(this)) return this;
+      for (const child of this.children) {
+        const hit = child.find && child.find(predicate);
+        if (hit) return hit;
+      }
+      return null;
+    },
+    text() {
+      return this.textContent + this.children.map(child => child.text ? child.text() : '').join(' ');
+    },
+  };
+}
 function harness(initial='previous calculation') {
-  const button={},panel={innerHTML:initial,querySelector:selector=>{
-    assert.equal(selector,'button');
-    return /<button\b[^>]*\btype="button"[^>]*>[^<]*Refresh<\/button>/.test(panel.innerHTML)?button:null;
-  }},requests=[];
+  const panel={
+    innerHTML:initial,
+    children:[],
+    replaceChildren(...nodes) { this.children = nodes; this.innerHTML = ''; },
+    querySelector(selector) {
+      if (selector === 'button') {
+        return this.children.map(child => child.find(node => node.tagName === 'BUTTON')).find(Boolean) || null;
+      }
+      if (selector === '[data-renal-dosing-unavailable]') {
+        return this.children.map(child => child.find(node => node.getAttribute('data-renal-dosing-unavailable') !== null)).find(Boolean) || null;
+      }
+      return null;
+    },
+    renderedText() {
+      return this.innerHTML + this.children.map(child => child.text ? child.text() : '').join(' ');
+    },
+  },requests=[];
   let current=panel;
-  const context={document:{getElementById:id=>id==='renalDosing_7'?current:null,createElement:tag=>{
-    assert.equal(tag,'template');
-    const fragment={innerHTML:''};
-    fragment.content={querySelector:selector=>{
-      assert.equal(selector,'[data-renal-dosing-panel]');
-      return /<div\b[^>]*\sdata-renal-dosing-panel(?:\s|=|>)/.test(fragment.innerHTML)?{}:null;
-    }};
-    return fragment;
-  }},CarlosAjax:{request:(url,options)=>requests.push({url,...options})},Math,encodeURIComponent};
+  const context={
+    ctx:'/carlos',
+    rxCardActionPath:'rx',
+    rxCardMsgRenalUnavailable:'Renal dosing unavailable',
+    window:{RxPatientContext:{demographicNo:'42'}},
+    document:{
+      getElementById:id=>id==='renalDosing_7'?current:null,
+      querySelector:()=>null,
+      createElement:tag=>{
+        if(tag==='template'){
+          const fragment={innerHTML:''};
+          fragment.content={querySelector:selector=>{
+            assert.equal(selector,'[data-renal-dosing-panel]');
+            return /<div\b[^>]*\sdata-renal-dosing-panel(?:\s|=|>)/.test(fragment.innerHTML)?{}:null;
+          }};
+          return fragment;
+        }
+        return makeElement(tag);
+      },
+    },
+    CarlosAjax:{request:(url,options)=>requests.push({url,...options})},
+    Math,
+    encodeURIComponent,
+  };
   vm.runInNewContext(refresh,context);
-  return {panel,button,requests,context,replace:value=>{current=value;}};
+  return {panel,requests,context,replace:value=>{current=value;}};
 }
 for(const status of [200,400])test(`only the latest renal refresh can replace a panel, including HTTP ${status}`,()=>{
   const {panel,requests,context}=harness();
@@ -66,11 +123,15 @@ for(const initial of ['', '<table><tr class="selected">old dose</tr></table>'])f
     const h=harness(initial);
     h.context.getRenalDosingInformation('renalDosing_7','J01MA02,S01AX13');
     h.requests[0].onComplete({status,responseText:body});
-    assert.ok(h.panel.innerHTML.includes('data-renal-dosing-unavailable'));
-    assert.ok(h.panel.innerHTML.includes('N/A')&&h.panel.innerHTML.includes('Refresh'));
-    assert.ok(!h.panel.innerHTML.includes('old dose'));
-    if(body)assert.ok(!h.panel.innerHTML.includes(body));
-    h.button.onclick();
+    const text = h.panel.renderedText();
+    assert.ok(h.panel.querySelector('[data-renal-dosing-unavailable]'));
+    assert.ok(text.includes('N/A')&&text.includes('Refresh')&&text.includes('oscarRx.renal.unavailable'));
+    assert.ok(!text.includes('old dose'));
+    if(body)assert.ok(!text.includes(body));
+    const button = h.panel.querySelector('button');
+    assert.ok(button);
+    assert.equal(button.type, 'button');
+    button.click();
     assert.equal(h.requests.length,2);
     const parameters=new URLSearchParams(h.requests[1].parameters);
     assert.equal(parameters.get('divId'),'renalDosing_7');
@@ -86,29 +147,5 @@ for (const status of [200, 403, 500]) test(`only an explicit successful no-guida
   h.context.getRenalDosingInformation('renalDosing_7', 'J01MA02');
   h.requests[0].onComplete({status, responseText: '{"renalState":"no-guidance"}', responseJSON: {renalState: 'no-guidance'}});
   if (status === 200) assert.equal(h.panel.innerHTML, '');
-  else assert.ok(h.panel.innerHTML.includes('data-renal-dosing-unavailable'));
-});
-
-
-test('legacy WriteScript distinguishes no guidance and unavailable responses', () => {
-  const legacy = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/WriteScript.jsp', 'utf8');
-  const start = legacy.indexOf('function getRenalDosingInformation(');
-  const end = legacy.indexOf('getRenalDosingInformation();', start);
-  assert.ok(start >= 0 && end > start);
-  const code = legacy.slice(start, end)
-    .replace(/<carlos:encode\s+value='<%= atcCode %>'\s+context="uriComponent"\s*\/>/g, 'TEST')
-    .replace(/<%.*?%>/g, '/carlos');
-  for (const [transport, expected] of [
-    [{status: 200, responseJSON: {renalState: 'no-guidance'}}, ''],
-    [{status: 503, responseText: ''}, 'unavailable']
-  ]) {
-    const button = {};
-    const panel = {innerHTML: 'old guidance', querySelector: () => button};
-    const context = {document: {getElementById: () => panel, createElement: () => ({content: {querySelector: () => null}})},
-      CarlosAjax: {request: (_url, options) => options.onComplete(transport)}};
-    vm.runInNewContext(code, context);
-    context.getRenalDosingInformation();
-    if (expected === '') assert.equal(panel.innerHTML, '');
-    else { assert.match(panel.innerHTML, /role="status"/); assert.equal(typeof button.onclick, 'function'); }
-  }
+  else assert.ok(h.panel.querySelector('[data-renal-dosing-unavailable]'));
 });

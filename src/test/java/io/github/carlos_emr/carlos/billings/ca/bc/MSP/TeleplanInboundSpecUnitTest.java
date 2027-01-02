@@ -106,7 +106,9 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     }
 
     private static String format(Billingmaster bill) {
-        return new TeleplanFileWriter().getClaimDetailRecord(bill, "42");
+        return new TeleplanFileWriter(mock(BillingmasterDAO.class), null, mock(BillingDao.class),
+                mock(BillingNoteDao.class), mock(BillingServiceDao.class), mock(PropertyDao.class))
+                .getClaimDetailRecord(bill, "42");
     }
 
     private static void field(String record, String id, int start, String expected) {
@@ -722,8 +724,7 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         var provider = new ProviderData();
         provider.setOhip_no("91234");
 
-        var writer = new TeleplanFileWriter();
-        writer.setBillingmasterDAO(masters);
+        var writer = new TeleplanFileWriter(masters, null, mock(BillingDao.class), notes, mock(BillingServiceDao.class), properties);
         var batch = writer.getSubmission(new LoggedInInfo(), false, new ProviderData[]{provider}, "A1234");
         assertThat(writer.hasMoreInvoices()).isTrue();
         assertThat(batch.getNumClaims()).isEqualTo(8_998);
@@ -735,8 +736,7 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         Property last = new Property();
         last.setValue("8999");
         when(properties.findByName("teleplan_sequence")).thenReturn(List.of(last));
-        var remainder = new TeleplanFileWriter();
-        remainder.setBillingmasterDAO(masters);
+        var remainder = new TeleplanFileWriter(masters, null, mock(BillingDao.class), notes, mock(BillingServiceDao.class), properties);
         var second = remainder.getSubmission(new LoggedInInfo(), false, new ProviderData[]{provider}, "A1234");
         assertThat(remainder.hasMoreInvoices()).isFalse();
         assertThat(remainder.billingToBeMarkedAsBilled).containsExactly("42");
@@ -761,8 +761,8 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
 
         // Account for VS1 before testing capacity for either eight records or one.
         var prior = java.util.Collections.<TeleplanLog>nCopies(8_999 - remaining, null);
-        var writer = new TeleplanFileWriter();
-        writer.setBillingmasterDAO(masters);
+        var writer = new TeleplanFileWriter(masters, null, mock(BillingDao.class), mock(BillingNoteDao.class),
+                mock(BillingServiceDao.class), properties);
         writer.logList.addAll(prior);
         var batch = writer.getSubmission(new LoggedInInfo(), false, new ProviderData[]{provider}, "A1234");
         assertThat(writer.hasMoreInvoices()).isTrue();
@@ -770,8 +770,8 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         assertThat(writer.billingmasterToBeMarkedAsBilled).isEmpty();
         assertThat(writer.billingToBeMarkedAsBilled).isEmpty();
 
-        var combined = new TeleplanFileWriter();
-        combined.setBillingmasterDAO(masters);
+        var combined = new TeleplanFileWriter(masters, null, mock(BillingDao.class), mock(BillingNoteDao.class),
+                mock(BillingServiceDao.class), properties);
         combined.logList.addAll(prior);
         var login = new LoggedInInfo();
         var providers = new ProviderData[]{provider, other};
@@ -788,12 +788,14 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         Property last = new Property();
         last.setValue("9999997");
         when(properties.findByName("teleplan_sequence")).thenReturn(List.of(last));
-        when(createAndRegisterMock(BillingServiceDao.class).findVisitTypes()).thenReturn(List.of("E"));
+        var services = createAndRegisterMock(BillingServiceDao.class);
+        when(services.findVisitTypes()).thenReturn(List.of("E"));
         Billing invoice = mock(Billing.class);
         when(invoice.getId()).thenReturn(41);
         when(invoice.getBillingtype()).thenReturn(type);
         when(invoice.getDemographicName()).thenReturn("TEST,ALICE");
-        when(createAndRegisterMock(BillingDao.class).findByProviderStatusForTeleplanFileWriter("91234"))
+        var invoices = createAndRegisterMock(BillingDao.class);
+        when(invoices.findByProviderStatusForTeleplanFileWriter("91234"))
                 .thenReturn(List.of(invoice));
         when(masters.getBillingMasterByBillingNo("41")).thenReturn(List.of(rows));
         when(masters.lockTeleplanInvoices("91234", 9_000)).thenReturn(List.of(invoice));
@@ -801,9 +803,14 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         ProviderData provider = new ProviderData();
         provider.setOhip_no("91234");
 
-        TeleplanFileWriter writer = new TeleplanFileWriter();
-        writer.setBillingmasterDAO(masters);
-        writer.setDemographicManager(charts);
+        BillingNoteDao notes;
+        try {
+            notes = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(BillingNoteDao.class);
+        } catch (IllegalStateException unregistered) {
+            notes = mock(BillingNoteDao.class);
+        }
+        TeleplanFileWriter writer = new TeleplanFileWriter(masters, charts, invoices, notes,
+                services, properties);
         // Repeated provider selections must not bill the same invoice twice.
         return writer.getSubmission(new LoggedInInfo(), preview, new ProviderData[]{provider, provider}, "A1234");
     }
@@ -1204,8 +1211,9 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldUseTheStandardServiceLocations_whenTheClinicHasNoVisitTypeOverrides() {
-        when(createAndRegisterMock(BillingServiceDao.class).findVisitTypes()).thenReturn(List.of());
-        var validator = new CheckBillingData();
+        var services = createAndRegisterMock(BillingServiceDao.class);
+        when(services.findVisitTypes()).thenReturn(List.of());
+        var validator = new CheckBillingData(services);
         assertThat(validator.checkSrvLocation("E")).isEmpty();
         assertThat(validator.checkSrvLocation("X")).contains("P40");
     }
@@ -1218,19 +1226,19 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         when(invoice.getBillingDate()).thenReturn(java.sql.Date.valueOf(date));
         when(invoice.getBillingtype()).thenReturn("MSP");
         when(invoice.getDemographicName()).thenReturn("TEST,ALICE");
-        when(createAndRegisterMock(BillingDao.class).findByProviderStatusForTeleplanFileWriter("91234"))
+        var invoices = createAndRegisterMock(BillingDao.class);
+        when(invoices.findByProviderStatusForTeleplanFileWriter("91234"))
                 .thenReturn(List.of(invoice));
-        when(createAndRegisterMock(BillingServiceDao.class).findVisitTypes()).thenReturn(List.of("E"));
+        var services = createAndRegisterMock(BillingServiceDao.class);
+        when(services.findVisitTypes()).thenReturn(List.of("E"));
         when(masters.getBillingMasterByBillingNo("41")).thenReturn(List.of(claim()));
         ProviderData provider = new ProviderData();
         provider.setOhip_no("91234");
         ProviderData[] selection = {provider};
-        var writer = new TeleplanFileWriter();
-        writer.setBillingmasterDAO(masters);
+        var writer = new TeleplanFileWriter(masters, null, invoices, mock(BillingNoteDao.class), services, properties);
         assertThat(writer.preview(null, selection, "A1234", date.plusDays(1), null).getNumClaims()).isZero();
         org.mockito.Mockito.verify(masters, org.mockito.Mockito.never()).getBillingMasterByBillingNo("41");
-        writer = new TeleplanFileWriter();
-        writer.setBillingmasterDAO(masters);
+        writer = new TeleplanFileWriter(masters, null, invoices, mock(BillingNoteDao.class), services, properties);
         assertThat(writer.preview(null, selection, "A1234", date, date).getNumClaims()).isOne();
         assertThat(TeleplanFileWriter.inPeriod(invoice.getBillingDate(), null, date.minusDays(1))).isFalse();
         assertThat(TeleplanFileWriter.inPeriod(invoice.getBillingDate(), date, null)).isTrue();

@@ -32,12 +32,12 @@ async function workflow(s) {
 
   await s.step('Completed externally with an outside provider\'s name is stored as given elsewhere by that provider', async () => {
     assert((await reminders()).includes('Needs Flu Shot'), 'The 70-year-old is not asked for a flu shot before the vaccine is recorded');
-    const editor = await s.popup(index, index.locator('a[onclick*="ViewAddPreventionData"][onclick*="prevention=Inf&"]').first(), 'prevention-editor');
+    const editor = await s.popup(index, index.locator('a[href*="ViewAddPreventionData"][href*="prevention=Inf&"], a[onclick*="ViewAddPreventionData"][onclick*="prevention=Inf&"]').first(), 'prevention-editor');
     await editor.locator('[name="given"][value="given_ext"]').check();
     await editor.locator('[name="providerName"]').waitFor({ state: 'visible' });
     await editor.locator('[name="providerName"]').fill(outside);
     await editor.locator('#prevDate').fill(given);
-    await editor.locator('input[type="submit"][name="action"]').first().click();
+    await editor.locator('#savePrevention').click();
     if (!editor.isClosed()) await editor.waitForEvent('close');
     // The outside provider's name is kept with the vaccine's other details (preventionsExt providerName).
     const rows = sql.rows(`SELECT p.id, p.refused, p.provider_no, IFNULL((SELECT val FROM preventionsExt x WHERE x.prevention_id=p.id
@@ -51,7 +51,7 @@ async function workflow(s) {
   await s.step('the list shows it as done, and the reopened form shows the status and the outside provider', async () => {
     await index.close();
     index = await s.popup(chart, chart.locator('a[onclick*="ViewPreventionIndex"]').first(), 'prevention-index');
-    const record = index.locator(`.preventionProcedure[onclick*="id=${id}"]`).first();
+    const record = index.locator(`.preventionProcedure:has(button[data-url*="id=${id}"]), .preventionProcedure[onclick*="id=${id}"]`).first();
     await record.waitFor({ state: 'visible' });
     const colour = await record.locator('p').first().evaluate(p => getComputedStyle(p).backgroundColor);
     assert(![REFUSED_COLOUR, INELIGIBLE_COLOUR].includes(colour), `The externally completed vaccine is on the ${colour} refused/ineligible colour`);
@@ -63,7 +63,7 @@ async function workflow(s) {
 
   await s.step('the vaccine given elsewhere counts as done, so the flu reminder goes away', async () => {
     // The list shows the record first, so a page that did not render can't pass for one without the reminder.
-    await index.locator(`.preventionProcedure[onclick*="id=${id}"]`).first().waitFor({ state: 'visible' });
+    await index.locator(`.preventionProcedure:has(button[data-url*="id=${id}"]), .preventionProcedure[onclick*="id=${id}"]`).first().waitFor({ state: 'visible' });
     const shown = await reminders();
     await index.close();
     assert(!shown.includes('Needs Flu Shot'), `The flu reminder is still shown after a flu shot given elsewhere: ${shown.slice(0, 300)}`);

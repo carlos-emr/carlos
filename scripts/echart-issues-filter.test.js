@@ -5,6 +5,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withDataset } = require('./lib/dataset-double');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
 const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 const chartHelper = chartActionUrlSource(source);
@@ -17,7 +18,7 @@ function block(from, to) {
 
 // A small DOM adapter: production functions create real node trees, never parsed markup.
 function element(tag, props = {}) {
-  return Object.assign({ tagName: tag.toUpperCase(), children: [], value: '', attributes: {}, style: {},
+  return withDataset(Object.assign({ tagName: tag.toUpperCase(), children: [], value: '', attributes: {}, style: {},
     appendChild(child) { this.children.push(child); return child; },
     setAttribute(name, value) { this.attributes[name] = value; },
     getAttribute(name) { return this.attributes[name] || null; },
@@ -25,7 +26,7 @@ function element(tag, props = {}) {
       const children = this.children.flatMap(child => [child, ...child.querySelectorAll(selector)]);
       return children.filter(child => selector === 'input[name="issue_id"]' && child.name === 'issue_id');
     },
-  }, props);
+  }, props));
 }
 
 function harness({ searchData = [{ description: ' Safe & Sound ', code: 'A"B', id: 12 }], searchFails = false } = {}) {
@@ -47,7 +48,7 @@ function harness({ searchData = [{ description: ' Safe & Sound ', code: 'A"B', i
   const searches = [input, cppInput];
   function jQuery(target) {
     return {
-      find: () => ({ each: fn => searches.forEach(search => fn.call(search)) }),
+      find: () => ({ each: fn => searches.forEach((search, index) => fn.call(search, index, search)) }),
       autocomplete(arg) {
         if (arg === 'instance') return widgets.get(target);
         if (arg === 'destroy') { widgets.delete(target); return this; }
@@ -68,7 +69,7 @@ function harness({ searchData = [{ description: ' Safe & Sound ', code: 'A"B', i
   };
   const context = { document, jQuery, ctx: '/carlos', fullChart: 'true', demographicNo: '100', providerNo: '200',
     submitIssues: false, issueUpdatesPending: 0, Event: { stop() {} }, alert: msg => alerts.push(msg),
-    ajaxUpdateIssues: (method, div) => updates.push({ method, div }), $: id => fields[id],
+    ajaxUpdateIssues: (operation, div) => updates.push({ operation, div }), $: id => fields[id],
     filter: (reset, clearIssues) => { requests.push({ reset, clearIssues }); return false; } };
   context.chartContext = '';
   vm.createContext(context);
@@ -129,7 +130,7 @@ test('autocomplete sends search as request data and routes each pick to its owni
   const term = 'A&B + # ? " <'; let results;
   h.widgets.get(h.input).source({ term }, data => { results = data; });
   assert.equal(h.requests[0].data.term, term);
-  assert.equal(h.requests[0].url, '/carlos/CaseManagementEntry');
+  assert.equal(h.requests[0].url, '/carlos/CaseManagementEntryIssueList');
   assert.equal(h.requests[0].method, 'GET');
   assert.equal(h.requests[0].dataType, 'json');
   assert.equal(results[0].value, 'Safe & Sound');
@@ -192,7 +193,7 @@ test('Assign targets the active fragment including the latest saved revision id'
     h.context.saveIssueId(h.input, { id: 12, textContent: 'Safety' });
     h.context.assignNoteIssue({});
     assert.equal(h.updates.at(-1).div, id);
-    assert.equal(h.updates.at(-1).method, 'makeIssue');
+    assert.equal(h.updates.at(-1).operation, 'issueAssign');
   }
   assert.equal(h.updates.length, 3);
 });
@@ -206,26 +207,33 @@ test('Assign rejects edited suggestions and ignores repeat clicks while an issue
   assert.equal(h.updates.length, 0);
 });
 
-test('Change carries the persisted patient-issue ID from either row to the current form', () => {
+test('Change carries the patient issue and its shown diagnosis from either row to the current form', () => {
   const h = harness();
   const issueList = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/noteIssueList.jsp'), 'utf8');
   h.input.focus = () => {};
-  for (const [name, id] of [['changeDiagnosisResolved', '91'], ['changeDiagnosisUnresolved', '92']]) {
-    assert.ok(issueList.includes('data-issue-id="${carlos:forHtmlAttribute(issueCheckList.issue.id)}"\n'
-      + `                        data-note-action="${name}"`));
-    h.context[name](id);
+  const click = require('./lib/chart-notes-test').install(h.context);
+  for (const [name, issueId, catalogIssueId] of [['changeDiagnosisResolved', '91', '51'], ['changeDiagnosisUnresolved', '92', '52']]) {
+    const viewModel = fs.readFileSync(path.join(__dirname,
+      '../src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteIssueListViewModel.java'), 'utf8');
+    assert.match(viewModel, /Long caseMgmtIssueId = item\.getIssue\(\)\.getId\(\);/);
+    assert.match(viewModel, /long rawCatalogIssueId = item\.getIssue\(\)\.getIssue_id\(\);/);
+    const attrIndent = name === 'changeDiagnosisResolved' ? '                                    ' : '                                ';
+    assert.ok(issueList.includes('data-issue-id="${carlos:forHtmlAttribute(row.issueId)}"\n'
+      + `${attrIndent}data-catalog-issue-id="\${carlos:forHtmlAttribute(row.catalogIssueId)}"\n`
+      + `${attrIndent}data-note-action="${name}"`));
+    click(name, { dataset: { noteAction: name, issueId, catalogIssueId } });
     h.context.saveIssueId(h.input, { id: 12, textContent: 'Safety' });
     h.context.assignNoteIssue({});
     assert.equal(h.updates.at(-1).div, 'sig31');
-    assert.equal(h.updates.at(-1).method, 'ajaxChangeDiagnosis');
-    assert.equal(h.note.elements.changeDiagnosisIssueId.value, id);
+    assert.equal(h.updates.at(-1).operation, 'issueReplace');
+    assert.equal(h.note.elements.changeDiagnosisIssueId.value, `${issueId}:${catalogIssueId}`);
   }
 });
 
 test('filter show and hide follow the rendered state after AJAX replaces the panel', () => {
   const h = harness();
   for (let cycle = 0; cycle < 2; cycle++) {
-    assert.equal(h.context.showFilter(), false);
+    h.context.showFilter();
     assert.equal(h.fields.filter.style.display, 'block');
     assert.equal(h.fields.notesFilterToggle.getAttribute('aria-expanded'), 'true');
     h.context.showFilter();
@@ -237,14 +245,28 @@ test('filter show and hide follow the rendered state after AJAX replaces the pan
 
 test('both fixed issue heading handlers request only the issue constraint to clear', () => {
   const h = harness();
+  const assembler = fs.readFileSync(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/CarlosLeftNavBarViewModelAssembler.java'), 'utf8');
+  assert.match(assembler, /else if \("unresolvedIssues"\.equals\(safeNavbarName\) \|\| "resolvedIssues"\.equals\(safeNavbarName\)\)\s*\{\s*leftHeadingKind = CarlosLeftNavBarViewModel\.HEADING_CLEAR_ISSUE_FILTER;/,
+    'Both issue module names must dispatch to the fixed handler');
   const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp'), 'utf8');
-  const branch = jsp.match(/else if \("unresolvedIssues"\.equals\(navbarName\) \|\| "resolvedIssues"\.equals\(navbarName\)\)[\s\S]*?onclick="([^"]+)"/);
-  assert.ok(branch, 'Both issue module names must dispatch to the fixed handler');
+  const branch = jsp.match(/<c:when test="\$\{leftNavBar\.leftHeadingKind\(\) eq 'CLEAR_ISSUE_FILTER'\}">[\s\S]*?data-on-click="([^"]+)"/);
+  assert.ok(branch, 'CLEAR_ISSUE_FILTER heading must render a declarative click handler');
   assert.match(branch[0], /<button type="button"/, 'The filter action must use a native button');
+  assert.equal(branch[1], 'encounter.clear-issue-filter');
+  const navJs = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/encounter/carlosLeftNavBarDisplay.js'), 'utf8');
+  const handlers = {};
+  h.context.window = h.context;
+  h.context.carlosPage = { start() {}, on(type, map) { handlers[type] = map; } };
+  vm.runInContext(navJs, h.context);
+  assert.equal(typeof handlers.click?.[branch[1]], 'function');
   for (const name of ['unresolvedIssues', 'resolvedIssues']) {
     h.fields.check_issue.value = name;
-    vm.runInContext(`(function () { ${branch[1]} })()`, h.context);
+    const before = h.requests.length;
+    let prevented = false;
+    handlers.click[branch[1]](null, { preventDefault() { prevented = true; } });
+    assert.equal(prevented, true);
     assert.equal(h.fields.check_issue.value, name, 'Heading must not mutate filters before the save guard');
+    assert.equal(h.requests.length, before + 1);
     assert.equal(h.requests.at(-1).reset, false);
     assert.equal(h.requests.at(-1).clearIssues, true);
   }
@@ -267,7 +289,7 @@ for (const outcome of ['pending issues', 'cancel', 'save failure']) {
     h.context.deferNoteSaveUntilIssues = () => outcome === 'pending issues';
     h.context.changeToView = () => { attemptedSwitch = true; return false; };
     const before = JSON.stringify(h.note.elements);
-    assert.equal(h.context.filter(true), false);
+    h.context.filter(true);
     assert.equal(JSON.stringify(h.note.elements), before);
     assert.equal(h.fields.check_issue.value, '73');
     assert.equal(h.requests.length, 0);
@@ -287,7 +309,7 @@ test('filter resumes after pending issues and successful save, before mutating i
   assert.deepEqual(actions, ['save']);
   assert.equal(h.fields.check_issue.value, '73');
   // A sentinel marks the first request-building statement, reached only on a successful save.
-  Object.defineProperty(h.note, 'method', { get() { actions.push('build request'); throw new Error('request sentinel'); } });
+  Object.defineProperty(h.note, 'note_edit', { get() { actions.push('build request'); throw new Error('request sentinel'); } });
   h.context.changeToView = () => true;
   assert.throws(() => afterSave(), /request sentinel/);
   assert.deepEqual(actions, ['save', 'build request']);
@@ -337,8 +359,8 @@ test('toolbar Save retains the dirty editor and selected issues on a stale-revis
     beginNoteSwitchSave: () => () => { restored++; }, Form: { serialize: () => 'note=dirty&issue=12' },
     CarlosAjax: { request: (url, options) => requests.push(options) } });
   h.fields.notCPP = { update() { replaced++; } };
-  h.fields.autosaveTime = { textContent: 'Draft saved', setAttribute(name, value) { this[name] = value; } };
-  Object.assign(h.note, { method: {}, ajax: {}, chain: {}, includeIssue: {} });
+  h.fields.autosaveTime = withDataset({ textContent: 'Draft saved', setAttribute(name, value) { this[name] = value; } });
+  Object.assign(h.note, { ajax: {}, chain: {}, includeIssue: {} });
   h.context.saveNoteAjax('save', 'list');
   assert.equal(replaced, 0, 'Editor must survive while Save is pending');
   requests[0].onFailure({ status: 409, getResponseHeader: name => name === 'X-Carlos-Note-Lock-Lost' ? 'true' : null });
@@ -357,7 +379,7 @@ test('CPP save conflict reopens the filled dialog without replacing the saved ro
     noteSwitchSavePending: false, beginIssueUpdate: () => () => {},
     savingNoteError: 'Save failed', cppSaveError: 'Retry the CPP Save button', updateIssueError: 'Issues could not be updated', CarlosAjax: { request: (url, options) => requests.push(options) } });
   h.cpp.elements.noteEditTxt = { value: 'dirty CPP draft' };
-  Object.assign(h.cpp, { action: '/CaseManagementEntry?method=issueNoteSave', serialize: () => 'noteEditTxt=dirty&issue_id=12' });
+  Object.assign(h.cpp, { action: '/CaseManagementEntryIssueNoteSave?noteId=0', serialize: () => 'noteEditTxt=dirty&issue_id=12' });
   Object.assign(h.fields, { frmIssueNotes: h.cpp, reloadUrl: { value: '/reload' }, containerDiv: { value: 'cppList' },
     channel: { style: {} }, showEditNote: { style: { display: 'block' } }, cppList: { update() { rowReplaced = true; } } });
   h.context.updateCPPNote();
@@ -382,8 +404,8 @@ for (const count of [1, 2, 3]) {
     const context = { noteIssues: Array.from({length: count}, (_, i) => `${i + 1};TEST;Issue ${i + 1} & <text>`).join(';'), getCPP: () => '' };
     vm.createContext(context);
     vm.runInContext(block('    function escapeNoteText(', '    function completeChangeToView(')
-      + block('        var noteIssueUl =', '        var noteInfo ='), context);
-    const html = context.noteIssueUl;
+      + block('    function historyItemIssues(', '    /** Offers a place in the list'), context);
+    const { html } = context.historyItemIssues(context.noteIssues);
     assert.equal((html.match(/<label><input type='checkbox' name='issue_id'/g) || []).length, count);
     assert.equal((html.match(/<\/label>/g) || []).length, count);
     assert.equal((html.match(/<li>/g) || []).length, Math.ceil(count / 2));
@@ -432,7 +454,7 @@ function headingFilterHarness() {
     issues: [element('input', {checked: true, value: '73'}), element('input', {checked: true, value: '74'})] };
   view.elements = ['filter_providers', 'filter_roles', 'note_sort', 'issues'].flatMap(name => view[name].map(field => Object.assign(field, {name})));
   h.document.forms.caseManagementViewForm = view;
-  for (const name of ['method', 'note_edit', 'noteId', 'ajax', 'chain']) h.note[name] = { value: 'original' };
+  for (const name of ['note_edit', 'noteId', 'ajax', 'chain']) h.note[name] = { value: 'original' };
   h.note.cloneNode = () => h.note;
   h.fields.editor = {value: 'dirty draft', parentNode: {id: 'n31'}};
   h.fields.observationDate = {value: 'same date'};
@@ -457,7 +479,7 @@ for (const outcome of ['pending issues', 'issue failure', 'save pending', 'cance
     h.context.issueUpdateFailed = outcome === 'issue failure';
     h.context.noteSwitchSavePending = outcome === 'save pending';
     h.context.confirm = () => outcome !== 'cancel';
-    assert.equal(h.context.clearIssueFilter(), false);
+    h.context.clearIssueFilter();
     if (outcome === 'pending issues') {
       assert.equal(h.snapshot(), before);
       h.context.finishIssueUpdate(false);

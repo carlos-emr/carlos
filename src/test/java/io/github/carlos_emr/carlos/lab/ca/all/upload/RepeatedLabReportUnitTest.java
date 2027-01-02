@@ -22,7 +22,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
@@ -89,14 +88,11 @@ class RepeatedLabReportUnitTest extends CarlosUnitTestBase {
         when(messageDao.find(104)).thenReturn(storedMessage(104, "CDL", validEncoded));
 
         OscarAuditLogger audit = mock(OscarAuditLogger.class);
-        try (MockedStatic<OscarAuditLogger> audits = mockStatic(OscarAuditLogger.class)) {
-            audits.when(OscarAuditLogger::getInstance).thenReturn(audit);
+        boolean duplicate = new RepeatedLabReport(messageDao, infoDao, audit)
+                .isStored(new LoggedInInfo(), "CDL", REPORT_V2);
 
-            boolean duplicate = RepeatedLabReport.isStored(new LoggedInInfo(), "CDL", REPORT_V2);
-
-            assertThat(duplicate).isTrue();
-            verify(audit).log(any(), eq("Lab"), eq("Skip"), eq("Duplicate lab skipped - already stored as lab 104"));
-        }
+        assertThat(duplicate).isTrue();
+        verify(audit).log(any(), eq("Lab"), eq("Skip"), eq("Duplicate lab skipped - already stored as lab 104"));
     }
 
     @Test
@@ -105,13 +101,10 @@ class RepeatedLabReportUnitTest extends CarlosUnitTestBase {
         when(messageDao.find(201)).thenReturn(storedMessage(201, "CDL", "A"));
 
         OscarAuditLogger audit = mock(OscarAuditLogger.class);
-        try (MockedStatic<OscarAuditLogger> audits = mockStatic(OscarAuditLogger.class)) {
-            audits.when(OscarAuditLogger::getInstance).thenReturn(audit);
+        boolean duplicate = new RepeatedLabReport(messageDao, infoDao, audit)
+                .isStored(new LoggedInInfo(), "CDL", REPORT_V2);
 
-            boolean duplicate = RepeatedLabReport.isStored(new LoggedInInfo(), "CDL", REPORT_V2);
-
-            assertThat(duplicate).isFalse();
-            verify(audit, never()).log(any(), anyString(), anyString(), anyString());
-        }
+        assertThat(duplicate).isFalse();
+        verify(audit, never()).log(any(), anyString(), anyString(), anyString());
     }
 }

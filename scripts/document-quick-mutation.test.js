@@ -12,7 +12,11 @@ const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/share/ja
 const controller = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/documentMutation.js'), 'utf8');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const originalRevision = 'a'.repeat(64), committedRevision = 'b'.repeat(64);
-const mutationBody = (method, id = '42', revision = originalRevision) => `method=${method}&document=${id}&sourceRevision=${revision}`;
+const mutationBody = (method, id = '42', revision = originalRevision) => method === 'rotate90'
+  ? `document=${id}&degrees=90&sourceRevision=${revision}`
+  : method === 'rotate180'
+    ? `document=${id}&degrees=180&sourceRevision=${revision}`
+    : `document=${id}&sourceRevision=${revision}`;
 
 function fixture({confirmDelete = true, disabled = [], display = 'IMAGE'} = {}) {
   const nodes = new Map(), requests = [], timers = [], listeners = new Map(), images = [], confirmations = [];
@@ -207,11 +211,14 @@ test('late success cannot overwrite a replacement row that already observes a ne
 
 test('documents-in-queues inline functions delegate to the shared guarded mutation controller', async () => {
   const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/oscarMDS/documentsInQueues.jsp'), 'utf8');
+  const queueScript = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/mds/documentsInQueues.js'), 'utf8');
+  assert.match(jsp, /<carlos:script\s+src="\/js\/mds\/documentsInQueues\.js"/);
   for (const method of ['rotate90', 'rotate180', 'removeFirstPage']) {
     const f = fixture();
-    const definition = jsp.match(new RegExp('function ' + method + '\\(id\\) \\{[\\s\\S]*?\\n        \\}'));
+    f.context.window.quickDocumentMutation = f.context.quickDocumentMutation;
+    const definition = queueScript.match(new RegExp('function ' + method + '\\(id\\) \\{[\\s\\S]*?\\n    \\}'));
     assert(definition, 'Expected queue host function ' + method);
-    vm.runInContext(definition[0], f.context);
+    vm.runInContext(definition[0], f.context, {filename: 'documentsInQueues.js'});
     f.call(method); await flush(); await f.busy(0);
     assert.equal(f.status().textContent, f.messages.waiting);
     assert.equal(f.requests[0].options.body, mutationBody(method));
@@ -252,7 +259,8 @@ test('one accepted mutation disables every mutator for that document while anoth
   await flush();
   assert.deepEqual(f.requests.map(request => request.options.body), [mutationBody('rotate90'), mutationBody('rotate180', '43')]);
   const request = f.requests[0];
-  assert.equal(request.url, '/carlos/documentManager/SplitDocument');
+  assert.equal(request.url, '/carlos/documentManager/RotateDocument');
+  assert.equal(f.requests[1].url, '/carlos/documentManager/RotateDocument');
   assert.equal(request.options.method, 'POST');
   assert.equal(request.options.credentials, 'same-origin');
   assert.equal(request.options.headers['CSRF-TOKEN'], 'test-csrf');
@@ -279,6 +287,7 @@ test('five real contract busy results preserve the immutable deletion payload an
     assert(timer.delay >= 2000 && timer.delay <= 10000, 'Backoff obeys Retry-After and bounded jitter');
     await f.advance();
   }
+  assert.equal(f.requests[0].url, '/carlos/documentManager/RemoveFirstDocumentPage');
   assert.deepEqual(f.requests.map(request => request.options.body), Array(6).fill(mutationBody('removeFirstPage')));
   assert.equal(f.confirmations.length, 1, 'Retries must not repeat the destructive confirmation');
   await f.answer(5, {data: {success: true, accepted: true, document: 42, pageCount: 3, sourceRevision: committedRevision}});
@@ -310,7 +319,7 @@ test('single-page committed outcome removes destructive button and refreshes the
   // A frame: the baseline policy's object-src 'none' refuses an <object> (#6903).
   const pdf = f.nodes.get('docDispPDF_42').children[0];
   assert.equal(pdf.tagName, 'IFRAME');
-  assert.match(pdf.src, /method=display&doc_no=42&rand=.*#view=fitV&page=1$/);
+  assert.match(pdf.src, /ManageDocumentDisplay\?doc_no=42&rand=.*#view=fitV&page=1$/);
 });
 
 const uncertainCases = [

@@ -263,7 +263,7 @@ async function workflow(s) {
     await registry.close();
   });
   await s.step('Edit Associations lists the owned mapping with its registry description', async () => {
-    const listed = s.context.waitForEvent('response', r => new URL(r.url()).searchParams.get('method') === 'getAllAssociations');
+    const listed = s.context.waitForEvent('response', r => new URL(r.url()).pathname.endsWith('/dxResearchListAssociations'));
     const associations = await s.popup(admin, frame.getByRole('button', { name: 'Edit Associations', exact: true }), 'dx-associations');
     const body = await (await listed).text();
     let parsed = null;

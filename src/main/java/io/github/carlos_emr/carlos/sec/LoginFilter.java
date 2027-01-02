@@ -57,13 +57,13 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
-import io.github.carlos_emr.carlos.status.action.SessionHeartbeat2Action;
+import io.github.carlos_emr.carlos.status.action.SessionHeartbeat;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.stereotype.Component;
 
 /**
  * Servlet filter that enforces authentication and session management for CARLOS EMR.
@@ -112,7 +112,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * <pre>
  * &lt;filter&gt;
  *     &lt;filter-name&gt;LoginFilter&lt;/filter-name&gt;
- *     &lt;filter-class&gt;io.github.carlos_emr.carlos.sec.LoginFilter&lt;/filter-class&gt;
+ *     &lt;filter-class&gt;org.springframework.web.filter.DelegatingFilterProxy&lt;/filter-class&gt;
  * &lt;/filter&gt;
  * &lt;filter-mapping&gt;
  *     &lt;filter-name&gt;LoginFilter&lt;/filter-name&gt;
@@ -127,9 +127,10 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @see SecurityTokenManager for token-based authentication
  * @see io.github.carlos_emr.carlos.login.Login2Action for standard login authentication
- * @see io.github.carlos_emr.carlos.login.Logout2Action for logout and session cleanup
+ * @see io.github.carlos_emr.carlos.login.LogoutController for logout and session cleanup
  * @since 2026-02-10
  */
+@Component("LoginFilter")
 public class LoginFilter implements Filter {
 
     /** Logger instance for filter events and debugging */
@@ -155,9 +156,7 @@ public class LoginFilter implements Filter {
         LIVE, DEAD, UNAVAILABLE
     }
 
-    /** Cached liveness resolver resolved lazily via SpringUtils (container-instantiated filter). */
-    private final java.util.concurrent.atomic.AtomicReference<AccountLivenessResolver> accountLivenessResolver =
-            new java.util.concurrent.atomic.AtomicReference<>();
+    private final AccountLivenessResolver accountLivenessResolver;
 
     /** CXF authenticates writes to these endpoints and bounds the form body before binding it. */
     private static final String[] OAUTH_ENDPOINTS = {"/ws/oauth", "/ws/oauth/", "/ws/services", "/ws/services/"};
@@ -165,18 +164,8 @@ public class LoginFilter implements Filter {
     /** Configured context path captured from {@link jakarta.servlet.ServletContext} on init, if available. */
     private volatile String configuredContextPath;
 
-    /** Package-private injection hook for unit tests. */
-    void setAccountLivenessResolver(AccountLivenessResolver accountLivenessResolver) {
-        this.accountLivenessResolver.set(accountLivenessResolver);
-    }
-
-    private AccountLivenessResolver resolveAccountLivenessResolver() {
-        AccountLivenessResolver resolver = this.accountLivenessResolver.get();
-        if (resolver == null) {
-            resolver = SpringUtils.getBean(AccountLivenessResolver.class);
-            this.accountLivenessResolver.set(resolver);
-        }
-        return resolver;
+    public LoginFilter(AccountLivenessResolver accountLivenessResolver) {
+        this.accountLivenessResolver = accountLivenessResolver;
     }
 
     /**
@@ -191,7 +180,7 @@ public class LoginFilter implements Filter {
      *   <li>PDF generation servlets (for external document generation)</li>
      *   <li>Web services (/ws/* for SOAP/REST APIs)</li>
      *   <li>CSRF Guard endpoints (/csrfguard)</li>
-     *   <li>MFA endpoints (/mfa/* for multi-factor authentication)</li>
+     *   <li>The page of the second sign-in step (/mfa/loginMfa)</li>
      * </ul>
      *
      * <p>SECURITY NOTE: Any URL added to this list will be publicly accessible
@@ -254,10 +243,12 @@ public class LoginFilter implements Filter {
             "/EFormImageViewForPdfGenerationServlet",
             "/EFormApCacheForPdfGenerationServlet",
             "/js/global.js",
+            "/js/carlosPage.js",
+            "/js/mobile/denied.js",
             "/css/fontawesome-all.min.css",
             "/loginResource/",
 		"/csrfguard",
-		"/mfa/",
+		"/mfa/loginMfa",
 		// Heartbeat endpoint must be reachable without an active session so windows
 		// can detect server-side logout/timeout even after the session has been destroyed
 		"/status/SessionHeartbeat",
@@ -287,7 +278,7 @@ public class LoginFilter implements Filter {
      * <ul>
      *   <li>AJAX polling endpoints (SystemMessage, FacilityMessage, tabAlertsRefresh.jsp)</li>
      *   <li>Static resources that shouldn't reset activity timer (JS, CSS, fonts)</li>
-     *   <li>Provider control page refresh (providercontrol.jsp), but not what the user asks of it</li>
+     *   <li>The schedule refreshing itself (/provider/providercontrol), but not what the user asks of it</li>
      * </ul>
      *
      * <p>By exempting these URLs, background polling and resource loading won't
@@ -333,6 +324,8 @@ public class LoginFilter implements Filter {
             // user-triggered /schedule/workspace/events reads still count as activity.
             "/schedule/workspace/poll",
             "/js/global.js",
+            "/js/carlosPage.js",
+            "/js/mobile/denied.js",
             "/css/fontawesome-all.min.css",
             "/loginResource/",
             // Heartbeat polling must not extend the inactivity timer, otherwise
@@ -347,7 +340,7 @@ public class LoginFilter implements Filter {
     private static final String[] STARTS_INACTIVITY_TIMER = {"/schedule/workspace/poll", SCHEDULE_PAGE};
 
     /** The poll of every open window, told by its answer and not by a redirect that the sign-in is over. */
-    private static final String[] HEARTBEAT = {SessionHeartbeat2Action.PATH};
+    private static final String[] HEARTBEAT = {SessionHeartbeat.PATH};
 
     /**
      * URLs exempt from inactivity timeout redirect.
@@ -378,7 +371,7 @@ public class LoginFilter implements Filter {
      * {@link #EXEMPT_URLS}, so a timed-out session learns nothing it could not fetch without a
      * session, and every entry is also in {@link #EXEMPT_URLS_FOR_REQUEST_TIMEOUT}, so fetching
      * one never restarts the timer of the session being logged out. Keep this list to static
-     * files; a page or an action here would outlive the timeout. {@link UserActivityFilter} asks
+     * files; a page here would outlive the timeout. {@link UserActivityFilter} asks
      * {@link #isSignInFrameAsset} the same question.</p>
      *
      * <p>Each entry matches exactly, without the path-info allowance the other lists
@@ -462,8 +455,8 @@ public class LoginFilter implements Filter {
         HttpServletRequest httpRequest = (HttpServletRequest) request;
         HttpServletResponse httpResponse = (HttpServletResponse) response;
         String contextPath = ContainerRequestPath.contextPath(configuredContextPath, httpRequest);
-        // Exemptions are judged against the path the container mapped and Struts dispatches
-        // (S2-086), not the raw URI: /carlos/ws/%2e%2e/admin/x starts with the exempt /ws/ prefix
+        // Exemptions are judged against the path the container mapped and the page servlet
+        // dispatches, not the raw URI: /carlos/ws/%2e%2e/admin/x starts with the exempt /ws/ prefix
         // as sent, but Tomcat decodes and normalises it to /admin/x, which is what runs.
         String requestURI = contextPath + ContainerRequestPath.of(httpRequest);
         String InActivityLimitInMins = CarlosProperties.getInstance().getProperty("INACTIVITY_LIMIT_MINS");
@@ -531,7 +524,7 @@ public class LoginFilter implements Filter {
             // If the requested resource is not exempt, redirect to logout page
             // SECURITY: Root directory auto-exemption was removed to prevent
             // accidental exposure of resources. All exemptions must be explicit.
-            if (!inListOfExemptions(requestURI, contextPath, EXEMPT_URLS)
+            if (!isPublic(requestURI, contextPath)
                     && !io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization
                             .permitsStaticRequest(httpRequest)) {
                 // The PDF render browser must never be sent to the login page. That rejection is a
@@ -570,7 +563,7 @@ public class LoginFilter implements Filter {
                             && !inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT_REDIRECT)
                             && !isSignInFrameAsset(requestURI, contextPath)) {
                         if (matchesExemption(requestURI, contextPath, HEARTBEAT)) {
-                            SessionHeartbeat2Action.answerIdle(httpResponse);
+                            SessionHeartbeat.answerIdle(httpResponse);
                             return;
                         }
                         httpResponse.sendRedirect(ContainerRequestPath.localPath(contextPath, "/logoutPage"));
@@ -653,6 +646,11 @@ public class LoginFilter implements Filter {
      *         path boundaries, false otherwise
      */
     boolean inListOfExemptions(String requestURI, String contextPath, String[] EXEMPT_URLS) {
+        return matchesExemption(requestURI, contextPath, EXEMPT_URLS);
+    }
+
+    /** Whether an address is answered without a sign-in. */
+    static boolean isPublic(String requestURI, String contextPath) {
         return matchesExemption(requestURI, contextPath, EXEMPT_URLS);
     }
 
@@ -848,10 +846,8 @@ public class LoginFilter implements Filter {
      * <p>This is the single definition of "logged in" for the canonical gate. A present but blank
      * {@code user} attribute is treated as unauthenticated: {@code Login2Action} stores the
      * provider number as {@code strAuth[0] != null ? strAuth[0].trim() : ""}, so an empty string is
-     * a representable session state, and downstream defence-in-depth checks such as
-     * {@code PMMFilter} already fail closed on blank users. Accepting blank here would let that
-     * state reach Struts action execution, because Struts terminates the filter chain before the
-     * later per-module filters run.</p>
+     * a representable session state. Accepting it here would let that state reach pages and
+     * servlets that take any {@code user} attribute for a signed-in provider.</p>
      *
      * @param session the current session; never {@code null} at the call sites below
      * @return {@code true} only when a non-blank {@code user} attribute is present
@@ -898,12 +894,12 @@ public class LoginFilter implements Filter {
         }
         try {
             if (code instanceof Integer securityNo) {
-                return resolveAccountLivenessResolver().isLoginLive(securityNo)
+                return accountLivenessResolver.isLoginLive(securityNo)
                         ? LivenessStatus.LIVE
                         : LivenessStatus.DEAD;
             }
             if (Boolean.TRUE.equals(tokenAuthenticated) && userAttr instanceof String providerNo) {
-                return resolveAccountLivenessResolver().isProviderLive(providerNo)
+                return accountLivenessResolver.isProviderLive(providerNo)
                         ? LivenessStatus.LIVE
                         : LivenessStatus.DEAD;
             }

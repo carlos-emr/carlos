@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxShowAllergyController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 155,
+    "lines": 72.25806451612904,
+    "instructions": 74.24657534246575,
+    "branches": 64.83516483516483,
+    "sourceBlob": "f874432434132650d39d33f7e11f53b8395d0823"
+  },
+  "evidenceSha256": "82ce66d8126c13f0e2bf43277dad7b52fe7dd3ede14f25934ad7bcf4b6ea9869"
+}

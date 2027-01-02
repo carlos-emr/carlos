@@ -79,8 +79,8 @@ function providerNavigationFixture(sql, testUser, checkName) {
   assert(/^\d+$/.test(provider), 'Navigation cleanup needs one authenticated provider');
   if (navbar) return providerQuickListFixture(sql, provider);
   const defaults = checkName === 'schedule-links' ? DEFAULTS : {incoming_document_default_queue: '1'};
-  // IncomingDocUtil persists Normal even on a first read with no saved choice.
-  // The quick-pick check owns its Fast preference; the MRP check only opens the page.
+  // The quick-pick check owns its Fast preference. The MRP check only opens the page, for which
+  // an installed release may store the usual entry mode.
   if (checkName === 'incoming-docs-delete-pdf-mrp') defaults.incoming_document_entry_mode = 'Normal';
   if (checkName === 'incoming-docs-delete-pdf-mrp' || checkName === 'incoming-docs-quick-pick-filing') {
     defaults.view_document_as = 'Pdf';
@@ -88,7 +88,7 @@ function providerNavigationFixture(sql, testUser, checkName) {
   const specifications = [{table: 'property', owner: 'provider_no',
     suffix: ` AND name IN (${Object.keys(defaults).map(q).join(',')})`}];
   if (checkName === 'schedule-links') {
-    // ProviderPreferencesUIBean changes myGroupNo/other scalars and clears the
+    // ProviderPreferenceService changes myGroupNo/other scalars and clears the
     // two submitted form collections; the quick-link collection is untouched.
     for (const table of ['ProviderPreference', 'ProviderPreferenceAppointmentScreenForm', 'ProviderPreferenceAppointmentScreenEForm']) {
       specifications.push({table, owner: 'providerNo', suffix: ''});

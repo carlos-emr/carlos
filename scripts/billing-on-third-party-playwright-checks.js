@@ -26,7 +26,7 @@
  *
  * An alpha tester on 2026.08.0-alpha10 hit "CARLOS Error: 500" when switching
  * the bill type on the Ontario bill form. billingON.jsp rebuilt its own
- * navigation query string WITHOUT billRegion, and Billing2Action's fall-back
+ * navigation query string WITHOUT billRegion, and BillingController's fall-back
  * read a holder nothing populated, so the router answered "BC" and handed an
  * Ontario request to billingBC.jsp -- which queries the BC-only billingvisit
  * table. The bill entry was lost with the 500. The same release prefixed the
@@ -344,7 +344,7 @@ async function run({cancellation}={}) {
     // (they used to resolve at the host root and 404) and carry the region.
     // reportAction=unbilled is what populates the rows; without it the
     // assembler returns an empty model and the report renders nothing.
-    // The new-report action requires both dates; use the configured fixture's
+    // The page that makes the report requires both dates; use the configured fixture's
     // single-day window so a different unbilled visit cannot satisfy coverage.
     const reportParams = unbilledReportParams(providerNo, appointmentDate);
     for (const report of ['/billing/CA/ON/ViewBillingONNewReport', '/billing/CA/ON/ViewBillingReportControl']) {

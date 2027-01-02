@@ -35,8 +35,13 @@ class PendingDocsFragmentScriptsRegressionTest {
 
     private static final Path PENDING_DOCS =
             Path.of("src/main/webapp/WEB-INF/jsp/oscarMDS/documentsInQueues.jsp");
+    private static final Path PENDING_DOCS_JS =
+            Path.of("src/main/webapp/js/mds/documentsInQueues.js");
     private static final Path DOCUMENT_FRAGMENT =
             Path.of("src/main/webapp/WEB-INF/jsp/documentManager/showDocument.jsp");
+
+    private static final Path DOCUMENT_VIEWER_JS =
+            Path.of("src/main/webapp/js/documentManager/showDocumentViewer.js");
 
     private static String read(Path path) throws IOException {
         return Files.readString(path, StandardCharsets.UTF_8);
@@ -44,20 +49,18 @@ class PendingDocsFragmentScriptsRegressionTest {
 
     @Test
     void shouldRunTheLoadedDocumentsScripts_whenShowingAQueuedDocument() throws IOException {
-        String page = read(PENDING_DOCS);
-        int start = page.indexOf("function showDocLab(");
-        int end = page.indexOf("function createNewElement(", start);
+        String script = read(PENDING_DOCS_JS);
+        int start = script.indexOf("function showDocLab(");
+        int end = script.indexOf("function createNewElement(", start);
         assertThat(start).as("showDocLab()").isNotNegative();
         assertThat(end).as("the end of showDocLab()").isGreaterThan(start);
 
-        assertThat(page.substring(start, end))
-                .contains("CarlosAjax.updater(")
-                .containsPattern("evalScripts:\\s*true");
+        assertThat(script.substring(start, end))
+                .contains("carlosPage.load(");
     }
 
     /**
-     * The loader runs inline scripts only, so the page itself must load every helper script the
-     * fragment's inline script calls into.
+     * The page itself loads every pinned helper script the document fragment calls into.
      */
     @ParameterizedTest
     @ValueSource(strings = {
@@ -68,25 +71,25 @@ class PendingDocsFragmentScriptsRegressionTest {
         String function = functionAndScript.substring(0, functionAndScript.indexOf('|'));
         String script = functionAndScript.substring(functionAndScript.indexOf('|') + 1);
 
-        assertThat(read(DOCUMENT_FRAGMENT)).as("showDocument.jsp still calls %s", function).contains(function);
+        assertThat(read(DOCUMENT_VIEWER_JS)).as("showDocumentViewer.js still calls %s", function).contains(function);
         assertThat(read(PENDING_DOCS))
-                .contains("src=\"${pageContext.servletContext.contextPath}" + script + "\"");
+                .contains("<carlos:script src=\"" + script + "\"");
     }
 
     /**
-     * Every loaded document's fragment defines {@code runDocMacro} again, so the function left on
-     * the page belongs to the document loaded last. It must take the document to check from the
-     * clicked document's form, or a macro runs on one document with another document's patient.
+     * Every loaded document's fragment shares {@code showDocumentViewer.js}, so the macro handler
+     * must take the document to check from the clicked document's form, or a macro runs on one
+     * document with another document's patient.
      */
     @Test
     void shouldCheckTheClickedDocument_whenAMacroRunsWithSeveralDocumentsLoaded() throws IOException {
-        String fragment = read(DOCUMENT_FRAGMENT);
-        int start = fragment.indexOf("function runDocMacro(");
-        int end = fragment.indexOf("function runDocMacroInternal(", start);
+        String viewer = read(DOCUMENT_VIEWER_JS);
+        int start = viewer.indexOf("function runDocMacro(");
+        int end = viewer.indexOf("window.carlosPage.start(", start);
         assertThat(start).as("runDocMacro()").isNotNegative();
         assertThat(end).as("the end of runDocMacro()").isGreaterThan(start);
 
-        String macroCheck = fragment.substring(start, end);
+        String macroCheck = viewer.substring(start, end);
         assertThat(macroCheck)
                 .as("no document id may be written into the function by the server")
                 .doesNotContain("docId %>")
@@ -94,8 +97,9 @@ class PendingDocsFragmentScriptsRegressionTest {
                 .as("the macro reads the clicked document's id from its form")
                 .contains("String(formid).replace(/^acknowledgeForm_/, '')")
                 .contains("docId: macroDocId");
-        assertThat(fragment)
-                .as("the macro link names the clicked document's form")
-                .containsPattern("runDocMacro\\([^)]*'acknowledgeForm_<carlos:encode value='<%= docId %>'");
+        assertThat(read(DOCUMENT_FRAGMENT))
+                .as("the macro button names the clicked document's id")
+                .contains("data-on-click=\"documentManager.showDocument.macro\"")
+                .contains("data-doc-id=\"${carlos:forHtmlAttribute(page.docId())}\"");
     }
 }

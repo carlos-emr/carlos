@@ -7,7 +7,8 @@ const h = require('./playwright-harness');
 const { expectValue } = require('./workflow-session');
 const { waitForNavbars } = require('../echart-navbar-modules-playwright-checks');
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
-const { releaseChartLocks } = require('./chart-lock-cleanup');
+const { releaseChartLocks, pauseLockRenewal } = require('./chart-lock-cleanup');
+const { isNotePost, noteAddress } = require('./chart-note-addresses');
 
 const q = h.sqlString;
 const NOTE = '#caseManagementEntryForm textarea[name="caseNote_note"]';
@@ -25,13 +26,12 @@ async function editorFormDelete(s, chart, issueId) {
     const body = new URLSearchParams(new FormData(form));
     const token = globalThis.CarlosAjax?.getCsrfToken();
     if (!body.get('chartContext') || !token) throw new Error('The editor form has no authenticated chart context or CSRF token');
-    body.set('method', 'issueDelete');
-    body.set('caseIssueId', issue.dataset.issueId);
+    body.set('caseIssueId', `${issue.dataset.issueId}:${issue.dataset.catalogIssueId}`);
     body.set('ajax', 'true');
     body.set('CSRF-TOKEN', token);
     return { body: body.toString(), token };
   }, issueId);
-  return s.context.request.post(h.appUrl(s.config.baseUrl, '/CaseManagementEntry'), {
+  return s.context.request.post(h.appUrl(s.config.baseUrl, noteAddress('issueDelete')), {
     data: submitted.body,
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'CSRF-TOKEN': submitted.token },
     maxRedirects: 0,
@@ -175,9 +175,7 @@ async function checkIssueDeleteAtomicity(session, { applicationStatus }) {
   await savedEditor.or(chart.locator(`#edit${noteId}`)).first().waitFor({ state: 'visible' });
   if (!(await savedEditor.isVisible())) {
     const [response] = await Promise.all([
-      chart.waitForResponse(answer => answer.request().method() === 'POST'
-        && new URL(answer.url()).pathname.endsWith('/CaseManagementEntry')
-        && new URLSearchParams(answer.request().postData() || '').get('method') === 'edit'),
+      chart.waitForResponse(answer => isNotePost(answer.request(), 'edit')),
       chart.locator(`#edit${noteId}`).click(),
     ]);
     await applicationStatus(response, 200, 'Opening the saved note editor');
@@ -226,9 +224,7 @@ async function checkIssueDeleteAtomicity(session, { applicationStatus }) {
     }
   });
   await session.step('a real database failure after issue deletion rolls back the issue, note, CPP, draft and editor lock together', async () => {
-    const saved = chart.waitForResponse(answer => answer.request().method() === 'POST'
-      && new URL(answer.url()).pathname.endsWith('/CaseManagementEntry')
-      && new URLSearchParams(answer.request().postData() || '').get('method') === 'autosave');
+    const saved = chart.waitForResponse(answer => isNotePost(answer.request(), 'saveDraft'));
     saved.catch(() => {});
     await chart.evaluate(() => autoSave());
     await applicationStatus(await saved, 200, 'Owned issue-delete draft autosave');
@@ -236,6 +232,7 @@ async function checkIssueDeleteAtomicity(session, { applicationStatus }) {
     await expectValue(sql, `SELECT note FROM casemgmt_tmpsave WHERE demographic_no=${patient}
       AND provider_no=${q(provider)} AND program_id=${program} ORDER BY id DESC LIMIT 1`, draft,
     'The rollback probe did not first persist its exact recoverable draft');
+    await pauseLockRenewal([chart]);
     const locks = JSON.stringify(sql.rows(`SELECT * FROM casemgmt_note_lock WHERE demographic_no=${patient} ORDER BY id`));
     // A leaked signature for a rolled-back new note would no longer join to the
     // patient's surviving notes. Compare the exclusive fixture's full digest list.

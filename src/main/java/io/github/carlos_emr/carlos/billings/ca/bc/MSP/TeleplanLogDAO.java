@@ -35,7 +35,6 @@ import java.util.List;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.LogTeleplanTx;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * @author jay
@@ -43,9 +42,15 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 public class TeleplanLogDAO {
 
-    private LogTeleplanTxDao dao = SpringUtils.getBean(LogTeleplanTxDao.class);
+    private final LogTeleplanTxDao dao;
 
-    public TeleplanLogDAO() {
+    /**
+     * Creates a new Teleplan transaction log helper backed by the supplied DAO.
+     *
+     * @param dao LogTeleplanTxDao used to persist Teleplan transmission logs
+     */
+    public TeleplanLogDAO(LogTeleplanTxDao dao) {
+        this.dao = dao;
     }
 
     public void save(TeleplanLog tl) {

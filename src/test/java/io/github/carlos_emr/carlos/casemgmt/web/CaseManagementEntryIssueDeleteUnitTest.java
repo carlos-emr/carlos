@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -12,8 +13,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -39,7 +38,10 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.StaleNoteRevisionException;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -58,13 +60,14 @@ class CaseManagementEntryIssueDeleteUnitTest extends CarlosUnitTestBase {
     private static final String PATIENT = "101";
     private static final String TYPED = "FAKE note text\nand an addendum ";
 
-    private CaseManagementEntry2Action action;
+    private CaseManagementIssueController action;
     private MockHttpServletRequest request;
     private CaseManagementManager manager;
     private CasemgmtNoteLockDao locks;
     private CaseManagementEntryFormBean form;
     private CaseManagementNote note;
     private CaseManagementIssue issue;
+    private MockHttpServletResponse response;
 
     @BeforeEach
     void openASavedNoteWithAnUnusedIssue() {
@@ -74,7 +77,7 @@ class CaseManagementEntryIssueDeleteUnitTest extends CarlosUnitTestBase {
         request.setParameter("noteId", "501");
         request.setParameter("caseNote_note", TYPED);
         request.setParameter("sign", "off");
-        request.setParameter("caseIssueId", "71");
+        request.setParameter("caseIssueId", "71:81");
         request.setParameter("renderedIssueIdentity", "", "71:81");
         request.getSession().setAttribute("userrole", "doctor");
         ChartProgramContext.remember(request, "7");
@@ -129,17 +132,14 @@ class CaseManagementEntryIssueDeleteUnitTest extends CarlosUnitTestBase {
         form.setIssueCheckList(new ArrayList<>(List.of(unused)));
         request.getSession().setAttribute(ChartProgramContext.formKey(request, PATIENT), form);
 
-        action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
-        action.request = request;
-        action.response = new MockHttpServletResponse();
-        action.caseManagementMgr = manager;
-        injectDependency(action, "securityInfoManager", security);
-        injectDependency(action, "casemgmtNoteLockDao", locks);
-        injectDependency(action, "caseManagementIssueDao", issues);
-        doReturn(TYPED).when(action).getCaseNote_note();
-        doReturn("").when(action).getDemoName(any());
-        doReturn("").when(action).getDemoAge(any());
-        doReturn("").when(action).getDemoDOB(any());
+        response = new MockHttpServletResponse();
+        when(manager.getDemoName(any())).thenReturn("");
+        when(manager.getDemoAge(any())).thenReturn("");
+        when(manager.getDemoDOB(any())).thenReturn("");
+        createAndRegisterMock(SecObjPrivilegeDao.class);
+        createAndRegisterMock(SystemPreferencesDao.class);
+        createAndRegisterMock(ProgramDao.class);
+        action = newController(CaseManagementIssueController.class, manager, security, locks, issues);
     }
 
     @Test
@@ -152,9 +152,9 @@ class CaseManagementEntryIssueDeleteUnitTest extends CarlosUnitTestBase {
             return saved;
         });
 
-        assertThat(action.issueDelete()).isEqualTo("issueList_ajax");
+        assertThat(action.issueDelete(request, response)).isEqualTo("casemgmt/noteIssueList");
 
-        assertThat(action.response.getStatus()).isEqualTo(200);
+        assertThat(response.getStatus()).isEqualTo(200);
         assertThat(request.getAttribute("ajaxsave")).isEqualTo(600L);
         assertThat(request.getAttribute("origNoteId")).hasToString("501");
         assertThat(request.getAttribute("noteTxt")).isEqualTo(TYPED);
@@ -173,9 +173,9 @@ class CaseManagementEntryIssueDeleteUnitTest extends CarlosUnitTestBase {
         note.setId(null);
         request.setParameter("noteId", "0");
 
-        assertThat(action.issueDelete()).isEqualTo("issueList_ajax");
+        assertThat(action.issueDelete(request, response)).isEqualTo("casemgmt/noteIssueList");
 
-        verify(manager).deleteIssueById(issue);
+        verify(manager).deleteUnusedIssue(issue);
         verify(manager, never()).saveWithOwnedNoteLock(any(), any(), any());
         assertThat(request.getAttribute("ajaxsave")).isNull();
         assertThat(request.getAttribute("origNoteId")).isNull();
@@ -188,10 +188,10 @@ class CaseManagementEntryIssueDeleteUnitTest extends CarlosUnitTestBase {
                 any(), any(), any(), any(), any(), any(), eq("7"), same(issue)))
                 .thenThrow(new StaleNoteRevisionException());
 
-        assertThat(action.issueDelete()).isEqualTo("none");
+        assertThat(action.issueDelete(request, response)).isNull();
 
         verify(manager).saveWithOwnedNoteLock(any(), any(), any());
-        assertThat(action.response.getStatus()).isEqualTo(409);
+        assertThat(response.getStatus()).isEqualTo(409);
         assertThat(request.getAttribute("ajaxsave")).isNull();
         assertThat(request.getAttribute("origNoteId")).isNull();
         assertThat(form.getCaseNote().getId()).isEqualTo(501L);

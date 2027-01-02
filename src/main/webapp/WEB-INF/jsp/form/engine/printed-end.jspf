@@ -19,12 +19,13 @@
 --%>
 <%--
   Last lines on paper: the confidentiality statement of the clinic, as at the end of every other page that CARLOS prints.
-  They are here because PrivacyStatementAppendingFilter comes after Struts in web.xml and sees no page of the engine. Its
+  They are here because PrivacyStatementAppendingFilter adds nothing to pages, so it leaves out the pages of the engine. Its
   exclusions name the addresses of the two pages that include this file, so the lines stay single wherever the filter stands.
 
-  Request attribute: confidentiality, empty when the clinic has set no statement. Line breaks in it are kept.
+  Request attribute: page with a confidentiality() that is empty when the clinic has set no statement. Line breaks in it
+  are kept.
 --%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<c:if test="${not empty requestScope.confidentiality}">
-<p class="d-none d-print-block mt-3 fw-bold" id="printed-end"><carlos:encode value="${requestScope.confidentiality}" context="htmlWithBreakMarkers"/><br>END OF PRINTED DOCUMENT</p>
+<c:if test="${not empty requestScope.page.confidentiality()}">
+<p class="d-none d-print-block mt-3 fw-bold" id="printed-end"><carlos:encode value="${requestScope.page.confidentiality()}" context="htmlWithBreakMarkers"/><br>END OF PRINTED DOCUMENT</p>
 </c:if>

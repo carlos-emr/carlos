@@ -21,9 +21,18 @@
  */
 package io.github.carlos_emr.carlos.eform;
 
+import io.github.carlos_emr.carlos.eform.data.EForm;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
+import org.apache.logging.log4j.Logger;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.util.WebUtils;
 
 import jakarta.servlet.http.HttpSession;
 
@@ -36,10 +45,10 @@ import jakarta.servlet.http.HttpSession;
  * carries, together with the eForm it opens; {@link #wasIssued} lets the save accept a link only if
  * this session issued it for the signed-in provider, the patient and the eForm being saved.</p>
  *
- * <p>The windows of one session send requests at the same time, so every read and write holds one
- * class-wide lock (a session object is not guaranteed to be the same instance on every request), and
- * the stored map is replaced, never changed in place. Links are not used up: a retried save of the
- * same linked eForm must still be accepted.</p>
+ * <p>The windows of one session send requests at the same time: issued-link tracking holds one
+ * class-wide lock ({@code LOCK}) and replaces the stored map instead of mutating it in place, while
+ * linked-form result attributes synchronize on {@code WebUtils.getSessionMutex(session)}. Links are
+ * not used up: a retried save of the same linked eForm must still be accepted.</p>
  *
  * @since 2026-10-16
  */
@@ -58,7 +67,95 @@ public final class EFormOpenerLinks {
     /** Each issued link and the fid of the eForm its button opens, in issue order. */
     private record Issued(LinkedHashMap<String, String> targets) implements Serializable { }
 
+    private static final Logger logger = MiscUtils.getLogger();
+
     private EFormOpenerLinks() { }
+
+    /**
+     * The numbers of the linked forms that were saved from the buttons of an opener.
+     *
+     * @param names the buttons of the opener
+     * @param numbers the number for each button, {@code null} without one
+     * @param used the links that had a number, with this number
+     */
+    public record Results(ArrayList<String> names, ArrayList<String> numbers, Map<String, String> used) {
+
+        public void fill(EForm opener) {
+            if (!names.isEmpty()) {
+                opener.setOpenerValues(names, numbers);
+            }
+        }
+
+        /**
+         * Forgets the numbers once the opener is stored with them. After a rollback they are still there, and a newer one
+         * from another window stays.
+         */
+        public void consumeOnCommit(HttpSession session) {
+            if (used.isEmpty()) {
+                return;
+            }
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status != TransactionSynchronization.STATUS_COMMITTED) {
+                        return;
+                    }
+                    synchronized (WebUtils.getSessionMutex(session)) {
+                        used.forEach((link, number) -> {
+                            if (number.equals(session.getAttribute(link))) {
+                                session.removeAttribute(link);
+                            }
+                        });
+                    }
+                }
+            });
+        }
+    }
+
+    /** What the linked forms of an opener have left in the session. */
+    public static Results results(HttpSession session, String providerNo, int demographicNo, int openerFid,
+            List<String> buttons) {
+        Results results = new Results(new ArrayList<>(buttons), new ArrayList<>(), new LinkedHashMap<>());
+        synchronized (WebUtils.getSessionMutex(session)) {
+            for (String button : buttons) {
+                // Only a name of this form may choose an attribute of the session (CWE-501).
+                String link = checked(providerNo + "_" + demographicNo + "_" + openerFid + "_" + button);
+                String number = link == null ? null : (String) session.getAttribute(link); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- key is validated by checked()
+                results.numbers().add(number);
+                if (number != null) {
+                    results.used().put(link, number);
+                }
+            }
+        }
+        return results;
+    }
+
+    /** @return the link, or {@code null} if a request has sent something else */
+    public static String checked(String link) {
+        if (link != null && !LINK_PATTERN.matcher(link).matches()) {
+            logger.warn("Invalid eform_link parameter rejected");
+            return null;
+        }
+        return link;
+    }
+
+    /**
+     * Leaves the number of a stored form for the opener whose button has opened it. The link names the opener, so it is
+     * compared with those that this session has issued for this form, provider and patient.
+     */
+    public static void answer(HttpSession session, String sentLink, String providerNo, int demographicNo, int fid, int fdid) {
+        String link = checked(sentLink);
+        if (link == null) {
+            return;
+        }
+        if (wasIssued(session, link, providerNo, String.valueOf(demographicNo), String.valueOf(fid))) {
+            synchronized (WebUtils.getSessionMutex(session)) {
+                session.setAttribute(link, String.valueOf(fdid)); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- key validated by checked() and wasIssued(); the value is a number of CARLOS
+            }
+        } else {
+            logger.warn("Invalid eform_link rejected");
+        }
+    }
 
     /**
      * Records the link an opener's button carries and returns it. Issuing a link again (the opener

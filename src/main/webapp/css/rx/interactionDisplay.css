@@ -1,0 +1,33 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+.rx-interaction-card {
+    margin-right: 100px;
+    margin-left: 20px;
+    margin-top: 10px;
+    padding-left: 10px;
+    padding-top: 10px;
+    padding-bottom: 5px;
+    border-bottom: 2px solid gray;
+    border-right: 2px solid #999;
+    border-top: 1px solid #CCC;
+    border-left: 1px solid #CCC;
+    width: 300px;
+}
+
+.rx-interaction-minor {
+    background-color: yellow;
+}
+
+.rx-interaction-moderate {
+    background-color: orange;
+}
+
+.rx-interaction-major {
+    background-color: red;
+}
+
+.rx-interaction-unknown {
+    background-color: greenyellow;
+}

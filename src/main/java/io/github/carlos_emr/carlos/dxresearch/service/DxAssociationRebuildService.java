@@ -41,10 +41,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Disease Registry ▸ the associations page's auto-populate).
  *
  * <p>The rebuild deletes every generated entry ({@code dxresearch.association = 1}) and adds one for each certain
- * chart issue that matches an association. It used to run as separate DAO transactions from the action: a failure
- * after the delete (reading the issues, or saving one entry) left the registry with some or all generated entries
- * gone. The delete and the additions now commit or roll back together, so a failed rebuild leaves the earlier
- * entries in place.</p>
+ * chart issue that matches an association. The delete and the additions commit or roll back together, so a failed
+ * rebuild leaves the earlier entries in place.</p>
  *
  * <p>That write transaction is kept short, because the registry is used from every chart while it runs. The
  * matching (every certain issue, its issue and its association) and the ids of the generated entries are read first,

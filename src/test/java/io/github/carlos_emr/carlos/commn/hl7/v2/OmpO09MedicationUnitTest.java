@@ -15,7 +15,6 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportDrugRefere
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDrugReferenceLookupService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.IOException;
 import java.util.List;
 import java.util.Set;
@@ -28,6 +27,8 @@ import org.mockito.Mockito;
 
 @Tag("unit")
 class OmpO09MedicationUnitTest {
+    private static final OmpO09Builder.Dependencies EMPTY_DEPENDENCIES = new OmpO09Builder.Dependencies(
+            patient -> List.of(), () -> null, (patient, targets, rows) -> {}, () -> null);
     @ParameterizedTest
     @CsvSource({
             "CURRENT,10,,,",
@@ -52,7 +53,7 @@ class OmpO09MedicationUnitTest {
         OMP_O09 message = new OMP_O09();
         message.initQuickstart("OMP", "O09", "P");
         message.getORDER().getORC().getOrderControl().setValue("NW");
-        OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug);
+        OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug, EMPTY_DEPENDENCIES);
 
         PipeParser parser = new PipeParser();
         var rxo = ((OMP_O09) parser.parse(parser.encode(message))).getORDER().getRXO();
@@ -71,7 +72,7 @@ class OmpO09MedicationUnitTest {
         drug.setTakeMin(minimum);
         drug.setTakeMax(maximum);
         var rxo = new OMP_O09().getORDER().getRXO();
-        OmpO09Builder.fillRxo(rxo, drug);
+        OmpO09Builder.fillRxo(rxo, drug, EMPTY_DEPENDENCIES);
         assertThat(rxo.getRequestedGiveAmountMinimum().getValue()).isNull();
         assertThat(rxo.getRequestedGiveAmountMaximum().getValue()).isNull();
         assertThat(rxo.getProviderSPharmacyTreatmentInstructions(1).getText().getValue())
@@ -90,7 +91,7 @@ class OmpO09MedicationUnitTest {
         drug.setSpecialInstruction("Follow the original instructions");
         var rxo = new OMP_O09().getORDER().getRXO();
 
-        OmpO09Builder.fillRxo(rxo, drug);
+        OmpO09Builder.fillRxo(rxo, drug, EMPTY_DEPENDENCIES);
 
         assertThat(rxo.getRequestedGiveAmountMinimum().getValue()).isNull();
         assertThat(rxo.getRequestedGiveAmountMaximum().getValue()).isNull();
@@ -112,7 +113,7 @@ class OmpO09MedicationUnitTest {
         drug.setDosage("250.0 mg/5 mL + 31.25 mg/5 mL");
         OMP_O09 message = new OMP_O09();
         message.initQuickstart("OMP", "O09", "P");
-        OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug);
+        OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug, EMPTY_DEPENDENCIES);
         String encoded = new PipeParser().encode(message);
         String[] fields = java.util.Arrays.stream(encoded.split("\r"))
                 .filter(segment -> segment.startsWith("RXO|")).findFirst().orElseThrow().split("\\|", -1);
@@ -139,25 +140,23 @@ class OmpO09MedicationUnitTest {
             Mockito.when(reference.din()).thenReturn("known".equals(answer) ? "01234567" : "76543210");
             Mockito.when(lookup.read("01234567")).thenReturn(reference);
         }
-        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
-            beans.when(() -> SpringUtils.getBean(
-                    CdsExportDrugReferenceLookupService.class)).thenReturn(lookup);
-            OMP_O09 message = new OMP_O09();
-            message.initQuickstart("OMP", "O09", "P");
-            message.getORDER().getORC().getOrderControl().setValue("NW");
-            OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug);
-            var parser = new PipeParser();
-            var wire = (OMP_O09) parser.parse(parser.encode(message));
-            var code = wire.getORDER().getRXO().getRequestedGiveCode();
-            assertThat(code.getText().getValue()).isEqualTo("Written product name");
-            assertThat(code.getIdentifier().getValue()).isEqualTo(expectsDin ? "01234567" : null);
-            assertThat(code.getNameOfCodingSystem().getValue()).isEqualTo(expectsDin ? "DIN" : null);
-            var instructions = wire.getORDER().getRXO().getProviderSPharmacyTreatmentInstructions();
-            if (expectsDin) assertThat(instructions).isEmpty();
-            else assertThat(instructions).extracting(value -> value.getText().getValue())
-                    .containsExactly(null, "Product identifier as recorded: 01234567. Coding system unconfirmed.");
-            Mockito.verify(lookup, Mockito.times("17".equals(catalogue) ? 1 : 0)).read("01234567");
-        }
+        var dependencies = new OmpO09Builder.Dependencies(
+                patient -> List.of(), () -> lookup, (patient, targets, rows) -> {}, () -> null);
+        OMP_O09 message = new OMP_O09();
+        message.initQuickstart("OMP", "O09", "P");
+        message.getORDER().getORC().getOrderControl().setValue("NW");
+        OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug, dependencies);
+        var parser = new PipeParser();
+        var wire = (OMP_O09) parser.parse(parser.encode(message));
+        var code = wire.getORDER().getRXO().getRequestedGiveCode();
+        assertThat(code.getText().getValue()).isEqualTo("Written product name");
+        assertThat(code.getIdentifier().getValue()).isEqualTo(expectsDin ? "01234567" : null);
+        assertThat(code.getNameOfCodingSystem().getValue()).isEqualTo(expectsDin ? "DIN" : null);
+        var instructions = wire.getORDER().getRXO().getProviderSPharmacyTreatmentInstructions();
+        if (expectsDin) assertThat(instructions).isEmpty();
+        else assertThat(instructions).extracting(value -> value.getText().getValue())
+                .containsExactly(null, "Product identifier as recorded: 01234567. Coding system unconfirmed.");
+        Mockito.verify(lookup, Mockito.times("17".equals(catalogue) ? 1 : 0)).read("01234567");
     }
 
     @ParameterizedTest
@@ -190,7 +189,7 @@ class OmpO09MedicationUnitTest {
         drug.setQuantity(" NuLl ");
         drug.setUnitName("mL");
         var segment = new OMP_O09().getORDER().getRXO();
-        OmpO09Builder.fillRxo(segment, drug);
+        OmpO09Builder.fillRxo(segment, drug, EMPTY_DEPENDENCIES);
         assertThat(segment.getRequestedDispenseAmount().getValue()).isNull();
         assertThat(segment.getProviderSPharmacyTreatmentInstructions(1).getText().getValue()).isNull();
     }
@@ -203,7 +202,7 @@ class OmpO09MedicationUnitTest {
         drug.setDrugForm("Suspension");
         drug.setQuantity("1/2 bottle");
         var segment = new OMP_O09().getORDER().getRXO();
-        OmpO09Builder.fillRxo(segment, drug);
+        OmpO09Builder.fillRxo(segment, drug, EMPTY_DEPENDENCIES);
         assertThat(segment.getRequestedGiveAmountMinimum().getValue()).isNull();
         assertThat(segment.getRequestedDispenseAmount().getValue()).isNull();
         assertThat(segment.getProviderSPharmacyTreatmentInstructions(1).getText().getValue())
@@ -219,7 +218,7 @@ class OmpO09MedicationUnitTest {
         drug.setDuration(duration);
 
         var order = new OMP_O09().getORDER();
-        OmpO09Builder.fillRxo(order.getRXO(), drug);
+        OmpO09Builder.fillRxo(order.getRXO(), drug, EMPTY_DEPENDENCIES);
         OmpO09Builder.fillTq1(order, drug);
 
         assertThat(order.getRXO().getRequestedDispenseAmount().getValue()).isEqualTo(quantity);
@@ -241,7 +240,7 @@ class OmpO09MedicationUnitTest {
 
         OMP_O09 message = new OMP_O09();
         message.initQuickstart("OMP", "O09", "P");
-        OmpO09Builder.fillRxo(message.getORDER().getRXO(), rangeDrug);
+        OmpO09Builder.fillRxo(message.getORDER().getRXO(), rangeDrug, EMPTY_DEPENDENCIES);
         OmpO09Builder.fillTq1(message.getORDER(), rangeDrug);
 
         var rxo = message.getORDER().getRXO();
@@ -265,7 +264,7 @@ class OmpO09MedicationUnitTest {
         cdsDoseDrug.setDrugForm("Tablet");
         cdsDoseDrug.setCdsDoseText(" 2.50 ");
         var cdsRxo = new OMP_O09().getORDER().getRXO();
-        OmpO09Builder.fillRxo(cdsRxo, cdsDoseDrug);
+        OmpO09Builder.fillRxo(cdsRxo, cdsDoseDrug, EMPTY_DEPENDENCIES);
         assertThat(cdsRxo.getRequestedGiveAmountMinimum().getValue()).isEqualTo("2.5");
         assertThat(cdsRxo.getProviderSPharmacyTreatmentInstructions(1).getText().getValue())
                 .isEqualTo("Dose as recorded:  2.50 ");
@@ -282,7 +281,7 @@ class OmpO09MedicationUnitTest {
         OMP_O09 message = new OMP_O09();
         message.initQuickstart("OMP", "O09", "P");
         message.getORDER().getORC().getOrderControl().setValue("NW");
-        OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug);
+        OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug, EMPTY_DEPENDENCIES);
 
         PipeParser parser = new PipeParser();
         var rxo = ((OMP_O09) parser.parse(parser.encode(message))).getORDER().getRXO();
@@ -306,7 +305,7 @@ class OmpO09MedicationUnitTest {
         var message = new OMP_O09();
         message.initQuickstart("OMP", "O09", "P");
         message.getORDER().getORC().getOrderControl().setValue("NW");
-        OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug);
+        OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug, EMPTY_DEPENDENCIES);
         OmpO09Builder.fillTq1(message.getORDER(), drug);
         var parser = new PipeParser();
         var decoded = ((OMP_O09) parser.parse(parser.encode(message))).getORDER();
@@ -325,7 +324,7 @@ class OmpO09MedicationUnitTest {
         drug.setQuantity("30");
         drug.setUnitName("null");
         var rxo = new OMP_O09().getORDER().getRXO();
-        OmpO09Builder.fillRxo(rxo, drug);
+        OmpO09Builder.fillRxo(rxo, drug, EMPTY_DEPENDENCIES);
         assertThat(rxo.getRequestedDispenseAmount().getValue()).isEqualTo("30");
         assertThat(rxo.getRequestedDispenseUnits().getText().getValue()).isNull();
     }
@@ -341,7 +340,7 @@ class OmpO09MedicationUnitTest {
         OMP_O09 message = new OMP_O09();
         message.initQuickstart("OMP", "O09", "P");
         message.getORDER().getORC().getOrderControl().setValue("NW");
-        OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug);
+        OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug, EMPTY_DEPENDENCIES);
         OmpO09Builder.fillTq1(message.getORDER(), drug);
 
         PipeParser parser = new PipeParser();
@@ -367,7 +366,7 @@ class OmpO09MedicationUnitTest {
         nonNumericDose.setDurUnit("M");
         OMP_O09 msg = new OMP_O09();
         msg.initQuickstart("OMP", "O09", "P");
-        OmpO09Builder.fillRxo(msg.getORDER().getRXO(), nonNumericDose);
+        OmpO09Builder.fillRxo(msg.getORDER().getRXO(), nonNumericDose, EMPTY_DEPENDENCIES);
         OmpO09Builder.fillTq1(msg.getORDER(), nonNumericDose);
         assertThat(msg.getORDER().getRXO().getRequestedGiveCode().getIdentifier().getValue()).isNull();
         assertThat(msg.getORDER().getRXO().getRequestedGiveAmountMinimum().getValue()).isNull();
@@ -384,7 +383,7 @@ class OmpO09MedicationUnitTest {
             bounded.setTakeMax(bounds[1]);
             bounded.setExactMedicationDetails("1/2 ", "bottle", null, null);
             var rxo = new OMP_O09().getORDER().getRXO();
-            OmpO09Builder.fillRxo(rxo, bounded);
+            OmpO09Builder.fillRxo(rxo, bounded, EMPTY_DEPENDENCIES);
             assertThat(rxo.getRequestedGiveAmountMinimum().getValue()).isNull();
             assertThat(rxo.getRequestedGiveAmountMaximum().getValue()).isNull();
             assertThat(rxo.getProviderSPharmacyTreatmentInstructions(1).getText().getValue())
@@ -400,7 +399,7 @@ class OmpO09MedicationUnitTest {
             branded.setQuantity("1/2");
             branded.setUnitName("bottle");
             var brandedRxo = new OMP_O09().getORDER().getRXO();
-            OmpO09Builder.fillRxo(brandedRxo, branded);
+            OmpO09Builder.fillRxo(brandedRxo, branded, EMPTY_DEPENDENCIES);
             assertThat(brandedRxo.getRequestedGiveCode().getText().getValue()).isEqualTo("ibuprofen(Advil)");
             assertThat(brandedRxo.getProviderSPharmacyTreatmentInstructions(1).getText().getValue())
                     .isEqualTo("Quantity as recorded: 1/2 bottle");
@@ -417,7 +416,7 @@ class OmpO09MedicationUnitTest {
         customDrug.setRoute("TOP");
         customDrug.setMethod("Apply");
         var rxo = new OMP_O09().getORDER().getRXO();
-        OmpO09Builder.fillRxo(rxo, customDrug);
+        OmpO09Builder.fillRxo(rxo, customDrug, EMPTY_DEPENDENCIES);
         assertThat(rxo.getRequestedGiveCode().getText().getValue()).isEqualTo("Compounded Hydrocortisone 1%");
 
         OMP_O09 built = buildPrescription(List.of(customDrug));
@@ -491,22 +490,19 @@ class OmpO09MedicationUnitTest {
             }).when(receipts).forEachMedicationReceipt(Mockito.eq(7), Mockito.eq(Set.of("drugs/" + old.getId())), Mockito.any());
         }
 
-        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
-            beans.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(drugs);
-            beans.when(() -> SpringUtils.getBean(CdsImportPreparationDao.class)).thenReturn(receipts);
-            beans.when(() -> SpringUtils.getBean(CdsImportConfigurationService.class)).thenReturn(configuration);
-            var parser = new PipeParser();
-            var order = ((OMP_O09) parser.parse(parser.encode(buildPrescription(List.of(renewal))))).getORDER();
-            assertThat(order.getRXO().getRequestedDispenseAmount().getValue()).isEqualTo("30");
-            assertThat(order.getRXO().getRequestedDispenseUnits().getText().getValue()).isEqualTo(unconfirmed ? null : "mg");
-            var instructions = java.util.Arrays.stream(order.getRXO().getProviderSPharmacyTreatmentInstructions())
-                    .map(field -> field.getText().getValue()).filter(java.util.Objects::nonNull).toList();
-            assertThat(instructions).containsExactlyElementsOf(unconfirmed
-                    ? List.of("Dispensing unit unconfirmed. Review original prescription.") : List.of());
-            var encodedText = order.getNTE(0).getComment(0).getValue();
-            assertThat(new String(java.util.Base64.getDecoder().decode(encodedText), java.nio.charset.StandardCharsets.UTF_8))
-                    .isEqualTo("Take as directed");
-        }
+        var dependencies = OmpO09Builder.Dependencies.of(
+                drugs, Mockito.mock(CdsExportDrugReferenceLookupService.class), receipts, configuration);
+        var parser = new PipeParser();
+        var order = ((OMP_O09) parser.parse(parser.encode(buildPrescription(List.of(renewal), dependencies)))).getORDER();
+        assertThat(order.getRXO().getRequestedDispenseAmount().getValue()).isEqualTo("30");
+        assertThat(order.getRXO().getRequestedDispenseUnits().getText().getValue()).isEqualTo(unconfirmed ? null : "mg");
+        var instructions = java.util.Arrays.stream(order.getRXO().getProviderSPharmacyTreatmentInstructions())
+                .map(field -> field.getText().getValue()).filter(java.util.Objects::nonNull).toList();
+        assertThat(instructions).containsExactlyElementsOf(unconfirmed
+                ? List.of("Dispensing unit unconfirmed. Review original prescription.") : List.of());
+        var encodedText = order.getNTE(0).getComment(0).getValue();
+        assertThat(new String(java.util.Base64.getDecoder().decode(encodedText), java.nio.charset.StandardCharsets.UTF_8))
+                .isEqualTo("Take as directed");
     }
 
     @ParameterizedTest
@@ -519,16 +515,14 @@ class OmpO09MedicationUnitTest {
         var replacement = dispensingOrder(42, "2026-01-03 09:00:00");
         replacement.setUnitName(replacementUnit);
         var chart = new java.util.ArrayList<>(List.of(imported, earlier));
-        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
-            stubDispensingHistory(beans, chart);
-            assertReprintedQuantity(earlier, "mL", false);
-            imported.archive(Drug.REPRESCRIBED, replacement.getCreateDate());
-            chart.add(replacement);
-            boolean inherited = "mL".equals(replacementUnit);
-            // Without a same-unit replacement at the archive, the earlier row could have copied the import.
-            assertReprintedQuantity(earlier, inherited ? "mL" : null, !inherited);
-            assertReprintedQuantity(replacement, inherited ? null : replacementUnit, inherited);
-        }
+        var dependencies = dispensingHistory(chart);
+        assertReprintedQuantity(earlier, "mL", false, dependencies);
+        imported.archive(Drug.REPRESCRIBED, replacement.getCreateDate());
+        chart.add(replacement);
+        boolean inherited = "mL".equals(replacementUnit);
+        // Without a same-unit replacement at the archive, the earlier row could have copied the import.
+        assertReprintedQuantity(earlier, inherited ? "mL" : null, !inherited, dependencies);
+        assertReprintedQuantity(replacement, inherited ? null : replacementUnit, inherited, dependencies);
     }
 
     @Test
@@ -544,11 +538,9 @@ class OmpO09MedicationUnitTest {
         var independent = dispensingOrder(42, "2026-01-03 09:00:00");
         imported.archive(Drug.REPRESCRIBED, independent.getCreateDate());
 
-        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
-            stubDispensingHistory(beans, List.of(imported, renewal, independent));
-            assertReprintedQuantity(renewal, null, true);
-            assertReprintedQuantity(independent, "mL", false);
-        }
+        var dependencies = dispensingHistory(List.of(imported, renewal, independent));
+        assertReprintedQuantity(renewal, null, true, dependencies);
+        assertReprintedQuantity(independent, "mL", false, dependencies);
     }
 
     @ParameterizedTest
@@ -559,11 +551,10 @@ class OmpO09MedicationUnitTest {
         imported.archive(Drug.REPRESCRIBED, java.sql.Timestamp.valueOf("2026-01-03 09:00:00"));
         var selected = dispensingOrder(41, created);
         var chart = simultaneous ? List.of(imported, selected, dispensingOrder(42, created)) : List.of(imported, selected);
-        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
-            stubDispensingHistory(beans, chart);
-            var result = CdsImportedDispenseUnitResolver.resolveWithHistory(List.of(selected), patient -> chart);
-            assertThat(result.state(selected)).isEqualTo(CdsImportedDispenseUnitResolver.State.UNCONFIRMED);
-        }
+        var dependencies = dispensingHistory(chart);
+        var result = CdsImportedDispenseUnitResolver.resolveWithHistory(
+                List.of(selected), patient -> chart, dependencies.receipts(), dependencies.baselineKeys());
+        assertThat(result.state(selected)).isEqualTo(CdsImportedDispenseUnitResolver.State.UNCONFIRMED);
     }
 
     @ParameterizedTest
@@ -575,13 +566,11 @@ class OmpO09MedicationUnitTest {
         imported.archive(Drug.REPRESCRIBED, java.sql.Timestamp.valueOf("2026-01-03 09:00:00"));
         var selected = dispensingOrder(41, created);
         if (archived != null) selected.archive(Drug.REPRESCRIBED, java.sql.Timestamp.valueOf(archived));
-        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
-            stubDispensingHistory(beans, List.of(imported, selected));
-            assertReprintedQuantity(selected, "mL", false);
-        }
+        var dependencies = dispensingHistory(List.of(imported, selected));
+        assertReprintedQuantity(selected, "mL", false, dependencies);
     }
 
-    private static void stubDispensingHistory(org.mockito.MockedStatic<SpringUtils> beans, List<Drug> chart) throws Exception {
+    private static OmpO09Builder.Dependencies dispensingHistory(List<Drug> chart) throws Exception {
         var drugs = Mockito.mock(DrugDao.class);
         Mockito.when(drugs.findByDemographicId(7)).thenReturn(chart);
         var receipts = Mockito.mock(CdsImportPreparationDao.class);
@@ -593,9 +582,8 @@ class OmpO09MedicationUnitTest {
             call.<Consumer<MedicationReceipt>>getArgument(2).accept(oldReceipt);
             return null;
         }).when(receipts).forEachMedicationReceipt(Mockito.eq(7), Mockito.eq(Set.of("drugs/40")), Mockito.any());
-        beans.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(drugs);
-        beans.when(() -> SpringUtils.getBean(CdsImportPreparationDao.class)).thenReturn(receipts);
-        beans.when(() -> SpringUtils.getBean(CdsImportConfigurationService.class)).thenReturn(configuration);
+        return OmpO09Builder.Dependencies.of(
+                drugs, Mockito.mock(CdsExportDrugReferenceLookupService.class), receipts, configuration);
     }
 
     private static Drug dispensingOrder(int id, String created) {
@@ -610,9 +598,10 @@ class OmpO09MedicationUnitTest {
         return drug;
     }
 
-    private static void assertReprintedQuantity(Drug drug, String expectedUnit, boolean unconfirmed) throws Exception {
+    private static void assertReprintedQuantity(Drug drug, String expectedUnit, boolean unconfirmed,
+            OmpO09Builder.Dependencies dependencies) throws Exception {
         var parser = new ca.uhn.hl7v2.parser.PipeParser();
-        var order = ((OMP_O09) parser.parse(parser.encode(buildPrescription(List.of(drug))))).getORDER();
+        var order = ((OMP_O09) parser.parse(parser.encode(buildPrescription(List.of(drug), dependencies)))).getORDER();
         var rxo = order.getRXO();
         assertThat(rxo.getRequestedDispenseAmount().getValue()).isEqualTo(drug.getQuantity());
         assertThat(rxo.getRequestedDispenseUnits().getText().getValue()).isEqualTo(expectedUnit);
@@ -622,6 +611,10 @@ class OmpO09MedicationUnitTest {
     }
 
     private static OMP_O09 buildPrescription(List<Drug> drugs) throws Exception {
+        return buildPrescription(drugs, EMPTY_DEPENDENCIES);
+    }
+
+    private static OMP_O09 buildPrescription(List<Drug> drugs, OmpO09Builder.Dependencies dependencies) throws Exception {
         var prescription = new io.github.carlos_emr.carlos.commn.model.Prescription() {
             @Override
             public Integer getId() {
@@ -641,7 +634,7 @@ class OmpO09MedicationUnitTest {
         patient.setLastName("Patient");
         patient.setFirstName("Test");
         patient.setSex("F");
-        return OmpO09Builder.makeOmpO09(clinic, provider, patient, prescription, drugs);
+        return OmpO09Builder.makeOmpO09(clinic, provider, patient, prescription, drugs, dependencies);
     }
 
     @ParameterizedTest
@@ -661,19 +654,18 @@ class OmpO09MedicationUnitTest {
             Mockito.when(reference.din()).thenReturn("01234567");
             Mockito.when(lookup.read("01234567")).thenReturn(reference);
         }
-        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
-            beans.when(() -> SpringUtils.getBean(CdsExportDrugReferenceLookupService.class)).thenReturn(lookup);
-            var parser = new PipeParser();
-            var order = (OMP_O09) parser.parse(parser.encode(buildPrescription(List.of(selected, custom, selected))));
-            for (int index : List.of(0, 2)) {
-                var code = order.getORDER(index).getRXO().getRequestedGiveCode();
-                assertThat(code.getIdentifier().getValue()).isEqualTo(known ? "01234567" : null);
-            }
-            var local = order.getORDER(1).getRXO().getRequestedGiveCode();
-            assertThat(local.getIdentifier().getValue()).isNull();
-            assertThat(local.getText().getValue()).isEqualTo("Local product");
-            Mockito.verify(lookup).read("01234567");
+        var dependencies = new OmpO09Builder.Dependencies(
+                patient -> List.of(), () -> lookup, (patient, targets, rows) -> {}, () -> null);
+        var parser = new PipeParser();
+        var order = (OMP_O09) parser.parse(parser.encode(buildPrescription(List.of(selected, custom, selected), dependencies)));
+        for (int index : List.of(0, 2)) {
+            var code = order.getORDER(index).getRXO().getRequestedGiveCode();
+            assertThat(code.getIdentifier().getValue()).isEqualTo(known ? "01234567" : null);
         }
+        var local = order.getORDER(1).getRXO().getRequestedGiveCode();
+        assertThat(local.getIdentifier().getValue()).isNull();
+        assertThat(local.getText().getValue()).isEqualTo("Local product");
+        Mockito.verify(lookup).read("01234567");
     }
 
     @Test
@@ -692,11 +684,11 @@ class OmpO09MedicationUnitTest {
         var reference = Mockito.mock(CdsExportDrugReferenceDto.class);
         Mockito.when(reference.din()).thenReturn("07654321");
         Mockito.when(lookup.read("07654321")).thenReturn(reference);
-        try (var beans = Mockito.mockStatic(SpringUtils.class);
-                var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(OmpO09Builder.class)) {
-            beans.when(() -> SpringUtils.getBean(CdsExportDrugReferenceLookupService.class)).thenReturn(lookup);
+        var dependencies = new OmpO09Builder.Dependencies(
+                patient -> List.of(), () -> lookup, (patient, targets, rows) -> {}, () -> null);
+        try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(OmpO09Builder.class)) {
             var parser = new PipeParser();
-            var message = (OMP_O09) parser.parse(parser.encode(buildPrescription(List.of(selected, other, selected))));
+            var message = (OMP_O09) parser.parse(parser.encode(buildPrescription(List.of(selected, other, selected), dependencies)));
             assertThat(message.getORDERReps()).isEqualTo(3);
             for (int index : List.of(0, 2)) {
                 var rxo = message.getORDER(index).getRXO();
@@ -732,7 +724,7 @@ class OmpO09MedicationUnitTest {
         var message = new OMP_O09();
         message.initQuickstart("OMP", "O09", "P");
         message.getORDER().getORC().getOrderControl().setValue("NW");
-        OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug);
+        OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug, EMPTY_DEPENDENCIES);
         OmpO09Builder.fillTq1(message.getORDER(), drug);
         var parser = new PipeParser();
         String wire = parser.encode(message);

@@ -57,13 +57,24 @@ public class ConsultationSignatureService {
     private final DigitalSignatureManager digitalSignatureManager;
     private final SecurityInfoManager securityInfoManager;
     private final ConsultationRequestDao consultationRequestDao;
+    private final io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao systemPreferencesDao;
 
+    /**
+     * Creates the consultation signature service with its required collaborators.
+     *
+     * @param digitalSignatureManager DigitalSignatureManager signature persistence manager
+     * @param securityInfoManager SecurityInfoManager privilege checker
+     * @param consultationRequestDao ConsultationRequestDao consultation persistence DAO
+     * @param systemPreferencesDao SystemPreferencesDao clinic preference DAO
+     */
     @Autowired
     public ConsultationSignatureService(DigitalSignatureManager digitalSignatureManager, SecurityInfoManager securityInfoManager,
-                                        ConsultationRequestDao consultationRequestDao) {
+                                        ConsultationRequestDao consultationRequestDao,
+                                        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao systemPreferencesDao) {
         this.digitalSignatureManager = digitalSignatureManager;
         this.securityInfoManager = securityInfoManager;
         this.consultationRequestDao = consultationRequestDao;
+        this.systemPreferencesDao = systemPreferencesDao;
     }
 
     /**
@@ -260,9 +271,7 @@ public class ConsultationSignatureService {
             MiscUtils.getLogger().debug("No session - consultation stamp not saved");
             return ConsultationStampOutcome.of(ConsultationStampOutcome.Status.NO_SESSION);
         }
-        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
-                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
-        if (prefs == null || !prefs.isReadBooleanPreference(
+        if (systemPreferencesDao == null || !systemPreferencesDao.isReadBooleanPreference(
                 io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures)) {
             MiscUtils.getLogger().debug("Digital signatures disabled for clinic - consultation stamp not saved");
             return ConsultationStampOutcome.of(ConsultationStampOutcome.Status.SIGNATURES_DISABLED);

@@ -9,8 +9,16 @@ const web = path.join(__dirname, '../src/main/webapp');
 
 // An electronic referral in the inbox is a received HL7 message, not a consultation request of this
 // clinic, so only the HL7 viewer can show it.
-for (const page of ['share/javascript/oscarMDSIndex.js', 'WEB-INF/jsp/oscarMDS/documentsInQueues.jsp']) {
+for (const [page, linkedFromJsp] of [
+  ['share/javascript/oscarMDSIndex.js', null],
+  ['js/mds/documentsInQueues.js', 'WEB-INF/jsp/oscarMDS/documentsInQueues.jsp'],
+]) {
   test(`${path.basename(page)} opens a received referral in the HL7 viewer`, () => {
+    if (linkedFromJsp) {
+      const jsp = fs.readFileSync(path.join(web, linkedFromJsp), 'utf8');
+      assert.match(jsp, new RegExp(`<carlos:script\\s+src="/${page.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`));
+      assert.doesNotMatch(jsp, /function\s+popupConsultation\s*\(/);
+    }
     const source = fs.readFileSync(path.join(web, page), 'utf8');
     const start = source.indexOf('function popupConsultation(');
     const end = source.indexOf('function checkType(', start);

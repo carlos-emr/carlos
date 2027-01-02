@@ -44,12 +44,14 @@ async function workflow(s) {
         const edit = await ui.clickOpensPopup(schedule, link, { context, recorder, label: 'group-paste-edit' });
         await edit.waitForLoadState('networkidle');
         const closed = edit.waitForEvent('close');
-        await edit.locator('a[onclick*="appointmentcopyrecord"]').click();
+        await edit.locator('button[data-on-click="appointmentEdit.copy"], a[onclick*="appointmentcopyrecord"]').click();
         await closed;
         const slot = schedule.locator(`a.adhour[onclick*="provider_no=${fixture.providerNo}&"]`).filter({ hasText: '11:00' }).first();
         popup = await ui.clickOpensPopup(schedule, slot, { context, recorder, label: 'group-paste-add' });
         await popup.waitForLoadState('networkidle');
-        if (!(await popup.locator('#pasteButton').getAttribute('onclick')).includes('true')) {
+        const pasteBtn = popup.locator('#pasteButton');
+        const pasteFlag = (await pasteBtn.getAttribute('data-multiple-same-day-group-appt')) ?? (await pasteBtn.getAttribute('onclick')) ?? '';
+        if (!pasteFlag.includes('true')) {
             throw new h.SkipCheck('Requires allowMultipleSameDayGroupAppt=no');
         }
         if (!await popup.evaluate(() => typeof updatePageLock === 'function')) {
@@ -62,7 +64,7 @@ async function workflow(s) {
         h.assert(await popup.locator('#demographic_no').inputValue() === patient, 'The copied patient was lost');
     });
     await s.step('the scheduled lock refresh preserves the restriction and writes no booking', async () => {
-        const refreshed = popup.waitForResponse(response => response.url().includes('/PageMonitoringService')
+        const refreshed = popup.waitForResponse(response => response.url().includes('/PageMonitoringUpdate')
             && response.request().method() === 'POST');
         await popup.evaluate(() => {
             // The notification is replaced in the refresh callback before visibility is updated.

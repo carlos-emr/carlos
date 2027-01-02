@@ -28,44 +28,22 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConTitlebar" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.consult" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.consult");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<fmt:message key="encounter.oscarConsultationRequest.config.AddService.serviceNameEmpty" var="serviceNameEmptyMsg"/>
+<fmt:message key="encounter.oscarConsultationRequest.config.AddService.btnAddService" var="btnAddServiceLabel"/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/encounter/carlosConsultationConfig.js" defer="defer"/>
         <title><fmt:message key="encounter.oscarConsultationRequest.config.AddService.title"/></title>
-        <script>
-            function checkServiceName() {
-                var service = document.forms[0].service;
-                if (service.value.trim() == "") {
-                    alert("<fmt:message key="encounter.oscarConsultationRequest.config.AddService.serviceNameEmpty"/>");
-                    service.focus();
-                    return false;
-                } else return true;
-            }
-        </script>
     </head>
 
     <body>
@@ -76,54 +54,45 @@
             </h5>
         </div>
 
-<%
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-        <div class="action-errors">
-            <ul>
-                <% for (String error : actionErrors) { %>
-                    <li><carlos:encode value='<%= error %>' context="html"/></li>
-                <% } %>
-            </ul>
-        </div>
-<% } %>
+        <c:if test="${not empty actionErrors}">
+            <div class="action-errors">
+                <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+            </div>
+        </c:if>
 
         <div class="row">
             <div class="col-md-3 consult-sidebar">
-                <%
-                    EctConTitlebar titlebar = new EctConTitlebar(request);
-                    out.print(titlebar.estBar(request));
-                %>
+                <nav class="nav nav-pills flex-column">
+                    <c:forEach items="${page.navItems}" var="item">
+                        <a href="${carlos:forHtmlAttribute(item.href)}" class="nav-link${item.active ? ' active' : ''}"<c:if test="${item.active}"> aria-current="page"</c:if>><fmt:message key="${item.labelKey}"/></a>
+                    </c:forEach>
+                </nav>
             </div>
 
             <div class="col-md-9">
-                <%
-                    String added = (String) request.getAttribute("SERVADD");
-                    if (added != null) {
-                %>
-                <div class="alert alert-success">
-                    <fmt:message key="encounter.oscarConsultationRequest.config.AddService.msgServiceAdded">
-                        <%-- fmt:message does not escape its parameters; the name is user-entered. --%>
-                        <fmt:param value="<%= SafeEncode.forHtmlContent(added) %>" />
-                    </fmt:message>
-                </div>
-                <% } %>
+                <c:if test="${not empty page.added}">
+                    <div class="alert alert-success">
+                        <fmt:message key="encounter.oscarConsultationRequest.config.AddService.msgServiceAdded" var="msgServiceAdded">
+                            <fmt:param value="${page.added}"/>
+                        </fmt:message>
+                        <carlos:encode value="${msgServiceAdded}"/>
+                    </div>
+                </c:if>
 
-                <form action="${pageContext.request.contextPath}/encounter/AddService" method="post" onsubmit="return checkServiceName();">
-                    <%-- One service per rendering (issue #4225): a reload of this page after an add, or a
-                         repeated Add, ends as the first add did. Each rendering, the confirmation included,
-                         gets its own token, so adding another service still works. --%>
-                    <input type="hidden" name="<%= FormSubmissionGuard.PARAMETER %>"
-                           value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.CONSULTATION_SERVICE_ADD, null) %>' context="htmlAttribute"/>"/>
+                <form action="${pageContext.request.contextPath}/encounter/AddService" method="post"
+                      data-on-submit="encounter.config.validateServiceName"
+                      data-empty-message="${carlos:forHtmlAttribute(serviceNameEmptyMsg)}">
+                    <c:if test="${not empty page.submissionToken}">
+                        <input type="hidden" name="${carlos:forHtmlAttribute(page.submissionTokenParameter)}"
+                               value="${carlos:forHtmlAttribute(page.submissionToken)}"/>
+                    </c:if>
                     <div class="row mb-3">
                         <div class="col-md-5">
                             <label for="service" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddService.service"/></label>
-                            <input type="text" name="service" id="service" class="form-control"/>
+                            <input type="text" name="service" id="service" maxlength="255" class="form-control" value="${carlos:forHtmlAttribute(page.service)}"/>
                         </div>
                     </div>
-                    <input type="submit" class="btn btn-primary"
-                           value="<fmt:message key="encounter.oscarConsultationRequest.config.AddService.btnAddService"/>"/>
+                    <input type="submit" class="btn btn-primary" value="${carlos:forHtmlAttribute(btnAddServiceLabel)}"/>
                 </form>
             </div>
         </div>

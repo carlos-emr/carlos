@@ -18,13 +18,13 @@ function createIncomingPreviewFixture(session,{names,cache}) {
     assert(!prefixes.some(prefix=>name.startsWith(prefix)),'Owned preview-cache namespace already exists');
     const file=path.join(cache,name),value=readRegular(file);assert(value,'Cache entry disappeared during inventory');before.set(name,hash(value.bytes));
   }
-  function matches(url) {return url.origin===base.origin&&url.pathname===base.pathname.replace(/\/$/,'')+'/documentManager/ManageDocument'
-    &&url.searchParams.get('method')==='viewIncomingDocPageAsImage'&&names.includes(url.searchParams.get('pdfName'));}
+  function matches(url) {return url.origin===base.origin&&url.pathname===base.pathname.replace(/\/$/,'')+'/documentManager/ManageDocumentViewIncomingPageImage'
+    &&names.includes(url.searchParams.get('pdfName'));}
   function validate(request) {
     const url=new URL(request.url()),name=url.searchParams.get('pdfName'),number=url.searchParams.get('curPage');
     assert(matches(url)&&request.method()==='GET'&&/^[1-9]\d*$/.test(number)
       &&url.searchParams.get('pdfDir')==='File'&&url.searchParams.get('queueId')==='1'
-      &&['method','pdfName','curPage','pdfDir','queueId'].every(key=>url.searchParams.getAll(key).length===1),'Preview request left its owned document/page/queue');
+      &&['pdfName','curPage','pdfDir','queueId'].every(key=>url.searchParams.getAll(key).length===1),'Preview request left its owned document/page/queue');
     return {name,number};
   }
   function capture(request,result) {

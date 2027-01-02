@@ -1,0 +1,428 @@
+/**
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ * <p>
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ * <p>
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * <p>
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
+ 
+ * <p>
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ */
+
+
+package io.github.carlos_emr.carlos.messenger.pageUtil;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.ResourceBundle;
+import java.util.Set;
+
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.apache.logging.log4j.Logger;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.MessageTbl;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.messenger.service.MessageDeliveryService;
+import io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPdfConfiguration.ChartNotesAudit;
+import io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPdfConfiguration.EncounterPrinter;
+import io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPdfConfiguration.PdfConverter;
+import io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPdfConfiguration.RouteRenderer;
+import io.github.carlos_emr.carlos.messenger.pageUtil.MsgPdfAttachmentResolver.Attachment;
+import io.github.carlos_emr.carlos.messenger.pageUtil.MsgPdfAttachmentResolver.Item;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+
+/**
+ * Renders a patient's chart items to PDF for the Messenger attachment chooser: streams one item
+ * back as a preview ({@code messenger/PreviewChartItem}), or stages every ticked item for the compose
+ * window that opened the chooser ({@code messenger/Doc2PDF}, {@link MsgAttachmentStaging}).
+ *
+ * <p><b>The request names items, never HTML.</b> The chooser posts the patient
+ * ({@code demographic_no}) and item keys ({@code item}, or the {@code previewItem});
+ * {@link MsgPdfAttachmentResolver} maps each key to a fixed internal
+ * route, which is included in this request and captured, and the captured page is what becomes
+ * the PDF. This replaces the legacy design in which the browser loaded each page into a hidden
+ * frame and posted its {@code innerHTML} back as {@code srcText}: that let any {@code _msg}
+ * writer store arbitrary markup as a "chart PDF", and the front-door WAF refused the posted page
+ * (it carries its own {@code <script>} blocks) so the feature 403'd on packaged installs
+ * (carlos-emr/carlos#4133). Nothing here needs a WAF exclusion.</p>
+ *
+ * <p><b>Authorization.</b> {@code _msg} write and POST, as before; access to the named patient's
+ * record; and, per item, read on the security object that item's route requires
+ * ({@link Item#securityObjects()}). The per-item check runs here, before the include, because an
+ * included gate action that refuses would render the error page into the capture and that page
+ * would be stored as the "PDF".</p>
+ *
+ * <p><b>The chart notes</b> (#5856) are the one item with no route: they are printed by the
+ * modern chart's own print ({@link MsgEncounterPdfComposer}), which makes the PDF itself, after the
+ * same checks the chart print makes. A chart the print cannot show in full is refused with 409, and
+ * nothing is staged. Attached chart notes are audited as a chart print sent through Messenger, just
+ * before they are staged; previewed ones as a Messenger preview, before the first byte is sent.</p>
+ *
+ * <p><b>Which message.</b> The chooser posts the key of the compose window that opened it
+ * ({@code attachmentKey}), and the PDFs are staged under that key with the patient they were
+ * rendered for. They used to be stored on the login-wide {@link MsgSessionBean}, so with two
+ * compose windows open they went out with whichever message was sent next (issue #4673).</p>
+ *
+ * @since 2005
+ * @see MsgPdfAttachmentResolver
+ * @see MsgSessionBean
+ */
+@Controller
+public class MsgAttachPDFController {
+
+    private static final Logger logger = MiscUtils.getLogger();
+
+    private final SecurityInfoManager securityInfoManager;
+    private final DemographicManager demographicManager;
+    private final MsgPdfAttachmentResolver resolver;
+    private final RouteRenderer routeRenderer;
+    private final PdfConverter pdfConverter;
+    private final EncounterPrinter encounterPrinter;
+    private final ChartNotesAudit chartNotesAudit;
+
+    public MsgAttachPDFController(SecurityInfoManager securityInfoManager, DemographicManager demographicManager,
+                        MsgPdfAttachmentResolver resolver, RouteRenderer routeRenderer, PdfConverter pdfConverter,
+                        EncounterPrinter encounterPrinter, ChartNotesAudit chartNotesAudit) {
+        this.securityInfoManager = securityInfoManager;
+        this.demographicManager = demographicManager;
+        this.resolver = resolver;
+        this.routeRenderer = routeRenderer;
+        this.pdfConverter = pdfConverter;
+        this.encounterPrinter = encounterPrinter;
+        this.chartNotesAudit = chartNotesAudit;
+    }
+
+    /** The patient has to exist as a number, and the user has to have access to the record. */
+    private void requirePatientAccess(LoggedInInfo user, int demographicNo) {
+        if (demographicNo <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        if (!securityInfoManager.isAllowedAccessToPatientRecord(user, demographicNo)) {
+            throw new SecurityException("missing required patient access");
+        }
+    }
+
+    /**
+     * Negotiated across every Accept-Language preference (English otherwise), as the chooser's labels are:
+     * request.getLocale() keeps only the first and would let the stored titles fall back to the server locale instead.
+     */
+    private static ResourceBundle labels(HttpServletRequest request) {
+        return MsgPdfAttachmentResolver.labels(LocaleUtils.resolveBundleLocale(request));
+    }
+
+    /**
+     * The patient's display name for the demographic item's title. Looked up only for that item
+     * and only after its own privilege check: {@link DemographicManager#getDemographic} enforces
+     * {@code _demographic} read, which a user attaching only prescriptions or the encounter need
+     * not hold.
+     *
+     * @return the name, or {@code null} when the patient does not exist
+     */
+    private String patientName(LoggedInInfo loggedInInfo, int demographicNo) {
+        Demographic demographic = demographicManager.getDemographic(loggedInInfo, String.valueOf(demographicNo));
+        return demographic == null ? null : demographic.getLastName() + ", " + demographic.getFirstName();
+    }
+
+    /** Sends one item of the chart as a PDF. */
+    @PostMapping("/messenger/PreviewChartItem")
+    @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
+    public String preview(@RequestParam("demographic_no") int demographicNo, @RequestParam String previewItem,
+            HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo) throws IOException {
+        requirePatientAccess(loggedInInfo, demographicNo);
+        Optional<Item> item = Item.fromKey(previewItem);
+        if (item.isEmpty()) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown attachment item");
+            return null;
+        }
+        // Authorize before resolving: resolving the encounter item looks the chart up, and a
+        // caller without _eChart read must not learn from the response whether one exists.
+        requireItemPrivilege(loggedInInfo, item.get(), demographicNo);
+        String patientName = "";
+        if (item.get() == Item.DEMOGRAPHIC) {
+            patientName = patientName(loggedInInfo, demographicNo);
+            if (patientName == null) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND, "Patient not found");
+                return null;
+            }
+        }
+        Optional<Attachment> attachment = resolver.resolve(item.get(), demographicNo, patientName, labels(request));
+        if (attachment.isEmpty()) {
+            return attachmentUnavailable(request, response);
+        }
+        if (item.get().printsOwnPdf()) {
+            // A preview must fit the same record as attaching the chart notes by themselves.
+            long budget = chartNotesByteBudget(List.of(attachment.get()), new String[1], 0);
+            byte[] pdf;
+            try {
+                pdf = printOwnPdf(request, attachment.get(), demographicNo, loggedInInfo, budget);
+            } catch (MsgEncounterPdfComposer.PrintTooLargeException tooLarge) {
+                // Nothing has been shown, so nothing is audited. Sizes only.
+                logger.warn("Refused a chart notes preview: the print passed the {} bytes a message can carry", budget);
+                response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, MsgAttachmentStaging.PDFS_TOO_LARGE);
+                return null;
+            } catch (CdsLegacyProjectionException unsupported) {
+                response.sendError(HttpServletResponse.SC_CONFLICT, unsupported.getMessage());
+                return null;
+            }
+            if (pdf == null) {
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "PDF generation failed");
+                return null;
+            }
+            // The full chart print reaches the browser, so it is audited as the chart's own Print is: before the
+            // first byte, strictly. If it cannot be recorded it throws, and nothing is sent.
+            chartNotesAudit.record(loggedInInfo, demographicNo, true);
+            pdfConverter.streamPdfBytes(response, pdf);
+            return null;
+        }
+        String html = render(request, response, attachment.get(), demographicNo, loggedInInfo);
+        if (html == null) {
+            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "PDF generation failed");
+            return null;
+        }
+        pdfConverter.streamPdf(request, response, html);
+        return null;
+    }
+
+    /** Attaches every ticked item to the message, then the page closes the chooser and refreshes the compose window. */
+    @PostMapping(value = "/messenger/Doc2PDF", params = "!isPreview")
+    @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
+    public String attach(@ModelAttribute MsgAttachPDFForm form, HttpServletRequest request,
+            HttpServletResponse response, LoggedInInfo loggedInInfo) throws IOException {
+        int demographicNo = form.demographic_no() == null ? 0 : form.demographic_no();
+        requirePatientAccess(loggedInInfo, demographicNo);
+        if (!MsgAttachmentStaging.isKey(form.attachmentKey())) {
+            // The chooser is opened from a compose window and posts that window's key; without one
+            // there is no message to attach to.
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "No message is being composed");
+            return null;
+        }
+
+        // Resolve and authorize every ticked item before staging anything, so a refusal leaves
+        // the message's existing attachments as they were. Unknown keys are ignored, duplicates
+        // collapse, and items render in the chooser's order.
+        Set<Item> selected = EnumSet.noneOf(Item.class);
+        if (form.item() != null) {
+            form.item().forEach(key -> Item.fromKey(key).ifPresent(selected::add));
+        }
+        for (Item item : selected) {
+            requireItemPrivilege(loggedInInfo, item, demographicNo);
+        }
+        String patientName = "";
+        if (selected.contains(Item.DEMOGRAPHIC)) {
+            patientName = patientName(loggedInInfo, demographicNo);
+            if (patientName == null) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND, "Patient not found");
+                return null;
+            }
+        }
+
+        // Resolve every item, then render, and only then replace the set, so a failure part-way through
+        // (an exception from a lookup, say) leaves the message's existing attachments as they were.
+        List<Item> order = new ArrayList<>(selected);
+        List<Attachment> attachments = new ArrayList<>();
+        ResourceBundle labels = labels(request);
+        for (Item item : order) {
+            Optional<Attachment> attachment = resolver.resolve(item, demographicNo, patientName, labels);
+            if (attachment.isEmpty()) {
+                // A stale chooser must not silently remove an item the sender explicitly selected.
+                return attachmentUnavailable(request, response);
+            }
+            attachments.add(attachment.get());
+        }
+        // The routed items are rendered first, so the chart print, the one item that can be as large as
+        // the whole chart, knows how much of the message is left for it: its finished PDF is refused before
+        // it is read into memory, copied or Base64-encoded (#6161 review). The print still renders and merges
+        // on disk first, as the chart's own Print does. The stored order stays the chooser's.
+        String[] pdfs = new String[order.size()];
+        int chartIndex = -1;
+        for (int i = 0; i < order.size(); i++) {
+            if (order.get(i).printsOwnPdf()) {
+                chartIndex = i;
+            } else {
+                String html = render(request, response, attachments.get(i), demographicNo, loggedInInfo);
+                pdfs[i] = html == null ? null : pdfConverter.toBase64Pdf(request, response, html);
+            }
+        }
+        boolean chartNotesPrinted = false;
+        if (chartIndex >= 0) {
+            long budget = chartNotesByteBudget(attachments, pdfs, chartIndex);
+            byte[] printed;
+            try {
+                printed = printOwnPdf(request, attachments.get(chartIndex), demographicNo, loggedInInfo, budget);
+            } catch (CdsLegacyProjectionException unsupported) {
+                // Nothing staged yet: the message keeps the attachments it had.
+                response.sendError(HttpServletResponse.SC_CONFLICT, unsupported.getMessage());
+                return null;
+            } catch (MsgEncounterPdfComposer.PrintTooLargeException tooLarge) {
+                // Refused before it was read into memory, copied or encoded. Nothing is staged and
+                // nothing has left the chart, so nothing is audited. Sizes only.
+                logger.warn("Refused chart notes for a message: the print passed the {} bytes left of {}",
+                        budget, MessageTbl.PDF_ATTACHMENT_MAX_BYTES);
+                response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, MsgAttachmentStaging.PDFS_TOO_LARGE);
+                return null;
+            }
+            pdfs[chartIndex] = printed == null ? null : Base64.getEncoder().encodeToString(printed);
+            chartNotesPrinted = printed != null;
+        }
+
+        // Attach replaces this message's chart-PDF set with exactly what is ticked now (ticking
+        // nothing clears it). Only the PDFs: transferred chart items attached another way stay.
+        // The records are built in the stored format by a scratch MsgSessionBean; its counter
+        // numbers each entry's FILE_ID (0, 1, ...), which the recipient's viewer uses to tell the
+        // stored PDFs apart.
+        MsgSessionBean records = new MsgSessionBean();
+        for (int i = 0; i < attachments.size(); i++) {
+            appendPdfRecord(records, i, pdfs[i], attachments.get(i).title());
+        }
+        String stored = records.getPDFAttachment();
+        if (!MessageDeliveryService.pdfRecordsFit(stored)) {
+            // The column cuts a longer text off without a word and the last PDF would arrive in two. Nothing is
+            // staged, so what was attached before stays; only sizes are logged.
+            logger.warn("Refused chart PDFs of {} bytes: a message holds {}", stored.length(),
+                    MessageTbl.PDF_ATTACHMENT_MAX_BYTES);
+            response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, MsgAttachmentStaging.PDFS_TOO_LARGE);
+            return null;
+        }
+        if (chartNotesPrinted) {
+            // The chart notes leave the chart here. Strict: if this cannot be recorded it throws, and
+            // nothing is staged.
+            chartNotesAudit.record(loggedInInfo, demographicNo, false);
+        }
+        MsgAttachmentStaging.stagePdfs(request.getSession(), form.attachmentKey(), demographicNo, stored);
+        return "messenger/selfCloseAndRefreshOpener";
+    }
+
+    /** The chart's decoded PDF budget after the quoted record frames and the other payloads. */
+    private static long chartNotesByteBudget(List<Attachment> attachments, String[] pdfs, int chartIndex) {
+        MsgSessionBean frames = new MsgSessionBean();
+        long payloadBytes = -1; // Remove the placeholder for the chart notes' payload.
+        for (int i = 0; i < attachments.size(); i++) {
+            String pdf = pdfs[i];
+            boolean hasPayload = pdf != null && !pdf.isEmpty();
+            appendPdfRecord(frames, i, i == chartIndex || hasPayload ? "A" : "", attachments.get(i).title());
+            if (hasPayload) {
+                // Base64 only contains ASCII and needs no quoting. Count it without copying it.
+                payloadBytes += pdf.length() - 1;
+            }
+        }
+        long available = MessageTbl.PDF_ATTACHMENT_MAX_BYTES
+                - MessageDeliveryService.storedSize(frames.getPDFAttachment()) - payloadBytes;
+        return Math.max(0, available) / 4 * 3;
+    }
+
+    private static void appendPdfRecord(MsgSessionBean records, int index, String pdf, String title) {
+        records.setCurrentAttachmentCount(index);
+        // A failed render still has a BAD record with an empty <CONTENT> for the sender to see.
+        records.setAppendPDFAttachment(pdf == null ? "" : pdf, title);
+    }
+
+    private String attachmentUnavailable(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        request.setAttribute("carlosMessengerAttachmentUnavailable", true);
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+        return null;
+    }
+
+    /**
+     * Read on the item's module, both globally and for this patient (a patient-specific
+     * restriction on, say, {@code _rx} must refuse the item here rather than surface as a failed
+     * render once the included gate redirects).
+     */
+    private void requireItemPrivilege(LoggedInInfo loggedInInfo, Item item, int demographicNo) {
+        for (String object : item.securityObjects()) {
+            if (!MsgPdfAttachmentResolver.canRead(securityInfoManager, loggedInInfo, object, demographicNo)) {
+                throw new SecurityException("missing required sec object (" + object + ")");
+            }
+        }
+    }
+
+    /**
+     * Prints the chart notes (the item that makes its own PDF) for an authorized patient.
+     *
+     * @return the PDF, or {@code null} if it did not print
+     * @throws CdsLegacyProjectionException if the chart print cannot show this patient's record
+     * @throws SecurityException if the chart print refuses this user
+     */
+    private byte[] printOwnPdf(HttpServletRequest request,
+            Attachment attachment, int demographicNo, LoggedInInfo loggedInInfo, long maxBytes)
+            throws MsgEncounterPdfComposer.PrintTooLargeException {
+        try {
+            byte[] pdf = encounterPrinter.print(request, loggedInInfo, demographicNo, maxBytes);
+            return pdf == null || pdf.length == 0 ? null : pdf;
+        } catch (MsgEncounterPdfComposer.PrintTooLargeException tooLarge) {
+            // Too large is a refusal the caller answers with 413, not a failed render.
+            throw tooLarge;
+        } catch (CdsLegacyProjectionException unsupported) {
+            throw unsupported;
+        } catch (SecurityException refused) {
+            // The print refused (a chart context that is not this user's): a refusal, not a failure.
+            throw refused;
+        } catch (IOException | RuntimeException e) {
+            // OpenPDF's DocumentException is a RuntimeException.
+            // No PHI: the item kind and the exception's class only, never its message or the patient.
+            logger.error("Could not print Messenger PDF attachment item {} ({})", attachment.item().key(),
+                    e.getClass().getName());
+            return null;
+        }
+    }
+
+    /**
+     * Includes the item's route and returns its HTML, or {@code null} if it did not render.
+     * The route never comes from the request: it is built by {@link MsgPdfAttachmentResolver}
+     * from an item key and the validated patient number.
+     */
+    private String render(HttpServletRequest request, HttpServletResponse response,
+            Attachment attachment, int demographicNo, LoggedInInfo loggedInInfo) {
+        try {
+            if (attachment.item() == Item.PRESCRIPTIONS) {
+                // The drug-profile page reads this patient's Rx session bean; make sure the
+                // session holds one for THIS patient (#3875), as the chooser page also does.
+                RxSessionBeanResolver.ensure(request, demographicNo, loggedInInfo.getLoggedInProviderNo());
+            }
+            return routeRenderer.render(request, response, attachment.route());
+        } catch (ServletException | IOException | RuntimeException e) {
+            // No PHI: the item kind only, never the rendered content or the patient.
+            logger.error("Could not render Messenger PDF attachment item {}: {}", attachment.item().key(),
+                    LogSafe.exceptionTrace(e));
+            return null;
+        }
+    }
+}

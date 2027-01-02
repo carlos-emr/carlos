@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Stored-markup check of the note revision popup.
 // User path: E-Chart > a note's "rev" link. showHistory() (js/newCaseManagementView.js.jsp) opens
-// CaseManagementEntry?method=notehistory&noteId=N&demographicNo=D; since #4307 that demographicNo makes the
+// CaseManagementEntryNoteHistory?noteId=N&demographicNo=D; since #4307 that demographicNo makes the
 // popup print the patient's name above the revisions. The check opens that popup URL as the link does: the
 // link renders only for a note that has revisions, and the popup is what is under test.
 // Fixtures: an owned FAKE patient whose text columns carry inert markup (xss-poison-patient.js) and one signed
@@ -42,7 +42,7 @@ async function workflow(s) {
   const step = f.stepper(s);
   await step('the note revision popup shows the patient name and note as text', async () => {
     const page = await s.context.newPage();
-    await page.goto(h.appUrl(s.config.baseUrl, `/CaseManagementEntry?method=notehistory&noteId=${note}&demographicNo=${demo}`),
+    await page.goto(h.appUrl(s.config.baseUrl, `/CaseManagementEntryNoteHistory?noteId=${note}&demographicNo=${demo}`),
       { waitUntil: 'load', timeout: 30000 });
     await page.waitForLoadState('networkidle').catch(() => {});
     const since = f.mark();

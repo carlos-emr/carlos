@@ -130,6 +130,55 @@ public final class CarlosRxAllergyWrite {
         return CarlosRxAllergyStatus.from(active).hasDrugAllergy() ? withoutNkda(active) : active;
     }
 
+    /** Immutable display model for one active allergy row in the Rx sidebars. */
+    public record SidebarEntry(
+            String description,
+            boolean nkda,
+            String severity,
+            String reaction,
+            boolean severe,
+            boolean nonDrug) {
+    }
+
+    /** Immutable display model for the active allergies sidebar fragments. */
+    public record SidebarView(
+            boolean complete,
+            boolean nkdaConflict,
+            List<SidebarEntry> entries,
+            List<SidebarEntry> summaryEntries) {
+    }
+
+    /**
+     * Builds the display model shared by both active allergy sidebars.
+     *
+     * @param active Allergy[] active allergy entries for the patient
+     * @param complete boolean whether every linked chart could be reviewed
+     * @return SidebarView immutable sidebar view for JSTL rendering
+     */
+    public static SidebarView sidebarView(Allergy[] active, boolean complete) {
+        Allergy[] safeActive = active == null ? new Allergy[0] : active;
+        CarlosRxAllergyStatus status = CarlosRxAllergyStatus.from(safeActive);
+        boolean nkdaConflict = status.hasDrugAllergy() && status.nkdaCount() > 0;
+        List<SidebarEntry> entries = Arrays.stream(safeActive)
+                .map(CarlosRxAllergyWrite::toSidebarEntry)
+                .toList();
+        List<SidebarEntry> summaryEntries = Arrays.stream(summary(safeActive))
+                .map(CarlosRxAllergyWrite::toSidebarEntry)
+                .toList();
+        return new SidebarView(complete, nkdaConflict, entries, summaryEntries);
+    }
+
+    private static SidebarEntry toSidebarEntry(Allergy entry) {
+        String reaction = entry.getReaction();
+        return new SidebarEntry(
+                entry.getDescription(),
+                CarlosRxAllergyStatus.isNkda(entry),
+                entry.getSeverityOfReactionDesc(),
+                reaction == null || reaction.isBlank() ? "" : reaction,
+                "3".equals(entry.getSeverityOfReaction()),
+                Boolean.TRUE.equals(entry.isNonDrug()));
+    }
+
     private static Allergy[] withoutNkda(Allergy[] active) {
         return Arrays.stream(active).filter(entry -> !CarlosRxAllergyStatus.isNkda(entry)).toArray(Allergy[]::new);
     }

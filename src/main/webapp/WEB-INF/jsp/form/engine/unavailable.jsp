@@ -21,7 +21,7 @@
   Explains to a clinician why a form cannot be opened, that saved records are kept and what to do. It has no technical
   detail: that is in the audit entry and in the administration report. The sender has already set the HTTP status.
 
-  Request attribute: formExplanation (FormExplanation).
+  Request attribute: page (FormExplanation).
 
   @since 2026-12-22
 --%>
@@ -29,7 +29,6 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-<c:set var="page" value="${requestScope.formExplanation}"/>
 <!doctype html>
 <html lang="${carlos:forHtmlAttribute(page.language())}">
 <head>

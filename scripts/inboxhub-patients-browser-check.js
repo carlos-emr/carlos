@@ -9,13 +9,15 @@ const path = require('node:path');
 const {launchBrowser} = require('./lib/playwright-harness');
 const web = path.resolve(__dirname, '../src/main/webapp');
 const jsp = name => fs.readFileSync(path.join(web, 'WEB-INF/jsp/web/inboxhub', name + '.jsp'), 'utf8');
-const form = jsp('InboxhubForm');
+const form = fs.readFileSync(path.join(web, 'js/inboxhub/inboxhubForm.js'), 'utf8');
+const bootstrapJs = fs.readFileSync(path.join(web, 'js/inboxhub/inboxhubBootstrap.js'), 'utf8');
 
 function handler(name, source = form) {
-    const start = source.indexOf('    function ' + name + '(');
-    const end = source.indexOf('\n    }', start);
+    const jsStart = source.indexOf('    function ' + name + '(');
+    const start = jsStart >= 0 ? jsStart : source.indexOf('function ' + name + '(');
+    const end = jsStart >= 0 ? source.indexOf('\n    }', start) : source.indexOf('\n}', start);
     assert(start >= 0 && end > start, name);
-    return source.slice(start, end + 6);
+    return source.slice(start, end + (jsStart >= 0 ? 6 : 2));
 }
 
 function result(number, patient, unmatched = 2) {
@@ -38,8 +40,8 @@ async function checkPatients() {
             <button id="inbox-sidebar-toggle" onclick="toggleInboxSidebar()">Search</button>
             <div id="inbox-sidebar" style="display:none">
               <form id="inboxSearchForm" data-revoke-state='{"filter":"&demographicFilter=42&typeFilter=lab"}'>
-                <input id="btnViewMode" name="query.viewMode" value="false">
-                <input name="query.status" value="N">
+                <input id="btnViewMode" name="viewMode" value="false">
+                <input name="status" value="N">
                 <button type="button" id="search" onclick="fetchInboxhubData()">Search</button>
               </form>
               <div id="inboxhubPatientSidebar">
@@ -53,7 +55,7 @@ async function checkPatients() {
             <button id="zero" onclick="dropAcknowledgedInboxhubItem('12', 'DOC', 0)">No change</button>
             <button id="positive" onclick="dropAcknowledgedInboxhubItem('12', 'DOC', 1)">Committed</button>`);
         for (const asset of ['library/jquery/jquery-3.7.1.min.js', 'library/dompurify/purify.min.js',
-            'library/bootstrap/5.3.8/js/bootstrap.bundle.min.js', 'js/inboxhubPatients.js']) {
+            'library/bootstrap/5.3.8/js/bootstrap.bundle.min.js', 'js/carlosPage.js', 'js/inboxhubPatients.js']) {
             await page.addScriptTag({path: path.join(web, asset)});
         }
         await page.addScriptTag({content: `
@@ -78,7 +80,7 @@ async function checkPatients() {
             ${handler('isInboxhubItemHandled')}
             ${handler('inboxhubItemKey')}
             ${handler('isInboxhubItemToken')}
-            ${handler('toggleInboxSidebar', jsp('Inboxhub'))}
+            ${handler('toggleInboxSidebar', bootstrapJs)}
             ${handler('restoreInboxhubAfterHrmRevoke')}
             ${handler('highlightClickedLink')}
             ${handler('filterView')}
@@ -124,10 +126,10 @@ async function checkPatients() {
         assert.equal(await page.textContent('#patientNumDocs0'), '1');
 
         await page.click('[data-step="-1"]');
-        await page.fill('[name="query.status"]', 'A');
+        await page.fill('[name="status"]', 'A');
         await page.click('#search');
         assert.equal(await page.evaluate(() => requests[4].xhr.aborted), true);
-        assert.equal((await body(5)).get('query.status'), 'A');
+        assert.equal((await body(5)).get('status'), 'A');
         assert.equal((await body(5)).get('patientPage'), '1');
         await resolve(4, result(1, 200));
         assert.equal(await page.locator('#patient200hl7s').count(), 0);

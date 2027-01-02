@@ -28,214 +28,95 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
 <%--
     Field Note administration summary: lists resident note counts and supervisor totals
-    from request-local report state. The view gate requires _admin.fieldnote read access;
+    from FieldNoteReportViewModel.Report. Access requires _admin.fieldnote read rights;
     only writers receive the eForm-selection control.
-    Parameters: date_start and date_end are inclusive ISO calendar dates; omitted/empty
-    values use the displayed defaults. Invalid or reversed dates show a warning without
-    querying reports. View and Download submit the selected resident and date interval.
-    @since 2026-10-02 (request-local reporting and strict date validation)
+    @since 2026-10-02
 --%>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.service.FieldNoteManager" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.service.FieldNoteDateRange" %>
-<%@ page import="java.util.*, java.text.*" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
 <fmt:setBundle basename="oscarResources"/>
-
-<%
-    FieldNoteManager fieldNoteManager = new FieldNoteManager();
-    Calendar c = Calendar.getInstance();
-    int year = c.get(Calendar.YEAR);
-    if (c.get(Calendar.MONTH) < 7) year--;
-    String dateStartDefault = year + "-07-01";
-
-    SimpleDateFormat df = new SimpleDateFormat("yyyy-MM-dd");
-    String dateEndDefault = df.format(new Date());
-
-    boolean showData = true;
-    String dateStart = request.getParameter("date_start");
-    String dateEnd = request.getParameter("date_end");
-    if (dateStart == null && dateEnd == null) showData = false;
-
-    if (StringUtils.empty(dateStart)) dateStart = dateStartDefault;
-    if (StringUtils.empty(dateEnd)) dateEnd = dateEndDefault;
-
-    //prepare start/end dates
-    Date startDate = null;
-    Date endDate = null;
-    boolean invalidDate = false;
-    try {
-        FieldNoteDateRange range = FieldNoteDateRange.parse(dateStart, dateEnd);
-        startDate = range.startDate();
-        endDate = range.endExclusiveDate();
-    } catch (IllegalArgumentException ex) {
-        invalidDate = true;
-    }
-
-    TreeSet<Integer> fieldNoteEforms = fieldNoteManager.getFieldNoteEforms();
-    TreeMap<String, String> residentNameList = new TreeMap<String, String>();
-    TreeMap<String, TreeMap<String, Integer>> supervisorResidentCountList = new TreeMap<String, TreeMap<String, Integer>>();
-    TreeMap<String, Integer> supervisorCountList = new TreeMap<String, Integer>();
-    int totalCount = 0;
-
-    if (showData && !invalidDate) {
-        residentNameList = fieldNoteManager.getResidentNameList(fieldNoteEforms, startDate, endDate);
-        supervisorResidentCountList = fieldNoteManager.getSupervisorResidentCountList();
-        for (String supervisor : supervisorResidentCountList.keySet()) {
-            int noteCount = 0;
-            for (Integer count : supervisorResidentCountList.get(supervisor).values()) {
-                noteCount += count;
-            }
-            supervisorCountList.put(supervisor, noteCount);
-            totalCount += noteCount;
-        }
-    }
-%>
-<html>
+<fmt:message key="admin.fieldNote.selectEformsButton" var="selectEformsBtnLabel"/>
+<fmt:message key="admin.fieldNote.selectEforms" var="selectEformsTitle"/>
+<fmt:message key="admin.fieldNote.getFieldNotes" var="getFieldNotesLabel"/>
+<fmt:message key="admin.fieldNote.reset" var="resetLabel"/>
+<fmt:message key="admin.fieldNote.resetDates" var="resetDatesTitle"/>
+<fmt:message key="admin.fieldNote.observerNoteCount" var="observerCountLabel"/>
+<fmt:message key="admin.fieldNote.view" var="viewLabel"/>
+<fmt:message key="admin.fieldNote.viewReport" var="viewReportTitle"/>
+<fmt:message key="admin.fieldNote.download" var="downloadLabel"/>
+<fmt:message key="admin.fieldNote.downloadReport" var="downloadReportTitle"/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="admin.fieldNote.report"/></title>
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css">
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/share/css/eformStyle.css">
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/calendar/calendar.css"
-              title="win2k-cold-1"/>
-        <style>
-            td {
-                font-size: small
-            }
-
-            .bordered {
-                border: 1px solid #B0B0B0;
-                border-collapse: collapse;
-                padding-left: 5px;
-                padding-right: 5px;
-            }
-        </style>
-
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar.js"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/lang/calendar-en.js"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
-        <script type="text/javascript">
-            function send(residentId, residentName, method) {
-                document.fieldNoteReportForm.residentId.value = residentId;
-                document.fieldNoteReportForm.residentName.value = residentName;
-                document.fieldNoteReportForm.method.value = method;
-                document.fieldNoteReportForm.action = "fieldnotereportdetail";
-
-                if (method == "view") document.fieldNoteReportForm.target = "_blank";
-                document.fieldNoteReportForm.submit();
-                document.fieldNoteReportForm.target = "_self";
-            }
-
-            function getFieldNotes() {
-                document.fieldNoteReportForm.action = "";
-                document.fieldNoteReportForm.submit();
-            }
-
-            function setDefaultDates() {
-                document.fieldNoteReportForm.date_start.value = "<carlos:encode value='<%= dateStartDefault %>' context="javaScriptBlock"/>";
-                document.fieldNoteReportForm.date_end.value = "<carlos:encode value='<%= dateEndDefault %>' context="javaScriptBlock"/>";
-                document.fieldNoteReportForm.action = "";
-                document.fieldNoteReportForm.submit();
-            }
-
-            function showSupervisorReport(show) {
-                if (show) {
-                    document.getElementById("supervisorReport").style.display = "table";
-                    document.getElementById("supervisorReportButton").style.display = "none";
-                } else {
-                    document.getElementById("supervisorReport").style.display = "none";
-                    document.getElementById("supervisorReportButton").style.display = "inline";
-                }
-            }
-
-            function start() {
-                <%		if (invalidDate) {%>
-                alert("Invalid Start/End dates");
-                <%		}
-                %>
-            }
-        </script>
-
+        <carlos:stylesheet href="/share/css/OscarStandardLayout.css"/>
+        <carlos:stylesheet href="/share/css/eformStyle.css"/>
+        <carlos:stylesheet href="/share/calendar/calendar.css" media="all" title="win2k-cold-1"/>
+        <carlos:stylesheet href="/css/eform/fieldNoteReport.css"/>
+        <carlos:script src="/js/global.js"/>
+        <carlos:script src="/share/calendar/calendar.js"/>
+        <carlos:script src="/share/calendar/lang/calendar-en.js"/>
+        <carlos:script src="/share/calendar/calendar-setup.js"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js"/>
+        <carlos:script src="/library/jquery/jquery-compat.js"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/eform/eformFieldNoteReport.js" defer="defer"/>
     </head>
-    <body onload="start();">
-
+    <body>
+    <div data-start="eform.fieldNoteReport" data-settings="${carlos:forJsonAttribute(page.settings)}">
     <form name="fieldNoteReportForm" action="fieldnotereport">
         <input type="hidden" name="residentId"/>
         <input type="hidden" name="residentName"/>
-        <input type="hidden" name="method"/>
 
         <table>
             <tr>
                 <th class="eformInputHeading"><fmt:message key="admin.fieldNote.report"/></th>
             </tr>
-            <tr style="background-color: <%=fieldNoteEforms.isEmpty()?"#FFFF00":"#FFFFFF"%>;">
-                <td align="<%=fieldNoteEforms.isEmpty()?"left":"right"%>">
-                    <%
-                        if (fieldNoteEforms.isEmpty()) {
-                    %> <fmt:message key="admin.fieldNote.noEformAssigned"/>
-                    <% }
-                    %> <c:if test="${canManageFieldNotes}"><input type="button" value="<fmt:message key="admin.fieldNote.selectEformsButton"/>"
-                              title="<fmt:message key="admin.fieldNote.selectEforms"/>"
-                              onclick="window.location.href='fieldnoteselect'"/></c:if>
+            <tr class="${page.isNoEformAssigned() ? 'fieldnote-warning-row' : 'fieldnote-normal-row'}">
+                <td align="${page.isNoEformAssigned() ? 'left' : 'right'}">
+                    <c:if test="${page.isNoEformAssigned()}">
+                        <fmt:message key="admin.fieldNote.noEformAssigned"/>
+                    </c:if>
+                    <c:if test="${page.isCanManageFieldNotes()}">
+                        <input type="button" value="${carlos:forHtmlAttribute(selectEformsBtnLabel)}"
+                               title="${carlos:forHtmlAttribute(selectEformsTitle)}"
+                               data-on-click="eform.fieldNoteSelectPage" data-href="fieldnoteselect"/>
+                    </c:if>
                 </td>
             </tr>
-            <tr style="background-color: #F2F2F2;">
+            <tr class="fieldnote-filter-row">
                 <td>
                     <fmt:message key="admin.fieldNote.startDate"/>:<input type="text" name="date_start" size="8"
-                                                                           value="<carlos:encode value='<%= dateStart %>' context="htmlAttribute"/>" id="startDate"><a
-                        id="SCal"><img title="Calendar" src="<%= request.getContextPath() %>/images/cal.gif" alt="Calendar" border="0"/></a>
+                        value="${carlos:forHtmlAttribute(page.dateStart)}" id="startDate"><a
+                        id="SCal"><img title="Calendar" src="${pageContext.request.contextPath}/images/cal.gif" alt="Calendar" border="0"/></a>
                     &nbsp;
                     <fmt:message key="admin.fieldNote.endDate"/>:<input type="text" name="date_end" size="8"
-                                                                         value="<carlos:encode value='<%= dateEnd %>' context="htmlAttribute"/>" id="endDate"><a id="ECal"><img
-                        title="Calendar" src="<%= request.getContextPath() %>/images/cal.gif" alt="Calendar" border="0"/></a>
+                        value="${carlos:forHtmlAttribute(page.dateEnd)}" id="endDate"><a id="ECal"><img
+                        title="Calendar" src="${pageContext.request.contextPath}/images/cal.gif" alt="Calendar" border="0"/></a>
                     &nbsp;
-                    <input type="submit" value="<fmt:message key="admin.fieldNote.getFieldNotes"/>"
-                           style="font-weight:bold; font-size:large" onclick="getFieldNotes();"/>
-                    <input type="button" value="<fmt:message key="admin.fieldNote.reset"/>"
-                           title="<fmt:message key="admin.fieldNote.resetDates"/>" onclick="setDefaultDates();"/>
-                    <script language='javascript'>
-                        Calendar.setup({
-                            inputField: "startDate",
-                            ifFormat: "%Y-%m-%d",
-                            showsTime: false,
-                            button: "SCal",
-                            singleClick: true,
-                            step: 1
-                        });
-                        Calendar.setup({
-                            inputField: "endDate",
-                            ifFormat: "%Y-%m-%d",
-                            showsTime: false,
-                            button: "ECal",
-                            singleClick: true,
-                            step: 1
-                        });
-                    </script>
+                    <input type="submit" value="${carlos:forHtmlAttribute(getFieldNotesLabel)}"
+                           class="fieldnote-submit-btn" data-on-click="eform.fieldNoteSubmit"/>
+                    <input type="button" value="${carlos:forHtmlAttribute(resetLabel)}"
+                           title="${carlos:forHtmlAttribute(resetDatesTitle)}" data-on-click="eform.fieldNoteReset"/>
                 </td>
             </tr>
         </table>
         <br/>
-        <%
-            if (!showData) return;
-        %>
+        <c:if test="${page.isShowData()}">
         <input type="button" id="supervisorReportButton"
-               value="<fmt:message key="admin.fieldNote.observerNoteCount"/> (<%=totalCount%>)"
-               onclick="showSupervisorReport(true);"/>
-        <table id="supervisorReport" style="display:none">
+               value="${carlos:forHtmlAttribute(observerCountLabel)} (${carlos:forHtmlAttribute(page.totalCount)})"
+               data-on-click="eform.fieldNoteShowSupervisors"/>
+        <table id="supervisorReport" class="fieldnote-hidden">
             <tr>
                 <td valign="top">
-                    <input type="button" value="X" onclick="showSupervisorReport(false);"
-                           style="font-size:x-small; padding:0"/>
+                    <input type="button" value="X" class="fieldnote-close-btn"
+                           data-on-click="eform.fieldNoteHideSupervisors"/>
                 </td>
                 <td>
                     <table class="bordered">
@@ -245,83 +126,55 @@
                             <th class="bordered"><fmt:message key="admin.fieldNote.resident"/></th>
                             <th class="bordered"><fmt:message key="admin.fieldNote.count"/></th>
                         </tr>
-                        <%
-                            for (String supervisor : supervisorResidentCountList.keySet()) {
-                                TreeMap<String, Integer> residentCountList = supervisorResidentCountList.get(supervisor);
-                        %>
-                        <tr>
-                            <td class="bordered" rowspan="<%=residentCountList.size()%>" valign="top">
-                                <carlos:encode value='<%= supervisor %>' context="html"/>
-                            </td>
-                                    <%					boolean first = true;
-					for (String resident : residentCountList.keySet()) {
-						if (first) {
-							first = false;
-%>
-                            <td class="bordered" rowspan="<%=residentCountList.size()%>" valign="top" align="center">
-                                <%=supervisorCountList.get(supervisor)%>
-                            </td>
-                                    <%						} else {
-%>
-                        <tr>
-                            <% }
-                            %>
-                            <td class="bordered"><carlos:encode value='<%= resident %>' context="html"/>
-                            </td>
-                            <td class="bordered" align="center"><%=residentCountList.get(resident)%>
-                            </td>
-                        </tr>
-                        <% }
-                        }
-                        %>
+                        <c:forEach items="${page.supervisors}" var="supervisor">
+                            <c:forEach items="${supervisor.residents}" var="resident" varStatus="status">
+                                <tr>
+                                    <c:if test="${status.first}">
+                                        <td class="bordered" rowspan="${carlos:forHtmlAttribute(supervisor.rowSpan)}" valign="top">
+                                            <carlos:encode value="${supervisor.name}"/>
+                                        </td>
+                                        <td class="bordered" rowspan="${carlos:forHtmlAttribute(supervisor.rowSpan)}" valign="top" align="center">
+                                            <carlos:encode value="${supervisor.totalCount}"/>
+                                        </td>
+                                    </c:if>
+                                    <td class="bordered"><carlos:encode value="${resident.name}"/></td>
+                                    <td class="bordered" align="center"><carlos:encode value="${resident.count}"/></td>
+                                </tr>
+                            </c:forEach>
+                        </c:forEach>
                         <tr>
                             <td colspan="3" align="right"><fmt:message key="admin.fieldNote.total"/>:</td>
-                            <td align="center"><%=totalCount%>
-                            </td>
+                            <td align="center"><carlos:encode value="${page.totalCount}"/></td>
                         </tr>
                     </table>
                 </td>
             </tr>
         </table>
         <br/><br/>
-        <div style="text-decoration:underline; font-size:large"><fmt:message key="admin.fieldNote.residentReports"/></div>
+        <div class="fieldnote-section-heading"><fmt:message key="admin.fieldNote.residentReports"/></div>
         <table>
-            <%
-                for (String residentName : residentNameList.keySet()) {
-                    String residentId = residentNameList.get(residentName);
-            %>
+            <c:forEach items="${page.residents}" var="resident">
             <tr>
-                <td><carlos:encode value='<%= residentName %>' context="html"/>
-                </td>
+                <td><carlos:encode value="${resident.name}"/></td>
                 <td>
-                    <input type="button" value="<fmt:message key="admin.fieldNote.view"/>"
-                           title="<fmt:message key="admin.fieldNote.viewReport"/>"
-                           onclick="send('<carlos:encode value='<%= residentId %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= residentName %>' context="javaScriptAttribute"/>','view');"/>
-                    <input type="button" value="<fmt:message key="admin.fieldNote.download"/>"
-                           title="<fmt:message key="admin.fieldNote.downloadReport"/>"
-                           onclick="send('<carlos:encode value='<%= residentId %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= residentName %>' context="javaScriptAttribute"/>','download');"/>
+                    <input type="button" value="${carlos:forHtmlAttribute(viewLabel)}"
+                           title="${carlos:forHtmlAttribute(viewReportTitle)}"
+                           data-on-click="eform.fieldNoteResidentAction"
+                           data-resident-id="${carlos:forHtmlAttribute(resident.id)}"
+                           data-resident-name="${carlos:forHtmlAttribute(resident.name)}"
+                           data-method="view"/>
+                    <input type="button" value="${carlos:forHtmlAttribute(downloadLabel)}"
+                           title="${carlos:forHtmlAttribute(downloadReportTitle)}"
+                           data-on-click="eform.fieldNoteResidentAction"
+                           data-resident-id="${carlos:forHtmlAttribute(resident.id)}"
+                           data-resident-name="${carlos:forHtmlAttribute(resident.name)}"
+                           data-method="download"/>
                 </td>
             </tr>
-            <% }
-            %>
+            </c:forEach>
         </table>
-
+        </c:if>
     </form>
-
-    <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-    <script>
-        $(document).ready(function () {
-            // resizeIframe lives on the admin shell that frames this page. A page opened
-            // standalone, or framed by a different shell, has no such function, and an
-            // unguarded call throws out of the jQuery ready callback as
-            // "parent.parent.resizeIframe is not a function" (reported on alpha10).
-            if (parent && parent.parent && typeof parent.parent.resizeIframe === 'function') {
-                parent.parent.resizeIframe($('html').height());
-            }
-
-        });
-    </script>
-
+    </div>
     </body>
 </html>

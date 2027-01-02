@@ -37,6 +37,8 @@ class EFormLabCopyIntegrationTest extends CarlosTestBase {
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entities;
     @Autowired private EFormDocsDao links;
     @Autowired private EFormDataDao forms;
+    @Autowired private org.springframework.transaction.PlatformTransactionManager transactions;
+    @Autowired private io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao routing;
     private final DocumentAttachmentManagerImpl manager = new DocumentAttachmentManagerImpl();
     private final LoggedInInfo clinician = new LoggedInInfo();
     private int patient;
@@ -121,7 +123,9 @@ class EFormLabCopyIntegrationTest extends CarlosTestBase {
         var retained = manager.prepareLabCopy(clinician, snapshot, patient, 1, submitted);
         int target = form(patient, 1);
         retained.forEach(marker -> marker.copyTo(target));
-        new DocumentAttach(patient, false).attachToEForm(submitted, DocumentType.LAB, "999998", target);
+        new DocumentAttach(patient, false, new DocumentAttach.Collaborators(
+                null, links, null, null, transactions, null, null, null, forms, routing, null, null))
+                .attachToEForm(submitted, DocumentType.LAB, "999998", target);
         entities.flush();
         entities.clear();
 

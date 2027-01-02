@@ -72,7 +72,7 @@ public class OneIdFeatureAvailability {
 
     /**
      * Returns whether the ONE ID administration console is reachable on this deployment
-     * (Ontario billing region only; individual actions still enforce {@code _admin.oneid.*}).
+     * (Ontario billing region only; the individual pages still enforce {@code _admin.oneid.*}).
      *
      * @return boolean {@code true} on Ontario deployments
      */

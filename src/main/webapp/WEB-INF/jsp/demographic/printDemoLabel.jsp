@@ -36,70 +36,35 @@
 --%>
 
 
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_demographic" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_demographic");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%
-    if (session.getAttribute("userrole") == null) {
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-    }
-    String curUser_no = (String) session.getAttribute("user");
-    UserPropertyDAO propertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
-    String defaultPrinterName = "";
-    boolean silentPrint = false;
-    UserProperty prop = null;
-    prop = propertyDao.getProp(curUser_no, UserProperty.DEFAULT_PRINTER_PDF_LABEL);
-    if (prop != null) {
-        defaultPrinterName = prop.getValue();
-    }
-    prop = propertyDao.getProp(curUser_no, UserProperty.DEFAULT_PRINTER_PDF_LABEL_SILENT_PRINT);
-    if (prop != null) {
-        if ("yes".equalsIgnoreCase(prop.getValue())) {
-            silentPrint = true;
-        }
-    }
-%>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="report.printLabel.title"/></title>
     </head>
     <body>
-    <% if (defaultPrinterName != null && !defaultPrinterName.isEmpty()) {
-        if (silentPrint == true) {%>
-    <fmt:message key="report.printLabel.SilentlyPrintToDefaultPrinter"/>
-    <%} else {%>
-    <fmt:message key="report.printLabel.DefaultPrinter"/>
-    <%}%>
-    <carlos:encode value='<%= defaultPrinterName %>' context="html"/>
-    <%}%>
+    <c:if test="${page.hasDefaultPrinter()}">
+        <c:choose>
+            <c:when test="${page.silentPrint}">
+                <fmt:message key="report.printLabel.SilentlyPrintToDefaultPrinter"/>
+            </c:when>
+            <c:otherwise>
+                <fmt:message key="report.printLabel.DefaultPrinter"/>
+            </c:otherwise>
+        </c:choose>
+        <carlos:encode value="${page.defaultPrinterName}"/>
+    </c:if>
     <br>
     <%-- The packaged CSP intentionally blocks object/embed (object-src 'none').
          A same-origin frame allows the browser's PDF viewer without weakening it. --%>
     <iframe id="pdf" title="Patient Label"
-            src="printDemoLabelAction?demographic_no=<carlos:encode value='<%= StringUtils.noNull(request.getParameter("demographic_no")) %>' context="uriComponent"/>&appointment_no=<carlos:encode value='<%= StringUtils.noNull(request.getParameter("appointment_no")) %>' context="uriComponent"/>"
+            src="${carlos:forHtmlAttribute(page.pdfUrl)}"
             style="width: 100%; height: 80vh; min-height: 240px; border: 0;"></iframe>
     </body>
 </html>

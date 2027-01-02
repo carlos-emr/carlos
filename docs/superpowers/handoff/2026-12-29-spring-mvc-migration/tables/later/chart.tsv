@@ -1,0 +1,84 @@
+CaseManagementView	*	method	. && ^new 400 	Dnew-chart-23	each operation of the chart has an address of its own
+CaseManagementView	*	method	. && ^status (?:403|405)->400$	Dnew-chart-23	each operation of the chart has an address of its own
+CaseManagementView	*	providerNo	. && ^status 500->400$	Dnew-chart-23	a provider number that is none
+encounter/chartspace	*	headerItems	. && ^new 400 	Dnew-chart-21	the header fields have an address of their own
+encounter/chartspace/block	*	ids	. && ^new 400 	Dnew-chart-21	several boxes have an address of their own
+encounter/chartspace/widgetOptions	*	*	. && ^new 404 	Dnew-chart-21	each list has an address of its own
+encounter/chartspace	*	demographicNo	. && ^status (?:200|403|404)->400$	Dnew-chart-21	two patients in one request
+encounter/chartspace/block	*	demographicNo	. && ^status (?:200|403|404)->400$	Dnew-chart-21	two patients in one request
+encounter/chartspace/noteSearch	*	demographicNo	. && ^status (?:200|403|404)->400$	Dnew-chart-21	two patients in one request
+encounter/chartspace/photo	*	demographicNo	. && ^status (?:200|403|404)->400$	Dnew-chart-21	two patients in one request
+encounter/immunization/initSchedule	*	*	. && ^new 404 	Dnew-chart-20	a second name of loadSchedule
+encounter/immunization/deleteSchedule	*	*	. && ^new 404 	Dnew-chart-20	deleting and restoring a set have an address each
+encounter/immunization/saveSchedule	*	hdnAction	. && ^new 400 	Dnew-chart-20	each button of the schedule has an address of its own
+encounter/immunization/saveSchedule	*	*	. && ^status 200->302$	Dnew-chart-20	the changed schedule is the next page
+encounter/immunization/saveConfig	*	*	. && ^status 200->302$	Dnew-chart-20	the changed schedule is the next page
+encounter/immunization/loadSchedule	POST	*	. && ^new 405 	Dnew-chart-20	the page only shows something
+encounter/immunization/loadConfig	POST	*	. && ^new 405 	Dnew-chart-20	the page only shows something
+encounter/immunization/config/initConfig	POST	*	. && ^new 405 	Dnew-chart-20	the page only shows something
+encounter/immunization/config/initConfig	*	stat	. && ^status 500->400$	Dnew-chart-20	a number that cannot be read
+encounter/immunization/config/ImmunizationSetDisplay	POST	*	. && ^new 405 	Dnew-chart-20	the page only shows something
+encounter/immunization/config/ImmunizationSetDisplay	*	*	. && ^status 500->(?:400|404)$	Dnew-chart-20	a set that is missing, unreadable or unknown
+encounter/immunization/config/CreateImmunizationSetConfig	*	*	. && ^status (?:200|500)->302$	Dnew-chart-20	the list is the next page
+encounter/immunization/config/deleteImmunizationSet	*	operation	. && ^new 400 	Dnew-chart-20	deleting and restoring have an address each
+encounter/immunization/config/deleteImmunizationSet	*	*	. && ^status (?:200|400)->302$	Dnew-chart-20	the list is the next page
+encounter/oscarMeasurements/SelectMeasurementGroup	*	*	. && ^new 404 	Dnew-chart-19	the four buttons have an address each
+encounter/oscarMeasurements/EditMeasurementGroup	*	*	. && ^new 404 	Dnew-chart-19	adding and removing types have an address each
+encounter/oscarMeasurements/MeasurementGroupDecisionSupport	*	*	. && ^new 404 	Dnew-chart-19	adding and removing have an address each
+encounter/oscarMeasurements/DefineNewMeasurementGroup	*	*	. && ^status 200->302$	Dnew-chart-19	the choice of the types is the next page
+encounter/oscarMeasurements/AddMeasurementGroup	*	*	. && ^status 200->302$	Dnew-chart-19	the new group is the next page
+encounter/oscarMeasurements/AddMeasurementGroup	*	*	. && ^status (?:200|403)->400$	Dnew-chart-19	a name that no group can have
+encounter/oscarMeasurements/SetupAddMeasurementGroup	*	*	. && ^status (?:200|403)->400$	Dnew-chart-19	a name that no group can have
+encounter/oscarMeasurements/SetupEditMeasurementGroup	*	*	. && ^status (?:200|403)->400$	Dnew-chart-19	a name that no group can have
+encounter/oscarMeasurements/SetupAddMeasurementGroup	POST	*	. && ^new 405 	Dnew-chart-19	a page that only shows something
+encounter/oscarMeasurements/SetupEditMeasurementGroup	POST	*	. && ^new 405 	Dnew-chart-19	a page that only shows something
+encounter/oscarMeasurements/SetupStyleSheetList	POST	*	. && ^new 405 	Dnew-chart-19	a page that only shows something
+# Chart. Entries chart-n: differences/chart.md.
+# chart-1, issue search of the classic note editor (branch issues, before the split). The story chart.txt posts places in lines 102 and 105; it has to send issueId=13 and issueId=16 as well (the version before ignores them).
+CaseManagementEntry	*	body	S~<input type="(?:checkbox" name="newIssueCheckList\[\d+\]\.checked" value="true|(?:checkbox|radio)" id="issue-result-\d+" name="issueId" value="\d+)"\s*/>~(box of a found issue)~	chart-1	the page sends which issue was ticked, not which row, and offers one choice only for a change of a diagnosis
+CaseManagementEntry	*	body	S~<label for="issue-result-\d+">([^<]*)</label>~\1~	chart-1	each issue description labels its choice
+CaseManagementEntry	*	body	s~<P><b>Search the Issue </b></P>(\s*)<input type="text" name="searString" />~<P><b><label for="issue-search">Search the Issue </label></b></P>\1<input type="text" id="issue-search" name="searString" />~	chart-1	the search prompt labels the search field
+CaseManagementEntry#issueAdd*	*	*	. && ^status 500->409$	chart-1	without the results of a search nothing is added, and the search page says so
+CaseManagementEntry#submitChangeDiagnosis*	*	*	. && ^status 200->4(?:00|09)$	chart-1	nothing ticked (400), or no results of a search (409): the search page says so
+# Dnew-chart-1, readings
+encounter/Measurements2|encounter/oscarMeasurements/DeleteData2	*	*	. && ^new 404 	Dnew-chart-1	the second names are gone; the plain names answer as they did
+encounter/oscarMeasurements/DeleteData	*	*	. && ^status 200->(?:302|400)$	Dnew-chart-1	the history of the type, or the refusal of a request without a patient
+encounter/oscarMeasurements/SetupDisplayHistory	*	*	. && ^status 200->400$	Dnew-chart-1	a history without a type
+# Dnew-chart-2, code mappings
+encounter/oscarMeasurements/RemoveMeasurementMap|encounter/oscarMeasurements/AddMeasurementMap	*	*	. && ^status 405->200$	Dnew-chart-2	a GET with the fields of a write shows the page
+encounter/oscarMeasurements/RemapMeasurementMap	*	*	. && ^status 200->400$	Dnew-chart-2	a replacement without one of its fields
+# Dnew-chart-3, follow-up measurement
+oscarMeasurement/AddShortMeasurement	*	*	. && ^status (?:200|403)->400$	Dnew-chart-3	without a type, a value or patients
+# Dnew-chart-4, graphs
+encounter/GraphMeasurements	*	*	. && ^status \d+->400$	Dnew-chart-4	a request with method, or without a type
+# Dnew-chart-5, measurement window
+encounter/MeasurementData	*	*	. && ^new 404 	Dnew-chart-5	the operations of the window have addresses of their own
+# Dnew-chart-6, editor for the flowsheets of a clinic
+admin/Flowsheet	*	*	. && ^new 404 	Dnew-chart-6	the operations of the editor have addresses of their own
+# Dnew-chart-7, lists of the consultation form
+encounter/ConsultationLookup2Action	*	*	. && ^new 404 	Dnew-chart-7	each list has an address of its own
+# Dnew-chart-8, specialists of the consultation directory
+encounter/AddSpecialist	POST	whichType	. && ^new 400 	Dnew-chart-8	the operations of the editor have addresses of their own
+encounter/EditSpecialists	*	*	. && ^new (400|404|405) 	Dnew-chart-8	opens a specialist by GET only; an unknown one is a 404
+# Dnew-chart-9, institutions and departments of the consultation directory
+encounter/AddInstitution	POST	whichType	. && ^new 400 	Dnew-chart-9	the operations of the editor have addresses of their own
+encounter/AddDepartment	POST	whichType	. && ^new 400 	Dnew-chart-9	the operations of the editor have addresses of their own
+encounter/EditInstitutions	*	*	. && ^new (400|404|405) 	Dnew-chart-9	opens an institution by GET only; an unknown one is a 404
+encounter/EditDepartments	*	*	. && ^new (400|404|405) 	Dnew-chart-9	opens a department by GET only; an unknown one is a 404
+encounter/ShowAllInstitutions	*	*	. && ^new (400|405) 	Dnew-chart-9	opens an institution by GET only
+encounter/UpdateInstitutionDepartment	POST	*	. && ^new (400|404) 	Dnew-chart-9	a number that cannot be read and an unknown institution are refused
+encounter/oscarConsultationRequest/ConsultationFormFax	*	*	. && ^new 404 	Dnew-chart-10	sending and cancelling the fax have an address each
+encounter/RequestConsultation	*	*	. && ^new 404 	Dnew-chart-11	each button of the consultation request has an address of its own
+oscarConsultationRequest/consultationClinicalData	*	*	. && ^new 404 	Dnew-chart-12	each kind of chart text has an address of its own
+encounter/eRefer	*	*	. && ^new 404 	Dnew-chart-13	the two operations have an address each
+econsult	*	resumed	. && ^new 400 	Dnew-chart-14	the page after ONE ID has an address of its own
+econsult	POST	*	. && ^new 405 	Dnew-chart-14	only links open eConsult
+encounter/decisionSupport/guidelineAction	*	*	. && ^status (?:200|500)->(?:400|404)$	Dnew-chart-15	a guideline or a patient that is missing, unreadable or unknown
+encounter/decisionSupport/guidelineAction	POST	*	. && ^new 405 	Dnew-chart-15	only links open the guidelines
+ClientImage	*	*	. && ^new 404 	Dnew-chart-16	saving and clearing a photo have an address each
+encounter/IncomingEncounter	POST	*	. && ^new 405 	Dnew-chart-17	only links open a chart
+encounter/IncomingEncounter	*	*	. && ^status 200->400$	Dnew-chart-17	a provider, an appointment or a length that is wrong
+encounter/ShowAllServices	POST	*	. && ^new 405 	Dnew-chart-31	only links open the list and a service
+encounter/ShowAllServices	*	*	. && ^status 400->404$	Dnew-chart-31	a number below zero
+encounter/UpdateServiceSpecialists	POST	*	. && ^status (?:200|500)->(?:400|404)$	Dnew-chart-31	a service that does not exist, or a number that is not readable
+encounter/DelService	POST	*	. && ^status 500->400$	Dnew-chart-31	a number that is not readable

@@ -24,44 +24,16 @@ package io.github.carlos_emr.carlos.billings.ca.on.viewmodel;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingViewStrings;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 /**
- * Immutable view model for {@code billingShortcutPg2.jsp}, the fast-track
- * billing-confirmation page that displays computed totals and persists
- * the bill on submit.
- *
- * <p>Captures the patient header (demo first/last/sex/DOB/HIN/hcType),
- * provider OHIP / RMA numbers, referral doctor, validation messages
- * (error / warning), the pre-rendered calculation table HTML, the
- * computed total, and the post-save navigation directive.</p>
- *
- * <p>Populated by
- * {@link io.github.carlos_emr.carlos.billings.ca.on.service.BillingShortcutPg2Service#assemble}
- * (invoked from
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.BillingShortcutPg2Save2Action})
- * and exposed to the JSP as request attribute {@code shortcutPg2Model}.</p>
- *
- * <p>Eliminates the 6 inline {@code SpringUtils.getBean} lookups the JSP
- * used to perform across its scriptlet body (BillingDao, BillingDetailDao,
- * ProviderDao, DemographicDao, BillingServiceDao, BillingPercLimitDao).</p>
+ * The confirmation page of a hospital bill ({@code billingShortcutPg2.jsp}): the patient, the billing doctor, the referring
+ * doctor, what each service date costs, and the warnings and errors.
  *
  * @since 2026-04-26
  */
 public final class BillingShortcutPg2ViewModel {
-
-    /**
-     * Post-save navigation directive. The action layer decides the
-     * navigation; the JSP renders the matching client-side hook.
-     */
-    public enum PostSaveAction {
-        /** No navigation — initial page render or "Back to Edit" routed away. */
-        NONE,
-        /** Save complete — close the popup ({@code self.close()}). */
-        CLOSE_WINDOW,
-        /** "Save and Back" / "Next" — redirect to billingShortcutPg1View. */
-        REDIRECT_TO_PG1
-    }
 
     private final String demoFirst;
     private final String demoLast;
@@ -80,6 +52,7 @@ public final class BillingShortcutPg2ViewModel {
 
     private final String errorMsg;
     private final String warningMsg;
+    private final List<NoticeLine> notices;
     private final boolean errorFlagged;
 
     /** True when the Confirmation names something that stops this bill being saved: a service date
@@ -94,20 +67,10 @@ public final class BillingShortcutPg2ViewModel {
      *  — building this incrementally in the view-layer is fragile, so we
      *  hand the JSP a pre-rendered string. */
     private final String calculationHtml;
+    private final List<CalculationRow> calculationRows;
 
     private final String totalAmount;
 
-    /** Decision the JSP makes after the bill is saved: stay on the form,
-     *  close the popup, or redirect to billingShortcutPg1View. Builder
-     *  enforces the {@link PostSaveAction#REDIRECT_TO_PG1} ↔ non-empty
-     *  {@link #redirectUrl} invariant so the JSP can rely on the URL
-     *  whenever it sees the redirect action. */
-    private final PostSaveAction postSaveAction;
-    /** Target URL paired with {@link PostSaveAction#REDIRECT_TO_PG1}.
-     *  Built and URL-encoded by
-     *  {@code BillingShortcutPg2Service.buildPg1RedirectUrl}; empty for
-     *  every other {@code postSaveAction} value. */
-    private final String redirectUrl;
     private final String displaySex;
 
     /** Pre-resolved request-param echoes — the hidden-input loop in the JSP
@@ -121,6 +84,7 @@ public final class BillingShortcutPg2ViewModel {
      *  fragment is encoded by the assembler before joining; the JSP outputs
      *  it untouched. */
     private final String billDateHtml;
+    private final List<String> billDates;
     /** Resolved billing-physician label — the legacy JSP read this from a
      *  session-scoped {@code providerBean} keyed by {@code xml_provider}. */
     private final String billingProviderLabel;
@@ -153,6 +117,26 @@ public final class BillingShortcutPg2ViewModel {
     /** {@code referralCode} request-param echo (referral-doctor #). */
     private final String referralCodeParam;
 
+    /**
+     * Plain-text error or warning line displayed in the confirmation banner.
+     *
+     * @param kind String {@code "error"} or {@code "warning"}
+     * @param text String unencoded notice text
+     * @since 2027-01-01
+     */
+    public record NoticeLine(String kind, String text) { }
+
+    /**
+     * Structured row in the confirmation calculation table.
+     *
+     * @param kind String one of {@code heading}, {@code line}, {@code percentage}, {@code adjust}, {@code unpriced}, {@code total}, or {@code grandTotal}
+     * @param code String unencoded service code label when applicable
+     * @param description String unencoded row description or total label
+     * @param amount String adjusted amount for {@code adjust} rows
+     * @since 2027-01-01
+     */
+    public record CalculationRow(String kind, String code, String description, String amount) { }
+
     private BillingShortcutPg2ViewModel(Builder b) {
         this.demoFirst = BillingViewStrings.nullToEmpty(b.demoFirst);
         this.demoLast = BillingViewStrings.nullToEmpty(b.demoLast);
@@ -168,17 +152,17 @@ public final class BillingShortcutPg2ViewModel {
         this.providerRmaNo = BillingViewStrings.nullToEmpty(b.providerRmaNo);
         this.errorMsg = BillingViewStrings.nullToEmpty(b.errorMsg);
         this.warningMsg = BillingViewStrings.nullToEmpty(b.warningMsg);
+        this.notices = b.notices == null ? Collections.emptyList() : List.copyOf(b.notices);
         this.errorFlagged = b.errorFlagged;
         this.saveRefused = b.saveRefused;
         this.calculationHtml = BillingViewStrings.nullToEmpty(b.calculationHtml);
+        this.calculationRows = b.calculationRows == null ? Collections.emptyList() : List.copyOf(b.calculationRows);
         this.totalAmount = BillingViewStrings.nullToEmpty(b.totalAmount);
-        this.postSaveAction = b.postSaveAction == null ? PostSaveAction.NONE : b.postSaveAction;
-        this.redirectUrl = BillingViewStrings.nullToEmpty(b.redirectUrl);
-        requirePairCoherence(this.postSaveAction, this.redirectUrl);
         this.displaySex = BillingViewStrings.nullToEmpty(b.displaySex);
         this.requestParamEchoes = b.requestParamEchoes == null
                 ? Collections.emptyMap() : Map.copyOf(b.requestParamEchoes);
         this.billDateHtml = BillingViewStrings.nullToEmpty(b.billDateHtml);
+        this.billDates = b.billDates == null ? Collections.emptyList() : List.copyOf(b.billDates);
         this.billingProviderLabel = BillingViewStrings.nullToEmpty(b.billingProviderLabel);
         this.assignedProviderLabel = BillingViewStrings.nullToEmpty(b.assignedProviderLabel);
         this.visitTypeLabel = BillingViewStrings.nullToEmpty(b.visitTypeLabel);
@@ -192,33 +176,6 @@ public final class BillingShortcutPg2ViewModel {
         this.rulePerc = BillingViewStrings.nullToEmpty(b.rulePerc);
         this.referralDocName = BillingViewStrings.nullToEmpty(b.referralDocName);
         this.referralCodeParam = BillingViewStrings.nullToEmpty(b.referralCodeParam);
-    }
-
-    /**
-     * Pair invariant: REDIRECT_TO_PG1 requires a non-empty URL, every
-     * other action requires an empty URL. Failing fast at build-time
-     * forces the assembler to keep the two fields coherent — without it,
-     * the JSP would have to invent fallback logic for incoherent pairs
-     * (e.g., "redirect with no URL" = "fall through to close window?").
-     *
-     * <p>An IllegalStateException here is a programmer error: the only
-     * caller is {@code BillingShortcutPg2Service.assemble}, which sets
-     * the redirectUrl iff it sets postSaveAction=REDIRECT_TO_PG1. We
-     * deliberately do NOT add a Struts {@code <global-exception-mapping>}
-     * for this path — a user-friendly banner would mask the assembler bug.
-     * The default 500 + server log is the correct surface.</p>
-     */
-    private static void requirePairCoherence(PostSaveAction action, String url) {
-        boolean isRedirect = action == PostSaveAction.REDIRECT_TO_PG1;
-        boolean hasUrl = !url.isEmpty();
-        if (isRedirect && !hasUrl) {
-            throw new IllegalStateException(
-                    "BillingShortcutPg2ViewModel: REDIRECT_TO_PG1 requires a non-empty redirectUrl");
-        }
-        if (!isRedirect && hasUrl) {
-            throw new IllegalStateException(
-                    "BillingShortcutPg2ViewModel: redirectUrl must be empty unless postSaveAction is REDIRECT_TO_PG1");
-        }
     }
 
     public static Builder builder() { return new Builder(); }
@@ -237,15 +194,34 @@ public final class BillingShortcutPg2ViewModel {
     public String getProviderRmaNo() { return providerRmaNo; }
     public String getErrorMsg() { return errorMsg; }
     public String getWarningMsg() { return warningMsg; }
+    /**
+     * Returns structured error and warning lines for encoded JSP rendering.
+     *
+     * @return List&lt;NoticeLine&gt; immutable list of notices
+     * @since 2027-01-01
+     */
+    public List<NoticeLine> getNotices() { return notices; }
     public boolean isErrorFlagged() { return errorFlagged; }
     public boolean isSaveRefused() { return saveRefused; }
     public String getCalculationHtml() { return calculationHtml; }
+    /**
+     * Returns structured calculation rows for encoded JSP rendering.
+     *
+     * @return List&lt;CalculationRow&gt; immutable list of calculation rows
+     * @since 2027-01-01
+     */
+    public List<CalculationRow> getCalculationRows() { return calculationRows; }
     public String getTotalAmount() { return totalAmount; }
-    public PostSaveAction getPostSaveAction() { return postSaveAction; }
-    public String getRedirectUrl() { return redirectUrl; }
     public String getDisplaySex() { return displaySex; }
     public Map<String, String> getRequestParamEchoes() { return requestParamEchoes; }
     public String getBillDateHtml() { return billDateHtml; }
+    /**
+     * Returns the newline-split service date lines for encoded JSP rendering.
+     *
+     * @return List&lt;String&gt; immutable list of service date strings
+     * @since 2027-01-01
+     */
+    public List<String> getBillDates() { return billDates; }
     public String getBillingProviderLabel() { return billingProviderLabel; }
     public String getAssignedProviderLabel() { return assignedProviderLabel; }
     public String getVisitTypeLabel() { return visitTypeLabel; }
@@ -277,15 +253,16 @@ public final class BillingShortcutPg2ViewModel {
         private String providerRmaNo;
         private String errorMsg;
         private String warningMsg;
+        private List<NoticeLine> notices;
         private boolean errorFlagged;
         private boolean saveRefused;
         private String calculationHtml;
+        private List<CalculationRow> calculationRows;
         private String totalAmount;
-        private PostSaveAction postSaveAction;
-        private String redirectUrl;
         private String displaySex;
         private Map<String, String> requestParamEchoes;
         private String billDateHtml;
+        private List<String> billDates;
         private String billingProviderLabel;
         private String assignedProviderLabel;
         private String visitTypeLabel;
@@ -314,15 +291,39 @@ public final class BillingShortcutPg2ViewModel {
         public Builder providerRmaNo(String v) { this.providerRmaNo = v; return this; }
         public Builder errorMsg(String v) { this.errorMsg = v; return this; }
         public Builder warningMsg(String v) { this.warningMsg = v; return this; }
+        /**
+         * Sets structured notice lines for encoded JSP rendering.
+         *
+         * @param v List&lt;NoticeLine&gt; notices to copy, or {@code null} for empty
+         * @return Builder this builder
+         * @since 2027-01-01
+         */
+        public Builder notices(List<NoticeLine> v) { this.notices = v == null ? null : List.copyOf(v); return this; }
         public Builder errorFlagged(boolean v) { this.errorFlagged = v; return this; }
         public Builder saveRefused(boolean v) { this.saveRefused = v; return this; }
         public Builder calculationHtml(String v) { this.calculationHtml = v; return this; }
+        /**
+         * Sets structured calculation rows for encoded JSP rendering.
+         *
+         * @param v List&lt;CalculationRow&gt; rows to copy, or {@code null} for empty
+         * @return Builder this builder
+         * @since 2027-01-01
+         */
+        public Builder calculationRows(List<CalculationRow> v) {
+            this.calculationRows = v == null ? null : List.copyOf(v); return this;
+        }
         public Builder totalAmount(String v) { this.totalAmount = v; return this; }
-        public Builder postSaveAction(PostSaveAction v) { this.postSaveAction = v; return this; }
-        public Builder redirectUrl(String v) { this.redirectUrl = v; return this; }
         public Builder displaySex(String v) { this.displaySex = v; return this; }
         public Builder requestParamEchoes(Map<String, String> v) { this.requestParamEchoes = v == null ? null : Map.copyOf(v); return this; }
         public Builder billDateHtml(String v) { this.billDateHtml = v; return this; }
+        /**
+         * Sets the service date lines for encoded JSP rendering.
+         *
+         * @param v List&lt;String&gt; service date lines to copy, or {@code null} for empty
+         * @return Builder this builder
+         * @since 2027-01-01
+         */
+        public Builder billDates(List<String> v) { this.billDates = v == null ? null : List.copyOf(v); return this; }
         public Builder billingProviderLabel(String v) { this.billingProviderLabel = v; return this; }
         public Builder assignedProviderLabel(String v) { this.assignedProviderLabel = v; return this; }
         public Builder visitTypeLabel(String v) { this.visitTypeLabel = v; return this; }

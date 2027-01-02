@@ -70,7 +70,7 @@ class SitesAdminListRegressionTest {
     void shouldStyleColourColumn_withCheckedColour() throws IOException {
         String page = read();
 
-        assertThat(page).contains("style=\"background-color:${site.cssBgColor}\"");
+        assertThat(page).contains("style=\"background-color:${carlos:forHtmlAttribute(site.cssBgColor)}\"");
         assertThat(page).doesNotContain("background-color:${site.bgColor}");
     }
 

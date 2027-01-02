@@ -40,10 +40,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The 409 texts AddEForm2Action answers with when a submission fails after the eForm is stored
+ * The 409 texts AddEFormController answers with when a submission fails after the eForm is stored
  * (issue #4424): {@code eform.submitSavedStepIncomplete}, which names the step that did not complete,
  * and {@code eform.submitOutcomeUnknown}, for a commit whose outcome was never confirmed. Both are read
- * through Struts getText, which formats every message with {@link MessageFormat}, so each bundle must
+ * through {@code getText}, which formats every message with {@link MessageFormat}, so each bundle must
  * escape its apostrophes, and neither may read as the replay refusal ({@code eform.submitUnavailable}).
  */
 @Tag("unit")

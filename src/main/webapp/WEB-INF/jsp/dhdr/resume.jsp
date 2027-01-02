@@ -23,7 +23,7 @@
     Ontario DHDR: where ONE ID returns a window after "Connect ONE ID" (issue #3983)
 
     Purpose:
-    ResumeDhdrSearch2Action forwards here. The page reads nothing about any patient. Its script
+    DhdrPageController forwards here. The page reads nothing about any patient. Its script
     (dhdr-reconnect.js) reads the note the DHDR window kept in sessionStorage before it left:
     when the note is no more than the model's maximum age, the window goes back to the DHDR page
     of that patient, where the usual access check runs and the waiting search is made. With no
@@ -40,13 +40,14 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setLocale value="${model.locale}"/>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(model.locale.language)}">
 <head>
     <meta charset="UTF-8"/>
     <title><fmt:message key="dhdr.resume.title"/></title>
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-    <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/dhdr/dhdr-reconnect.js"></script>
+    <carlos:script src="/share/javascript/dhdr/dhdr-reconnect.js" defer="defer"/>
 </head>
 <body class="bg-light">
 <main id="dhdrResume" class="container py-4"

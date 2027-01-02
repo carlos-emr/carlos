@@ -3,14 +3,14 @@
 #
 # CodeQL customization (library) pack for CARLOS EMR.
 #
-# Provides Customizations.qll, which adds PathValidationUtils as a path-injection
-# sanitizer so the standard java/path-injection query stops emitting false positives
-# on paths that have been containment-validated by PathValidationUtils.
+# Provides Customizations.qll, which describes the containment checks of
+# PathValidationUtils as a path-injection sanitizer.
 #
-# This is a LIBRARY pack (no queries of its own). The standard CodeQL Java queries
-# import `semmle.code.java.Customizations`, which resolves to the Customizations.qll
-# made available on the analysis search path by this pack — so once this pack is on
-# the path, the sanitizer applies to the shipped queries automatically.
+# This is a LIBRARY pack (no queries of its own), and the standard CodeQL Java queries
+# do not read it: they take `Customizations` from the pack codeql/java-all itself. What
+# counts for code scanning is the model file
+# .github/codeql/extensions/carlos-java-models/models/path-validation-sanitizers.yml.
+# See README.md.
 name: carlos-emr/carlos-codeql-customizations
 version: 0.0.1
 library: true

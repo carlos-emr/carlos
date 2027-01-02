@@ -49,7 +49,7 @@ class DevelopmentAdminSeedRegressionTest {
     /**
      * Surefire and IDEs do not agree on the working directory, so source-tree
      * fixtures are located by walking up from user.dir rather than assumed to sit
-     * under the repo root. Mirrors StrutsAdminConfigTest in this package.
+     * under the repo root.
      */
     private static final int MAX_PARENT_SEARCH_DEPTH = 8;
 
@@ -179,8 +179,7 @@ class DevelopmentAdminSeedRegressionTest {
     void shouldSeedPatientIndependentEforms_forBothAdministrationViews() throws IOException {
         String seed = readProjectFile(ADMIN_SEED);
 
-        // EFormUtil.getEFormGroups() reports members as count(*)-1, so the group needs
-        // the same fid=0 marker row AddGroup2Action writes or it renders a count of 0.
+        // The fid=0 marker keeps a group visible when none of its eForms is active.
         assertThat(seed)
                 .as("eForm groups need the fid=0 marker row the Administration UI creates")
                 .contains("SELECT 0, 'Local Admin Tests'");

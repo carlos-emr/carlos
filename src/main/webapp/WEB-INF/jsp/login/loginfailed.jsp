@@ -35,7 +35,7 @@
     session="false": this page is reachable before sign-in and must not create a session.
 --%>
 <%@ page session="false" contentType="text/html;charset=UTF-8" pageEncoding="UTF-8" %>
-<%@ page import="io.github.carlos_emr.carlos.login.Login2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.login.LoginMessages" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -49,9 +49,10 @@
     Object errormsgAttr = request.getAttribute("errormsg");
     String errormsg = errormsgAttr instanceof String
             ? (String) errormsgAttr
-            : Login2Action.resolveLoginFailedErrorCode(request, request.getParameter("errorCode"));
+            : LoginMessages.resolveLoginFailedErrorCode(request, request.getParameter("errorCode"));
     request.setAttribute("errormsg", errormsg);
 %>
+<carlos:scriptPolicy/>
 
 <!DOCTYPE html>
 <%-- lang: the language the page's text is shown in (LocaleUtils.resolveBundleLocale, the locale

@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -29,6 +30,9 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
+import io.github.carlos_emr.carlos.prescript.web.DrugProfileOutcome;
+import io.github.carlos_emr.carlos.prescript.web.MedicationListViewModel;
+import io.github.carlos_emr.carlos.prescript.web.MedicationListViewModelAssembler;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Path;
@@ -57,10 +61,14 @@ class RxMedicationListJspIntegrationTest {
     private static final LocalDate EARLIER = LocalDate.of(2032, 2, 1);
     private static final LocalDate LATER = LocalDate.of(2032, 2, 9);
 
+    private static final SecurityInfoManager SECURITY = mock(SecurityInfoManager.class);
     private static final CaseManagementManager NOTES = mock(CaseManagementManager.class);
     private static final DrugDao DRUGS = mock(DrugDao.class);
     private static final DrugReasonDao REASONS = mock(DrugReasonDao.class);
+    private static final PartialDateDao PARTIAL_DATES = mock(PartialDateDao.class);
     private static final CodingSystemManager CODES = mock(CodingSystemManager.class);
+    private static final MedicationListViewModelAssembler ASSEMBLER =
+            new MedicationListViewModelAssembler(SECURITY, DRUGS, REASONS, PARTIAL_DATES, CODES);
 
     @TempDir
     static Path directory;
@@ -71,10 +79,9 @@ class RxMedicationListJspIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
-        when(security.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
-        when(security.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
-        when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+        when(SECURITY.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
+        when(SECURITY.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
+        when(SECURITY.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         Demographic patient = new Demographic();
         patient.setDemographicNo(PATIENT);
         DemographicManager demographics = mock(DemographicManager.class);
@@ -87,13 +94,13 @@ class RxMedicationListJspIntegrationTest {
         when(merges.getTail(PATIENT)).thenReturn(new ArrayList<>(List.of("42", "43")));
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE, CARLOS_PAGE)
-                .grantRole("doctor", "x", security)
+                .grantRole("doctor", "x", SECURITY)
                 .bean(CaseManagementManager.class, NOTES)
                 .bean(DrugDao.class, DRUGS)
                 .bean(DrugReasonDao.class, REASONS)
                 .bean(CodingSystemManager.class, CODES)
                 .bean(AllergyDao.class, mock(AllergyDao.class))
-                .bean(PartialDateDao.class, mock(PartialDateDao.class))
+                .bean(PartialDateDao.class, PARTIAL_DATES)
                 .bean(DemographicManager.class, demographics)
                 .bean(DemographicMergeResolver.class, merges)
                 .bean(CdsSourceFieldPresenceResolver.class, mock(CdsSourceFieldPresenceResolver.class))
@@ -155,12 +162,20 @@ class RxMedicationListJspIntegrationTest {
             bean.setDemographicNo(PATIENT);
             bean.setProviderNo(PROVIDER);
             RxSessionBeanResolver.register(request.getSession(), bean);
+            DrugProfileOutcome<MedicationListViewModel> outcome =
+                    ASSEMBLER.assemble(user, request, CARLOS_PAGE.equals(path));
+            if (!(outcome instanceof DrugProfileOutcome.Ready<MedicationListViewModel> ready)) {
+                throw new IllegalStateException("Unexpected medication list outcome: " + outcome);
+            }
+            request.setAttribute("page", ready.model());
         }).assertOk().document();
     }
 
-    /** The arrows of the list from top to bottom, as the call each one makes. */
+    /** The arrows of the list from top to bottom, as the action and arguments each button carries. */
     private static List<String> arrows(Document page) {
-        return page.select("img[onclick]").eachAttr("onclick").stream().map(call -> call.replace(";return false;", ""))
+        return page.select("button.rx-reorder-button[data-on-click]").stream()
+                .map(button -> button.attr("data-on-click") + "(" + button.attr("data-drug-id") + ","
+                        + button.attr("data-neighbor-id") + "," + button.attr("data-demographic-no") + ")")
                 .toList();
     }
 
@@ -203,8 +218,8 @@ class RxMedicationListJspIntegrationTest {
 
         assertThat(page.select("[id^=rxDate_]").eachAttr("id"))
                 .containsExactly("rxDate_1", "rxDate_2", "rxDate_3", "rxDate_4");
-        assertThat(arrows(page)).containsExactly("moveDrugDown(1,2,41)", "moveDrugDown(2,3,41)",
-                "moveDrugUp(2,1,41)", "moveDrugDown(3,4,41)", "moveDrugUp(3,2,41)", "moveDrugUp(4,3,41)");
+        assertThat(arrows(page)).containsExactly("rx.moveDrugDown(1,2,41)", "rx.moveDrugDown(2,3,41)",
+                "rx.moveDrugUp(2,1,41)", "rx.moveDrugDown(3,4,41)", "rx.moveDrugUp(3,2,41)", "rx.moveDrugUp(4,3,41)");
     }
 
     @Test
@@ -215,7 +230,8 @@ class RxMedicationListJspIntegrationTest {
         Element linked = page.selectFirst("tr:has(#rxDate_2)");
         assertThat(linked.select("a[href]").eachAttr("href"))
                 .singleElement().asString().endsWith("/rx/choosePatient?demographicNo=42");
-        assertThat(linked.select("[id^=reRxCheckBox_], a[onclick], img[onclick], input:not([disabled])")).isEmpty();
+        assertThat(linked.select("[id^=reRxCheckBox_], a[onclick], img[onclick], button[data-on-click], input:not([disabled])"))
+                .isEmpty();
         assertThat(page.select("#reRxCheckBox_1:not([disabled])")).hasSize(1);
     }
 
@@ -252,7 +268,7 @@ class RxMedicationListJspIntegrationTest {
         Document page = list("longTermOnly", "true");
 
         assertThat(page.select("[id^=rxDate_]").eachAttr("id")).containsExactly("rxDate_1", "rxDate_3");
-        assertThat(arrows(page)).containsExactly("moveDrugDown(1,3,41)", "moveDrugUp(3,1,41)");
+        assertThat(arrows(page)).containsExactly("rx.moveDrugDown(1,3,41)", "rx.moveDrugUp(3,1,41)");
     }
 
     /** An import stores the same position with every drug, so there is nothing to exchange. */
@@ -284,7 +300,9 @@ class RxMedicationListJspIntegrationTest {
 
         assertThat(page.select("[onerror], [onmouseover]")).isEmpty();
         assertThat(page.selectFirst("span.external").text()).isEqualTo("FAKE Dr. " + SCRIPT);
-        Element reason = page.selectFirst("a[onclick^=popupRxReasonWindow][onclick*=',1)']");
+        Element reason = page.selectFirst("button[data-on-click='rx.popupReason'][data-drug-id='1']");
+        assertThat(reason).isNotNull();
+        assertThat(reason.attr("data-demographic-no")).isEqualTo(String.valueOf(PATIENT));
         assertThat(reason.attr("title")).isEqualTo("D\u00e9<b>x</b> & y, 9\" onmouseover=\"alert(1)");
         // Shortened first and then encoded, so that no character is cut in half.
         assertThat(reason.text()).isEqualTo("D\u00e9<...");

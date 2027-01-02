@@ -28,57 +28,22 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ page import="java.util.*, io.github.carlos_emr.carlos.report.reportByTemplate.*" %>
-<%@ page import="io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager" %>
-<%@ page import="io.github.carlos_emr.carlos.report.reportByTemplate.ReportObject" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-
-    ArrayList templates = (new ReportManager()).getReportTemplatesNoParam();
-    String templateViewId = request.getParameter("templateviewid");
-    if (templateViewId == null) templateViewId = "";
-%>
-
-<security:oscarSec roleName="<%=roleName$%>"
-                   objectName="_admin,_report" rights="r" reverse="<%=true%>">
-    <%
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-    %>
-</security:oscarSec>
-
+<c:set var="ctx" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
+<carlos:scriptPolicy/>
 <div class="templatelist">
-    <%@ include file="rbtAuthoring.jspf" %>
     <%-- Template changes require _admin or _admin.reporting write. --%>
-    <% if (rbtCanAuthor) { %>
-    <a href="<%= request.getContextPath() %>/oscarReport/reportByTemplate/ViewAddEditTemplate" style="color: #226d55; font-size: 10px;">Add Template</a>
-    <% } %>
+    <c:if test="${rbtCanAuthor}">
+        <a href="${ctx}/oscarReport/reportByTemplate/ViewAddEditTemplate" class="text-success small">Add Template</a>
+    </c:if>
     <div class="templatelistHeader">Select a template:</div>
     <ul class="templatelist">
-        <li><a href="<%= request.getContextPath() %>/oscarReport/reportByTemplate/ViewHomePage"><b>Main Page</b></a> <%
-				class CustomComparator implements Comparator<ReportObject>{
-			        public int compare(ReportObject r1, ReportObject r2){
-			                return r1.getTitle().compareTo(r2.getTitle());
-			        }
-				}
-				Collections.sort(templates,new CustomComparator());
-				
-				for (int i=0; i<templates.size(); i++) {
-	                String selected = "";
-	                ReportObject curReport = (ReportObject) templates.get(i);
-	                String templateId = curReport.getTemplateId();
-	                String templateTitle = curReport.getTitle();
-	                String selectedTemplate = "";
-	                if (templateId.equals(templateViewId)) selectedTemplate = "selectedTemplate";%>
-
-        <li class="<%=selectedTemplate%>"><%=String.valueOf(i + 1)%>. <a
-                href="<carlos:encode value='<%= request.getContextPath() %>' context="htmlAttribute"/>/oscarReport/reportByTemplate/ViewReportConfiguration?templateid=<carlos:encode value='<%= templateId %>' context="uriComponent"/>"><carlos:encode value='<%= templateTitle %>'/>
-        </a></li>
-        <% } %>
+        <li><a href="${ctx}/oscarReport/reportByTemplate/ViewHomePage"><b>Main Page</b></a></li>
+        <c:forEach var="curReport" items="${templateLibrary.templates}">
+            <li class="${curReport.chosen ? 'selectedTemplate' : ''}"><carlos:encode value="${curReport.rowNumber}" context="html"/>. <a
+                    href="${ctx}/oscarReport/reportByTemplate/ViewReportConfiguration?templateid=${carlos:forUriComponent(curReport.templateId)}"><carlos:encode value="${curReport.title}"/></a></li>
+        </c:forEach>
     </ul>
 </div>
-

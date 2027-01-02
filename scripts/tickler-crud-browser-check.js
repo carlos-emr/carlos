@@ -44,21 +44,48 @@ vm.runInNewContext(
   helpers);
 
 async function checkAddFormFocus(browser) {
-  const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/tickler/ticklerAdd.jsp'), 'utf8');
-  const startup = section(jsp, 'function addQuickPick()', 'function selectprovider(')
-    + section(jsp, 'function initTicklerAdd()', 'function enableSubmitButtons()');
-  const body = jsp.match(/<body onload="[^"]+">/i);
-  assert(body, 'Missing native Tickler Add load handler');
-  const html = `<!doctype html><html><head><script>const i18nQuickPickTooltip = 'Quick pick';
+  const web = path.join(__dirname, '../src/main/webapp');
+  const jsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/tickler/ticklerAdd.jsp'), 'utf8');
+  assert.ok(/<carlos:script src="\/share\/javascript\/tickler-validation\.js"/.test(jsp),
+    'Missing tickler-validation.js include');
+  assert.ok(/<carlos:script src="\/share\/javascript\/tickler-calendar\.js"/.test(jsp),
+    'Missing tickler-calendar.js include');
+  assert.ok(/<carlos:script src="\/js\/carlosPage\.js"/.test(jsp), 'Missing carlosPage.js include');
+  assert.ok(/<carlos:script src="\/js\/tickler\/ticklerAdd\.js"/.test(jsp), 'Missing ticklerAdd.js include');
+  assert.ok(/data-start="tickler\.add"/.test(jsp), 'Missing tickler.add startup marker');
+  const assets = new Map([
+    ['/share/javascript/tickler-validation.js', path.join(web, 'share/javascript/tickler-validation.js')],
+    ['/share/javascript/tickler-calendar.js', path.join(web, 'share/javascript/tickler-calendar.js')],
+    ['/js/carlosPage.js', path.join(web, 'js/carlosPage.js')],
+    ['/js/tickler/ticklerAdd.js', path.join(web, 'js/tickler/ticklerAdd.js')],
+  ]);
+  const settingsAttr = JSON.stringify({
+    addUrl: '/tickler/DbTicklerAdd',
+    writeAndAddUrl: '/tickler/DbTicklerWriteAndAdd',
+    broadcastDemoNo: '0',
+    multisitesEnabled: false,
+    hasSavedPreference: false,
+    showPreferenceOption: false,
+    taskTo: '',
+    taskToNameBinValue: '',
+    sites: [],
+    messages: {quickPickTooltip: 'Quick pick'},
+  }).replace(/&/g, '&amp;').replace(/'/g, '&#39;');
+  const html = `<!doctype html><html><head><script>
     window.focusRequests = 0;
     const focusWindow = window.focus.bind(window);
     window.focus = () => { window.focusRequests++; focusWindow(); };
-    ${startup}</script></head>${body[0]}
+    </script>
+    <script src="/share/javascript/tickler-validation.js" defer></script>
+    <script src="/share/javascript/tickler-calendar.js" defer></script>
+    <script src="/js/carlosPage.js" defer></script>
+    <script src="/js/tickler/ticklerAdd.js" defer></script>
+    </head><body><div data-start="tickler.add" data-settings='${settingsAttr}'>
     <form name="ADDAPPT"><input name="keyword" value="patient"><input name="taskTo" disabled></form>
     <form name="serviceform"><textarea id="ticklerMessage" name="ticklerMessage">reminder</textarea>
       <select name="task_assigned_to"><option></option><option value="1">One</option></select>
       <input name="xml_appointment_date"><div id="quickPickDateOptions"></div></form>
-    <img src="/slow-image" alt=""></body></html>`;
+    <img src="/slow-image" alt=""></div></body></html>`;
 
   for (const [edit, focus, keyword, reminder] of [
     [null, 'keyword', 'X', 'reminder'],
@@ -66,26 +93,35 @@ async function checkAddFormFocus(browser) {
     ['keyword', 'keyword', 'pXient', 'reminder'],
   ]) {
     const page = await browser.newPage();
-    let releaseImage;
-    const pendingImage = new Promise(resolve => { releaseImage = resolve; });
+    let releaseAssets;
+    const pendingAssets = new Promise(resolve => { releaseAssets = resolve; });
     try {
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       await page.route('http://tickler-focus.test/**', async route => {
-        if (new URL(route.request().url()).pathname === '/') {
+        const pathname = new URL(route.request().url()).pathname;
+        if (pathname === '/') {
           return route.fulfill({contentType: 'text/html', body: html});
         }
-        await pendingImage;
+        if (pathname === '/js/tickler/ticklerAdd.js') {
+          await pendingAssets;
+          return route.fulfill({contentType: 'text/javascript', body: fs.readFileSync(assets.get(pathname))});
+        }
+        if (assets.has(pathname)) {
+          return route.fulfill({contentType: 'text/javascript', body: fs.readFileSync(assets.get(pathname))});
+        }
+        await pendingAssets;
         return route.fulfill({contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>'});
       });
-      await page.goto('http://tickler-focus.test/', {waitUntil: 'domcontentloaded'});
+      // Holding ticklerAdd.js and the image lets a clinician begin editing before startup runs.
+      await page.goto('http://tickler-focus.test/', {waitUntil: 'commit'});
+      await page.locator('[name="keyword"]').waitFor({state: 'visible'});
       if (edit) {
         const input = page.locator(`[name="${edit}"]`);
         await input.focus();
         await input.evaluate(element => element.setSelectionRange(1, 3));
       }
-      // A pending image lets a clinician begin editing before the native window load event.
-      releaseImage();
+      releaseAssets();
       await page.waitForLoadState('load');
       assert.equal(await page.evaluate(() => window.focusRequests), edit ? 0 : 1);
       assert.equal(await page.evaluate(() => document.activeElement.name), focus);
@@ -98,7 +134,7 @@ async function checkAddFormFocus(browser) {
       assert.equal(await page.locator('[name="taskTo"]').inputValue(), '1');
       assert.deepEqual(errors, []);
     } finally {
-      releaseImage();
+      releaseAssets();
       await page.close();
     }
   }

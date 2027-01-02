@@ -14,12 +14,14 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/eform/visualEformEditor.jsp'), 'utf8');
+const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/eform/visualEformEditor.js'), 'utf8');
+assert.match(jsp, /<carlos:script\s+src="\/js\/eform\/visualEformEditor\.js"/);
 
 function slice(startMarker, endMarker) {
-  const start = jsp.indexOf(startMarker);
-  const end = jsp.indexOf(endMarker, start);
+  const start = script.indexOf(startMarker);
+  const end = script.indexOf(endMarker, start);
   assert(start >= 0 && end > start, `could not find ${startMarker}`);
-  return jsp.slice(start, end);
+  return script.slice(start, end);
 }
 
 const constants = slice('        var VISUAL_EDITOR_MARKER_NAME', '\n\n');
@@ -77,6 +79,9 @@ test('missing markup, the legacy shell and other forms are not proven the editor
 });
 
 test('ordinary and PDF templates drop session tokens without changing the live form', () => {
+  const exportedHandlers = [];
+  const removedAttrs = [];
+  const selectors = [];
   const live = {
     innerHTML: 'FAKE-token',
     cloneNode(deep) {
@@ -84,13 +89,31 @@ test('ordinary and PDF templates drop session tokens without changing the live f
       return {
         innerHTML: this.innerHTML,
         querySelectorAll(selector) {
-          assert.equal(selector, 'input[name="CSRF-TOKEN" i]');
-          return [{remove: () => { this.innerHTML = 'safe'; }}];
+          selectors.push(selector);
+          if (selector === 'input[name="CSRF-TOKEN" i]') {
+            return [{remove: () => { this.innerHTML = 'safe'; }}];
+          }
+          if (selector === '[data-on-click]') {
+            return [{
+              getAttribute: (name) => {
+                assert.equal(name, 'data-on-click');
+                return 'visualEditor.submit';
+              },
+              removeAttribute: (name) => { removedAttrs.push(name); },
+            }];
+          }
+          if (selector === '[data-editor-dblclick]') {
+            return [{removeAttribute: (name) => { removedAttrs.push(name); }}];
+          }
+          assert.fail(`unexpected selector: ${selector}`);
         }
       };
     }
   };
-  const sandbox = vm.createContext({window: {pdfEditor: {serialize: copy => copy.innerHTML}}});
+  const sandbox = vm.createContext({
+    setExportedFormHandler: (el, eventName, code) => { exportedHandlers.push([eventName, code]); },
+    window: {pdfEditor: {serialize: copy => copy.innerHTML}},
+  });
   vm.runInContext(slice('        function serializeTemplate(', '        function generate_eform_source_html('), sandbox);
   const tokenBootstrap = jsp.indexOf('<%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>');
   assert.ok(tokenBootstrap > 0 && tokenBootstrap < jsp.indexOf('<div id="eform_container"'));
@@ -98,5 +121,11 @@ test('ordinary and PDF templates drop session tokens without changing the live f
   assert.equal(sandbox.serializeTemplate(live, null), 'safe');
   assert.equal(sandbox.serializeTemplate(live, ['page']), 'safe');
   assert.equal(live.innerHTML, 'FAKE-token');
-  assert.match(jsp, /source \+= serializeTemplate\(htmlElements, pdfPages\)/);
+  assert.deepEqual(selectors, [
+    'input[name="CSRF-TOKEN" i]', '[data-on-click]', '[data-editor-dblclick]',
+    'input[name="CSRF-TOKEN" i]', '[data-on-click]', '[data-editor-dblclick]',
+  ]);
+  assert.deepEqual(exportedHandlers, [['onclick', 'onEformSubmit();'], ['onclick', 'onEformSubmit();']]);
+  assert.deepEqual(removedAttrs, ['data-on-click', 'data-editor-dblclick', 'data-on-click', 'data-editor-dblclick']);
+  assert.match(script, /source \+= serializeTemplate\(htmlElements, pdfPages\)/);
 });

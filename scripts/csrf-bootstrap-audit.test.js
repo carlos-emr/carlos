@@ -41,13 +41,28 @@ test('the rule this enforces is the one CLAUDE.md states', () => {
   assert.match(CLAUDE_MD, /empty placeholder form/i);
 });
 
+function webappJsFiles(root = path.join(__dirname, '..', 'src', 'main', 'webapp', 'js')) {
+  const found = [];
+  const walk = (directory) => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const full = path.join(directory, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith('.js')) found.push(full);
+    }
+  };
+  walk(root);
+  return found.sort();
+}
+
 test('the audit is not vacuous: it finds the pages the rule applies to', () => {
   // If a pattern breaks, this is what catches it. The count is a floor, not a
   // pin: new AJAX pages should raise it, and a drop to zero means the scanner
-  // stopped working rather than the webapp getting simpler.
-  const { applicable } = auditWebapp();
+  // stopped working rather than the webapp getting simpler. Include external
+  // js/**/*.js modules alongside JSPs because inline scripts were migrated out
+  // of JSPs into external files.
+  const { applicable } = auditWebapp({ files: [...jspFiles(), ...webappJsFiles()] });
   assert.ok(applicable.length >= 20,
-    `only ${applicable.length} page(s) matched "reads the CSRF token AND posts over AJAX"; `
+    `only ${applicable.length} page(s)/script(s) matched "reads the CSRF token AND posts over AJAX"; `
     + 'the detector is probably broken rather than the webapp having changed that much');
 });
 
@@ -100,7 +115,7 @@ test('reading the token through the helper and sending it by beacon is inside th
   const beacon = `
     <html><body><script>
       var t = CarlosAjax.getCsrfToken();
-      navigator.sendBeacon('/carlos/CaseManagementEntry', new Blob(['method=releaseNoteLock&CSRF-TOKEN=' + t]));
+      navigator.sendBeacon('/carlos/CaseManagementEntryReleaseNoteLock', new Blob(['noteId=0&CSRF-TOKEN=' + t]));
     </script></body></html>`;
   const verdict = auditSource('beacon.jsp', beacon);
   assert.ok(verdict, 'a beacon carrying the helper-read token is judged');
@@ -243,7 +258,7 @@ test('a real POST form satisfies the rule, including one built from JSP expressi
   const realWorld = `
     <form name="reassignForm_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>"
           method="post"
-          action="<%= request.getContextPath() %>/lab/CA/ALL/Forward">
+          action="<%= request.getContextPath() %>/oscarMDS/Forward">
     </form>
   `;
   assert.equal(hasRealPostForm(realWorld), true);
@@ -264,10 +279,15 @@ test('the reference implementation CLAUDE.md cites passes', () => {
   // If this ever fails, either the reference changed or the detector did; both
   // are worth stopping for.
   assert.match(CLAUDE_MD, /labDisplay\.jsp/);
+  const webapp = path.join(__dirname, '..', 'src', 'main', 'webapp');
   const labDisplay = fs.readFileSync(path.join(
-    __dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'lab', 'CA', 'ALL', 'labDisplay.jsp',
+    webapp, 'WEB-INF', 'jsp', 'lab', 'CA', 'ALL', 'labDisplay.jsp',
   ), 'utf8');
-  const verdict = auditSource('labDisplay.jsp', labDisplay);
+  const labDisplayJs = fs.readFileSync(path.join(webapp, 'js', 'lab', 'labDisplay.js'), 'utf8');
+  const labFilingJs = fs.readFileSync(path.join(webapp, 'share', 'javascript', 'labFiling.js'), 'utf8');
+  assert.match(labDisplay, /\/js\/lab\/labDisplay\.js/, 'labDisplay.jsp must load labDisplay.js');
+  assert.match(labDisplay, /\/share\/javascript\/labFiling\.js/, 'labDisplay.jsp must load labFiling.js');
+  const verdict = auditSource('labDisplay.jsp', `${labDisplay}\n${labDisplayJs}\n${labFilingJs}`);
   assert.ok(verdict, 'the reference implementation must be a page the rule applies to');
   assert.equal(verdict.satisfied, true, verdict.reason);
 });
@@ -285,21 +305,22 @@ test('a page that neither reads the token nor posts over AJAX is not judged', ()
 
 test('a fragment is judged by the pages that render it, not on its own', () => {
   // A page with no <html> has no document to put a form in. rx/ListDrugs.jsp is
-  // fetched by SearchDrug3.jsp and injected into its drugProfile element, so the
-  // token input it reads is SearchDrug3's.
-  const fragment = fs.readFileSync(path.join(
-    __dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'rx', 'ListDrugs.jsp',
-  ), 'utf8');
+  // fetched by SearchDrug3.jsp and injected into its drugProfile element, and its
+  // token-reading script lives in js/rx/listDrugs.js, so the token input it reads
+  // is SearchDrug3's.
+  const webapp = path.join(__dirname, '..', 'src', 'main', 'webapp');
+  const fragment = fs.readFileSync(path.join(webapp, 'WEB-INF', 'jsp', 'rx', 'ListDrugs.jsp'), 'utf8');
+  const script = fs.readFileSync(path.join(webapp, 'js', 'rx', 'listDrugs.js'), 'utf8');
   assert.equal(isSelfContained(fragment), false);
-  const onItsOwn = auditSource('ListDrugs.jsp', fragment);
+  const onItsOwn = auditSource('js/rx/listDrugs.js', script);
   assert.equal(onItsOwn.satisfied, false, 'on its own it cannot satisfy the rule');
 
   const { applicable } = auditWebapp();
-  const attributed = applicable.find((entry) => entry.file.endsWith('/rx/ListDrugs.jsp'));
-  assert.ok(attributed, 'the fragment must still appear in the audit');
+  const attributed = applicable.find((entry) => entry.file.endsWith('/js/rx/listDrugs.js'));
+  assert.ok(attributed, 'the fragment script must still appear in the audit');
   assert.equal(attributed.satisfied, true);
   assert.match(attributed.reason, /rendered into .*SearchDrug3\.jsp/);
-  const optIn = applicable.find((entry) => entry.file.endsWith('/carlosrx/ListDrugs.jsp'));
+  const optIn = applicable.find((entry) => entry.file.endsWith('/js/carlosrx/listDrugs.js'));
   assert.ok(optIn?.satisfied);
   assert.match(optIn.reason, /rendered into .*SearchDrug\.jsp/);
 });
@@ -329,9 +350,7 @@ test('a page that only mentions a fragment in a comment does not host it', () =>
   fs.writeFileSync(fragment, 'fetch("/x")');
   fs.writeFileSync(commentOnly, '  /* text\n  */ // Fragment.jsp\n');
   fs.writeFileSync(loader, '<jsp:include page="Fragment.jsp"/>');
-  const strutsDirectory = path.join(scratch, 'classes');
-  fs.mkdirSync(strutsDirectory);
-  assert.deepEqual(hostsOf(fragment, [fragment, commentOnly, loader], strutsDirectory, scratch), [loader]);
+  assert.deepEqual(hostsOf(fragment, [fragment, commentOnly, loader], [], scratch), [loader]);
 
   const chartNotesAjax = fs.readFileSync(path.join(
     __dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'casemgmt', 'ChartNotesAjax.jsp',

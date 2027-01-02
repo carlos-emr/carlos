@@ -22,8 +22,6 @@
 package io.github.carlos_emr.carlos.casemgmt.service;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
@@ -46,9 +44,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.webserv.rest.RecordUxService;
-import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2Action;
+import io.github.carlos_emr.carlos.casemgmt.web.ChartNotePrintController;
+import io.github.carlos_emr.carlos.casemgmt.web.ChartNotePrintForm;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.apache.struts2.ActionContext;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
 import org.springframework.web.context.support.StaticWebApplicationContext;
 import org.springframework.web.context.WebApplicationContext;
@@ -58,11 +56,10 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Calendar;
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.GregorianCalendar;
-import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -85,6 +82,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.anyString;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Real H2 role permissions and actual PDF assembly must agree with the originating chart.
@@ -109,9 +108,12 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
     private CaseManagementNote hidden;
     private String facilitySetting;
     private String documentSetting;
-    private final List<CacheField> originalCacheFields = new ArrayList<>();
+    private RoleCache roleCache;
+    private ProgramAccessCache programAccessCache;
     private Object originalRoleSnapshot;
     private boolean roleSnapshotSaved;
+    private java.util.Map<String, java.util.Map<?, ?>> originalAccessMaps;
+    private boolean accessMapsSaved;
 
     private org.mockito.MockedStatic<CarlosProperties> programConfiguration;
 
@@ -166,8 +168,8 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
         hidden = note(hiddenRole.getId(), HIDDEN, PROGRAM);
         hibernateTemplate.flush();
         entityManager.flush();
-        RoleCache.reload();
-        ProgramAccessCache.setAccessMap(PROGRAM);
+        roleCache.reload();
+        programAccessCache.setAccessMap(PROGRAM);
         List<CaseManagementNote> notes = manager.getNotes(Integer.toString(patient));
         assertThat(notes).extracting(CaseManagementNote::getId).contains(visible.getId(), hidden.getId());
         assertThat(manager.filterNotes(login, READER, notes, Long.toString(PROGRAM)))
@@ -181,39 +183,41 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
             restore("DOCUMENT_DIR", documentSetting);
         } finally {
             if (programConfiguration != null) programConfiguration.close();
-            if (roleSnapshotSaved) { roleSnapshots().set(originalRoleSnapshot); roleSnapshotSaved=false; }
-            for (CacheField original : originalCacheFields.reversed()) {
-                ReflectionTestUtils.setField(original.owner(), original.name(), original.value());
-                assertThat(ReflectionTestUtils.getField(original.owner(), original.name())).isSameAs(original.value());
+            if (roleSnapshotSaved) { roleSnapshots(roleCache).set(originalRoleSnapshot); roleSnapshotSaved = false; }
+            if (accessMapsSaved) {
+                var maps = accessMaps(programAccessCache);
+                maps.clear();
+                maps.putAll(originalAccessMaps);
+                accessMapsSaved = false;
             }
-            originalCacheFields.clear();
         }
     }
 
     /**
-     * RoleCache resolves this transaction's current Spring DAOs when reloaded; isolate
-     * only its published snapshot. ProgramAccessCache still captures its DAO and maps,
-     * so bind those to the real transaction and restore the original objects afterward.
-     * Authorization continues through the real manager and real H2 data.
+     * Isolate the Spring-managed caches' published state for this rolled-back transaction
+     * and restore the previous entries afterward. Authorization continues through the real
+     * manager and real H2 data.
      */
     private void bindRealAuthorizationCaches() {
-        originalRoleSnapshot = roleSnapshots().getAndSet(null);
-        roleSnapshotSaved=true;
-        bindCacheField(ProgramAccessCache.class, "programAccessDAO", applicationContext.getBean("programAccessDAO", ProgramAccessDAO.class));
-        bindCacheField(ProgramAccessCache.class, "accessMaps", new HashMap<>());
+        roleCache = applicationContext.getBean(RoleCache.class);
+        programAccessCache = applicationContext.getBean(ProgramAccessCache.class);
+        originalRoleSnapshot = roleSnapshots(roleCache).getAndSet(null);
+        roleSnapshotSaved = true;
+        var maps = accessMaps(programAccessCache);
+        originalAccessMaps = new java.util.HashMap<>(maps);
+        accessMapsSaved = true;
+        maps.clear();
     }
 
     @SuppressWarnings("unchecked")
-    private static java.util.concurrent.atomic.AtomicReference<Object> roleSnapshots() {
-        return (java.util.concurrent.atomic.AtomicReference<Object>) ReflectionTestUtils.getField(RoleCache.class, "snapshot");
+    private static java.util.concurrent.atomic.AtomicReference<Object> roleSnapshots(RoleCache cache) {
+        return (java.util.concurrent.atomic.AtomicReference<Object>) ReflectionTestUtils.getField(cache, "snapshot");
     }
 
-    private void bindCacheField(Class<?> owner, String name, Object replacement) {
-        originalCacheFields.add(new CacheField(owner, name, ReflectionTestUtils.getField(owner, name)));
-        ReflectionTestUtils.setField(owner, name, replacement);
+    @SuppressWarnings("unchecked")
+    private static java.util.Map<String, java.util.Map<?, ?>> accessMaps(ProgramAccessCache cache) {
+        return (java.util.Map<String, java.util.Map<?, ?>>) ReflectionTestUtils.getField(cache, "accessMaps");
     }
-
-    private record CacheField(Class<?> owner, String name, Object value) { }
 
     @ParameterizedTest
     @ValueSource(strings = {"all", "date-range", "cpp", "other-meds"})
@@ -264,7 +268,7 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldRefuseBeforeStreaming_whenAnExplicitSelectionContainsAHiddenNote() {
-        CaseManagementPrint printer = new CaseManagementPrint();
+        CaseManagementPrint printer = new CaseManagementPrint(printCollaborators());
         MockHttpServletRequest request = request(Long.toString(PROGRAM));
         String[] both = {visible.getId().toString(), hidden.getId().toString()};
 
@@ -379,29 +383,34 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
             request.setParameter("printCPP", "false");
             request.setParameter("printRx", "false");
             MockHttpServletResponse response = new MockHttpServletResponse();
-            ActionContext previous = ActionContext.getContext();
-            try {
-                ActionContext.of(new HashMap<>()).withServletRequest(request).withServletResponse(response).bind();
-                // The integration context omits these unrelated editor-constructor dependencies.
-                try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
-                    beans.when(() -> SpringUtils.getBean(ClientImageManager.class)).thenReturn(mock(ClientImageManager.class));
-                    beans.when(() -> SpringUtils.getBean(ProviderManager.class)).thenReturn(mock(ProviderManager.class));
-                    // This ordinary-note fixture has no CDS source representation.
-                    beans.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService.class))
-                            .thenReturn(new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService(
-                                    mock(io.github.carlos_emr.carlos.commn.dao.CdsLegacyProjectionDao.class)));
-                    CaseManagementEntry2Action action = new CaseManagementEntry2Action();
-                    ReflectionTestUtils.setField(action, "securityInfoManager", readGrants());
-                    try (var clinic = mockConstruction(ClinicData.class)) { action.print(); }
+            // This ordinary-note fixture has no CDS source representation.
+            SecurityInfoManager grants = readGrants();
+            ChartNotePrintController prints = new ChartNotePrintController(
+                    grants,
+                    manager,
+                    new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService(
+                            mock(io.github.carlos_emr.carlos.commn.dao.CdsLegacyProjectionDao.class)),
+                    new io.github.carlos_emr.carlos.casemgmt.web.ChartNoteAccessValidator(grants, manager),
+                    applicationContext.getBean(io.github.carlos_emr.carlos.managers.PreventionManager.class),
+                    applicationContext.getBean("allergyDao", io.github.carlos_emr.carlos.commn.dao.AllergyDao.class),
+                    applicationContext.getBean(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class),
+                    applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class),
+                    new io.github.carlos_emr.carlos.casemgmt.util.ExtPrintLoader(
+                            applicationContext.getBeansOfType(io.github.carlos_emr.carlos.casemgmt.util.ExtPrint.class)),
+                    applicationContext.getBeanProvider(io.github.carlos_emr.carlos.prevention.PreventionDateService.class),
+                    applicationContext.getBeanProvider(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService.class),
+                    applicationContext.getBeanProvider(io.github.carlos_emr.carlos.managers.ProgramManager2.class));
+            ChartNotePrintForm form = new ChartNotePrintForm(request.getParameter("notes2print"), null, null, null,
+                    "false", "false", null, null, null);
+            try (var clinic = mockConstruction(ClinicData.class)) {
+                if (selected) {
+                    assertThatThrownBy(() -> prints.print(form, login, Locale.ENGLISH, request, response))
+                            .isInstanceOf(SecurityException.class).hasMessage("Selected note access denied");
+                    assertThat(response.getContentType()).isNull();
+                    assertThat(response.getHeader("Content-Disposition")).isNull();
+                } else {
+                    prints.print(form, login, Locale.ENGLISH, request, response);
                 }
-            } finally {
-                if (previous == null) ActionContext.clear();
-                else previous.bind();
-            }
-            assertThat(response.getStatus()).isEqualTo(selected ? 403 : 200);
-            if (selected) {
-                assertThat(response.getContentType()).isNull();
-                assertThat(response.getHeader("Content-Disposition")).isNull();
             }
             bytes.write(response.getContentAsByteArray());
         } else if (selected) {
@@ -435,14 +444,35 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
         assertThat(ChartProgramContext.resolve(request)).isNull();
     }
 
+    private void wirePrintFields(Object target) {
+        ReflectionTestUtils.setField(target, "preventionManager",
+                applicationContext.getBean(io.github.carlos_emr.carlos.managers.PreventionManager.class));
+        ReflectionTestUtils.setField(target, "allergyDao",
+                applicationContext.getBean("allergyDao", io.github.carlos_emr.carlos.commn.dao.AllergyDao.class));
+        ReflectionTestUtils.setField(target, "providerDao",
+                applicationContext.getBean(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class));
+        ReflectionTestUtils.setField(target, "hl7TextMessageDao",
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class));
+        ReflectionTestUtils.setField(target, "printExtensions",
+                applicationContext.getBeansOfType(io.github.carlos_emr.carlos.casemgmt.util.ExtPrint.class));
+        ReflectionTestUtils.setField(target, "preventionDates",
+                applicationContext.getBeanProvider(io.github.carlos_emr.carlos.prevention.PreventionDateService.class));
+        ReflectionTestUtils.setField(target, "cdsTemporalReads",
+                applicationContext.getBeanProvider(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService.class));
+        ReflectionTestUtils.setField(target, "programManager2",
+                applicationContext.getBeanProvider(io.github.carlos_emr.carlos.managers.ProgramManager2.class));
+    }
+
     private RecordUxService restWithReadGrants() {
         RecordUxService rest = new RecordUxService() {
             @Override protected LoggedInInfo getLoggedInInfo() { return login; }
         };
         ReflectionTestUtils.setField(rest, "securityInfoManager", readGrants());
+        ReflectionTestUtils.setField(rest, "caseManagementManager", manager);
         // These ordinary-note fixtures have no CDS source representation.
         ReflectionTestUtils.setField(rest, "cdsLegacyProjectionService", new io.github.carlos_emr.carlos.demographic.cdsimport
                 .service.CdsLegacyProjectionService(mock(io.github.carlos_emr.carlos.commn.dao.CdsLegacyProjectionDao.class)));
+        wirePrintFields(rest);
         return rest;
     }
 
@@ -492,11 +522,25 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
         assertThat(selected.size()).isZero();
     }
 
+    private CaseManagementPrint.Collaborators printCollaborators() {
+        return new CaseManagementPrint.Collaborators(
+                manager,
+                applicationContext.getBean(io.github.carlos_emr.carlos.managers.PreventionManager.class),
+                applicationContext.getBean("allergyDao", io.github.carlos_emr.carlos.commn.dao.AllergyDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class),
+                applicationContext.getBeansOfType(io.github.carlos_emr.carlos.casemgmt.util.ExtPrint.class),
+                () -> applicationContext.getBean(io.github.carlos_emr.carlos.prevention.PreventionDateService.class),
+                () -> applicationContext.getBean(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService.class),
+                () -> applicationContext.getBean(io.github.carlos_emr.carlos.managers.ProgramManager2.class));
+    }
+
     private void print(MockHttpServletRequest request, ByteArrayOutputStream bytes, boolean all,
                        String[] ids, boolean cpp, boolean dates) throws Exception {
         try (var clinic = mockConstruction(ClinicData.class)) {
             Calendar day = new GregorianCalendar(2026, Calendar.OCTOBER, 25);
-            new CaseManagementPrint().doPrint(login, patient, all, ids, cpp,
+            new CaseManagementPrint(printCollaborators()).doPrint(login, patient, all, ids, cpp,
                     Boolean.parseBoolean(request.getParameter("printRx")), false, false, false, dates, day, day, request, bytes);
         }
     }

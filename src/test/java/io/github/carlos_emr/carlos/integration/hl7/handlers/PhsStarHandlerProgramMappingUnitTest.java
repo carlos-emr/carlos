@@ -29,10 +29,6 @@ import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.hl7.model.PatientId;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Date;
@@ -98,7 +94,14 @@ class PhsStarHandlerProgramMappingUnitTest extends CarlosUnitTestBase {
                                         ? appointmentId
                                         : providerId);
 
-        handler = spy(new PhsStarHandler());
+        handler = spy(new PhsStarHandler(demographicDao, appointmentDao, archiveDao, providerDao, programDao,
+                org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao.class)));
         doReturn(Map.of("TAN", new PatientId("FAKE-TAN", "FAKE", "TAN")))
                 .when(handler)
                 .extractInternalPatientIds();
@@ -111,27 +114,10 @@ class PhsStarHandlerProgramMappingUnitTest extends CarlosUnitTestBase {
     }
 
     @AfterEach
-    void tearDown() throws ReflectiveOperationException {
+    void tearDown() {
         try {
             if (otherIds != null) {
                 otherIds.close();
-            }
-            Field daoField = OtherIdManager.class.getDeclaredField("otherIdDao");
-            daoField.setAccessible(true);
-            if (daoField.get(null) == otherIdDao) {
-                daoField.set(
-                        null,
-                        Proxy.newProxyInstance(
-                                OtherIdDAO.class.getClassLoader(),
-                                new Class<?>[] {OtherIdDAO.class},
-                                (proxy, method, args) -> {
-                                    try {
-                                        return method.invoke(
-                                                SpringUtils.getBean(OtherIdDAO.class), args);
-                                    } catch (InvocationTargetException e) {
-                                        throw e.getCause();
-                                    }
-                                }));
             }
         } finally {
             if (originalProperty == null) {

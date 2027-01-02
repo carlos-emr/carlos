@@ -3,7 +3,7 @@
 /*
  * An uploaded HTML eDoc in a legacy single-byte encoding must show its own characters in the document viewer.
  *
- * The viewer (ManageDocument method=display) places the stored document in a sandboxed iframe's srcdoc, which is
+ * The viewer (ManageDocumentDisplay) places the stored document in a sandboxed iframe's srcdoc, which is
  * parsed as already-decoded text, so a <meta charset> inside the document cannot help the browser. The server
  * must therefore decode the stored bytes as a browser would: byte order mark, the stored charset, a <meta
  * charset> near the start, then strict UTF-8 with a windows-1252 fallback. Most legacy uploads are stored as a
@@ -51,7 +51,7 @@ async function openViewer(s, description) {
     list.waitForEvent('popup', { timeout: 20000 }),
     list.getByRole('link', { name: description, exact: true }).click(),
   ]);
-  await popup.waitForURL(url => url.pathname.endsWith('/documentManager/ManageDocument'), { timeout: 20000 });
+  await popup.waitForURL(url => url.pathname.endsWith('/documentManager/ManageDocumentDisplay'), { timeout: 20000 });
   await popup.waitForLoadState('domcontentloaded');
   // The viewer page itself is only the sandboxed iframe and a sizing script, so it has no body text of its own and
   // the harness's blank-page rule cannot be applied to it. An error page has no #storedDocument: report it as one.

@@ -1,0 +1,36 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+.rx-lu-container {
+    float: left;
+    margin-left: 2px;
+    margin-right: 2px;
+}
+
+.rx-lu-table {
+    width: 570px;
+    border-width: 1px;
+    border-spacing: 2px;
+    border-style: outset;
+    border-color: black;
+}
+
+.rx-lu-heading {
+    text-align: left;
+}
+
+.rx-lu-code-cell {
+    vertical-align: top;
+}
+
+button.rx-link {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: #0000EE;
+    text-decoration: underline;
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+}

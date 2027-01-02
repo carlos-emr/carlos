@@ -58,7 +58,9 @@ class BillingThirdPartyServiceUnitTest {
     private final BillingONExtDao extDao = mock(BillingONExtDao.class);
     private final BillingPaymentTypeDao typeDao = mock(BillingPaymentTypeDao.class);
     private final BillingThirdPartyService service =
-            new BillingThirdPartyService(clinicDao, addressDao, extDao, typeDao);
+            new BillingThirdPartyService(clinicDao, addressDao, extDao, typeDao,
+                    mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+                    mock(org.springframework.transaction.PlatformTransactionManager.class));
 
     @Test
     void shouldKeepAnUnchangedNativePhone_whenUpdatingAnAddressFromMachineProperties() {

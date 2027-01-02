@@ -22,6 +22,7 @@ import java.util.Properties;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -29,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The bill-to address book's Add/Edit Address page, BC and Ontario (#4962): Search and Save run no check written for
- * another page, Save asks to confirm in the user's language, and Save sends the value the action saves on whatever
+ * another page, Save asks to confirm in the user's language, and Save sends the value the server saves on whatever
  * its label says.
  */
 @Tag("unit")
@@ -66,21 +67,28 @@ class ThirdPartyAddressEditJspRegressionTest {
     @ValueSource(strings = {"BC", "ON"})
     @DisplayName("should ask to confirm Save in the user's language")
     void shouldConfirmSave_inUserLanguage(String province) throws IOException {
-        assertThat(page(province))
+        String content = page(province);
+        assertThat(content)
                 .contains("<fmt:message key=\"" + CONFIRM_KEY + "\" var=\"confirmSaveMessage\"/>")
-                .contains("return confirm('${carlos:forJavaScript(confirmSaveMessage)}');")
                 .doesNotContain("confirm(\"Are you sure you want to save?\")");
+        assertThat(content)
+                .contains("data-on-click=\"billing." + ("ON".equals(province) ? "thirdPartyEdit" : "bc.thirdPartyEdit") + ".confirmSave\"")
+                .contains("data-confirm-message=\"${carlos:forHtmlAttribute(confirmSaveMessage)}\"")
+                .contains("<carlos:script src=\"/js/billing/CA/" + province + "/onAddEdit3rdAddr.js\"");
+        String script = Files.readString(Path.of("src/main/webapp/js/billing/CA/" + province + "/onAddEdit3rdAddr.js"),
+                StandardCharsets.UTF_8);
+        assertThat(script)
+                .contains("'billing." + ("ON".equals(province) ? "thirdPartyEdit" : "bc.thirdPartyEdit") + ".confirmSave'")
+                .contains("window.confirm(button.dataset.confirmMessage");
     }
 
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"BC", "ON"})
-    @DisplayName("should send the value Save whatever the button's translated label")
-    void shouldSendSaveValue_withTranslatedLabel(String province) throws IOException {
-        assertThat(page(province))
-                .contains("<button\n                        type=\"submit\" name=\"submit\" value=\"Save\"\n"
-                        + "                        onclick=\"javascript:return onSave();\">"
-                        + "<fmt:message key=\"admin.resourcebaseurl.btnSave\"/></button>")
-                .doesNotContain("value=\"<fmt:message key=\"admin.resourcebaseurl.btnSave\"/>\"");
+    @Test
+    @DisplayName("should change the address found or add a new one, whatever the label of Save")
+    void shouldSendTheFormToTheOperation_forBritishColumbia() throws IOException {
+        assertThat(page("BC"))
+                .contains("${empty addrModel.id ? '/billing/CA/BC/OnAddEdit3rdAddrAdd' : '/billing/CA/BC/OnAddEdit3rdAddrSave'}")
+                .contains("formaction=\"${pageContext.request.contextPath}/billing/CA/BC/OnAddEdit3rdAddrSearch\"")
+                .doesNotContain("name=\"submit\"", "name=\"action\"");
     }
 
     @ParameterizedTest(name = "{0}")

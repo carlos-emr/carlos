@@ -13,11 +13,9 @@
  *   400  the family's own validation refusing a value (often the HIN or the name, sent as the bad value,
  *        which is where an exception message that echoes its input would show);
  *   403  a login with no sec objects, a doctor locked out of this patient (|o| on _demographic$N and
- *        _eChart$N), or, where the family's Struts package answers a refusal with a 500 (finding 199:
- *        eForm and messenger; billing has a view that gates with the securityError page), a POST without
- *        a CSRF token;
- *   404  an action name the family does not map, and a missing resource;
- *   405  a GET to a mutator route, which HttpMethodGuardFilter refuses before the action runs.
+ *        _eChart$N), or, for eForm and messenger, a POST without a CSRF token;
+ *   404  an address the family does not have, and a missing resource;
+ *   405  a GET to a mutator route, which HttpMethodGuardFilter refuses before the controller runs.
  *
  * Asserted, in order: the fixtures and the leak detector work (the full login's Master Record and REST
  * answers DO carry the patient's data); every family was answered 400, 403, 404 and 405 by the
@@ -64,7 +62,7 @@ const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
 
 /**
  * Where a tokened POST probe carries its CSRF token. CSRFGuard reads a classic form POST's token from the
- * body, so the Struts probes send it there. The REST surface reads it only from the CSRF-TOKEN header
+ * body, so the probes of pages send it there. The REST surface reads it only from the CSRF-TOKEN header
  * (RestCsrfRequestFilter): a form-encoded POST whose token is in the body is what a cross-site form can
  * send, so the filter refuses it 403 before any resource is matched, and the 405 probe would never reach
  * the container's method check.
@@ -77,10 +75,10 @@ function csrfTokenCarrier(probePath) {
  * Each probe: { status, as, method?, path, query?, form?, token? }.
  *   as     'full' (the test login), 'clerk' (no sec objects) or 'locked' (doctor locked out of the patient)
  *   query  / form  parameters; the placeholders {N} {HIN} {LAST} {FIRST} are filled with the fixture
- *   token  a POST sends the session's CSRF token (so CSRFGuard lets it reach the action); without it
+ *   token  a POST sends the session's CSRF token (so CSRFGuard lets it reach the controller); without it
  *          CSRFGuard answers 403 itself. csrfTokenCarrier says where the token travels
  * Every probe carries the patient in more than one place so an error page that echoes any of them shows.
- * Routes were chosen by reading the Struts maps and the actions' sendError calls, then confirmed live.
+ * Routes were chosen by reading the page addresses and the sendError calls behind them, then confirmed live.
  */
 const PATIENT = { demographic_no: '{N}', hin: '{HIN}', last_name: '{LAST}' };
 const FAMILIES = [
@@ -99,12 +97,12 @@ const FAMILIES = [
   {
     name: 'chart',
     probes: [
-      // method=print validates the dates before it writes a byte; the name and the HIN are the bad dates.
-      { status: 400, path: 'CaseManagementEntry', query: { method: 'print', demographicNo: '{N}', hin: '{HIN}', pType: 'dates', pStartDate: '{LAST}', pEndDate: '{HIN}' } },
+      // The print validates the dates before it writes a byte; the name and the HIN are the bad dates.
+      { status: 400, path: 'CaseManagementEntryPrint', query: { demographicNo: '{N}', hin: '{HIN}', pType: 'dates', pStartDate: '{LAST}', pEndDate: '{HIN}' } },
       { status: 403, as: 'locked', path: 'OscarChartPrint', query: { demographicNo: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
       { status: 403, as: 'clerk', path: 'OscarChartPrint', query: { demographicNo: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
       { status: 404, path: 'encounter/NoSuchEncounterAction', query: { demographicNo: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
-      { status: 405, path: 'CaseManagementEntry', query: { method: 'save', demographicNo: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
+      { status: 405, path: 'CaseManagementEntrySave', query: { demographicNo: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
     ],
   },
   {
@@ -114,7 +112,7 @@ const FAMILIES = [
       { status: 403, as: 'locked', path: 'rx/choosePatient', query: PATIENT },
       { status: 403, as: 'clerk', path: 'rx/choosePatient', query: PATIENT },
       { status: 404, path: 'rx/NoSuchRxAction', query: PATIENT },
-      { status: 405, path: 'rx/deleteRx', query: { demographicNo: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
+      { status: 405, path: 'rx/deleteDrug', query: { demographicNo: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
     ],
   },
   {
@@ -130,16 +128,16 @@ const FAMILIES = [
     name: 'document',
     probes: [
       { status: 400, path: 'documentManager/ViewDocumentReport', query: { function: '{LAST}', functionid: '{N}', hin: '{HIN}' } },
-      { status: 403, as: 'locked', path: 'documentManager/ManageDocument', query: { method: 'getDemoNameAjax', demo_no: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
-      { status: 403, as: 'clerk', path: 'documentManager/ManageDocument', query: { method: 'getDemoNameAjax', demo_no: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
+      { status: 403, as: 'locked', path: 'documentManager/PatientName', query: { demo_no: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
+      { status: 403, as: 'clerk', path: 'documentManager/PatientName', query: { demo_no: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
       { status: 404, path: 'documentManager/NoSuchDocumentAction', query: PATIENT },
-      { status: 405, path: 'documentManager/addEditDocument', query: { function: 'demographic', functionid: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
+      { status: 405, path: 'documentManager/addDocument', query: { function: 'demographic', functionid: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
     ],
   },
   {
     name: 'tickler',
     probes: [
-      // The add action validates before it persists; the name is the bad demographic_no. CSRF token so it gets that far.
+      // The Add validates before it persists; the name is the bad demographic_no. CSRF token so it gets that far.
       { status: 400, method: 'POST', token: true, path: 'tickler/DbTicklerAdd', form: { demographic_no: '{LAST}', hin: '{HIN}', ticklerMessage: '{LAST}' } },
       { status: 403, as: 'clerk', path: 'tickler/ListTicklers', query: PATIENT },
       { status: 404, path: 'tickler/NoSuchTicklerAction', query: PATIENT },
@@ -158,9 +156,9 @@ const FAMILIES = [
   {
     name: 'eform',
     probes: [
-      // No imagefile: the action refuses before it reads a file.
+      // No imagefile: the server refuses before it reads a file.
       { status: 400, path: 'eform/displayImage', query: PATIENT },
-      // The package maps no SecurityException result (finding 199), so a role gate answers 500; CSRFGuard's 403 is the family's 403.
+      // The 403 of this family is CSRFGuard's: a POST without a token.
       { status: 403, method: 'POST', path: 'eform/addEForm', form: PATIENT },
       { status: 404, path: 'eform/NoSuchEformAction', query: PATIENT },
       { status: 404, path: 'eform/displayImage', query: { imagefile: '{HIN}.png', demographic_no: '{N}', last_name: '{LAST}' } },
@@ -171,7 +169,7 @@ const FAMILIES = [
     name: 'messenger',
     probes: [
       // Doc2PDF names a patient before it touches the compose session; the name is the bad patient number.
-      { status: 400, method: 'POST', token: true, path: 'messenger/Doc2PDF', form: { demographicNoParam: '{LAST}', hin: '{HIN}' } },
+      { status: 400, method: 'POST', token: true, path: 'messenger/Doc2PDF', form: { demographic_no: '{LAST}', hin: '{HIN}' } },
       { status: 403, method: 'POST', path: 'messenger/CreateMessage', form: PATIENT },
       { status: 404, path: 'messenger/NoSuchMessengerAction', query: PATIENT },
       { status: 405, path: 'messenger/CreateMessage', query: PATIENT },
@@ -471,8 +469,8 @@ async function workflow(s) {
     h.assert(read && Number(read[1]) > 0, 'The PHI log scan read no journal line in this run window, so it cannot say the log is clean');
   });
 
-  // Finding 204 (#4570, fixed): Struts' Dispatcher logged each unmapped-action query string at WARN; log4j2.xml now
-  // drops that message. The scan reports counts and logger names, never the matching text, so its output is safe to quote.
+  // Finding 204 (#4570, fixed): the query string of every request for an address no page has was logged at WARN.
+  // The scan reports counts and logger names, never the matching text, so its output is safe to quote.
   await s.step('the server log holds none of this run HIN, FAKE- names, address or e-mail', async () => {
     h.assert(scan && scan.status === 0, `The server log holds this run patient data:\n${scan ? scan.out : 'no scan result'}`);
   });

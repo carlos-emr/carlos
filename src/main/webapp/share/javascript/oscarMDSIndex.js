@@ -24,7 +24,6 @@
 
 
 /************init global data methods*****************/
-let oldestLab;
 
 // Shared by standalone lab displays and inline inbox/queue hosts. COOP may sever
 // the matching popup's opener, but same-origin BroadcastChannel still reaches both.
@@ -633,10 +632,16 @@ function sendMRP(ele) {
 
 const quickDocumentMutations = new Map();
 
+const quickDocumentMutationRoutes = {
+    rotate90: { path: '/documentManager/RotateDocument', extra: '&degrees=90' },
+    rotate180: { path: '/documentManager/RotateDocument', extra: '&degrees=180' },
+    removeFirstPage: { path: '/documentManager/RemoveFirstDocumentPage', extra: '' }
+};
+
 function quickDocumentMutation(id, method) {
     id = String(id);
     if (!/^[1-9][0-9]{0,9}$/.test(id) || Number(id) > 2147483647
-            || !['rotate90', 'rotate180', 'removeFirstPage'].includes(method)) return false;
+            || !Object.prototype.hasOwnProperty.call(quickDocumentMutationRoutes, method)) return false;
     let entry = quickDocumentMutations.get(id);
     if (entry) entry.bind();
     if (entry && entry.controller.isLocked()) return false;
@@ -688,7 +693,7 @@ function quickDocumentMutation(id, method) {
                 return true;
             },
             send: async body => {
-                const response = await postForm(contextpath + '/documentManager/SplitDocument', body, entry.csrfToken);
+                const response = await postForm(contextpath + entry.endpoint, body, entry.csrfToken);
                 const data = await response.json();
                 return {status: response.status, data, retryAfter: response.headers.get('Retry-After')};
             },
@@ -735,7 +740,7 @@ function quickDocumentMutation(id, method) {
                 if (display && display.value === 'PDF') showPDF(id, contextpath);
                 else {
                     const image = document.getElementById('docImg_' + id);
-                    if (image) CarlosDocumentImages.load(image, contextpath + '/documentManager/ManageDocument?method=viewDocPage&doc_no=' + id + '&curPage=1&rand=' + Date.now());
+                    if (image) CarlosDocumentImages.load(image, contextpath + '/documentManager/ManageDocumentViewPage?doc_no=' + id + '&curPage=1&rand=' + Date.now());
                 }
                 message('saved', false);
             }
@@ -748,10 +753,12 @@ function quickDocumentMutation(id, method) {
     entry.baseline = entry.buttons.map(button => button.disabled);
     // Pin the page/session token once for the entire immutable operation. A later
     // AJAX refresh must not authorize the old intent under another logged-in user.
+    const route = quickDocumentMutationRoutes[method];
+    entry.endpoint = route.path;
     entry.csrfToken = getCsrfToken();
     entry.sourceRevision = document.getElementById('sourceRevision_' + id)?.value || '';
     entry.localRefusal = null;
-    return entry.controller.start('method=' + method + '&document=' + id + '&sourceRevision=' + encodeURIComponent(entry.sourceRevision));
+    return entry.controller.start('document=' + id + route.extra + '&sourceRevision=' + encodeURIComponent(entry.sourceRevision));
 }
 
 function rotate180(id) { return quickDocumentMutation(id, 'rotate180'); }
@@ -903,7 +910,11 @@ function bulkInboxAction(url, filelabs) {
                     location.reload();
                 }
 
-                jQuery("#dialog").dialog("close");
+                // The list of a patient's reports has no dialog, and does not load its script.
+                const dialog = jQuery("#dialog");
+                if (dialog.length) {
+                    dialog.dialog("close");
+                }
             }
         },
         error: function (xhr) {
@@ -923,7 +934,7 @@ function bulkInboxAction(url, filelabs) {
 // timeout) and an error page from the server or something in front of it say nothing about
 // whether the work was done, so the user is sent to look at the inbox first.
 //
-// A 403 is about the user's rights only when the action itself gave it. An ended session, an
+// A 403 is about the user's rights only when the controller itself gave it. An ended session, an
 // expired security token and a proxy answer 403 as well, and a refresh is what helps there.
 function bulkInboxFailureMessage(url, xhr) {
     const done = url.includes("FileLabs") ? "filed" : "forwarded";
@@ -967,7 +978,7 @@ function checkAllLabs(formId) {
 function wrapUp() {
     if (opener.callRefreshTabAlerts) {
         opener.callRefreshTabAlerts("oscar_new_lab");
-        setTimeout("window.close();", 100);
+        setTimeout(() => window.close(), 100);
     } else {
         window.close();
     }
@@ -1338,11 +1349,12 @@ function initializeNavigation() {
             for (let i = 1; i <= current_numberofpages; i++) {
                 const link = document.createElement('a');
                 link.style.textDecoration = 'none';
-                link.href = 'javascript:void(0);';
+                link.href = '#';
                 link.setAttribute('data-page', i);
                 link.textContent = ' [ ' + i + ' ] ';
-                link.addEventListener('click', function() {
-                    navigatePage(parseInt(this.getAttribute('data-page')));
+                link.addEventListener('click', function(event) {
+                    event.preventDefault();
+                    navigatePage(parseInt(this.getAttribute('data-page'), 10));
                 });
                 currentIndividualPagesEl.appendChild(link);
             }
@@ -1512,8 +1524,8 @@ function getPatientNameFromPatientId(patientId) {
     if (pn && pn != null) {
         return pn;
     } else {
-        const url = contextpath + "/documentManager/ManageDocument";
-        const data = 'method=getDemoNameAjax&demo_no=' + patientId;
+        const url = contextpath + "/documentManager/PatientName";
+        const data = 'demo_no=' + patientId;
 
         postForm(url, data)
             .then(response => response.json())
@@ -1667,24 +1679,11 @@ function ForwardSelectedRows(files, searchProviderNo, status) {
         url: url,
         method: "POST",
         data: data
-    }).done(function (html) {
-        if (typeof DOMPurify === 'undefined') {
-            console.error('DOMPurify is required but not loaded. Forward dialog blocked to prevent XSS.');
-            dialogContainer.html('<p style="color:red">Unable to display content safely. Please reload the page.</p>');
-            return;
-        }
-        // Extract inline scripts before DOMPurify strips them.
-        var parser = new DOMParser();
-        var doc = parser.parseFromString(html, 'text/html');
-        var inlineScripts = Array.from(doc.querySelectorAll('script:not([src])')).filter(function(s) { return s.textContent; });
-
-        // Sanitize HTML and re-attach same-origin event handlers to surviving elements.
-        var fragment = sanitizeWithHandlers(html, {
-            ADD_TAGS: ['input', 'select', 'option', 'textarea'],
-            ADD_ATTR: ['value', 'selected', 'checked', 'multiple', 'id', 'name', 'type', 'class']
-        });
-
-        dialogContainer.empty().append(fragment).dialog({
+    }).then(async function (html) {
+        // The provider search puts its menu into the dialog around it, so the dialog is there first, and is shown when
+        // its content is.
+        dialogContainer.empty().dialog({
+            autoOpen: false,
             modal: true,
             width: 685,
             height: 355,
@@ -1715,24 +1714,18 @@ function ForwardSelectedRows(files, searchProviderNo, status) {
             open: function () {
                 // Applies Bootstrap 5 card styles if Bootstrap is included; otherwise, it will render as a normal jQuery dialog box.
                 styleDialogAsCard();
-                // Re-execute inline scripts from the same-origin JSP response.
-                // These define dialog functions (copyProvider, removeProvider) and initialize
-                // the provider autocomplete widget needed by the dialog's event handlers.
-                inlineScripts.forEach(function(script) {
-                    var newScript = document.createElement('script');
-                    newScript.textContent = script.textContent;
-                    document.head.appendChild(newScript).parentNode.removeChild(newScript);
-                });
             },
             close: function () {
                 jQuery(this).find("select[multiple]#fwdProviders").val('');
                 jQuery(this).find("select[multiple]#fwdFavorites").val('');
             }
-        }).dialog("open");
-    }).fail(function (xhr, status, error) {
+        });
+        await carlosPage.insert(dialogContainer[0], html);
+        dialogContainer.dialog("open");
+    }).catch(function (failure, status = 'error', error = failure.message) {
         console.error('Forward dialog request failed:', status, error);
         dialogContainer.html('<p style="color:red">Failed to load the forwarding dialog. Please reload the page and try again.</p>');
-        dialogContainer.dialog({ modal: true, title: "Error", buttons: { "Close": function() { jQuery(this).dialog("close"); } } });
+        dialogContainer.dialog({ autoOpen: true, modal: true, title: "Error", buttons: { "Close": function() { jQuery(this).dialog("close"); } } });
     });
 }
 
@@ -1958,7 +1951,7 @@ function updatePatientDocLabNav(num, patientId) {
                     const newEle = createNewDocEle(patientId);
                     //oscarLog($('labdoc'+patientId+'showSublist'));
                     const sublistEl = document.getElementById('labdoc' + patientId + 'showSublist');
-                    if (sublistEl) sublistEl.insertAdjacentHTML('beforeend', newEle);
+                    if (sublistEl && newEle) sublistEl.appendChild(newEle);
                     changed = true;
                 }
             } else if (type == 'HL7') {
@@ -1968,7 +1961,7 @@ function updatePatientDocLabNav(num, patientId) {
                 } else {
                     const newEle = createNewHL7Ele(patientId);
                     const sublistEl = document.getElementById('labdoc' + patientId + 'showSublist');
-                    if (sublistEl) sublistEl.insertAdjacentHTML('beforeend', newEle);
+                    if (sublistEl && newEle) sublistEl.appendChild(newEle);
                     changed = true;
                 }
             }
@@ -1996,13 +1989,13 @@ function updatePatientDocLabNav(num, patientId) {
 }
 
 function createPatientDocLabEle(patientId, doclabid) {
-    const url = ctx + "/documentManager/ManageDocument";
+    const url = ctx + "/documentManager/PatientName";
     var safeId = parseInt(patientId, 10);
     if (isNaN(safeId)) {
         console.error('Invalid patientId passed to createPatientDocLabEle:', patientId);
         return;
     }
-    const data = 'method=getDemoNameAjax&demo_no=' + safeId;
+    const data = 'demo_no=' + safeId;
 
     postForm(url, data)
         .then(response => response.json())
@@ -2010,30 +2003,63 @@ function createPatientDocLabEle(patientId, doclabid) {
         //oscarLog(json);
         if (json != null) {
             const patientName = json.demoName;//get name from id
-            const safeName = escapeHtml(patientName);
+            const rawName = patientName == null ? '' : String(patientName);
+            const idStr = String(safeId);
             addPatientId(safeId);
             addPatientIdName(safeId, patientName);
-            let e = '<dt><img id="plus' + safeId + '" alt="plus" src="' + ctx + '/images/plus.png" onclick="showhideSubCat(\'plus\',\'' + safeId + '\');"/><img id="minus' + safeId + '" alt="minus" style="display:none;" src="' + ctx + '/images/minus.png" onclick="showhideSubCat(\'minus\',\'' + safeId + '\');"/>' +
-            '<a id="patient' + safeId + 'all" href="javascript:void(0);" onclick="resetCurrentFirstDocLab();showThisPatientDocs(\'' + safeId + '\');un_bold(this);" title="' + safeName + '">' + safeName + ' (<span id="patientNumDocs' + safeId + '">1</span>)</a>' +
-            '<dl id="labdoc' + safeId + 'showSublist" style="display:none">';
             const type = checkType(doclabid);
-            let s;
-            //oscarLog('type='+type);
-            //oscarLog('eee='+e);
+            let subEle;
             if (type == 'DOC') {
-                s = createNewDocEle(safeId);
+                subEle = createNewDocEle(safeId);
             } else if (type == 'HL7') {
-                s = createNewHL7Ele(safeId);
+                subEle = createNewHL7Ele(safeId);
             } else {
-                return '';
+                return null;
             }
-            e += s;
-            e += '</dl></dt>';
-            //oscarLog('jjjjje='+e);
-            //oscarLog('before return e');
+            const dt = document.createElement('dt');
+
+            const plusImg = document.createElement('img');
+            plusImg.id = 'plus' + idStr;
+            plusImg.alt = 'plus';
+            plusImg.src = ctx + '/images/plus.png';
+            plusImg.addEventListener('click', () => showhideSubCat('plus', idStr));
+            dt.appendChild(plusImg);
+
+            const minusImg = document.createElement('img');
+            minusImg.id = 'minus' + idStr;
+            minusImg.alt = 'minus';
+            minusImg.style.display = 'none';
+            minusImg.src = ctx + '/images/minus.png';
+            minusImg.addEventListener('click', () => showhideSubCat('minus', idStr));
+            dt.appendChild(minusImg);
+
+            const patientLink = document.createElement('a');
+            patientLink.id = 'patient' + idStr + 'all';
+            patientLink.href = '#';
+            patientLink.setAttribute('title', rawName);
+            patientLink.appendChild(document.createTextNode(rawName + ' ('));
+            const patientCount = document.createElement('span');
+            patientCount.id = 'patientNumDocs' + idStr;
+            patientCount.textContent = '1';
+            patientLink.appendChild(patientCount);
+            patientLink.appendChild(document.createTextNode(')'));
+            patientLink.addEventListener('click', function(event) {
+                event.preventDefault();
+                resetCurrentFirstDocLab();
+                showThisPatientDocs(idStr);
+                un_bold(this);
+            });
+            dt.appendChild(patientLink);
+
+            const sublist = document.createElement('dl');
+            sublist.id = 'labdoc' + idStr + 'showSublist';
+            sublist.style.display = 'none';
+            if (subEle) sublist.appendChild(subEle);
+            dt.appendChild(sublist);
+
             const patientsdoclabsEl = document.getElementById('patientsdoclabs');
-            if (patientsdoclabsEl) patientsdoclabsEl.insertAdjacentHTML('beforeend', e);
-            return e;
+            if (patientsdoclabsEl) patientsdoclabsEl.appendChild(dt);
+            return dt;
         }
     })
     .catch(error => console.error('Error:', error));
@@ -2044,22 +2070,56 @@ function createNewDocEle(patientId) {
     var safeId = parseInt(patientId, 10);
     if (isNaN(safeId)) {
         console.error('Invalid patientId passed to createNewDocEle:', patientId);
-        return '';
+        return null;
     }
-    const newEle = '<dt><a id="patient' + safeId + 'docs" href="javascript:void(0);" onclick="resetCurrentFirstDocLab();showSubType(\'' + safeId + '\',\'DOC\');un_bold(this);" title="Documents">Documents(<span id="pDocNum_' + safeId + '">1</span>)</a></dt>';
-    //oscarLog('newEle='+newEle);
-    return newEle;
+    const idStr = String(safeId);
+    const dt = document.createElement('dt');
+    const link = document.createElement('a');
+    link.id = 'patient' + idStr + 'docs';
+    link.href = '#';
+    link.setAttribute('title', 'Documents');
+    link.appendChild(document.createTextNode('Documents('));
+    const countSpan = document.createElement('span');
+    countSpan.id = 'pDocNum_' + idStr;
+    countSpan.textContent = '1';
+    link.appendChild(countSpan);
+    link.appendChild(document.createTextNode(')'));
+    link.addEventListener('click', function(event) {
+        event.preventDefault();
+        resetCurrentFirstDocLab();
+        showSubType(idStr, 'DOC');
+        un_bold(this);
+    });
+    dt.appendChild(link);
+    return dt;
 }
 
 function createNewHL7Ele(patientId) {
     var safeId = parseInt(patientId, 10);
     if (isNaN(safeId)) {
         console.error('Invalid patientId passed to createNewHL7Ele:', patientId);
-        return '';
+        return null;
     }
-    const newEle = '<dt><a id="patient' + safeId + 'hl7s" href="javascript:void(0);" onclick="resetCurrentFirstDocLab();showSubType(\'' + safeId + '\',\'HL7\');un_bold(this);" title="HL7s">HL7s(<span id="pLabNum_' + safeId + '">1</span>)</a></dt>';
-    //oscarLog('newEle='+newEle);
-    return newEle;
+    const idStr = String(safeId);
+    const dt = document.createElement('dt');
+    const link = document.createElement('a');
+    link.id = 'patient' + idStr + 'hl7s';
+    link.href = '#';
+    link.setAttribute('title', 'HL7s');
+    link.appendChild(document.createTextNode('HL7s('));
+    const countSpan = document.createElement('span');
+    countSpan.id = 'pLabNum_' + idStr;
+    countSpan.textContent = '1';
+    link.appendChild(countSpan);
+    link.appendChild(document.createTextNode(')'));
+    link.addEventListener('click', function(event) {
+        event.preventDefault();
+        resetCurrentFirstDocLab();
+        showSubType(idStr, 'HL7');
+        un_bold(this);
+    });
+    dt.appendChild(link);
+    return dt;
 }
 
 function increaseCount(eleId) {
@@ -2348,7 +2408,7 @@ function updateStatus(formid, requireConfirmation) {//acknowledge
             const url = contextpath + "/oscarMDS/UpdateStatus";
             const formEl = document.getElementById(formid);
             const data = serializeFormToObject(formEl);
-            // Every caller here posts by XHR and throws away any page the action forwards to,
+            // Every caller here posts by XHR and throws away any page that comes back,
             // so ask for the AJAX response shape whether or not the form declares it — that is
             // what carries the cleared-routing-row count back. Some acknowledge forms already
             // have the hidden field (showDocument, MultiPageDocDisplay, labDisplayAjax); the
@@ -2437,8 +2497,8 @@ function handleQueueListChange(queueListSelectElement, refileBtnElement) {
 function refileDoc(id) {
     const queueListEl = document.getElementById('queueList_' + id);
     const queueId = queueListEl.options[queueListEl.selectedIndex].value;
-    const url = contextpath + "/documentManager/ManageDocument";
-    const data = 'method=refileDocumentAjax&documentId=' + id + "&queueId=" + queueId;
+    const url = contextpath + "/documentManager/ManageDocumentRefile";
+    const data = 'documentId=' + id + "&queueId=" + queueId;
 
     postForm(url, data)
         .then(response => {
@@ -2590,7 +2650,7 @@ function showPDF(docid, cp) {
     //     width=getWidth()-650;
     // }
 
-    const url = cp + '/documentManager/ManageDocument?method=display&doc_no=' + encodeURIComponent(docid) + '&rand=' + Math.random() + '#view=fitV&page=1';
+    const url = cp + '/documentManager/ManageDocumentDisplay?doc_no=' + encodeURIComponent(docid) + '&rand=' + Math.random() + '#view=fitV&page=1';
 
     const container = document.getElementById('docDispPDF_' + docid);
     if (container) {
@@ -2620,7 +2680,7 @@ function showPageImg(docid, pn, cp) {
         showPDF(docid, cp);
     } else if (docid && pn && cp) {
         const e = document.getElementById('docImg_' + docid);
-        const url = cp + '/documentManager/ManageDocument?method=viewDocPage&doc_no=' + docid + '&curPage=' + pn;
+        const url = cp + '/documentManager/ManageDocumentViewPage?doc_no=' + docid + '&curPage=' + pn;
         if (e) CarlosDocumentImages.load(e, url);
     }
 }
@@ -2746,8 +2806,8 @@ function showNext(docid) {
 }
 
 function handleDocSave(docid, action) {
-    const url = contextpath + "/documentManager/inboxManage";
-    const data = 'method=isDocumentLinkedToDemographic&docId=' + docid;
+    const url = contextpath + "/documentManager/InboxManageDocumentPatient";
+    const data = 'docId=' + encodeURIComponent(docid);
 
     postForm(url, data)
     .then(response => response.json())
@@ -2791,12 +2851,11 @@ function addDocComment(docId, providerNo) {
     }
 
     const submittedComment = commentVal.length > 0 ? commentVal : comment;
-    const url = ctx + "/oscarMDS/UpdateStatus";
+    const url = ctx + "/oscarMDS/AddReportComment";
     const formid = "acknowledgeForm_" + docId;
     const data = new URLSearchParams(serializeForm(formid));
     data.set("comment", submittedComment);
     data.set("status", "N");
-    data.set("method", "addComment");
 
     // Keep the form's saved comment and acknowledgement status until the server confirms
     // the write. Otherwise a refused request becomes the next prompt's "saved" default.

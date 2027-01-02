@@ -57,11 +57,15 @@ class InlineHandlerEncodingJspRegressionTest {
     @Test
     void shouldEncodeWholeInlineHandlers_asHtmlAttributes() throws Exception {
         assertThat(readJsp("documentManager/showDocument.jsp"))
-                .contains("onsubmit=\"<carlos:encode value='<%= ackFunc %>' context=\"htmlAttribute\"/>\"")
-                .contains("ackFunc = \"getDocComment('\" + SafeEncode.forJavaScript(docId) + \"','\" + SafeEncode.forJavaScript(providerNo)")
-                .contains("ackFunc = \"updateStatus('acknowledgeForm_\" + SafeEncode.forJavaScript(docId)");
+                .doesNotContain("onsubmit=")
+                .doesNotContain("javascript:void(0)")
+                .contains("data-on-submit=\"documentManager.showDocument.acknowledge\"");
         assertThat(readJsp("casemgmt/ChartNotesAjax.jsp"))
-                .contains("data-url=\"<carlos:encode value='<%= url %>' context=\"htmlAttribute\"/>\"");
+                .doesNotContain("onclick=")
+                .doesNotContain("onsubmit=")
+                .doesNotContain("javaScriptAttribute")
+                .contains("data-url=\"${carlos:forHtmlAttribute(note.viewLinkUrl)}\"")
+                .contains("data-url=\"${carlos:forHtmlAttribute(note.groupNoteClientUrl)}\"");
     }
 
     @Test
@@ -93,8 +97,8 @@ class InlineHandlerEncodingJspRegressionTest {
         }
         assertThat(offenders).as("forms posting to javascript:void(0) whose onsubmit does not return false").isEmpty();
         assertThat(readJsp("documentManager/showDocument.jsp"))
-                .contains("inQueueB + \"); return false;\";")
-                .doesNotContain("inQueueB + \");\";");
+                .doesNotContain("javascript:void(0)")
+                .contains("data-on-submit=\"documentManager.showDocument.acknowledge\"");
     }
 
     /** The {@code <form ...>} opening tags in {@code file} that post to {@code javascript:void(0)} without cancelling. */

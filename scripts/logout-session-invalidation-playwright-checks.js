@@ -113,7 +113,7 @@ legacyHarness.runLegacyCheck('logout-session-invalidation',async context=>{
 
     await safeGoto(primary, '/logoutPage', { waitUntil: 'domcontentloaded' });
     cancellation?.throwIfCancelled();
-    // logout.jsp auto-POSTs to /logout ~500ms after load, and Logout2Action
+    // logout.jsp auto-POSTs to /logout ~500ms after load, and LogoutController
     // redirects /logout -> /index. The browser therefore SETTLES on /index (the
     // /logout POST is a transient 302, never a landing URL), so waiting for a
     // settled /logout times out. Wait for the logged-out destination the app

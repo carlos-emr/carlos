@@ -46,19 +46,19 @@ async function workflow(s) {
     assert(await flowsheet.locator('#BMI .headPrevention p.noborder').evaluate(
       p => getComputedStyle(p).backgroundColor) === 'rgb(255, 255, 0)',
       'The BMI review reminder was not highlighted yellow');
-    await flowsheet.locator('a[onclick*="recomList"]').click();
+    await flowsheet.locator('a[data-target-id="recomList"]').click();
     const reminders = flowsheet.locator('#recomList');
     await reminders.waitFor({ state: 'visible' });
     assert(/BMI\s+hasn't been reviewed in 4 months/.test(await reminders.innerText()),
       'The four-month BMI review reminder was missing');
-    const add = flowsheet.locator('a[onclick*="ViewAddMeasurementData"][onclick*="measurement=A1C"]').first();
+    const add = flowsheet.locator('a[href*="ViewAddMeasurementData"][href*="measurement=A1C"]').first();
     const entry = await s.popup(flowsheet, add, 'flowsheet-measurement');
     assert(await entry.locator('[name="inputType-0"]').inputValue() === 'A1C', 'Flowsheet opened the wrong measurement');
     await entry.locator('[name="inputValue-0"]').fill('6.4');
     await entry.getByRole('button', { name: 'Save', exact: true }).click();
     await expectValue(sql, `SELECT COUNT(*) FROM measurements WHERE demographicNo=${patient} AND type='A1C' AND dataField='6.4'`, '1',
       'Clinical flowsheet save did not persist the entered measurement');
-    await flowsheet.locator('.preventionProcedure[onclick*="measurement=A1C"] p')
+    await flowsheet.locator('.preventionProcedure[data-popup-url*="measurement=A1C"] p')
       .filter({ hasText: /A1C:\s*6\.4(?:\s|$)/ }).first().waitFor({ state: 'visible' });
     await flowsheet.close();
   });

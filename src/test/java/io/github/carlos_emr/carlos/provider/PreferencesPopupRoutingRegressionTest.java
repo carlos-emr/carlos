@@ -48,7 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PreferencesPopupRoutingRegressionTest {
 
     private static final Path OSCAR_JS = Path.of("src/main/webapp/share/javascript/Oscar.js");
-    private static final Path SAVE_PAGE = Path.of("src/main/webapp/WEB-INF/jsp/provider/providerupdatepreference.jsp");
+    private static final Path SAVE_SCRIPT = Path.of("src/main/webapp/js/provider/preferencesSaved.js");
     // Oscar.js keeps forceWindowPaths as a flat array of string literals.
     private static final Pattern FORCE_WINDOW_PATHS = Pattern.compile(
             "(?:window\\.)?forceWindowPaths\\s*=\\s*(?:(?:window\\.)?forceWindowPaths\\s*\\|\\|\\s*)?\\[(?<body>[\\s\\S]*?)]");
@@ -66,6 +66,6 @@ class PreferencesPopupRoutingRegressionTest {
     @Test
     void shouldRefreshTheScheduleThroughItsOpener_whenPreferencesAreSaved() throws IOException {
         // The reason Preferences needs an opener: the save page reaches the schedule only through it.
-        assertThat(Files.readString(SAVE_PAGE, StandardCharsets.UTF_8)).contains("self.opener.refresh1()");
+        assertThat(Files.readString(SAVE_SCRIPT, StandardCharsets.UTF_8)).contains("schedule?.refresh1?.();");
     }
 }

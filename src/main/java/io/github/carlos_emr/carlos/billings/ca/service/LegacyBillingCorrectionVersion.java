@@ -30,9 +30,14 @@ import java.util.Date;
 import java.util.HexFormat;
 import java.util.List;
 
+import org.apache.commons.lang3.StringUtils;
+
+import io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
+import io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionFormWCB;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.util.ConversionUtils;
 
 /** Snapshot of the legacy billing and billingdetail rows replaced by an ON or BC correction. */
 public final class LegacyBillingCorrectionVersion {
@@ -82,6 +87,153 @@ public final class LegacyBillingCorrectionVersion {
             appendField(state, field);
         }
         return digest(state);
+    }
+
+    /**
+     * Snapshot of the 44 claim and report fields shown on the WorkSafeBC correction page.
+     *
+     * @param shown TeleplanCorrectionFormWCB the claim and report loaded for display
+     * @param reportId int the identifier of the linked WCB report
+     * @return String SHA-256 hex digest of the canonical field state
+     */
+    public static String bcWcbCorrection(TeleplanCorrectionFormWCB shown, int reportId) {
+        return hashBcWcbCorrection(
+                shown.getId(),
+                shown.getBillingNo(),
+                String.valueOf(reportId),
+                shown.getStatus(),
+                shown.getBillingCode(),
+                shown.getBillingUnit(),
+                shown.getDate(),
+                shown.getPractitioner(),
+                shown.getProviderNo(),
+                shown.getServiceLocation(),
+                shown.getW_reporttype(),
+                shown.getW_mname(),
+                canonicalDate(shown.getW_doi()),
+                shown.getW_empname(),
+                shown.getW_emparea(),
+                shown.getW_empphone(),
+                shown.getW_wcbno(),
+                shown.getW_opaddress(),
+                shown.getW_opcity(),
+                shown.getW_rphysician(),
+                normalizeDuration(shown.getW_duration()),
+                shown.getW_ftreatment(),
+                shown.getW_problem(),
+                canonicalDate(shown.getW_servicedate()),
+                shown.getW_diagnosis(),
+                shown.getW_icd9(),
+                shown.getW_bp(),
+                shown.getW_side(),
+                shown.getW_noi(),
+                shown.getW_work(),
+                canonicalDate(shown.getW_workdate()),
+                shown.getW_clinicinfo(),
+                shown.getW_capability(),
+                shown.getW_capreason(),
+                shown.getW_estimate(),
+                shown.getW_rehab(),
+                shown.getW_rehabtype(),
+                canonicalDate(shown.getW_estimatedate()),
+                shown.getW_tofollow(),
+                shown.getW_wcbadvisor(),
+                shown.getW_feeitem(),
+                shown.getW_extrafeeitem(),
+                shown.getW_payeeno(),
+                shown.getW_pracno());
+    }
+
+    /**
+     * Snapshot of the 44 claim and report fields locked during a WorkSafeBC correction save.
+     *
+     * @param claim Billingmaster the locked claim row
+     * @param reportId int the identifier of the locked WCB report
+     * @param report Wcb the locked report row
+     * @return String SHA-256 hex digest of the canonical field state
+     */
+    public static String bcWcbCorrection(Billingmaster claim, int reportId, Wcb report) {
+        return hashBcWcbCorrection(
+                String.valueOf(claim.getBillingmasterNo()),
+                String.valueOf(claim.getBillingNo()),
+                String.valueOf(reportId),
+                claim.getBillingstatus(),
+                claim.getBillingCode(),
+                claim.getBillingUnit(),
+                claim.getServiceDate(),
+                claim.getPractitionerNo(),
+                report.getProviderNo(),
+                report.getServiceLocation(),
+                report.getReportType(),
+                report.getmName(),
+                canonicalDate(report.getDoi()),
+                report.getEmpName(),
+                report.getEmpArea(),
+                report.getEmpPhone(),
+                report.getWcbNo(),
+                report.getOpAddress(),
+                report.getOpCity(),
+                report.getrPhysician(),
+                normalizeDuration(report.getDuration()),
+                report.getfTreatment(),
+                report.getProblem(),
+                canonicalDate(report.getServiceDate()),
+                report.getDiagnosis(),
+                report.getIcd9(),
+                report.getBp(),
+                report.getSide(),
+                report.getNoi(),
+                report.getWork(),
+                canonicalDate(report.getWorkDate()),
+                report.getClinicInfo(),
+                report.getCapability(),
+                report.getCapReason(),
+                report.getEstimate(),
+                report.getRehab(),
+                report.getRehabType(),
+                canonicalDate(report.getEstimateDate()),
+                report.getToFollow(),
+                report.getWcbAdbvisor(),
+                report.getFeeItem(),
+                report.getExtraFeeItem(),
+                report.getPayeeNo(),
+                report.getPracNo());
+    }
+
+    private static String hashBcWcbCorrection(String... fields) {
+        StringBuilder state = new StringBuilder();
+        for (String field : fields) {
+            appendField(state, StringUtils.defaultString(field));
+        }
+        return digest(state);
+    }
+
+    private static String normalizeDuration(String duration) {
+        String trimmed = StringUtils.trimToEmpty(duration);
+        // Wcb.getDuration() coalesces SQL NULL to 0, so treat unset and 0 identically across both sources.
+        return "0".equals(trimmed) ? "" : trimmed;
+    }
+
+    private static String normalizeDuration(int duration) {
+        return duration == 0 ? "" : Integer.toString(duration);
+    }
+
+    private static String canonicalDate(Date date) {
+        return date == null ? "" : ConversionUtils.toDateString(date);
+    }
+
+    private static String canonicalDate(String value) {
+        if (StringUtils.isBlank(value)) {
+            return "";
+        }
+        String trimmed = value.trim();
+        String prefix = trimmed.length() > 10 ? trimmed.substring(0, 10) : trimmed;
+        // Match Wcb @ColumnTransformer semantics for legacy zero dates read via native SQL.
+        if (prefix.startsWith("0000-00-00")) {
+            return "";
+        }
+        Date parsed = ConversionUtils.fromDateString(prefix);
+        return parsed == null ? trimmed : ConversionUtils.toDateString(parsed);
     }
 
     private static String digest(StringBuilder state) {

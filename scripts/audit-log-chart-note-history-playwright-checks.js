@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * Audit row of the OLDER note-history route, CaseManagementEntry?method=history (issue #4426).
+ * Audit row of the OLDER note-history route, /CaseManagementEntryHistory (issue #4426).
  *
  * User path: Schedule > Search > Master Record > E-Chart > type a note > Save; the Note Search and Case
- * Management view pages then open the note's history popup through method=history (the E-Chart "rev"
- * link uses method=notehistory, which audit-log-chart-read already covers).
+ * Management view pages then open the note's history popup through it (the E-Chart "rev"
+ * link uses /CaseManagementEntryNoteHistory, which audit-log-chart-read already covers).
  *
  * Asserts, scoped to the owned patient and the saved note: opening the history writes exactly one
  * read/CME note row carrying the provider, the client address, demographic_no = the patient, contentId =
@@ -21,9 +21,9 @@
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { auditProbe, incomplete, label } = require('./lib/audit-log-helpers');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
-const isEntry = method => r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
-  && new URLSearchParams(r.request().postData() || '').get('method') === method;
+const isEntry = method => r => isNotePost(r.request(), method);
 
 async function workflow(s) {
   const { sql, marker, patient, provider, config } = s;
@@ -60,24 +60,24 @@ async function workflow(s) {
     await probe.settle(2000);
   });
 
-  await s.step('method=history shows the note and writes one read/CME note row naming the patient, the note and the audit string', async () => {
+  await s.step('/CaseManagementEntryHistory shows the note and writes one read/CME note row naming the patient, the note and the audit string', async () => {
     const before = probe.mark();
     const page = await s.context.newPage();
     try {
-      const url = h.appUrl(config.baseUrl, `/CaseManagementEntry?method=history&from=casemgmt&noteId=${noteId}&demographicNo=${patient}&providerNo=${provider}`);
+      const url = h.appUrl(config.baseUrl, `/CaseManagementEntryHistory?from=casemgmt&noteId=${noteId}&demographicNo=${patient}&providerNo=${provider}`);
       const response = await page.goto(url);
-      h.assert(response.status() === 200, `method=history answered HTTP ${response.status()}`);
+      h.assert(response.status() === 200, `/CaseManagementEntryHistory answered HTTP ${response.status()}`);
       // historyview.jsp renders the archived text inside a textarea, which innerText() does not return.
       const shown = await page.locator('textarea[name="caseNote_history"]').inputValue();
       h.assert(shown.includes(text), 'The history view does not show the note');
     } finally {
       await page.close();
     }
-    const rows = await probe.waitFor(all => all.some(r => r.action === 'read' && r.content === 'CME note'), 'note history read (method=history)', { after: before });
+    const rows = await probe.waitFor(all => all.some(r => r.action === 'read' && r.content === 'CME note'), 'note history read (/CaseManagementEntryHistory)', { after: before });
     const reads = rows.filter(r => r.provider === provider && r.action === 'read' && r.content === 'CME note');
     h.assert(reads.length === 1, `Reading the note history wrote ${reads.length} read/CME note rows, expected 1 (rows: ${rows.map(label).join(', ') || 'none'})`);
     const problems = incomplete(reads, { provider, patient });
-    h.assert(!problems.length, `The read/CME note row of method=history is incomplete: ${problems.join(', ')}`);
+    h.assert(!problems.length, `The read/CME note row of /CaseManagementEntryHistory is incomplete: ${problems.join(', ')}`);
     h.assert(reads[0].contentId === String(noteId), 'The read/CME note row does not name the note read');
     h.assert(Boolean(reads[0].data), 'The read/CME note row carries no audit data (the audit string was lost)');
   });

@@ -88,6 +88,11 @@ class TemplateFlowSheetPrintJspIntegrationTest {
 
     private final PreventionDao preventions = mock(PreventionDao.class);
     private final PartialDateDao partialDates = mock(PartialDateDao.class);
+    private final FlowSheetCustomizationDao sheetCustomizations = mock(FlowSheetCustomizationDao.class);
+    private final FlowSheetDrugDao sheetDrugs = mock(FlowSheetDrugDao.class);
+    private final MeasurementTypeDao types = mock(MeasurementTypeDao.class);
+    private final ValidationsDao validations = mock(ValidationsDao.class);
+    private DemographicManager patients;
     private MeasurementTemplateFlowSheetConfig previousConfiguration;
     private Object previousCatalogue;
 
@@ -105,7 +110,6 @@ class TemplateFlowSheetPrintJspIntegrationTest {
 
     @BeforeEach
     void startClinic() throws Exception {
-        MeasurementTypeDao types = mock(MeasurementTypeDao.class);
         when(types.findAll()).thenReturn(List.of(type(1, "A1C")));
         MeasurementDao measurements = mock(MeasurementDao.class);
         when(measurements.findByType(PATIENT, "A1C")).thenReturn(List.of(
@@ -119,7 +123,6 @@ class TemplateFlowSheetPrintJspIntegrationTest {
                 drug(21, "2024-01-02"), drug(23, "2026-03-04"), drug(22, "2025-02-03")));
         FlowSheetDrug drug = new FlowSheetDrug();
         drug.setAtcCode(ATC);
-        FlowSheetDrugDao sheetDrugs = mock(FlowSheetDrugDao.class);
         when(sheetDrugs.getFlowSheetDrugs("fakeprint", PATIENT)).thenReturn(List.of(drug));
         FlowsheetDao settings = mock(FlowsheetDao.class);
         when(settings.findByName(anyString())).thenAnswer(call -> {
@@ -138,7 +141,7 @@ class TemplateFlowSheetPrintJspIntegrationTest {
         patient.setSex("F");
         DemographicDao records = mock(DemographicDao.class);
         when(records.getDemographic(String.valueOf(PATIENT))).thenReturn(patient);
-        DemographicManager patients = mock(DemographicManager.class);
+        patients = mock(DemographicManager.class);
         when(patients.getDemographic(any(), any(Integer.class))).thenReturn(patient);
         when(patients.getDemographic(any(), anyString())).thenReturn(patient);
 
@@ -148,7 +151,7 @@ class TemplateFlowSheetPrintJspIntegrationTest {
                 .bean(MeasurementTypeDao.class, types)
                 .bean(MeasurementDao.class, measurements)
                 .bean(MeasurementsExtDao.class, mock(MeasurementsExtDao.class))
-                .bean(ValidationsDao.class, mock(ValidationsDao.class))
+                .bean(ValidationsDao.class, validations)
                 .bean(ProviderDao.class, mock(ProviderDao.class))
                 .bean(PreventionDao.class, preventions)
                 .bean(PreventionExtDao.class, mock(PreventionExtDao.class))
@@ -160,7 +163,7 @@ class TemplateFlowSheetPrintJspIntegrationTest {
                 .bean(DrugDao.class, drugs)
                 .bean(FlowSheetDrugDao.class, sheetDrugs)
                 .bean(FlowSheetDxDao.class, mock(FlowSheetDxDao.class))
-                .bean(FlowSheetCustomizationDao.class, mock(FlowSheetCustomizationDao.class))
+                .bean(FlowSheetCustomizationDao.class, sheetCustomizations)
                 .bean(FlowSheetUserCreatedDao.class, mock(FlowSheetUserCreatedDao.class))
                 .bean(FlowsheetDao.class, settings)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
@@ -180,6 +183,14 @@ class TemplateFlowSheetPrintJspIntegrationTest {
         var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         MeasurementTemplateFlowSheetConfig configuration = constructor.newInstance();
+        var importService = mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.class);
+        when(importService.importMeasurementsIsolatingFailures(org.mockito.ArgumentMatchers.anyList(), any(Boolean.class)))
+                .thenReturn(new io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.BatchImportResult(List.of(), false));
+        configuration.setFlowsheetDao(settings);
+        configuration.setFlowSheetUserCreatedDao(mock(FlowSheetUserCreatedDao.class));
+        configuration.setMeasurementTypeImportService(importService);
+        configuration.setFlowsheetConfigPersistenceService(
+                new io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.FlowsheetConfigPersistenceService(settings, importService));
         configuration.setFlowSheets(List.of(Files.writeString(files.resolve("fakeprint.xml"), """
                 <flowsheet name="fakeprint" display_name="FAKE print sheet">
                   <indicator key="HIGH" colour="orange"/>
@@ -376,13 +387,25 @@ class TemplateFlowSheetPrintJspIntegrationTest {
         return open(request);
     }
 
-    private static Document open(JspRenderServer.Request request) throws Exception {
+    private Document open(JspRenderServer.Request request) throws Exception {
         LoggedInInfo user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        var assembler = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil
+                .CarlosTemplateFlowsheetPrintViewModelAssembler(sheetDrugs, patients,
+                        new io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler(
+                                types, validations));
         return request.render(page -> {
             page.getSession().setAttribute("user", PROVIDER);
             page.getSession().setAttribute("userrole", "doctor");
             LoggedInInfo.setLoggedInInfoIntoSession(page.getSession(), user);
+            String demographicNo = page.getParameter("demographic_no");
+            String templateName = page.getParameter("template");
+            var customizations = sheetCustomizations.getFlowSheetCustomizations(
+                    templateName, PROVIDER, Integer.parseInt(demographicNo));
+            var flowsheet = MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(
+                    templateName, PROVIDER, Integer.parseInt(demographicNo),
+                    customizations == null ? List.of() : customizations);
+            page.setAttribute("page", assembler.assemble(page, user, demographicNo, flowsheet));
         }).assertOk().document();
     }
 

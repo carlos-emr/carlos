@@ -28,110 +28,81 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ page import="java.util.*" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-
-<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
-
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.EncounterTemplate" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Encounter" %>
-<%@page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
-<%@page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@page import="io.github.carlos_emr.SxmlMisc" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    EncounterTemplateDao encounterTemplateDao = SpringUtils.getBean(EncounterTemplateDao.class);
-    ResourceBundle bundle = LocaleUtils.getBundle(request.getLocale());
-%>
-
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-    <title><%= bundle.getString("provider.providerencountersingle.title") %></title>
-    <script LANGUAGE="JavaScript">
-        <!--
-        function start() {
-            this.focus();
-        }
-
-        //-->
-    </script>
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/provider/providerEncounterSingle.js" defer="defer"/>
+    <title><fmt:message key="provider.providerencountersingle.title"/></title>
+    <style>
+        body { margin: 0; }
+    </style>
 </head>
-<body onload="start()" topmargin="0" leftmargin="0" rightmargin="0">
-<table border="0" cellspacing="0" cellpadding="0" width="100%">
-    <tr bgcolor="#CCCCFF">
-        <th align="CENTER"><%= bundle.getString("provider.providerencountersingle.heading") %></th>
-    </tr>
-</table>
-<%
-
-    String content = "";
-    String encounterattachment = "";
-    String xmlContent = "";
-    String xmlUsername = "";
-    String temp = "";
-    Encounter enc = (Encounter) request.getAttribute("authorizedEncounter");
-    if (enc != null) {
-        content = StringUtils.noNull(enc.getContent());
-        encounterattachment = StringUtils.noNull(enc.getEncounterAttachment());
-        xmlContent = SxmlMisc.getXmlContent(content, "xml_content");
-        xmlUsername = SxmlMisc.getXmlContent(content, "xml_username");
-%>
-<font size="-1"><carlos:encode value='<%= ConversionUtils.toDateString(enc.getEncounterDate()) %>' context="html"/> <carlos:encode value='<%= ConversionUtils.toTimeString(enc.getEncounterTime()) %>' context="html"/>
-    &nbsp;<font color="green"><carlos:encode value='<%= StringUtils.noNull(enc.getSubject()).isEmpty() ? bundle.getString("provider.providerencountersingle.unknown") : enc.getSubject() %>' context="html"/>
-    </font></font>
-<br>
-<xml id="xml_list">
-    <encounter>
-        <carlos:encode value='<%= content %>' context="xml"/>
-    </encounter>
-</xml>
-<%
-    }
-%>
-<table width='100%' border='0' BGCOLOR="#EEEEFF">
-    <tr>
-        <td><%= bundle.getString("provider.providerencountersingle.attachment") %>: <%
-            StringTokenizer st = new StringTokenizer(encounterattachment);
-            while (st.hasMoreTokens()) {
-                temp = st.nextToken(">").substring(1);
-        %> <a href=#
-              onClick="popupPage(600,800, '<carlos:encode value='<%= st.nextToken("<").substring(1) %>' context="javaScriptAttribute"/>')">
-            <carlos:encode value='<%= temp %>' context="html"/>
-        </a> <%
-                st.nextToken(">");
-            }
-        %>
-        </td>
-        <td align='right' width='20%' nowrap>
-            <carlos:encode value='<%= xmlUsername %>' context="html"/>
-        </td>
-    </tr>
-</table>
-<%
-    if (request.getParameter("template") != null && !(request.getParameter("template").equals("."))) {
-
-        for (EncounterTemplate template : encounterTemplateDao.findByName(request.getParameter("template"))) {
-            String val = template.getEncounterTemplateValue();
-            if (val != null) {
-                out.println(SafeEncode.forHtml(val));
-            }
-        }
-
-
-    } else {
-        out.println("<table border='0'><tr><td><font color='blue'>" + bundle.getString("provider.providerencountersingle.content") + ":</font></td></tr><tr><td>" + SafeEncode.forHtml(xmlContent) + "</td></tr></table>");
-    }
-%>
-
-<center><input type="button" value="<%= bundle.getString("provider.providerencountersingle.printPreview") %>"
-               onClick="popupPage(600,800, '<%= request.getContextPath() %>/provider/ViewProviderEncounterPrint?encounter_no=<carlos:encode value='<%= request.getParameter("encounter_no") != null ? request.getParameter("encounter_no") : "" %>' context="uriComponent"/>&demographic_no=<carlos:encode value='<%= request.getParameter("demographic_no") != null ? request.getParameter("demographic_no") : "" %>' context="uriComponent"/>&username=<carlos:encode value='<%= request.getParameter("username") != null ? request.getParameter("username") : "" %>' context="uriComponent"/>')"><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-    <input type="button" value="<%= bundle.getString("provider.providerencountersingle.closeWindow") %>" onClick="self.close()">
-</center>
+<body>
+<div data-start="provider.encounterSingle">
+    <table role="presentation" class="cell-spacing-0 cell-padding-0" style="border: 0; width: 100%;">
+        <tr style="background-color: #CCCCFF;">
+            <td class="heading-cell"><fmt:message key="provider.providerencountersingle.heading"/></td>
+        </tr>
+    </table>
+    <span style="font-size: smaller;">
+        <carlos:encode value="${page.encounterDate}" context="html"/> <carlos:encode value="${page.encounterTime}" context="html"/>
+        &nbsp;<span style="color: green;">
+            <c:choose>
+                <c:when test="${empty page.subject}"><fmt:message key="provider.providerencountersingle.unknown"/></c:when>
+                <c:otherwise><carlos:encode value="${page.subject}" context="html"/></c:otherwise>
+            </c:choose>
+        </span>
+    </span>
+    <br>
+    <table role="presentation" class="cell-spacing-0 cell-padding-0" style="width: 100%; border: 0; background-color: #EEEEFF;">
+        <tr>
+            <td><fmt:message key="provider.providerencountersingle.attachment"/>:
+                <c:forEach items="${page.attachments}" var="attachment">
+                    <button type="button" class="link-button"
+                            data-on-click="provider.openAttachment"
+                            data-url="${carlos:forHtmlAttribute(attachment.url)}"><carlos:encode value="${attachment.label}" context="html"/></button>
+                </c:forEach>
+            </td>
+            <td class="align-right no-wrap" style="width: 20%;">
+                <carlos:encode value="${page.xmlUsername}" context="html"/>
+            </td>
+        </tr>
+    </table>
+    <c:choose>
+        <c:when test="${page.showingTemplates}">
+            <c:forEach items="${page.templateValues}" var="templateValue">
+                <carlos:encode value="${templateValue}" context="html"/>
+            </c:forEach>
+        </c:when>
+        <c:otherwise>
+            <table role="presentation" style="border: 0;">
+                <tr>
+                    <td style="color: blue;"><fmt:message key="provider.providerencountersingle.content"/>:</td>
+                </tr>
+                <tr>
+                    <td><carlos:encode value="${page.xmlContent}" context="html"/></td>
+                </tr>
+            </table>
+        </c:otherwise>
+    </c:choose>
+    <div class="align-center">
+        <input type="button" value="<fmt:message key='provider.providerencountersingle.printPreview'/>"
+               data-on-click="provider.printPreview"
+               data-url="${pageContext.request.contextPath}${carlos:forHtmlAttribute(page.printPreviewUrl)}">
+        <input type="button" value="<fmt:message key='provider.providerencountersingle.closeWindow'/>"
+               data-on-click="close-window">
+    </div>
+</div>
 </body>
 </html>

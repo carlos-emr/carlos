@@ -29,12 +29,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
- * Small HTTP-method guard helpers shared by the migrated Ontario billing
- * Struts actions and the BC billing deletes.
- *
- * <p>The older actions relied on framework defaults and scattered inline
- * checks. Centralizing the POST guard keeps the write-action contract obvious
- * and consistent across the remaining multi-method actions.</p>
+ * The POST guard for billing handlers whose address serves a read as well as a
+ * write, so that the mapping cannot refuse the other HTTP methods for them.
  */
 public final class BillingRequestGuards {
 

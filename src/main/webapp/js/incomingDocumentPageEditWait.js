@@ -5,12 +5,14 @@
     if (!form || form.dataset.accepted !== 'false' || form.dataset.bound || form.method.toLowerCase() !== 'post') return;
     var action = new URL(form.action, window.location.href);
     var context = window.location.pathname.split('/documentManager/')[0];
-    if (action.origin !== window.location.origin || action.pathname !== context + '/documentManager/ViewIncomingDocs'
+    var changes = ['IncomingDocsRotatePage', 'IncomingDocsRotateAllPages', 'IncomingDocsDeletePage', 'IncomingDocsDeletePdf', 'IncomingDocsExtractPages'];
+    var change = changes.find(function (name) { return action.pathname === context + '/documentManager/' + name; });
+    if (action.origin !== window.location.origin || !change
             || action.username || action.password || action.search || action.hash) return;
     var fields = new FormData(form);
     function single(name) { var values = fields.getAll(name); return values.length === 1 ? values[0] : ''; }
     if (!/^[a-f0-9]{64}$/.test(single('sourceRevision')) || !single('CSRF-TOKEN')
-            || !['Rotate90', 'Rotate180', 'RotateM90', 'RotateAll90', 'RotateAll180', 'RotateAllM90', 'DeletePage', 'DeletePDF', 'ExtractPagePDF'].includes(single('pdfAction'))) return;
+            || (change.startsWith('IncomingDocsRotate') && !['90', '180', '-90'].includes(single('degrees')))) return;
     form.dataset.bound = 'true';
     var inactive = false, sent = false;
     // Normal navigation performs exactly one POST. Only another explicit server admission

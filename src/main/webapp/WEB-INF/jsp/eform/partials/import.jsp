@@ -28,106 +28,72 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<!DOCTYPE html>
-<html>
-<%@ page import="java.util.*" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
 <fmt:setBundle basename="oscarResources"/>
-
-<%@ taglib prefix="c" uri="jakarta.tags.core" %>
-
-<%
-    String status = (String) request.getAttribute("status");
-%>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script src="${pageContext.request.contextPath}/js/global.js"></script>
-    <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-
-    <script src="<%=request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.js"></script>
-
-    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-    <link href="<%=request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.css" rel="stylesheet">
-
-    <style>
-        body {
-            background-color: #f5f5f5;
-        }
-    </style>
-    <link rel="stylesheet" href="<%=request.getContextPath() %>/css/fontawesome-all.min.css">
-    <script type="text/javascript" src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:stylesheet href="/css/eform/eformPartials.css"/>
+    <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/eform/eformImportPartial.js" defer="defer"/>
 </head>
 
-<body>
+<body class="eform-partial-body">
 
-<c:if test="${ not empty status }">
-    <div class="alert alert-success">
+<c:if test="${not empty status}">
+    <div class="alert alert-success"
+         data-start="eform.import.redirect"
+         data-redirect-url="${pageContext.request.contextPath}/administration?show=Forms${param.scheduleNav eq '1' ? '&amp;scheduleNav=1' : ''}">
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         <strong>Success!</strong> Your eform was imported.
     </div>
-
-    <script>
-        window.top.location.href = "<%=request.getContextPath()%>/administration?show=Forms${param.scheduleNav eq '1' ? '&scheduleNav=1' : ''}";
-    </script>
-
 </c:if>
-<form action="<%=request.getContextPath()%>/eform/manageEForm" method="POST" enctype="multipart/form-data" id="eformImportForm">
+<form action="${pageContext.request.contextPath}/eform/importEForm" method="POST" enctype="multipart/form-data"
+      id="eformImportForm" data-start="eform.import.form">
 
-    <input type="hidden" name="method" value="importEForm">
     <c:if test="${param.scheduleNav eq '1'}">
         <input type="hidden" name="scheduleNav" value="1"/>
     </c:if>
 
     <%--
-        Multipart rejections reach this page through the action's "input"
-        result, before the action runs -- so "importErrors" below is never set
-        on that path and its block cannot report them. Render the multipart
-        layer's own errors independently, or a rejected import shows nothing at
-        all. Messages can embed the submitted filename, so they are encoded.
+        Why the upload itself was refused (an empty file, more than 50 MB, a body
+        that cannot be read). The import has not begun then, so "importErrors"
+        below is not set, and without this block the page would say nothing. The
+        messages can hold the submitted file name, so they are encoded.
     --%>
-    <%
-        java.util.List<String> uploadErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-        if (uploadErrors != null && !uploadErrors.isEmpty()) {
-    %>
-    <div class="alert alert-danger" role="alert">
-        <ul class="action-errors mb-0">
-            <% for (String uploadError : uploadErrors) { %>
-                <li><carlos:encode value='<%= uploadError %>' context="html"/></li>
-            <% } %>
-        </ul>
-    </div>
-    <% } %>
+    <c:if test="${not empty actionErrors}">
+        <div class="alert alert-danger" role="alert">
+            <carlos:messages value="${actionErrors}" cssClass="action-errors mb-0"/>
+        </div>
+    </c:if>
 
-    <%
-        List<String> importErrors = (List<String>) request.getAttribute("importErrors");
-        if (importErrors != null && importErrors.size() > 0) {
-    %>
-    <%-- The actionErrors block that used to be nested here was unreachable in
-         practice and redundant now: it sat inside this importErrors guard, and
-         ManageEForm2Action never calls addActionError -- it only sets the
-         importErrors attribute. Multipart rejections are reported by the
-         unconditional block above, which does not depend on the action having
-         run. Leaving both would have rendered the same list twice the day an
-         action error was added alongside importErrors. --%>
-    <div class="row">
-        <ul>
-            <%for (String importError : importErrors) {%>
-            <li class="text-danger"><carlos:encode value='<%= importError %>' context="html"/>
-            </li>
-            <%}%>
-        </ul>
-    </div>
-    <%}%>
+    <c:if test="${not empty importErrors}">
+        <%-- What the import found. The list of actionErrors stands above and is not repeated here. --%>
+        <div class="row">
+            <ul>
+                <c:forEach var="importError" items="${importErrors}">
+                    <li class="text-danger"><carlos:encode value="${importError}"/></li>
+                </c:forEach>
+            </ul>
+        </div>
+    </c:if>
 
     <div class="mb-3">
         <div>
             <label class="form-label" for="zippedForm">Import eForm:</label>
-            <input type="file" class="input-file" id="zippedForm" name="zippedForm" size="50" required/>
-            <span style="color:red;">
-		         <i class="fa-solid fa-triangle-exclamation" title="<fmt:message key="global.uploadWarningBody"/>"></i>
-		         </span>
+            <input type="file" class="input-file" id="zippedForm" name="zippedForm" size="50"
+                   data-on-change="eform.import.validate" data-on-keyup="eform.import.validate" required/>
+            <span class="eform-upload-warning">
+                <i class="fa-solid fa-triangle-exclamation" title="<fmt:message key="global.uploadWarningBody"/>"></i>
+            </span>
             <input type="submit" name="subm" value="Import" class="btn btn-primary upload" disabled>
         </div>
     </div>
@@ -138,19 +104,6 @@
     </div>
 
 </form>
-
-<script type="text/javascript">
-    $(document).ready(function () {
-        $(".input-file").on("change", validate).keyup(validate);
-    });
-
-    function validate() {
-        var hasFile = Boolean($("#zippedForm").val());
-        $(".upload").prop("disabled", !hasFile).toggleClass("btn-success", hasFile);
-    }
-
-
-</script>
 
 </body>
 </html>

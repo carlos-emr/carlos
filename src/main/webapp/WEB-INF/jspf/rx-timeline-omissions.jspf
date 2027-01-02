@@ -2,49 +2,43 @@
     Copyright (c) 2026 CARLOS Contributors.
     SPDX-License-Identifier: AGPL-3.0-or-later
 --%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.MedicationTimeline.Reason" %>
-<% if (!selected.isEmpty()) { %>
+<c:if test="${timelineView.anySelected}">
     <p><fmt:message key="oscarRx.timeline.legend"/></p>
-<% } %>
-<% if (!timeline.omissions().isEmpty() || timeline.notes() > 0) { %>
-    <div class="rx-timeline-omissions" role="note" aria-labelledby="timelineOmissions"
-         style="margin: 0.75em 0; padding: 0.65em 1em; border-left: 4px solid #a06000; background: #fff8e8; color: #372a10">
-        <strong id="timelineOmissions"><fmt:message key="oscarRx.timeline.notGraphed"/></strong>
-        <ul style="margin: 0.35em 0 0; padding-left: 1.25em">
-            <% for (MedicationTimeline.Omission item : timeline.omissions()) { %>
-                <li>
-                    <% if (item.name().isBlank()) { %>
-                        <fmt:message key="WriteScript.msgUnknown"/>
-                    <% } else { %>
-                        <carlos:encode value='<%= item.name() %>' context="html"/>
-                    <% } %>
-                    &mdash;
-                    <% if (item.reason() == Reason.NOT_SELECTED) { %>
-                        <fmt:message key="oscarRx.timeline.notSelected"/>
-                    <% } else if (item.reason() == Reason.REVERSED_DATES) { %>
-                        <fmt:message key="oscarRx.timeline.reversedDates"/>
-                    <% } else if (item.reason() == Reason.ENTERED_IN_ERROR) { %>
-                        <fmt:message key="oscarRx.discontinuedReason.EnteredInError"/>
-                    <% } else if (item.reason() == Reason.NULLIFIED) { %>
-                        <fmt:message key="WriteScript.msgRxStatus.Nullified"/>
-                    <% } else if (item.reason() == Reason.PRESCRIBING_ERROR) { %>
-                        <fmt:message key="oscarRx.discontinuedReason.PrescribingError"/>
-                    <% } else if (item.reason() == Reason.SUPERSEDED) { %>
-                        <fmt:message key="oscarRx.timeline.superseded"/>
-                    <% } else if (item.reason() == Reason.NO_DATE) { %>
-                        <fmt:message key="oscarRx.timeline.noDate"/>
-                    <% } else { %>
-                        <fmt:message key="oscarRx.timeline.noName"/>
-                    <% } %>
-                </li>
-            <% } %>
-            <% if (timeline.notes() > 0) { pageContext.setAttribute("timelineNoteCount", timeline.notes()); %>
-                <li><fmt:message key="oscarRx.timeline.notes"><fmt:param value="${timelineNoteCount}"/></fmt:message></li>
-            <% } %>
-        </ul>
-    </div>
-<% } else if (products.isEmpty()) { %>
-    <p><fmt:message key="oscarRx.timeline.empty"/></p>
-<% } %>
+</c:if>
+<c:choose>
+    <c:when test="${timelineView.showOmissions}">
+        <div class="rx-timeline-omissions" role="note" aria-labelledby="timelineOmissions"
+             style="margin: 0.75em 0; padding: 0.65em 1em; border-left: 4px solid #a06000; background: #fff8e8; color: #372a10">
+            <strong id="timelineOmissions"><fmt:message key="oscarRx.timeline.notGraphed"/></strong>
+            <ul style="margin: 0.35em 0 0; padding-left: 1.25em">
+                <c:forEach var="item" items="${timelineView.omissions}">
+                    <li>
+                        <c:choose>
+                            <c:when test="${item.blankName}">
+                                <fmt:message key="WriteScript.msgUnknown"/>
+                            </c:when>
+                            <c:otherwise>
+                                <carlos:encode value="${item.name}" context="html"/>
+                            </c:otherwise>
+                        </c:choose>
+                        &mdash;
+                        <fmt:message key="${item.reasonKey}"/>
+                    </li>
+                </c:forEach>
+                <c:if test="${timelineView.noteCount > 0}">
+                    <fmt:message key="oscarRx.timeline.notes" var="timelineNotesMsg">
+                        <fmt:param value="${timelineView.noteCount}"/>
+                    </fmt:message>
+                    <li><carlos:encode value="${timelineNotesMsg}"/></li>
+                </c:if>
+            </ul>
+        </div>
+    </c:when>
+    <c:when test="${timelineView.productsEmpty}">
+        <p><fmt:message key="oscarRx.timeline.empty"/></p>
+    </c:when>
+</c:choose>

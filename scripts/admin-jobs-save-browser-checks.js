@@ -18,11 +18,37 @@ let browser;
 before(async () => { browser = await chromium.launch({headless:true,
   ...(process.env.PLAYWRIGHT_BROWSER_PATH ? {executablePath:process.env.PLAYWRIGHT_BROWSER_PATH} : {})}); });
 after(async () => { if (browser) await browser.close(); });
+function renderExternalizedJobsScript() {
+  const src = fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/admin/jobs.js'), 'utf8');
+  const close = src.lastIndexOf('}());');
+  assert.ok(close > 0, 'The externalized jobs.js wrapper was not found');
+  return src.slice(0, close)
+    + '    window.addNewJob = addNewJob;\n'
+    + '    window.editJob = editJob;\n'
+    + src.slice(close);
+}
 function fixtureHtml() {
   const jsp = fs.readFileSync(JSP, 'utf8');
+  const translate = text => text.replace(/<fmt:message\s+key=['"]([^'"]+)['"]\s*\/>/g, (_,key)=>LABELS[key]||key);
+  if (jsp.includes('/js/admin/jobs.js')) {
+    const attrLabels = {
+      jobsSaveJobLabel: LABELS['admin.jobs.saveJob'],
+      jobsSaveLabel: LABELS['admin.jobs.save'],
+      jobsCancelLabel: LABELS['admin.jobs.cancel'],
+      jobsScheduleJobLabel: LABELS['admin.jobs.scheduleJob'],
+    };
+    const body = translate(jsp.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)[1])
+      .replace(/<%--[\s\S]*?--%>/g, '')
+      .replace(/<c:forEach[\s\S]*?<\/c:forEach>/g, '')
+      .replaceAll('${carlos:forHtmlAttribute(pageContext.request.contextPath)}', '')
+      .replaceAll('${carlos:forHtmlAttribute(currentProviderNo)}', '999998')
+      .replace(/\$\{carlos:forHtmlAttribute\(([^)]+)\)\}/g, (_,key)=>attrLabels[key]||key);
+    assert.ok(!/<%|\$\{/.test(body), 'Unrendered JSP expression in browser fixture body');
+    return `<!doctype html><html><head><link rel="stylesheet" href="/ui.css"><link rel="stylesheet" href="/css/fontawesome-all.min.css"><script src="/jquery.js" defer></script>
+      <script src="/ui.js" defer></script><script src="/js/carlosPage.js" defer></script><script src="/js/admin/jobs.js" defer></script></head><body>${body}</body></html>`;
+  }
   const match = [...jsp.matchAll(/<script>\s*([\s\S]*?)<\/script>/gi)].find(x => x[1].includes('function cancelJob'));
   assert.ok(match, 'The production jobs script is missing');
-  const translate = text => text.replace(/<fmt:message\s+key=['"]([^'"]+)['"]\s*\/>/g, (_,key)=>LABELS[key]||key);
   const script = translate(match[1]).replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '')
     .replace(/<%=\s*provider.getProviderNo\(\)\s*%>/g, '999998')
     .replace(/\$\{carlos:forJavaScript\(([^)]+)\)\}/g, (_,key)=>key);
@@ -40,10 +66,12 @@ async function withPage(body) {
   const assets = {'/jquery.js':'library/jquery/jquery-3.7.1.min.js','/ui.js':'library/jquery/jquery-ui-1.14.2.min.js','/ui.css':'library/jquery/jquery-ui.structure-1.14.2.min.css'};
   assets['/css/fontawesome-all.min.css'] = 'css/fontawesome-all.min.css';
   assets['/webfonts/fa-solid-900.woff2'] = 'webfonts/fa-solid-900.woff2';
+  assets['/js/carlosPage.js'] = 'js/carlosPage.js';
   const contentTypes = {'.css': 'text/css', '.js': 'application/javascript', '.woff2': 'font/woff2'};
   const server = http.createServer((req,res)=>{
     const url = new URL(req.url,'http://fixture');
     if (Object.hasOwn(assets,url.pathname)) {res.writeHead(200,{'Content-Type':contentTypes[path.extname(url.pathname)]});res.end(fs.readFileSync(path.join(ROOT,'src/main/webapp',assets[url.pathname])));return;}
+    if (url.pathname==='/js/admin/jobs.js') {res.writeHead(200,{'Content-Type':'application/javascript'});res.end(renderExternalizedJobsScript());return;}
     if (url.pathname==='/') {res.writeHead(200,{'Content-Type':'text/html'});res.end(fixtureHtml());return;}
     if (url.pathname.endsWith('/types/all')) return json(res,{types:[{id:7,name:'FAKE disabled',currentlyValid:false}]});
     if (url.pathname.endsWith('/providers_json')) return json(res,{content:[{providerNo:'999998',lastName:'FAKE',firstName:'Provider'}]});

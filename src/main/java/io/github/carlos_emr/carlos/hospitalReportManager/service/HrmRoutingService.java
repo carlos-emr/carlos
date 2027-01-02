@@ -39,6 +39,8 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAs
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentSubClass;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.integration.hrm.dao.HrmSftpConfigDao;
+import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -49,6 +51,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -91,6 +94,7 @@ public class HrmRoutingService {
     private final DemographicCustDao demographicCustDao;
     private final IncomingLabRulesDao incomingLabRulesDao;
     private final PlatformTransactionManager transactionManager;
+    private final ObjectProvider<HrmSftpConfigDao> hrmSftpConfigDao;
 
     /**
      * Constructs the HRM routing service with its required persistence and transaction collaborators.
@@ -104,7 +108,6 @@ public class HrmRoutingService {
      * @param incomingLabRulesDao      IncomingLabRulesDao forwarding rules DAO
      * @param transactionManager       PlatformTransactionManager transaction manager
      */
-    @Autowired
     public HrmRoutingService(
             HRMDocumentDao hrmDocumentDao,
             HRMDocumentToProviderDao hrmDocumentToProviderDao,
@@ -114,6 +117,35 @@ public class HrmRoutingService {
             DemographicCustDao demographicCustDao,
             IncomingLabRulesDao incomingLabRulesDao,
             PlatformTransactionManager transactionManager) {
+        this(hrmDocumentDao, hrmDocumentToProviderDao, subClassRepository, providerDao,
+                demographicDao, demographicCustDao, incomingLabRulesDao, transactionManager, null);
+    }
+
+    /**
+     * Constructs the HRM routing service with an optional lazy {@link HrmSftpConfigDao} provider so
+     * non-Ontario and minimal contexts avoid instantiating HRM transport persistence beans.
+     *
+     * @param hrmDocumentDao           HRMDocumentDao report lock/lookup DAO
+     * @param hrmDocumentToProviderDao HRMDocumentToProviderDao provider routing DAO
+     * @param subClassRepository       HrmReportSubClassAssignmentRepository subclass assignment repository
+     * @param providerDao              ProviderDao practitioner lookup DAO
+     * @param demographicDao           DemographicDao patient lookup DAO
+     * @param demographicCustDao       DemographicCustDao patient care-team lookup DAO
+     * @param incomingLabRulesDao      IncomingLabRulesDao forwarding rules DAO
+     * @param transactionManager       PlatformTransactionManager transaction manager
+     * @param hrmSftpConfigDao         ObjectProvider&lt;HrmSftpConfigDao&gt; optional lazy HRM config DAO provider
+     */
+    @Autowired
+    public HrmRoutingService(
+            HRMDocumentDao hrmDocumentDao,
+            HRMDocumentToProviderDao hrmDocumentToProviderDao,
+            HrmReportSubClassAssignmentRepository subClassRepository,
+            ProviderDao providerDao,
+            DemographicDao demographicDao,
+            DemographicCustDao demographicCustDao,
+            IncomingLabRulesDao incomingLabRulesDao,
+            PlatformTransactionManager transactionManager,
+            ObjectProvider<HrmSftpConfigDao> hrmSftpConfigDao) {
         this.hrmDocumentDao = Objects.requireNonNull(hrmDocumentDao);
         this.hrmDocumentToProviderDao = Objects.requireNonNull(hrmDocumentToProviderDao);
         this.subClassRepository = Objects.requireNonNull(subClassRepository);
@@ -122,6 +154,7 @@ public class HrmRoutingService {
         this.demographicCustDao = Objects.requireNonNull(demographicCustDao);
         this.incomingLabRulesDao = Objects.requireNonNull(incomingLabRulesDao);
         this.transactionManager = Objects.requireNonNull(transactionManager);
+        this.hrmSftpConfigDao = hrmSftpConfigDao;
     }
 
     /**
@@ -355,12 +388,10 @@ public class HrmRoutingService {
             return null;
         }
         try {
-            io.github.carlos_emr.carlos.integration.hrm.dao.HrmSftpConfigDao configDao =
-                    io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                            io.github.carlos_emr.carlos.integration.hrm.dao.HrmSftpConfigDao.class);
+            HrmSftpConfigDao configDao = hrmSftpConfigDao == null ? null : hrmSftpConfigDao.getIfAvailable();
             if (configDao != null) {
                 return configDao.findSingleton()
-                        .map(io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig::getDemoMatchingMode)
+                        .map(HrmSftpConfig::getDemoMatchingMode)
                         .orElse(null);
             }
         } catch (RuntimeException ignored) {

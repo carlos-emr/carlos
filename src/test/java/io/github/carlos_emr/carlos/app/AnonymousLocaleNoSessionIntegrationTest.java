@@ -22,40 +22,37 @@
  */
 package io.github.carlos_emr.carlos.app;
 
-import io.github.carlos_emr.carlos.login.gate.ViewPublicPage2Action;
-import io.github.carlos_emr.carlos.status.action.SessionHeartbeat2Action;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageTomcat;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
+import io.github.carlos_emr.carlos.login.gate.ViewPublicPageController;
+import io.github.carlos_emr.carlos.status.action.SessionHeartbeatController;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSessionEvent;
 import jakarta.servlet.http.HttpSessionListener;
-import org.apache.catalina.Context;
-import org.apache.catalina.startup.Tomcat;
-import org.apache.jasper.servlet.JasperInitializer;
-import org.apache.struts2.dispatcher.filter.StrutsExecuteFilter;
-import org.apache.struts2.dispatcher.filter.StrutsPrepareFilter;
-import org.apache.tomcat.util.descriptor.web.FilterDef;
-import org.apache.tomcat.util.descriptor.web.FilterMap;
-import org.apache.tomcat.util.scan.StandardJarScanner;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
+import java.io.IOException;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Embedded Tomcat 11 + real Struts 7 integration test verifying that anonymous
+ * Embedded Tomcat 11 with the page servlet and the real controllers, verifying that anonymous
  * {@code ?request_locale=en} requests to {@code /status/SessionHeartbeat}, {@code /logoutPage},
  * and {@code /loginfailed} create zero HTTP sessions and emit no {@code Set-Cookie} header
  * (issues #6587 / #6854).
@@ -64,13 +61,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("integration")
 @Tag("security")
-@DisplayName("Anonymous Struts locale requests create no HTTP session on real Tomcat 11")
+@DisplayName("Anonymous language requests create no HTTP session on real Tomcat 11")
 class AnonymousLocaleNoSessionIntegrationTest {
 
-    private static Path baseDir;
-    private static Tomcat tomcat;
-    private static int port;
     private static final AtomicInteger sessionsCreated = new AtomicInteger();
+
+    @TempDir
+    private static Path directory;
+    private static PageTomcat server;
 
     /**
      * Servlet session listener that increments the test-wide counter whenever Tomcat creates an
@@ -89,100 +87,33 @@ class AnonymousLocaleNoSessionIntegrationTest {
     }
 
     @BeforeAll
-    static void startTomcat() throws Exception {
-        baseDir = Files.createTempDirectory("carlos-anon-locale");
-        Path docBase = Files.createDirectories(baseDir.resolve("webapp"));
-        Path jspDir = Files.createDirectories(docBase.resolve("WEB-INF/jsp/login"));
-        Files.writeString(jspDir.resolve("logout.jsp"),
-                "<%@ page session=\"false\" %><html><body>logout-ok</body></html>",
-                StandardCharsets.UTF_8);
-        Files.writeString(jspDir.resolve("loginfailed.jsp"),
-                "<%@ page session=\"false\" %><html><body>loginfailed-ok</body></html>",
-                StandardCharsets.UTF_8);
-
-        Path strutsConfig = baseDir.resolve("struts-anon-locale-test.xml");
-        Files.writeString(strutsConfig, """
-                <?xml version="1.0" encoding="UTF-8"?>
-                <!DOCTYPE struts PUBLIC "-//Apache Software Foundation//DTD Struts Configuration 6.5//EN" "https://struts.apache.org/dtds/struts-6.5.dtd">
-                <struts>
-                    <constant name="struts.action.extension" value=""/>
-                    <constant name="struts.enable.SlashesInActionNames" value="true"/>
-                    <constant name="struts.mapper.alwaysSelectFullNamespace" value="false"/>
-                    <constant name="struts.devMode" value="false"/>
-                    <package name="anon-locale-test" namespace="/" extends="struts-default" strict-method-invocation="true">
-                        <interceptors>
-                            <interceptor name="carlosI18n" class="%s"/>
-                            <interceptor-stack name="anonLocaleStack">
-                                <interceptor-ref name="servletConfig"/>
-                                <interceptor-ref name="carlosI18n"/>
-                                <interceptor-ref name="params"/>
-                            </interceptor-stack>
-                        </interceptors>
-                        <default-interceptor-ref name="anonLocaleStack"/>
-                        <action name="status/SessionHeartbeat" class="%s"/>
-                        <action name="logoutPage" class="%s">
-                            <result name="success">/WEB-INF/jsp/login/logout.jsp</result>
-                        </action>
-                        <action name="loginfailed" class="%s">
-                            <result name="success">/WEB-INF/jsp/login/loginfailed.jsp</result>
-                        </action>
-                    </package>
-                </struts>
-                """.formatted(
-                CarlosI18nInterceptor.class.getName(),
-                SessionHeartbeat2Action.class.getName(),
-                ViewPublicPage2Action.class.getName(),
-                ViewPublicPage2Action.class.getName()), StandardCharsets.UTF_8);
-
-        Path classesDir = Files.createDirectories(docBase.resolve("WEB-INF/classes"));
-        Files.copy(strutsConfig, classesDir.resolve("struts-anon-locale-test.xml"));
-
-        tomcat = new Tomcat();
-        tomcat.setBaseDir(Files.createDirectories(baseDir.resolve("tomcat")).toString());
-        tomcat.setPort(0);
-        tomcat.getConnector().setProperty("address", "127.0.0.1");
-        tomcat.getHost().setAutoDeploy(false);
-
-        Context context = tomcat.addContext("/carlos", docBase.toString());
-        context.setParentClassLoader(AnonymousLocaleNoSessionIntegrationTest.class.getClassLoader());
-        Tomcat.initWebappDefaults(context);
-        StandardJarScanner scanner = new StandardJarScanner();
-        scanner.setScanClassPath(false);
-        context.setJarScanner(scanner);
-        context.addServletContainerInitializer(new JasperInitializer(), null);
-        context.addApplicationListener(SessionCounterListener.class.getName());
-
-        FilterDef prepare = new FilterDef();
-        prepare.setFilterName("struts2-prepare");
-        prepare.setFilter(new StrutsPrepareFilter());
-        prepare.addInitParameter("config", "struts-default.xml,struts-anon-locale-test.xml");
-        context.addFilterDef(prepare);
-        FilterMap prepareMap = new FilterMap();
-        prepareMap.setFilterName("struts2-prepare");
-        prepareMap.addURLPatternDecoded("/*");
-        context.addFilterMap(prepareMap);
-
-        FilterDef execute = new FilterDef();
-        execute.setFilterName("struts2-execute");
-        execute.setFilter(new StrutsExecuteFilter());
-        context.addFilterDef(execute);
-        FilterMap executeMap = new FilterMap();
-        executeMap.setFilterName("struts2-execute");
-        executeMap.addURLPatternDecoded("/*");
-        context.addFilterMap(executeMap);
-
-        tomcat.start();
-        port = tomcat.getConnector().getLocalPort();
+    static void startServer() throws Exception {
+        server = PageTomcat.in(directory).listener(SessionCounterListener.class)
+                .controllers(SessionHeartbeatController.class, ViewPublicPageController.class)
+                .servlet("logout", new PlainPage("logout-ok"), "/WEB-INF/jsp/login/logout.jsp")
+                .servlet("loginfailed", new PlainPage("loginfailed-ok"), "/WEB-INF/jsp/login/loginfailed.jsp")
+                .start();
     }
 
     @AfterAll
-    static void stopTomcat() throws Exception {
-        if (tomcat != null) {
-            try {
-                tomcat.stop();
-            } finally {
-                tomcat.destroy();
-            }
+    static void stopServer() throws Exception {
+        if (server != null) {
+            server.close();
+        }
+    }
+
+    /** Stands for a page that does not ask for a session itself. */
+    static final class PlainPage extends HttpServlet {
+        private static final long serialVersionUID = 1L;
+        private final String text;
+
+        PlainPage(String text) {
+            this.text = text;
+        }
+
+        @Override
+        protected void service(HttpServletRequest request, HttpServletResponse response) throws IOException {
+            response.getWriter().write(text);
         }
     }
 
@@ -192,32 +123,41 @@ class AnonymousLocaleNoSessionIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-            "/carlos/status/SessionHeartbeat?request_locale=en",
-            "/carlos/status/SessionHeartbeat?request_locale=fr",
-            "/carlos/logoutPage?request_locale=en",
-            "/carlos/loginfailed?request_locale=en"
+    @CsvSource(delimiter = ';', value = {
+            "/carlos/status/SessionHeartbeat?request_locale=en; {\"valid\":false}",
+            "/carlos/status/SessionHeartbeat?request_locale=fr; {\"valid\":false}",
+            "/carlos/logoutPage?request_locale=en; logout-ok",
+            "/carlos/loginfailed?request_locale=en; loginfailed-ok"
     })
     @DisplayName("should answer pre-auth route with ?request_locale= without creating a session or Set-Cookie")
-    void shouldNotCreateSession_forAnonymousLocaleRequest(String path) throws Exception {
-        try (HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()) {
-            HttpResponse<String> response = client.send(
-                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-                            .timeout(Duration.ofSeconds(20))
-                            .GET()
-                            .build(),
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    void shouldNotCreateSession_forAnonymousLocaleRequest(String path, String body) throws Exception {
+        HttpResponse<String> response = server.get(path);
 
-            assertThat(response.statusCode()).isEqualTo(200);
-            assertThat(response.headers().allValues("Set-Cookie"))
-                    .as("no session cookie may be issued on %s", path)
-                    .isEmpty();
-            assertThat(sessionsCreated.get())
-                    .as("no HttpSession may be created on %s", path)
-                    .isZero();
-            if (path.contains("SessionHeartbeat")) {
-                assertThat(response.body()).isEqualTo("{\"valid\":false}");
-            }
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).isEqualTo(body);
+        assertThat(response.headers().allValues("Set-Cookie")).as("no session cookie may be issued on %s", path).isEmpty();
+        assertThat(sessionsCreated.get()).as("no HttpSession may be created on %s", path).isZero();
+    }
+
+    @Test
+    @DisplayName("should count a session that a page does create")
+    void shouldCountSession_whenPageCreatesOne() throws Exception {
+        try (PageTomcat other = PageTomcat.in(directory.resolve("other")).listener(SessionCounterListener.class)
+                .controllers(PageWithSession.class).start()) {
+            assertThat(other.get("/carlos/session").headers().allValues("Set-Cookie")).hasSize(1);
+        }
+        assertThat(sessionsCreated.get()).isEqualTo(1);
+    }
+
+    /** Shows that the counter and the cookie check of this test would notice a session. */
+    @PageController
+    @PublicPage
+    public static class PageWithSession {
+
+        @GetOrPostMapping("/session")
+        public String create(HttpServletRequest request) {
+            request.getSession();
+            return PageSupport.NONE;
         }
     }
 }

@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
 import org.apache.logging.log4j.Logger;
 
@@ -83,18 +85,38 @@ public final class NoteLockLease {
      * so concurrent clinicians opening charts for unrelated patients never serialize behind each
      * other's database lock queries while same-patient/same-note acquisitions remain serialized.
      */
-    private static final java.util.concurrent.locks.ReentrantLock[] ACQUIRE_STRIPES = createStripes(64);
+    private static final ReentrantLock[] ACQUIRE_STRIPES = createStripes(64);
 
-    private static java.util.concurrent.locks.ReentrantLock[] createStripes(int count) {
-        java.util.concurrent.locks.ReentrantLock[] stripes = new java.util.concurrent.locks.ReentrantLock[count];
+    private static ReentrantLock[] createStripes(int count) {
+        ReentrantLock[] stripes = new ReentrantLock[count];
         for (int i = 0; i < count; i++) {
-            stripes[i] = new java.util.concurrent.locks.ReentrantLock();
+            stripes[i] = new ReentrantLock();
         }
         return stripes;
     }
 
-    private static java.util.concurrent.locks.ReentrantLock stripeFor(Integer demographicNo) {
+    private static ReentrantLock stripeFor(Integer demographicNo) {
         return ACQUIRE_STRIPES[Math.floorMod(Objects.hashCode(demographicNo), ACQUIRE_STRIPES.length)];
+    }
+
+    /**
+     * Runs an operation while holding the per-patient acquisition stripe lock so database
+     * transactions started inside {@code action} commit before the next waiter enters.
+     *
+     * @param demographicNo Integer patient demographic ID used to choose the stripe
+     * @param action Supplier&lt;T&gt; work to execute under the stripe lock
+     * @param <T> return type of {@code action}
+     * @return T result returned by {@code action}
+     * @since 2027-01-01
+     */
+    static <T> T withStripe(Integer demographicNo, Supplier<T> action) {
+        ReentrantLock stripe = stripeFor(demographicNo);
+        stripe.lock();
+        try {
+            return action.get();
+        } finally {
+            stripe.unlock();
+        }
     }
 
     private NoteLockLease() {
@@ -152,39 +174,55 @@ public final class NoteLockLease {
     static CasemgmtNoteLock acquire(CasemgmtNoteLockDao dao, Long noteId, Integer demographicNo,
                                     String providerNo, String ipAddress, String sessionId,
                                     long now, long timeoutMillis) {
-        java.util.concurrent.locks.ReentrantLock stripe = stripeFor(demographicNo);
-        stripe.lock();
-        try {
-            CasemgmtNoteLock held = find(dao, noteId, demographicNo, providerNo, sessionId, now, timeoutMillis);
-            if (held != null && !heldBy(held, providerNo, sessionId) && isIdle(held, now, timeoutMillis)) {
-                Date claimed = new Date(now);
-                if (dao.claimIdle(held.getId(), held.getNoteId(), new Date(now - timeoutMillis), new Date(now + timeoutMillis),
-                        providerNo, ipAddress, sessionId, claimed) > 0) {
-                    held.setProviderNo(providerNo);
-                    held.setIpAddress(ipAddress);
-                    held.setSessionId(sessionId);
-                    held.setLockAcquired(claimed);
-                    return held;
-                }
-                // Its holder renewed, moved or released it at this very moment. Look once more and
-                // believe what is there now.
-                held = find(dao, noteId, demographicNo, providerNo, sessionId, now, timeoutMillis);
+        return withStripe(demographicNo, () -> acquireWithoutStripe(dao, noteId, demographicNo,
+                providerNo, ipAddress, sessionId, now, timeoutMillis));
+    }
+
+    /**
+     * Executes {@link #acquire} assuming the caller already holds the per-patient stripe lock
+     * via {@link #withStripe(Integer, Supplier)}.
+     *
+     * @param dao CasemgmtNoteLockDao lock persistence DAO
+     * @param noteId Long note ID, or 0 for an unsaved new note
+     * @param demographicNo Integer patient demographic ID
+     * @param providerNo String authenticated provider number
+     * @param ipAddress String client IP address
+     * @param sessionId String HTTP session ID
+     * @param now long current time in epoch milliseconds
+     * @param timeoutMillis long lease length from {@link #timeoutMillis()}
+     * @return CasemgmtNoteLock resulting lock state
+     * @since 2027-01-01
+     */
+    static CasemgmtNoteLock acquireWithoutStripe(CasemgmtNoteLockDao dao, Long noteId, Integer demographicNo,
+                                                 String providerNo, String ipAddress, String sessionId,
+                                                 long now, long timeoutMillis) {
+        CasemgmtNoteLock held = find(dao, noteId, demographicNo, providerNo, sessionId, now, timeoutMillis);
+        if (held != null && !heldBy(held, providerNo, sessionId) && isIdle(held, now, timeoutMillis)) {
+            Date claimed = new Date(now);
+            if (dao.claimIdle(held.getId(), held.getNoteId(), new Date(now - timeoutMillis), new Date(now + timeoutMillis),
+                    providerNo, ipAddress, sessionId, claimed) > 0) {
+                held.setProviderNo(providerNo);
+                held.setIpAddress(ipAddress);
+                held.setSessionId(sessionId);
+                held.setLockAcquired(claimed);
+                return held;
             }
-            if (held == null) {
-                return create(dao, noteId, demographicNo, providerNo, ipAddress, sessionId, now);
-            }
-            if (heldBy(held, providerNo, sessionId)) {
-                renew(dao, held, now);
-                held.setLockedBySameUser(true);
-            } else if (Objects.equals(held.getProviderNo(), providerNo)) {
-                held.setLockedBySameUser(true);
-            } else {
-                held.setLocked(true);
-            }
-            return held;
-        } finally {
-            stripe.unlock();
+            // Its holder renewed, moved or released it at this very moment. Look once more and
+            // believe what is there now.
+            held = find(dao, noteId, demographicNo, providerNo, sessionId, now, timeoutMillis);
         }
+        if (held == null) {
+            return create(dao, noteId, demographicNo, providerNo, ipAddress, sessionId, now);
+        }
+        if (heldBy(held, providerNo, sessionId)) {
+            renew(dao, held, now);
+            held.setLockedBySameUser(true);
+        } else if (Objects.equals(held.getProviderNo(), providerNo)) {
+            held.setLockedBySameUser(true);
+        } else {
+            held.setLocked(true);
+        }
+        return held;
     }
 
     /**
@@ -204,14 +242,27 @@ public final class NoteLockLease {
     }
 
     /**
+     * Returns whether a lock's acquisition timestamp is absent, in the future, or at least
+     * {@link #RENEWAL_INTERVAL_MILLIS} old and therefore due for a renewal write.
+     *
+     * @param lock CasemgmtNoteLock lock row to inspect
+     * @param now long current time in epoch milliseconds
+     * @return boolean {@code true} when a renewal write is due
+     * @since 2027-01-01
+     */
+    static boolean isRenewalDue(CasemgmtNoteLock lock, long now) {
+        Date renewed = lock.getLockAcquired();
+        return renewed == null || now - renewed.getTime() >= RENEWAL_INTERVAL_MILLIS || now < renewed.getTime();
+    }
+
+    /**
      * Records that the editor holding this lock is still open. Writes at most once every
      * {@link #RENEWAL_INTERVAL_MILLIS}.
      *
      * @return false only when the lock no longer belongs to its provider and session
      */
     static boolean renew(CasemgmtNoteLockDao dao, CasemgmtNoteLock lock, long now) {
-        Date renewed = lock.getLockAcquired();
-        if (renewed != null && now - renewed.getTime() < RENEWAL_INTERVAL_MILLIS && now >= renewed.getTime()) {
+        if (!isRenewalDue(lock, now)) {
             return true;
         }
         Date current = new Date(now);

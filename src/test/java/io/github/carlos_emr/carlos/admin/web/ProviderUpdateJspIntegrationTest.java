@@ -9,11 +9,14 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.admin.service.PrivilegeChangeNotificationService;
+import io.github.carlos_emr.carlos.admin.service.ProviderRecordPersister;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.commn.dao.BillCenterDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao;
@@ -25,11 +28,15 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjectNameDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderBillCenter;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
+import io.github.carlos_emr.carlos.commn.model.ProviderSite;
+import io.github.carlos_emr.carlos.commn.model.ProviderSitePK;
+import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.ProviderNumberValidator;
@@ -38,7 +45,6 @@ import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
-import io.github.carlos_emr.carlos.test.web.StrutsRouteServlet;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -54,14 +60,14 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.PlatformTransactionManager;
 
-/** Update a Provider Record from the rendered form through the real action to the page that saves. */
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
+/** Update a Provider Record from the rendered form through the real controller and services to the page that answers it. */
 @Tag("integration")
 @Tag("admin")
 class ProviderUpdateJspIntegrationTest {
     private static final String FORM = "/WEB-INF/jsp/admin/providerupdateprovider.jsp";
-    private static final String ROUTE = "/WEB-INF/jsp/test-route.jsp";
     private static final String UPDATED = "Update a Provider Record Successfully";
 
     /** What the database holds for the one provider. */
@@ -69,6 +75,8 @@ class ProviderUpdateJspIntegrationTest {
     private static final List<Provider> updates = new ArrayList<>();
     private static boolean updateFails;
     private static final List<String> billCentres = new ArrayList<>();
+    private static final SiteDao sites = mock(SiteDao.class);
+    private static final ProviderSiteDao providerSites = mock(ProviderSiteDao.class);
 
     private static final List<OscarLog> audit = new CopyOnWriteArrayList<>();
 
@@ -114,6 +122,7 @@ class ProviderUpdateJspIntegrationTest {
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         UserAdminTargetValidator targets = mock(UserAdminTargetValidator.class);
         when(targets.mayAdministerProvider(any(), any())).thenReturn(true);
+        when(targets.mayAssignSites(any(), any())).thenReturn(true);
 
         previousLogDao = ReflectionTestUtils.getField(LogAction.class, "oscarLogDao");
         OscarLogDao log = mock(OscarLogDao.class);
@@ -129,16 +138,15 @@ class ProviderUpdateJspIntegrationTest {
         ReflectionTestUtils.setField(LogAction.class, "executorService", atOnce);
 
         server = JspRenderServer.builder(directory)
-                .jsp(FORM)
-                .jsp(StrutsRouteServlet.results("struts-admin.xml", "admin/ProviderUpdate").values().toArray(String[]::new))
-                .file(ROUTE, "<% pageContext.forward(\"/admin/ProviderUpdate\"); %>")
-                .servlet("/admin/ProviderUpdate",
-                        new StrutsRouteServlet("struts-admin.xml", "admin/ProviderUpdate", ProviderUpdate2Action::new))
+                .jsp(FORM, "/WEB-INF/jsp/admin/providerupdate.jsp", "/WEB-INF/jsp/common/phoneFormError.jsp")
+                .controller(ProviderRecordController.class, () -> newController(ProviderRecordController.class,
+                        new RecordingTransactionManager().around(newController(ProviderRecordPersister.class))))
                 .grantRole("admin", "x", security)
                 .bean(ProviderDataDao.class, records)
                 .bean(ProviderDao.class, providers)
                 .bean(ProviderNumberValidator.class, new ProviderNumberValidator(roles, objects))
-                .bean(ProviderSiteDao.class, mock(ProviderSiteDao.class))
+                .bean(ProviderSiteDao.class, providerSites)
+                .bean(SiteDao.class, sites)
                 .bean(ProviderArchiveDao.class, mock(ProviderArchiveDao.class))
                 .bean(ProviderBillCenterDao.class, centres)
                 .bean(BillCenterDao.class, mock(BillCenterDao.class))
@@ -149,7 +157,7 @@ class ProviderUpdateJspIntegrationTest {
                 .bean(PhoneOriginalDao.class, mock(PhoneOriginalDao.class))
                 .bean(AccountAccessRevocationService.class, mock(AccountAccessRevocationService.class))
                 .bean(UserAdminTargetValidator.class, targets)
-                .bean(PlatformTransactionManager.class, new RecordingTransactionManager())
+                .bean(PrivilegeChangeNotificationService.class, mock(PrivilegeChangeNotificationService.class))
                 .start();
     }
 
@@ -184,7 +192,8 @@ class ProviderUpdateJspIntegrationTest {
     }
 
     private static Document openForm() throws Exception {
-        return send(server.request(FORM).parameter("keyword", "990001")).assertOk().document();
+        return send(server.open("/admin/ViewProviderUpdateProvider").parameter("keyword", "990001"))
+                .assertOk().document();
     }
 
     /** What a browser posts for the form, untouched. */
@@ -205,7 +214,7 @@ class ProviderUpdateJspIntegrationTest {
     }
 
     private static JspRenderServer.RenderedPage post(Map<String, String> fields) throws Exception {
-        JspRenderServer.Request request = server.request(ROUTE).post();
+        JspRenderServer.Request request = server.open("/admin/ProviderUpdate").post();
         fields.forEach(request::parameter);
         return send(request);
     }
@@ -368,8 +377,40 @@ class ProviderUpdateJspIntegrationTest {
 
         audit.clear();
         updateFails = true;
-        assertThat(post(form).assertOk().document().select("h2").text()).doesNotContain(UPDATED);
+        assertThat(post(form).status()).isEqualTo(500);
         assertThat(audit).isEmpty();
+    }
+
+    /** A browser sends nothing for a box without a tick. The page sends an empty value, so that this is no form without sites. */
+    @Test
+    void shouldTakeTheLastSiteAway_whenItsBoxIsCleared() throws Exception {
+        Site site = new Site();
+        site.setSiteId(1);
+        site.setName("FAKE-Site");
+        ProviderSite assigned = new ProviderSite();
+        assigned.setId(new ProviderSitePK("990001", 1));
+        when(sites.getAllActiveSites()).thenReturn(List.of(site));
+        when(sites.getActiveSitesByProviderNo("990001")).thenReturn(List.of(site));
+        when(providerSites.findByProviderNo("990001")).thenReturn(List.of(assigned));
+        CarlosProperties settings = CarlosProperties.getInstance();
+        String before = settings.getProperty("multisites", "");
+        settings.setProperty("multisites", "on");
+        try {
+            Document page = openForm();
+            assertThat(page.select("input[type=checkbox][name=sites][checked]").eachAttr("value")).containsExactly("1");
+            assertThat(page.select("input[type=hidden][name=sites]").eachAttr("value")).containsExactly("");
+            Map<String, String> form = fields(page);
+
+            form.remove("sites");
+            assertThat(post(form).status()).isEqualTo(400);
+            assertThat(updates).isEmpty();
+
+            form.put("sites", "");
+            assertThat(post(form).assertOk().document().select("h2").text()).contains(UPDATED);
+            verify(providerSites).remove(assigned.getId());
+        } finally {
+            settings.setProperty("multisites", before);
+        }
     }
 
     /** Migrated records and the system account hold types that the page does not offer. */

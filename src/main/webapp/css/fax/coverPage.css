@@ -1,0 +1,86 @@
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+* {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: small;
+}
+
+img {
+    max-width: 100%;
+    height: auto;
+}
+
+#form-control-buttons {
+    margin-bottom: 15px;
+}
+
+#form-control-buttons button {
+    margin-left: 15px;
+}
+
+ul.ui-widget {
+    margin: 10px;
+    max-width: 100%;
+    height: auto;
+    max-height: 400px;
+    overflow-y: scroll;
+}
+
+.recipientGroup {
+    margin-bottom: 3px;
+}
+
+#carlosFaxHeader {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: .5%;
+    margin-bottom: 15px;
+}
+
+table#carlosFaxHeader tr td {
+    padding: 1px 5px;
+    background-color: #F3F3F3;
+}
+
+#carlosFaxHeader #carlosFaxHeaderLeftColumn {
+    background-color: white;
+    padding: 0;
+    padding-right: .5% !important;
+    width: 20%;
+}
+
+#carlosFaxHeader #carlosFaxHeaderLeftColumn h1 {
+    margin: 0;
+    padding: 7px !important;
+    display: block;
+    font-size: large !important;
+    background-color: black;
+    color: white;
+    font-weight: bold;
+}
+
+#carlosFaxHeaderRightColumn {
+    vertical-align: top;
+    text-align: right;
+    padding-top: 3px;
+    padding-right: 3px;
+}
+
+span.HelpAboutLogout a {
+    font-size: x-small;
+    color: black;
+    float: right;
+    padding: 0 3px;
+}
+
+label.invalid {
+    color: red;
+    font-weight: normal;
+}
+
+input.invalid {
+    border-color: red;
+}

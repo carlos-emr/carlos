@@ -22,47 +22,23 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r" reverse="true">
-    <c:redirect url="/securityError?type=_billing"/>
-</security:oscarSec>
 <fmt:setLocale value="en_CA"/>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
+<html lang="${pageContext.response.locale.language}">
 <head>
     <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <title><fmt:message key="admin.admin.PrivateBillingStatement"/></title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
-    <style>
-        .statement-page {
-            background: #ffffff;
-            border: 1px solid #dee2e6;
-            padding: 1.5rem;
-            margin-bottom: 1.5rem;
-            page-break-after: always;
-        }
-        .statement-page:last-of-type {
-            page-break-after: auto;
-        }
-        .preline-block {
-            white-space: pre-line;
-        }
-        @media print {
-            .no-print {
-                display: none !important;
-            }
-            .statement-page {
-                border: none;
-                padding: 0;
-                margin: 0;
-            }
-        }
-    </style>
+    <fmt:message key="admin.admin.PrivateBillingStatement" var="statementTitle"/>
+    <fmt:message key="billing.bc.invoice.adjustments" var="adjustmentsLabel"/>
+    <fmt:message key="billing.bc.privateStatement.amountsIncludeGst" var="gstNotice"/>
+    <title><carlos:encode value="${statementTitle}"/></title>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/billing/CA/BC/privateBillingPrintPreview.css"/>
 </head>
 <body class="bg-light">
 <div class="container py-3">
@@ -207,7 +183,7 @@
                         </tr>
                         <c:if test="${statement.totals().adjustments().signum() ne 0}">
                         <tr>
-                            <th scope="row" class="text-end"><fmt:message key="billing.bc.invoice.adjustments"/></th>
+                            <th scope="row" class="text-end"><carlos:encode value="${adjustmentsLabel}"/></th>
                             <td class="text-end"><fmt:formatNumber value="${statement.totals().adjustments()}" type="currency"/></td>
                         </tr>
                         </c:if>
@@ -219,7 +195,7 @@
                     </table>
                     <%-- GST is added to the stored amount of a taxable service and is not kept apart from it, so
                          the statement can only say that it is included. --%>
-                    <div class="small text-end"><fmt:message key="billing.bc.privateStatement.amountsIncludeGst"/></div>
+                    <div class="small text-end"><carlos:encode value="${gstNotice}"/></div>
                 </div>
             </div>
 
@@ -236,7 +212,7 @@
         </section>
     </c:forEach>
 </div>
-<script src="${pageContext.request.contextPath}/share/javascript/carlosCsrfForm.js"></script>
-<script src="${pageContext.request.contextPath}/js/bc-private-billing-statements.js"></script>
+<carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+<carlos:script src="/js/bc-private-billing-statements.js" defer="defer"/>
 </body>
 </html>

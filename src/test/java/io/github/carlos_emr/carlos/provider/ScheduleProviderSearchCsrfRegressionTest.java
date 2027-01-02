@@ -51,81 +51,85 @@ class ScheduleProviderSearchCsrfRegressionTest {
     private static final Path PROVIDER_SEARCH = projectRoot().resolve(Path.of(
             "src", "main", "webapp", "WEB-INF", "jsp", "provider",
             "receptionistfindprovider.jsp"));
+    private static final Path PROVIDER_SEARCH_SCRIPT = projectRoot().resolve(Path.of(
+            "src", "main", "webapp", "js", "provider", "receptionistFindProvider.js"));
+    private static final Path PROVIDER_SEARCH_ASSEMBLER = projectRoot().resolve(Path.of(
+            "src", "main", "java", "io", "github", "carlos_emr", "carlos", "provider", "web",
+            "ReceptionistFindProviderViewModelAssembler.java"));
     private static final Path SCHEDULE_BROWSER_CHECK = projectRoot().resolve(Path.of(
             "scripts", "schedule-links-playwright-checks.js"));
 
     @Test
     void shouldWaitForSharedScriptsBeforeAutoSubmittingAndClosingTheSearchPopup() throws IOException {
-        String ready = "document.addEventListener('DOMContentLoaded', function () {";
-        assertThat(Files.readString(PROVIDER_SEARCH, StandardCharsets.UTF_8))
-                .containsSubsequence(ready, "selectProvider('", "}, { once: true });");
+        String jsp = Files.readString(PROVIDER_SEARCH, StandardCharsets.UTF_8);
+        String script = Files.readString(PROVIDER_SEARCH_SCRIPT, StandardCharsets.UTF_8);
+        assertThat(jsp)
+                .contains("<carlos:script src=\"/js/carlosPage.js\" defer=\"defer\"/>")
+                .contains("<carlos:script src=\"/js/provider/receptionistFindProvider.js\" defer=\"defer\"/>")
+                .contains("<carlos:scriptPolicy/>");
+        assertThat(script)
+                .containsSubsequence("carlosPage.start('provider.findProvider'", "selectProvider(id);");
         assertThat(Files.readString(PROVIDER_SEARCH.resolveSibling("providerupdatepreference.jsp"), StandardCharsets.UTF_8))
-                .containsSubsequence(ready, "self.opener.refresh1();", "self.close();", "}, { once: true });");
+                .as("a deferred script runs when the page has been read")
+                .contains("<carlos:script src=\"/js/provider/preferencesSaved.js\" defer=\"defer\"/>");
     }
 
     @Test
     @DisplayName("should include server-rendered CSRF token in provider selection POST")
     void shouldIncludeServerRenderedCsrfToken_inProviderSelectionPost() throws IOException {
         String jsp = Files.readString(PROVIDER_SEARCH, StandardCharsets.UTF_8);
+        String script = Files.readString(PROVIDER_SEARCH_SCRIPT, StandardCharsets.UTF_8);
 
         assertThat(jsp)
                 .contains("prefix=\"csrf\"")
                 .contains("id=\"providerSelectionCsrfToken\"")
                 .contains("name=\"<csrf:tokenname/>\" value=\"<csrf:tokenvalue/>\"")
+                .contains("data-on-click=\"provider.selectFound\"")
+                .contains("data-config=\"${carlos:forJsonAttribute(page.config)}\"");
+        assertThat(script)
                 .contains("document.getElementById('providerSelectionCsrfToken')")
-                .contains("fields[csrfToken.name] = csrfToken.value")
-                .contains("onClick=\"return selectProvider(")
-                .contains("context=\"javaScriptBlock\"/>")
-                .contains("context=\"javaScriptAttribute\"/>");
+                .contains("fields[csrfToken.name] = csrfToken.value");
     }
 
     @Test
     @DisplayName("should stop provider selection when CSRF token is unavailable")
     void shouldStopProviderSelection_whenCsrfTokenIsUnavailable() throws IOException {
-        String jsp = Files.readString(PROVIDER_SEARCH, StandardCharsets.UTF_8);
-        int tokenLookup = requiredIndex(jsp,
+        String script = Files.readString(PROVIDER_SEARCH_SCRIPT, StandardCharsets.UTF_8);
+        String assembler = Files.readString(PROVIDER_SEARCH_ASSEMBLER, StandardCharsets.UTF_8);
+        int tokenLookup = requiredIndex(script,
                 "var csrfToken = document.getElementById('providerSelectionCsrfToken');");
-        int missingTokenGuard = requiredIndex(jsp, "if (!csrfToken || !csrfToken.value)");
-        int formCreation = requiredIndex(jsp, "var form = document.createElement('form');");
+        int missingTokenGuard = requiredIndex(script, "if (!csrfToken || !csrfToken.value)");
+        int formCreation = requiredIndex(script, "var form = document.createElement('form');");
 
         assertThat(missingTokenGuard).isGreaterThan(tokenLookup).isLessThan(formCreation);
-        assertThat(jsp.substring(missingTokenGuard, formCreation))
+        assertThat(script.substring(missingTokenGuard, formCreation))
                 .as("failing closed must be visible to the user, not console-only")
-                .contains("alert(\"${carlos:forJavaScriptBlock(missingSecurityTokenMessage)}\");")
+                .contains("alert(config.missingSecurityTokenMessage || '');")
                 .contains("return false;");
-        assertThat(jsp)
-                .contains("<fmt:message key=\"receptionist.receptionistfindprovider"
-                        + ".msgMissingSecurityToken\" var=\"missingSecurityTokenMessage\"/>");
+        assertThat(assembler)
+                .contains("receptionist.receptionistfindprovider.msgMissingSecurityToken");
     }
 
     @Test
     @DisplayName("should route every provider selection call site through the guarded contract")
     void shouldRouteEveryCallSite_throughGuardedContract() throws IOException {
-        String jsp = Files.readString(PROVIDER_SEARCH, StandardCharsets.UTF_8);
-        Matcher matcher = Pattern.compile("selectProvider\\((.*?)\\)").matcher(jsp);
+        String script = Files.readString(PROVIDER_SEARCH_SCRIPT, StandardCharsets.UTF_8);
+        Matcher matcher = Pattern.compile("selectProvider\\((.*?)\\)").matcher(script);
 
         List<String> callSites = new ArrayList<>();
         while (matcher.find()) {
             callSites.add(matcher.group(1));
         }
 
-        // One declaration site (`p`) plus the result-row, group-row and auto-select callers.
-        assertThat(callSites).as("provider selection call sites").hasSizeGreaterThanOrEqualTo(4);
+        // One declaration site (`p`) plus the auto-select and click callers.
+        assertThat(callSites).as("provider selection call sites").hasSizeGreaterThanOrEqualTo(3);
         assertThat(callSites)
                 .as("the guarded signature takes only the provider/group id; a stale second "
                         + "argument means a call site was missed when the contract changed")
                 .allSatisfy(arguments -> assertThat(arguments).doesNotContain(","));
-        assertThat(callSites)
-                .as("scriptlet output must reach the JavaScript string literal through an encoder")
-                .allSatisfy(arguments -> {
-                    if (arguments.contains("<%")) {
-                        assertThat(arguments).contains("<carlos:encode");
-                    }
-                });
-
-        assertThat(jsp)
-                .as("onClick handlers must propagate the fail-closed return value")
-                .doesNotContain("onClick=\"selectProvider(");
+        assertThat(Files.readString(PROVIDER_SEARCH, StandardCharsets.UTF_8))
+                .as("JSP must not carry inline onclick handlers")
+                .doesNotContainPattern("(?i)\\son[a-z]+\\s*=");
     }
 
     @Test
@@ -135,26 +139,24 @@ class ScheduleProviderSearchCsrfRegressionTest {
 
         assertThat(jsp)
                 .as("provider number, last name and first name are operator-authored free text")
-                .doesNotContain("<%=sp%>")
-                .doesNotContain("<%=spnl%>")
-                .doesNotContain("<%=spnf%>")
-                .doesNotContain("<%=spnl+\", \"+spnf%>")
-                .contains("<carlos:encode value='<%= spnl %>' context=\"html\"/>")
-                .contains("<carlos:encode value='<%= spnf %>' context=\"html\"/>");
+                .doesNotContain("<%=")
+                .contains("data-provider-id=\"${carlos:forHtmlAttribute(row.id)}\"")
+                .contains("data-provider-name=\"${carlos:forHtmlAttribute(row.displayName)}\"")
+                .contains("<carlos:encode value=\"${row.lastName}\"/>")
+                .contains("<carlos:encode value=\"${row.firstName}\"/>");
     }
 
     @Test
     @DisplayName("should populate group-search rows without dereferencing the absent provider")
     void shouldPopulateGroupSearchRows_withoutDereferencingAbsentProvider() throws IOException {
-        String jsp = Files.readString(PROVIDER_SEARCH, StandardCharsets.UTF_8);
-        int groupBranch = requiredIndex(jsp, "g = (MyGroup) o;");
-        int providerBranch = requiredIndex(jsp, "p = (Provider) o;");
+        String assembler = Files.readString(PROVIDER_SEARCH_ASSEMBLER, StandardCharsets.UTF_8);
+        int groupBranch = requiredIndex(assembler, "if (isGroupSearch)");
+        int providerBranch = requiredIndex(assembler, "} else {", groupBranch);
 
         assertThat(groupBranch).isLessThan(providerBranch);
-        assertThat(jsp.substring(groupBranch, providerBranch))
-                .as("`p` is still null in the group branch, so any dereference throws")
-                .doesNotContain("p.getLastName()")
-                .doesNotContain("p.getFirstName()");
+        assertThat(assembler.substring(groupBranch, providerBranch))
+                .doesNotContain("provider.getLastName()")
+                .doesNotContain("provider.getFirstName()");
     }
 
     @Test
@@ -207,8 +209,12 @@ class ScheduleProviderSearchCsrfRegressionTest {
     }
 
     private static int requiredIndex(String source, String token) {
-        int index = source.indexOf(token);
-        assertThat(index).as("required JSP contract: %s", token).isGreaterThanOrEqualTo(0);
+        return requiredIndex(source, token, 0);
+    }
+
+    private static int requiredIndex(String source, String token, int fromIndex) {
+        int index = source.indexOf(token, fromIndex);
+        assertThat(index).as("required contract: %s", token).isGreaterThanOrEqualTo(0);
         return index;
     }
 

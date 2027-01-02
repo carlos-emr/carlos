@@ -298,7 +298,7 @@ async function main() {
           && response.request().method() === 'POST', { timeout }),
       clickAndAwaitReload(masterPage, save, { timeout, label: 'Update Record' }),
     ]);
-    // The edit action normally redirects after accepting the POST. Verify the
+    // The server normally redirects after accepting the POST. Verify the
     // database below instead of treating its 302 as a rejected write.
     assert(update.status() < 400,
       `Update Record was refused with HTTP ${update.status()}; no patient changes were saved`);
@@ -339,7 +339,7 @@ async function main() {
     assert(notShown.length === 0,
       `${notShown.length} field(s) are stored correctly but the re-opened form does not show them: ${notShown.join(', ')}`);
 
-    // 4. The edit was RECORDED. DemographicUpdate2Action writes
+    // 4. The edit was RECORDED. DemographicUpdateController writes
     // LogAction.addLog(provider, "update", "demographic", ...), and the audit
     // page is where a clinic reads it back. A trail that silently stops
     // recording looks exactly like a working one -- the page renders, every old

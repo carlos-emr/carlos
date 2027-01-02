@@ -1,0 +1,41 @@
+/* Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * Now maintained by the CARLOS EMR Project (2026+). SPDX-License-Identifier: GPL-3.0-or-later */
+.legacy-lab-alert {
+    color: #a00000;
+    font-weight: bold;
+}
+
+.legacy-lab-ack-status {
+    color: red;
+}
+
+.legacy-lab-group-bar {
+    background-color: #003399;
+    page-break-inside: avoid;
+    width: 100%;
+}
+
+.legacy-lab-group-title {
+    background-color: #FFCC00;
+    height: 22px;
+}
+
+.legacy-lab-results-table {
+    background-color: #CCCCFF;
+    border-color: #9966FF;
+    width: 100%;
+}
+
+.legacy-lab-note-pre {
+    margin-left: 100px;
+}
+
+.legacy-lab-footer {
+    background-color: #003399;
+    width: 100%;
+}
+
+.legacy-lab-header-shell {
+    background-color: #9999CC;
+    width: 100%;
+}

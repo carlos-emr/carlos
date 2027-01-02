@@ -34,8 +34,6 @@ import java.util.Properties;
  *
  * <p>Built by
  * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingShortcutPg1ViewModelAssembler}
- * via
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingShortcutPg1View2Action}
  * and exposed to the JSP as request attribute {@code shortcutPg1Model}. Captures
  * the demographic + provider lookups, the billing-history rows, the
  * service-code grid, and the validation messages needed by the page.</p>
@@ -78,8 +76,9 @@ public final class BillingShortcutPg1ViewModel {
     private final String visitDate;
     private final String dxCode;
 
-    // Pre-rendered banner (msg seed)
+    // Pre-rendered banner (msg seed) and structured notices for safe JSP rendering
     private final String msg;
+    private final List<BannerNotice> notices;
 
     // Vectors / maps preserved for downstream JSP rendering
     private final List<Properties> billingHistory;
@@ -106,7 +105,6 @@ public final class BillingShortcutPg1ViewModel {
     private final String currentFormName;
     private final String assgProviderDisplay;
     private final boolean assignedProviderUnavailable;
-    private final boolean newOnBilling;
     private final String admissionDate;
 
     // Set true when the billing-history DAO call failed and the lists were
@@ -118,6 +116,15 @@ public final class BillingShortcutPg1ViewModel {
 
     public record ServiceTypeEntry(String code, String name) { }
     public record DxCodeEntry(String code, String description) { }
+    /**
+     * Structured banner notice displayed on page 1 without embedding HTML in the model.
+     *
+     * @param kind String {@code "error"} or {@code "warning"}
+     * @param text String plain-text notice message to HTML-encode in the view
+     * @param bold boolean whether to emphasize the notice text in bold
+     * @since 2027-01-01
+     */
+    public record BannerNotice(String kind, String text, boolean bold) { }
 
     private BillingShortcutPg1ViewModel(Builder b) {
         // Composed-record resolution. Shortcut doesn't carry a hin-version
@@ -162,6 +169,7 @@ public final class BillingShortcutPg1ViewModel {
         this.visitDate = BillingViewStrings.nullToEmpty(b.visitDate);
         this.dxCode = BillingViewStrings.nullToEmpty(b.dxCode);
         this.msg = BillingViewStrings.nullToEmpty(b.msg);
+        this.notices = b.notices == null ? Collections.emptyList() : List.copyOf(b.notices);
         this.billingHistory = b.billingHistory == null ? Collections.emptyList() : List.copyOf(b.billingHistory);
         this.billingHistoryDetails = b.billingHistoryDetails == null ? Collections.emptyList() : List.copyOf(b.billingHistoryDetails);
         this.providers = b.providers == null ? Collections.emptyList() : List.copyOf(b.providers);
@@ -181,7 +189,6 @@ public final class BillingShortcutPg1ViewModel {
         this.currentFormName = BillingViewStrings.nullToEmpty(b.currentFormName);
         this.assgProviderDisplay = BillingViewStrings.nullToEmpty(b.assgProviderDisplay);
         this.assignedProviderUnavailable = b.assignedProviderUnavailable;
-        this.newOnBilling = b.newOnBilling;
         this.admissionDate = BillingViewStrings.nullToEmpty(b.admissionDate);
         this.historyUnavailable = b.historyUnavailable;
         this.historyPartialRowCount = b.historyPartialRowCount;
@@ -236,6 +243,13 @@ public final class BillingShortcutPg1ViewModel {
     /** Alias of {@link #getMessagesAggregate()} (legacy). */
     public BillingValidationMessages getValidationMessages() { return messages; }
     public String getMsg() { return msg; }
+    /**
+     * Returns the structured validation notices for safe view rendering.
+     *
+     * @return List&lt;BannerNotice&gt; immutable list of error and warning notices
+     * @since 2027-01-01
+     */
+    public List<BannerNotice> getNotices() { return notices; }
     public List<Properties> getBillingHistory() { return billingHistory; }
     public List<Properties> getBillingHistoryDetails() { return billingHistoryDetails; }
     public List<Properties> getProviders() { return providers; }
@@ -274,8 +288,6 @@ public final class BillingShortcutPg1ViewModel {
     /** Pre-resolved providerBean session-map lookup for the assigned billing physician. */
     public String getAssgProviderDisplay() { return assgProviderDisplay; }
     public boolean isAssignedProviderUnavailable() { return assignedProviderUnavailable; }
-    /** {@code isNewONbilling} property — drives the legacy/new history-table branch. */
-    public boolean isNewOnBilling() { return newOnBilling; }
     /**
      * Pre-computed admission date for the {@code xml_vdate} input — empty
      * unless {@link #getVisitType()} starts with {@code "02"} (hospital) or
@@ -354,6 +366,7 @@ public final class BillingShortcutPg1ViewModel {
         private String errorMessage;
         private String warningMessage;
         private String msg;
+        private List<BannerNotice> notices;
         private List<Properties> billingHistory;
         private List<Properties> billingHistoryDetails;
         private List<Properties> providers;
@@ -396,6 +409,16 @@ public final class BillingShortcutPg1ViewModel {
         public Builder errorMessage(String v) { this.errorMessage = v; return this; }
         public Builder warningMessage(String v) { this.warningMessage = v; return this; }
         public Builder msg(String v) { this.msg = v; return this; }
+        /**
+         * Sets the structured validation notices rendered by {@code billingShortcutPg1.jsp}.
+         *
+         * @param v List&lt;BannerNotice&gt; notices to copy, or {@code null} for empty
+         * @return Builder this builder
+         * @since 2027-01-01
+         */
+        public Builder notices(List<BannerNotice> v) {
+            this.notices = v == null ? null : List.copyOf(v); return this;
+        }
         public Builder billingHistory(List<Properties> v) { this.billingHistory = v; return this; }
         public Builder billingHistoryDetails(List<Properties> v) { this.billingHistoryDetails = v; return this; }
         public Builder providers(List<Properties> v) { this.providers = v; return this; }
@@ -433,7 +456,6 @@ public final class BillingShortcutPg1ViewModel {
         private String currentFormName;
         private String assgProviderDisplay;
         private boolean assignedProviderUnavailable;
-        private boolean newOnBilling;
         private String admissionDate;
 
         public Builder requestParamEchoes(Map<String, String> v) {
@@ -442,7 +464,6 @@ public final class BillingShortcutPg1ViewModel {
         public Builder currentFormName(String v) { this.currentFormName = v; return this; }
         public Builder assgProviderDisplay(String v) { this.assgProviderDisplay = v; return this; }
         public Builder assignedProviderUnavailable(boolean v) { this.assignedProviderUnavailable = v; return this; }
-        public Builder newOnBilling(boolean v) { this.newOnBilling = v; return this; }
         public Builder admissionDate(String v) { this.admissionDate = v; return this; }
 
         private boolean historyUnavailable;

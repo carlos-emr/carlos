@@ -22,43 +22,25 @@
 --%>
 <%--
   Purpose: Supports onGenRAsettle in the Ontario billing workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%-- ViewOnGenRaSettle2Action enforces _billing w + POST and runs the settle
-     mutation via OnRaSettlementService — the 3 inline DAO lookups
-     (RaHeaderDao, BillingDao, RaDetailDao) the JSP body used to perform
-     are now in the assembler. This page is rendered after the mutation;
-     it just closes the popup and refreshes the parent. --%>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
+    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/onGenRAsettle.js" defer="defer"/>
+    <title>Billing Reconciliation</title>
+</head>
+<body>
 <%-- Opened as a popup (the legacy admin menu), refresh the opener and close.
      Opened in the Administration panel's frame or a tab there is no opener,
      the unguarded self.opener.refresh() threw and left a blank page after a
-     settle that had already succeeded (issue #4130); return to the RA list --
-     the RA_FORWORD route the admin menus open, when it is a root-relative path
-     -- which now shows the remittance's new status. --%>
-<%
-    String raListRoute = io.github.carlos_emr.CarlosProperties.getInstance()
-            .getProperty("RA_FORWORD", "/billing/CA/ON/ViewGenRA");
-    if (raListRoute == null || !raListRoute.startsWith("/") || raListRoute.startsWith("//")) {
-        raListRoute = "/billing/CA/ON/ViewGenRA";
-    }
-%>
-<script LANGUAGE="JavaScript">
-    (function () {
-        var raList = '${carlos:forJavaScript(pageContext.request.contextPath)}<%= io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript(raListRoute) %>';
-        try {
-            if (self.opener && !self.opener.closed && typeof self.opener.refresh === 'function') {
-                self.opener.refresh();
-                self.close();
-                return;
-            }
-        } catch (e) {
-            // A closed, cross-origin or failing opener: fall through to the RA list.
-        }
-        location.replace(raList);
-    })();
-</script>
+     settle that had already succeeded (issue #4130); return to the RA list,
+     which now shows the remittance's new status. --%>
+<div data-start="billing.raSettle" data-ra-list="${pageContext.request.contextPath}/billing/CA/ON/ViewGenRA"></div>
+</body>
+</html>

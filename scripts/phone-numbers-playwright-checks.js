@@ -223,8 +223,7 @@ async function patientEntry(s) {
 
 function isPharmacyWrite(request) {
   const url = new URL(request.url());
-  return request.method() === 'POST' && /\/rx\/managePharmacy$/.test(url.pathname)
-    && ['save', 'add'].includes(url.searchParams.get('method'));
+  return request.method() === 'POST' && /\/rx\/(?:add|save)Pharmacy$/.test(url.pathname);
 }
 
 async function pharmacyEntry(s) {
@@ -319,7 +318,7 @@ async function pharmacyEntry(s) {
       const expected = await frame.locator('#carlosPhoneMessages').getAttribute('data-area-code-needed');
       h.assert(expected && (await error.innerText()).includes(expected) && await fax.inputValue() === '555-0133',
         'The pharmacy did not preserve the typed value and display the server message');
-      consumeExpectedFailure(s.recorder, mark, {status: 400, path: /\/rx\/managePharmacy$/});
+      consumeExpectedFailure(s.recorder, mark, {status: 400, path: /\/rx\/addPharmacy$/});
       h.assert(sql.rows(owned).length === 1, 'A refused add created a pharmacy');
     });
   }, 'iframe', s.recorder);
@@ -345,12 +344,12 @@ async function contactEntry(s) {
     // The default devcontainer has NEW_CONTACTS_UI disabled and shows the
     // relationship editor in the chart. The same directory is available directly.
     const manager = await s.context.newPage();
-    await manager.goto(h.appUrl(s.config.baseUrl, '/demographic/Contact?method=manage&demographic_no=' + s.patient));
+    await manager.goto(h.appUrl(s.config.baseUrl, '/demographic/Contact?demographic_no=' + s.patient));
     await manager.locator('a[onclick="addContact();"]').click();
     await manager.locator('[name="contact_1.type"]').selectOption('2');
     const editor = await s.popup(manager, manager.locator('a[onclick*="doPersonalSearch"]').first(), 'phone-search');
-    await clickAndAwaitReload(editor, editor.locator('a[href*="/demographic/Contact?method=addContact"]').first());
-    const input = name => editor.locator('[name="contact.' + name + '"]');
+    await clickAndAwaitReload(editor, editor.locator('a[href*="/demographic/ContactAdd"]').first());
+    const input = name => editor.locator('[name="' + name + '"]');
     await input('lastName').fill(surname);
     await input('firstName').fill('Phone');
     await type(input('residencePhone'), '(613) 555-0150 ext. 1234567890');
@@ -358,10 +357,10 @@ async function contactEntry(s) {
     await type(input('workPhone'), '1 613 555 0152 x0044');
     await type(input('fax'), '613.555.0153');
     const [result] = await Promise.all([
-      editor.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/demographic/Contact')),
+      editor.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/demographic/ContactSave')),
       clickAndAwaitReload(editor, editor.locator('input[type="submit"][name="submit"]'), {label: 'Save contact'}),
     ]);
-    h.assert(result.status() === 200, 'A valid contact phone was refused');
+    h.assert(result.status() === 302, 'A valid contact phone was refused');
     await assertProtected(result.request());
     await expectValue(s.sql, 'SELECT COUNT(*) FROM Contact WHERE lastName=? AND residencePhone=?'
       + ' AND cellPhone=? AND workPhone=? AND workPhoneExtension=? AND fax=?', '1',
@@ -391,7 +390,7 @@ async function workflow(s) {
     const { page: admin } = await clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel,#admin2').first(),
       {context: s.context, recorder: s.recorder, label: 'administration', timeout: 20000});
     await admin.waitForLoadState('load');
-    const entry = admin.locator('a.xlink[rel$="/admin/phoneReview?method=view"]').first();
+    const entry = admin.locator('a.xlink[rel$="/admin/phoneReview"]').first();
     await revealAuditLink(admin, entry, 20000);
     const start = performance.now();
     const [page] = await Promise.all([

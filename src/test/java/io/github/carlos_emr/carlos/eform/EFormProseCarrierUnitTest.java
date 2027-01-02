@@ -42,7 +42,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Unit tests for {@link EFormProseCarrier} and its cross-layer contract with
- * {@code eform_floating_toolbar.js}, {@code AddEForm2Action}, and ModSecurity rule 1168 (#7058).
+ * {@code eform_floating_toolbar.js}, {@link EFormSubmission}, and ModSecurity rule 1168 (#7058).
  *
  * @since 2026-12-13
  */
@@ -249,8 +249,8 @@ class EFormProseCarrierUnitTest {
     }
 
     @Test
-    @DisplayName("should keep toolbar, AddEForm2Action, and WAF rule 1168 aligned and restore prose after data URIs")
-    void shouldKeepContractAligned_acrossToolbarActionAndWafRule() throws IOException {
+    @DisplayName("should keep toolbar, EFormSubmission, and WAF rule 1168 aligned and restore prose after data URIs")
+    void shouldKeepContractAligned_acrossToolbarControllerAndWafRule() throws IOException {
         Path root = resolveProjectPath(Path.of("debian", "assets", "modsecurity",
                 "REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf")).getParent().getParent().getParent().getParent();
 
@@ -262,10 +262,10 @@ class EFormProseCarrierUnitTest {
                 .contains("const REFERENCE_PREFIX = \"" + EFormProseCarrier.REFERENCE_PREFIX + "\";")
                 .contains("const MAX_VALUES = " + EFormProseCarrier.MAX_VALUES + ";");
 
-        String action = Files.readString(root.resolve(Path.of("src", "main", "java", "io", "github",
-                "carlos_emr", "carlos", "eform", "actions", "AddEForm2Action.java")), StandardCharsets.UTF_8);
-        int dataUriIdx = action.indexOf("EFormDataUriCarrier.restore(");
-        int proseIdx = action.indexOf("EFormProseCarrier.restore(");
+        String submission = Files.readString(root.resolve(Path.of("src", "main", "java", "io", "github",
+                "carlos_emr", "carlos", "eform", "EFormSubmission.java")), StandardCharsets.UTF_8);
+        int dataUriIdx = submission.indexOf("EFormDataUriCarrier.restore(");
+        int proseIdx = submission.indexOf("EFormProseCarrier.restore(");
         assertThat(dataUriIdx).isGreaterThan(0);
         assertThat(proseIdx).as("prose restore must run after data-URI restore").isGreaterThan(dataUriIdx);
     }

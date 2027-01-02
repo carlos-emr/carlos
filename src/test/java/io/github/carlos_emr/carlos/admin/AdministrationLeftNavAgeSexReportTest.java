@@ -23,8 +23,8 @@ import java.nio.file.Path;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Verifies the administration left navigation routes the Age-Sex Report through
- * the Struts action that replaced the legacy public JSP controller.
+ * Verifies that the administration left navigation opens the Age-Sex Report at its
+ * address, not at a JSP file.
  *
  * @since 2026-05-03
  */
@@ -36,18 +36,21 @@ class AdministrationLeftNavAgeSexReportTest {
 
     private static final Path LEFT_NAV =
             Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf");
+    private static final Path LEFT_NAV_JS =
+            Path.of("src/main/webapp/js/administration/leftNav.js");
 
     @Test
-    @DisplayName("should post age sex report to Struts action")
+    @DisplayName("should post age sex report to its address")
     void shouldSubmitAgeSexReportForm_whenLinkClicked() throws Exception {
         String jsp = Files.readString(LEFT_NAV);
+        String js = Files.readString(LEFT_NAV_JS);
 
         assertThat(jsp)
                 .as("Age-Sex Report must no longer load the removed public JSP controller")
                 .doesNotContain("/oscarReport/dbReportAgeSex.jsp");
 
         assertThat(jsp)
-                .as("Age-Sex Report should reference the migrated Struts action")
+                .as("Age-Sex Report should use its address")
                 .contains("${carlos:forHtmlAttribute(ctx)}/oscarReport/DbReportAgeSex");
 
         assertThat(jsp)
@@ -57,21 +60,22 @@ class AdministrationLeftNavAgeSexReportTest {
                 .contains("method=\"post\"")
                 .contains("action=\"${carlos:forHtmlAttribute(ctx)}/oscarReport/DbReportAgeSex\"")
                 .contains("target=\"myFrame\"")
-                .contains("class=\"visually-hidden\"");
-
-        assertThat(jsp)
-                .as("Age-Sex Report xlink handler should submit the hidden form and create an accessible iframe")
+                .contains("class=\"visually-hidden\"")
                 .contains("data-submit-form=\"ageSexForm\"")
                 .contains("data-frame-title=\"Age-Sex Report\"")
+                .doesNotContain("CSRF-TOKEN");
+
+        assertThat(js)
+                .as("Age-Sex Report xlink handler should submit the hidden form and create an accessible iframe")
                 .contains("submitForm")
                 .contains("form.submit()")
                 .contains("iframeTitle")
                 .contains("loading")
-                .contains("\"lazy\"")
+                .contains("'lazy'")
                 .contains("role")
-                .contains("\"region\"")
+                .contains("'region'")
                 .contains("aria-live")
-                .contains("\"polite\"")
+                .contains("'polite'")
                 .doesNotContain("form.target = \"myFrame\"")
                 .doesNotContain("CSRF-TOKEN")
                 .doesNotContain("frameborder");

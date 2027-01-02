@@ -525,8 +525,9 @@ function rows(s, ctx) {
   };
 
   // ---- Rx. Writing a prescription is a conversation with a session stash: each box posts to the server
-  // as it loses focus (rx/UpdateScript for the sig, rx/WriteScript updateSpecialInstruction and
-  // saveCustomName), and Save Only posts every card's boxes at once (rx/WriteScript updateSaveAllDrugs).
+  // as it loses focus (rx/writeScriptParseInstructions for the sig,
+  // rx/writeScriptUpdateSpecialInstruction and rx/writeScriptSaveCustomName), and Save Only posts every
+  // card's boxes at once (rx/writeScriptSaveAllDrugs).
   // The Rx rows are therefore driven through the real page throughout, with the corpus TYPED into the
   // box a row is about, and end at the database.
   const rxUi = {
@@ -565,14 +566,14 @@ function rows(s, ctx) {
       this.card = added[0].slice('drugName_'.length);
       if (sig !== null) await this.sig(sig);
     },
-    /** Type the sig and leave the box: the page posts it to rx/UpdateScript. */
+    /** Type the sig and leave the box: the page posts it to rx/writeScriptParseInstructions. */
     async sig(text) {
       const page = this.page;
       await page.locator(`#instructions_${this.card}`).fill(text);
-      return this.ajax('rx/UpdateScript', (r) => /\/rx\/UpdateScript$/.test(new URL(r.url()).pathname),
+      return this.ajax('rx/writeScriptParseInstructions', (r) => /\/rx\/writeScriptParseInstructions$/.test(new URL(r.url()).pathname),
         () => page.locator(`label[for="jsonDxSearch_${this.card}"]`).click());
     },
-    /** Show the card's special-instruction box, type, leave: the page posts rx/WriteScript updateSpecialInstruction. */
+    /** Show the card's special-instruction box, type, leave: the page posts rx/writeScriptUpdateSpecialInstruction. */
     async special(text) {
       const page = this.page;
       const box = page.locator(`#siInput_${this.card}`);
@@ -580,15 +581,15 @@ function rows(s, ctx) {
       await box.waitFor({ state: 'visible', timeout: 15000 });
       await box.click();
       await box.fill(text);
-      return this.ajax('rx/WriteScript', (r) =>
-        new URLSearchParams(r.request().postData() || '').get('parameterValue') === 'updateSpecialInstruction',
+      return this.ajax('rx/writeScriptUpdateSpecialInstruction', (r) => /\/rx\/writeScriptUpdateSpecialInstruction$/.test(new URL(r.url()).pathname),
         () => page.locator(`#quantity_${this.card}`).click());
     },
-    /** Retype the staged custom drug's name in its own box: leaving the field posts it to rx/WriteScript saveCustomName. */
+    /** Retype the staged custom drug's name in its own box: leaving the field posts it to rx/writeScriptSaveCustomName. */
     async rename(text) {
       const box = this.page.locator(`#drugName_${this.card}`);
       await box.fill(text);
-      return this.ajax('rx/WriteScript', (r) => /parameterValue=saveCustomName/.test(r.request().postData() || ''), () => box.blur());
+      return this.ajax('rx/writeScriptSaveCustomName', (r) => /\/rx\/writeScriptSaveCustomName$/.test(new URL(r.url()).pathname),
+        () => box.blur());
     },
     /** Reveal the card's More panel and type its comment, which Save Only posts as rxComment_<n>. */
     async comment(text) {
@@ -597,10 +598,10 @@ function rows(s, ctx) {
       await box.waitFor({ state: 'visible', timeout: 15000 });
       await box.fill(text);
     },
-    /** Save Only: the page posts every card's boxes to rx/WriteScript updateSaveAllDrugs. */
+    /** Save Only: the page posts every card's boxes to rx/writeScriptSaveAllDrugs. */
     async save() {
       const page = this.page;
-      return this.ajax('rx/WriteScript', (r) => new URL(r.url()).searchParams.get('parameterValue') === 'updateSaveAllDrugs',
+      return this.ajax('rx/writeScriptSaveAllDrugs', (r) => /\/rx\/writeScriptSaveAllDrugs$/.test(new URL(r.url()).pathname),
         () => page.locator('#saveOnlyButton').click());
     },
     /** One page-made request and its answer, with a WAF refusal turned into a row failure naming the rules. */
@@ -622,8 +623,7 @@ function rows(s, ctx) {
       const page = this.page;
       try {
         if (page && !page.isClosed()) {
-          await this.ajax('rx/deleteRx', (response) => new URL(response.url()).pathname === pathOf('rx/deleteRx')
-            && new URL(response.url()).searchParams.get('parameterValue') === 'clearStash',
+          await this.ajax('rx/clearStash', (response) => new URL(response.url()).pathname === pathOf('rx/clearStash'),
           () => page.evaluate(() => resetStash()));
           await page.waitForFunction(() => !document.querySelector('#rxText [id^="drugName_"]'), null, { timeout: 15000 });
         }
@@ -708,7 +708,7 @@ function rows(s, ctx) {
   all['rx-custom-drug-save'] = () => rxRow({
     key: 'rx-custom-drug-save', ...FACTS['rx-custom-drug-save'],
     drive: 'typed: real UI (Rx ▸ custom drug named from the search box with the corpus, Save Only)',
-    // Save Only posts the card's drugName_<n> box and the action stores it as drugs.customName, 60 characters wide.
+    // Save Only posts the card's drugName_<n> box and the server stores it as drugs.customName, 60 characters wide.
     fields: [{ name: 'name', column: 'customName', limit: 60, joiner: ' ' }], column: 'customName',
     stored: (values) => values.name.trim(), match: (stored, wanted) => stored === wanted,
     async drive_(values, ui) {
@@ -747,77 +747,6 @@ function rows(s, ctx) {
     },
   });
 
-  all['bpmh-medication-history'] = () => {
-    const fact = FACTS['bpmh-medication-history'];
-    const allergyDescription = marker + ' BPMH allergy fixture';
-    const saved = new Set();
-    let lastId;
-    async function submit(values) {
-      lastId = null;
-      const page = await s.context.newPage();
-      try {
-        await h.gotoApp(page, baseUrl, '/formBPMH?demographic_no=' + patient + '&formId=0');
-        await page.locator('#bpmhAddReportedMedication').click();
-        const row = page.locator('#bpmhMedicationRows tr').last();
-        await row.locator('[name="bpmhReportedMedication"]').fill(values.bpmhReportedMedication);
-        await row.locator('[name="bpmhReportedUse"]').fill(values.bpmhReportedUse);
-        await row.locator('[name="bpmhInstruction"]').fill(values.bpmhInstruction);
-        await page.locator('#bpmhNote').fill(values['form.note']);
-        const [answer] = await Promise.all([
-          page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === pathOf('formBPMH')),
-          page.locator('button[name="method"][value="save"]').click(),
-        ]);
-        const location = answer.headers().location;
-        if (answer.status() === 302 && location) {
-          const id = new URL(location, answer.url()).searchParams.get('formId');
-          if (id && /^[1-9][0-9]*$/.test(id)) { lastId = id; saved.add(id); }
-        }
-        const body = await answer.text().catch(() => '');
-        return {status: () => answer.status(), headers: () => answer.headers(), text: async () => body};
-      } finally {
-        await page.close();
-      }
-    }
-    function stored(values) {
-      if (!lastId) return 'the form did not return a saved history identifier';
-      const record = s.sql.rows('SELECT HEX(note), HEX(drugs) FROM formBPMH WHERE demographic_no='
-        + patient + ' AND id=' + lastId);
-      if (record.length !== 1) return 'the saved history could not be read back';
-      // A browser submits a textarea's line breaks as CRLF (the HTML form-submission rule) and BPMH stores the note,
-      // the patient's wording and the instructions as submitted since #6424, so only that pairing is set aside; any
-      // other change still fails the row.
-      const lf = text => (typeof text === 'string' ? text.replace(/\r\n/g, '\n') : text);
-      const note = lf(Buffer.from(record[0][0], 'hex').toString('utf8'));
-      if (note !== values['form.note']) return 'the saved note changed';
-      const history = JSON.parse(Buffer.from(record[0][1], 'hex').toString('utf8'));
-      const rows = Array.isArray(history) ? history : history.drugs;
-      return rows.some(row => row.reportedMedication === values.bpmhReportedMedication
-        && lf(row.patientReportedUse) === values.bpmhReportedUse && lf(row.instruction) === values.bpmhInstruction)
-        ? null : 'the stored medication, patient wording or instructions changed';
-    }
-    return {
-      key: 'bpmh-medication-history', ...fact, drive: 'typed into a new patient-reported medication and saved',
-      fields: fact.args.map(name => name === 'bpmhReportedMedication' ? {name, joiner: ' '} : {name}),
-      prepare() {
-        const ownedAllergy = 'demographic_no=' + patient + ' AND DESCRIPTION=' + q(allergyDescription);
-        s.cleanup(() => {
-          for (const id of saved) s.sql.execute('DELETE FROM formBPMH WHERE demographic_no=' + patient + ' AND id=' + id);
-          s.sql.execute('DELETE FROM allergies WHERE ' + ownedAllergy);
-          expectGone(s, 'BPMH control allergy', 'SELECT COUNT(*) FROM allergies WHERE ' + ownedAllergy);
-        });
-        s.sql.execute('INSERT INTO allergies (demographic_no,entry_date,DESCRIPTION,TYPECODE,reaction,archived,start_date,'
-          + 'age_of_onset,severity_of_reaction,onset_of_reaction,life_stage,position,lastUpdateDate,providerNo,nonDrug) VALUES ('
-          + patient + ',CURDATE(),' + q(allergyDescription) + ",0,'rash',0,NULL,0,'2','1','A',0,NOW()," + q(s.provider) + ',0)');
-      },
-      async control() {
-        const values = Object.fromEntries(fact.args.map(name => [name, 'Synthetic history control']));
-        const answer = await submit(values);
-        h.assert(answer.status() === 302 && stored(values) === null, 'The medication history control did not save correctly');
-      },
-      watermark() {}, send: submit, landed: async values => stored(values),
-    };
-  };
-
   all['incoming-encounter-reason'] = () => {
     const { route } = FACTS['incoming-encounter-reason'];
     let captured;
@@ -850,7 +779,7 @@ function rows(s, ctx) {
         redirects = [];
         finalUrl = null;
         let current = url;
-        for (const nextRoute of ['casemgmt/ViewForward', 'CaseManagementEntry', null]) {
+        for (const nextRoute of ['casemgmt/ViewForward', 'CaseManagementEntrySetUpMainEncounter', null]) {
           requestRoute = current.pathname;
           const response = await s.context.request.get(current.toString(), { maxRedirects: 0, failOnStatusCode: false });
           finalUrl = new URL(response.url());
@@ -868,8 +797,8 @@ function rows(s, ctx) {
       async landed(values, answer) {
         if (redirects.length !== 2 || redirects.some((redirect) => redirect.searchParams.get('reason') !== values.reason
           || redirect.searchParams.get('demographicNo') !== String(patient))) return 'a chart redirect lost the patient or exact clinical reason';
-        return answer.status === 200 && finalUrl?.pathname === pathOf('CaseManagementEntry')
-          && finalUrl.searchParams.get('method') === 'setUpMainEncounter' && /id=["']cppBoxes["']/.test(answer.body)
+        return answer.status === 200 && finalUrl?.pathname === pathOf('CaseManagementEntrySetUpMainEncounter')
+          && /id=["']cppBoxes["']/.test(answer.body)
           ? null : 'the encounter entry did not reach the chart through both redirects';
       },
     };
@@ -922,7 +851,7 @@ function rows(s, ctx) {
           await form.locator('#t_initialExamWT').dblclick();
           await form.locator('#currentMeasurementValue').fill('3.75');
           await form.locator('#currentMeasurementObservationDate').fill('2026-01-08');
-          const captured = await captureRequest(form, (url) => url.pathname.endsWith(`/${route}`) && url.searchParams.get('action') === 'saveMeasurement',
+          const captured = await captureRequest(form, (url) => url.pathname.endsWith(`/${route}`),
             () => form.locator('.meas-btn-save').click(), { timeout: 10000 });
           await rep.expectCount(s.sql, 'measurements', `demographicNo=${patient} AND type='WT' AND dataField='3.75'`, 1, 'the dialog\'s own measurement did not land');
           return captured;
@@ -994,7 +923,7 @@ function rows(s, ctx) {
   };
 
   all['manage-document'] = () => {
-    // The stored-document viewer's Save rewrites the document's description (documentUpdateAjax).
+    // The stored-document viewer's Save rewrites the document's description (ManageDocumentUpdate).
     let docs = null;
     const { route } = FACTS['manage-document'];
     // The description is a single-line <input> over a 255-character column.
@@ -1068,7 +997,7 @@ function rows(s, ctx) {
           await clickAndAwaitReload(nav, nav.locator('a#inboxLink').first(), { timeout: 45000, label: 'the Inbox link' });
           const row = nav.locator(`tr[data-segment-id="${lab}"][data-lab-type="HL7"]`).first();
           await row.waitFor({ state: 'attached', timeout: 30000 });
-          display = await s.popup(nav, row.locator('a[onclick*="reportWindow"]').first(), 'lab-display');
+          display = await s.popup(nav, row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(), 'lab-display');
           await display.waitForLoadState('domcontentloaded', { timeout: 45000 });
           await display.waitForLoadState('networkidle', { timeout: 45000 }).catch(() => {});
           const control = display.locator('input[onclick*="ackLab"], button[onclick*="ackLab"]').first();
@@ -1179,11 +1108,14 @@ function rows(s, ctx) {
         const response = await captured.request.response().catch(() => null);
         const text = response ? await response.text().catch(() => '') : '';
         lastAnswer = { status: () => (response ? response.status() : 0), text: async () => text, headers: () => (response ? response.headers() : {}) };
-        takeKnownNoise(s.recorder, 'imagefile=stamps.js');
         // The browser logged the WAF's page as a failed document load; that is this row's failure, already counted.
         if (response && h.isWafPage(response.status(), text)) takeKnownNoise(s.recorder, `/${route}`);
         return captured;
-      } finally { await closeAll([page]); }
+      } finally {
+        await closeAll([page]);
+        // The answer is the saved letter: it asks for the missing script again, at any time until the page is closed.
+        takeKnownNoise(s.recorder, 'imagefile=stamps.js');
+      }
     }
 
     return {

@@ -27,61 +27,34 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    Modifications by CARLOS Contributors, 2026.
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_search" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_search");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<!DOCTYPE HTML>
-
+<!DOCTYPE html>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-<% Boolean isMobileOptimized = session.getAttribute("mobileOptimized") != null; %>
-
-<html>
+<html lang="${pageContext.request.locale.language}">
 <head>
+    <carlos:scriptPolicy/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
     <title><fmt:message key="demographic.search.title"/></title>
-
-    <script type="text/javascript">
-        // Enable global barcode scanner listener for this page
-        // This flag prevents the listener from firing on patient edit/add pages
-        window.enableGlobalBarcodeSearch = true;
-
-        function setfocus() {
-            document.titlesearch.keyword.focus();
-            document.titlesearch.keyword.select();
-        }
-    </script>
+    <carlos:script src="/js/demographic/search.js"/>
 </head>
-    <body onload="setfocus()">
-    <div class="container">
-        <%@ include file="zdemographicfulltitlesearch.jsp" %>
+<body>
+<div class="container">
+    <%@ include file="zdemographicfulltitlesearch.jsp" %>
 
-        <!-- <security:oscarSec roleName="<%=roleName$%>" objectName="_demographic.addnew" rights="r">  -->
-        <div class="createNew">
-            <a class="action-link" href="<%= request.getContextPath() %>/demographic/ViewDemographicAddARecordHtm"><fmt:message key="demographic.search.btnCreateNew"/></a>
-        </div>
-        <!-- </security:oscarSec> -->
-
-        <oscar:oscarPropertiesCheck
-                property="SHOW_FILE_IMPORT_SEARCH" value="yes">
-            &nbsp;&nbsp;&nbsp;<a class="action-link" href="<%= request.getContextPath() %>/form/importUpload"><fmt:message key="demographic.search.importNewDemographic"/></a>
-        </oscar:oscarPropertiesCheck>
+    <div class="createNew">
+        <a class="action-link" href="${pageContext.request.contextPath}/demographic/ViewDemographicAddARecordHtm"><fmt:message key="demographic.search.btnCreateNew"/></a>
     </div>
-    </body>
+
+    <c:if test="${searchBar.showFileImport}">
+        &nbsp;&nbsp;&nbsp;<a class="action-link" href="${pageContext.request.contextPath}/form/importUpload"><fmt:message key="demographic.search.importNewDemographic"/></a>
+    </c:if>
+</div>
+</body>
 </html>

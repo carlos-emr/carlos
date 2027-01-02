@@ -21,18 +21,28 @@
 
 	<!-- Managed JPA Beans -->
  	<context:component-scan base-package="io.github.carlos_emr.carlos.managers" />
-    <context:component-scan base-package="io.github.carlos_emr.carlos.documentManager" />
+    <!-- PageApplication creates the page controllers, in the context of the page servlet and only when somebody opens a page.
+         Every scan that reaches one leaves it out. PageControllerWiringUnitTest checks this. -->
+    <context:component-scan base-package="io.github.carlos_emr.carlos.documentManager">
+        <context:exclude-filter type="annotation" expression="org.springframework.stereotype.Controller"/>
+    </context:component-scan>
     <context:component-scan base-package="io.github.carlos_emr.carlos.commn.service" />
     <context:component-scan base-package="io.github.carlos_emr.carlos.casemgmt.service" />
-    <context:component-scan base-package="io.github.carlos_emr.carlos.demographic.pageUtil" />
+    <context:component-scan base-package="io.github.carlos_emr.carlos.demographic.pageUtil">
+        <context:exclude-filter type="annotation" expression="org.springframework.stereotype.Controller"/>
+    </context:component-scan>
     <context:component-scan base-package="io.github.carlos_emr.carlos.PMmodule.service"/>
     <context:component-scan base-package="io.github.carlos_emr.carlos.ticklers.service"/>
     <context:component-scan base-package="io.github.carlos_emr.carlos.consultations"/>
-    <context:component-scan base-package="io.github.carlos_emr.carlos.prevention"/>
+    <context:component-scan base-package="io.github.carlos_emr.carlos.prevention">
+        <context:exclude-filter type="annotation" expression="org.springframework.stereotype.Controller"/>
+    </context:component-scan>
     <context:component-scan base-package="io.github.carlos_emr.carlos.billing.CA.filters"/>
     <context:component-scan base-package="io.github.carlos_emr.carlos.integration.fhir.manager"/>
     <!-- io.github.carlos_emr.carlos namespace components -->
     <context:component-scan base-package="io.github.carlos_emr.carlos">
+        <context:exclude-filter type="annotation" expression="org.springframework.stereotype.Controller"/>
+        <context:exclude-filter type="annotation" expression="org.springframework.web.bind.annotation.ControllerAdvice"/>
         <!-- Exclude all commn.dao implementations that have manual bean definitions -->
         <context:exclude-filter type="regex" expression=".*\.UserPropertyDAOImpl$"/>
         <context:exclude-filter type="regex" expression=".*\.DemographicDaoImpl$"/>

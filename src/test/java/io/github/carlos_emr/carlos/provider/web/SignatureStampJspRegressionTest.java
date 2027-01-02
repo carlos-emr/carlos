@@ -23,7 +23,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("unit")
 class SignatureStampJspRegressionTest {
     private static final Path RX_PREVIEW_JSP = Path.of("src", "main", "webapp", "WEB-INF", "jsp", "rx", "Preview2.jsp");
+    private static final Path RX_PREVIEW_ASSEMBLER = Path.of("src", "main", "java", "io", "github", "carlos_emr",
+            "carlos", "prescript", "web", "RxPreviewViewModelAssembler.java");
     private static final Path CONSULT_JSP = Path.of("src", "main", "webapp", "WEB-INF", "jsp", "encounter", "oscarConsultationRequest", "ConsultationFormRequest.jsp");
+    private static final Path CONSULT_ASSEMBLER = Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "encounter", "oscarConsultationRequest", "pageUtil", "CarlosConsultationFormRequestViewModelAssembler.java");
+    private static final Path CONSULT_REQUEST_JS = Path.of("src", "main", "webapp", "js", "encounter", "carlosConsultationFormRequest.js");
     private static final Path VISUAL_EDITOR_JSP = Path.of("src", "main", "webapp", "WEB-INF", "jsp", "eform", "visualEformEditor.jsp");
 
     @Test
@@ -31,69 +35,94 @@ class SignatureStampJspRegressionTest {
     void shouldUseProviderSpecificStampRoute_inRxPreview() throws Exception {
         String jsp = Files.readString(RX_PREVIEW_JSP, StandardCharsets.UTF_8);
         String normalizedJsp = normalizeWhitespace(jsp);
+        String assembler = Files.readString(RX_PREVIEW_ASSEMBLER, StandardCharsets.UTF_8);
+        String normalizedAssembler = normalizeWhitespace(assembler);
 
         assertThat(normalizedJsp)
-                .contains("boolean hasRxStampSignature = false;")
-                .contains("if (signingProvider != null && !signingProvider.trim().isEmpty())")
-                .contains("PathValidationUtils.validatePath(UserProperty.CONSULT_SIGNATURE_PREFIX + signingProvider + \".png\", imageFolder);")
+                .contains("id=\"signature\"")
+                .contains("src=\"${carlos:forHtmlAttribute(preview.signatureUrl)}\"")
+                .doesNotContain("UserProperty rxSigProp =")
+                .doesNotContain("startimageUrl = request.getContextPath() + \"/provider/providerSignatureImage\";");
+        assertThat(normalizedAssembler)
+                .contains("boolean hasRxStampSignature = hasStampSignature(signingProvider);")
+                .contains("if (signingProvider == null || signingProvider.trim().isEmpty()) { return false; }")
+                .contains("PathValidationUtils.validatePath( UserProperty.CONSULT_SIGNATURE_PREFIX + signingProvider + \".png\", imageFolder);")
+                .contains("return rxStampFile.exists();")
                 .contains("/provider/providerSignatureImage?providerNo=")
                 .contains("SafeEncode.forUriComponent(signingProvider)")
                 .doesNotContain("UserProperty rxSigProp =")
-                .doesNotContain("startimageUrl = request.getContextPath() + \"/provider/providerSignatureImage\";");
+                .doesNotContain("signatureUrl = ctx + \"/provider/providerSignatureImage\";");
     }
 
     @Test
     @DisplayName("Consultation request should only enable stamp mode when the file exists")
     void shouldRequireUsableStampFile_inConsultationRequest() throws Exception {
-        String jsp = Files.readString(CONSULT_JSP, StandardCharsets.UTF_8);
-        String normalizedJsp = normalizeWhitespace(jsp);
+        String assembler = normalizeWhitespace(Files.readString(CONSULT_ASSEMBLER, StandardCharsets.UTF_8));
+        String jsp = normalizeWhitespace(Files.readString(CONSULT_JSP, StandardCharsets.UTF_8));
+        String js = normalizeWhitespace(Files.readString(CONSULT_REQUEST_JS, StandardCharsets.UTF_8));
 
-        assertThat(normalizedJsp)
+        assertThat(assembler)
                 .contains("boolean hasStampSignature = false;")
-                .contains("String signatureProviderNo = providerNo;")
-                .contains("signatureProviderNo = consultUtil.providerNo.trim();")
+                .contains("String signatureProviderNo = signedInProviderNo;")
+                .contains("signatureProviderNo = saved.providerNo.trim();")
                 .contains("signatureProviderNo = referringProviderDefault.trim();")
-                .contains("consultSigFile.isFile()")
+                .contains("hasStampSignature = checkStampExists(props.getEformImageDirectory(), signatureProviderNo);")
+                .contains("PathValidationUtils.validatePath(")
+                .contains("UserProperty.CONSULT_SIGNATURE_PREFIX + signatureProviderNo + \".png\", folder);")
+                .contains("return stamp.isFile();")
+                .contains("boolean canWriteConsult = securityInfoManager.hasPrivilege(user, \"_con\", SecurityInfoManager.WRITE, consultSecurityTarget);")
+                .contains("LocalAddress.of(\"/provider/providerSignatureImage\").with(\"providerNo\", signatureProviderNo)")
+                .doesNotContain("UserProperty.PROVIDER_CONSULT_SIGNATURE");
+        assertThat(jsp)
                 .contains("name=\"signatureProviderNo\" id=\"signatureProviderNo\"")
-                .contains("updateSignatureProvider(this.value)")
+                .contains("data-on-change=\"consultation.changeProvider\"")
+                .contains("src=\"${carlos:forHtmlAttribute(page.signaturePreviewImgUrl)}\"")
+                .doesNotContain("UserProperty.PROVIDER_CONSULT_SIGNATURE");
+        assertThat(js)
+                .contains("updateSignatureProvider(select.value);")
                 .contains("function isStoredSignatureId(value)")
                 .contains("function hasPendingManualSignature()")
-                .contains("boolean canWriteConsult = securityInfoManager.hasPrivilege(loggedInInfo, \"_con\", SecurityInfoManager.WRITE, consultSecurityTarget);")
-                .contains("signatureImgTag.onerror = function()")
+                .contains("setSignatureListeners(signatureImgTag, onLoad, onError);")
                 .contains("if (data.signatureImg && isStoredSignatureId(data.signatureImg))")
-                .contains("/provider/providerSignatureImage?providerNo=<%=SafeEncode.forUriComponent(signatureProviderNo)%>")
-                .doesNotContain("UserProperty consultSigProp = userPropertyDAO.getProp(providerNo, UserProperty.PROVIDER_CONSULT_SIGNATURE);");
+                .contains("settings.providerSignatureBaseUrl + encodeURIComponent(providerNo) + '&rand=' + counter;");
     }
 
     @Test
     @DisplayName("Read-only consultation signature view should not render write-only signature controls")
     void shouldNotRenderSignaturePadControls_inReadOnlyConsultationSignatureView() throws Exception {
-        String jsp = Files.readString(CONSULT_JSP, StandardCharsets.UTF_8);
-        String normalizedJsp = normalizeWhitespace(jsp);
-        int readOnlySignatureBranch = normalizedJsp.indexOf("<% } else if (SignatureReference.isStoredId(consultUtil.signatureImg)) { %>");
-        int unsignedSignatureBranch = normalizedJsp.indexOf("<% } else { %> <div id=\"signatureUnsignedReadOnly\"", readOnlySignatureBranch);
+        String assembler = normalizeWhitespace(Files.readString(CONSULT_ASSEMBLER, StandardCharsets.UTF_8));
+        String jsp = normalizeWhitespace(Files.readString(CONSULT_JSP, StandardCharsets.UTF_8));
+        int readOnlySignatureBranch = jsp.indexOf("<c:when test=\"${page.showReadOnlySignature}\">");
+        int unsignedSignatureBranch = jsp.indexOf("<c:otherwise> <div id=\"signatureUnsignedReadOnly\"", readOnlySignatureBranch);
 
+        assertThat(assembler)
+                .contains("boolean showSignaturePad = signatureEnabled && canWriteConsult && verifiedConsultPatient != null;")
+                .contains("boolean showReadOnlySignature = signatureEnabled && !showSignaturePad && SignatureReference.isStoredId(saved.signatureImg);")
+                .contains("LocalAddress.of(\"/imageRenderingServlet\")")
+                .contains(".with(\"source\", \"signature_stored\")")
+                .contains(".with(\"digitalSignatureId\", saved.signatureImg)");
         assertThat(readOnlySignatureBranch).isGreaterThan(0);
         assertThat(unsignedSignatureBranch).isGreaterThan(readOnlySignatureBranch);
-        assertThat(normalizedJsp)
-                .contains("<% if (canWriteConsult && verifiedConsultPatient != null) { %> <input type=\"hidden\" name=\"newSignature\"")
+        assertThat(jsp)
+                .contains("<c:when test=\"${page.showSignaturePad}\"> <input type=\"hidden\" name=\"newSignature\"")
                 .contains("id=\"signatureReadOnlyShow\"")
                 .contains("id=\"signatureReadOnlyImgTag\"")
-                .contains("src=\"<%=storedImgUrl %><%=SafeEncode.forUriComponent(consultUtil.signatureImg)%>\"")
+                .contains("src=\"${carlos:forHtmlAttribute(page.storedSignatureImgUrl)}\"")
                 .contains("encounter.oscarConsultationRequest.ConsultationFormRequest.signatureUnsignedReadOnly");
-        assertThat(normalizedJsp.substring(readOnlySignatureBranch, unsignedSignatureBranch))
+        assertThat(jsp.substring(readOnlySignatureBranch, unsignedSignatureBranch))
                 .doesNotContain("signature_pad/tabletSignature")
                 .doesNotContain("linkResignManually")
+                .doesNotContain("resignManually")
                 .doesNotContain("onerror=");
     }
 
     @Test
     @DisplayName("Visual editor should preview signature stamps through the secured provider route")
     void shouldUseProviderSignaturePreview_inVisualEditor() throws Exception {
-        String jsp = Files.readString(VISUAL_EDITOR_JSP, StandardCharsets.UTF_8);
-        String normalizedJsp = normalizeWhitespace(jsp);
+        String js = Files.readString(Path.of("src/main/webapp/js/eform/visualEformEditor.js"), StandardCharsets.UTF_8);
+        String normalizedJs = normalizeWhitespace(js);
 
-        assertThat(normalizedJsp)
+        assertThat(normalizedJs)
                 .contains("var OSCAR_PROVIDER_SIGNATURE_IMG_SRC = \"../provider/providerSignatureImage\";")
                 .contains("var src = getSignatureStampPreviewSrc();")
                 .contains("$img.on(\"error\", function() {")

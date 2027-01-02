@@ -78,7 +78,7 @@ import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClientFactory;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpConnectionSpec;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpException;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpException.Category;
-import io.github.carlos_emr.carlos.integration.hrm.web.HrmBinaryDownload2Action;
+import io.github.carlos_emr.carlos.integration.hrm.web.HrmBinaryDownloadController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.io.IOException;
@@ -263,17 +263,17 @@ class HrmConformanceHarnessUnitTest extends CarlosUnitTestBase {
         HRMReport htmlReport = validator.validateAndUnmarshal(
                 Files.readAllBytes(FIXTURES_DIR.resolve("fake-hrm-binary-html.xml")), 26214400, null);
 
-        assertThat(HrmBinaryDownload2Action.dispositionFor(
-                "inline", HrmBinaryDownload2Action.contentTypeForExtension(pdfReport.getFileExtension())))
+        assertThat(HrmBinaryDownloadController.dispositionFor(
+                "inline", HrmBinaryDownloadController.contentTypeForExtension(pdfReport.getFileExtension())))
                 .isEqualTo("inline");
-        assertThat(HrmBinaryDownload2Action.dispositionFor(
-                "inline", HrmBinaryDownload2Action.contentTypeForExtension(tiffReport.getFileExtension())))
+        assertThat(HrmBinaryDownloadController.dispositionFor(
+                "inline", HrmBinaryDownloadController.contentTypeForExtension(tiffReport.getFileExtension())))
                 .isEqualTo("inline");
-        assertThat(HrmBinaryDownload2Action.dispositionFor(
-                "inline", HrmBinaryDownload2Action.contentTypeForExtension(rtfReport.getFileExtension())))
+        assertThat(HrmBinaryDownloadController.dispositionFor(
+                "inline", HrmBinaryDownloadController.contentTypeForExtension(rtfReport.getFileExtension())))
                 .isEqualTo("attachment");
-        assertThat(HrmBinaryDownload2Action.dispositionFor(
-                "inline", HrmBinaryDownload2Action.contentTypeForExtension(htmlReport.getFileExtension())))
+        assertThat(HrmBinaryDownloadController.dispositionFor(
+                "inline", HrmBinaryDownloadController.contentTypeForExtension(htmlReport.getFileExtension())))
                 .isEqualTo("attachment");
 
         // 8. Every persisted file physically exists inside DOCUMENT_DIR

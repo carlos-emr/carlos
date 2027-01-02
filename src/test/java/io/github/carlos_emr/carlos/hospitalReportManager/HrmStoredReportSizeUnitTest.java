@@ -57,13 +57,26 @@ class HrmStoredReportSizeUnitTest {
         int encoded = (LIMIT - fixture.length() + end - start) / 4 * 4;
         String padding = " ".repeat(LIMIT - fixture.length() + end - start - encoded);
         Path file = documents.resolve("largest.xml");
-        Files.writeString(file, fixture.substring(0, start) + "A".repeat(encoded) + fixture.substring(end) + padding);
+        String chunk = "A".repeat(64 * 1024);
+        try (java.io.BufferedWriter writer = Files.newBufferedWriter(file, java.nio.charset.StandardCharsets.UTF_8)) {
+            writer.write(fixture, 0, start);
+            int remaining = encoded;
+            while (remaining > 0) {
+                int writeLen = Math.min(remaining, chunk.length());
+                writer.write(chunk, 0, writeLen);
+                remaining -= writeLen;
+            }
+            writer.write(fixture, end, fixture.length() - end);
+            writer.write(padding);
+        }
         assertThat(file).hasSize(LIMIT);
 
         HRMReport opened = HRMReportParser.parseReport(null, "largest.xml");
         assertThat(opened).isNotNull();
         assertThat(opened.getBinaryContent()).hasSize(encoded / 4 * 3);
         assertThat(HRMReportParser.isTooLarge("largest.xml")).isFalse();
+        // Release the first parsed DOM and binary buffer before ReadHRMFile parses the 64 MiB file again.
+        opened = null;
 
         ReadHRMFile exported = new ReadHRMFile(file.toString(), Files.createDirectory(documents.resolve("export")).toFile());
         assertThat(exported.isUnreadable()).isFalse();

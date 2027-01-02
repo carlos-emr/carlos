@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.upload.handlers;
 
-import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.ArrayList;
@@ -40,11 +39,11 @@ import static org.mockito.Mockito.*;
 class CMLHandlerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectUpload_whenMessageListIsEmpty() {
-        registerMock(Hl7TextInfoDao.class, mock(Hl7TextInfoDao.class));
         try (MockedStatic<Utilities> utilities = mockStatic(Utilities.class)) {
             utilities.when(() -> Utilities.separateMessages("synthetic.hl7")).thenReturn(new ArrayList<>());
             CMLHandler handler = new CMLHandler();
-            assertThat(handler.parse(null, "test", "synthetic.hl7", 1, "127.0.0.1")).isNull();
+            assertThat(handler.parse(null, "test", "synthetic.hl7", 1, "127.0.0.1",
+                    mock(io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader.class), null, null)).isNull();
             assertThat(handler.getLastLabNo()).isNull();
         }
     }

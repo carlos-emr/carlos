@@ -32,6 +32,8 @@ import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.managers.EmailComposeManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -57,6 +59,7 @@ class ChartSpaceNoteSearchLoaderUnitTest {
     private NoteService noteService;
     private EmailComposeManager email;
     private EchartDisplayPreferenceResolver displayPreferences;
+    private SystemPreferencesDao prefs;
     private LoggedInInfo info;
     private ChartSpaceNoteSearchLoader loader;
     private NoteSelectionResult result;
@@ -66,11 +69,14 @@ class ChartSpaceNoteSearchLoaderUnitTest {
         noteService = mock(NoteService.class);
         email = mock(EmailComposeManager.class);
         displayPreferences = mock(EchartDisplayPreferenceResolver.class);
+        prefs = mock(SystemPreferencesDao.class);
+        when(prefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes))
+                .thenReturn(false);
         info = mock(LoggedInInfo.class);
         result = new NoteSelectionResult();
         when(noteService.findNotes(eq(info), any(NoteSelectionCriteria.class))).thenReturn(result);
         when(email.hasEmailPrivilege(info, SecurityInfoManager.READ)).thenReturn(false);
-        loader = new ChartSpaceNoteSearchLoader(noteService, email, displayPreferences);
+        loader = new ChartSpaceNoteSearchLoader(noteService, email, displayPreferences, prefs);
     }
 
     private static Date day(int year, int month, int date) {
@@ -153,36 +159,26 @@ class ChartSpaceNoteSearchLoaderUnitTest {
         Date observed = day(2025, 1, 1);
         result.getNotes().add(note(8, "FAKE pulse", observed));
         when(info.getLoggedInProviderNo()).thenReturn("999998");
-        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
-                mock(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
-        when(prefs.isReadBooleanPreference(
-                io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes))
+        loader.search(info, 2, "doctor", "999998", "7", "pulse");
+        observed.setTime(0);
+        result.getNotes().clear();
+        assertThat(loader.search(info, 2, "doctor", "999998", "7", "pulse").hits().getFirst().date())
+                .isEqualTo("2025-01-01");
+        assertThat(loader.search(info, 2, "doctor", "999998", "8", "pulse").total()).isZero();
+        when(prefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes))
+                .thenReturn(true);
+        assertThat(loader.search(info, 2, "doctor", "999998", "7", "pulse").total()).isZero();
+        when(prefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes))
                 .thenReturn(false);
-        try (var spring = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
-            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                    io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class)).thenReturn(prefs);
-            loader.search(info, 2, "doctor", "999998", "7", "pulse");
-            observed.setTime(0);
-            result.getNotes().clear();
-            assertThat(loader.search(info, 2, "doctor", "999998", "7", "pulse").hits().getFirst().date())
-                    .isEqualTo("2025-01-01");
-            assertThat(loader.search(info, 2, "doctor", "999998", "8", "pulse").total()).isZero();
-            when(prefs.isReadBooleanPreference(
-                    io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes))
-                    .thenReturn(true);
-            assertThat(loader.search(info, 2, "doctor", "999998", "7", "pulse").total()).isZero();
-            when(prefs.isReadBooleanPreference(
-                    io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes))
-                    .thenReturn(false);
-            when(info.getLoggedInProviderNo()).thenReturn("999997");
-            assertThat(loader.search(info, 2, "doctor", "999998", "7", "pulse").total()).isZero();
-        }
+        when(info.getLoggedInProviderNo()).thenReturn("999997");
+        assertThat(loader.search(info, 2, "doctor", "999998", "7", "pulse").total()).isZero();
     }
 
     @Test
     @DisplayName("should re-read after the cache lifetime without waiting for an explicit refresh")
     void shouldReadAgain_afterCacheLifetime() {
-        var immediate = new ChartSpaceNoteSearchLoader(noteService, email, displayPreferences, java.time.Duration.ZERO);
+        var immediate = new ChartSpaceNoteSearchLoader(noteService, email, displayPreferences, prefs,
+                java.time.Duration.ZERO);
         result.getNotes().add(note(8, "FAKE pulse", null));
         assertThat(immediate.search(info, 2, "doctor", "999998", null, "pulse").total()).isOne();
         result.getNotes().clear();

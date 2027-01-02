@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.managers;
 
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
+import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -32,6 +33,12 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -410,6 +417,63 @@ class DocumentManagerUnitTest extends CarlosUnitTestBase {
                     .isInstanceOf(RuntimeException.class)
                     .hasMessageContaining("Write Access Denied _edoc");
         }
+
+        @Test
+        @DisplayName("should roll back document save when CtlDocument persistence fails")
+        void shouldRollbackDocumentSave_whenCtlDocumentPersistFails() {
+            grantEdocWritePrivilege();
+            PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+            TransactionStatus status = mock(TransactionStatus.class);
+            when(transactions.getTransaction(any())).thenReturn(status);
+            Document doc = createTestDocument(null, "new.pdf");
+            CtlDocument ctlDoc = new CtlDocument();
+            ctlDoc.setId(new CtlDocumentPK());
+            doAnswer(inv -> {
+                Document d = inv.getArgument(0);
+                d.setDocumentNo(42);
+                return null;
+            }).when(mockDocumentDao).persist(any(Document.class));
+            doThrow(new IllegalStateException("FAKE failure")).when(mockCtlDocumentDao).persist(ctlDoc);
+            ProxyFactory factory = new ProxyFactory(manager);
+            factory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
+            DocumentManager proxied = (DocumentManager) factory.getProxy();
+
+            assertThatThrownBy(() -> proxied.saveDocument(loggedInInfo, doc, ctlDoc))
+                    .isInstanceOf(IllegalStateException.class);
+
+            verify(transactions).getTransaction(any());
+            verify(transactions).rollback(status);
+            verify(transactions, never()).commit(any());
+        }
+
+        @Test
+        @DisplayName("should commit EDoc save in one transaction")
+        void shouldCommitEdocSave_inOneTransaction() {
+            grantEdocWritePrivilege();
+            PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+            TransactionStatus status = mock(TransactionStatus.class);
+            when(transactions.getTransaction(any())).thenReturn(status);
+            Document doc = createTestDocument(null, "new.pdf");
+            CtlDocument ctlDoc = new CtlDocument();
+            ctlDoc.setId(new CtlDocumentPK());
+            EDoc edoc = mock(EDoc.class);
+            when(edoc.getDocument()).thenReturn(doc);
+            when(edoc.getCtlDocument()).thenReturn(ctlDoc);
+            doAnswer(inv -> {
+                Document d = inv.getArgument(0);
+                d.setDocumentNo(42);
+                return null;
+            }).when(mockDocumentDao).persist(any(Document.class));
+            ProxyFactory factory = new ProxyFactory(manager);
+            factory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
+            DocumentManager proxied = (DocumentManager) factory.getProxy();
+
+            assertThat(proxied.saveDocument(loggedInInfo, edoc)).isEqualTo(42);
+
+            verify(transactions).getTransaction(any());
+            verify(transactions).commit(status);
+            verify(mockCtlDocumentDao).persist(ctlDoc);
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -516,6 +580,7 @@ class DocumentManagerUnitTest extends CarlosUnitTestBase {
             grantDocumentsReadPrivilege();
             when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
             ProgramManager2 programs = createAndRegisterMock(ProgramManager2.class);
+            injectDependency(manager, "programManager2", programs);
             io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider own =
                     new io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider();
             own.setProgramId(10L);
@@ -715,6 +780,18 @@ class DocumentManagerUnitTest extends CarlosUnitTestBase {
     @Nested
     @DisplayName("renderDocument security")
     class RenderDocumentSecurity {
+
+        @Test
+        @DisplayName("should refuse an attached document before rendering when denied")
+        void shouldRefuseBeforeRendering_whenAttachedDocumentReadIsDenied() {
+            denyDocumentsReadPrivilege();
+            EDoc document = mock(EDoc.class);
+
+            assertThatThrownBy(() -> manager.renderDocument(loggedInInfo, document))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessage("Access Denied");
+            verifyNoInteractions(document);
+        }
 
         @Test
         @DisplayName("should throw RuntimeException when documents read privilege denied for render")

@@ -29,7 +29,7 @@
  *      #specialist fields that are actually posted must be populated by the
  *      pickers, not by the script;
  *   3. fills reason, urgency and notes, and clicks "Submit Consultation
- *      Request" (checkForm -> form submit -> RequestConsultation);
+ *      Request" (checkForm -> form submit -> RequestConsultationCreate);
  *   4. asserts the confirmation page says the request was Created and that a
  *      consultationRequests row exists for the patient with the chosen
  *      specialist, service, urgency and stamped reason;
@@ -251,7 +251,7 @@ legacyHarness.runLegacyCheck('consultation-request-create',async({cancellation})
     cancellation?.throwIfCancelled();
     await Promise.all([
       formPage.waitForResponse((response) => response.request().method() === 'POST'
-        && new URL(response.url()).pathname.endsWith('/encounter/RequestConsultation'), { timeout: 30000 }),
+        && new URL(response.url()).pathname.endsWith('/encounter/RequestConsultationCreate'), { timeout: 30000 }),
       formPage.locator('input[name="submitSaveOnly"]').click(),
     ]);
     cancellation?.throwIfCancelled();
@@ -304,7 +304,7 @@ legacyHarness.runLegacyCheck('consultation-request-create',async({cancellation})
     cancellation?.throwIfCancelled();
     await Promise.all([
       viewPage.waitForResponse((response) => response.request().method() === 'POST'
-        && new URL(response.url()).pathname.endsWith('/encounter/RequestConsultation'), { timeout: 30000 }),
+        && new URL(response.url()).pathname.endsWith('/encounter/RequestConsultationUpdate'), { timeout: 30000 }),
       viewPage.locator('input[name="update"]').click(),
     ]);
     cancellation?.throwIfCancelled();

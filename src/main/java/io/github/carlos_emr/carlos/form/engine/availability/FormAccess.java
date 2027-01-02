@@ -39,7 +39,7 @@ import org.springframework.stereotype.Service;
 /**
  * Who may see or change the forms of a chart. The host rules always apply. Every form has one right that opens it,
  * usually {@code _form}; a package or the site inventory can only add restrictions. The answers have no effect on the
- * session; an action that opens a chart by request still calls {@code SecurityInfoManager.hasPrivilege}, which also locks
+ * session; a page that opens a chart by request still calls {@code SecurityInfoManager.hasPrivilege}, which also locks
  * a session that tries a blocked patient.
  */
 @Service

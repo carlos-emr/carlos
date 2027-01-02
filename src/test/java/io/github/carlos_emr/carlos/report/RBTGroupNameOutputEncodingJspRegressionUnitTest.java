@@ -100,7 +100,8 @@ class RBTGroupNameOutputEncodingJspRegressionUnitTest extends CarlosUnitTestBase
         String jsp = Files.readString(HOME_JSP, StandardCharsets.UTF_8);
 
         assertThat(jsp)
-                .contains("<%=SafeEncode.forHtmlContent(templateGroups.get(i))%>")
+                .contains("${carlos:forHtmlAttribute(groupOption.templateIdsCsv)}")
+                .contains("${carlos:forHtmlContent(groupOption.groupName)}")
                 .doesNotContain("<%=templateGroups.get(i)%>");
     }
 }

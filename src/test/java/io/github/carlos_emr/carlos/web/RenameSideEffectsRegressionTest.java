@@ -30,6 +30,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Properties;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
 
 import org.junit.jupiter.api.DisplayName;
@@ -52,6 +53,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RenameSideEffectsRegressionTest {
 
     private static final Path JSP = Path.of("src/main/webapp/WEB-INF/jsp");
+    private static final Path JS = Path.of("src/main/webapp/js");
 
     private static String read(Path path) throws IOException {
         return Files.readString(path, StandardCharsets.UTF_8);
@@ -66,9 +68,15 @@ class RenameSideEffectsRegressionTest {
         assertThat(FlowSheetUserCreated.isProviderScope("clinic")).isFalse();
         assertThat(FlowSheetUserCreated.isProviderScope(null)).isFalse();
         String add = read(JSP.resolve("encounter/oscarMeasurements/adminFlowsheet/FlowsheetAdd.jsp"));
+        String addJs = read(JS.resolve("encounter/flowsheet/carlosFlowsheetAdd.js"));
+        String assembler = read(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/"
+                        + "CarlosFlowsheetEditorViewModelAssembler.java"));
         // The page shows the provider field for the option value it sends, and preselects it for either spelling.
-        assertThat(add).contains("if (scopeVal == \"provider\")").contains("FlowSheetUserCreated.isProviderScope(scope)");
-        assertThat(read(JSP.resolve("encounter/oscarMeasurements/adminFlowsheet/FlowsheetManager.jsp")))
+        assertThat(addJs).contains("if (scopeVal === 'provider')");
+        assertThat(assembler).contains("FlowSheetUserCreated.isProviderScope(scope)");
+        assertThat(add).contains("page.providerScope()").contains("page.providerSelected()");
+        assertThat(read(JS.resolve("encounter/flowsheet/carlosFlowsheetManager.js")))
                 .contains("listFlowsheets('provider')");
     }
 
@@ -76,34 +84,38 @@ class RenameSideEffectsRegressionTest {
     @DisplayName("should keep a legacy immunization schedule's provider, saved under either attribute")
     void shouldReadBothProviderAttributes_inImmunizationSchedule() throws IOException {
         String reader = "String provider = cell.getAttribute(\"providers\").isEmpty() ? cell.getAttribute(\"provider\") : cell.getAttribute(\"providers\");";
-        assertThat(read(JSP.resolve("encounter/immunization/Schedule.jsp"))).contains(reader);
-        assertThat(read(JSP.resolve("encounter/immunization/config/ImmunizationSetDisplay.jsp"))).contains(reader);
+        assertThat(read(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/pageUtil/ImmunizationScheduleViewModelAssembler.java"))).contains(reader);
+        assertThat(read(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/config/pageUtil/ImmunizationSetViewModelAssembler.java"))).contains(reader);
         String writer = read(Path.of(
-                "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/pageUtil/EctImmSaveSchedule2Action.java"));
+                "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/service/ImmunizationSchedulePersister.java"));
         assertThat(writer).contains("cell.setAttribute(\"provider\", provider);").contains("cell.removeAttribute(\"providers\");")
                 .doesNotContain("cell.setAttribute(\"providers\"");
     }
 
     @Test
-    @DisplayName("should link the encounter's OntarioMD disease list to its action")
-    void shouldLinkOntarioMdDiseaseList_toItsAction() throws IOException {
+    @DisplayName("should link the encounter's OntarioMD disease list to its address")
+    void shouldLinkOntarioMdDiseaseList_toItsAddress() throws IOException {
         String header = read(JSP.resolve("casemgmt/newEncounterHeader.jsp"));
-        assertThat(header).contains("${carlos:forHtmlAttribute(ctx)}/common/omdDiseaseList?sex="
-                + "${carlos:forUriComponent(popupPatientSex)}&amp;age=${carlos:forUriComponent(popupPatientAge)}")
+        assertThat(header).contains("${pageContext.request.contextPath}/common/omdDiseaseList?sex="
+                + "${carlos:forUriComponent(page.header.patientSex)}&amp;age=${carlos:forUriComponent(page.header.patientAge)}")
                 .doesNotContain("/commons/omdDiseaseList");
-        assertThat(read(Path.of("src/main/webapp/WEB-INF/classes/struts-integration.xml")))
-                .contains("<action name=\"common/omdDiseaseList\"");
+        assertThat(PageRoutes.has("/common/omdDiseaseList")).isTrue();
     }
 
     @Test
     @DisplayName("should look up page elements by the ids the pages give them")
     void shouldUseElementIds_thatThePagesDefine() throws IOException {
         String billing = read(JSP.resolve("billing/CA/BC/billingPreferences.jsp"));
-        assertThat(billing).contains("<div id=\"default-provider-alert\"").contains("getElementById(\"default-provider-alert\")")
+        String billingJs = read(JS.resolve("billing/CA/BC/billingPreferences.js"));
+        assertThat(billing)
+                .contains("<div id=\"default-provider-alert\"")
+                .contains("<carlos:script src=\"/js/billing/CA/BC/billingPreferences.js\"")
                 .doesNotContain("default-providers-alert");
-        String prefs = read(JSP.resolve("provider/UserPreferences.jsp"));
-        assertThat(prefs).contains("<div id=\"rx\" class=\"pref_pane\">").contains("jQuery(\"#rx\").hide();")
-                .doesNotContain("#prescript");
+        assertThat(billingJs)
+                .contains("getElementById('default-provider-alert')")
+                .doesNotContain("default-providers-alert");
     }
 
     @Test

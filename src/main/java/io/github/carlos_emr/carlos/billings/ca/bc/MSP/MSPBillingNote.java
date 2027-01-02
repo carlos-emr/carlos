@@ -40,7 +40,6 @@ import java.util.Date;
 import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
@@ -51,12 +50,15 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
  */
 public class MSPBillingNote {
 
-    private BillingNoteDao billingNoteDao = SpringUtils.getBean(BillingNoteDao.class);
+    private final BillingNoteDao billingNoteDao;
 
     /**
-     * Creates a new instance of MSPBillingNote
+     * Creates a new instance of MSPBillingNote backed by the supplied DAO.
+     *
+     * @param billingNoteDao BillingNoteDao used to read and persist correspondence notes
      */
-    public MSPBillingNote() {
+    public MSPBillingNote(BillingNoteDao billingNoteDao) {
+        this.billingNoteDao = billingNoteDao;
     }
 
     public void addNote(String billingmaster_no, String provider_no, String note) {
@@ -78,8 +80,7 @@ public class MSPBillingNote {
     public Note getFullNote(String billingmaster_no) {
         Note n = new Note();
 
-        BillingNoteDao dao = SpringUtils.getBean(BillingNoteDao.class);
-        BillingNotes bn = dao.findSingleNote(ConversionUtils.fromIntString(billingmaster_no), 1);
+        BillingNotes bn = billingNoteDao.findSingleNote(ConversionUtils.fromIntString(billingmaster_no), 1);
         if (bn != null) {
             n.setBillingnote_no("" + bn.getId());
             n.setBillingmaster_no("" + bn.getBillingmasterNo());

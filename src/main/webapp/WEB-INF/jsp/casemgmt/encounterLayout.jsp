@@ -1,4 +1,4 @@
-<%@ page import="io.github.carlos_emr.CarlosProperties" %><%--
+<%--
 
 
     Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
@@ -29,33 +29,35 @@
 --%>
 
 
-<%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
-
-<%
-    long loadPage = System.currentTimeMillis();
-    if (session.getAttribute("userrole") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-%>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <c:set var="ctx" value="${pageContext.request.contextPath}"
-               scope="request"/>
-        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/casemgmt.css"
-              type="text/css">
-        <link rel="stylesheet" type="text/css"
-              href="${carlos:forHtmlAttribute(ctx)}/css/print.css" media="print"/>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
+        <meta charset="UTF-8">
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/css/casemgmt.css" type="text/css"/>
+        <carlos:stylesheet href="/css/print.css" type="text/css" media="print"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+        <carlos:script src="/js/oscarClientManagement/profilePicture.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/casemgmt/classicChart.js" defer="defer"/>
         <title>Case Management</title>
-        <%! String refresh = CarlosProperties.getInstance().getProperty("refresh.encounterLayout.jsp", "-1"); %>
-        <%="-1".equals(refresh) ? "" : "<meta http-equiv=\"refresh\" content=\"" + refresh + ";\">"%>
+        <c:if test="${not empty page.refreshSeconds()}">
+            <meta http-equiv="refresh" content="${carlos:forHtmlAttribute(page.refreshSeconds())};">
+        </c:if>
     </head>
-    <body>
+    <body data-start="casemgmt.classicChart"
+          data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
+          data-chart-context="${carlos:forHtmlAttribute(page.chartContext())}"
+          data-demographic-no="${carlos:forHtmlAttribute(page.demographicNo())}"
+          data-provider-no="${carlos:forHtmlAttribute(param.providerNo)}"
+          data-note-view="${carlos:forHtmlAttribute(page.noteView())}"
+          data-filter-provider="${carlos:forHtmlAttribute(page.filterProvider())}">
     <table border="0" width="100%" cellspacing="5">
         <tbody>
         <tr>

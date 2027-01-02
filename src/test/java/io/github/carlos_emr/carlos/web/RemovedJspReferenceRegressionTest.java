@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -124,13 +125,13 @@ class RemovedJspReferenceRegressionTest {
         String printEnvelope = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/demographic/printEnvelope.jsp"), StandardCharsets.UTF_8);
 
         assertThat(printDemoLabel)
-                .contains("<carlos:encode value='<%= defaultPrinterName %>' context=\"html\"/>")
+                .contains("<carlos:encode value=\"${page.defaultPrinterName}\"")
                 .doesNotContain("<%=defaultPrinterName%>");
         assertThat(printClientLabLabel)
-                .contains("<carlos:encode value='<%= defaultPrinterName %>' context=\"html\"/>")
+                .contains("<carlos:encode value=\"${page.defaultPrinterName}\"")
                 .doesNotContain("<%=defaultPrinterName%>");
         assertThat(printEnvelope)
-                .contains("<carlos:encode value='<%= defaultPrinterName %>' context=\"html\"/>")
+                .contains("<carlos:encode value=\"${page.defaultPrinterName}\"")
                 .doesNotContain("<%=defaultPrinterName%>");
     }
 
@@ -138,42 +139,44 @@ class RemovedJspReferenceRegressionTest {
     @DisplayName("Standalone admin JSPs should guard admin-chrome helper calls")
     void shouldGuardAdminChromeHelpers_inStandaloneAdminJsps() throws IOException {
         String myGroup = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/admindisplaymygroup.jsp"), StandardCharsets.UTF_8);
-        String labForwarding = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/labforwardingrules.jsp"), StandardCharsets.UTF_8);
+        String myGroupJs = Files.readString(Path.of("src/main/webapp/js/admin/displayMyGroup.js"), StandardCharsets.UTF_8);
+        String labForwardingJs = Files.readString(Path.of("src/main/webapp/js/admin/labforwardingrules.js"), StandardCharsets.UTF_8);
 
         assertThat(myGroup)
                 .doesNotContain("if it is")
-                .contains("typeof parent.parent.resizeIframe === 'function'");
-        assertThat(labForwarding).contains("typeof registerFormSubmit === 'function'");
+                .contains("/js/admin/displayMyGroup.js");
+        assertThat(myGroupJs).contains("typeof parent.parent.resizeIframe === 'function'");
+        assertThat(labForwardingJs).contains("typeof registerFormSubmit === 'function'");
     }
 
     @Test
-    @DisplayName("Lab forwarding JSP should load jQuery for standalone popup use")
+    @DisplayName("Lab forwarding JSP should load jQuery before its external script for standalone popup use")
     void shouldLoadJqueryBeforeInlineScript_inLabForwardingJsp() throws IOException {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/labforwardingrules.jsp"), StandardCharsets.UTF_8);
+        String js = Files.readString(Path.of("src/main/webapp/js/admin/labforwardingrules.js"), StandardCharsets.UTF_8);
 
-        assertThat(jsp.indexOf("/library/jquery/jquery-3.7.1.min.js"))
+        assertThat(jsp.indexOf("<carlos:script src=\"/library/jquery/jquery-3.7.1.min.js\" defer=\"defer\"/>"))
                 .isPositive()
-                .isLessThan(jsp.indexOf("$(\"#provider-selection\")"));
+                .isLessThan(jsp.indexOf("/js/admin/labforwardingrules.js"));
+        assertThat(jsp).contains("id=\"provider-selection\" data-on-change=\"admin.selectForwardingProvider\"");
+        assertThat(js).contains("'admin.selectForwardingProvider':");
         // The select is #provider-selection; a handler on #providers-selection never fires (#4131).
         assertThat(jsp).doesNotContain("#providers-selection");
+        assertThat(js).doesNotContain("#providers-selection");
     }
 
     @Test
     @DisplayName("Admin routes, UI, permissions, and docs should not expose removed Traceability report")
     void shouldNotExposeTraceabilityReport_fromAdminSurfaces() throws IOException {
-        String strutsAdmin = Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-admin.xml"), StandardCharsets.UTF_8);
         String adminJsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/admin.jsp"), StandardCharsets.UTF_8);
         String adminLeftNav = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf"), StandardCharsets.UTF_8);
         String oscarData = Files.readString(Path.of("database/mysql/migration/on/V1.0.2__on_data.sql"), StandardCharsets.UTF_8);
         String traceabilityPermissionCleanup = Files.readString(Path.of(
                 "database/mysql/updates/update-2026-05-26-remove-traceability-permission.sql"), StandardCharsets.UTF_8);
 
-        assertThat(strutsAdmin)
-                .doesNotContain("GenerateTraceAction")
-                .doesNotContain("GenerateTraceabilityReportAction")
-                .doesNotContain("ViewTraceReport")
-                .doesNotContain("traceReport.jsp")
-                .doesNotContain("admin.traceability");
+        assertThat(PageRoutes.all()).isNotEmpty().allSatisfy(route ->
+                assertThat(route.address() + " " + route.controller() + " " + route.outcomes())
+                        .doesNotContainIgnoringCase("GenerateTrace", "TraceReport", "traceability"));
         assertThat(adminJsp)
                 .doesNotContain("ViewTraceReport")
                 .doesNotContain("admin.traceability")

@@ -7,7 +7,7 @@
  * button, and read back what reached MariaDB. SQL here only arranges owned fixtures, reads the owned patient's rows
  * and removes them: every positive clinical action goes through the page.
  *
- * The amendment contract these checks verify is AddPrevention2Action's: saving an existing record archives it
+ * The amendment contract these checks verify is PreventionRecordController's: saving an existing record archives it
  * (deleted=1, its own extension rows untouched) and stores one replacement whose previousId extension names it.
  */
 const fs = require('node:fs');
@@ -17,7 +17,7 @@ const { expectValue } = require('./workflow-session');
 const { pdfTextBuffer } = require('./export-content-helpers');
 
 const ID = /^[1-9]\d*$/;
-const SAVE = 'input[type="submit"][name="action"]';
+const SAVE = '#savePrevention';
 
 /** index.jsp r(): the list colour of a completed screening by its result (#BDFCC9 Other, #ee5f5b abnormal). */
 const LIST_COLOURS = Object.freeze({
@@ -103,11 +103,11 @@ function preventionForms(s, index, type) {
     },
     /** The record's row on the open Preventions page, matched on its whole id. */
     record(id) {
-      return index.locator(`.preventionProcedure[onclick*="ViewAddPreventionData?id=${requireId(id, 'The record')}&"]`).first();
+      return index.locator(`.preventionProcedure:has(button[data-url*="ViewAddPreventionData?id=${requireId(id, 'The record')}&"]), .preventionProcedure[onclick*="ViewAddPreventionData?id=${requireId(id, 'The record')}&"]`).first();
     },
     /** The type's heading link, showing the page's "other Preventions" list first when the type is kept there. */
     async addLink() {
-      const link = index.locator(`a[onclick*="ViewAddPreventionData"][onclick*="prevention=${encodeURIComponent(type)}&"]`).first();
+      const link = index.locator(`a[href*="ViewAddPreventionData"][href*="prevention=${encodeURIComponent(type)}&"], a[onclick*="ViewAddPreventionData"][onclick*="prevention=${encodeURIComponent(type)}&"]`).first();
       await link.waitFor({ state: 'attached' });
       if (!(await link.isVisible())) {
         await index.getByRole('link', { name: 'show/hide all other Preventions' }).click();

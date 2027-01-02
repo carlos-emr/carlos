@@ -11,20 +11,19 @@ const path = require('node:path');
  *
  * WHY THIS IS A TEST. debian/assets/modsecurity/*.conf unhooks OWASP CRS rules for one
  * route at a time (`SecRule REQUEST_URI "@rx ^/carlos/eform/addEForm(?:[;?]|$)" ...`). The
- * anchor is deliberately exact, so renaming a Struts action leaves its exclusion pointing at a
+ * anchor is deliberately exact, so renaming a page address leaves its exclusion pointing at a
  * URL nothing serves any more, and the renamed route then meets the full CRS rule set: the
  * save a clinician has done for years comes back as a bare WAF 403 on the packaged install,
  * while every unit test, the devcontainer (no WAF) and the application's own suite stay green.
- * Nothing but this comparison connects a conf file to struts-*.xml, so this is where the
+ * Nothing but this comparison connects a conf file to the controllers, so this is where the
  * connection is pinned.
  *
  * WHAT COUNTS AS RESOLVED. The exclusion's route, as the front door would deliver it
  * (/carlos/<route>, the context path stripped), must be one of:
  *   - for `/ws` and `/ws/*`: a registered Spring MVC REST resource endpoint or
  *     a Spring MVC SOAP endpoint with an exact mapping in web.xml;
- *   - otherwise, a Struts action: an <action name="..."> in a
- *     src/main/webapp/WEB-INF/classes/struts*.xml package, joined to the package namespace
- *     (struts.action.extension is empty, so the action name IS the path); or
+ *   - otherwise, the address of a page: a row of src/test/resources/mvc/page-routes.tsv, which
+ *     PageRouteTableUnitTest keeps equal to the controllers; or
  *   - a <servlet-mapping> url-pattern in WEB-INF/web.xml, exact or `/prefix/*`.
  * <filter-mapping> patterns are deliberately NOT accepted. A filter rarely produces a response,
  * and web.xml maps most filters on the catch-all `/*`, which would make every string resolve.
@@ -39,13 +38,13 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
 const WAF_DIR = path.join(ROOT, 'debian', 'assets', 'modsecurity');
-const CLASSES_DIR = path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'classes');
 const WEB_XML = path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'web.xml');
 
 /** Pages that a filter answers itself; each must be an exact <filter-mapping> url-pattern in web.xml. */
 const FILTER_PAGES = ['/smart/consent', '/oauth2/authorize', '/oauth2/token', '/oauth2/consent', '/mobile/v1/*'];
 
 const { CONTEXT, TERMINATOR, exemptArguments, logicalLines, parseSecRule, wafRouteRules } = require('./lib/waf-exclusion-rules');
+const { pageRoutes } = require('./lib/page-routes');
 
 // ---------------------------------------------------------------------------------------------
 // Route pattern -> concrete routes
@@ -155,32 +154,14 @@ test('shouldThrow_whenXmlCommentIsUnterminated', () => {
 });
 
 /**
- * Every Struts action as { path, file }: package namespace joined to the action name. Names that
- * contain a `*` wildcard are kept as written and matched by wildcardMatches().
+ * Every page address as { path, controller }. An address with a `*` is kept as written and matched by
+ * wildcardMatches().
  */
-function strutsActions(dir = CLASSES_DIR) {
-  const actions = [];
-  for (const name of fs.readdirSync(dir).filter((entry) => /^struts.*\.xml$/.test(entry)).sort()) {
-    const xml = withoutXmlComments(fs.readFileSync(path.join(dir, name), 'utf8'));
-    let namespace = '/';
-    const tokens = /<package\b[^>]*>|<action\b[^>]*>/g;
-    let token;
-    while ((token = tokens.exec(xml))) {
-      if (token[0].startsWith('<package')) {
-        const ns = /\bnamespace\s*=\s*"([^"]*)"/.exec(token[0]);
-        namespace = ns ? ns[1] : '/';
-        continue;
-      }
-      const actionName = /\bname\s*=\s*"([^"]+)"/.exec(token[0]);
-      if (!actionName) continue;
-      const joined = namespace === '/' ? `/${actionName[1]}` : `${namespace.replace(/\/$/, '')}/${actionName[1]}`;
-      actions.push({ path: joined, file: name });
-    }
-  }
-  return actions;
+function pageAddresses() {
+  return pageRoutes().map((route) => ({ path: route.address, methods: route.methods, controller: route.controller }));
 }
 
-/** Struts matches `*` against anything but a slash and `**` against anything, inside an action name. */
+/** Spring matches `*` against anything but a slash and `**` against anything, inside an address. */
 function wildcardMatches(actionPath, candidate) {
   if (!actionPath.includes('*')) return actionPath === candidate;
   const source = actionPath.split('**').map((part) => part.split('*')
@@ -836,22 +817,24 @@ function jaxrsRoutes(busesByFqcn = registeredServiceRoutes().busesByFqcn) {
 }
 
 /** Where a candidate route (e.g. /eform/addEForm) is served, or null. */
-function resolveRoute(candidate, { actions = [], servlets = [], jaxrs = [], jaxws = new Set() }, method) {
+function resolveRoute(candidate, { pages = [], servlets = [], jaxrs = [], jaxws = new Set() }, method) {
   if (candidate === '/ws' || candidate.startsWith('/ws/')) {
     const endpoint = jaxrs.find((entry) => (!method || entry.method === method) && entry.pattern.test(candidate));
     if (endpoint) return { kind: 'jax-rs endpoint', via: endpoint.via };
     if (!method && jaxws.has(candidate)) return { kind: 'jax-ws endpoint', via: `${candidate} (web.xml)` };
     return null;
   }
-  const action = actions.find((entry) => wildcardMatches(entry.path, candidate));
-  if (action) return { kind: 'struts action', via: `${action.path} (${action.file})` };
+  // A page that is still shown at an address whose saving has moved away does not count: a rule for POST needs
+  // a handler for POST, or the text that people type meets the full CRS rule set at its new address.
+  const page = pages.find((entry) => wildcardMatches(entry.path, candidate) && (!method || !entry.methods || entry.methods.includes(method)));
+  if (page) return { kind: 'page', via: `${page.path} (${page.controller})` };
   const servlet = servlets.find((pattern) => servletMatches(pattern, candidate));
   if (servlet) return { kind: 'servlet mapping', via: `${servlet} (web.xml)` };
   return null;
 }
 
 /** Prefix rules resolve when anything is served at or beneath them. */
-function resolvePrefix(prefix, { actions = [], servlets = [], jaxrs = [], jaxws = new Set() }) {
+function resolvePrefix(prefix, { pages = [], servlets = [], jaxrs = [], jaxws = new Set() }) {
   const base = `/${prefix.replace(/\/$/, '')}`;
   if (base === '/ws' || base.startsWith('/ws/')) {
     const rsUnder = jaxrs.find((entry) => entry.prefixPatterns.some((re) => re.test(base)));
@@ -859,8 +842,8 @@ function resolvePrefix(prefix, { actions = [], servlets = [], jaxrs = [], jaxws 
     const wsUnder = [...jaxws].find((soap) => soap === base || soap.startsWith(`${base}/`));
     return wsUnder ? { kind: 'jax-ws endpoint', via: `${wsUnder} (web.xml)` } : null;
   }
-  const under = actions.find((entry) => entry.path === base || entry.path.startsWith(`${base}/`));
-  if (under) return { kind: 'struts action', via: `${under.path} (${under.file})` };
+  const under = pages.find((entry) => entry.path === base || entry.path.startsWith(`${base}/`));
+  if (under) return { kind: 'page', via: `${under.path} (${under.controller})` };
   const servlet = servlets.find((pattern) => servletMatches(pattern, base) || pattern.startsWith(`${base}/`));
   return servlet ? { kind: 'servlet mapping', via: `${servlet} (web.xml)` } : null;
 }
@@ -907,24 +890,28 @@ function unresolvedRoutes(rules, routes) {
           if (branch.endsWith(TERMINATOR)) {
             const exact = branch.slice(0, -TERMINATOR.length);
             if (!resolvesRuleRoute(rule, exact, routes)) {
-              problems.push(`${where}: route /carlos/${exact} (from "${rule.route}") is neither a Struts action, `
+              problems.push(`${where}: route /carlos/${exact} (from "${rule.route}") is neither a page, `
                 + 'a JAX-RS/JAX-WS endpoint, nor a servlet mapping; the exclusion no longer protects anything');
             }
           } else if (!resolvePrefix(branch, routes)) {
-            problems.push(`${where}: prefix /carlos/${branch} (from "${rule.route}") has no Struts action, JAX-RS/JAX-WS endpoint, or servlet mapping beneath it`);
+            problems.push(`${where}: prefix /carlos/${branch} (from "${rule.route}") has no page, JAX-RS/JAX-WS endpoint, or servlet mapping beneath it`);
           }
         }
         continue;
       }
       if (!resolvePrefix(rule.route, routes)) {
-        problems.push(`${where}: prefix /carlos/${rule.route} has no Struts action, JAX-RS/JAX-WS endpoint, or servlet mapping beneath it`);
+        problems.push(`${where}: prefix /carlos/${rule.route} has no page, JAX-RS/JAX-WS endpoint, or servlet mapping beneath it`);
       }
       continue;
     }
     for (const candidate of expandRoutePattern(rule.route).filter((route) => !route.optional)) {
       if (!resolvesRuleRoute(rule, candidate.text, routes)) {
-        problems.push(`${where}: route /carlos/${candidate.text} (from "${rule.route}") is neither a Struts action, `
-          + 'a JAX-RS/JAX-WS endpoint, nor a servlet mapping; the exclusion no longer protects anything');
+        const page = resolveRoute(`/${candidate.text}`, routes);
+        problems.push(page?.kind === 'page'
+          ? `${where}: /carlos/${candidate.text} does not answer ${rule.methods.join(' or ')} any more; name the address `
+            + 'that the operation has now, and leave this one only if it still takes the text'
+          : `${where}: route /carlos/${candidate.text} (from "${rule.route}") is neither a page, `
+            + 'a JAX-RS/JAX-WS endpoint, nor a servlet mapping; the exclusion no longer protects anything');
       }
     }
   }
@@ -936,9 +923,10 @@ function allRules() {
     .flatMap((name) => {
       const file = path.join(WAF_DIR, name);
       const rules = wafRouteRules(file);
-      if (!rules.some((rule) => rule.route.startsWith('ws/'))) return rules;
+      // Only the two files of exclusions ask for a method; the others keep records or answers apart.
+      if (!/^REQUEST-90\d-/.test(name)) return rules;
       const policy = exemptArguments(file);
-      for (const rule of rules.filter((entry) => entry.route.startsWith('ws/'))) {
+      for (const rule of rules) {
         const chain = policy.get(rule.id);
         if (chain?.hasMethodLink) rule.methods = [...chain.methods];
       }
@@ -954,11 +942,135 @@ function resolvesRuleRoute(rule, candidate, routes) {
 function loadedRoutes() {
   const topology = registeredServiceRoutes();
   return {
-    actions: strutsActions(),
+    pages: pageAddresses(),
     servlets: [...servletPatterns(), ...filterPages()],
     jaxrs: jaxrsRoutes(topology.busesByFqcn),
     jaxws: topology.jaxwsPaths,
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Forms with several buttons
+// ---------------------------------------------------------------------------------------------
+
+const PAGES_DIR = path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'jsp');
+
+/**
+ * Addresses that a script sets and that cannot be read off the page, or not for which form, read by hand: page -> value.
+ * Each must lead where the fields of the form have their exclusions.
+ */
+const ADDRESSES_READ_BY_HAND = new Map([
+  // Back to the page that opened the search: an appointment, a tickler or a new patient.
+  ['demographic/demographicsearch2apptresults.jsp', ['"<carlos:encode value=\'<%= originalpage %>\' context="javaScript"/>"']],
+  // checkForm gets the address from the button: the seven operations of RequestConsultation, which one rule (1099) names together.
+  ['encounter/oscarConsultationRequest/ConsultationFormRequest.jsp', ['address']],
+  // acknowledgeForm_<segment>: comment (rule 1120) and label (1160).
+  ['lab/CA/ALL/labDisplay.jsp', ['"lab/CA/ALL/PrintPDF"']],
+  ['lab/CA/ALL/labDisplayAjax.jsp', ['"<%=request.getContextPath()%>/lab/CA/ALL/PrintPDF"']],
+  // The address of serviceform itself.
+  ['tickler/ticklerAdd.jsp', ['"<%= request.getContextPath() %>/tickler/DbTicklerAdd?writeToEncounter=true"',
+    '"<%= request.getContextPath() %>/tickler/DbTicklerAdd"']],
+]);
+
+/** Whether the value is a variable that never holds anything but the form's own address, or nothing yet. */
+function putsBack(text, value) {
+  if (!/^\w+$/.test(value)) return false;
+  const held = [...text.matchAll(/(?:^|[;{}(,]|\b(?:var|let|const)\b)[ \t]*(\w+)[ \t]*=(?!=)[ \t]*([^;\n]*)/gm)]
+    .filter((found) => found[1] === value).map((found) => found[2].trim());
+  return held.length > 0 && held.every((address) => /^(?:""|''|[\w.$[\]()"']+\.action)$/.test(address));
+}
+
+/**
+ * What a page sends by POST: { forms: [{ fields, targets: Map(address -> line) }], unread: [{ line, value }] }.
+ *
+ * An address counts if the page writes it out: in `action`, in the `formaction` of a button, or in a script of the page as
+ * `….action = '…'`, there for the form that the script names by number or name, or for the only form of the page. A script
+ * address that cannot be read, or not for which form, is unread. Not seen are an address of a tag that an expression
+ * chooses, scripts in files of their own, and requests without a form.
+ */
+function postedForms(source) {
+  // Comments and expressions become blanks: an address then begins with its slash, and no quote or ">" in them misleads.
+  const text = source.replace(/<%--[\s\S]*?--%>|<%[\s\S]*?%>|\$\{[^}]*\}|^[ \t]*\/\/.*$/gm, (part) => part.replace(/[^\n]/g, ' '));
+  const line = (index) => text.slice(0, index).split('\n').length;
+  const attributes = (from, to) => [...text.slice(from, to).matchAll(/\s(action|formaction|method|name|id)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)]
+    .map((found) => ({ name: found[1].toLowerCase(), value: (found[2] ?? found[3]).trim(), index: from + found.index }));
+  const tags = [...text.matchAll(/<form\b(?:"[^"]*"|'[^']*'|[^"'>])*>/gi)].map((tag, number) => {
+    const inside = tag.index + tag[0].length;
+    const end = text.toLowerCase().indexOf('</form', inside);
+    const own = attributes(tag.index, inside);
+    return { own, rest: attributes(inside, end < 0 ? text.length : end),
+      names: [String(number), ...own.filter(({ name }) => name === 'name' || name === 'id').map(({ value }) => value)] };
+  });
+  const unread = [...text.matchAll(/(?:(?:setAttribute|attr|prop)\(\s*["']action["']\s*,|\[\s*["']action["']\s*\]\s*=(?!=)|\.formAction\s*=(?!=))[^\n]*/g)]
+    .map((found) => ({ index: found.index, length: found[0].length }));
+  const scripted = [];
+  for (const found of text.matchAll(/(?:[[(]\s*['"]?(\w+)['"]?\s*[\])]|\b(\w+))?\.action[ \t]*=(?!=)[ \t]*([^;\n]*)/g)) {
+    const value = found[3].trim();
+    const form = found[1] ?? found[2];
+    const address = /^(["'])\s*(?:\/\s+)?\/?([A-Za-z][\w./]*)(?:[?;]|\1\s*(?:$|["}]))/.exec(value)?.[2];
+    if (address && (tags.length === 1 || tags.some(({ names }) => names.includes(form)))) {
+      scripted.push({ form, value: `/${address}`, index: found.index });
+    } else if (!putsBack(text, value)) {
+      unread.push({ index: found.index + found[0].length - found[3].length, length: found[3].length });
+    }
+  }
+  const scriptFormClass = /^\s*String\s+formClass\s*=\s*"([^"]+)"/m.exec(source)?.[1] ?? null;
+  const forms = tags.filter(({ own }) => own.find(({ name }) => name === 'method')?.value.toLowerCase() === 'post').map(({ own, rest, names }) => {
+    const targets = new Map();
+    for (const { value, index } of [...own.filter(({ name }) => name === 'action'), ...rest.filter(({ name }) => name === 'formaction'),
+      ...scripted.filter(({ form }) => tags.length === 1 || names.includes(form))]) {
+      const address = /^\/[A-Za-z][\w./]*/.exec(value)?.[0];
+      if (address && !targets.has(address)) targets.set(address, line(index));
+    }
+    const formClassAttr = /<input\b[^>]*\bname\s*=\s*["']form_class["'][^>]*\bvalue\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(text);
+    const literalFormClass = (formClassAttr?.[1] ?? formClassAttr?.[2] ?? '').trim();
+    const formClass = literalFormClass || scriptFormClass;
+    return { targets, fields: new Set(rest.filter(({ name }) => name === 'name').map(({ value }) => value)), formClass };
+  });
+  return { forms, unread: unread.map(({ index, length }) => ({ line: line(index), value: source.slice(index, index + length).trim() })) };
+}
+
+/** Address -> field -> [{ formClass, groups }] for groups of rules that do not read the field there on POST. */
+function exemptFieldsByAddress(policies) {
+  const fields = new Map();
+  for (const rule of policies.flatMap((policy) => [...policy.values()])) {
+    if (rule.shape !== 'exact' || !rule.args.size || (rule.hasMethodLink && !rule.methods.has('POST'))) continue;
+    const formClass = rule.formClass ?? null;
+    for (const { text } of expandRoutePattern(rule.route)) {
+      if (!fields.has(`/${text}`)) fields.set(`/${text}`, new Map());
+      const here = fields.get(`/${text}`);
+      for (const [name, groups] of rule.removals) {
+        if (!here.has(name)) here.set(name, []);
+        here.get(name).push({ formClass, groups });
+      }
+    }
+  }
+  return fields;
+}
+
+/**
+ * Buttons that send a field to an address where the firewall reads it as code, although it does not at another button, and
+ * script addresses of a page with such fields that this check cannot read.
+ */
+function unevenButtons(file, source, exempt) {
+  const { forms, unread } = postedForms(source);
+  const groups = (address, name, formClass) => {
+    const entry = exempt.get(address)?.get(name);
+    if (!entry) return [];
+    if (entry instanceof Set) return [...entry];
+    return entry
+      .filter((item) => item.formClass === null || formClass === null || item.formClass === formClass)
+      .flatMap((item) => [...item.groups]);
+  };
+  const uneven = forms.flatMap((form) => [...form.targets].flatMap(([address, line]) => [...form.fields].flatMap((name) => {
+    const missing = new Set([...form.targets.keys()].flatMap((other) => groups(other, name, form.formClass)));
+    groups(address, name, form.formClass).forEach((group) => missing.delete(group));
+    return missing.size ? [`${file}:${line}: sends ${name} to ${address}, where no exclusion names it for ${[...missing].sort().join(', ')}`] : [];
+  })));
+  const exempted = forms.some(({ targets, fields, formClass }) => [...targets.keys()].some((address) => [...fields].some((name) => groups(address, name, formClass).length)));
+  const known = ADDRESSES_READ_BY_HAND.get(file.replaceAll(path.sep, '/')) ?? [];
+  return [...uneven, ...unread.filter(({ value }) => exempted && !known.includes(value))
+    .map(({ line, value }) => `${file}:${line}: a script sets an address that this check cannot read, or not for which form: ${value}`)];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -984,7 +1096,6 @@ test('shouldFindEveryAnchoredRoute_inTheExclusionFiles', () => {
   for (const known of [
     'CaseManagementEntry',
     'eform/addEForm',
-    'rx/writeScript',
     'ws/(?:rs|services)/eform/json',
     'ws/(?:rs|services)/eform/[0-9]+/json',
     'ws/(?:rs|services)/eform/instance/[0-9]+(?:\\.json)?',
@@ -999,7 +1110,7 @@ test('shouldFindEveryAnchoredRoute_inTheExclusionFiles', () => {
   assert.ok(fs.existsSync(path.join(WAF_DIR, 'REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf')));
 });
 
-test('shouldResolveEveryWafExclusionRoute_toStrutsActionOrServlet', () => {
+test('shouldResolveEveryWafExclusionRoute_toPageOrServlet', () => {
   const routes = loadedRoutes();
   const problems = unresolvedRoutes(allRules(), routes);
   // assert.ok, not deepEqual: the diff of two arrays would print every message a second time.
@@ -1076,7 +1187,7 @@ test('shouldResolveEveryWafExclusionRoute_toStrutsActionOrServlet', () => {
   assert.equal(parsedUnit.className, 'QualifiedService');
   assert.equal(extractSpringComponentBeanId(parsedUnit.classAnnotations, parsedUnit.className), 'qualifiedService');
   const syntheticRoutes = extractJaxrsRoutesFromJavaSource(syntheticSource, ['/ws/services'], 'QualifiedService.java');
-  const synthetic = { actions: [], servlets: [], jaxrs: syntheticRoutes, jaxws: new Set() };
+  const synthetic = { pages: [], servlets: [], jaxrs: syntheticRoutes, jaxws: new Set() };
   assert.ok(resolveRoute('/ws/services/qual/items/99', synthetic));
   assert.equal(resolveRoute('/ws/services/qual/items/abc', synthetic), null);
   assert.equal(resolveRoute('/ws/services/qual/protectedOnly', synthetic), null);
@@ -1094,6 +1205,48 @@ test('shouldResolveEveryWafExclusionRoute_toStrutsActionOrServlet', () => {
   assert.equal(deadClassRoutes.length, 0, 'a @RequestMapping class with zero active HTTP verb methods must expose zero routes');
 });
 
+test('shouldExemptTheSameFields_forEveryButtonOfAForm', () => {
+  // A button with `formaction` sends every field of its form, also those that its handler never reads, and the
+  // firewall reads them all: with a pasted link in the notes "Cancel" would answer 403, on a packaged install only.
+  const exempt = exemptFieldsByAddress(fs.readdirSync(WAF_DIR).filter((name) => /^REQUEST-90\d-/.test(name))
+    .map((name) => exemptArguments(path.join(WAF_DIR, name))));
+  const pages = fs.readdirSync(PAGES_DIR, { recursive: true }).filter((name) => /\.jspf?$/.test(name)).sort();
+  let forms = 0;
+  const problems = pages.flatMap((name) => {
+    const source = fs.readFileSync(path.join(PAGES_DIR, name), 'utf8');
+    forms += postedForms(source).forms.filter(({ targets }) => targets.size > 1).length;
+    return unevenButtons(name, source, exempt);
+  });
+  assert.ok(forms >= 10, `expected 10+ forms with several addresses, found ${forms}`);
+  assert.deepEqual(problems, []);
+  // The check itself: a button, or a script, sends the form to an address whose rule leaves something out for the field.
+  const page = '<form method="post" name="F" action="<%= ctx("a>b") %>/a/Save"><textarea name="notes"></textarea>\n'
+    + '<button formaction="${ctx}/a/Cancel">x</button></form>\n'
+    + '<form method="post" action="/a/Other"></form>\n'
+    + '<script>document.forms[0].action = "<%= ctx %>/a/Copy"; document.F.action=\'/a/Cut\'; document.G.action = "/a/Else";</script>';
+  const notes = (...groups) => new Map([['notes', new Set(groups)], ['other', new Set(['xss'])]]);
+  assert.deepEqual(unevenButtons('p.jsp', page, new Map([['/a/Save', notes('sqli', 'xss')], ['/a/Copy', notes('xss')], ['/a/Cut', notes('sqli', 'xss')]])),
+    ['p.jsp:2: sends notes to /a/Cancel, where no exclusion names it for sqli, xss',
+      'p.jsp:4: sends notes to /a/Copy, where no exclusion names it for sqli',
+      'p.jsp:4: a script sets an address that this check cannot read, or not for which form: "/a/Else"']);
+});
+
+test('shouldNameThePage_whenTheAddressOfAScriptCannotBeRead', () => {
+  const exempt = new Map([['/a/Save', new Map([['notes', new Set(['sqli'])]])]]);
+  const page = (script, field = 'notes') => `<form method="post" name="F" action="/a/Save"><textarea name="${field}"></textarea></form>\n<form></form>\n${script}`;
+  for (const script of ['document.F.action = target;', "var target = '/a/Copy'; document.F.action = target;", "document.F.action = '/a/' + kind;",
+    "form.action = '/a/Save';", "document.forms['F_' + id].action = '/a/Copy';", "form.setAttribute('action', '/a/Copy');", "$('#F').attr('action', url);", "button.formAction = '/a/Copy';"]) {
+    const problems = unevenButtons('p.jsp', page(script), exempt);
+    assert.equal(problems.length, 1, script);
+    assert.match(problems[0], /^p\.jsp:3: a script sets an address that this check cannot read, or not for which form: /);
+    assert.deepEqual(unevenButtons('p.jsp', page(script, 'other'), exempt), [], 'no field of the page has an exclusion');
+  }
+  for (const script of ["// document.F.action = target;", "let saved = ''; saved = document.F.action; document.F.action = saved;",
+    'document.F.action = "a/Save?x=" + y;', 'document.F.action = "/<%= home %>/a/Save";', 'if (document.F.action == target) go();']) {
+    assert.deepEqual(unevenButtons('p.jsp', page(script), exempt), [], script);
+  }
+});
+
 test('shouldKeepClinicalRequestAndResponseExceptionsOnExactRoutes_forMilestoneFixes', () => {
   // Source regex boundaries only. The real-engine suite must independently
   // check normalization, encoded paths, methods and CRS anomaly decisions.
@@ -1101,9 +1254,11 @@ test('shouldKeepClinicalRequestAndResponseExceptionsOnExactRoutes_forMilestoneFi
   for (const [id, routes] of [
     ['1069', ['ws/rs/eform/json', 'ws/services/eform/json']],
     ['1070', ['ws/rs/eform/0/json', 'ws/services/eform/0/json']],
-    ['1071', ['encounter/IncomingEncounter', 'tickler/ListTicklers', 'casemgmt/ViewForward', 'CaseManagementEntry']],
+    ['1071', ['encounter/IncomingEncounter', 'encounter/chartspace', 'tickler/ListTicklers', 'casemgmt/ViewForward',
+      'CaseManagementEntry', 'CaseManagementEntrySetUpMainEncounter']],
     ['1072', ['encounter/Measurements']], ['1073', ['tickler/ListTicklers']],
-    ['1143', ['casemgmt/ViewForward']], ['1144', ['CaseManagementEntry']],
+    ['1143', ['casemgmt/ViewForward', 'encounter/chartspace']], ['1144', ['CaseManagementEntrySetUpMainEncounter']],
+    ['1189', ['CaseManagementEntry']],
     // Ontario DHDR (#3983): the override reason, and the replies that repeat DHDR's messages.
     ['1187', ['dhdr/consentDecision']], ['1300', ['dhdr/search']], ['1301', ['dhdr/consentDecision']],
     ['1302', ['dhdr/consentContext']], ['1303', ['dhdr/viewletOutcome']],
@@ -1175,7 +1330,7 @@ test('shouldKeepNativeFormEndpointsOutOfTheAuditLog_forEveryRoute', () => {
     assert.equal(pattern.test(`/other/${route}`), false);
     assert.equal(pattern.test(`${CONTEXT}${route.toUpperCase()}`), false);
   }
-  for (const other of ['form/nativeAsset', 'form/nativeHandlers', 'form/formname']) {
+  for (const other of ['form/nativeAsset', 'form/nativeHandlers', 'form/SaveForm']) {
     assert.equal(pattern.test(`${CONTEXT}${other}`), false, `${other} is not covered by rule 1410`);
   }
 });
@@ -1190,7 +1345,7 @@ test('shouldExpandAlternationsAndOptionalGroups_intoRequiredRoutes', () => {
     ['ws/rs/eform/json', 'ws/services/eform/json']);
   assert.deepEqual(expandRoutePattern('ws/(?:rs|services)/eform/(?:[0-9]+/)?json').map((route) => route.text).sort(),
     ['ws/rs/eform/0/json', 'ws/rs/eform/json', 'ws/services/eform/0/json', 'ws/services/eform/json']);
-  assert.deepEqual(required('rx/(?:writeScript|WriteScript)').sort(), ['rx/WriteScript', 'rx/writeScript']);
+  assert.deepEqual(required('rx/(?:writeScript|deleteStashCard)').sort(), ['rx/deleteStashCard', 'rx/writeScript']);
   assert.deepEqual(required('a/(?:b|c(?:d)?)/e').sort(), ['a/b/e', 'a/c/e']);
   assert.throws(() => expandRoutePattern('a/(?=b)'), /unsupported group construct/);
 });
@@ -1203,7 +1358,7 @@ test('shouldReportRuleIdAndRoute_whenAnActionIsRenamed', () => {
     { file: 'x.conf', line: 30, id: '1032', shape: 'exact', route: 'ws/rs/eform/(?:[0-9]+/)?json' },
   ];
   const routes = {
-    actions: [{ path: '/eform/addEForm', file: 'struts-eform.xml' }],
+    pages: [{ path: '/eform/addEForm', controller: 'AddEForm' }],
     // No servlet mapping covers /ws, so the REST exclusion has nothing to protect.
     servlets: [],
   };
@@ -1224,10 +1379,10 @@ test('shouldNotTreatCatchAllFilterMappings_asRouteResolution', () => {
   assert.equal(resolveRoute('/PMmodule/definitelyNotARoute', loadedRoutes()), null);
 });
 
-test('shouldIgnoreCommentedActions_whenReadingStrutsConfiguration', () => {
-  const real = strutsActions();
-  assert.ok(real.length > 500, `expected 500+ Struts actions across the modules, found ${real.length}`);
-  assert.ok(real.every((entry) => !entry.path.includes('<') && entry.path.startsWith('/')));
+test('shouldReadEveryAddress_fromTheRouteTable', () => {
+  const real = pageAddresses();
+  assert.ok(real.length > 1000, `expected 1,000+ pages, found ${real.length}`);
+  assert.ok(real.every((entry) => entry.path.startsWith('/')));
   assert.ok(real.some((entry) => entry.path === '/eform/addEForm'));
   assert.ok(wildcardMatches('/a/*', '/a/b'));
   assert.ok(!wildcardMatches('/a/*', '/a/b/c'));

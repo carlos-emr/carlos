@@ -40,7 +40,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The BC Accounting Reports' Rejection PDF report (pdf_rep_rej.jrxml), filled the way CreateBillingReport2Action
+ * The BC Accounting Reports' Rejection PDF report (pdf_rep_rej.jrxml), filled the way AccountReportComposer
  * fills it: each rejected claim prints its whole claim number, patient, PHN and fee code, the patient's real birth
  * date, the column headings, and no "null" for a missing value (#4939). The PDF embeds its font, so it prints each
  * line as the fill measured it.
@@ -89,7 +89,7 @@ class RejectionReportTemplateUnitTest {
         return bill;
     }
 
-    /** The report's text with whitespace removed, filled and exported through OscarDocumentCreator as the action does. */
+    /** The report's text with whitespace removed, filled and exported through OscarDocumentCreator as the page does. */
     static String render(String format, MSPBill bill) throws Exception {
         byte[] bytes = renderBytes(format, bill);
         String text;

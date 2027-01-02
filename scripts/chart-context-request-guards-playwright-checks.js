@@ -44,13 +44,11 @@ const { checkIssueDeleteAtomicity } = require('./lib/chart-issue-delete-atomicit
 const { authzReadFixture } = require('./lib/authz-read-fixture');
 const { signIn } = require('./lib/authz-read-probe');
 const { storedQuickListNames, trackQuickListPreferences } = require('./lib/quicklist-preference-fixture');
+const { isNotePost, noteAddress } = require('./lib/chart-note-addresses');
 
 const NOTE = '#caseManagementEntryForm textarea[name="caseNote_note"]';
-const ENDPOINT = '/CaseManagementEntry';
 const q = h.sqlString;
-const isAutosave = request => request.method() === 'POST'
-  && new URL(request.url()).pathname.endsWith(ENDPOINT)
-  && new URLSearchParams(request.postData() || '').get('method') === 'autosave';
+const isAutosave = request => isNotePost(request, 'saveDraft');
 
 async function applicationStatus(response, expected, label) {
   h.assert(response.status() === expected, `${label} returned HTTP ${response.status()}, expected ${expected}`);
@@ -141,8 +139,9 @@ async function workflow(s) {
   const otherToken = await chartB.locator('#caseManagementEntryForm input[name="chartContext"]').inputValue();
   h.assert(token && otherToken && token !== otherToken, 'The chart fixtures have no distinct authenticated contexts');
   const program = await chartA.evaluate(() => String(case_program_id));
-  const endpoint = h.appUrl(s.config.baseUrl, ENDPOINT);
-  const baseFields = [['method', 'autosave'], ['demographicNo', A], ['chartContext', token],
+  const endpoint = h.appUrl(s.config.baseUrl, noteAddress('saveDraft'));
+  const editor = h.appUrl(s.config.baseUrl, noteAddress('edit'));
+  const baseFields = [['demographicNo', A], ['chartContext', token],
     ['programId', program], ['note_id', '0'], ['note', `${marker}-refused`]];
   const beforeB = readPatientState(sql, B);
   await s.step('both charts autosave only their own patient and show confirmed draft status', async () => {
@@ -184,13 +183,14 @@ async function workflow(s) {
     const get = await authenticatedProbe({context, config: s.config}, `${endpoint}?${new URLSearchParams(baseFields)}`, { maxRedirects: 0 });
     try { await applicationStatus(get, 405, 'GET autosave'); }
     finally { await get.dispose(); }
-    for (const method of ['edit', 'notehistory', 'history']) {
-      const response = await authenticatedProbe({context, config: s.config}, `${endpoint}?${new URLSearchParams({
-        method, demographicNo: A, chartContext: token, noteId: foreignNote, from: 'casemgmt', forceNote: 'true',
+    for (const [name, route] of [['edit', editor], ['note history', `${editor}NoteHistory`],
+      ['classic note history', `${editor}History`]]) {
+      const response = await authenticatedProbe({context, config: s.config}, `${route}?${new URLSearchParams({
+        demographicNo: A, chartContext: token, noteId: foreignNote, from: 'casemgmt', forceNote: 'true',
       })}`, { maxRedirects: 0 });
       try {
-        await applicationStatus(response, 403, `Foreign-note ${method}`);
-        h.assert(!(await response.text()).includes(`${marker}-B-private`), `${method} exposed the other patient's note`);
+        await applicationStatus(response, 403, `Foreign-note ${name}`);
+        h.assert(!(await response.text()).includes(`${marker}-B-private`), `${name} exposed the other patient's note`);
       } finally { await response.dispose(); }
     }
     assertPatientStateUnchanged(stableA, readPatientState(sql, A), 'Refused A autosaves');

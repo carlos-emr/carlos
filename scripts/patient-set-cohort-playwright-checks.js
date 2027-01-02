@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Patient sets, through the only controls a user can reach.
- * User path: Schedule ▸ Report ▸ Demographic Report Tool (report/DemographicReport)
+ * User path: Schedule ▸ Report ▸ Demographic Report Tool (oscarReport/ViewReportDemographicReport)
  * ▸ select Demographic No and names, filter by last name and Demographic ID ▸ Run
  * Query ▸ Run Query And Save to Patient Set; then Schedule ▸ Administration ▸ Data
  * Management ▸ CDS export, where saved sets are offered by name.
@@ -63,7 +63,7 @@ async function workflow(s) {
   }
 
   async function enterQuery(page) {
-    // The save branch reads the first selected column as demographic_no.
+    // A patient set needs the column with the number of the patient.
     for (const id of ['#select_demographic_no', '#select_last_name', '#select_first_name']) await page.locator(id).check();
     await page.locator('#lastName').fill(marker);
     await page.locator('textarea[name="demoIds"]').fill(patient);

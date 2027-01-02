@@ -333,7 +333,7 @@ Press Enter
 ```
 
 **Expected Behavior**:
-- Redirect to `/provider/providercontrol.jsp`
+- Redirect to `/provider/providercontrol`
 - Dashboard loads with navigation menu
 - Appointment schedule visible
 - User name displayed: "doctor carlosdoc"

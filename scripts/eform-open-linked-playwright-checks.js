@@ -11,7 +11,7 @@
 //   3. E-Chart ▸ the patient's eForm list (efmpatientformlist) ▸ a saved opener whose button holds
 //      link$eform="<fdid>": the button opens that saved copy (eform/efmshowform_data?fdid=<fdid>), not a new one.
 // The button is set up by EForm.setOscarOPEN ▸ EFormLoader.getOpenEform; the linked copy's save puts its id in
-// the session under the eform_link key (AddEForm2Action), and the opener's save writes it into the button
+// the session under the eform_link key (AddEFormController), and the opener's save writes it into the button
 // (EForm.setOpenerValues). Each part breaks on its own, so all three run first and print their outcome, and
 // the steps then report them in order: step 1 reads the URL the button opens rather than following a broken
 // one; step 2 opens the linked eForm at the route and query that button names; step 3 seeds its saved copies.

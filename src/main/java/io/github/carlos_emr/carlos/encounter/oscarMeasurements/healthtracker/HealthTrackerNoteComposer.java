@@ -26,6 +26,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import org.springframework.stereotype.Component;
 
 /**
  * Builds the encounter progress-note body for the Health Tracker rows the
@@ -36,6 +37,7 @@ import java.util.Locale;
  * clinicians expect, and it is why {@link #compose} returns {@code ""} rather
  * than a header-only note.
  */
+@Component
 public class HealthTrackerNoteComposer {
 
     /**

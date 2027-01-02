@@ -20,35 +20,13 @@
     https://github.com/carlos-emr/carlos
 --%>
 <%--
-  Fragment role: Loads the Bootstrap bundle for eForm admin pages, but ONLY when it
-  is not already present on the page.
-
-  Why the guard: these eForm pages render two ways. Standalone (direct URL / pop-out
-  window) they need their own Bootstrap. But administration/index.jsp also injects them
-  into #dynamic-content via jQuery .load(), and that shell already loads bootstrap.bundle.
-  jQuery executes the fragment's <script src> tags, so an unguarded include runs Bootstrap
-  a second time, which registers its data-api dropdown click handler twice — one click then
-  opens and immediately closes the "Create eForm" caret, so the menu never stays open.
-
-  When bootstrap is already loaded (window.bootstrap defined), skip the second copy.
-
-  Otherwise load it, but choose the method by document.readyState: during initial parse of a
-  standalone page (readyState "loading") document.write emits the tag synchronously so Bootstrap is
-  ready before the page's own Bootstrap-dependent scripts run. If the fragment runs after parsing
-  has finished (for example, injected via AJAX into an admin shell), document.write would wipe the
-  page, so fall back to appending a script element instead.
+  Fragment role: Loads the Bootstrap bundle for standalone eForm admin pages only.
+  When injected as an AJAX fragment into administration/index.jsp (page.ajaxFragment == true),
+  the shell already provides bootstrap.bundle.min.js, so skipping it avoids registering
+  Bootstrap's data-api dropdown handlers twice.
 --%>
-<script type="text/javascript">
-    if (typeof window.bootstrap === "undefined") {
-        var carlosBootstrapSrc = "<%= io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript(request.getContextPath()) %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js";
-        if (document.readyState === "loading") {
-            document.write('<script type="text/javascript" src="' + carlosBootstrapSrc + '"><\/script>');
-        } else {
-            var carlosBootstrapScript = document.createElement("script");
-            carlosBootstrapScript.type = "text/javascript";
-            carlosBootstrapScript.async = false;
-            carlosBootstrapScript.src = carlosBootstrapSrc;
-            document.head.appendChild(carlosBootstrapScript);
-        }
-    }
-</script>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<c:if test="${not page.isAjaxFragment()}">
+    <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"/>
+</c:if>

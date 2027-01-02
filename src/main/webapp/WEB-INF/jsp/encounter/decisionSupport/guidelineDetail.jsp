@@ -30,75 +30,50 @@
 --%>
 
 <%--
-    Document   : listGuidelines
-    Created on : 29-Jun-2009, 1:14:43 AM
-    Author     : apavel
+    Document   : guidelineDetail
+    Purpose    : Displays decision support guideline metadata and per-condition evaluation results.
+    Features   : Backed by CarlosGuidelineDetailViewModel from DSGuidelineController with
+                 declarative event handling and context-encoded values.
 --%>
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
-"http://www.w3.org/TR/html4/loose.dtd">
-
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_eChart" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_eChart");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<fmt:message key="encounter.guidelinedetail.btnlistguideline" var="btnListGuidelines"/>
 
-
-
-
-
-<%
-    pageContext.setAttribute("demographic_no", request.getParameter("demographic_no"));
-    pageContext.setAttribute("provider_no", request.getParameter("provider_no"));
-
-%>
-
-<html>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>GuidelineList</title>
-    <link rel="stylesheet" href="decisionSupport.css" type="text/css"></link>
+    <carlos:stylesheet href="/encounter/decisionSupport/decisionSupport.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
 </head>
 <body>
-<div style="font-size: 16px; font-weight: bold;"><fmt:message key="encounter.guidelinedetail.guidelineassessment"/> ${carlos:forHtml(patientName)}</div>
+<div style="font-size: 16px; font-weight: bold;"><fmt:message key="encounter.guidelinedetail.guidelineassessment"/> ${carlos:forHtml(page.patientName)}</div>
 <br>
-<c:if test="${not empty consequences}">
-    <c:forEach items="${consequences}" var="consequence">
-                    <span class="good" style="font-size: 12px; font-weight: bold;">
-                    GUIDELINE PASSED: ${carlos:forHtml(consequence.text)}<br/>
-                    </span>
+<c:if test="${not empty page.consequenceTexts}">
+    <c:forEach items="${page.consequenceTexts}" var="consequenceText">
+        <span class="good" style="font-size: 12px; font-weight: bold;">
+            GUIDELINE PASSED: ${carlos:forHtml(consequenceText)}<br/>
+        </span>
     </c:forEach>
 </c:if>
-<table style="font-size: 10px;  border-top: 1px solid black; border-collapse: collapse; margin-top: 15px;">
+<table style="font-size: 10px; border-top: 1px solid black; border-collapse: collapse; margin-top: 15px;">
     <tr>
         <th><fmt:message key="encounter.guidelinelist.title"/></th>
-        <td>${carlos:forHtml(guideline.title)}</td>
+        <td>${carlos:forHtml(page.title)}</td>
     </tr>
     <tr>
         <th><fmt:message key="encounter.guidelinelist.author"/></th>
-        <td>${carlos:forHtml(guideline.author)}</td>
+        <td>${carlos:forHtml(page.author)}</td>
     </tr>
     <tr>
         <th><fmt:message key="oscarrx.showallergies.startdate"/></th>
-        <td>${carlos:forHtml(guideline.dateStart)}</td>
+        <td>${carlos:forHtml(page.startDateText)}</td>
     </tr>
 </table>
 Conditions:
@@ -110,24 +85,24 @@ Conditions:
         <th><fmt:message key="oscarrx.showallergies.actual"/></th>
         <th><fmt:message key="oscarrx.showallergies.evaluate"/></th>
     </tr>
-    <c:forEach var="conditionResult" items="${conditionResults}" varStatus="status">
-        <tr class="${status.index % 2 == 1 ? 'odd' : 'even'}">
-            <td>${carlos:forHtml(conditionResult.condition.conditionType)}</td>
-            <td>${carlos:forHtml(conditionResult.condition.listOperator)}</td>
-            <td>${carlos:forHtml(conditionResult.condition.values)}</td>
+    <c:forEach var="conditionRow" items="${page.conditionRows}">
+        <tr class="${carlos:forHtmlAttribute(conditionRow.rowCssClass)}">
+            <td>${carlos:forHtml(conditionRow.conditionType)}</td>
+            <td>${carlos:forHtml(conditionRow.operatorText)}</td>
+            <td>${carlos:forHtml(conditionRow.expectedValues)}</td>
             <td>
                 <c:choose>
                     <%-- notes, billing, flowsheet and ATC-class conditions have no patient
                          value to list (#6328); say so rather than claim the data failed. --%>
-                    <c:when test="${not conditionResult.valuesShown}"><span class="na"><fmt:message key="encounter.guidelinedetail.notShown"/></span></c:when>
-                    <c:when test="${conditionResult.actualValues == null}"><span class="bad"><fmt:message key="encounter.guidelinedetail.error"/></span></c:when>
-                    <c:when test="${empty conditionResult.actualValues}"><fmt:message key="encounter.guidelinedetail.none"/></c:when>
-                    <c:otherwise>${carlos:forHtml(conditionResult.actualValues)}</c:otherwise>
+                    <c:when test="${not conditionRow.valuesShown}"><span class="na"><fmt:message key="encounter.guidelinedetail.notShown"/></span></c:when>
+                    <c:when test="${conditionRow.actualValues == null}"><span class="bad"><fmt:message key="encounter.guidelinedetail.error"/></span></c:when>
+                    <c:when test="${empty conditionRow.actualValues}"><fmt:message key="encounter.guidelinedetail.none"/></c:when>
+                    <c:otherwise>${carlos:forHtml(conditionRow.actualValues)}</c:otherwise>
                 </c:choose>
             </td>
             <td style="text-align: center;">
                 <c:choose>
-                    <c:when test="${conditionResult.result == true}">
+                    <c:when test="${conditionRow.passed}">
                         <span class="good"><fmt:message key="encounter.guidelinelist.passed"/></span>
                     </c:when>
                     <c:otherwise>
@@ -138,7 +113,8 @@ Conditions:
         </tr>
     </c:forEach>
 </table>
-<input type="button" value="<fmt:message key="encounter.guidelinedetail.btnlistguideline"/>"
-       onclick="document.location='guidelineAction?method=list&demographic_no=${carlos:forJavaScript(demographic_no)}&provider_no=${carlos:forJavaScript(provider_no)}'">
+<button type="button"
+        data-on-click="navigate"
+        data-url="${pageContext.request.contextPath}${carlos:forHtmlAttribute(page.guidelineListUrl)}">${carlos:forHtml(btnListGuidelines)}</button>
 </body>
 </html>

@@ -8,7 +8,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -20,7 +23,6 @@ import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao;
 import io.github.carlos_emr.carlos.commn.dao.CountryCodeDao;
-import io.github.carlos_emr.carlos.commn.dao.CtlRelationshipsDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicContactDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
@@ -40,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
+import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Consent;
 import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.Contact;
@@ -50,15 +53,19 @@ import io.github.carlos_emr.carlos.commn.model.LookupList;
 import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
-import io.github.carlos_emr.carlos.commn.web.Contact2Action;
+import io.github.carlos_emr.carlos.commn.model.WaitingListName;
+import io.github.carlos_emr.carlos.commn.service.ContactDirectoryService;
+import io.github.carlos_emr.carlos.demographic.cdsexport.assembler.CdsExportViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.demographic.data.ProvinceNames;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.pageUtil.CareTeamProviderOptions;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditHelper;
+import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditPageViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditVersion;
 import io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordCountries;
+import io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordReadViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.pageUtil.Util;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
 import io.github.carlos_emr.carlos.managers.DayWorkSchedule;
@@ -68,12 +75,15 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import io.github.carlos_emr.carlos.programs.service.ProgramReferralManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.BuildInfo;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import org.apache.commons.lang3.StringUtils;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -124,24 +134,27 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
  *       roster status code the bundle does not know as the stored code.</li>
  * </ul>
  *
- * <p>The request holds what {@code DemographicEdit2Action} sets (its lines 351-426), with its DAOs
+ * <p>The request holds what {@code DemographicEditController} sets (its lines 351-426), with its DAOs
  * and managers as mocks. The configuration is the bundled {@code carlos.properties}, with the keys
  * these assertions depend on pinned on the shared {@code CarlosProperties} for this class and their
  * raw values put back afterwards, as other tests of that singleton do: the three custom fields
  * {@code demographicExt}/{@code demographicExtForm} configure (neither has a bundled value), and
  * the bundled values of the sections read here. Only three includes are stand-ins: the patient
- * search route {@code ViewZdemographicFullTitleSearch} (a Struts action) and the two
+ * search route {@code ViewZdemographicFullTitleSearch} (a page controller) and the two
  * health-care-team fragments, which load their own data.</p>
  *
- * <p>The webapp loader gives {@code Contact2Action} and {@code demographic.pageUtil.Util}
- * fixture-local copies of their static DAOs. {@code OtherIdManager} is called only for
+ * <p>The webapp loader gives {@code demographic.pageUtil.Util} fixture-local copies of its static
+ * DAOs. {@code OtherIdManager} is called only for
  * {@code meditech_id}, which is pinned off so these pages never initialise it.</p>
  */
 @Tag("integration")
 @Tag("demographic")
 class MasterRecordEditPageJspIntegrationTest {
     private static MasterRecordViewModelAssembler pages;
+    private static MasterRecordReadViewModelAssembler readViewAssembler;
+    private static ScheduleTemplateCodeDao templateCodes;
     private static final String PAGE = "/WEB-INF/jsp/demographic/edit.jsp";
+    private static final String PHONE_POSTBACK = "/WEB-INF/jsp/demographic/phonePostback.jsp";
     private static final String PATIENT = "1001";
     private static final String PROVIDER = "999998";
     private static final String NURSE = "999997";
@@ -222,13 +235,14 @@ class MasterRecordEditPageJspIntegrationTest {
         when(merged.findCurrentByMergedTo(1001)).thenReturn(List.of(readable, restricted));
         when(merged.findCurrentByMergedTo(1002)).thenReturn(List.of(nested));
         var access = mock(SecurityInfoManager.class);
+        when(access.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull(String.class))).thenReturn(true);
         when(access.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), any(String.class)))
                 .thenAnswer(call -> !"1004".equals(call.getArgument(3)));
         when(access.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         AppointmentManager appointments = mock(AppointmentManager.class);
         when(appointments.getNextAppointmentDate(any(Integer.class))).thenReturn("2026-12-01");
         pages = new MasterRecordViewModelAssembler(new DemographicMergeResolver(merged), access, appointments,
-                mock(ProgramManager2.class), mock(UserPropertyDAO.class));
+                mock(ProgramManager2.class), mock(UserPropertyDAO.class), mock(CdsExportViewModelAssembler.class));
         ScheduleManager schedules = mock(ScheduleManager.class);
         when(schedules.getDayWorkSchedule(eq(PROVIDER), any(Calendar.class))).thenAnswer(call -> {
             Calendar start = (Calendar) call.getArgument(1, Calendar.class).clone();
@@ -240,10 +254,23 @@ class MasterRecordEditPageJspIntegrationTest {
         });
         when(schedules.getOccupiedMinutes(eq(PROVIDER), any(java.util.Date.class))).thenReturn(new BitSet());
 
+        ScheduleTemplateCodeDao scheduleTemplateCodes = mock(ScheduleTemplateCodeDao.class);
+        var code = new ScheduleTemplateCode();
+        code.setCode('A');
+        code.setDuration("15");
+        when(scheduleTemplateCodes.findTemplateCodes()).thenReturn(List.of(code));
+        templateCodes = scheduleTemplateCodes;
+        ProviderDao recordedProviders = recordedProviders();
+        ContactDirectoryService contactDirectoryService = new ContactDirectoryService(contacts,
+                mock(ProfessionalContactDao.class), demographicContacts, mock(DemographicDao.class),
+                mock(ProviderDao.class), mock(ProfessionalSpecialistDao.class), mock(ContactSpecialtyDao.class));
+        readViewAssembler = new MasterRecordReadViewModelAssembler(mock(DemographicExtDao.class), recordedProviders,
+                scheduleTemplateCodes, schedules, mock(DemographicManager.class), demographicContacts,
+                contactDirectoryService, access, mock(ProgramReferralManager.class));
+
         server = JspRenderServer.builder(directory)
-                .isolateClass(Contact2Action.class)
                 .isolateClass(Util.class)
-                .jsp(PAGE)
+                .jsp(PAGE, PHONE_POSTBACK)
                 .file("/WEB-INF/jsp/demographic/displayHealthCareTeam.jsp", "<div id=\"stand-in-health-care-team\"></div>\n")
                 .file("/WEB-INF/jsp/demographic/manageHealthCareTeam.jsp", "<div id=\"stand-in-manage-health-care-team\"></div>\n")
                 .servlet("/demographic/ViewZdemographicFullTitleSearch", new HttpServlet() {
@@ -261,16 +288,13 @@ class MasterRecordEditPageJspIntegrationTest {
                 .bean(ScheduleManager.class, schedules)
                 .bean(PartialDateDao.class, mock(PartialDateDao.class))
                 .bean(ProgramManager.class, servicePrograms())
-                // Contact2Action's nine static fields.
+                .bean(ContactDirectoryService.class, contactDirectoryService)
                 .bean(ContactDao.class, contacts)
-                .bean(ProfessionalContactDao.class, mock(ProfessionalContactDao.class))
                 .bean(DemographicContactDao.class, demographicContacts)
                 .bean(DemographicDao.class, mock(DemographicDao.class))
                 .bean(DemographicManager.class, mock(DemographicManager.class))
-                .bean(ProviderDao.class, recordedProviders())
+                .bean(ProviderDao.class, recordedProviders)
                 .bean(ProfessionalSpecialistDao.class, mock(ProfessionalSpecialistDao.class))
-                .bean(ContactSpecialtyDao.class, mock(ContactSpecialtyDao.class))
-                .bean(CtlRelationshipsDao.class, mock(CtlRelationshipsDao.class))
                 .start();
     }
 
@@ -297,6 +321,59 @@ class MasterRecordEditPageJspIntegrationTest {
     void shouldOfferNoExport_whenTheOperatorCanReadChartsButCannotExport() throws Exception {
         Document html = openMasterRecord();
         assertThat(html.select("[data-url*=/form/cdsExport], [data-url*=/demographic/DemographicExport]")).isEmpty();
+    }
+
+    private enum ExportAvailability { ENABLED, REFUSED, DISABLED, UNAVAILABLE }
+
+    @ParameterizedTest
+    @CsvSource({"false,ENABLED", "false,REFUSED", "false,DISABLED", "false,UNAVAILABLE",
+            "true,ENABLED", "true,REFUSED", "true,DISABLED", "true,UNAVAILABLE"})
+    void shouldUseOneExportDecisionForBothButtons_onTheRecordAndPhonePostback(
+            boolean phonePostback, ExportAvailability availability) throws Exception {
+        var access = mock(SecurityInfoManager.class);
+        when(access.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull(String.class))).thenReturn(true);
+        when(access.hasPrivilege(any(LoggedInInfo.class), eq("_cds_export"), eq("w"), isNull(String.class)))
+                .thenReturn(availability != ExportAvailability.REFUSED);
+        var exports = mock(CdsExportViewModelAssembler.class);
+        if (availability == ExportAvailability.UNAVAILABLE) {
+            when(exports.submissionEnabled()).thenThrow(new IllegalStateException("FAKE unavailable"));
+        } else {
+            when(exports.submissionEnabled()).thenReturn(availability == ExportAvailability.ENABLED);
+        }
+        var assembler = new MasterRecordViewModelAssembler(new DemographicMergeResolver(mock(DemographicMergedDao.class)),
+                access, mock(AppointmentManager.class), mock(ProgramManager2.class), mock(UserPropertyDAO.class), exports);
+        var page = server.request(phonePostback ? PHONE_POSTBACK : PAGE).parameter("demographic_no", PATIENT);
+        if (phonePostback) {
+            page.post().parameter("phone", "FAKE-invalid");
+        }
+        Document html = page.render(request -> {
+            prepareMasterRecord(request, assembler);
+            if (phonePostback) {
+                request.setAttribute("patientPhoneEdit", true);
+                request.setAttribute("phoneMessagesByInput", Map.of("phone", "FAKE invalid phone"));
+            }
+        }).assertOk().document();
+
+        assertThat(html.getElementById("updatedelete")).isNotNull();
+        if (phonePostback) {
+            assertThat(html.expectFirst("#updatedelete input[name=phone]").val()).isEqualTo("FAKE-invalid");
+        }
+        assertThat(html.select("[data-url*=/demographic/DemographicExport], [data-url*=/demographic/eRourkeExport]")).isEmpty();
+        var buttons = html.select("[data-url*=/form/cdsExport]");
+        if (availability == ExportAvailability.ENABLED) {
+            String link = JspRenderServer.CONTEXT_PATH + "/form/cdsExport#patient=" + PATIENT;
+            assertThat(buttons.eachAttr("data-url")).containsExactly(link, link);
+            assertThat(buttons).allMatch(button -> button.is("input[type=button][data-record-click=open]"));
+            assertThat(buttons.first().closest(".record-actions")).isNotNull();
+            assertThat(buttons.last().hasClass("btn-toolbar-secondary")).isTrue();
+        } else {
+            assertThat(buttons).isEmpty();
+        }
+        if (availability == ExportAvailability.REFUSED) {
+            verifyNoInteractions(exports);
+        } else {
+            verify(exports).submissionEnabled();
+        }
     }
 
     @Test
@@ -661,6 +738,7 @@ class MasterRecordEditPageJspIntegrationTest {
                 .render(request -> {
                     prepareMasterRecord(request);
                     request.setAttribute("appointment", "501");
+                    assembleViewModels(request);
                 }).assertOk().document();
 
         assertThat(html.expectFirst("a[data-popup=chart]").attr("href"))
@@ -675,7 +753,8 @@ class MasterRecordEditPageJspIntegrationTest {
         assertThat(banner.text()).contains(HIN, VER, "1980-02-03", "2026-12-01").doesNotContain("???");
         assertThat(banner.select(".fake-injected")).isEmpty();
         assertThat(html.select("script[defer][src$=/js/demographic/master-record.js]")).hasSize(1);
-        assertThat(html.select("link[href$=/demographic/demographiceditdemographic.css]")).hasSize(1);
+        assertThat(html.select("link[href=\"" + JspRenderServer.CONTEXT_PATH
+                + "/demographic/demographiceditdemographic.css?v=" + BuildInfo.assetVersion() + "\"]")).hasSize(1);
         assertThat(html.select("#swipeButton, #swipeButtonBottom, #updateButton input[type=submit]")).hasSize(3);
         assertThat(html.select(".demo-toolbar button[type=button]"))
                 .extracting(Element::id).containsExactly("masterRecordSearch", "toggleEmptyFields", "editBtn", "closeBtn");
@@ -693,7 +772,8 @@ class MasterRecordEditPageJspIntegrationTest {
         when(access.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), eq("1000"))).thenReturn(true);
         when(access.isAllowedAccessToPatientRecord(any(), eq(1000))).thenReturn(true);
         var sourcePages = new MasterRecordViewModelAssembler(new DemographicMergeResolver(merged), access,
-                mock(AppointmentManager.class), mock(ProgramManager2.class), mock(UserPropertyDAO.class));
+                mock(AppointmentManager.class), mock(ProgramManager2.class), mock(UserPropertyDAO.class),
+                mock(CdsExportViewModelAssembler.class));
         Document html = server.request(PAGE)
                 .parameter("demographic_no", PATIENT)
                 .render(request -> prepareMasterRecord(request, sourcePages))
@@ -729,7 +809,8 @@ class MasterRecordEditPageJspIntegrationTest {
         current.setProgramId(42L);
         when(programs.getCurrentProgramInDomain(any(), eq(PROVIDER))).thenReturn(current);
         var eligible = new MasterRecordViewModelAssembler(new DemographicMergeResolver(mock(DemographicMergedDao.class)),
-                mock(SecurityInfoManager.class), mock(AppointmentManager.class), programs, mock(UserPropertyDAO.class));
+                mock(SecurityInfoManager.class), mock(AppointmentManager.class), programs, mock(UserPropertyDAO.class),
+                mock(CdsExportViewModelAssembler.class));
         Document included = server.request(PAGE).parameter("demographic_no", PATIENT)
                 .render(request -> prepareMasterRecord(request, eligible)).assertOk().document();
         assertThat(included.select("#consent li")).hasSize(excluded.select("#consent li").size() + 3);
@@ -758,6 +839,7 @@ class MasterRecordEditPageJspIntegrationTest {
                 .render(request -> {
                     prepareMasterRecord(request);
                     request.getSession().setAttribute("userrole", "receptionist");
+                    assembleViewModels(request);
                 }).assertOk().document();
         assertThat(page.select("#stand-in-patient-search, #searchTable, #masterRecordSearch")).isEmpty();
         assertThat(page.select("#updatedelete, #editBtn, #toggleEmptyFields")).hasSize(3);
@@ -793,9 +875,10 @@ class MasterRecordEditPageJspIntegrationTest {
             prepareMasterRecord(request);
             Demographic patient = (Demographic) request.getAttribute("demographic");
             change.accept(patient);
-            // As DemographicEdit2Action resolves the country on offer.
+            // As DemographicEditController resolves the country on offer.
             request.setAttribute("selectedCountry", COUNTRIES.stream()
                     .filter(country -> country.countryId().equals(patient.getCountryOfOrigin())).findFirst().orElse(null));
+            assembleViewModels(request);
         }).assertOk().document();
         return (FormElement) html.getElementById("updatedelete");
     }
@@ -812,6 +895,7 @@ class MasterRecordEditPageJspIntegrationTest {
                 values.put("PHU", stored);
                 request.setAttribute("demoExt", values);
                 request.setAttribute("phuLookupList", units);
+                assembleViewModels(request);
             }).assertOk().document();
             return (FormElement) html.getElementById("updatedelete");
         } finally {
@@ -852,7 +936,7 @@ class MasterRecordEditPageJspIntegrationTest {
                 .document();
     }
 
-    /** The session a doctor's login leaves, and the request DemographicEdit2Action builds for this patient. */
+    /** The session a doctor's login leaves, and the request DemographicEditController builds for this patient. */
     private static void prepareMasterRecord(HttpServletRequest request) {
         prepareMasterRecord(request, pages);
     }
@@ -885,11 +969,6 @@ class MasterRecordEditPageJspIntegrationTest {
         DemographicDao demographics = mock(DemographicDao.class);
         when(demographics.getRosterStatuses()).thenReturn(List.of(ROSTER_STATUS));
         when(demographics.search_ptstatus()).thenReturn(List.of(PATIENT_STATUS));
-        ScheduleTemplateCodeDao templateCodes = mock(ScheduleTemplateCodeDao.class);
-        var code = new ScheduleTemplateCode();
-        code.setCode('A');
-        code.setDuration("15");
-        when(templateCodes.findTemplateCodes()).thenReturn(List.of(code));
         WaitingListDao waitingLists = mock(WaitingListDao.class);
         when(waitingLists.search_wlstatus(any(Integer.class))).thenReturn(List.of());
 
@@ -911,7 +990,7 @@ class MasterRecordEditPageJspIntegrationTest {
         request.setAttribute("doctors", doctors);
         request.setAttribute("nurses", nurses);
         request.setAttribute("midwifes", midwifes);
-        // The five care-team lists, built as DemographicEdit2Action builds them (#7003). Every
+        // The five care-team lists, built as DemographicEditController builds them (#7003). Every
         // provider assigned here is in its list, so the record lookup is never consulted.
         request.setAttribute("mrpOptions", CareTeamProviderOptions.of(doctors, patient.getProviderNo(), no -> null));
         request.setAttribute("nurseOptions", CareTeamProviderOptions.of(nurses, cust.getNurse(), no -> null));
@@ -938,7 +1017,7 @@ class MasterRecordEditPageJspIntegrationTest {
         request.setAttribute("lookupListManager", mock(LookupListManager.class));
         request.setAttribute("consentTypes", List.of());
         request.setAttribute("patientConsents", List.of());
-        // DemographicEdit2Action derives the referral doctor from family_doctor and the rest from demographiccust.
+        // DemographicEditController derives the referral doctor from family_doctor and the rest from demographiccust.
         request.setAttribute("rd", REFERRAL_NAME);
         request.setAttribute("rdohip", REFERRAL_NO);
         request.setAttribute("family_doc", "");
@@ -966,6 +1045,109 @@ class MasterRecordEditPageJspIntegrationTest {
         request.setAttribute("admissionManager", mock(AdmissionManager.class));
         request.setAttribute("ccDAO", mock(CountryCodeDao.class));
         request.setAttribute("providerDao", mock(ProviderDao.class));
+        assembleViewModels(request);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void assembleViewModels(HttpServletRequest request) {
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request.getSession());
+        Demographic patient = (Demographic) request.getAttribute("demographic");
+        Map<String, String> extensions = (Map<String, String>) request.getAttribute("demoExt");
+        List<Admission> serviceAdmissions = (List<Admission>) request.getAttribute("serviceAdmissions");
+        MasterRecordCountries.Option selectedCountry =
+                request.getAttribute("selectedCountry") instanceof MasterRecordCountries.Option opt ? opt : null;
+        String number = (String) request.getAttribute("demographic_no");
+        String birthYear = (String) request.getAttribute("birthYear");
+        String birthMonth = (String) request.getAttribute("birthMonth");
+        String birthDate = (String) request.getAttribute("birthDate");
+        String dateString = (String) request.getAttribute("dateString");
+        String userFirstName = StringUtils.defaultString((String) request.getAttribute("userfirstname"));
+        String userLastName = StringUtils.defaultString((String) request.getAttribute("userlastname"));
+        String rd = (String) request.getAttribute("rd");
+        String rdohip = (String) request.getAttribute("rdohip");
+        String resident = (String) request.getAttribute("resident");
+        String nurse = (String) request.getAttribute("nurse");
+        String midwife = (String) request.getAttribute("midwife");
+        String alert = (String) request.getAttribute("alert");
+        String notes = (String) request.getAttribute("notes");
+        String privacyConsent = (String) request.getAttribute("privacyConsent");
+        String informedConsent = (String) request.getAttribute("informedConsent");
+        String usSigned = (String) request.getAttribute("usSigned");
+        boolean privateConsentEnabled = Boolean.TRUE.equals(request.getAttribute("privateConsentEnabled"));
+        String phuName = (String) request.getAttribute("phuName");
+        String fnCommunity = (String) request.getAttribute("fncommunity");
+        DemographicDao demographics = (DemographicDao) request.getAttribute("demographicDao");
+        WaitingListDao waitingLists = (WaitingListDao) request.getAttribute("waitingListDao");
+        LookupList phuLookupList = (LookupList) request.getAttribute("phuLookupList");
+        List<WaitingListName> selectableWaitingLists =
+                (List<WaitingListName>) request.getAttribute("selectableWaitingLists");
+
+        request.setAttribute("readView", readViewAssembler.assemble(new MasterRecordReadViewModelAssembler.Context(
+                login,
+                request.getLocale(),
+                request.getContextPath(),
+                number,
+                patient,
+                extensions,
+                serviceAdmissions,
+                selectedCountry == null ? "" : selectedCountry.countryName(),
+                birthYear,
+                birthMonth,
+                birthDate,
+                dateString,
+                userFirstName,
+                userLastName,
+                rd,
+                rdohip,
+                resident,
+                nurse,
+                midwife,
+                notes,
+                privacyConsent,
+                informedConsent,
+                usSigned,
+                privateConsentEnabled,
+                phuName,
+                fnCommunity)));
+
+        SecObjPrivilegeDao roleRights = rights();
+        String role = String.valueOf(request.getSession().getAttribute("userrole"));
+        SecurityInfoManager editAccess = mock(SecurityInfoManager.class);
+        when(editAccess.hasPrivilege(any(), any(), any(), isNull())).thenAnswer(call -> {
+            String objectName = call.getArgument(1);
+            return roleRights.findByObjectNames(List.of(objectName)).stream()
+                    .anyMatch(grant -> role.equals(grant.getId().getRoleUserGroup()));
+        });
+        DemographicEditPageViewModelAssembler editPageAssembler = new DemographicEditPageViewModelAssembler(
+                editAccess, demographics, mock(ProfessionalSpecialistDao.class), waitingLists);
+        request.setAttribute("editPage", editPageAssembler.assemble(
+                request.getContextPath(),
+                request.getLocale(),
+                login,
+                CarlosProperties.getInstance(),
+                patient,
+                extensions,
+                birthYear,
+                birthMonth,
+                birthDate,
+                rd,
+                rdohip,
+                alert,
+                notes,
+                usSigned,
+                privacyConsent,
+                informedConsent,
+                phuLookupList,
+                selectableWaitingLists,
+                (String) request.getAttribute("prov"),
+                (String) request.getAttribute("curProvider_no"),
+                request.getAttribute("userfirstname"),
+                request.getAttribute("userlastname"),
+                (String) request.getAttribute("apptProvider"),
+                (String) request.getAttribute("appointment"),
+                dateString,
+                (String) request.getAttribute("noteReason"),
+                Boolean.TRUE.equals(request.getAttribute("isMobileOptimized"))));
     }
 
     /** An answer to a FAKE consent type: agreed on 1 December, or refused on 2 December. */
@@ -1053,7 +1235,7 @@ class MasterRecordEditPageJspIntegrationTest {
         return extensions;
     }
 
-    /** An external personal contact; Contact2Action.fillContactNames takes its name from ContactDao. */
+    /** An external personal contact; ContactDirectoryService takes its name from ContactDao. */
     private static DemographicContact contact() {
         DemographicContact contact = new DemographicContact();
         contact.setDemographicNo(Integer.parseInt(PATIENT));

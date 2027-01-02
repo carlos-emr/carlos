@@ -7,10 +7,16 @@ package io.github.carlos_emr.carlos.encounter.display;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.admin.web.EchartDisplaySettingsController;
+import io.github.carlos_emr.carlos.casemgmt.web.ChartNotesViewModel;
+import io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService;
+import io.github.carlos_emr.carlos.chartspace.ChartSpacePreset;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -18,6 +24,7 @@ import io.github.carlos_emr.carlos.commn.model.SystemPreferences.ECHART_CALCULAT
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
@@ -73,14 +80,21 @@ class EchartCalculatorsJspIntegrationTest {
     static void startServer() throws Exception {
         EchartDisplayPreferenceResolver preferences = mock(EchartDisplayPreferenceResolver.class);
         when(preferences.resolve(PROVIDER)).thenReturn(EchartDisplayPreferences.defaults());
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), eq("_admin"), eq("r"), isNull())).thenReturn(true);
+        ChartSpaceLayoutService layouts = mock(ChartSpaceLayoutService.class);
+        when(layouts.clinicDefault()).thenReturn(
+                new ChartSpaceLayoutService.ClinicDefault(ChartSpacePreset.DEFAULT, false, false));
         server = JspRenderServer.builder(directory)
                 .jsp(CHART_NOTES, CALCULATORS, SETTINGS)
-                .grantRole("doctor", "x")
+                .grantRole("doctor", "x", rights)
                 .bean(DemographicManager.class, demographics)
                 .bean(ProgramManager2.class, mock(ProgramManager2.class))
                 .bean(EchartDisplayPreferenceResolver.class, preferences)
                 .bean(CdsSourceFieldPresenceResolver.class, mock(CdsSourceFieldPresenceResolver.class))
                 .bean(EchartCalculatorResolver.class, new EchartCalculatorResolver(switches))
+                .controller(EchartDisplaySettingsController.class, () -> new EchartDisplaySettingsController(switches,
+                        layouts, new EchartCalculatorResolver(switches), mock(EchartClinicSettingsPersister.class)))
                 .start();
     }
 
@@ -172,26 +186,33 @@ class EchartCalculatorsJspIntegrationTest {
                 .header("Accept-Language", "en")
                 .parameter("sex", hostileSex)
                 .parameter("age", "40")
-                .render(EchartCalculatorsJspIntegrationTest::signIn)
+                .render(request -> {
+                    signIn(request);
+                    request.setAttribute("enabledCalculators", new EchartCalculatorResolver(switches).enabledCalculators());
+                    request.setAttribute("patientSex", hostileSex);
+                    request.setAttribute("patientAge", "40");
+                })
                 .assertOk();
 
         Elements links = page.document().select("td.menuLayer a");
         assertThat(links.eachText()).containsExactlyElementsOf(labels(EchartCalculator.values()));
         String sexAndAge = "?sex=" + SafeEncode.forUriComponent(hostileSex) + "&age=40";
         assertThat(sexAndAge).doesNotContain("'").doesNotContain(")");
-        assertThat(links.eachAttr("onclick")).containsExactly(
-                pops(650, 775, "https://www.mcw.edu/calculators/body-mass-index", "BodyMassIndex"),
-                pops(525, 775, JspRenderServer.CONTEXT_PATH
+        assertThat(links.eachAttr("data-on-click")).containsOnly("encounter.calculator.open");
+        assertThat(links.eachAttr("href")).containsExactly(
+                "https://www.mcw.edu/calculators/body-mass-index",
+                JspRenderServer.CONTEXT_PATH
                         + "/encounter/calculators/ViewCoronaryArteryDiseaseRiskPrediction" + sexAndAge,
-                        "CoronaryArteryDiseaseRisk"),
-                pops(525, 775, "https://cvrisk.mvm.ed.ac.uk/calculator/calc.asp", "CVRisk"),
-                pops(525, 775, JspRenderServer.CONTEXT_PATH + "/encounter/calculators/ViewOsteoporoticFracture"
-                        + sexAndAge, "OsteoporoticFracture"),
-                pops(650, 775, "https://www.mcw.edu/calculators/pregnancy-date", "PregancyCalculator"),
-                pops(400, 500, JspRenderServer.CONTEXT_PATH + "/encounter/calculators/ViewSimpleCalculator",
-                        "SimpleCalc"),
-                pops(650, 775, JspRenderServer.CONTEXT_PATH + "/encounter/calculators/ViewGeneralCalculators",
-                        "GeneralConversions"));
+                "https://cvrisk.mvm.ed.ac.uk/calculator/calc.asp",
+                JspRenderServer.CONTEXT_PATH + "/encounter/calculators/ViewOsteoporoticFracture" + sexAndAge,
+                "https://www.mcw.edu/calculators/pregnancy-date",
+                JspRenderServer.CONTEXT_PATH + "/encounter/calculators/ViewSimpleCalculator",
+                JspRenderServer.CONTEXT_PATH + "/encounter/calculators/ViewGeneralCalculators");
+        assertThat(links.eachAttr("data-popup-height")).containsExactly("650", "525", "525", "525", "650", "400", "650");
+        assertThat(links.eachAttr("data-popup-width")).containsExactly("775", "775", "775", "775", "775", "500", "775");
+        assertThat(links.eachAttr("data-window-name")).containsExactly(
+                "BodyMassIndex", "CoronaryArteryDiseaseRisk", "CVRisk", "OsteoporoticFracture",
+                "PregancyCalculator", "SimpleCalc", "GeneralConversions");
         assertThat(page.body()).doesNotContain("riskcalc").doesNotContain("alert(1)");
     }
 
@@ -201,7 +222,10 @@ class EchartCalculatorsJspIntegrationTest {
 
         Document list = server.request(CALCULATORS)
                 .header("Accept-Language", "en")
-                .render(EchartCalculatorsJspIntegrationTest::signIn)
+                .render(request -> {
+                    signIn(request);
+                    request.setAttribute("enabledCalculators", new EchartCalculatorResolver(switches).enabledCalculators());
+                })
                 .assertOk()
                 .document();
 
@@ -214,25 +238,16 @@ class EchartCalculatorsJspIntegrationTest {
     void shouldTickTheSwitchedOnCalculators_onTheSettingsPage() throws Exception {
         store(Map.of(ECHART_CALCULATOR_KEYS.echart_calculator_cv_risk, false,
                 ECHART_CALCULATOR_KEYS.echart_calculator_simple, false));
-        // What EchartDisplaySettings2Action leaves for its view: every calculator and its switch.
-        Map<EchartCalculator, Boolean> availability = new EchartCalculatorResolver(switches).availability();
 
-        Document settings = server.request(SETTINGS)
+        Document settings = server.open("/admin/EchartDisplaySettings")
                 .header("Accept-Language", "en")
-                .render(request -> {
-                    signIn(request);
-                    request.setAttribute("displayOceanUI", false);
-                    request.setAttribute("calculatorAvailability", availability);
-                    request.setAttribute("saved", false);
-                })
+                .render(_ -> { })
                 .assertOk()
                 .document();
 
         Element form = settings.selectFirst("form[name=echartDisplaySettingsForm]");
         assertThat(form.attr("method")).isEqualTo("post");
-        assertThat(form.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/admin/EchartDisplaySettings");
-        // The marker EchartDisplaySettings2Action needs before it reads unticked boxes as "off".
-        assertThat(form.select("input[type=hidden][name=calculatorSwitches]")).hasSize(1);
+        assertThat(form.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/admin/EchartDisplaySettingsSave");
         Elements boxes = form.select("input[type=checkbox][name=calculator]");
         assertThat(boxes.eachAttr("value")).containsExactlyElementsOf(
                 Arrays.stream(EchartCalculator.values()).map(Enum::name).toList());
@@ -253,7 +268,14 @@ class EchartCalculatorsJspIntegrationTest {
         Document chart = server.request(CHART_NOTES)
                 .header("Accept-Language", "en")
                 .parameter("demographicNo", PATIENT)
-                .render(EchartCalculatorsJspIntegrationTest::signIn)
+                .render(request -> {
+                    signIn(request);
+                    request.setAttribute("page", ChartNotesViewModel.assemble(
+                            request, LoggedInInfo.getLoggedInInfoFromSession(request), PATIENT, null,
+                            demographics, mock(ProgramManager2.class),
+                            new EchartCalculatorResolver(switches),
+                            null, switches));
+                })
                 .assertOk()
                 .document();
         assertThat(chart.select("script[src$=/js/chartNotes.js][integrity^=sha384-]")).hasSize(1);

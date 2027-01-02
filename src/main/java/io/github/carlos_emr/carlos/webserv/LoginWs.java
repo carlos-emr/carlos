@@ -38,6 +38,8 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.NotAuthorisedException;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.LoginResultTransfer;
@@ -57,6 +59,15 @@ public class LoginWs extends AbstractWs {
     @Autowired
     private ProviderDao providerDao = null;
 
+    @Autowired
+    private SecurityManager securityManager;
+
+    @Autowired
+    private AccountLivenessResolver accountLivenessResolver;
+
+    @Autowired
+    private SoapTokenService soapTokenService;
+
     /**
      * @throws NotAuthorisedException if the password is incorrect or the account may not sign in
      *                                over SOAP (see {@link WsUtils#checkAuthenticationAndSetLoggedInInfo})
@@ -73,11 +84,12 @@ public class LoginWs extends AbstractWs {
 
         if (securities.size() > 0) security = securities.get(0);
 
-        if (WsUtils.checkAuthenticationAndSetLoggedInInfo(getHttpServletRequest(), userName, security, password)) {
+        if (WsUtils.checkAuthenticationAndSetLoggedInInfo(getHttpServletRequest(), userName, security, password,
+                providerDao, securityManager, accountLivenessResolver, soapTokenService)) {
             LoginResultTransfer result = new LoginResultTransfer();
             result.setSecurityId(security.getSecurityNo());
 
-            String securityToken = WsUtils.generateSecurityToken(security);
+            String securityToken = WsUtils.generateSecurityToken(security, soapTokenService);
             result.setSecurityTokenKey(securityToken);
 
             return (result);
@@ -100,11 +112,12 @@ public class LoginWs extends AbstractWs {
 
         if (securities.size() > 0) security = securities.get(0);
 
-        if (WsUtils.checkAuthenticationAndSetLoggedInInfo(getHttpServletRequest(), userName, security, password)) {
+        if (WsUtils.checkAuthenticationAndSetLoggedInInfo(getHttpServletRequest(), userName, security, password,
+                providerDao, securityManager, accountLivenessResolver, soapTokenService)) {
             LoginResultTransfer2 result = new LoginResultTransfer2();
             result.setSecurityId(security.getSecurityNo());
 
-            String securityToken = WsUtils.generateSecurityToken(security);
+            String securityToken = WsUtils.generateSecurityToken(security, soapTokenService);
             result.setSecurityTokenKey(securityToken);
 
             if (security.getProviderNo() != null) {

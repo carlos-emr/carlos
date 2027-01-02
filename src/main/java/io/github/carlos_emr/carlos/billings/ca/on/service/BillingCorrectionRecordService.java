@@ -28,7 +28,6 @@ import java.sql.Timestamp;
 import java.text.ParseException;
 import java.util.Date;
 import java.util.List;
-import java.util.Objects;
 import java.util.Map;
 import java.util.Properties;
 import java.util.ArrayList;
@@ -54,7 +53,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.BillingMoney;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
-import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingProviderDto;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 /**
@@ -69,7 +67,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * malformed value aborts the {@code @Transactional} unit-of-work rather
  * than silently writing zero.</p>
  *
- * <p>Web security is enforced at the action layer before invocation.</p>
+ * <p>This service does not check rights: it trusts the controller to have done so.</p>
  *
  * @since 2006-12-24
  */
@@ -152,128 +150,6 @@ public class BillingCorrectionRecordService {
      */
     public List getBillingRejectList(String id) {
         List ret = correctionPersister.getBillingRejectList(id);
-        return ret;
-    }
-
-    // compare the obj first, push old record to repo if needed.
-    /**
-     * Updates billing claim header.
-     *
-     * @param ch1Obj BillingClaimHeaderDto
-     * @param requestData HttpServletRequest
-     * @return boolean
-     */
-    public boolean updateBillingClaimHeader(BillingClaimHeaderDto ch1Obj,
-                                            HttpServletRequest requestData) {
-        BillingClaimHeaderDto ch1DataBackup = new BillingClaimHeaderDto(ch1Obj);
-
-        boolean ret = true;
-        String status;
-        if (isChangedBillingClaimHeader(ch1Obj, requestData)) {
-
-            status = requestData.getParameter("status").substring(0, 1);
-            if (status.equals("S") && !ch1Obj.getStatus().equals(status)) {
-                this.updateExt("payDate", requestData);
-            }
-            ch1Obj = ch1Obj.withStatus(status);
-
-            if (requestData.getParameter("status").substring(0, 1).equals("N")) {
-                ch1Obj = ch1Obj.withPayProgram("NOT");
-            }
-
-            ch1Obj = ch1Obj.withReferralNumber(requestData.getParameter("rdohip"));
-            ch1Obj = ch1Obj.withVisitType(requestData.getParameter("visittype"));
-
-            ch1Obj = ch1Obj.withAdmissionDate(requestData.getParameter("xml_vdate"));
-            ch1Obj = ch1Obj.withFacilityNumber(requestData.getParameter("clinic_ref_code"));
-            ch1Obj = ch1Obj.withManualReview(requestData.getParameter("m_review") == null ? ""
-                    : "Y");
-            ch1Obj = ch1Obj.withBillingDate(requestData
-                    .getParameter("xml_appointment_date"));
-            ch1Obj = ch1Obj.withProviderNo(requestData.getParameter("provider_no"));
-            ch1Obj = ch1Obj.withComment(requestData.getParameter("comment"));
-
-            // provider_ohip_no update as well
-            BillingProviderDto otemp = lookupService
-                    .getProviderObj(requestData.getParameter("provider_no"));
-            ch1Obj = ch1Obj.withProviderOhipNo(otemp.getOhipNo());
-            ch1Obj = ch1Obj.withProviderRmaNo(otemp.getRmaNo());
-            LoggedInInfo liCreator = LoggedInInfo.getLoggedInInfoFromSession(requestData);
-            ch1Obj = ch1Obj.withCreator(liCreator != null ? liCreator.getLoggedInProviderNo() : null);
-
-            ch1Obj = ch1Obj.withClinic(requestData.getParameter("site"));
-
-            ch1Obj = ch1Obj.withProvince(requestData.getParameter("hc_type"));
-
-            ch1Obj = ch1Obj.withLocation(requestData.getParameter("xml_slicode"));
-
-            String submittedPayProgram = requestData.getParameter("payProgram");
-            // "N" is the legacy "do not bill" status; persisting NOT here
-            // keeps downstream third-party/private-claim checks from treating a
-            // stale UI pay-program selection as still active.
-            ch1Obj = ch1Obj.withPayProgram("N".equals(status) ? "NOT" : submittedPayProgram);
-            ret = correctionPersister.updateBillingClaimHeader(ch1Obj);
-
-            if (BillingONCHeader1.DELETED.equals(ch1Obj.getStatus())) {
-                // Cascade soft-delete to every line item under this header.
-                List<BillingONItem> billOnItems = billOnItemDao.getBillingItemByCh1Id(Integer.parseInt(ch1Obj.getId()));
-                for (BillingONItem billOnItem : billOnItems) {
-                    billOnItem.markDeleted();
-                    billOnItemDao.merge(billOnItem);
-                }
-            }
-        }
-
-        // set inactive 3rd party payment record if user switched from 3rd party
-        // to some other pay program
-        // Re-read the normalized value from the header first so the cleanup
-        // logic below uses the same pay-program that was just persisted.
-        String payProgram = ch1Obj.payProgram();
-        if (payProgram == null) {
-            payProgram = requestData.getParameter("payProgram");
-        }
-        if ("thirdParty".equals(requestData.getParameter("oldStatus"))
-                && ("HCP".equals(payProgram) || "RMB".equals(payProgram) || "WCB"
-                .equals(payProgram))) {
-            setInactive(BillingONExtDao.KEY_PAYMENT, requestData);
-            setInactive(BillingONExtDao.KEY_TOTAL, requestData);
-            setInactive(BillingONExtDao.KEY_DISCOUNT, requestData);
-            setInactive(BillingONExtDao.KEY_REFUND, requestData);
-            setInactive(BillingONExtDao.KEY_PAY_DATE, requestData);
-            setInactive(BillingONExtDao.KEY_CREDIT, requestData);
-            setInactive("billTo", requestData);
-        }
-
-        // 3rd party elements
-        if (payProgram != null && payProgram.matches(BillingOnConstants.BILLINGMATCHSTRING_3RDPARTY)) {
-            if (requestData.getParameter("payment") != null) {
-                // Accumulate via `&=` so any single update3rdPartyItem failure
-                // flips ret to false. Plain `=` would overwrite each prior
-                // result and silently drop partial-write failures upstream.
-                ret &= update3rdPartyItem(BillingONExtDao.KEY_DISCOUNT, requestData);
-                ret &= update3rdPartyItem(BillingONExtDao.KEY_TOTAL, requestData);
-                ret &= update3rdPartyItem(BillingONExtDao.KEY_PAYMENT, requestData);
-                ret &= update3rdPartyItem(BillingONExtDao.KEY_REFUND, requestData);
-                ret &= update3rdPartyItem(BillingONExtDao.KEY_PAY_DATE, requestData);
-                ret &= update3rdPartyItem(BillingONExtDao.KEY_CREDIT, requestData);
-                ch1Obj = ch1Obj.withPaid(requestData.getParameter("payment"));
-                ret &= correctionPersister.updateBillingClaimHeader(ch1Obj);
-            }
-
-            if (requestData.getParameter("billTo") != null) {
-                ret &= update3rdPartyItem("billTo", requestData);
-                ch1Obj = ch1Obj.withBillto(requestData.getParameter("billTo"));
-            }
-        }
-
-        if (isChangedBillingClaimHeader(ch1DataBackup, ch1Obj)) {
-            // add transaction log refer to https://github.com/oscaremr/oscar/issues/233
-            LoggedInInfo liTrans = LoggedInInfo.getLoggedInInfoFromSession(requestData);
-            BillingOnTransaction billTrans = billOnTransDao.getUpdateCheader1TransTemplate(ch1Obj,
-                    liTrans != null ? liTrans.getLoggedInProviderNo() : null);
-            billOnTransDao.persist(billTrans);
-        }
-
         return ret;
     }
 
@@ -498,109 +374,6 @@ public class BillingCorrectionRecordService {
         List recordObj = null;
         recordObj = getBillingRecordObj(ch1Id);
         return recordObj;
-    }
-
-    private boolean isChangedBillingClaimHeader(BillingClaimHeaderDto oldData, BillingClaimHeaderDto newData) {
-        if (oldData == null || newData == null) {
-            return false;
-        }
-        if (!java.util.Objects.equals(oldData.referralNumber(), newData.referralNumber())) return true;
-        if (!java.util.Objects.equals(oldData.getProvince(), newData.getProvince())) return true;
-        if (!java.util.Objects.equals(oldData.manualReview(), newData.manualReview())) return true;
-        if (!java.util.Objects.equals(oldData.billingDate(), newData.billingDate())) return true;
-        if (!java.util.Objects.equals(oldData.getStatus(), newData.getStatus())) return true;
-        if (!java.util.Objects.equals(oldData.payProgram(), newData.payProgram())) return true;
-        if (!java.util.Objects.equals(oldData.facilityNumber(), newData.facilityNumber())) return true;
-        if (!java.util.Objects.equals(oldData.getProviderNo(), newData.getProviderNo())) return true;
-        if (!java.util.Objects.equals(oldData.visitType(), newData.visitType())) return true;
-        if (!java.util.Objects.equals(oldData.admissionDate(), newData.admissionDate())) return true;
-        if (!java.util.Objects.equals(oldData.getLocation(), newData.getLocation())) return true;
-        if (!java.util.Objects.equals(oldData.getComment(), newData.getComment())) return true;
-        return !java.util.Objects.equals(oldData.getBillto(), newData.getBillto());
-    }
-
-    // sql - set key=value, key1=value1, ...
-    private boolean isChangedBillingClaimHeader(
-            BillingClaimHeaderDto existObj, HttpServletRequest request) {
-        boolean ret = false;
-        if (existObj == null)
-            return ret;
-        String temp = request.getParameter("m_review") == null ? "" : "Y";
-        if (existObj.getStatus() != null
-                && request.getParameter("status") != null
-                && !existObj.getStatus().equals(
-                request.getParameter("status").substring(0, 1)))
-            MiscUtils.getLogger().debug("status");
-        if (existObj.payProgram() != null
-                && !existObj.payProgram().equals(
-                request.getParameter("payProgram")))
-            MiscUtils.getLogger().debug("payProgram");
-        if (existObj.referralNumber() != null
-                && !existObj.referralNumber()
-                .equals(request.getParameter("rdohip")))
-            MiscUtils.getLogger().debug("rdohip");
-        if (existObj.visitType() != null
-                && !existObj.visitType().equals(
-                request.getParameter("visittype")))
-            MiscUtils.getLogger().debug("visittype");
-        if (existObj.admissionDate() != null
-                && !existObj.admissionDate().equals(
-                request.getParameter("xml_vdate")))
-            MiscUtils.getLogger().debug("xml_vdate");
-
-        if (existObj.facilityNumber() != null
-                && !existObj.facilityNumber().equals(
-                request.getParameter("clinic_ref_code")))
-            MiscUtils.getLogger().debug("facNum:" + existObj.facilityNumber());
-        if (existObj.manualReview() != null
-                && !existObj.manualReview().equals(temp))
-            MiscUtils.getLogger().debug(
-                    "|" + existObj.manualReview() + ":temp:" + temp + "|");
-        if (existObj.billingDate() != null
-                && !existObj.billingDate().equals(
-                request.getParameter("xml_appointment_date")))
-            MiscUtils.getLogger().debug("Billing_date");
-        if (existObj.getProviderNo() != null
-                && !existObj.getProviderNo().equals(
-                request.getParameter("provider_no")))
-            MiscUtils.getLogger().debug("getProvider_no");
-
-        if ((existObj.getStatus() != null
-                && request.getParameter("status") != null && !existObj
-                .getStatus().equals(
-                        request.getParameter("status").substring(0, 1)))
-                || (existObj.payProgram() != null && !existObj
-                .payProgram().equals(
-                        request.getParameter("payProgram")))
-                || (existObj.referralNumber() != null && !existObj.referralNumber()
-                .equals(request.getParameter("rdohip")))
-                || (existObj.visitType() != null && !existObj.visitType()
-                .equals(request.getParameter("visittype")))
-                || (existObj.admissionDate() != null && !existObj
-                .admissionDate().equals(
-                        request.getParameter("xml_vdate")))
-                || (existObj.facilityNumber() != null && !existObj
-                .facilityNumber().equals(
-                        request.getParameter("clinic_ref_code")))
-                || (existObj.manualReview() != null && !existObj
-                .manualReview().equals(temp))
-                || (existObj.billingDate() != null && !existObj
-                .billingDate().equals(
-                        request.getParameter("xml_appointment_date")))
-                || (existObj.getComment() != null && !existObj.getComment()
-                .equals(request.getParameter("comment")))
-                || (existObj.getProviderNo() != null && !existObj
-                .getProviderNo().equals(
-                        request.getParameter("provider_no")))
-                || (existObj.getLocation() != null && !existObj.getLocation()
-                .equals(request.getParameter("xml_slicode")))
-                || !Objects.equals(existObj.getClinic(),
-                request.getParameter("site"))
-                || (existObj.getProvince() != null && !existObj.getProvince()
-                .equals(request.getParameter("hc_type")))) {
-            ret = true;
-        }
-        return ret;
     }
 
     private BillingONItem changeItem(BillingClaimHeaderDto ch1Obj,
@@ -840,7 +613,26 @@ public class BillingCorrectionRecordService {
      * @return what happened; only {@link UnbillOutcome#DELETED} changed any data
      */
     public UnbillOutcome unbillClaim(int headerId, String providerNo) {
+        return unbill(cheader1Dao.findForUpdate(headerId), headerId, providerNo);
+    }
+
+    /**
+     * The same for a page that shows the claims of one patient. A claim of another patient is not found: the number does not
+     * come from that page then.
+     *
+     * @param demographicNo the patient whose claims the page shows
+     */
+    public UnbillOutcome unbillClaimOfPatient(int headerId, int demographicNo, String providerNo) {
         BillingONCHeader1 header = cheader1Dao.findForUpdate(headerId);
+        if (header != null && !Integer.valueOf(demographicNo).equals(header.getDemographicNo())) {
+            _logger.warn("Refused to unbill claim {}: it belongs to another patient than the page",
+                    LogSafe.sanitize(String.valueOf(headerId)));
+            return UnbillOutcome.NOT_FOUND;
+        }
+        return unbill(header, headerId, providerNo);
+    }
+
+    private UnbillOutcome unbill(BillingONCHeader1 header, int headerId, String providerNo) {
         if (header == null) {
             return UnbillOutcome.NOT_FOUND;
         }

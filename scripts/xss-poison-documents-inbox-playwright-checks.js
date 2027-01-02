@@ -3,7 +3,7 @@
 // Stored-markup walk of the document screens and the Inbox.
 // User path: Schedule > Inbox (list); Schedule > eDoc (provider document list); Master Record > Documents,
 // then the document's Edit popup (typing in its sub-class field to open the suggestions); the document
-// information fragment the Document Browser and Browse Notes load (ManageDocument?method=viewDocumentInfo);
+// information fragment the Document Browser and Browse Notes load (ManageDocumentViewInformation);
 // the two document upload pages (Inbox > Upload: the modern ViewDocumentUploader, and the multi-file
 // ViewHtml5AddDocuments the Inbox offers when legacy_document_upload_enabled is on).
 // Fixtures: an owned FAKE patient and one document (description, source, facility, type) linked to the
@@ -63,7 +63,7 @@ async function workflow(s) {
   });
   const f = new Findings(s.recorder);
   const step = f.stepper(s);
-  f.ignoredPaths.push('/documentManager/ManageDocument');
+  f.ignoredPaths.push('/documentManager/ManageDocumentDisplay', '/documentManager/ManageDocumentViewPage');
   // What each surface is known to show (live run on the packaged install); a surface that stops showing them is
   // a MISSING finding, so an empty or misrouted list cannot pass as an encoded one.
   const patientName = fieldIds(fields, 'patient last name', 'patient first name');
@@ -122,8 +122,7 @@ async function workflow(s) {
   const openRoute = async (route, surface, expect) => {
     const page = await s.context.newPage();
     const response = await page.goto(h.appUrl(s.config.baseUrl, route), { waitUntil: 'load', timeout: 30000 });
-    // ManageDocument is in ignoredPaths (the fixture's file-less preview), so report this page's own
-    // status here: a refused or failed page is an HTTP finding, not only a list of missing fields.
+    // The page itself: a refused or failed page is an HTTP finding, not only a list of missing fields.
     if (!response || !response.ok()) f.add(surface, 'HTTP', `${response ? response.status() : 'no response'} ${route.split('?')[0]}`);
     await page.waitForLoadState('networkidle').catch(() => {});
     const since = f.mark();
@@ -132,7 +131,7 @@ async function workflow(s) {
   };
   await step('the document information fragment shows stored metadata and the routing comment as text', async () => {
     // The Document Browser (url4) and Browse Notes load this fragment into the page as HTML (issue #3057).
-    await openRoute(`/documentManager/ManageDocument?method=viewDocumentInfo&doc_no=${doc}`, 'document information fragment', expected.info);
+    await openRoute(`/documentManager/ManageDocumentViewInformation?doc_no=${doc}`, 'document information fragment', expected.info);
   });
   await step('both document upload pages show stored queue names as text', async () => {
     // A packaged install's Inbox > Upload opens ViewDocumentUploader; ViewHtml5AddDocuments is the multi-file

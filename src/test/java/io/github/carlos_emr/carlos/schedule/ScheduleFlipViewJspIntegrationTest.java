@@ -16,6 +16,7 @@ import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.MyGroup;
 import io.github.carlos_emr.carlos.commn.model.MyGroupPrimaryKey;
@@ -24,6 +25,9 @@ import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.ScheduleDate;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.schedule.web.ScheduleFlipViewController;
+import io.github.carlos_emr.carlos.schedule.web.ScheduleFlipViewViewModelAssembler;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import java.nio.file.Path;
@@ -33,8 +37,6 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
@@ -62,7 +64,6 @@ class ScheduleFlipViewJspIntegrationTest {
     private static final String GROUP = "FAKE-group";
     private static final String OWN_GROUP = "FAKE-own";
     private static final LocalDate FIRST_DAY = LocalDate.of(2027, 2, 1);
-    private static final Pattern BOOKING = Pattern.compile("^t\\((\\d+),(\\d+),(\\d+),'([^']*)','([^']*)','([^']*)'");
 
     @TempDir
     static Path directory;
@@ -103,14 +104,18 @@ class ScheduleFlipViewJspIntegrationTest {
         ScheduleTemplateCodeDao codes = mock(ScheduleTemplateCodeDao.class);
         when(codes.findAll()).thenAnswer(call -> new ArrayList<>(List.of(hour)));
 
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), eq("_appointment"), eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+        SiteDao sites = mock(SiteDao.class);
+        ScheduleFlipViewViewModelAssembler assembler = new ScheduleFlipViewViewModelAssembler(
+                providers, groups, appointments, templates, codes, sites);
+
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
-                .bean(ProviderDao.class, providers)
-                .bean(MyGroupDao.class, groups)
-                .bean(OscarAppointmentDao.class, appointments)
+                .bean(SecurityInfoManager.class, rights)
                 .bean(AppointmentArchiveDao.class, mock(AppointmentArchiveDao.class))
-                .bean(ScheduleTemplateDao.class, templates)
-                .bean(ScheduleTemplateCodeDao.class, codes)
+                .controller(ScheduleFlipViewController.class,
+                        () -> new ScheduleFlipViewController(rights, sites, assembler))
                 .start();
     }
 
@@ -219,7 +224,7 @@ class ScheduleFlipViewJspIntegrationTest {
     }
 
     private static Document open(String provider, String group) throws Exception {
-        return server.request(PAGE)
+        return server.open("/schedule/FlipView")
                 .parameter("originalpage", "/carlos/provider/providercontrol")
                 .parameter("provider_no", provider)
                 .parameter("startDate", FIRST_DAY.toString())
@@ -248,10 +253,13 @@ class ScheduleFlipViewJspIntegrationTest {
 
     /** The cell of one time, found by what its button hands to the booking form. */
     private static Element slot(Document page, LocalDate date, String time) {
-        String call = "t(%d,%d,%d,'%s',".formatted(date.getYear(), date.getMonthValue(), date.getDayOfMonth(),
-                LocalTime.parse(time.length() == 4 ? "0" + time : time));
+        String startTime = LocalTime.parse(time.length() == 4 ? "0" + time : time).toString();
         List<Element> buttons = page.select("button.flipview-slot").stream()
-                .filter(button -> button.attr("onclick").startsWith(call)).toList();
+                .filter(button -> String.valueOf(date.getYear()).equals(button.attr("data-year"))
+                        && String.valueOf(date.getMonthValue()).equals(button.attr("data-month"))
+                        && String.valueOf(date.getDayOfMonth()).equals(button.attr("data-day"))
+                        && startTime.equals(button.attr("data-start-time")))
+                .toList();
         assertThat(buttons).as(date + " " + time).hasSize(1);
         return buttons.get(0).closest("td[title=" + time + "]");
     }
@@ -265,9 +273,7 @@ class ScheduleFlipViewJspIntegrationTest {
     }
 
     private static String bookingLength(Document page, LocalDate date, String time) {
-        Matcher call = BOOKING.matcher(slot(page, date, time).selectFirst("button").attr("onclick"));
-        assertThat(call.find()).isTrue();
-        return call.group(6);
+        return slot(page, date, time).selectFirst("button").attr("data-duration");
     }
 
     private static void visit(LocalDate date, String start, String end) {

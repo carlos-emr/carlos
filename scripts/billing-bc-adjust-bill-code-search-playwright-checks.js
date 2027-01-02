@@ -139,13 +139,13 @@ async function workflow(s) {
 
   await s.step(STEP.fee, async () => {
     await form(adjust).locator('input[name="service_code"]').fill(fee.code);
-    const search = form(adjust).locator('input[type="button"][onclick*="popFeeItemList(\'reprocessBilling\',\'service_code\')"]');
+    const search = form(adjust).locator('input[type="button"][data-on-click="billing.bc.adjustBill.searchFeeItem"]');
     h.assert(await search.count() === 1, 'The service code has no Search/Update button');
     const list = await s.popup(adjust, search, 'bc-fee-items');
     await list.waitForLoadState('domcontentloaded');
     await h.assertNotErrorPage(list, 'BC fee item list');
     // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- feeTarget selects only a five-digit service code (REGEXP '^[0-9]{5}$')
-    const pick = list.locator('a[onclick^="updateFeeCodeValues("]').filter({ hasText: new RegExp(`^\\s*${fee.code}\\s*$`) });
+    const pick = list.locator('a[data-on-click="billing.supportPicker.pickFee"]').filter({ hasText: new RegExp(`^\\s*${fee.code}\\s*$`) });
     h.assert(await pick.count() === 1, `The fee item list does not list ${fee.code} once`);
     await Promise.all([list.waitForEvent('close', { timeout: TIMEOUT }), pick.click()]);
     h.assert(await form(adjust).locator('input[name="service_code"]').inputValue() === fee.code,
@@ -157,19 +157,19 @@ async function workflow(s) {
   await s.step(STEP.dx, async () => {
     const since = s.recorder.requestFailures.length;
     await form(adjust).locator('input[name="dx1"]').fill(dx.word);
-    const open = form(adjust).locator('a[href="javascript:ScriptAttach(\'dx1\')"]');
+    const open = form(adjust).locator('a[data-on-click="billing.bc.adjustBill.attachDx"][data-field="dx1"]');
     h.assert(await open.count() === 1, 'Dx 1 has no search link');
     const search = await s.popup(adjust, open, 'bc-dx-search');
     await search.waitForLoadState('domcontentloaded');
     await h.assertNotErrorPage(search, 'BC diagnosis search');
-    const box = search.locator(`form#servicecode input[type="checkbox"][name="code_${dx.code}"]`);
+    const box = search.locator(`input[type="checkbox"][name="selected"][value="${dx.code}"]`);
     h.assert(await box.count() === 1, `The diagnosis search for "${dx.word}" does not list ${dx.code}`);
-    h.assert(await search.locator('form#servicecode input[type="checkbox"]:checked').count() === 0,
+    h.assert(await search.locator('input[type="checkbox"]:checked').count() === 0,
       'The diagnosis search ticked a code before any choice');
     await box.check();
     await Promise.all([
       search.waitForEvent('close', { timeout: TIMEOUT }),
-      search.locator('form#servicecode input[type="submit"][name="update"][value="Confirm"]').click(),
+      search.locator('input[type="submit"][value="Confirm"]').click(),
     ]);
     h.excuseAbandonedScriptLoads(s.recorder, since, 'bc-dx-search');
     h.assert(await form(adjust).locator('input[name="dx1"]').inputValue() === dx.code,
@@ -177,10 +177,10 @@ async function workflow(s) {
   });
 
   await s.step(STEP.save, async () => {
-    const reprocess = form(adjust).locator('button[name="submit"][value="Reprocess Bill"]');
+    const reprocess = form(adjust).locator('button#saveBill');
     h.assert(await reprocess.count() === 1, 'The adjust page has no Reprocess Bill button');
     const posted = adjust.waitForRequest(request => request.method() === 'POST'
-      && new URL(request.url()).pathname.endsWith('/billing/CA/BC/reprocessBill'), { timeout: TIMEOUT });
+      && new URL(request.url()).pathname.endsWith('/billing/CA/BC/reprocessBillSave'), { timeout: TIMEOUT });
     await ui.clickAndAwaitReload(adjust, reprocess, { label: 'Reprocess Bill', timeout: TIMEOUT });
     await posted;
     await h.assertNotErrorPage(adjust, 'BC reprocess save result');

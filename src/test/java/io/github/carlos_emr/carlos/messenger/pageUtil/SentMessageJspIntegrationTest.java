@@ -10,7 +10,6 @@ import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.stream.Stream;
@@ -28,7 +27,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Renders the Messenger sent page, the {@code success} result of {@code messenger/CreateMessage},
- * with the request attributes {@link MsgCreateMessage2Action} sets after a send. 68ee754c53 (#6153)
+ * with the request attributes {@link MessageComposeController} sets after a send. 68ee754c53 (#6153)
  * added three warnings for steps that fail after the message has gone (patient link, saved
  * attachment cleanup, archiving the message replied to); each must appear alone when the action
  * reports it, in the page's language, and none when every step succeeded. A fourth says that a
@@ -43,11 +42,6 @@ class SentMessageJspIntegrationTest {
     private static final String WARNINGS = "[data-carlos-patient-link-after-send-failed], "
             + "[data-carlos-attachments-after-send-failed], [data-carlos-archive-after-send-failed], "
             + "[data-carlos-recipients-not-reached]";
-    private static final List<String> AFTER_SEND_FAILURES = List.of(
-            MsgCreateMessage2Action.PATIENT_LINK_AFTER_SEND_FAILED,
-            MsgCreateMessage2Action.ATTACHMENTS_AFTER_SEND_FAILED,
-            MsgCreateMessage2Action.ARCHIVE_AFTER_SEND_FAILED,
-            MsgCreateMessage2Action.RECIPIENTS_NOT_REACHED);
 
     @TempDir
     static Path directory;
@@ -70,14 +64,14 @@ class SentMessageJspIntegrationTest {
 
     static Stream<Arguments> afterSendFailures() {
         return Stream.of("en", "fr-CA").flatMap(language -> Stream.of(
-                Arguments.of(language, MsgCreateMessage2Action.PATIENT_LINK_AFTER_SEND_FAILED,
+                Arguments.of(language, AfterSendWarning.NOT_LINKED_TO_PATIENT.attribute(),
                         "data-carlos-patient-link-after-send-failed", "messenger.SentMessage.patientLinkFailed"),
-                Arguments.of(language, MsgCreateMessage2Action.ATTACHMENTS_AFTER_SEND_FAILED,
+                Arguments.of(language, AfterSendWarning.ATTACHMENTS_NOT_RELEASED.attribute(),
                         "data-carlos-attachments-after-send-failed", "messenger.SentMessage.attachmentCleanupFailed"),
-                Arguments.of(language, MsgCreateMessage2Action.ARCHIVE_AFTER_SEND_FAILED,
+                Arguments.of(language, AfterSendWarning.NOT_ARCHIVED.attribute(),
                         "data-carlos-archive-after-send-failed", "messenger.SentMessage.archiveFailed"),
                 // #6934: a ticked recipient who is no longer an active provider was left out.
-                Arguments.of(language, MsgCreateMessage2Action.RECIPIENTS_NOT_REACHED,
+                Arguments.of(language, AfterSendWarning.RECIPIENTS_MISSED.attribute(),
                         "data-carlos-recipients-not-reached", "messenger.SentMessage.recipientsNotReached")));
     }
 
@@ -91,8 +85,7 @@ class SentMessageJspIntegrationTest {
                 .header("Accept-Language", language)
                 .render(request -> {
                     signIn(request);
-                    request.setAttribute("SentMessageProvs", "FAKE Provider");
-                    request.setAttribute(failure, Boolean.TRUE);
+                    request.setAttribute("page", sentPage("FAKE Provider", failure));
                 })
                 .assertOk()
                 .document();
@@ -111,7 +104,7 @@ class SentMessageJspIntegrationTest {
     void shouldShowNoAfterSendWarning_whenEveryStepSucceeded() throws Exception {
         Document html = server.render(PAGE, request -> {
             signIn(request);
-            request.setAttribute("SentMessageProvs", "FAKE Provider");
+            request.setAttribute("page", sentPage("FAKE Provider", null));
         }).assertOk().document();
 
         assertThat(html.select(WARNINGS)).isEmpty();
@@ -120,8 +113,9 @@ class SentMessageJspIntegrationTest {
 
         Document cleared = server.render(PAGE, request -> {
             signIn(request);
-            request.setAttribute("SentMessageProvs", "FAKE Provider");
-            AFTER_SEND_FAILURES.forEach(failure -> request.setAttribute(failure, Boolean.FALSE));
+            request.setAttribute("page", new SentMessageViewModel(
+                    MessengerScheduleNav.POPUP, "FAKE Provider", false, false, false, false,
+                    "/carlos/messenger/ViewCreateMessage", "/carlos/messenger/DisplayMessages"));
         }).assertOk().document();
 
         assertThat(cleared.select(WARNINGS)).isEmpty();
@@ -134,7 +128,7 @@ class SentMessageJspIntegrationTest {
 
         JspRenderServer.RenderedPage page = server.render(PAGE, request -> {
             signIn(request);
-            request.setAttribute("SentMessageProvs", recipients);
+            request.setAttribute("page", sentPage(recipients, null));
         }).assertOk();
 
         Element confirmation = page.document().selectFirst("div.alert-success[role=alert]");
@@ -146,13 +140,22 @@ class SentMessageJspIntegrationTest {
                 .doesNotContain("<img src=x");
     }
 
-    /** The signed-in session the page's {@code _msg} check and Messenger session test read. */
+    private static SentMessageViewModel sentPage(String sentTo, String failure) {
+        return new SentMessageViewModel(
+                MessengerScheduleNav.POPUP,
+                sentTo,
+                AfterSendWarning.RECIPIENTS_MISSED.attribute().equals(failure),
+                AfterSendWarning.NOT_LINKED_TO_PATIENT.attribute().equals(failure),
+                AfterSendWarning.ATTACHMENTS_NOT_RELEASED.attribute().equals(failure),
+                AfterSendWarning.NOT_ARCHIVED.attribute().equals(failure),
+                "/carlos/messenger/ViewCreateMessage",
+                "/carlos/messenger/DisplayMessages");
+    }
+
+    /** The signed-in session attributes for the rendered page. */
     private static void signIn(HttpServletRequest request) {
         HttpSession session = request.getSession();
         session.setAttribute("userrole", "doctor");
         session.setAttribute("user", "999998");
-        MsgSessionBean messenger = new MsgSessionBean();
-        messenger.setProviderNo("999998");
-        session.setAttribute("msgSessionBean", messenger);
     }
 }

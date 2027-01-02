@@ -21,11 +21,12 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.viewmodel;
 
+import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingViewStrings;
-import io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action;
 
 
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -33,7 +34,7 @@ import java.util.Map;
  * Immutable view model for {@code billingONStatus.jsp}.
  *
  * <p>Populated by
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnStatus2Action}
+ * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnStatusViewModelAssembler}
  * and exposed as request attribute {@code statusModel}. Captures the request
  * parameter echoes + default-value resolution together with all rendering data
  * (provider list, multisite site/provider options, billing forms, visit
@@ -50,6 +51,9 @@ public final class BillingOnStatusViewModel {
 
     /** A {@code provider_no|last|first|ohip_no}-derived dropdown row. */
     public record ProviderOption(String providerNo, String lastName, String firstName, String ohipNo) { }
+
+    /** Serializable provider option for JSON data attributes consumed by page scripts. */
+    public record ProviderChoice(String value, String text) { }
 
     /** Visit-location dropdown entry. */
     public record VisitLocationOption(String code, String label) { }
@@ -268,9 +272,46 @@ public final class BillingOnStatusViewModel {
     public String getEndDateMinus90() { return endDateMinus90; }
 
     /** Most invoices one list print accepts; the page checks the selection against it before posting. */
-    public int getMaxInvoicesPerListPrint() { return BillingInvoice2Action.MAX_INVOICES_PER_LIST_PRINT; }
+    public int getMaxInvoicesPerListPrint() { return BillingOnConstants.MAX_INVOICES_PER_LIST_PRINT; }
 
     public List<ProviderOption> getProviders() { return providers; }
+
+    /**
+     * Maps each provider number to its OHIP billing number for JSON serialization in the page script.
+     *
+     * @return Map&lt;String, String&gt; provider number to OHIP number map
+     */
+    public Map<String, String> getProviderOhipMap() {
+        if (providers.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<String, String> map = new LinkedHashMap<>();
+        for (ProviderOption p : providers) {
+            map.put(p.providerNo(), p.ohipNo());
+        }
+        return map;
+    }
+
+    /**
+     * Maps each multisite clinic name to its provider choices for JSON serialization in the page script.
+     *
+     * @return Map&lt;String, List&lt;ProviderChoice&gt;&gt; clinic-keyed provider options
+     */
+    public Map<String, List<ProviderChoice>> getSiteProvidersMap() {
+        List<BillingMultisiteContext.MultisiteSite> sites = multisite.sites();
+        if (!multisites || sites.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<String, List<ProviderChoice>> map = new LinkedHashMap<>();
+        for (BillingMultisiteContext.MultisiteSite site : sites) {
+            List<ProviderChoice> choices = site.providers().stream()
+                    .map(p -> new ProviderChoice(p.providerNo(), p.lastName() + ", " + p.firstName()))
+                    .toList();
+            map.put(site.name(), choices);
+        }
+        return map;
+    }
+
     /** Aggregated multisite slice — primary internal storage. */
     public BillingMultisiteContext getMultisite() { return multisite; }
     public List<BillingMultisiteContext.MultisiteSite> getMultisiteSites() { return multisite.sites(); }

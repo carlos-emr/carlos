@@ -45,10 +45,19 @@ class BcSupportPopupFocusRegressionTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"billingfeeitem.jsp", "icd9.jsp", "bodypart.jsp", "natureinjury.jsp"})
-    @DisplayName("should focus the opener window, not its document, after a pick")
+    @DisplayName("should delegate pick handling to supportPicker.js without focusing document")
     void shouldFocusOpenerWindow_afterPick(String jsp) throws IOException {
         String page = Files.readString(SUPPORT.resolve(jsp), StandardCharsets.UTF_8);
-        assertThat(page).doesNotContain("opener.document.focus(").contains("opener.focus();");
+        assertThat(page)
+                .doesNotContain("opener.document.focus(")
+                .contains("/js/billing/CA/BC/supportPicker.js");
+    }
+
+    @Test
+    @DisplayName("should focus the opener window, not its document, in supportPicker.js")
+    void shouldFocusOpenerWindow_inSupportPickerScript() throws IOException {
+        String script = Files.readString(WEBAPP.resolve("js/billing/CA/BC/supportPicker.js"), StandardCharsets.UTF_8);
+        assertThat(script).doesNotContain("opener.document.focus(").contains("opener.focus();");
     }
 
     @Test

@@ -28,7 +28,6 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
 <%--
     ShowAllServices.jsp - Consultation Services List
 
@@ -37,50 +36,24 @@
              configuration module.
 
     Features:
-      - Lists all consultation services from the database
+      - Lists all active consultation services from the database
       - Sidebar navigation to other consultation config pages
       - Links navigate to service detail in the same window
 
-    Parameters:
-      Session: userrole, user (for security authorization)
-
     @since 2006-10-04
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.consult" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.consult");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConTitlebar" %>
-
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
-
-    <jsp:useBean id="showAllServicesUtil" scope="session"
-                 class="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConShowAllServicesUtil"/>
-
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
         <title><fmt:message key="encounter.oscarConsultationRequest.config.ShowAllServices.title"/></title>
     </head>
 
@@ -92,25 +65,19 @@
             </h5>
         </div>
 
-<%
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-        <div class="action-errors">
-            <ul>
-                <% for (String error : actionErrors) { %>
-                    <li><carlos:encode value='<%= error %>' context="html"/></li>
-                <% } %>
-            </ul>
-        </div>
-<% } %>
+        <c:if test="${not empty actionErrors}">
+            <div class="action-errors">
+                <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+            </div>
+        </c:if>
 
         <div class="row">
             <div class="col-md-3 consult-sidebar">
-                <%
-                    EctConTitlebar titlebar = new EctConTitlebar(request);
-                    out.print(titlebar.estBar(request));
-                %>
+                <nav class="nav nav-pills flex-column">
+                    <c:forEach items="${page.navItems}" var="item">
+                        <a href="${carlos:forHtmlAttribute(item.href)}" class="nav-link${item.active ? ' active' : ''}"<c:if test="${item.active}"> aria-current="page"</c:if>><fmt:message key="${item.labelKey}"/></a>
+                    </c:forEach>
+                </nav>
             </div>
 
             <div class="col-md-9">
@@ -119,17 +86,9 @@
                 </h6>
 
                 <div class="list-group">
-                    <%
-                        showAllServicesUtil.estServicesVectors();
-                        String contextPath = request.getContextPath();
-                        for (int i = 0; i < showAllServicesUtil.serviceIdVec.size(); i++) {
-                            String id = (String) showAllServicesUtil.serviceIdVec.elementAt(i);
-                            String desc = (String) showAllServicesUtil.serviceDescVec.elementAt(i);
-                            String url = contextPath + "/encounter/ShowAllServices?serviceId="
-                                + SafeEncode.forUriComponent(id) + "&serviceDesc=" + SafeEncode.forUriComponent(desc);
-                    %>
-                    <a href="<%= url %>" class="list-group-item list-group-item-action"><carlos:encode value='<%= desc %>' context="html"/></a>
-                    <% } %>
+                    <c:forEach items="${page.services}" var="service">
+                        <a href="${carlos:forHtmlAttribute(service.displayUrl)}" class="list-group-item list-group-item-action"><carlos:encode value="${service.desc}"/></a>
+                    </c:forEach>
                 </div>
             </div>
         </div>

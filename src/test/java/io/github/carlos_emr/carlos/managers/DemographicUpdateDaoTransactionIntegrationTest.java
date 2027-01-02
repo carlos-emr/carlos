@@ -92,6 +92,7 @@ import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDaoImpl;
+import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicArchive;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
@@ -103,12 +104,14 @@ import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.WaitingList;
+import io.github.carlos_emr.carlos.commn.model.WaitingListName;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
+import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
+import io.github.carlos_emr.carlos.waitinglist.service.WaitingListService;
 import io.github.carlos_emr.carlos.webserv.rest.DemographicService;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicConverter;
 import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
@@ -507,11 +510,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
             }
             assertThat(waitingListNotes("N")).containsExactly("Original note");
             writer.executeWithoutResult(inner -> put(edit));
-            try (MockedStatic<SpringUtils> beans = mockStatic(SpringUtils.class)) {
-                beans.when(() -> SpringUtils.getBean(WaitingListDao.class)).thenReturn(waitingLists);
-                beans.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
-                WLWaitingListUtil.removeFromWaitingList(Integer.toString(waitingListId), Integer.toString(patientId));
-            }
+            assertThat(waitingListsWith(waitingLists).remove(waitingListId, patientId)).isTrue();
         });
 
         assertThat(waitingListNotes("N")).isEmpty();
@@ -535,13 +534,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         try (var worker = Executors.newSingleThreadExecutor()) {
             Future<?> removal = new TransactionTemplate(transactions).execute(status -> {
                 put(edit);
-                Future<?> task = worker.submit(() -> {
-                    try (MockedStatic<SpringUtils> beans = mockStatic(SpringUtils.class)) {
-                        beans.when(() -> SpringUtils.getBean(WaitingListDao.class)).thenReturn(lockingDao);
-                        beans.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
-                        WLWaitingListUtil.removeFromWaitingList(Integer.toString(waitingListId), Integer.toString(patientId));
-                    }
-                });
+                Future<?> task = worker.submit(() -> waitingListsWith(lockingDao).remove(waitingListId, patientId));
                 try {
                     assertThat(selectingEntries.await(10, TimeUnit.SECONDS)).isTrue();
                 } catch (InterruptedException interrupted) {
@@ -747,7 +740,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         long auditsBefore = audits(UPDATE_AUDIT);
         long customFieldAuditsBefore = audits(CUSTOM_FIELD_AUDIT);
         DemographicTo1 data = restPayload("Changed");
-        // What the waiting-list page's removal leaves (WLWaitingListUtil.removeFromWaitingList): the
+        // What the waiting-list page's removal leaves (WaitingListService.remove): the
         // entry is kept, marked as history. It happens after the client loaded the patient, and a
         // patient read shows current entries only.
         jdbc.update("UPDATE waitingList SET is_history='Y' WHERE listID=? AND demographic_no=?", waitingListId, patientId);
@@ -1130,6 +1123,8 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         ReflectionTestUtils.setField(resource, "securityInfoManager", privileges);
         ReflectionTestUtils.setField(resource, "demographicManager", manager);
         ReflectionTestUtils.setField(resource, "updateExtras", extensions);
+        ReflectionTestUtils.setField(resource, "phoneOriginalDao", phoneOriginals);
+        ReflectionTestUtils.setField(resource, "waitingListService", waitingListsWith(waitingLists));
         return transactional(Writes.class, resource);
     }
 
@@ -1217,12 +1212,23 @@ class DemographicUpdateDaoTransactionIntegrationTest {
 
     private DemographicTo1 put(Writes resource, DemographicTo1 data) {
         try (MockedStatic<SpringUtils> beans = mockStatic(SpringUtils.class)) {
-            beans.when(() -> SpringUtils.getBean(WaitingListDao.class)).thenReturn(waitingLists);
             beans.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
             beans.when(() -> SpringUtils.getBean(DemographicDao.class)).thenReturn(patients);
             beans.when(() -> SpringUtils.getBean(PhoneOriginalDao.class)).thenReturn(phoneOriginals);
             return resource.updateDemographicData(data);
         }
+    }
+
+    /** The service with the switch on. The row of the list is a stand-in, so the lock on the entries alone is what is tested. */
+    private WaitingListService waitingListsWith(WaitingListDao entries) {
+        var lists = mock(WaitingListNameDao.class);
+        when(lists.lockForMembershipChange(waitingListId)).thenReturn(new WaitingListName());
+        var availability = mock(WaitingListAvailabilityService.class);
+        when(availability.isFeatureEnabled()).thenReturn(true);
+        ProxyFactory factory = new ProxyFactory(new WaitingListService(availability, lists, entries));
+        factory.setProxyTargetClass(true);
+        factory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
+        return (WaitingListService) factory.getProxy();
     }
 
     /** Makes the database refuse any row of {@code table} that violates {@code condition}. */

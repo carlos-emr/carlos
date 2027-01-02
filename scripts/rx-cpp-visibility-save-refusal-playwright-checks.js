@@ -3,7 +3,7 @@
 // rx-cpp-visibility-save-refusal: the medication profile's "Hide from CPP" checkbox tells the truth
 // about what was stored (#5001).
 // User path: Schedule ▸ Search ▸ Master Record ▸ Prescriptions ▸ the medication's Hide from CPP
-// checkbox (ListDrugs.jsp ▸ RxHideCpp.save ▸ POST rx/hideCpp method=update).
+// checkbox (ListDrugs.jsp ▸ RxHideCpp.save ▸ POST rx/hideCpp).
 //   1. a refused save (the check answers exactly that one POST with 403, so nothing reaches the
 //      server) is reported to the user, and the box shows the stored, unchecked state again, also
 //      after the profile is re-read from the database;

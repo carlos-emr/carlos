@@ -242,11 +242,22 @@ public class AllergyDaoImpl extends AbstractDaoImpl<Allergy> implements AllergyD
      */
     @Override
     public int archiveIfActive(Integer allergyId, Integer demographicNo) {
-        Query query = entityManager.createQuery("update Allergy x set x.archived = true, x.lastUpdateDate = ?1"
-                + " where x.id = ?2 and x.demographicNo = ?3 and x.archived = false");
-        query.setParameter(1, new Date());
-        query.setParameter(2, allergyId);
-        query.setParameter(3, demographicNo);
+        return changeArchived(allergyId, demographicNo, true);
+    }
+
+    @Override
+    public int activateIfArchived(Integer allergyId, Integer demographicNo) {
+        return changeArchived(allergyId, demographicNo, false);
+    }
+
+    private int changeArchived(Integer allergyId, Integer demographicNo, boolean archived) {
+        Query query = entityManager.createQuery("update Allergy x set x.archived = ?1, x.lastUpdateDate = ?2"
+                + " where x.id = ?3 and x.demographicNo = ?4 and x.archived = ?5");
+        query.setParameter(1, archived);
+        query.setParameter(2, new Date());
+        query.setParameter(3, allergyId);
+        query.setParameter(4, demographicNo);
+        query.setParameter(5, !archived);
         return query.executeUpdate();
     }
 }

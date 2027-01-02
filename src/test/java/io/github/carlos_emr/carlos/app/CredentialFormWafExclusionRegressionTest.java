@@ -89,17 +89,15 @@ class CredentialFormWafExclusionRegressionTest {
     /** id, route, the page of the form, its password fields. */
     static Stream<Arguments> passwordForms() {
         return Stream.of(
-                Arguments.of("1322", "admin/oneId/settings", "admin/oneid/settings", List.of("signingKeystorePassword",
+                Arguments.of("1322", "admin/oneId/settingsSaveDraft", "admin/oneid/settings", List.of("signingKeystorePassword",
                         "decryptionKeystorePassword", "gatewayClientSecret", "gatewayMtlsKeystorePassword")),
                 Arguments.of("1323", "admin/ereferral/saveSettings", "integration/ereferral/adminSettings",
                         List.of("partnerCredential")),
                 Arguments.of("1324", "admin/smart/saveClient", "integration/smart/adminClients", List.of("clientSecret")),
-                Arguments.of("1325", "admin/ManageFax", "admin/configureFax", List.of("faxPassword")),
+                Arguments.of("1325", "admin/(?:ConfigureFax|TestFaxConnection)", "admin/configureFax", List.of("faxPassword")),
                 Arguments.of("1326", "login", "login/index", List.of("password")),
                 Arguments.of("1327", "forcepasswordresetSubmit", "login/forcepasswordreset",
                         List.of("oldPassword", "newPassword", "confirmPassword")),
-                Arguments.of("1328", "provider/UserPreference", "provider/UserPreferences",
-                        List.of("current_password", "new_password", "confirm_password")),
                 Arguments.of("1329", "provider/ViewProviderUpdatePassword", "provider/providerchangepassword",
                         List.of("oldpassword", "mypassword", "confirmpassword")),
                 Arguments.of("1330", "admin/SecurityAddSecurity", "admin/securityaddarecord",
@@ -111,10 +109,15 @@ class CredentialFormWafExclusionRegressionTest {
                 Arguments.of("1333", "oneId/linkStart", "provider/oneIdAccount", List.of("localPassword")),
                 Arguments.of("1334", "oneId/unlink", "provider/oneIdAccount", List.of("localPassword")),
                 Arguments.of("1335", "ws/oauth/authorize", "login/3rdpartyLogin", List.of("localPassword")),
-                Arguments.of("1336", "mcedt/kaichpass", "mcedt/mailbox/changepass", List.of("password", "conPassword")),
-                Arguments.of("1337", "billing/CA/BC/ManageTeleplan", "billing/CA/BC/teleplan/ManageTeleplan",
-                        List.of("pass", "newpass", "confpass")),
-                Arguments.of("1338", "setProviderStaleDate", "provider/setGenProperty", List.of("dateProperty2.value")));
+                Arguments.of("1336", "mcedt/kaichpassChangePassword", "mcedt/mailbox/changepass",
+                        List.of("password", "conPassword")),
+                Arguments.of("1337", "billing/CA/BC/ManageTeleplanSetUserNameAndPassword",
+                        "billing/CA/BC/teleplan/ManageTeleplan", List.of("pass")),
+                Arguments.of("1339", "billing/CA/BC/ManageTeleplanSetPassword",
+                        "billing/CA/BC/teleplan/ManageTeleplan", List.of("newpass")),
+                Arguments.of("1344", "billing/CA/BC/ManageTeleplanChangePassword",
+                        "billing/CA/BC/teleplan/ManageTeleplan", List.of("newpass", "confpass")),
+                Arguments.of("1338", "saveOntarioMDId", "provider/ontarioMdAccount", List.of("dateProperty2.value")));
     }
 
     @ParameterizedTest(name = "rule {0}: POST /carlos/{1}")

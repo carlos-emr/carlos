@@ -35,7 +35,7 @@ async function workflow(s) {
       await rx.locator('#searchString').fill('');
       // The search fires per typed prefix; wait for the response to the COMPLETE term, and require it succeeded.
       const [searched] = await Promise.all([
-        rx.waitForResponse(r => isPost('/rx/searchDrug')(r)
+        rx.waitForResponse(r => isPost('/rx/searchDrugSuggestions')(r)
           && decodeURIComponent((r.request().postData() || '').replace(/\+/g, ' ')).includes(item.term), { timeout: 60000 }),
         rx.locator('#searchString').pressSequentially(item.term, { delay: 40 }),
       ]);
@@ -47,7 +47,7 @@ async function workflow(s) {
       if (await option.count() === 0) {
         const offered = (await rx.locator('ul.ui-autocomplete li.ui-menu-item').allInnerTexts()).slice(0, 6).map(text => text.replace(/\s+/g, ' ').trim());
         // Report a mismatch already recorded for an earlier product before skipping an unavailable one.
-        h.assert(problems.length === 0, `${problems.join('; ')} (#3952: createNewRx and prescribe.jsp must keep the picked name raw and encode it only at output)`);
+        h.assert(problems.length === 0, `${problems.join('; ')} (#3952: RxCardComposer and prescribe.jsp must keep the picked name raw and encode it only at output)`);
         // SKIP only for a product that is genuinely absent: any browser problem while searching (script error, console error,
         // failed or bad response) is a failure, and so is a completed search whose JSON lists the product that the menu lacks.
         for (const list of ['pageErrors', 'consoleIssues', 'requestFailures', 'badResponses']) {
@@ -61,7 +61,7 @@ async function workflow(s) {
       await option.waitFor({ state: 'visible' });
       const shown = (await option.innerText()).replace(/\s+/g, ' ').trim();
       await Promise.all([
-        rx.waitForResponse(r => isPost('/rx/WriteScript')(r) && new URLSearchParams(r.request().postData() || '').get('parameterValue') === 'createNewRx'),
+        rx.waitForResponse(r => isPost('/rx/writeScriptNewDrug')(r)),
         option.click(),
       ]);
       // The new card is the drugName_ box whose id was not on the page before the pick (new cards may be prepended).
@@ -71,7 +71,7 @@ async function workflow(s) {
       const staged = (await rx.locator(`[id="${fresh[0]}"]`).inputValue()).replace(/\s+/g, ' ').trim();
       if (staged !== shown) problems.push(`${item.label}: the autocomplete showed "${shown}" but the staged card is named "${staged}"`);
     }
-    h.assert(problems.length === 0, `${problems.join('; ')} (#3952: createNewRx and prescribe.jsp must keep the picked name raw and encode it only at output)`);
+    h.assert(problems.length === 0, `${problems.join('; ')} (#3952: RxCardComposer and prescribe.jsp must keep the picked name raw and encode it only at output)`);
   });
 }
 

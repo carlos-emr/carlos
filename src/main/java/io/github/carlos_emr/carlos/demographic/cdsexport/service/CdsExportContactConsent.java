@@ -30,7 +30,7 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportFieldAsses
  * <p>"1" is what CARLOS writes when nobody chooses otherwise: the {@code DemographicContact} and
  * {@code DemographicPharmacy} models default it to TRUE, {@code DemographicPharmacyDaoImpl}
  * persists that default for every pharmacy a patient is linked to, contact.jsp and procontact.jsp
- * list "Consent" first, manageHealthCareTeam.jsp posts 1 and {@code Contact2Action} starts a new
+ * list "Consent" first, manageHealthCareTeam.jsp posts 1 and {@code PatientContactService} starts a new
  * professional link at TRUE. Exporting the contact without it says nothing a receiver would not
  * already assume, so it is operational. "0" ("No Consent", an ordinary choice on the same screens)
  * is a deliberate instruction not to contact that person or pharmacy: dropping it would silently

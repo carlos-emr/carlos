@@ -26,6 +26,7 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
 <%--
@@ -42,35 +43,33 @@
 
     @since 2006-01-01 (original OSCAR implementation)
 --%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.title"/></title>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <link rel="stylesheet" type="text/css" href="${pageContext.servletContext.contextPath}/oscarResearch/oscarDxResearch/dxResearch.css"/>
+        <carlos:stylesheet href="/oscarResearch/oscarDxResearch/dxResearch.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/dxresearch/dxResearchCustomization.js" defer="defer"/>
     </head>
 
     <body>
+    <fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.addNewQuickList" var="addNewQuickListLabel"/>
+    <fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.editQuickList" var="editQuickListLabel"/>
+    <fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.editAssociations" var="editAssociationsLabel"/>
     <div class="container">
-<%
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><carlos:encode value='<%= error %>' context="html"/></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
+        <c:if test="${not empty actionErrors}">
+            <div class="action-errors">
+                <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+            </div>
+        </c:if>
 
         <%-- Page header matching search.jsp / report.jsp / tickler pattern --%>
         <div class="page-header-bar h-auto">
@@ -85,14 +84,17 @@
 
         <div class="d-flex flex-wrap gap-2 mt-3">
             <input type="button" class="btn btn-primary"
-                   onclick="popupPage(230,600,'oscarResearch/oscarDxResearch/ViewDxResearchNewQuickList')"
-                   value="<fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.addNewQuickList"/>"/>
+                   data-on-click="dx-customization.open"
+                   data-url="${pageContext.request.contextPath}/oscarResearch/oscarDxResearch/ViewDxResearchNewQuickList"
+                   value="${carlos:forHtmlAttribute(addNewQuickListLabel)}"/>
             <input type="button" class="btn btn-primary"
-                   onclick="popupPage(230,600,'oscarResearch/oscarDxResearch/dxResearchLoadQuickList')"
-                   value="<fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.editQuickList"/>"/>
+                   data-on-click="dx-customization.open"
+                   data-url="${pageContext.request.contextPath}/oscarResearch/oscarDxResearch/dxResearchLoadQuickList"
+                   value="${carlos:forHtmlAttribute(editQuickListLabel)}"/>
             <input type="button" class="btn btn-primary"
-                   onclick="popupPage(230,600,'oscarResearch/oscarDxResearch/dxResearchLoadAssociations')"
-                   value="<fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.editAssociations"/>"/>
+                   data-on-click="dx-customization.open"
+                   data-url="${pageContext.request.contextPath}/oscarResearch/oscarDxResearch/dxResearchLoadAssociations"
+                   value="${carlos:forHtmlAttribute(editAssociationsLabel)}"/>
         </div>
 
     </div>

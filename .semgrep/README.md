@@ -41,9 +41,8 @@ recognizing that the data has been sanitized by project utilities like
 > `validateFileName()` normalization and then `validateWithinDirectory()`, and is already
 > registered as a manual summary model in CodeQL's Models-as-Data extension
 > (`.github/codeql/extensions/carlos-java-models/models/path-validation-sanitizers.yml`).
-> It is called from `DocumentManagerImpl`, `ManageDocument2Action`, and
-> `DemographicExportAction42Action` — none of those call sites are among the current 19
-> findings, so this addition is the same latent correctness fix as the rest of this rule's
+> It is called from `DocumentManagerImpl` and `ManageDocumentController`, among others —
+> none of those call sites are among the current 19 findings, so this addition is the same latent correctness fix as the rest of this rule's
 > sanitizer list: parity with CodeQL for future code, not a reduction today.
 >
 > **`validateUpload` is arity-specific, not name-matched.** `validateUpload` has two
@@ -77,7 +76,7 @@ recognizing that the data has been sanitized by project utilities like
 > "exists somewhere shared" like the one-argument `validateUpload`. It is the
 > parse-don't-validate companion to the boolean guard `isInApplicationTempDirectory`
 > (already excluded above), and is called from real request-adjacent flows in
-> `FaxManagerImpl` and `EctConsultationFormFax2Action`. Unlike every other helper in
+> `FaxController` and `ConsultationFaxSubmissionService`. Unlike every other helper in
 > this list, it is not yet registered in either CodeQL mechanism
 > (`Customizations.qll` or the Models-as-Data extension) — that CodeQL-side parity gap
 > is a separate follow-up, not fixed here. Verified by fixture: a request-driven value
@@ -163,6 +162,17 @@ GitHub Code Scanning focused on actionable unsuppressed findings.
 4. Do not use blanket file ignores, broad rule disables, or bare `nosemgrep`
    comments unless a rule-specific suppression is impossible and the rationale is
    documented in the surrounding code or PR.
+
+## Rules that do not fit CARLOS
+
+The workflow leaves out one rule of the Semgrep Cloud policy by its exact name:
+
+- `java.thymeleaf.thymeleaf-template-injection.thymeleaf-template-injection` treats every text that a
+  Spring controller returns as a Thymeleaf expression, so it reports any handler that passes a value of the
+  request to a helper method. CARLOS draws its pages with JSP and evaluates no expression in the name of a page.
+  Two checks keep that true: the enforcer execution `ban-struts` in `pom.xml` refuses Thymeleaf as a library of
+  the application, and `ReturnedOutcomesUnitTest` reads the compiled code of every controller and fails when a
+  handler can return a name that is not a constant of the program.
 
 ## Maintenance
 

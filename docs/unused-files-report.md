@@ -290,7 +290,7 @@ admin/migrateToNewContacts.jsp              # One-time migration tool (only self
 admin/populateProgramAccess.jsp             # One-time migration tool (only self-referencing form action)
 admin/providerAudit.jsp                     # Provider audit (no references)
 admin/upgradeRosterData.jsp                 # One-time migration tool (only self-referencing form action)
-admin/viewFax.jsp                           # Old fax viewer (no references; "viewFax" in ManageFaxes2Action is a method name)
+admin/viewFax.jsp                           # Old fax viewer (no references; "viewFax" in ManageFaxesController is a method name)
 ```
 
 ### billing/ (21 files) — Old billing JSPs
@@ -328,7 +328,7 @@ casemgmt/header.jsp                         # No references (not an include targ
 casemgmt/newCaseManagement.jsp              # Only self-referencing form action
 casemgmt/newCaseManagementEnable.jsp        # Only self-referencing form action
 casemgmt/newNavigationFloatCols.jsp         # Live layout uses newNavigation.jsp instead
-casemgmt/ongoing_concerns.jsp              # Not in CaseManagementViewFormBean.tabs array
+casemgmt/ongoing_concerns.jsp              # Not in ChartViewForm.TABS
 casemgmt/rightColumnFloatCols.jsp           # Live layout uses rightColumn.jsp instead
 casemgmt/siteLayout.jsp                     # No references
 casemgmt/tripsearch.jsp                     # Tabs use "Search" -> search.jsp, not tripsearch.jsp

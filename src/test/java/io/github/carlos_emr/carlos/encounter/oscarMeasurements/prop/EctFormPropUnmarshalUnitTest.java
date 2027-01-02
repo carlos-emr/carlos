@@ -45,7 +45,7 @@ import io.github.carlos_emr.carlos.utility.XmlUtils;
  * <p>The rules were declared on a raw {@code Vector}, which gave JAXB no element type to bind
  * to; it produced DOM elements instead, and the first cast in
  * {@code EctFindMeasurementTypeUtil.addMeasurementType} threw {@code ClassCastException}, so the
- * setup action behind the Vascular Tracker (and the measurement-type import) answered 500.
+ * page that opens the Vascular Tracker (and the measurement-type import) answered 500.
  *
  * @since 2026-09-11
  */

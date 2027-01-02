@@ -74,6 +74,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 @DisplayName("ThirdApptTimeReporter, INRReporter, and DepressionContinuityReporter hardening")
 class ThirdApptAndInrReporterSecurityUnitTest extends CarlosUnitTestBase {
 
+    private ReportManager reportManager;
     private ScheduleTemplateDao scheduleTemplateDao;
     private OscarAppointmentDao appointmentDao;
     private DxresearchDAO dxresearchDao;
@@ -81,12 +82,25 @@ class ThirdApptAndInrReporterSecurityUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
+        reportManager = mock(ReportManager.class);
         scheduleTemplateDao = createAndRegisterMock(ScheduleTemplateDao.class);
         appointmentDao = createAndRegisterMock(OscarAppointmentDao.class);
         dxresearchDao = createAndRegisterMock(DxresearchDAO.class);
         billingDao = createAndRegisterMock(BillingONCHeader1Dao.class);
         createAndRegisterMock(ReportTemplatesDao.class);
         createAndRegisterMock(SecurityInfoManager.class);
+    }
+
+    private ThirdApptTimeReporter thirdApptReporter() {
+        return new ThirdApptTimeReporter(reportManager, scheduleTemplateDao, appointmentDao);
+    }
+
+    private INRReporter inrReporter() {
+        return new INRReporter(reportManager, dxresearchDao);
+    }
+
+    private DepressionContinuityReporter continuityReporter() {
+        return new DepressionContinuityReporter(reportManager, billingDao, appointmentDao);
     }
 
     @Test
@@ -113,7 +127,7 @@ class ThirdApptAndInrReporterSecurityUnitTest extends CarlosUnitTestBase {
         request.setParameter("apptLength", "60");
 
         boolean result = Assertions.assertTimeout(Duration.ofSeconds(2),
-                () -> new ThirdApptTimeReporter().generateReport(request));
+                () -> thirdApptReporter().generateReport(request));
 
         assertThat(result).isTrue();
         assertThat((String) request.getAttribute("resultsethtml"))
@@ -152,7 +166,7 @@ class ThirdApptAndInrReporterSecurityUnitTest extends CarlosUnitTestBase {
         request.setParameter("provider_no:list", "999998");
         request.setParameter("apptLength", "60");
 
-        assertThat(new ThirdApptTimeReporter().generateReport(request)).isTrue();
+        assertThat(thirdApptReporter().generateReport(request)).isTrue();
         assertThat((String) request.getAttribute("resultsethtml")).contains("2026-08-03").contains("<td>2</td>");
         assertThat((String) request.getAttribute("csv")).contains("Request Date,2026-08-01,3rd Appointment Date,2026-08-03,Days Waiting,2");
     }
@@ -178,7 +192,7 @@ class ThirdApptAndInrReporterSecurityUnitTest extends CarlosUnitTestBase {
         request.setParameter("provider_no:list", " 999997 , 999998,");
         request.setParameter("apptLength", "60");
 
-        assertThat(new ThirdApptTimeReporter().generateReport(request)).isTrue();
+        assertThat(thirdApptReporter().generateReport(request)).isTrue();
         assertThat((String) request.getAttribute("csv"))
                 .contains("Request Date,2026-08-01,3rd Appointment Date,2026-08-01,Days Waiting,0");
     }
@@ -193,7 +207,7 @@ class ThirdApptAndInrReporterSecurityUnitTest extends CarlosUnitTestBase {
         request.setParameter("provider_no:list", "999998");
         request.setParameter("apptLength", "60");
 
-        assertThat(new ThirdApptTimeReporter().generateReport(request)).isFalse();
+        assertThat(thirdApptReporter().generateReport(request)).isFalse();
         assertThat((String) request.getAttribute("errormsg")).contains("at least one schedule symbol must be set");
         verifyNoInteractions(scheduleTemplateDao, appointmentDao);
     }
@@ -207,7 +221,7 @@ class ThirdApptAndInrReporterSecurityUnitTest extends CarlosUnitTestBase {
         request.setParameter("scheduleSymbols:list", "A");
         request.setParameter("apptLength", "60");
 
-        assertThat(new ThirdApptTimeReporter().generateReport(request)).isFalse();
+        assertThat(thirdApptReporter().generateReport(request)).isFalse();
         assertThat((String) request.getAttribute("errormsg")).contains("providers must be set");
         verifyNoInteractions(scheduleTemplateDao, appointmentDao);
     }
@@ -233,7 +247,7 @@ class ThirdApptAndInrReporterSecurityUnitTest extends CarlosUnitTestBase {
         request.setParameter("provider_no:list", "999998");
         request.setParameter("apptLength", "30");
 
-        assertThat(new ThirdApptTimeReporter().generateReport(request)).isTrue();
+        assertThat(thirdApptReporter().generateReport(request)).isTrue();
         assertThat((String) request.getAttribute("resultsethtml")).contains("There are no 3rd appointments available");
     }
 
@@ -258,21 +272,21 @@ class ThirdApptAndInrReporterSecurityUnitTest extends CarlosUnitTestBase {
         request.setParameter("provider_no:list", "999998");
         request.setParameter("apptLength", "15");
 
-        assertThat(new ThirdApptTimeReporter().generateReport(request)).isTrue();
+        assertThat(thirdApptReporter().generateReport(request)).isTrue();
         assertThat((String) request.getAttribute("resultsethtml")).contains("There are no 3rd appointments available");
 
         booked.setStartTime(Time.valueOf("08:50:00"));
         booked.setEndTime(Time.valueOf("09:00:01"));
-        assertThat(new ThirdApptTimeReporter().generateReport(request)).isTrue();
+        assertThat(thirdApptReporter().generateReport(request)).isTrue();
         assertThat((String) request.getAttribute("resultsethtml")).contains("There are no 3rd appointments available");
 
         booked.setEndTime(Time.valueOf("09:00:00"));
-        assertThat(new ThirdApptTimeReporter().generateReport(request)).isTrue();
+        assertThat(thirdApptReporter().generateReport(request)).isTrue();
         assertThat((String) request.getAttribute("csv")).contains("3rd Appointment Date,2026-08-01,Days Waiting,0");
 
         when(scheduleTemplateDao.findSchedules(any(), eq(List.of("999998"))))
                 .thenThrow(new IllegalStateException("Lookup failed"));
-        assertThat(new ThirdApptTimeReporter().generateReport(request)).isFalse();
+        assertThat(thirdApptReporter().generateReport(request)).isFalse();
         assertThat(request.getAttribute("errormsg")).isEqualTo("Could not load appointment availability. Please try again.");
     }
 
@@ -286,7 +300,7 @@ class ThirdApptAndInrReporterSecurityUnitTest extends CarlosUnitTestBase {
         request.setParameter("provider_no:list", "999998");
         request.setParameter("apptLength", "0");
 
-        assertThat(new ThirdApptTimeReporter().generateReport(request)).isFalse();
+        assertThat(thirdApptReporter().generateReport(request)).isFalse();
         assertThat((String) request.getAttribute("errormsg")).contains("positive integer");
     }
 
@@ -322,7 +336,7 @@ class ThirdApptAndInrReporterSecurityUnitTest extends CarlosUnitTestBase {
         request.setParameter("from_date", "2026-07-01");
         request.setParameter("to_date", "2026-07-31");
 
-        assertThat(new INRReporter().generateReport(request)).isTrue();
+        assertThat(inrReporter().generateReport(request)).isTrue();
 
         String html = (String) request.getAttribute("resultsethtml");
         var doc = Jsoup.parse(html);
@@ -361,7 +375,7 @@ class ThirdApptAndInrReporterSecurityUnitTest extends CarlosUnitTestBase {
         request.setParameter("visit_date_to", "2026-03-31");
         request.setParameter("dxCodes:list", "311");
 
-        assertThat(new DepressionContinuityReporter().generateReport(request)).isTrue();
+        assertThat(continuityReporter().generateReport(request)).isTrue();
         String csv = (String) request.getAttribute("csv");
         assertThat(csv).contains("\"\t=311\"")
                 .contains("\"\t+Seen\"")

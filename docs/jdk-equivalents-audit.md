@@ -8,12 +8,12 @@ the contract.
 | Migrated operation | Call sites | Compatibility coverage |
 | --- | --- | --- |
 | Standard padded, unchunked Base64 encoding | Doc2PDF, UtilMisc, LabDisplayHelper, MessageUploader, ClientImage, APISendGridEmailSender, XmlUtils, EmailLog, Hl7TextInfoDaoImpl, OmpO09Builder, SearchConfig, MsgCommxml | `JdkEncodingCompatibilityUnitTest`: all byte values, empty, padding boundaries, MIME line boundary, large binary payload, non-ASCII, reachable null contracts and retained lenient decoding; existing email/search/image tests exercise callers |
-| SHA-256 bytes and lowercase hex; legacy MD5 stream keys | AnnotatedDocumentService, MeasurementFlowSheet, RptByExampleData, LabVersionComparator, FileUploadCheck, Flowsheet2Action | `ContentDigestsUnitTest`: UTF-8, empty, null, leading zeroes, binary/large streams, read errors and caller-owned stream lifecycle; existing annotation/lab/report/flowsheet tests exercise callers |
-| Byte-stream copy with discarded return count | DocumentUpload2Action, ManageDocument2Action, EFormImageViewForPdfGenerationServlet, DisplayImage2Action, ProviderSignatureImage2Action, IHAPOIHandler, DownloadInInterceptor | `JdkStreamCompatibilityUnitTest`: memory/file input, empty, binary/large streams, more than 2 GiB, write errors, no close/flush |
+| SHA-256 bytes and lowercase hex; legacy MD5 stream keys | AnnotatedDocumentService, MeasurementFlowSheet, RptByExampleData, LabVersionComparator, FileUploadCheck, FlowsheetRuleController | `ContentDigestsUnitTest`: UTF-8, empty, null, leading zeroes, binary/large streams, read errors and caller-owned stream lifecycle; existing annotation/lab/report/flowsheet tests exercise callers |
+| Byte-stream copy with discarded return count | DocumentUpload2Action, ManageDocumentController, EFormImageViewForPdfGenerationServlet, DisplayImageController, ProviderSignatureImageController, IHAPOIHandler, DownloadInInterceptor | `JdkStreamCompatibilityUnitTest`: memory/file input, empty, binary/large streams, more than 2 GiB, write errors, no close/flush |
 | Read entire stream into bytes | EDocUtil | Same stream differential tests |
 | Cohort multimap | Cds4ReportUIBean | `JdkCollectionCompatibilityUnitTest`: actual production append methods, duplicate/null values, insertion order within each bucket and absent buckets returning null |
 | Ordered disease map | OntarioMD | Same collection tests; its only caller uses `Map` iteration, with no positional map API |
-| Nullable mutable key/value pairs | RunClinicalReport2Action, ReportEvaluator, ClinicalReports.jsp | Same collection tests; `SimpleEntry` preserves nullable values and mutable entries; JSP compilation checks the producer/consumer type change |
+| Nullable mutable key/value pairs | ClinicalReportController, ReportEvaluator, ClinicalReports.jsp | Same collection tests; `SimpleEntry` preserves nullable values and mutable entries; JSP compilation checks the producer/consumer type change |
 | Fixed elapsed-time millisecond constants | ProgramAccessDAOImpl, ProgramProviderDAOImpl, ClientImageDAOImpl, PreventionManager, RuleBaseFactory, PopulationReport2Action, OpenAccessFilter | `RetainedCommonsSemanticsUnitTest`: `Duration` values equal the old long constants; these are elapsed durations, not calendar-day arithmetic |
 | Calendar-day counts (not a constant swap) | util.DateUtils (`getDifDays`, `getNumberOfDaysBetweenTwoDates`, `calculateDayDifference`), PMmodule.utility.DateUtils (`getDifDays`) | Corrected in #6047: these count calendar days, so a fixed 24-hour divisor miscounted any span crossing a daylight saving change. They now count complete local days (`ZonedDateTime`, `ChronoUnit.DAYS`); answers are unchanged on spans without a change. `DateUtilsDayDifferenceUnitTest`, `PMmoduleDateUtilsDifDaysUnitTest` |
 
@@ -34,9 +34,8 @@ changing that algorithm would stop matching stored rows.
   UTF-8 decoding, not a byte copy.
 - **MeasurementFlowSheet.ListOrderedMap:** uses indexed insertion and
   `mapIterator`; a `LinkedHashMap` is not a drop-in equivalent.
-- **closeQuietly sites:** AddEditDocument2Action, MeasurementFlowSheet,
-  CreateBillingReport2Action, FHIRCommunicationRequestHandler, RxWebService,
-  ISO36612 and ISO36612DaoImpl silently swallow only close-time IOExceptions.
+- **closeQuietly sites:** AddEditDocumentController, MeasurementFlowSheet,
+  FHIRCommunicationRequestHandler, RxWebService, ISO36612 and ISO36612DaoImpl silently swallow only close-time IOExceptions.
   Plain try-with-resources propagates or suppresses them, and moving a catch
   changes logging or return paths. Some scopes also close both a wrapper and
   its underlying stream. No direct JDK substitution preserves these contracts;

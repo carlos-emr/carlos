@@ -31,17 +31,16 @@ import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * The satellite-clinic address block a prescriber can put at the head of a printed or faxed
  * prescription, in the one wire shape both ends of that exchange agree on.
  *
  * <p>{@code rx/ViewScript2.jsp} lists the prescriber's satellite clinics and, when one is chosen,
- * sends its block to {@code FrmCustomedPDFServlet} as the {@code scAddress} parameter, which the
- * servlet parses back into clinic name, address, telephone and fax for the page header. The block
- * is therefore a wire format, not presentation: the page must compose it exactly as the servlet
- * splits it (bold prescriber name, then {@code <br>}-separated lines), and the servlet must be able
+ * sends its block with the printed or faxed prescription as the {@code scAddress} parameter, which
+ * {@code PrintedPrescription.Clinic} parses back into clinic name, address, telephone and fax for
+ * the page header. The block is therefore a wire format, not presentation: the page must compose it
+ * exactly as the other end splits it (bold prescriber name, then {@code <br>}-separated lines), and a fax must be able
  * to recompute the set of blocks the page could legitimately have sent, because {@code scAddress}
  * is a request parameter and an outbound fax must not carry a clinic header the caller typed.
  * Keeping the composition and the candidate list here, used by both, is what stops the two from
@@ -125,14 +124,15 @@ public final class RxSatelliteClinicAddress {
      * otherwise the {@code clinicSatellite*} properties. Empty when neither is configured, in which
      * case the page shows no satellite selector and no {@code scAddress} is legitimate.
      *
+     * @param siteDao SiteDao the site DAO used when multisites is enabled
      * @param providerNo the logged-in provider the page lists satellite clinics for
      * @param encodedTelLabel the localized, HTML-encoded telephone label the page used
      * @param encodedFaxLabel the localized, HTML-encoded fax label the page used
+     * @return List<String> the HTML satellite clinic blocks offered to the provider
      */
-    public static List<String> blocksFor(String providerNo, String encodedTelLabel, String encodedFaxLabel) {
+    public static List<String> blocksFor(SiteDao siteDao, String providerNo, String encodedTelLabel, String encodedFaxLabel) {
         List<String> blocks = new ArrayList<>();
         if (IsPropertiesOn.isMultisitesEnable()) {
-            SiteDao siteDao = SpringUtils.getBean(SiteDao.class);
             List<Site> sites = siteDao == null || providerNo == null ? List.of() : siteDao.getActiveSitesByProviderNo(providerNo);
             for (Site s : sites) {
                 blocks.add(html("", s.getName(), s.getAddress(), s.getCity(), s.getProvince(), s.getPostal(),

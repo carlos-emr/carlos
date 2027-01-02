@@ -7,10 +7,37 @@ package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
+import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
+import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.dao.utils.AuthUtils;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
+import io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
+import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.OscarAuditLogger;
 import io.github.carlos_emr.carlos.webserv.LabUploadWs;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.File;
@@ -21,6 +48,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -115,6 +143,48 @@ class SoapExcellerisUploadIntegrationTest extends LabUploadPageTestBase {
                 return security;
             }
         }
-        return new ObjectMapper().readTree(new Service().uploadExcelleris(fileName, file, "0"));
+        PlatformTransactionManager transactionManager = applicationContext.getBean(PlatformTransactionManager.class);
+        FileUploadCheckDao fileUploadCheckDao = applicationContext.getBean(FileUploadCheckDao.class);
+        OscarAuditLogger auditLogger = auditLogger();
+        MessageUploader messageUploader = new MessageUploader(
+                applicationContext.getBean(PatientLabRoutingDao.class),
+                applicationContext.getBean(ProviderLabRoutingDao.class),
+                applicationContext.getBean(RecycleBinDao.class),
+                applicationContext.getBean(Hl7TextInfoDao.class),
+                applicationContext.getBean(Hl7TextMessageDao.class),
+                applicationContext.getBean(MeasurementsExtDao.class),
+                applicationContext.getBean(MeasurementDao.class),
+                fileUploadCheckDao,
+                applicationContext.getBean(DemographicManager.class),
+                applicationContext.getBean(DemographicMergedDao.class),
+                applicationContext.getBean(MrpRoutingService.class),
+                applicationContext.getBean(ProviderDao.class),
+                applicationContext.getBean(LabRoutingLookupDao.class),
+                transactionManager,
+                auditLogger);
+        RepeatedLabReport repeatedLabReport = new RepeatedLabReport(
+                applicationContext.getBean(Hl7TextMessageDao.class),
+                applicationContext.getBean(Hl7TextInfoDao.class),
+                auditLogger);
+        PhsStarHandlerFactory phsStarHandlerFactory = new PhsStarHandlerFactory(
+                applicationContext.getBean(DemographicDao.class),
+                applicationContext.getBean(OscarAppointmentDao.class),
+                applicationContext.getBean(AppointmentArchiveDao.class),
+                applicationContext.getBean(ProviderDao.class),
+                applicationContext.getBean(ProgramDao.class),
+                transactionManager,
+                applicationContext.getBean(DemographicExtDao.class),
+                applicationContext.getBean(DemographicArchiveDao.class),
+                applicationContext.getBean(DemographicExtArchiveDao.class),
+                applicationContext.getBean(ProfessionalSpecialistDao.class),
+                applicationContext.getBean(PhoneOriginalDao.class),
+                applicationContext.getBean(ProviderPreferenceDao.class));
+        Service service = new Service();
+        service.setTransactionManager(transactionManager);
+        service.setFileUploadCheckDao(fileUploadCheckDao);
+        service.setMessageUploader(messageUploader);
+        service.setRepeatedLabReport(repeatedLabReport);
+        service.setPhsStarHandlerFactory(phsStarHandlerFactory);
+        return new ObjectMapper().readTree(service.uploadExcelleris(fileName, file, "0"));
     }
 }

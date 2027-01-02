@@ -23,19 +23,14 @@ package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import java.util.List;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTeleplanGroupReport2Action;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -53,8 +48,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link BcTeleplanAccessValidator}, {@link ViewBillingTeleplanGroupReport2Action},
- * and the archive bookmark.
+ * Unit tests for {@link BcTeleplanAccessValidator}.
  *
  * @since 2026-12-06
  */
@@ -87,69 +81,14 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRequireBillingWriteAndAnIdentifiedProvider_whenGeneratingFromTheArchive() {
-        assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(security, null, "11111", providerDataDao))
+        assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(security, null, "11111", providerDataDao, siteDao, providerDao))
                 .isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(security, login, "11111", providerDataDao))
+        assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(security, login, "11111", providerDataDao, siteDao, providerDao))
                 .isInstanceOf(SecurityException.class);
         when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
-        assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(security, login, "%", providerDataDao))
+        assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(security, login, "%", providerDataDao, siteDao, providerDao))
                 .isInstanceOf(SecurityException.class);
-        BcTeleplanAccessValidator.requireGeneratePrivilege(security, login, "11111", providerDataDao);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"_report", "_admin.reporting", "_admin"})
-    @DisplayName("should refuse ViewBillingTeleplanGroupReport when caller only has reporting or generic admin read")
-    void shouldRefuseGroupReportView_whenCallerLacksBillingRead(String grantedObject) {
-        when(security.hasPrivilege(login, grantedObject, "r", null)).thenReturn(true);
-        var request = new MockHttpServletRequest("GET", "/billing/CA/BC/ViewBillingTeleplanGroupReport");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-
-            assertThatThrownBy(() -> new ViewBillingTeleplanGroupReport2Action().execute())
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("_admin.billing");
-        }
-    }
-
-    @Test
-    @DisplayName("should grant scoped access to ViewBillingTeleplanGroupReport for plain _billing r")
-    void shouldScopeGroupReportView_whenCallerHasBillingReadWithoutAdminBilling() throws Exception {
-        when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
-        var request = new MockHttpServletRequest("GET", "/billing/CA/BC/ViewBillingTeleplanGroupReport");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-
-            assertThat(new ViewBillingTeleplanGroupReport2Action().execute()).isEqualTo("success");
-        }
-
-        var scope = (BcTeleplanAccessValidator.Scope) request.getAttribute(ViewBillingTeleplanGroupReport2Action.SCOPE_ATTRIBUTE);
-        assertThat(scope.unrestricted()).isFalse();
-        assertThat(scope.permitsOhipNo("11111")).isTrue();
-        assertThat(scope.permitsOhipNo("22222")).isFalse();
-        assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE)).isEqualTo(false);
-        // Read access lists the caller's archive but offers no provider the generator would accept.
-        var readOnlyGenerate = (BcTeleplanAccessValidator.Scope) request.getAttribute(
-                ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE);
-        assertThat(readOnlyGenerate.permitsOhipNo("11111")).isFalse();
-
-        when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
-        var writerRequest = new MockHttpServletRequest("GET", "/billing/CA/BC/ViewBillingTeleplanGroupReport");
-        LoggedInInfo.setLoggedInInfoIntoSession(writerRequest.getSession(), login);
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(writerRequest);
-
-            assertThat(new ViewBillingTeleplanGroupReport2Action().execute()).isEqualTo("success");
-        }
-        var generate = (BcTeleplanAccessValidator.Scope) writerRequest.getAttribute(
-                ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE);
-        assertThat(generate.unrestricted()).isFalse();
-        assertThat(generate.permitsOhipNo("11111")).isTrue();
-        assertThat(generate.permitsOhipNo("22222")).isFalse();
+        BcTeleplanAccessValidator.requireGeneratePrivilege(security, login, "11111", providerDataDao, siteDao, providerDao);
     }
 
     @Test
@@ -191,7 +130,8 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
     @DisplayName("should list a provider's own HTML report when the shared MSP file is outside scope")
     void shouldDecideEachListedFileIndependently_whenTheMspFileIsShared() {
         when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
-        BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(security, login, providerDataDao);
+        BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(
+                security, login, providerDataDao, siteDao, providerDao);
         BillActivity ownBatch = batch("HA0001.001", "HA11111_001.htm", "11111", "100001");
         BillActivity otherBatch = batch("HA0001.001", "HA22222_001.htm", "22222", "200002");
         // The generator records the whole group on every row that references the shared claim file.
@@ -227,7 +167,8 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
     @DisplayName("should bind downloads to report type and reject shared multi-provider files outside scope")
     void shouldEnforceReportTypeAndMultiProviderScope_whenValidatingDownload() {
         when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
-        BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(security, login, providerDataDao);
+        BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(
+                security, login, providerDataDao, siteDao, providerDao);
 
         BillActivity ownBatch = batch("HA0001.001", "HA11111_001.htm", "11111", "100001");
         BillActivity otherBatch = batch("HA0001.001", "HA22222_001.htm", "22222", "200002");

@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentSubClass;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HrmFacilitySubClassRule;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmReportStatusBanner;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.Comparator;
 import java.util.List;
 
@@ -61,13 +60,19 @@ final class HrmDisplayNameResolver {
      * Lazily resolves subclass/rule repositories ONLY when the report class is Diagnostic
      * Imaging or Cardio Respiratory.
      *
-     * @param document HRMDocument stored metadata record
-     * @param report   HRMReport parsed XML report (may be {@code null})
+     * @param document     HRMDocument stored metadata record
+     * @param report       HRMReport parsed XML report (may be {@code null})
+     * @param subClassRepo HrmReportSubClassAssignmentRepository optional repository for stored subclasses
+     * @param ruleRepo     HrmFacilitySubClassRuleRepository optional repository for facility rule descriptions
      * @return ResolvedLabels non-null presentation labels
      */
-    static ResolvedLabels resolve(HRMDocument document, HRMReport report) {
+    static ResolvedLabels resolve(
+            HRMDocument document,
+            HRMReport report,
+            HrmReportSubClassAssignmentRepository subClassRepo,
+            HrmFacilitySubClassRuleRepository ruleRepo) {
         String reportClass = resolveReportClass(document, report);
-        String displaySubClass = resolveDisplaySubClass(document, report, reportClass);
+        String displaySubClass = resolveDisplaySubClass(document, report, reportClass, subClassRepo, ruleRepo);
         String description = document == null || document.getDescription() == null
                 ? ""
                 : document.getDescription().trim();
@@ -86,16 +91,25 @@ final class HrmDisplayNameResolver {
         return new ResolvedLabels(displaySubClass, finalName);
     }
 
-    static String resolveDisplaySubClass(HRMDocument document, HRMReport report, String reportClass) {
+    static String resolveDisplaySubClass(
+            HRMDocument document,
+            HRMReport report,
+            String reportClass,
+            HrmReportSubClassAssignmentRepository subClassRepo,
+            HrmFacilitySubClassRuleRepository ruleRepo) {
         if (HRMReportParser.isImagingOrCardioClass(reportClass)) {
-            return resolveImagingOrCardioSubClass(document, report, reportClass);
+            return resolveImagingOrCardioSubClass(document, report, reportClass, subClassRepo, ruleRepo);
         }
         return extractNonImagingSubClass(document, report);
     }
 
     private static String resolveImagingOrCardioSubClass(
-            HRMDocument document, HRMReport report, String reportClass) {
-        List<HRMDocumentSubClass> storedSubClasses = loadStoredSubClasses(document);
+            HRMDocument document,
+            HRMReport report,
+            String reportClass,
+            HrmReportSubClassAssignmentRepository subClassRepo,
+            HrmFacilitySubClassRuleRepository ruleRepo) {
+        List<HRMDocumentSubClass> storedSubClasses = loadStoredSubClasses(document, subClassRepo);
         HRMDocumentSubClass preferred = selectPreferredSubClass(storedSubClasses);
 
         if (preferred != null) {
@@ -103,7 +117,8 @@ final class HrmDisplayNameResolver {
                     reportClass,
                     preferred.getSubClass(),
                     preferred.getSendingFacilityId(),
-                    preferred.getSubClassMnemonic());
+                    preferred.getSubClassMnemonic(),
+                    ruleRepo);
             if (!fromRule.isEmpty()) {
                 return fromRule;
             }
@@ -121,7 +136,8 @@ final class HrmDisplayNameResolver {
                         reportClass,
                         obs.subClass(),
                         report.getSendingFacilityId(),
-                        obs.mnemonic());
+                        obs.mnemonic(),
+                        ruleRepo);
                 if (!fromRule.isEmpty()) {
                     return fromRule;
                 }
@@ -185,24 +201,21 @@ final class HrmDisplayNameResolver {
         return parseCaretOrPlainSubClass(docSubClass);
     }
 
-    private static List<HRMDocumentSubClass> loadStoredSubClasses(HRMDocument document) {
+    private static List<HRMDocumentSubClass> loadStoredSubClasses(
+            HRMDocument document, HrmReportSubClassAssignmentRepository repo) {
         if (document == null) {
             return List.of();
         }
         if (document.getAccompanyingSubClasses() != null && !document.getAccompanyingSubClasses().isEmpty()) {
             return List.copyOf(document.getAccompanyingSubClasses());
         }
-        if (document.getId() == null) {
+        if (document.getId() == null || repo == null) {
             return List.of();
         }
         try {
-            HrmReportSubClassAssignmentRepository repo =
-                    SpringUtils.getBean(HrmReportSubClassAssignmentRepository.class);
-            if (repo != null) {
-                List<HRMDocumentSubClass> rows = repo.findByDocumentId(document.getId());
-                if (rows != null) {
-                    return rows;
-                }
+            List<HRMDocumentSubClass> rows = repo.findByDocumentId(document.getId());
+            if (rows != null) {
+                return rows;
             }
         } catch (RuntimeException ignored) {
             // Repository unavailable in isolated unit test; fall back cleanly.
@@ -211,16 +224,12 @@ final class HrmDisplayNameResolver {
     }
 
     private static String resolveFacilityRuleDescription(
-            String reportClass, String subClassName, String sendingFacilityId, String mnemonic) {
-        if (reportClass == null || subClassName == null || subClassName.isBlank()) {
+            String reportClass, String subClassName, String sendingFacilityId, String mnemonic,
+            HrmFacilitySubClassRuleRepository ruleRepo) {
+        if (reportClass == null || subClassName == null || subClassName.isBlank() || ruleRepo == null) {
             return "";
         }
         try {
-            HrmFacilitySubClassRuleRepository ruleRepo =
-                    SpringUtils.getBean(HrmFacilitySubClassRuleRepository.class);
-            if (ruleRepo == null) {
-                return "";
-            }
             // findApplicable already checks blank mnemonics for both the sending facility and wildcard rules.
             HrmFacilitySubClassRule rule =
                     ruleRepo.findApplicable(reportClass, subClassName, sendingFacilityId, mnemonic);

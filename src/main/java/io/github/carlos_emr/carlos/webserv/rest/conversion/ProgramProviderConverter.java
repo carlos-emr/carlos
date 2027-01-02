@@ -33,8 +33,8 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ProgramProviderTo1;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -44,10 +44,10 @@ import org.springframework.stereotype.Component;
  */
 public class ProgramProviderConverter extends AbstractConverter<ProgramProvider, ProgramProviderTo1> {
 
-    //@Autowired
+    @Autowired
     private ProgramDao programDao;
 
-    //@Autowired
+    @Autowired
     private SecRoleDao secRoleDao;
 
     @Override
@@ -57,12 +57,6 @@ public class ProgramProviderConverter extends AbstractConverter<ProgramProvider,
 
     @Override
     public ProgramProviderTo1 getAsTransferObject(LoggedInInfo loggedInInfo, ProgramProvider a) throws ConversionException {
-        if (programDao == null) {
-            programDao = SpringUtils.getBean(ProgramDao.class);
-        }
-        if (secRoleDao == null) {
-            secRoleDao = SpringUtils.getBean(SecRoleDao.class);
-        }
         ProgramProviderTo1 t = new ProgramProviderTo1();
         t.setId(a.getId().intValue());
         t.setProgramId(a.getProgramId().intValue());

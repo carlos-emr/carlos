@@ -23,6 +23,8 @@
 package io.github.carlos_emr.carlos.admin.gate;
 
 import io.github.carlos_emr.carlos.admin.service.ProviderSearchNavigation;
+import io.github.carlos_emr.carlos.admin.web.ProviderRecordController;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import java.io.File;
@@ -37,7 +39,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Guards the context-relative provider-search route and its protected Struts mapping.
+ * Guards the context-relative provider-search address and the protected controller behind it.
  *
  * @since 2026-07-29
  */
@@ -50,8 +52,6 @@ class AdminProviderSearchRoutingRegressionTest {
             new File("src/main/webapp"), "test webapp root");
     private static final File PROVIDER_SEARCH_RECORDS_JSP =
             validatedWebappFile("WEB-INF/jsp/admin/providersearchrecordshtm.jsp");
-    private static final File STRUTS_ADMIN_XML =
-            validatedWebappFile("WEB-INF/classes/struts-admin.xml");
 
     private static File validatedWebappFile(String relativePath) {
         return PathValidationUtils.validateExistingPath(
@@ -97,12 +97,10 @@ class AdminProviderSearchRoutingRegressionTest {
 
     @Test
     @DisplayName("should map provider search results to the protected action")
-    void shouldMapProviderSearchResults_toProtectedAction() throws IOException {
-        String strutsAdmin = readWebappFile(STRUTS_ADMIN_XML);
+    void shouldMapProviderSearchResults_toProtectedAction() {
+        PageRoutes.Route route = PageRoutes.of("/admin/ViewProviderSearchResults");
 
-        assertThat(strutsAdmin)
-                .contains("<action name=\"admin/ViewProviderSearchResults\" "
-                        + "class=\"io.github.carlos_emr.carlos.admin.gate.ViewProviderSearchResults2Action\">")
-                .contains("<result name=\"success\">/WEB-INF/jsp/admin/providersearchresults.jsp</result>");
+        assertThat(route.controllerType()).isEqualTo(ProviderRecordController.class);
+        assertThat(route.page()).isEqualTo("/WEB-INF/jsp/admin/providersearchresults.jsp");
     }
 }

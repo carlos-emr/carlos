@@ -450,7 +450,7 @@ class SigDispenseDurationUnitTest {
 
     @Test
     void shouldMatchSimpleCatalogStrengthUnits_whenParsingAttachedSpacedAndConcentrationDosages() {
-        // Attached-unit DrugRef monograph formats (e.g. from RxWriteScript2Action.createNewRx) and spaced forms.
+        // Attached-unit DrugRef monograph formats (e.g. from RxCardComposer.composeDrug) and spaced forms.
         assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("500.0mg", "mg", "mg")).isTrue();
         assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("500 mg", "mg", "MG")).isTrue();
         assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("1.0g", "g", "g")).isTrue();

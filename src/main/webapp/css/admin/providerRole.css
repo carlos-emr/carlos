@@ -1,0 +1,13 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Styles for Administration > Assign Role to Provider page.
+ */
+.provider-role-warning {
+    color: #ff0000;
+}
+
+.provider-role-delete-btn {
+    color: #ff0000;
+}

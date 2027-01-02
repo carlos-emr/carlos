@@ -53,10 +53,14 @@ import io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
@@ -70,9 +74,34 @@ public class InboxManagerImpl implements InboxManager {
     @Autowired
     private InboxReportAccessService reportAccess;
 
+    @Autowired
+    private InboxResultsDao inboxResultsDao;
+
+    @Autowired
+    private DemographicManager demographicManager;
+
+    @Autowired
+    private HRMDocumentToProviderDao hrmDocumentToProviderDao;
+
+    @Autowired
+    private HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
+
+    @Autowired
+    private HRMDocumentDao hrmDocumentDao;
+
+    @Autowired
+    private SecurityInfoManager securityInfoManager;
+
+    @Autowired
+    private HrmVersionService hrmVersionService;
+
+    @Autowired
+    private InboxDateSearchTypeResolver inboxDateSearchTypeResolver;
+
     @Override
     public int countUnsignedHospitalReports(LoggedInInfo loggedInInfo) {
-        return HRMResultsData.countUnsigned(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
+        return HRMResultsData.countUnsigned(loggedInInfo, loggedInInfo.getLoggedInProviderNo(),
+                hrmDocumentToDemographicDao, securityInfoManager, hrmDocumentToProviderDao, hrmVersionService);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -124,7 +153,6 @@ public class InboxManagerImpl implements InboxManager {
         if (searchProviderNo == null) {
             searchProviderNo = providerNo;
         }
-        InboxResultsDao inboxResultsDao = (InboxResultsDao) SpringUtils.getBean(InboxResultsDao.class);
         String patientFirstName = query.getPatientFirstName();
         String patientLastName = query.getPatientLastName();
         String patientHealthNumber = query.getPatientHIN();
@@ -161,7 +189,9 @@ public class InboxManagerImpl implements InboxManager {
 
         // Hospital reports keep the dates of the search on every page. A range taken from the labs of one
         // page would leave older reports out of it, and the offset of the next page would skip them.
-        HRMResultsData hrmResult = new HRMResultsData();
+        HRMResultsData hrmResult = new HRMResultsData(new HRMResultsData.Collaborators(
+                demographicManager, hrmDocumentToProviderDao, hrmDocumentToDemographicDao,
+                hrmDocumentDao, securityInfoManager, hrmVersionService, inboxDateSearchTypeResolver));
         labdocs.addAll(hrmResult.populateHRMdocumentsResultsData(loggedInInfo, searchProviderNo, ackStatus,
                 query.getNewestDate(), startDate, true, page, pageSize));
         Date oldestLab = labdocs.stream().map(LabResultData::getDateObj)
@@ -190,7 +220,7 @@ public class InboxManagerImpl implements InboxManager {
 
             if ("HL7".equals(result.labType) || result.accessionNumber == null
                     || result.accessionNumber.equals("") || "null".equals(result.accessionNumber)) {
-                // An HL7 version is an independently reviewed report (matching DmsInboxManage2Action.preserveSelectedReports).
+                // An HL7 version is an independently reviewed report (matching DmsInboxManageController.preserveSelectedReports).
                 // Missing accessions also carry no evidence of a shared family, whatever their source.
                 String uniqueKey = "seg:" + segmentId;
                 if (!accessionMap.containsKey(uniqueKey)) {

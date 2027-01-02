@@ -21,7 +21,7 @@ Migrate from Apache HttpClient 4.5.14 (`org.apache.httpcomponents:httpclient`) t
 ### Fax Integration (3 files, Medium complexity)
 - `src/main/java/.../fax/provider/MiddlewareFaxProviderClient.java` — REST with Basic Auth, RequestConfig (30s/60s timeouts)
 - `src/main/java/.../fax/provider/SRFaxProviderClient.java` — Form-encoded POST to SRFax API
-- `src/main/java/.../fax/admin/ManageFaxes2Action.java` — PUT with Basic Auth (uses deprecated `DefaultHttpClient`)
+- `src/main/java/.../fax/admin/ManageFaxesController.java` — PUT with Basic Auth (uses deprecated `DefaultHttpClient`)
 
 ### BC Provincial Healthcare (2 files, HIGH complexity)
 - `src/main/java/.../billings/ca/bc/Teleplan/TeleplanAPI.java` — **Highest risk.** Stateful sessions with persistent cookies, multipart file uploads, custom User-Agent. Talks to BC MSP billing broker.
@@ -45,7 +45,7 @@ Migrate from Apache HttpClient 4.5.14 (`org.apache.httpcomponents:httpclient`) t
 
 ### Utility-only imports (4 files, Trivial)
 - `InboxResultsDaoImpl.java` — `DateUtils.parseDate()` only
-- `DmsInboxManage2Action.java` — `DateUtils` only
+- `DmsInboxManageController.java` — `DateUtils` only
 - `ProductDispensingService.java` — `DateUtils` only
 - `MeasurementHL7Uploader2Action.java` — `HttpStatus` constants only
 
@@ -75,7 +75,7 @@ Migrate from Apache HttpClient 4.5.14 (`org.apache.httpcomponents:httpclient`) t
 ## Migration Plan
 
 ### Phase 1 — Fix deprecated 4.x patterns (prep PR, no dependency change)
-- [ ] Replace `DefaultHttpClient` → `HttpClients.createDefault()` in SendingUtils, ManageFaxes2Action, OutcomesDashboardUtils
+- [ ] Replace `DefaultHttpClient` → `HttpClients.createDefault()` in SendingUtils, ManageFaxesController, OutcomesDashboardUtils
 - [ ] Replace deprecated `MultipartEntity` → `MultipartEntityBuilder` in SendingUtils
 - [ ] Extract DHIR HttpClient code from `dhirSubmission.jsp` into a proper Java class
 - [ ] Remove commented-out HttpClient code in CanadianVaccineCatalogueManager

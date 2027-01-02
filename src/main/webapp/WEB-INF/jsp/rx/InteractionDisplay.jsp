@@ -1,5 +1,5 @@
 <%--
-
+    SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
@@ -22,85 +22,26 @@
     Hamilton
     Ontario, Canada
 
-
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
-
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_rx" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_rx");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page
-        import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxDrugData" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    RxSessionBean bean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r");
-    if (bean == null) {
-        return;
-    }
-
-    RxSessionBean.InteractionCheck check = bean.checkInteractions();
-    if (check.incomplete()) { %>
-<div role="alert"><fmt:message key="oscarRx.interactions.unavailable"/></div>
-<% }
-    for (RxDrugData.Interaction interaction : check.warnings()) { %>
-<div
-        style="background-color:<%=sigColor(interaction.significance)%>;margin-right:100px;margin-left:20px;margin-top:10px;padding-left:10px;padding-top:10px;padding-bottom:5px;border-bottom: 2px solid gray;border-right: 2px solid #999;border-top: 1px solid #CCC;border-left: 1px solid #CCC;width:300px;">
-    <%= SafeEncode.forHtmlContent(drugLabel(interaction.affectingdrug, interaction.affectingatc)) %>
-    <%=effect(interaction.effect)%>
-    <%= SafeEncode.forHtmlContent(drugLabel(interaction.affecteddrug, interaction.affectedatc)) %>
-    &nbsp;&nbsp;&nbsp;&nbsp;SIGNIFICANCE = <%=significance(interaction.significance)%>
-    &nbsp;&nbsp;&nbsp;EVIDENCE = <%=evidence(interaction.evidence)%><br/>
-    <%= SafeEncode.forHtmlContent(interaction.comment) %>
-</div>
-<% } %>
-<%!
-
-    private static final Map<String, String> EFFECTS = Map.of(
-            "a", "augments (no clinical effect)", "A", "augments",
-            "i", "inhibits  (no clinical effect)", "I", "inhibits",
-            "n", "has no effect on", "N", "has no effect on");
-    private static final Map<String, String> SIGNIFICANCE = Map.of("1", "minor", "2", "moderate", "3", "major");
-    private static final Map<String, String> EVIDENCE = Map.of("P", "poor", "F", "fair", "G", "good");
-    private static final Map<String, String> COLORS = Map.of("1", "yellow", "2", "orange", "3", "red");
-
-    String drugLabel(String name, String atc) {
-        if (name != null && !name.isBlank()) return name;
-        return atc != null && !atc.isBlank() ? atc : "another drug";
-    }
-
-    String effect(String code) {
-        return EFFECTS.getOrDefault(Objects.toString(code, ""), "unknown effect on");
-    }
-
-    String significance(String code) {
-        return SIGNIFICANCE.getOrDefault(Objects.toString(code, ""), "unknown");
-    }
-
-    String evidence(String code) {
-        return EVIDENCE.getOrDefault(Objects.toString(code, ""), "unknown");
-    }
-
-    String sigColor(String code) {
-        return COLORS.getOrDefault(Objects.toString(code, ""), "greenyellow");
-    }
-%>
+<carlos:stylesheet href="/css/rx/interactionDisplay.css"/>
+<c:if test="${page.incomplete}">
+    <div role="alert"><fmt:message key="oscarRx.interactions.unavailable"/></div>
+</c:if>
+<c:forEach items="${page.rows}" var="interaction">
+    <div class="rx-interaction-card ${carlos:forHtmlAttribute(interaction.severityClass)}">
+        <carlos:encode value="${interaction.affectingDrug}" context="html"/>
+        <carlos:encode value="${interaction.effectLabel}" context="html"/>
+        <carlos:encode value="${interaction.affectedDrug}" context="html"/>
+        &nbsp;&nbsp;&nbsp;&nbsp;SIGNIFICANCE = <carlos:encode value="${interaction.significanceLabel}" context="html"/>
+        &nbsp;&nbsp;&nbsp;EVIDENCE = <carlos:encode value="${interaction.evidenceLabel}" context="html"/><br/>
+        <carlos:encode value="${interaction.comment}" context="html"/>
+    </div>
+</c:forEach>

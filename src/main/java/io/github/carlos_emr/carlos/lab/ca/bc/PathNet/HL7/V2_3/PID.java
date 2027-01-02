@@ -40,10 +40,12 @@ import java.util.Locale;
 import java.util.ArrayList;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObrDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObxDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7OrcDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Pid;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.Node;
 
@@ -82,7 +84,6 @@ public class PID extends Node {
     }
 
     private static Logger logger = MiscUtils.getLogger();
-    private static Hl7PidDao dao = SpringUtils.getBean(Hl7PidDao.class);
     private ArrayList<PIDContainer> containers;
     private ArrayList<Node> note;
 
@@ -147,7 +148,7 @@ public class PID extends Node {
     //This inserts a record into the hl7_pid table with a key to the hl7.message_id field
     //Then gets the last insert Id from the hl7_pid table
     //Then for each PIDContainer in containers ArrayList calls the PIDContainer.ToDatabase
-    public int ToDatabase(int parent) throws SQLException {
+    public int ToDatabase(int parent, Hl7PidDao dao, Hl7OrcDao orcDao, Hl7ObrDao obrDao, Hl7ObxDao obxDao) throws SQLException {
 
         Hl7Pid h = new Hl7Pid();
         h.setMessageId(parent);
@@ -188,7 +189,7 @@ public class PID extends Node {
         int lastInsert = h.getId();
         int size = this.containers.size();
         for (int i = 0; i < size; ++i) {
-            (this.containers.get(i)).ToDatabase(lastInsert);
+            (this.containers.get(i)).ToDatabase(lastInsert, orcDao, obrDao, obxDao);
         }
         return lastInsert;
     }

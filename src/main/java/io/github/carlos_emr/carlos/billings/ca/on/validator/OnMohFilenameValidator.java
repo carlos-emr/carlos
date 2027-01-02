@@ -82,7 +82,7 @@ public class OnMohFilenameValidator {
      * script such as {@code .sh}, and matching an XML or L-report naming pattern).
      *
      * @param candidate String report filename to validate
-     * @return boolean {@code true} when safe and permitted for {@code OnMohLReport2Action}
+     * @return boolean {@code true} when safe and permitted for {@code OnMohLReportController}
      */
     public boolean isValidLReportFilename(String candidate) {
         if (!isValidFilename(candidate)) {

@@ -21,7 +21,7 @@
  * https://github.com/carlos-emr/carlos
  */
 /**
- * Typed inputs an action builds from a request and hands to a service. A command holds what the
+ * Typed inputs a controller builds from a request and hands to a service. A command holds what the
  * user asked for and nothing read from the database.
  *
  * @since 2026-12-08

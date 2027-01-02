@@ -88,25 +88,12 @@ class CredentialLoggingRegressionTest {
     }
 
     @Test
-    @DisplayName("Teleplan password save should log presence only")
-    void shouldLogPasswordPresenceOnly_forTeleplanPasswordSave() throws IOException {
-        String teleplanDao = readSource("billings/ca/bc/Teleplan/TeleplanUserPassDAO.java");
-
-        assertThat(teleplanDao)
-                .contains("log.debug(\"has password: true\")")
-                .contains("log.debug(\"has password: false\")")
-                .doesNotContain("log.debug(\"has password\" + password)")
-                .doesNotContain("log.debug(\"not password\" + password)");
-    }
-
-    @Test
     @DisplayName("CML upload should not log the key or data derived from it")
     void shouldNotLogKeyOrDerivedData_forCmlUpload() throws IOException {
-        String labUploadAction = readSource("lab/ca/on/CML/Upload/LabUpload2Action.java");
-
-        assertThat(labUploadAction)
-                .contains("_logger.debug(\"Checking whether the CML upload key was supplied\")")
-                .doesNotContain("MiscUtils.getLogger().debug(\"key=\" + key)");
+        assertThat(readSource("lab/service/CmlLabImportService.java"))
+                .contains("CML_UPLOAD_KEY")
+                .doesNotContainPattern("LOG\\.\\w+\\([^;]*\\b(key|configured)\\b");
+        assertThat(readSource("lab/ca/on/CML/Upload/CmlLabUploadController.java")).doesNotContain("LOG", "getLogger");
     }
 
     private static String readSource(String relativePath) throws IOException {

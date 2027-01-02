@@ -22,30 +22,35 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
+import java.time.LocalDate;
 import java.util.List;
-import java.util.Set;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BatchBillingViewModel;
+import io.github.carlos_emr.carlos.billings.ca.on.web.BatchBillingForm;
 import io.github.carlos_emr.carlos.commn.dao.BatchBillingDAO;
 import io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.BatchBilling;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * The batch billing form as {@link BatchBillingViewModelAssembler} builds it, first shown and shown again after a
- * refused submit.
+ * The batch billing page as {@link BatchBillingViewModelAssembler} builds it, first shown and shown again after a
+ * refused batch.
  *
  * @since 2026-12-09
  */
@@ -57,116 +62,149 @@ class BatchBillingViewModelAssemblerUnitTest {
     private static final String FIRST = "A007A;250;41;999998";
     private static final String SECOND = "A007A;250;42;999998";
     private static final String THIRD = "A007A;250;43;999998";
+    private static final String ALREADY_BILLED = "billing.batchbilling.rowAlreadyBilled";
+    private static final String REMOVED = "billing.batchbilling.rowRemoved";
 
     private final BatchBillingDAO batchBillingDao = mock(BatchBillingDAO.class);
+    private final ProviderDao providerDao = mock(ProviderDao.class);
+    private final DemographicDao demographicDao = mock(DemographicDao.class);
     private final BatchBillingViewModelAssembler assembler = new BatchBillingViewModelAssembler(batchBillingDao,
-            mock(ProviderDao.class), mock(ClinicLocationDao.class), mock(DemographicDao.class));
-    private MockHttpServletRequest request;
+            providerDao, mock(ClinicLocationDao.class), demographicDao);
 
     @BeforeEach
     void setUp() {
-        request = new MockHttpServletRequest("POST", "/billing/CA/ON/BatchBill");
-        request.getSession(true).setAttribute("user", "999998");
         when(batchBillingDao.findByProvider("999998", "A007A"))
-                .thenReturn(List.of(row(41), row(42), row(43)));
+                .thenReturn(List.of(entry(41), entry(42), entry(43)));
     }
 
     @Test
-    @DisplayName("a refused submit comes back filtered, dated and located as it was sent, its ticks kept")
-    void shouldKeepTheTicksAndMarkTheRefusedRows_whenShownAfterARefusal() {
-        // The form posts its provider filter as "providers"; a GET names it "provider_no".
-        request.setParameter("providers", "999998");
-        request.setParameter("service_code", "A007A");
-        request.setParameter("BillDate", "2026-04-27");
-        request.setParameter("clinic_view", "clinic-a");
-
-        BatchBillingViewModel model = assembler.assembleAfterRefusal(request,
-                new BatchBillingViewModelAssembler.Refusal("Nothing in this batch was billed.",
-                        List.of(FIRST, SECOND), Set.of(SECOND), "billing.batchbilling.rowAlreadyBilled"));
+    void shouldTickNothing_whenFirstShown() {
+        BatchBillingViewModel model = assembler.list("999998", "A007A");
 
         assertThat(model.getProviderView()).isEqualTo("999998");
         assertThat(model.getServiceCode()).isEqualTo("A007A");
-        assertThat(model.getDefaultBillDate()).isEqualTo("2026-04-27");
-        assertThat(model.getClinicView()).isEqualTo("clinic-a");
-        assertThat(model.getRefusalMessage()).isEqualTo("Nothing in this batch was billed.");
-        assertThat(model.getRefusedRowLabelKey()).isEqualTo("billing.batchbilling.rowAlreadyBilled");
-        assertThat(model.getRows()).extracting(BatchBillingViewModel.Row::getCheckboxValue,
-                        BatchBillingViewModel.Row::isChecked, BatchBillingViewModel.Row::isRefused)
-                .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple(FIRST, true, false),
-                        org.assertj.core.groups.Tuple.tuple(SECOND, false, true),
-                        org.assertj.core.groups.Tuple.tuple(THIRD, false, false));
-    }
-
-    @Test
-    @DisplayName("the form first shown has nothing ticked, nothing marked and no refusal")
-    void shouldTickNothing_whenFirstShown() {
-        request.setMethod("GET");
-        request.setParameter("provider_no", "999998");
-        request.setParameter("service_code", "A007A");
-
-        BatchBillingViewModel model = assembler.assemble(request);
-
-        assertThat(model.getProviderView()).isEqualTo("999998");
-        assertThat(model.getRefusalMessage()).isEmpty();
         assertThat(model.getRefusedRowLabelKey()).isEmpty();
-        assertThat(model.getDefaultBillDate()).matches("\\d{4}-\\d{1,2}-\\d{1,2}");
+        assertThat(model.getDefaultBillDate()).isEqualTo(LocalDate.now().toString());
         assertThat(model.getRows()).hasSize(3)
                 .noneMatch(BatchBillingViewModel.Row::isChecked)
                 .noneMatch(BatchBillingViewModel.Row::isRefused);
     }
 
+    /** The value of the box is what the page sends back, so it names the entry whatever is missing in it. */
     @Test
-    void shouldIdentifyTheRemovedSelection_whenItsBatchRowNoLongerExists() {
-        request.setParameter("providers", "999998");
-        request.setParameter("service_code", "A007A");
-        when(batchBillingDao.findByProvider("999998", "A007A")).thenReturn(List.of(row(41), row(43)));
+    void shouldShowWhatIsKnown_ofAnEntry() {
+        BatchBilling billed = entry(41);
+        billed.setBillingAmount("12.34");
+        billed.setLastBilledDate(java.sql.Date.valueOf("2026-04-07"));
+        BatchBilling bare = new BatchBilling();
+        bare.setDemographicNo(42);
+        when(batchBillingDao.findAll()).thenReturn(List.of(billed, bare));
+        Demographic patient = mock(Demographic.class);
+        when(patient.getFormattedName()).thenReturn("FAKE-Patient, Ann");
+        when(demographicDao.getDemographic("41")).thenReturn(patient);
+        Provider provider = mock(Provider.class);
+        when(provider.getFullName()).thenReturn("FAKE-Doctor, Bob");
+        when(providerDao.getProvider("999998")).thenReturn(provider);
 
-        var refusal = new BatchBillingViewModelAssembler.Refusal("Nothing was billed.",
-                List.of(FIRST, SECOND, THIRD), Set.of(SECOND),
-                "billing.batchbilling.rowRemoved");
-        BatchBillingViewModel model = assembler.assembleAfterRefusal(request, refusal);
-
-        assertThat(model.getRows()).extracting(BatchBillingViewModel.Row::getCheckboxValue,
-                        BatchBillingViewModel.Row::isChecked, BatchBillingViewModel.Row::isRefused)
+        assertThat(assembler.list("all", "all").getRows()).extracting(BatchBillingViewModel.Row::getCheckboxValue,
+                        BatchBillingViewModel.Row::getDemoName, BatchBillingViewModel.Row::getProviderName,
+                        BatchBillingViewModel.Row::getBillingAmount, BatchBillingViewModel.Row::getLastBilledDate)
                 .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple(FIRST, true, false),
-                        org.assertj.core.groups.Tuple.tuple(THIRD, true, false),
-                        org.assertj.core.groups.Tuple.tuple(SECOND, false, true));
-        assertThat(model.getRows()).extracting(BatchBillingViewModel.Row::getRemovedSelectionNumber)
-                .containsExactly(0, 0, 2);
-        assertThat(model.getRows().getLast().getDemoName()).isEmpty();
+                        tuple(FIRST, "FAKE-Patient, Ann", "FAKE-Doctor, Bob", "12.34", "2026-04-07"),
+                        tuple(";;42;", "", "", "N/A", "N/A"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"all, all, 1", "all, A007A, 2", "999998, all, 3", "999998, A007A, 4"})
+    void shouldListTheEntries_thatTheFiltersName(String provider, String serviceCode, int patientOfTheAnswer) {
+        when(batchBillingDao.findAll()).thenReturn(List.of(entry(1)));
+        when(batchBillingDao.findByServiceCode("A007A")).thenReturn(List.of(entry(2)));
+        when(batchBillingDao.findByProvider("999998")).thenReturn(List.of(entry(3)));
+        when(batchBillingDao.findByProvider("999998", "A007A")).thenReturn(List.of(entry(4)));
+
+        BatchBillingViewModel model = assembler.list(provider, serviceCode);
+
+        assertThat(model.isFilterApplied()).isTrue();
+        assertThat(model.getRows()).extracting(BatchBillingViewModel.Row::getCheckboxValue)
+                .containsExactly("A007A;250;" + patientOfTheAnswer + ";999998");
+    }
+
+    /** The menu opens the page with {@code service_code=all} and no provider; {@code #} is the heading of the list. */
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "#")
+    void shouldAskForAChoice_beforeAProviderIsChosen(String provider) {
+        BatchBillingViewModel model = assembler.list(provider, "all");
+
+        assertThat(model.isFilterApplied()).isFalse();
+        assertThat(model.isRowsAvailable()).isFalse();
     }
 
     @Test
-    void shouldMarkTheExistingRowOnlyOnce_whenARemovedSelectionReappearsBeforeRedisplay() {
-        request.setParameter("providers", "999998");
-        request.setParameter("service_code", "A007A");
-        // The failure snapshot names SECOND, but the same checkbox value is back in the current list.
-        var refusal = new BatchBillingViewModelAssembler.Refusal("Nothing was billed.",
-                List.of(FIRST, SECOND), Set.of(SECOND), BatchBillingViewModelAssembler.REMOVED_ROW_LABEL_KEY);
+    void shouldKeepTheTicksAndMarkTheRefusedRows_whenShownAfterARefusal() {
+        BatchBillingViewModel model = assembler.afterRefusal(new BatchBillingForm("999998", "A007A", "clinic-a",
+                "2026-04-27", List.of(FIRST, SECOND)), List.of(2), ALREADY_BILLED);
 
-        var model = assembler.assembleAfterRefusal(request, refusal);
+        assertThat(model.getProviderView()).isEqualTo("999998");
+        assertThat(model.getServiceCode()).isEqualTo("A007A");
+        assertThat(model.getDefaultBillDate()).isEqualTo("2026-04-27");
+        assertThat(model.getClinicView()).isEqualTo("clinic-a");
+        assertThat(model.getRefusedRowLabelKey()).isEqualTo(ALREADY_BILLED);
+        assertThat(model.getRows()).extracting(BatchBillingViewModel.Row::getCheckboxValue,
+                        BatchBillingViewModel.Row::isChecked, BatchBillingViewModel.Row::isRefused)
+                .containsExactly(tuple(FIRST, true, false), tuple(SECOND, false, true), tuple(THIRD, false, false));
+    }
+
+    @Test
+    void shouldIdentifyTheRemovedSelection_whenItsEntryNoLongerExists() {
+        when(batchBillingDao.findByProvider("999998", "A007A")).thenReturn(List.of(entry(41), entry(43)));
+
+        BatchBillingViewModel model =
+                assembler.afterRefusal(form("999998", "A007A", FIRST, SECOND, THIRD), List.of(2), REMOVED);
 
         assertThat(model.getRows()).extracting(BatchBillingViewModel.Row::getCheckboxValue,
                         BatchBillingViewModel.Row::isChecked, BatchBillingViewModel.Row::isRefused,
                         BatchBillingViewModel.Row::getRemovedSelectionNumber)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple(FIRST, true, false, 0),
-                        org.assertj.core.groups.Tuple.tuple(SECOND, false, true, 0),
-                        org.assertj.core.groups.Tuple.tuple(THIRD, false, false, 0));
+                .containsExactly(tuple(FIRST, true, false, 0), tuple(THIRD, true, false, 0),
+                        tuple(SECOND, false, true, 2));
+        assertThat(model.getRows().getLast().getDemoName()).isEmpty();
+    }
+
+    /** The diagnosis of the entry was changed in another window, so no box of the list has the value that was sent. */
+    @Test
+    void shouldIdentifyTheRefusedSelection_whenItsEntryWasChanged() {
+        BatchBilling changed = entry(42);
+        changed.setDxcode("401");
+        when(batchBillingDao.findByProvider("999998", "A007A")).thenReturn(List.of(entry(41), changed));
+
+        BatchBillingViewModel model =
+                assembler.afterRefusal(form("999998", "A007A", FIRST, SECOND), List.of(2), ALREADY_BILLED);
+
+        assertThat(model.getRows()).extracting(BatchBillingViewModel.Row::getCheckboxValue,
+                        BatchBillingViewModel.Row::isChecked, BatchBillingViewModel.Row::isRefused,
+                        BatchBillingViewModel.Row::getRemovedSelectionNumber)
+                .containsExactly(tuple(FIRST, true, false, 0), tuple("A007A;401;42;999998", false, false, 0),
+                        tuple(SECOND, false, true, 2));
+    }
+
+    @Test
+    void shouldMarkTheExistingRowOnlyOnce_whenARemovedSelectionReappearsBeforeRedisplay() {
+        // The refusal names SECOND, but the same entry is back in the list by now.
+        var model = assembler.afterRefusal(form("999998", "A007A", FIRST, SECOND), List.of(2), REMOVED);
+
+        assertThat(model.getRows()).extracting(BatchBillingViewModel.Row::getCheckboxValue,
+                        BatchBillingViewModel.Row::isChecked, BatchBillingViewModel.Row::isRefused,
+                        BatchBillingViewModel.Row::getRemovedSelectionNumber)
+                .containsExactly(tuple(FIRST, true, false, 0), tuple(SECOND, false, true, 0),
+                        tuple(THIRD, false, false, 0));
     }
 
     @Test
     void shouldKeepBothSubmittedPositions_whenARemovedSelectionWasRepeated() {
-        request.setParameter("providers", "999998");
-        request.setParameter("service_code", "A007A");
-        when(batchBillingDao.findByProvider("999998", "A007A")).thenReturn(List.of(row(41), row(43)));
+        when(batchBillingDao.findByProvider("999998", "A007A")).thenReturn(List.of(entry(41), entry(43)));
 
-        var refusal = new BatchBillingViewModelAssembler.Refusal("Nothing was billed.",
-                List.of(FIRST, FIRST, SECOND, SECOND, THIRD), Set.of(SECOND),
-                BatchBillingViewModelAssembler.REMOVED_ROW_LABEL_KEY);
-
-        var model = assembler.assembleAfterRefusal(request, refusal);
+        var model = assembler.afterRefusal(form("999998", "A007A", FIRST, FIRST, SECOND, SECOND, THIRD),
+                List.of(3, 4), REMOVED);
 
         assertThat(model.getRows()).extracting(BatchBillingViewModel.Row::getRemovedSelectionNumber)
                 .containsExactly(0, 0, 3, 4);
@@ -175,14 +213,9 @@ class BatchBillingViewModelAssemblerUnitTest {
 
     @Test
     void shouldShowTheRefusalWithoutSelectionControls_whenEverySelectedRowWasRemoved() {
-        request.setParameter("providers", "999998");
-        request.setParameter("service_code", "A007A");
         when(batchBillingDao.findByProvider("999998", "A007A")).thenReturn(List.of());
 
-        var refusal = new BatchBillingViewModelAssembler.Refusal("Nothing was billed.", List.of(SECOND),
-                Set.of(SECOND), BatchBillingViewModelAssembler.REMOVED_ROW_LABEL_KEY);
-
-        var model = assembler.assembleAfterRefusal(request, refusal);
+        var model = assembler.afterRefusal(form("999998", "A007A", SECOND), List.of(1), REMOVED);
 
         assertThat(model.isRowsAvailable()).isTrue();
         assertThat(model.isSelectableRowsAvailable()).isFalse();
@@ -194,74 +227,51 @@ class BatchBillingViewModelAssemblerUnitTest {
     }
 
     @Test
-    @DisplayName("a batch refused as a whole comes back with every tick kept and no row marked")
     void shouldKeepEveryTick_whenTheWholeBatchWasRefused() {
-        request.setParameter("providers", "999998");
-        request.setParameter("service_code", "A007A");
-
-        BatchBillingViewModel model = assembler.assembleAfterRefusal(request,
-                new BatchBillingViewModelAssembler.Refusal("The batch could not be billed.",
-                        List.of(FIRST, THIRD), Set.of(), null));
+        BatchBillingViewModel model = assembler.afterRefusal(form("999998", "A007A", FIRST, THIRD), List.of(), "");
 
         assertThat(model.getRefusedRowLabelKey()).isEmpty();
-        assertThat(model.getDefaultBillDate()).matches("\\d{4}-\\d{1,2}-\\d{1,2}");
         assertThat(model.getRows()).extracting(BatchBillingViewModel.Row::isChecked)
                 .containsExactly(true, false, true);
         assertThat(model.getRows()).noneMatch(BatchBillingViewModel.Row::isRefused);
     }
 
-    @Test
-    @DisplayName("a refused submit with a blank service date comes back dated today, as the form first shown is")
-    void shouldDateTheFormToday_whenTheRefusedSubmitHadABlankDate() {
-        request.setParameter("providers", "999998");
-        request.setParameter("service_code", "A007A");
-        request.setParameter("BillDate", " ");
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = " ")
+    void shouldDateTheFormToday_whenTheRefusedBatchHadNoDate(String serviceDate) {
+        BatchBillingViewModel model = assembler.afterRefusal(new BatchBillingForm("999998", "A007A", "clinic-a",
+                serviceDate, List.of(FIRST)), List.of(), "");
 
-        BatchBillingViewModel model = assembler.assembleAfterRefusal(request,
-                new BatchBillingViewModelAssembler.Refusal("The batch could not be billed.",
-                        List.of(FIRST), Set.of(), null));
-
-        assertThat(model.getDefaultBillDate()).matches("\\d{4}-\\d{1,2}-\\d{1,2}");
+        assertThat(model.getDefaultBillDate()).isEqualTo(LocalDate.now().toString());
     }
 
     /**
-     * The service code list changes no rows until the page reloads: rows ticked under one code, then the list set to
-     * another and the batch submitted, came back filtered by the other code, the ticked rows gone and unbilled on the
-     * next submit although the page said they were kept (CodeRabbit on #7019). The list shows all codes instead.
+     * The service code list changes no rows until the page is loaded again: with rows ticked under one code, the list
+     * then set to another and the batch sent, a page filtered by the other code would lose the ticked rows without a
+     * word, and the next batch would not bill them (#7019).
      */
     @Test
-    @DisplayName("a refused submit whose service code list no longer shows its ticked rows comes back showing all codes")
     void shouldShowEveryServiceCode_whenTheSubmittedCodeLeavesOutATickedRow() {
-        request.setParameter("providers", "999998");
-        request.setParameter("service_code", "K005A");
-        when(batchBillingDao.findByProvider("999998")).thenReturn(List.of(row(41), row(42), row(43)));
+        when(batchBillingDao.findByProvider("999998")).thenReturn(List.of(entry(41), entry(42), entry(43)));
 
-        BatchBillingViewModel model = assembler.assembleAfterRefusal(request,
-                new BatchBillingViewModelAssembler.Refusal("Nothing in this batch was billed.",
-                        List.of(FIRST, SECOND), Set.of(SECOND), "billing.batchbilling.rowAlreadyBilled"));
+        BatchBillingViewModel model =
+                assembler.afterRefusal(form("999998", "K005A", FIRST, SECOND), List.of(2), ALREADY_BILLED);
 
         assertThat(model.getServiceCode()).isEqualTo("all");
         assertThat(model.getProviderView()).isEqualTo("999998");
         assertThat(model.getRows()).extracting(BatchBillingViewModel.Row::getCheckboxValue,
                         BatchBillingViewModel.Row::isChecked, BatchBillingViewModel.Row::isRefused)
-                .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple(FIRST, true, false),
-                        org.assertj.core.groups.Tuple.tuple(SECOND, false, true),
-                        org.assertj.core.groups.Tuple.tuple(THIRD, false, false));
+                .containsExactly(tuple(FIRST, true, false), tuple(SECOND, false, true), tuple(THIRD, false, false));
     }
 
-    /** The provider list's "Provider" heading reloads nothing either: chosen after rows were ticked, all show. */
+    /** The heading of the provider list loads nothing either: chosen after rows were ticked, all entries show. */
     @ParameterizedTest(name = "provider filter \"{0}\"")
     @ValueSource(strings = {"#", "999997"})
-    @DisplayName("a refused submit whose provider filter no longer shows its ticked rows comes back showing all")
     void shouldShowEveryProvider_whenTheSubmittedProviderLeavesOutATickedRow(String provider) {
-        request.setParameter("providers", provider);
-        request.setParameter("service_code", "A007A");
-        when(batchBillingDao.findByServiceCode("A007A")).thenReturn(List.of(row(41), row(42), row(43)));
+        when(batchBillingDao.findByServiceCode("A007A")).thenReturn(List.of(entry(41), entry(42), entry(43)));
 
-        BatchBillingViewModel model = assembler.assembleAfterRefusal(request,
-                new BatchBillingViewModelAssembler.Refusal("The batch could not be billed.",
-                        List.of(FIRST), Set.of(), null));
+        BatchBillingViewModel model = assembler.afterRefusal(form(provider, "A007A", FIRST), List.of(), "");
 
         assertThat(model.getProviderView()).isEqualTo("all");
         assertThat(model.getServiceCode()).isEqualTo("A007A");
@@ -269,49 +279,30 @@ class BatchBillingViewModelAssemblerUnitTest {
                 .containsExactly(true, false, false);
     }
 
-    /** Lists already showing all, which show every ticked row, come back as they were sent. */
     @Test
-    @DisplayName("a refused submit showing all codes and providers comes back showing all, its ticks kept")
     void shouldKeepShowingAll_whenTheSubmittedFiltersShowAll() {
-        request.setParameter("providers", "all");
-        request.setParameter("service_code", "all");
-        when(batchBillingDao.findAll()).thenReturn(List.of(row(41), row(42), row(43)));
+        when(batchBillingDao.findAll()).thenReturn(List.of(entry(41), entry(42), entry(43)));
 
-        BatchBillingViewModel model = assembler.assembleAfterRefusal(request,
-                new BatchBillingViewModelAssembler.Refusal("Nothing in this batch was billed.",
-                        List.of(FIRST, THIRD), Set.of(THIRD), "billing.batchbilling.rowAlreadyBilled"));
+        BatchBillingViewModel model =
+                assembler.afterRefusal(form("all", "all", FIRST, THIRD), List.of(2), ALREADY_BILLED);
 
         assertThat(model.getServiceCode()).isEqualTo("all");
         assertThat(model.getProviderView()).isEqualTo("all");
         assertThat(model.getRows()).extracting(BatchBillingViewModel.Row::getCheckboxValue,
                         BatchBillingViewModel.Row::isChecked, BatchBillingViewModel.Row::isRefused)
-                .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple(FIRST, true, false),
-                        org.assertj.core.groups.Tuple.tuple(SECOND, false, false),
-                        org.assertj.core.groups.Tuple.tuple(THIRD, false, true));
+                .containsExactly(tuple(FIRST, true, false), tuple(SECOND, false, false), tuple(THIRD, false, true));
     }
 
-    /** A posted value that is not a row's checkbox value matches no row whatever the filter, so it widens nothing. */
-    @Test
-    @DisplayName("a refused submit keeps its filters when a posted value is not a row's")
-    void shouldKeepTheFilters_whenAPostedValueIsNotARows() {
-        request.setParameter("providers", "999998");
-        request.setParameter("service_code", "A007A");
-
-        BatchBillingViewModel model = assembler.assembleAfterRefusal(request,
-                new BatchBillingViewModelAssembler.Refusal("Nothing in this batch was billed.",
-                        List.of(FIRST, "not-a-row"), Set.of("not-a-row"), "billing.batchbilling.rowNotFound"));
-
-        assertThat(model.getServiceCode()).isEqualTo("A007A");
-        assertThat(model.getProviderView()).isEqualTo("999998");
+    private static BatchBillingForm form(String provider, String serviceCode, String... ticked) {
+        return new BatchBillingForm(provider, serviceCode, "clinic-a", "2026-04-27", List.of(ticked));
     }
 
-    private static BatchBilling row(int demographicNo) {
-        BatchBilling row = new BatchBilling();
-        row.setServiceCode("A007A");
-        row.setDxcode("250");
-        row.setDemographicNo(demographicNo);
-        row.setBillingProviderNo("999998");
-        return row;
+    private static BatchBilling entry(int demographicNo) {
+        BatchBilling entry = new BatchBilling();
+        entry.setServiceCode("A007A");
+        entry.setDxcode("250");
+        entry.setDemographicNo(demographicNo);
+        entry.setBillingProviderNo("999998");
+        return entry;
     }
 }

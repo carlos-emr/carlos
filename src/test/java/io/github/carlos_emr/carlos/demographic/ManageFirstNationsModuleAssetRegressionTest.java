@@ -50,16 +50,20 @@ class ManageFirstNationsModuleAssetRegressionTest {
         // statusNumOrig -- and AssertJ's contains() is satisfied by either one.
         // Pin the count so the hidden sink cannot quietly regress to raw EL
         // while the visible one keeps this assertion green.
-        assertThat(countOccurrences(jsp, "value=\"${carlos:forHtmlAttribute(demoExt['statusNum'])}\""))
-                .as("both the statusNum input and the hidden statusNumOrig must be attribute-encoded")
+        assertThat(countOccurrences(jsp, "value=\"${carlos:forHtmlAttribute(firstNations.demoExt['statusNum'])}\""))
+                .as("both full and band-only layouts must attribute-encode statusNum and statusNumOrig")
+                .isEqualTo(4);
+        assertThat(countOccurrences(jsp, "value=\"${carlos:forHtmlAttribute(firstNations.demoExt['ethnicity'])}\""))
+                .as("both full and band-only layouts must attribute-encode hidden ethnicityOrig")
                 .isEqualTo(2);
 
         assertThat(jsp)
-                .contains("value=\"${carlos:forHtmlAttribute(demoExt['statusNum'])}\"")
+                .contains("value=\"${carlos:forHtmlAttribute(firstNations.demoExt['statusNum'])}\"")
                 .contains("value=\"${carlos:forHtmlAttribute(firstNationCommunity.value)}\"")
-                .contains("value=\"${carlos:forHtmlAttribute(demoExt['fNationFamilyNumber'])}\"")
-                .contains("value=\"${carlos:forHtmlAttribute(demoExt['fNationFamilyPosition'])}\"")
-                .contains("value=\"${carlos:forHtmlAttribute(demoExt['ethnicity'])}\"")
+                .contains("<carlos:encode value=\"${firstNationCommunity.label}\"/>")
+                .contains("value=\"${carlos:forHtmlAttribute(firstNations.demoExt['fNationFamilyNumber'])}\"")
+                .contains("value=\"${carlos:forHtmlAttribute(firstNations.demoExt['fNationFamilyPosition'])}\"")
+                .contains("value=\"${carlos:forHtmlAttribute(firstNations.demoExt['ethnicity'])}\"")
                 .doesNotContain("value=\"${ demoExt[\"statusNum\"] }\"")
                 .doesNotContain("value=\"${demoExt[\"statusNum\"]}\"")
                 .doesNotContain("value=\"${firstNationCommunity.value}\"")
@@ -68,7 +72,8 @@ class ManageFirstNationsModuleAssetRegressionTest {
                 .doesNotContain("value=\"${ demoExt[\"fNationFamilyPosition\"] }\"")
                 .doesNotContain("value=\"${demoExt[\"fNationFamilyPosition\"]}\"")
                 .doesNotContain("value=\"${ demoExt[\"ethnicity\"] }\"")
-                .doesNotContain("value=\"${demoExt[\"ethnicity\"]}\"");
+                .doesNotContain("value=\"${demoExt[\"ethnicity\"]}\"")
+                .doesNotMatch("(?s).*<%(?![-@]).*");
     }
 
     /**
@@ -77,8 +82,9 @@ class ManageFirstNationsModuleAssetRegressionTest {
      * <p>EL coerces both sides of {@code eq 12} to {@code Long}, so a
      * demographicExt ethnicity that is not a number threw {@code ELException}
      * and returned 500 for the whole master record — reachable through the same
-     * untrusted field the encoding above protects. The page normalizes the value
-     * once into {@code ethnicityCode} instead.
+     * untrusted field the encoding above protects. {@link
+     * io.github.carlos_emr.carlos.demographic.pageUtil.FirstNationsModuleViewModelAssembler}
+     * normalizes the value once into {@code firstNations.ethnicityCode} instead.
      */
     @Test
     @DisplayName("should compare the normalized ethnicity code rather than the raw stored value")
@@ -86,10 +92,10 @@ class ManageFirstNationsModuleAssetRegressionTest {
         String jsp = Files.readString(MANAGE_FIRST_NATIONS_MODULE_JSP, StandardCharsets.UTF_8);
 
         assertThat(jsp)
-                .contains("pageContext.setAttribute(\"ethnicityCode\", ethnicityCode);")
-                .contains("${ ethnicityCode eq 12 ? 'selected' : '' }")
+                .contains("${firstNations.ethnicityCode eq 12 ? ' selected' : ''}")
                 .doesNotContain("${ demoExt['ethnicity'] eq")
-                .doesNotContain("${demoExt['ethnicity'] eq");
+                .doesNotContain("${demoExt['ethnicity'] eq")
+                .doesNotContain("firstNations.demoExt['ethnicity'] eq");
     }
 
     /**

@@ -21,9 +21,8 @@
     https://github.com/carlos-emr/carlos
 
 --%>
-<%-- Keep ResponseDefaultsFilter's baseline and intersect it with the view policy. --%>
-<%
-    request.setAttribute("carlosLinkedScripts", Boolean.TRUE);
-    response.addHeader("Content-Security-Policy", "script-src 'self'; script-src-attr 'none'");
-%>
-<script defer src="${pageContext.request.contextPath}/js/demographic/record-actions.js" integrity="sha384-Mr2o2Hdke8nRzZ7jbXmOhCly/9mDUuhu3W/dJVb3s8kwEkkkA7z9UXLxks1AM5b1"></script>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<c:set var="carlosLinkedScripts" value="${true}" scope="request"/>
+<carlos:scriptPolicy/>
+<carlos:script src="/js/demographic/record-actions.js" defer="defer"/>

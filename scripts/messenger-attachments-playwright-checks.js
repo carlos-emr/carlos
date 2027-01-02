@@ -252,7 +252,7 @@ async function workflow(s) {
     h.assert((await main.locator('body').innerText()).toLowerCase().includes(s.marker.toLowerCase()), 'The attachment page did not name the patient');
     // Close asks for confirmation and closes the whole frameset window.
     const dialogs = await h.withExpectedDialogs(attach, async () => {
-      await Promise.all([attach.waitForEvent('close', { timeout: TIMEOUT }), main.locator('button[onclick*="MSGS.exitConfirm"]').click()]);
+      await Promise.all([attach.waitForEvent('close', { timeout: TIMEOUT }), main.locator('button[data-on-click="messenger.closePreview"], button[onclick*="MSGS.exitConfirm"]').click()]);
     });
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Close did not ask once for confirmation');
     h.assert(sent(pdfSubject).length === 0, 'Opening the attachment page wrote a message');
@@ -312,14 +312,14 @@ async function workflow(s) {
     await items.close();
   });
 
-  // Doc2PDF receives item keys and renders the pages itself (#4133); before that it took
+  // The server receives item keys and renders the pages itself (#4133); before that it took
   // browser-posted page HTML, which the front-door WAF refused.
-  await s.step('Preview posts the patient-information key to Doc2PDF and streams a PDF without attaching', async () => {
+  await s.step('Preview posts the patient-information key and streams a PDF without attaching', async () => {
     await openAttachments();
     const preview = main.locator('button[data-preview-item="demographic"]');
-    const captured = await capturePdf(attach, '/messenger/Doc2PDF', () => preview.click());
+    const captured = await capturePdf(attach, '/messenger/PreviewChartItem', () => preview.click());
     const post = new URLSearchParams(captured.post);
-    h.assert(post.get('isPreview') === 'true' && post.get('previewItem') === 'demographic' && !post.has('srcText'),
+    h.assert(post.get('previewItem') === 'demographic' && !post.has('srcText'),
       'Preview did not post the patient-information key (and only the key)');
     h.assert(sent(pdfSubject).length === 0, 'Previewing wrote a message');
     // Let the frames finish loading so closing the window aborts nothing.
@@ -355,7 +355,7 @@ async function workflow(s) {
     // One request carries both keys; the server renders each ticked item.
     const body = posts.length === 1 ? new URLSearchParams(posts[0]) : null;
     h.assert(body && JSON.stringify(body.getAll('item')) === JSON.stringify(['demographic', 'prescriptions'])
-      && body.get('isPreview') !== 'true' && !body.has('srcText'),
+      && !body.has('srcText'),
       `Attach did not post exactly the two ticked item keys in one request (saw ${posts.length} requests)`);
   });
 

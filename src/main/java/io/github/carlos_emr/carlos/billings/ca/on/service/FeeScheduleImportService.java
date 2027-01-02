@@ -122,7 +122,7 @@ public class FeeScheduleImportService {
                 lines.add(line);
             }
         } catch (IOException e) {
-            MiscUtils.getLogger().error("SOB Upload error", e);
+            MiscUtils.getLogger().error("The Schedule of Benefits could not be read to its end: {}", LogSafe.exceptionTrace(e));
             errors.add(new FeeScheduleValidationError(0, "", "stream", e.getMessage()));
         }
 

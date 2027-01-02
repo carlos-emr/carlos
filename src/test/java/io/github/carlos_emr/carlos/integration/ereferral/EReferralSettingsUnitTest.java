@@ -4,12 +4,18 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral;
 
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralAdministrationController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
@@ -18,6 +24,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -30,11 +37,6 @@ import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutbound
 import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralRetryWorkerService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessage2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralSettings2Action;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartClientDao;
@@ -57,16 +59,15 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import javax.crypto.spec.SecretKeySpec;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -77,9 +78,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.transaction.PlatformTransactionManager;
+
 
 /**
  * The Ontario eReferral settings page: the partner credential and the reasons a save is refused.
@@ -113,8 +112,7 @@ class EReferralSettingsUnitTest {
     private EReferralCredentialVaultDao vaultDao;
     private SmartAuditService auditService;
     private SmartSigningKeyDao signingKeyDao;
-    private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
+    private IntegrationPages pages;
 
     @AfterEach
     void closeLog() {
@@ -132,15 +130,15 @@ class EReferralSettingsUnitTest {
         availability = mock(SmartFeatureAvailability.class);
         when(availability.isOntarioBillingRegion()).thenReturn(true);
         configDao = mock(EReferralConfigDao.class);
-        when(configDao.findSingleton()).thenAnswer(call -> Optional.ofNullable(saved.get()));
-        when(configDao.findSingletonForUpdate()).thenAnswer(call -> Optional.ofNullable(saved.get()));
+        when(configDao.findSingleton()).thenAnswer(_ -> Optional.ofNullable(saved.get()));
+        when(configDao.findSingletonForUpdate()).thenAnswer(_ -> Optional.ofNullable(saved.get()));
         doAnswer(call -> {
             saved.set(call.getArgument(0));
             return null;
         }).when(configDao).saveOrUpdate(any());
         messageLogDao = mock(EReferralMessageLogDao.class);
         vaultDao = mock(EReferralCredentialVaultDao.class);
-        when(vaultDao.findByCredentialKey(CREDENTIAL_KEY)).thenAnswer(call -> Optional.ofNullable(vault.get()));
+        when(vaultDao.findByCredentialKey(CREDENTIAL_KEY)).thenAnswer(_ -> Optional.ofNullable(vault.get()));
         doAnswer(call -> {
             vault.set(call.getArgument(0));
             return null;
@@ -156,13 +154,14 @@ class EReferralSettingsUnitTest {
 
     @Test
     void shouldStoreCredentialEncrypted_whenAdministratorEntersIt() throws Exception {
-        assertThat(save(action -> {
-            action.setDirectMessagingEnabled(true);
-            action.setFhirBaseUrl(BASE_URL);
-            action.setPartnerCredential(" " + CREDENTIAL + "\n");
-        })).isEqualTo("none");
+        save(form -> {
+            form.put("directMessagingEnabled", "true");
+            form.put("fhirBaseUrl", BASE_URL);
+            form.put("partnerCredential", " " + CREDENTIAL + "\n");
+        });
 
-        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(pages.response().getStatus()).isEqualTo(302);
+        assertThat(pages.response().getHeader("Location")).isEqualTo("/carlos/admin/ereferral/viewSettings?saved=1");
         assertThat(saved.get().isDirectMessagingEnabled()).isTrue();
         EReferralCredentialVaultEntry entry = vault.get();
         assertThat(entry).as("vault entry the outbound delivery reads").isNotNull();
@@ -172,8 +171,10 @@ class EReferralSettingsUnitTest {
         assertThat(envelope.decrypt(entry.getEncryptedValue())).isEqualTo(CREDENTIAL);
         assertThat(entry.getLastUpdateUser()).isEqualTo("999998");
         assertThat(entry.getRotatedAt()).isEqualTo(clock.instant());
-        verify(auditService).record(eq("999998"), isNull(), eq("EREFERRAL_PARTNER_CREDENTIAL_STORED"),
-                any(), any(), eq("SUCCESS"), any(), isNull());
+        for (String event : List.of("EREFERRAL_PARTNER_CREDENTIAL_STORED", "EREFERRAL_ADMIN_SETTINGS_SAVED")) {
+            verify(auditService).recordInTransaction(
+                    eq("999998"), isNull(), eq(event), eq("ADMIN"), isNull(), eq("SUCCESS"), any(), isNull());
+        }
     }
 
     @Test
@@ -182,7 +183,7 @@ class EReferralSettingsUnitTest {
         EReferralCredentialVaultEntry existing = vault.get();
         existing.setActive(false);
 
-        save(action -> action.setPartnerCredential(CREDENTIAL));
+        save(form -> form.put("partnerCredential", CREDENTIAL));
 
         verify(vaultDao, never()).persist(any());
         verify(vaultDao).merge(existing);
@@ -195,27 +196,27 @@ class EReferralSettingsUnitTest {
         store(CREDENTIAL);
         String sealed = vault.get().getEncryptedValue();
 
-        save(action -> {
-            action.setDirectMessagingEnabled(true);
-            action.setFhirBaseUrl(BASE_URL);
-            action.setPartnerCredential("");
+        save(form -> {
+            form.put("directMessagingEnabled", "true");
+            form.put("fhirBaseUrl", BASE_URL);
+            form.put("partnerCredential", "");
         });
 
-        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(pages.response().getStatus()).isEqualTo(302);
         assertThat(saved.get().isDirectMessagingEnabled()).isTrue();
         assertThat(vault.get().getEncryptedValue()).isEqualTo(sealed);
     }
 
     @Test
     void shouldRefuseDirectMessaging_withoutCredential() throws Exception {
-        String result = save(action -> {
-            action.setDirectMessagingEnabled(true);
-            action.setFhirBaseUrl("https://emr.example.test/fhir/r4");
+        save(form -> {
+            form.put("directMessagingEnabled", "true");
+            form.put("fhirBaseUrl", "https://emr.example.test/fhir/r4");
         });
 
         assertThat(saved.get()).as("nothing is saved").isNull();
-        assertRefused(result, "partnerCredential", "ereferral.admin.error.partnerCredentialRequired");
-        EReferralConfig shown = (EReferralConfig) request.getAttribute("ereferralConfig");
+        assertRefused("partnerCredential", "ereferral.admin.error.partnerCredentialRequired");
+        EReferralConfig shown = (EReferralConfig) pages.attribute("ereferralConfig");
         assertThat(shown.isDirectMessagingEnabled()).isTrue();
         assertThat(shown.getFhirBaseUrl()).isEqualTo("https://emr.example.test/fhir/r4");
     }
@@ -225,21 +226,21 @@ class EReferralSettingsUnitTest {
         store(CREDENTIAL);
         vault.get().setEncryptedValue("FAKE-not-readable-with-this-key");
 
-        String result = save(action -> {
-            action.setDirectMessagingEnabled(true);
-            action.setFhirBaseUrl(BASE_URL);
+        save(form -> {
+            form.put("directMessagingEnabled", "true");
+            form.put("fhirBaseUrl", BASE_URL);
         });
 
-        assertRefused(result, "partnerCredential", "ereferral.admin.error.partnerCredentialRequired");
+        assertRefused("partnerCredential", "ereferral.admin.error.partnerCredentialRequired");
         assertThat(saved.get()).isNull();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"FAKE two words", "FAKE\r\nX-Injected: 1", "FAKE-\u00e9"})
     void shouldRefuseCredential_withCharactersThatCannotBeSent(String credential) throws Exception {
-        String result = save(action -> action.setPartnerCredential(credential));
+        save(form -> form.put("partnerCredential", credential));
 
-        assertRefused(result, "partnerCredential", "ereferral.admin.error.partnerCredentialInvalid");
+        assertRefused("partnerCredential", "ereferral.admin.error.partnerCredentialInvalid");
         assertThat(vault.get()).isNull();
         assertThat(saved.get()).isNull();
     }
@@ -249,23 +250,25 @@ class EReferralSettingsUnitTest {
         SmartKeyEnvelopeService broken = mock(SmartKeyEnvelopeService.class);
         when(broken.encrypt(any())).thenThrow(new IllegalStateException("FAKE no key"));
 
-        String result = save(broken, action -> action.setPartnerCredential(CREDENTIAL));
+        save(broken, form -> form.put("partnerCredential", CREDENTIAL));
 
-        assertRefused(result, "partnerCredential", "ereferral.admin.error.partnerCredentialNotStored");
+        assertRefused("partnerCredential", "ereferral.admin.error.partnerCredentialNotStored");
         assertThat(vault.get()).isNull();
         assertThat(saved.get()).isNull();
     }
 
     @Test
     void shouldNeverShowCredential_onSettingsPage() throws Exception {
-        assertThat(view()).isEqualTo("success");
-        assertThat(request.getAttribute("ereferralCredentialStored")).isEqualTo(false);
+        view();
+        assertThat(pages.page()).isEqualTo("integration/ereferral/adminSettings");
+        assertThat(pages.attribute("ereferralCredentialStored")).isEqualTo(false);
         store(CREDENTIAL);
-        assertThat(view()).isEqualTo("success");
+        view();
+        assertThat(pages.page()).isEqualTo("integration/ereferral/adminSettings");
 
-        assertThat(request.getAttribute("ereferralCredentialStored")).isEqualTo(true);
-        for (String name : Collections.list(request.getAttributeNames())) {
-            assertThat(String.valueOf(request.getAttribute(name))).doesNotContain(CREDENTIAL);
+        assertThat(pages.attribute("ereferralCredentialStored")).isEqualTo(true);
+        for (String name : Collections.list(pages.request().getAttributeNames())) {
+            assertThat(String.valueOf(pages.attribute(name))).doesNotContain(CREDENTIAL);
         }
         assertThat(jsp()).containsPattern("<input type=\"password\"[^>]*name=\"partnerCredential\"[^>]*>");
         assertThat(jsp()).doesNotContainPattern("name=\"partnerCredential\"[^>]*value=");
@@ -276,15 +279,15 @@ class EReferralSettingsUnitTest {
     void shouldRefuseGatewayPath_whichCarlosCannotReach(String path) throws Exception {
         store(CREDENTIAL);
 
-        String result = save(action -> {
-            action.setDirectMessagingEnabled(true);
-            action.setFhirBaseUrl(BASE_URL);
-            action.setPccgEndpointUrl(path);
+        save(form -> {
+            form.put("directMessagingEnabled", "true");
+            form.put("fhirBaseUrl", BASE_URL);
+            form.put("pccgEndpointUrl", path);
         });
 
-        assertRefused(result, "pccgEndpointUrl", "ereferral.admin.error.gatewayPath");
+        assertRefused("pccgEndpointUrl", "ereferral.admin.error.gatewayPath");
         assertThat(saved.get()).isNull();
-        assertThat(((EReferralConfig) request.getAttribute("ereferralConfig")).getPccgEndpointUrl())
+        assertThat(((EReferralConfig) pages.attribute("ereferralConfig")).getPccgEndpointUrl())
                 .isEqualTo(path.trim());
     }
 
@@ -293,22 +296,22 @@ class EReferralSettingsUnitTest {
     void shouldNameField_withRefusedAddress(String field) throws Exception {
         for (String address : List.of("http://partner.example.test/fhir", "partner.example.test/fhir",
                 "https://10.0.0.5/fhir", "https://partner.example.test/a/../b")) {
-            String result = save(action -> enterAddress(action, field, address));
+            save(form -> enterAddress(form, field, address));
 
-            assertRefused(result, field, "ereferral.admin.error.address");
+            assertRefused(field, "ereferral.admin.error.address");
             assertThat(saved.get()).isNull();
         }
     }
 
     @Test
     void shouldNameAllFields_whenSeveralAreRefused() throws Exception {
-        save(action -> {
-            action.setDirectMessagingEnabled(true);
-            action.setFhirBaseUrl("http://emr.example.test/fhir");
-            action.setPccgEndpointUrl("/gateway/pccg/v1");
+        save(form -> {
+            form.put("directMessagingEnabled", "true");
+            form.put("fhirBaseUrl", "http://emr.example.test/fhir");
+            form.put("pccgEndpointUrl", "/gateway/pccg/v1");
         });
 
-        assertThat(request.getAttribute("ereferralSettingsErrors")).isEqualTo(Map.of(
+        assertThat(pages.attribute("ereferralSettingsErrors")).isEqualTo(Map.of(
                 "fhirBaseUrl", "ereferral.admin.error.address",
                 "pccgEndpointUrl", "ereferral.admin.error.gatewayPath",
                 "partnerCredential", "ereferral.admin.error.partnerCredentialRequired"));
@@ -349,17 +352,15 @@ class EReferralSettingsUnitTest {
         List<EReferralMessageLog> rows = new ArrayList<>();
         doAnswer(call -> rows.add(call.getArgument(0))).when(messageLogDao).persist(any());
 
-        var send = new SendEReferralMessage2Action(
-                security, availability, configDao, requestDao, communicationDao, messageLogDao, clock);
-        send.setServiceRequestId("fake-sr");
-        send.setMessageText("FAKE message");
-        run(send, "POST", "/ereferral/sendMessage");
+        CaseManagementManager programs = mock(CaseManagementManager.class);
+        when(programs.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
+        var referrals = IntegrationPages.of(EReferralWorkflowController.class, security, configDao, requestDao,
+                communicationDao, messageLogDao, clock, programs,
+                new EReferralWorkflowService(requestDao, configDao, messageLogDao, auditService, clock));
+        referrals.post("/ereferral/sendMessage", "serviceRequestId", "fake-sr", "messageText", "FAKE message");
         assertThat(rows).hasSize(queued).allMatch(EReferralSettingsUnitTest::isQueued);
 
-        var convert = new ConvertEConsultToReferral2Action(security, availability, requestDao,
-                new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, auditService, clock));
-        convert.setServiceRequestId("fake-sr");
-        run(convert, "POST", "/ereferral/convertToReferral");
+        referrals.post("/ereferral/convertToReferral", "serviceRequestId", "fake-sr");
         assertThat(rows).hasSize(queued + 1);
         EReferralMessageLog conversion = rows.getLast();
         assertThat(conversion.getMessageHeaderId()).startsWith("mh-conv-");
@@ -374,7 +375,7 @@ class EReferralSettingsUnitTest {
         due.setEventCode("notify-update-service-request");
         due.setServiceRequestRef("fake-sr");
         var delivery = new EReferralOutboundRetryDeliveryHandler(transport, configDao, requestDao, communicationDao,
-                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class));
+                mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class));
         assertThat(delivery.attemptRedelivery(due).delivered()).as("delivery agrees").isEqualTo(queued == 1);
     }
 
@@ -388,15 +389,15 @@ class EReferralSettingsUnitTest {
         config.setAllowedPartnerOrigins("https://launch.example.test");
         saved.set(config);
 
-        save(action -> {
-            action.setEnabled(true);
-            action.setDirectMessagingEnabled(true);
-            action.setFhirBaseUrl(" https://clinic.example.test/fhir ");
-            action.setPccgEndpointUrl("https://another.example.test/fhir");
-            action.setOtnhubLaunchUrl("https://launch.example.test/");
-            action.setAllowedPartnerOrigins("https://launch.example.test");
-            action.setMaxRetryAttempts(7);
-            action.setPartnerCredential(CREDENTIAL);
+        save(form -> {
+            form.put("enabled", "true");
+            form.put("directMessagingEnabled", "true");
+            form.put("fhirBaseUrl", " https://clinic.example.test/fhir ");
+            form.put("pccgEndpointUrl", "https://another.example.test/fhir");
+            form.put("otnhubLaunchUrl", "https://launch.example.test/");
+            form.put("allowedPartnerOrigins", "https://launch.example.test");
+            form.put("maxRetryAttempts", "7");
+            form.put("partnerCredential", CREDENTIAL);
         });
 
         assertThat(settingChanges).containsExactlyInAnyOrder(
@@ -408,15 +409,15 @@ class EReferralSettingsUnitTest {
                 "partnerCredential: entered, the value is not recorded");
 
         settingChanges.clear();
-        save(action -> {
-            action.setEnabled(true);
-            action.setDirectMessagingEnabled(true);
-            action.setFhirBaseUrl("https://clinic.example.test/fhir");
-            action.setPccgEndpointUrl("https://another.example.test/fhir");
-            action.setOtnhubLaunchUrl("https://launch.example.test/");
-            action.setAllowedPartnerOrigins("https://launch.example.test");
-            action.setMaxRetryAttempts(7);
-            action.setPartnerCredential("FAKE-another-credential");
+        save(form -> {
+            form.put("enabled", "true");
+            form.put("directMessagingEnabled", "true");
+            form.put("fhirBaseUrl", "https://clinic.example.test/fhir");
+            form.put("pccgEndpointUrl", "https://another.example.test/fhir");
+            form.put("otnhubLaunchUrl", "https://launch.example.test/");
+            form.put("allowedPartnerOrigins", "https://launch.example.test");
+            form.put("maxRetryAttempts", "7");
+            form.put("partnerCredential", "FAKE-another-credential");
         });
         assertThat(settingChanges).as("nothing else was changed")
                 .containsExactly("partnerCredential: replaced, the values are not recorded");
@@ -430,38 +431,72 @@ class EReferralSettingsUnitTest {
         config.setCwmAnalyticsEnabled(true);
         saved.set(config);
 
-        save(action -> action.setEnabled(true));
+        save(form -> form.put("enabled", "true"));
 
         assertThat(saved.get().isCwmAnalyticsEnabled()).isFalse();
         assertThat(settingChanges).containsExactly("cwmAnalyticsEnabled: true -> false");
     }
 
     @Test
-    void shouldNotSaveSettings_whenTheChangeCannotBeRecorded() {
-        logAction.when(() -> LogAction.addLogStrict(any(LoggedInInfo.class), any(), any(), any(), any(), any()))
-                .thenThrow(new IllegalStateException("FAKE no audit"));
-        PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+    void shouldSayMessageWasNotQueued_whenRequeueingIsRefused() throws Exception {
+        pages = IntegrationPages.of(EReferralAdministrationController.class, security,
+                new EReferralRetryWorkerService(availability, configDao, messageLogDao, auditService, clock));
 
-        assertThatThrownBy(() -> save(action -> {
-            action.setTransactionManager(transactions);
-            action.setEnabled(true);
-        })).hasMessage("FAKE no audit");
+        var response = pages.post("/admin/ereferral/requeueMessage", "messageLogId", "5");
 
-        verify(transactions).rollback(any());
-        verify(transactions, never()).commit(any());
+        assertThat(response.getStatus()).isEqualTo(302);
+        assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/ereferral/viewSettings?requeued=0");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "0", "-5", "five"})
+    void shouldQueueNothing_withoutAMessage(String id) throws Exception {
+        var deliveries = mock(EReferralRetryWorkerService.class);
+        pages = IntegrationPages.of(EReferralAdministrationController.class, security, deliveries);
+
+        assertThat(pages.post("/admin/ereferral/requeueMessage", "messageLogId", id).getStatus()).isEqualTo(400);
+        verifyNoInteractions(deliveries);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {"-, 5", "'', 5", "0, 1", "7, 7", "99, 10"})
+    void shouldKeepTheRetriesWithinTheirLimits(String entered, int kept) throws Exception {
+        save(form -> form.put("maxRetryAttempts", entered));
+
+        assertThat(saved.get().getMaxRetryAttempts()).isEqualTo(kept);
     }
 
     @Test
-    void shouldSayMessageWasNotQueued_whenRequeueingIsRefused() throws Exception {
-        when(security.hasPrivilege(any(), eq("_admin.ereferral"), any(), isNull())).thenReturn(true);
-        var requeue = new RequeueEReferralMessage2Action(security, availability,
-                new EReferralRetryWorkerService(availability, configDao, messageLogDao, auditService, clock));
-        requeue.setMessageLogId(5L);
+    void shouldRefuseRetries_thatAreNoNumber() throws Exception {
+        save(form -> form.put("maxRetryAttempts", "many"));
 
-        run(requeue, "POST", "/admin/ereferral/requeueMessage");
+        assertThat(pages.response().getStatus()).isEqualTo(400);
+        assertThat(saved.get()).isNull();
+    }
 
-        assertThat(response.getStatus()).isEqualTo(303);
-        assertThat(response.getHeader("Location")).isEqualTo("/admin/ereferral/viewSettings?requeued=0");
+    @Test
+    void shouldChangeNothing_withTheReadRightAlone() throws Exception {
+        when(security.hasPrivilege(any(), eq("_admin.ereferral"), eq("w"), isNull())).thenReturn(false);
+
+        save(form -> form.put("enabled", "true"));
+
+        assertThat(pages.refusal()).isEqualTo("missing required sec object (_admin.ereferral)");
+        assertThat(saved.get()).isNull();
+        view();
+        assertThat(pages.attribute("canWriteSettings")).isEqualTo(false);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/admin/ereferral/viewSettings, 200, 405", "/admin/ereferral/saveSettings, 405, 302",
+        "/admin/ereferral/requeueMessage, 405, 400"})
+    void shouldAnswerOnlyItsMethod_andOnlyInOntario(String address, int get, int post) throws Exception {
+        administration(envelope);
+
+        assertThat(pages.get(address).getStatus()).isEqualTo(get);
+        assertThat(pages.post(address).getStatus()).isEqualTo(post);
+        assertThat(pages.in("BC").get(address).getStatus()).isEqualTo(404);
+        assertThat(pages.post(address).getStatus()).isEqualTo(404);
     }
 
     private LoggedInInfo smartAdmin() {
@@ -481,7 +516,7 @@ class EReferralSettingsUnitTest {
     @Test
     @DisplayName("should create the key for identity tokens when SMART is switched on, and only then")
     void shouldCreateSigningKey_whenSmartIsSwitchedOn() throws Exception {
-        save(action -> action.setEnabled(true));
+        save(form -> form.put("enabled", "true"));
         verify(signingKeyDao, never()).persist(any());
 
         platform(envelope).savePlatformConfig(smartAdmin(), true, BASE_URL);
@@ -505,7 +540,9 @@ class EReferralSettingsUnitTest {
         SmartKeyEnvelopeService withoutKey = mock(SmartKeyEnvelopeService.class);
         when(withoutKey.generateSigningKey(any(), any(), any())).thenThrow(new IllegalStateException("FAKE"));
 
-        assertThatThrownBy(() -> platform(withoutKey).savePlatformConfig(smartAdmin(), true, BASE_URL))
+        var service = platform(withoutKey);
+        var administrator = smartAdmin();
+        assertThatThrownBy(() -> service.savePlatformConfig(administrator, true, BASE_URL))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(saved.get()).isNull();
         verify(signingKeyDao, never()).persist(any());
@@ -516,7 +553,9 @@ class EReferralSettingsUnitTest {
     @ValueSource(strings = {"", "   "})
     @DisplayName("should not switch SMART on without the address by which partners know this server")
     void shouldRefuseSmart_withoutBaseUrl(String address) throws Exception {
-        assertThatThrownBy(() -> platform(envelope).savePlatformConfig(smartAdmin(), true, address))
+        var service = platform(envelope);
+        var administrator = smartAdmin();
+        assertThatThrownBy(() -> service.savePlatformConfig(administrator, true, address))
                 .isInstanceOf(SmartProtocolException.class);
         assertThat(saved.get()).isNull();
         verify(signingKeyDao, never()).persist(any());
@@ -529,18 +568,20 @@ class EReferralSettingsUnitTest {
     void shouldRefuseContextualLaunchAndDirectMessaging_withoutBaseUrl(String address) throws Exception {
         store(CREDENTIAL);
 
-        assertRefused(save(action -> {
-            action.setEnabled(true);
-            action.setContextualLaunchEnabled(true);
-            action.setFhirBaseUrl(address);
-        }), "fhirBaseUrl", "ereferral.admin.error.fhirBaseUrlRequired");
+        save(form -> {
+            form.put("enabled", "true");
+            form.put("contextualLaunchEnabled", "true");
+            form.put("fhirBaseUrl", address);
+        });
+        assertRefused("fhirBaseUrl", "ereferral.admin.error.fhirBaseUrlRequired");
         assertThat(saved.get()).isNull();
 
-        assertRefused(save(action -> {
-            action.setEnabled(true);
-            action.setDirectMessagingEnabled(true);
-            action.setFhirBaseUrl(address);
-        }), "fhirBaseUrl", "ereferral.admin.error.fhirBaseUrlRequired");
+        save(form -> {
+            form.put("enabled", "true");
+            form.put("directMessagingEnabled", "true");
+            form.put("fhirBaseUrl", address);
+        });
+        assertRefused("fhirBaseUrl", "ereferral.admin.error.fhirBaseUrlRequired");
         assertThat(saved.get()).isNull();
     }
 
@@ -548,22 +589,22 @@ class EReferralSettingsUnitTest {
         return EReferralMessageLog.OUTCOME_RETRY_PENDING.equals(row.getOutcome()) && row.getNextRetryAt() != null;
     }
 
-    private static void enterAddress(SaveEReferralSettings2Action action, String field, String address) {
+    private static void enterAddress(Map<String, String> form, String field, String address) {
         switch (field) {
-            case "fhirBaseUrl" -> action.setFhirBaseUrl(address);
-            case "pccgEndpointUrl" -> action.setPccgEndpointUrl(address);
-            case "otnhubLaunchUrl" -> action.setOtnhubLaunchUrl(address);
-            default -> action.setAllowedPartnerOrigins("https://first.example.test, " + address);
+            case "fhirBaseUrl" -> form.put("fhirBaseUrl", address);
+            case "pccgEndpointUrl" -> form.put("pccgEndpointUrl", address);
+            case "otnhubLaunchUrl" -> form.put("otnhubLaunchUrl", address);
+            default -> form.put("allowedPartnerOrigins", "https://first.example.test, " + address);
         }
     }
 
     /** The page comes back with the entries, the marked field and the reason, and the reason exists in all languages. */
-    private void assertRefused(String result, String field, String reason) throws Exception {
-        assertThat(result).isEqualTo("invalid");
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(request.getAttribute("ereferralSettingsErrors")).isEqualTo(Map.of(field, reason));
-        assertThat(request.getAttribute("ereferralLocale")).isNotNull();
-        assertThat(request.getAttribute("canWriteSettings")).isEqualTo(true);
+    private void assertRefused(String field, String reason) throws Exception {
+        assertThat(pages.page()).isEqualTo("integration/ereferral/adminSettings");
+        assertThat(pages.response().getStatus()).isEqualTo(400);
+        assertThat(pages.attribute("ereferralSettingsErrors")).isEqualTo(Map.of(field, reason));
+        assertThat(pages.attribute("ereferralLocale")).isNotNull();
+        assertThat(pages.attribute("canWriteSettings")).isEqualTo(true);
         assertThat(jsp()).contains("ereferralSettingsErrors." + field);
         for (String language : LANGUAGES) {
             assertThat(texts(language).getProperty(reason)).as(reason + " in " + language).isNotBlank();
@@ -579,17 +620,22 @@ class EReferralSettingsUnitTest {
         return texts;
     }
 
-    private String save(Consumer<SaveEReferralSettings2Action> entries) throws Exception {
-        return save(envelope, entries);
+    private void save(Consumer<Map<String, String>> entries) throws Exception {
+        save(envelope, entries);
     }
 
-    private String save(SmartKeyEnvelopeService envelopeService, Consumer<SaveEReferralSettings2Action> entries)
-            throws Exception {
-        var action = new SaveEReferralSettings2Action(security, availability, configDao, messageLogDao,
+    private void save(SmartKeyEnvelopeService envelopeService, Consumer<Map<String, String>> entries) throws Exception {
+        Map<String, String> form = new HashMap<>();
+        entries.accept(form);
+        administration(envelopeService).post("/admin/ereferral/saveSettings", form.entrySet().stream()
+                .flatMap(entry -> Stream.of(entry.getKey(), entry.getValue())).toArray(String[]::new));
+    }
+
+    private IntegrationPages administration(SmartKeyEnvelopeService envelopeService) {
+        pages = IntegrationPages.of(EReferralAdministrationController.class, security, configDao, messageLogDao,
                 new EReferralPartnerCredentialService(vaultDao, envelopeService, clock), new SmartOriginValidator(),
-                auditService, clock);
-        entries.accept(action);
-        return run(action, "POST", "/admin/ereferral/saveSettings");
+                auditService, clock, mock(EReferralRetryWorkerService.class));
+        return pages;
     }
 
     @ParameterizedTest
@@ -597,35 +643,13 @@ class EReferralSettingsUnitTest {
             "saved,FAKE,-", "other,1,-"})
     @DisplayName("should tell the page which button led to it")
     void shouldReportOutcome_forKnownParameters(String name, String value, String messageKey) throws Exception {
-        assertThat(run(new ViewEReferralSettings2Action(security, availability, configDao, messageLogDao,
-                new EReferralPartnerCredentialService(vaultDao, envelope, clock)), "GET",
-                "/admin/ereferral/viewSettings", name, value)).isEqualTo("success");
+        administration(envelope).get("/admin/ereferral/viewSettings", name, value);
 
-        assertThat(request.getAttribute("ereferralSettingsOutcome")).isEqualTo(messageKey);
+        assertThat(pages.attribute("ereferralSettingsOutcome")).isEqualTo(messageKey);
     }
 
-    private String view() throws Exception {
-        return run(new ViewEReferralSettings2Action(security, availability, configDao, messageLogDao,
-                new EReferralPartnerCredentialService(vaultDao, envelope, clock)), "GET", "/admin/ereferral/viewSettings");
-    }
-
-    private String run(ActionSupport action, String method, String path, String... parameter) throws Exception {
-        request = new MockHttpServletRequest(method, path);
-        if (parameter.length == 2) {
-            request.setParameter(parameter[0], parameter[1]);
-        }
-        response = new MockHttpServletResponse();
-        LoggedInInfo administrator = new LoggedInInfo();
-        administrator.setLoggedInProvider(new Provider("999998"));
-        request.getSession(true).setAttribute(administrator.LOGGED_IN_INFO_KEY, administrator);
-        ActionContext.of().bind();
-        try {
-            ServletActionContext.setRequest(request);
-            ServletActionContext.setResponse(response);
-            return action.execute();
-        } finally {
-            ActionContext.clear();
-        }
+    private void view() throws Exception {
+        administration(envelope).get("/admin/ereferral/viewSettings");
     }
 
     private void store(String credential) {

@@ -3,7 +3,7 @@
  * Shared driver for the E-Chart print dialog (gap-clinical checks): opens the dialog from the chart's
  * own printer icon, picks the scope with real clicks, presses Print and returns the downloaded PDF's
  * text. The dialog is the one newEncounterLayout.jsp renders (#printOps); the print is the
- * CaseManagementEntry method=print form post answered with a PDF download.
+ * CaseManagementEntryPrint form post answered with a PDF download.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -11,6 +11,7 @@ const path = require('node:path');
 const h = require('./playwright-harness');
 const { pdfText } = require('./stored-pdf-documents');
 const { watchChartPrintDownload } = require('./chart-print-download');
+const { noteAddress } = require('./chart-note-addresses');
 
 const FLAG_ICONS = {
   printCPP: '#imgPrintCPP', printRx: '#imgPrintRx', printLabs: '#imgPrintLabs',
@@ -45,8 +46,10 @@ async function setFlags(chart, wanted) {
 async function pressPrint(chart, scratch, trigger = () => chart.locator('#printOp').click(), verifyPdf = () => {}) {
   const context = chart.context();
   const endpoint = new URL(await chart.locator('#caseManagementEntryForm').evaluate(form => form.action));
-  h.assert(endpoint.origin === new URL(chart.url()).origin && /\/CaseManagementEntry$/.test(endpoint.pathname),
+  h.assert(endpoint.origin === new URL(chart.url()).origin && endpoint.pathname.endsWith(noteAddress('save')),
     'The chart print form does not target its own note action');
+  // The Print button sends the editor's form to the address of the print.
+  endpoint.pathname = endpoint.pathname.replace(noteAddress('save'), '/CaseManagementEntryPrint');
   let resolveResponse;
   let responseTimer;
   let responseSettled = false;
@@ -61,8 +64,7 @@ async function pressPrint(chart, scratch, trigger = () => chart.locator('#printO
   const receivedResponse = response => {
     const address = new URL(response.url());
     if (address.origin === endpoint.origin && address.pathname === endpoint.pathname
-      && response.request().method() === 'POST'
-      && new URLSearchParams(response.request().postData() || '').get('method') === 'print') finishResponse(response);
+      && response.request().method() === 'POST') finishResponse(response);
   };
   context.on('response', receivedResponse);
   responseTimer = setTimeout(() => finishResponse(null), 40000);

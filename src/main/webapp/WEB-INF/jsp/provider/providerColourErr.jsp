@@ -29,8 +29,11 @@
 
 --%>
 
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
@@ -38,6 +41,8 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <meta charset="UTF-8">
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/provider/providerColourErr.js" defer="defer"/>
         <title><fmt:message key="provider.setColour.title"/></title>
     </head>
 
@@ -51,8 +56,8 @@
             <span id="jsAlertText"></span>
             <button type="button"
                     class="btn-close"
-                    onclick="this.closest('.alert').style.display='none'"
-                    aria-label="Close"></button>
+                    data-on-click="provider.dismissColourAlert"
+                    aria-label="<fmt:message key="global.btnClose"/>"></button>
         </div>
 
         <div class="page-header-bar d-flex align-items-center justify-content-between

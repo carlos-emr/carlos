@@ -66,7 +66,7 @@ def main() -> None:
     journal = os.fdopen(os.open(args.evidence / "rows.jsonl", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600),
                         "w", encoding="utf-8")
     payload = b"synthetic\x00binary\xffchunk"
-    query = "apiVersion=2&operation=chunk&uploadId=00000000-0000-4000-8000-000000000001&offset=0&bytes=" \
+    query = "apiVersion=3&operation=chunk&uploadId=00000000-0000-4000-8000-000000000001&offset=0&bytes=" \
         + str(len(payload)) + "&sha256=" + hashlib.sha256(payload).hexdigest()
     canonical = "/carlos/form/cdsUpload?" + query
 
@@ -116,7 +116,7 @@ def main() -> None:
                 block = b"x" * min(left, 65536)
                 digest.update(block)
                 left -= len(block)
-            path = "/carlos/form/cdsUpload?apiVersion=2&operation=chunk&uploadId=00000000-0000-4000-8000-000000000001&offset=0&bytes=" \
+            path = "/carlos/form/cdsUpload?apiVersion=3&operation=chunk&uploadId=00000000-0000-4000-8000-000000000001&offset=0&bytes=" \
                 + str(total) + "&sha256=" + digest.hexdigest()
         headers = {"Content-Type": content_type, "Content-Length": str(total),
                    "X-Requested-With": "XMLHttpRequest", "CSRF-TOKEN": "synthetic-diagnostic-token",

@@ -257,20 +257,18 @@ live install:
 - **Patient sets and records:** `demographic/ViewAddDemoToPatientSet`,
   `ViewDemographicCohort`, `report/CreateDemographicSet`, `DemographicSetEdit`,
   `SetEligibility`, `demographic/AddRelation` / `DeleteRelation` (with the new contacts UI on),
-  `messenger/ImportDemographic`, `messenger/Transfer/SelectItems` / `PostItems`.
-- **Chart and clinical:** `casemgmt/ViewIssueSearch`, `ViewShowHistory`, `ViewHistoryview`,
-  `OscarChartPrint`, `encounter/ViewTimeOut`, `encounter/decisionSupport/ViewGuidelineList` /
-  `ViewGuidelineDetail`, `encounter/immunization/ViewSchedule` / `ViewScheduleConfig`,
-  the `adminFlowsheet/ViewFlowsheet*` chain, `SelectMeasurementGroup`, `DeleteData`,
-  `rx/ViewCompleteMedRec`, `rx/ViewInteractionDisplay`, the BC antenatal planner routes.
+    `messenger/Transfer/SelectItems` / `PostItems`.
+  - **Chart and clinical:** `OscarChartPrint`, the `adminFlowsheet/ViewFlowsheet*` chain,
+    `SelectMeasurementGroup`, `DeleteData`, `rx/ViewCompleteMedRec`, `rx/ViewInteractionDisplay`,
+    the BC antenatal planner routes.
 - **Documents, labs, eForms:** `documentManager/ViewMultiPageDocDisplay`, `ViewAddDocument`,
   `oscarMDS/SendMRP`, `eform/efmOpenEformByName`, `efmpatientformlistsingle`.
 - **Administration and preferences:** `admin/ViewLookupLists*`, the waiting-list management
   page, `provider/ViewProviderDefaultDxCode`, `ViewPreferenceAction`, `UserPreference`,
-  `PrinterList`, `Provider/showPersonal`, `EditAddress` / `EditFaxNum` / `EditPhoneNum`,
+  `PrinterList`, `EditAddress` / `EditFaxNum` / `EditPhoneNum`,
   `appointment/appointmentaddrecordcard` / `appointmentaddrecordprint`.
-- **Billing:** `ViewGenReport`, `ViewGenGroupReport`, `ImportOnRA`, `ViewGenRASummary` /
-  `ViewGenRASummaryDetail`, `BillingInvoice`, `ViewBillingON3rdPayments`,
+- **Billing:** `ViewGenReport`, `ViewGenGroupReport`, `ViewGenRASummary` /
+  `ViewGenRASummaryDetail`, `BillingInvoice`,
   `Add3rdPartyPayment`, `BillingEditWithApptNo`, `inr/DbINRbilling`,
   `specialtyBilling/fluBilling/DbAddFluBilling`, `ViewBillingOBECEA`.
 - **Gated off on the packaged default:** everything behind `caisi=on` (System Messages,

@@ -30,9 +30,7 @@ import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSDemographicAccess;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportMeasurementTypes;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO;
@@ -84,8 +82,6 @@ class FlowsheetPreventionReminderUnitTest extends CarlosUnitTestBase {
     private final Map<String, List<Map<String, Object>>> recorded = new HashMap<>();
     private final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
     private MeasurementTemplateFlowSheetConfig configuration;
-    private MockedConstruction<ImportMeasurementTypes> importMeasurementTypes;
-    private MockedConstruction<EctMeasurementTypeBeanHandler> measurementTypeLookups;
     private MockedConstruction<EctMeasurementsDataBeanHandler> readings;
     private MockedStatic<PreventionData> preventions;
 
@@ -94,6 +90,7 @@ class FlowsheetPreventionReminderUnitTest extends CarlosUnitTestBase {
         var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         configuration = constructor.newInstance();
+        configuration.setMeasurementTypeImportService(mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.class));
         registerMock(DemographicManager.class, mock(DemographicManager.class));
         registerMock(PreventionDao.class, mock(PreventionDao.class));
         registerMock(PreventionExtDao.class, mock(PreventionExtDao.class));
@@ -107,8 +104,6 @@ class FlowsheetPreventionReminderUnitTest extends CarlosUnitTestBase {
         when(patients.getDemographic("1")).thenReturn(patient);
         registerMock(DemographicDao.class, patients);
         when(loggedInInfo.getLocale()).thenReturn(Locale.ENGLISH);
-        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class);
-        measurementTypeLookups = mockConstruction(EctMeasurementTypeBeanHandler.class);
         // The measurements table holds no reading for any item, prevention items included.
         readings = mockConstruction(EctMeasurementsDataBeanHandler.class,
                 (handler, context) -> when(handler.getMeasurementsDataVector()).thenReturn(new ArrayList<>()));
@@ -121,8 +116,6 @@ class FlowsheetPreventionReminderUnitTest extends CarlosUnitTestBase {
     void closeStandIns() {
         preventions.close();
         readings.close();
-        measurementTypeLookups.close();
-        importMeasurementTypes.close();
     }
 
     @Test

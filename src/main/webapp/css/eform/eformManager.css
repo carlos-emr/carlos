@@ -1,0 +1,19 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+div#eformTbl_wrapper table tr td a,
+div#eformTbl_wrapper table tr td:nth-child(3) {
+    text-wrap: auto;
+    word-wrap: anywhere;
+    word-break: break-word;
+}
+
+.eform-library-heading {
+    display: inline;
+    padding-right: 10px;
+}
+
+.eform-table-scroll {
+    overflow-x: scroll;
+}

@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const source = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp', 'utf8');
+const source = fs.readFileSync('src/main/webapp/js/rx/searchDrug.js', 'utf8');
 const start = source.indexOf('    function useFav2(favoriteId)');
 const end = source.indexOf('    function calculateRxData(', start);
 assert.ok(start > 0 && end > start);
@@ -12,9 +12,10 @@ assert.ok(start > 0 && end > start);
 function harness() {
   let request; const alerts = []; let renders = 0;
   const context = { ctx: '/carlos', jsMsg: { requestRefused: 'Favorite unavailable' },
-    alert: message => alerts.push(message), renderRxStage: () => renders++,
+    alert: message => alerts.push(message), renderRxStage: () => renders++, beginInsertedCards() {},
     CarlosAjax: { updater: (target, url, options) => { request = { target, url, options }; } } };
-  vm.runInNewContext(source.slice(start, end) + source.slice(source.indexOf('function reportRefusedRequest('), source.indexOf('//represcribe a drug')), context);
+  context.window = context;
+  vm.runInNewContext(source.slice(start, end) + source.slice(source.indexOf('    function reportRefusedRequest('), source.indexOf('    function updateReRxStatusForPrescribedDrug(')), context);
   context.useFav2(42);
   return { context, alerts, get request() { return request; }, get renders() { return renders; } };
 }
@@ -42,7 +43,7 @@ test('favorite success renders only after the updater installs its returned mark
 
 const { consumeExpectedFavoriteFailure } = require('./rx-legacy-null-fields-playwright-checks');
 const h = require('./lib/playwright-harness');
-const failureUrl = 'https://127.0.0.1/carlos/rx/useFavorite';
+const failureUrl = 'https://127.0.0.1/carlos/rx/stageFavorite';
 function expectedFailure() {
   const recorder = h.createRecorder();
   recorder.badResponses.push({ url: failureUrl, status: 404, method: 'POST' });
@@ -59,7 +60,7 @@ test('the deliberate missing-favorite response excludes only its exact 404 signa
 
 test('the deliberate save failure excludes its asserted500 but keeps an unrelated404', () => {
   const recorder = h.createRecorder();
-  const saveUrl = 'https://127.0.0.1/carlos/rx/updateFavorite2?method=ajaxEditFavorite';
+  const saveUrl = 'https://127.0.0.1/carlos/rx/saveFavorite';
   recorder.badResponses.push({ url: saveUrl, status: 500, method: 'POST' });
   recorder.consoleIssues.push({ location: { url: saveUrl }, type: 'error', text: 'Failed to load resource: 500 (Internal Server Error)' });
   consumeExpectedFavoriteFailure(recorder, saveUrl, 0, 0, 500);

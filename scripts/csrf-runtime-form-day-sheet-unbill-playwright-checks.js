@@ -73,7 +73,7 @@ async function workflow(s) {
   h.assert(sql.value(`SELECT appointment_no FROM billing_on_cheader1 WHERE id=${bill.headerId}`) === appointment,
     'The owned bill was not linked to the owned appointment');
 
-  const unbill = () => s.schedule.locator(`a[onclick*="${ROUTE}"][onclick*="appointment_no=${appointment}"]`);
+  const unbill = () => s.schedule.locator(`a[onclick*="${ROUTE}"][onclick*="appointment_no=${appointment}"], a[data-url*="${ROUTE}"][data-url*="appointment_no=${appointment}"]`);
 
   await s.step('the day sheet offers "-B" (Unbill) for the owned billed appointment', async () => {
     await s.schedule.reload({ waitUntil: 'domcontentloaded' }); // the appointment was seeded after login

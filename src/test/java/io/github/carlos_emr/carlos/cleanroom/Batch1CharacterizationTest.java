@@ -32,7 +32,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.admin.gate.ViewClinicNbrManage2Action;
+import io.github.carlos_emr.carlos.admin.service.ClinicNumberService;
+import io.github.carlos_emr.carlos.admin.web.ClinicNumberController;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDao;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao;
@@ -48,13 +51,10 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import jakarta.servlet.http.HttpServletRequest;
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.Optional;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -199,14 +199,12 @@ class Batch1CharacterizationTest extends CarlosUnitTestBase {
             registerMock(ClinicNbrDao.class, clinicNbrDao);
             when(security.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("r"), isNull())).thenReturn(false);
 
-            try (MockedStatic<ServletActionContext> servletMock = mockStatic(ServletActionContext.class);
-                 MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-                servletMock.when(ServletActionContext::getRequest).thenReturn(request);
+            try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
                 loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                         .thenReturn(loggedInInfo);
 
-                ViewClinicNbrManage2Action action = instantiateViewClinicNbrManage(security, clinicNbrDao);
-                assertThatThrownBy(action::execute)
+                ClinicNumberController action = new ClinicNumberController(new ClinicNumberService(clinicNbrDao));
+                assertThatThrownBy(() -> DeclaredRights.check(action, "show", security, request))
                         .isInstanceOf(SecurityException.class)
                         .hasMessageContaining("_admin");
             }
@@ -214,65 +212,18 @@ class Batch1CharacterizationTest extends CarlosUnitTestBase {
     }
 
     @Nested
-    @DisplayName("External Tier A Struts action route contracts")
-    class StrutsRouteContracts {
+    @DisplayName("External Tier A page address contracts")
+    class PageRouteContracts {
 
         @Test
-        void shouldResolveOntarioMohStrutsActions_fromStrutsBillingXml() throws Exception {
-            Optional<String> lreportAction = StrutsActionDispatchTestHarness.resolveActionClass(
-                    "struts-billing.xml", "billing/CA/ON/billingLreport");
-            Optional<String> moveMohAction = StrutsActionDispatchTestHarness.resolveActionClass(
-                    "struts-billing.xml", "billing/CA/ON/moveMOHFiles");
-            Optional<String> clinicNbrViewAction = StrutsActionDispatchTestHarness.resolveActionClass(
-                    "struts-admin.xml", "admin/ViewClinicNbrManage");
+        void shouldResolveOntarioMohPages_byAddress() {
+            boolean lreportAction = PageRoutes.has("/billing/CA/ON/billingLreport");
+            boolean moveMohAction = PageRoutes.has("/billing/CA/ON/moveMOHFiles");
+            boolean clinicNbrViewAction = PageRoutes.has("/admin/ViewClinicNbrManage");
 
-            assertThat(lreportAction).isPresent();
-            assertThat(moveMohAction).isPresent();
-            assertThat(clinicNbrViewAction).isPresent();
+            assertThat(lreportAction).isTrue();
+            assertThat(moveMohAction).isTrue();
+            assertThat(clinicNbrViewAction).isTrue();
         }
-    }
-
-    private static ViewClinicNbrManage2Action instantiateViewClinicNbrManage(
-            SecurityInfoManager security, ClinicNbrDao clinicNbrDao) throws Exception {
-        Constructor<?>[] publicConstructors = ViewClinicNbrManage2Action.class.getConstructors();
-        assertThat(publicConstructors)
-                .as("ViewClinicNbrManage2Action must declare a public constructor")
-                .isNotEmpty();
-
-        Constructor<?> selected = null;
-        for (Constructor<?> ctor : publicConstructors) {
-            for (Class<?> paramType : ctor.getParameterTypes()) {
-                if (paramType == SecurityInfoManager.class) {
-                    if (selected == null || ctor.getParameterCount() > selected.getParameterCount()) {
-                        selected = ctor;
-                    }
-                    break;
-                }
-            }
-        }
-        if (selected == null) {
-            for (Constructor<?> ctor : publicConstructors) {
-                if (ctor.getParameterCount() == 0) {
-                    selected = ctor;
-                    break;
-                }
-            }
-        }
-        if (selected == null) {
-            selected = publicConstructors[0];
-        }
-
-        Class<?>[] paramTypes = selected.getParameterTypes();
-        Object[] args = new Object[paramTypes.length];
-        for (int i = 0; i < paramTypes.length; i++) {
-            if (paramTypes[i] == SecurityInfoManager.class) {
-                args[i] = security;
-            } else if (paramTypes[i] == ClinicNbrDao.class) {
-                args[i] = clinicNbrDao;
-            } else {
-                args[i] = mock(paramTypes[i]);
-            }
-        }
-        return (ViewClinicNbrManage2Action) selected.newInstance(args);
     }
 }

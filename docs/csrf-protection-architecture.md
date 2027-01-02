@@ -28,10 +28,10 @@ plus one request wrapper instantiated internally by the validation filter.
 
 Auto-injects `<script src="contextPath/csrfguard"></script>` into HTML JSP responses before
 `</head>` (or `</body>` when the page has no `</head>`). The filter mapping is intentionally limited to `FORWARD` dispatches so injection
-happens at the JSP render layer without wrapping the top-level Struts `REQUEST` response.
-Do not re-add `REQUEST` dispatch unless the Struts/JSP wrapper interaction has been retested;
-double-wrapping has previously produced blank schedule pages even when the Struts action itself
-completed successfully.
+happens at the JSP render layer without wrapping the top-level `REQUEST` response of the page servlet.
+Do not re-add `REQUEST` dispatch unless the interaction of the wrappers with the page servlet and
+JSP has been retested; double-wrapping has previously produced blank schedule pages even when the
+controller itself completed successfully.
 
 **How it works:**
 - Wraps the `HttpServletResponse` with a `CaptureResponseWrapper` that captures `PrintWriter`
@@ -55,9 +55,9 @@ A JSP opened as its own document in a popup, tab or Administration iframe must r
 Otherwise its classic POST has no client-populated token and is refused with HTTP 403.
 The Issue Editor repair for #6078 uses the full document pattern from #6116.
 `CaisicoreJspCsrfTokenRegressionUnitTest` checks the CAISI POST forms through the real filter;
-`admin-issue-editor-save` verifies native Save, Cancel and continued refusal of token-less POSTs.
+`admin-issue-editor-save` verifies native Save and Edit and continued refusal of token-less POSTs.
 
-**Operational invariant:** CSRF validation still runs on protected Struts POST requests through
+**Operational invariant:** CSRF validation still runs on protected POST requests to pages through
 `CarlosCsrfGuardFilter`. The `FORWARD`-only script-injection mapping changes where the client
 script is added, not whether incoming mutating requests are validated.
 
@@ -84,14 +84,34 @@ request body, it consumes the input stream, breaking downstream file upload proc
 **Multipart requests before login.** The filter runs before `LoginFilter`.
 Outside `/ws/*`, a multipart POST, PUT, DELETE or PATCH requires a signed-in
 session even on CSRF-exempt routes such as `/login` and `/logout`. A missing
-or blank session user results in **403** before the filter reads the body.
+or blank session user, or a sign-in that is still being completed, results in
+**403** before the filter reads the body.
 Login, password reset and MFA forms use URL encoding.
 
 For protected multipart requests the filter also checks the RFC 2046 boundary
-before buffering. It must contain 1 to 70 permitted characters and cannot end in
-a space. An invalid boundary results in **400**. A declared body over the
-50 MiB limit results in **413**. The wrapper also enforces the limit while
-reading the body when the length is unknown.
+before buffering. The `Content-Type` must name exactly one, with 1 to 70 permitted
+characters and no space at its end. `MultipartBoundary` reads the header by the letter:
+a type, then `; name=value` for each parameter, with no space beside the equals sign. A
+value without quotes has only the characters of a token, and one with quotes holds
+neither a backslash nor a semicolon. A firewall in front of CARLOS therefore finds the
+same boundary. Otherwise the answer is **400**. Browsers and the usual HTTP clients write
+the header this way; `MultipartBoundaryUnitTest` lists what they send. A boundary that
+itself contains `boundary=` is refused too: a simple reader would take the rest of it for
+the boundary. So is every request, with or without a body, that has more than one
+`Content-Type` header, because Tomcat goes by the first and another program perhaps by the
+last. The packaged firewall refuses both as well (rules 200002 and 10090). A declared body
+over the 50 MiB limit results in **413**. If no length is announced, the wrapper stops
+at the limit while it reads the form, and the answer is the same. The form is read when
+the token is looked for in it, or after the token in the header has proved valid.
+
+Only `multipart/form-data` has fields. A token in the body of any other multipart type is
+not found, so such a request needs the header.
+
+A form that did not arrive whole, or that breaks a limit, has no fields at all, and
+therefore no token. If the request has no token in a header either, the filter answers
+**400** with the reason instead of a refusal that says nothing about the form. A script
+sends its token in a header. If that one is missing or wrong, the answer is **403** and
+the body is not read.
 
 Exempt requests that pass the session check, unprotected safe methods and
 exempt `/ws/*` requests continue with the original request object. The SOAP
@@ -107,17 +127,45 @@ with the shipped configuration.
 read and returns a new `ByteArrayInputStream` on subsequent reads. Used exclusively by
 `CarlosCsrfGuardFilter` for multipart request dual-read support.
 
-Its multipart text-field parser (behind `getParameter()`, which is how `CsrfValidator` reads a
-body token) is bounded so that no body can make it do more than linear work:
+Behind `getParameter()`, which is how `CsrfValidator` reads a body token, stand the text fields that
+`FormTexts` (package `app.mvc.upload`) reads from the cached body. The page servlet takes the same
+object, and it finds the files of the form with the same walker, `MultipartParts`. There is no
+second parser, so a body cannot show the filters one form and the page another.
 
-- the boundary must be a valid RFC 2046 boundary (above); otherwise no fields are parsed;
-- the boundary and the header/body separator are found with a linear-time (Knuth-Morris-Pratt)
-  search, so a body made of near-copies of the boundary costs no more than any other body of
-  its size (a naive search cost body length times boundary length);
-- a part's header block may be at most 10 KiB (`MAX_PART_HEADER_SIZE`, commons-fileupload's
-  traditional part-header limit); parsing stops at the first part whose blank line is further
-  away;
-- at most 256 parts (`MAX_MULTIPART_PART_COUNT`) and 50 MB of body (`MAX_BODY_SIZE`).
+The walker is Apache Commons FileUpload with limits of its own:
+
+| What | Limit |
+|---|---|
+| Body | 50 MiB (`MAX_BODY_BYTES`) |
+| Text fields | 256, with 16 MiB of text in all (`FormTexts.MAX_BYTES`) |
+| Files | 256 |
+| Headers of one part | 10 KiB |
+| Boundary | exactly one, valid by RFC 2046 (above) |
+
+Each part names its field, and perhaps its file, in one `Content-Disposition` header. `PartNames`
+reads it by the letter, as `MultipartBoundary` does with the `Content-Type`, because the firewall
+decides by the name of a field which rules its text has to pass. A part with two such headers, with a
+parameter that comes twice, with a name in pieces (`name*0`, `filename*0`) or with a field name in
+code (`name*`, or `=?UTF-8?B?…?=`) has no single name, and the form is refused. So is one with a
+control character in the name of a field. Every other field name is taken as it was sent: ` method`
+with a blank is another field than `method`, for the firewall and in a form without files too. Only a
+field whose name is nothing but blanks is passed over. A file name may be in code. Where the plain `filename` comes with `filename*`, the plain one counts, as for
+the firewall.
+
+One difference between the two readers is left. In a field name the firewall drops a backslash before
+a quote or another backslash, and CARLOS keeps it, because browsers send a backslash as a part of the
+name. For the firewall such a name still has a quote or a backslash, and none of its rules for forms
+names a field with one.
+`FormTextsUnitTest` and `MultipartRequestUnitTest` list what is refused and what browsers and the
+usual programs send.
+
+A body that breaks a limit, ends early or cannot be read is refused as a whole. None of its fields
+is used, neither by a filter nor by a page, and the log says why in one line without a field name
+or a value. The page servlet then answers 400 with the reason, see [Web pages](web-pages.md#uploads).
+The two upload servlets outside of it take their files from `getParts()`. Behind it stands the same
+walker (`PostedParts`), so they get the parts that the filters have seen. `getParts()` fails for a
+refused form, so no file of it is stored. The files lie in the temporary directory of the
+application, readable by the account of CARLOS alone, and are deleted when the request ends.
 
 ### 4. CSRFGuard JavascriptServlet (mapped to `/csrfguard`)
 
@@ -177,9 +225,10 @@ The `csrfguard.js` script (served by the JavascriptServlet) automatically handle
   script after the form has run.
 - **No manual token handling is needed for `<form>` submissions or `XMLHttpRequest` calls**
 - **`fetch()` calls require manual CSRF token inclusion** — CSRFGuard (as of 4.5) does
-  **not** auto-intercept `fetch()`. Use the `getCsrfToken()` helper from `oscarMDSIndex.js`
-  or the `postForm()` wrapper which handles this automatically. See
-  `src/main/webapp/share/javascript/oscarMDSIndex.js` for the implementation.
+  **not** auto-intercept `fetch()`. New and finished pages send with
+  [`carlosPage.send`](architecture/pages.md#requests-from-a-script), which adds the token. Older pages
+  also use `getCsrfToken()` or the `postForm()` wrapper of
+  `src/main/webapp/share/javascript/oscarMDSIndex.js`.
 
 ### CARLOS patches to the client template
 
@@ -249,7 +298,7 @@ Use `share/javascript/carlosCsrfForm.js` for both:
 // the click handler, so the popup blocker sees the user gesture.
 window.open('', 'unbill_popup', 'width=720,height=700');
 carlosPostForm(ctx + '/billing/CA/ON/BillingDeleteNoAppt',
-    {billing_no: billingNo, dboperation: 'delete_bill'}, {target: 'unbill_popup'});
+    {billing_no: billingNo, demographic_no: patientNo, dboperation: 'delete_bill'}, {target: 'unbill_popup'});
 
 // Or tokenise and submit a form you built yourself:
 carlosSubmitForm(form);
@@ -309,9 +358,9 @@ Every server-side reader of this header in CARLOS goes through `RequestNegotiati
 | `LogoutBroadcastFilter` | appended its heartbeat `<script>` to `text/html` AJAX replies |
 | `CsrfGuardScriptInjectionFilter` | injected the CSRFGuard `<script>` tag into AJAX replies |
 | `PrivacyStatementAppendingFilter` | appended the confidentiality statement into AJAX reply bodies |
-| `EctDisplayAction.finalizeForward` | took `forward()` instead of `include()`, so Tomcat 11 truncated the encounter panel at the 8KB buffer boundary |
-| `CaseManagementView2Action.listNotes` | same truncation, for the notes list |
-| `providercontrol.jsp` / `provideraddstatus.jsp` | left the appointment-status reply as `text/html` instead of `text/plain`, so the decorating filters appended their script blocks to it |
+| `EctDisplayController.finalizeForward` | took `forward()` instead of `include()`, so Tomcat 11 truncated the encounter panel at the 8KB buffer boundary |
+| `CppBoxController.list` | same truncation, for one CPP box of the chart |
+| `ProviderScheduleController.changeStatus` | left the appointment-status reply as `text/html` instead of `text/plain`, so the decorating filters appended their script blocks to it |
 | `efmformmanager.jsp` / `efmimagemanager.jsp` | would have re-emitted the jQuery `<script>` tags into an AJAX fragment (these two already split the header; they now share the one implementation) |
 
 JSPs call it fully qualified in a scriptlet:
@@ -381,7 +430,7 @@ CSRF validation. SOAP/REST endpoints use their own authentication (OAuth 1.0a).
 
 `POST /oneId/login` uses its own CSRF protection. `OneIdLoginPageBootstrap` puts a signed
 `oneIdLaunchToken` in the login form without opening an anonymous session. The token is valid
-for 15 minutes. `OneIdLogin2Action` checks the browser's origin information and verifies the token
+for 15 minutes. `OneIdLoginController` checks the browser's origin information and verifies the token
 using the shared ONE ID keyring. A same-origin submission with an expired token receives a
 `303` redirect to `/index?login=oneIdExpired`, where the user can start again. The same
 redirect applies to a pre-upgrade form with `CSRF-TOKEN` and no launch token when the
@@ -556,7 +605,9 @@ The login flow creates the session and generates tokens on the first GET to a pr
 3. CSRFGuard's `csrfguard.js` patches `XMLHttpRequest.prototype.open` and `send` — if a
    library replaces these after the script loads, injection breaks
 4. For `fetch()` API calls: CSRFGuard 4.5 does **not** auto-intercept `fetch()`. Use
-   `XMLHttpRequest` or manually include the token (see JSP Refactoring Guide, Step 5.3)
+   `carlosPage.send`, which includes the token (see [Requests from a script](architecture/pages.md#requests-from-a-script))
+5. A 403 can also mean that the session has ended: the token goes with it. The first request after the end is
+   sent to `/logoutPage` instead
 
 ### No CSRF log messages appearing
 
@@ -681,7 +732,8 @@ The overlay file approach matches how other CARLOS subsystems handle environment
 | `src/main/webapp/WEB-INF/Owasp.CsrfGuard.properties` | CSRFGuard configuration |
 | `src/main/webapp/WEB-INF/web.xml` | Filter chain and servlet mappings |
 | `pom.xml` | CSRFGuard 4.5.0 + SLF4J bridge dependencies |
-| `docs/JSP-REFACTORING-GUIDE.md` (Step 3.5, 5.3) | JSP developer guidance for forms and AJAX |
+| `src/main/webapp/js/carlosPage.js` | `send`, `get` and `load`: the requests of the scripts of a page, see [Requests from a script](architecture/pages.md#requests-from-a-script) |
+| `src/main/webapp/share/javascript/carlosCsrfForm.js` | Knows the token of the session; forms that a script builds |
 
 ---
 

@@ -28,199 +28,208 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String user_no = (String) session.getAttribute("user");
-
-    //if bNewForm is false (0), then it should be able to display xml data.
-    boolean bNew = true;
-    if (request.getParameter("bNewForm") != null && request.getParameter("bNewForm").compareTo("0") == 0)
-        bNew = false;
-%>
-<%@ page import="java.util.*, java.sql.*"
-         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-
-<HTML>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
+<c:set var="bNew" value="${param.bNewForm ne '0'}"/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-    <TITLE>ALPHA print</TITLE>
-</HEAD>
-<BODY BGCOLOR="#FFFFFF">
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <title>ALPHA print</title>
+    <style>
+        body {
+            background-color: #ffffff;
+            font-family: Arial, Helvetica, sans-serif;
+        }
+        table.alpha-print {
+            border-collapse: separate;
+            border-spacing: 1px;
+            border: 1px solid #000000;
+            width: 100%;
+        }
+        table.alpha-print > tbody > tr > td,
+        table.alpha-print > tbody > tr > th,
+        table.alpha-print > thead > tr > th {
+            border: 1px solid #000000;
+            padding: 4px;
+            vertical-align: top;
+        }
+        table.alpha-header,
+        table.alpha-followup,
+        table.alpha-footer {
+            border: 0;
+            width: 100%;
+        }
+        .alpha-header-title {
+            text-align: center;
+            font-weight: bold;
+        }
+        .alpha-header-actions {
+            text-align: right;
+        }
+        .alpha-col-head {
+            width: 50%;
+            text-align: center;
+            background-color: #eeeeee;
+            font-size: small;
+            font-weight: bold;
+        }
+        .alpha-section {
+            background-color: #f9f9f9;
+            font-size: small;
+        }
+        .alpha-half {
+            width: 50%;
+            font-size: small;
+        }
+        .alpha-followup {
+            font-size: x-small;
+        }
+        .alpha-footer {
+            font-size: x-small;
+        }
+    </style>
+</head>
+<body>
 
-<TABLE BORDER CELLSPACING=1 BORDERCOLOR="#000000" CELLPADDING=4
-       width="100%">
-    <TR>
-        <TD VALIGN="TOP" HEIGHT=16 colspan="2">
-            <table border="0" width="100%">
+<table class="alpha-print">
+    <thead>
+    <tr>
+        <th scope="col" colspan="2">
+            <table class="alpha-header" role="presentation">
                 <tr>
-                    <td ALIGN="CENTER"><FONT FACE="Arial, Helvetica"><B>ANTENATAL
-                        PSYCHOSOCIAL HEALTH ASSESSMENT (ALPHA)</B></FONT></TD>
-                    <td align="right"><a href="<%= request.getContextPath() %>/provider/ViewFormALPHAprint"> prev page </a>
-                        | <a href=# onClick="window.print();">PRINT</a></td>
+                    <td class="alpha-header-title">ANTENATAL PSYCHOSOCIAL HEALTH ASSESSMENT (ALPHA)</td>
+                    <td class="alpha-header-actions"><a href="${pageContext.request.contextPath}/provider/ViewFormALPHAprint"> prev page </a>
+                        | <button type="button" class="link-button" data-on-click="print-page">PRINT</button></td>
                 </tr>
             </table>
-        </td>
-    </TR>
-    <TR>
-        <TD WIDTH="50%" VALIGN="TOP" ALIGN="CENTER" bgcolor="#eeeeee"><B><FONT
-                FACE="Arial" SIZE="-1">ANTENATAL FACTORS</FONT></B></TD>
-        <TD WIDTH="50%" VALIGN="TOP" ALIGN="CENTER" bgcolor="#eeeeee"><FONT
-                FACE="Arial" SIZE="-1"> <B>COMMENTS/PLAN</B></FONT></TD>
-    </TR>
-    <TR>
-        <TD colspan="2" VALIGN="TOP" bgcolor="#f9f9f9"><FONT FACE="Arial"
-                                                             SIZE="-1"> SUBSTANCE USE</FONT><FONT FACE="Arial"
-                                                                                                  SIZE="-1">&nbsp;</FONT>
-        </TD>
-    </TR>
-    <TR>
-        <TD WIDTH="50%" VALIGN="TOP"><FONT FACE="Arial" SIZE="-1">
-            <B>Alcohol/drug abuse (<I>WA, </I>CA)</B><BR>
-            &#8226;How many drinks of alcohol do you have per week?<BR>
-            &#8226;Are there times when you drink more than that?<BR>
-            &#8226;Do you or your partner use recreational drugs?<BR>
-            &#8226;Do you or your partner have a problem with alcohol or drugs?<BR>
-            &#8226;Consider CAGE (<B>C</B>ut down, <B>A</B>nnoyed, <B>G</B>uilty, <B>E</B>ye
-            opener)</FONT></TD>
-        <TD WIDTH="50%" VALIGN="TOP"><FONT FACE="Arial" SIZE="-1">&nbsp;</FONT></TD>
-    </TR>
-    <TR>
-        <TD colspan="2" VALIGN="TOP" bgcolor="#f9f9f9"><FONT FACE="Arial"
-                                                             SIZE="-1"> FAMILY VIOLENCE</FONT><FONT FACE="Arial"
-                                                                                                    SIZE="-1">&nbsp;</FONT>
-        </TD>
-    </TR>
-    <TR>
-        <TD WIDTH="50%" VALIGN="TOP"><FONT FACE="Arial" SIZE="-1">
-            <B>Woman or partner experienced or witnessed abuse
-                (physical,&nbsp;emotional, sexual) (<I>CA, </I>WA)</B><BR>
-            &#8226;What was your parents' relationship like?<BR>
-            &#8226;Did your father ever scare or hurt your mother?<BR>
-            &#8226;Did your parents ever scare or hurt you?<BR>
-            &#8226;Were you ever sexually abused as a child?</FONT></TD>
-        <TD WIDTH="50%" VALIGN="TOP"><FONT FACE="Arial" SIZE="-1">&nbsp;</FONT></TD>
-    </TR>
-    <TR>
-        <TD WIDTH="50%" VALIGN="TOP"><FONT FACE="Arial" SIZE="-1">
-            <B>Current or past woman abuse (<I>WA</I>, CA, PD)</B><BR>
-            &#8226;How do you and your partner solve arguments?<BR>
-            &#8226;Do you ever feel frightened by what your partner says or does?<BR>
-            &#8226;Have you ever been hit/pushed/slapped by a partner?<BR>
-            &#8226;Has your partner ever humiliated you or psychologically abused you in
-            other ways?<BR>
-            &#8226;Have you ever been forced to have sex against your will?</FONT></TD>
-        <TD WIDTH="50%" VALIGN="TOP"><FONT FACE="Arial" SIZE="-1">&nbsp;</FONT></TD>
-    </TR>
-    <TR>
-        <TD WIDTH="50%" VALIGN="TOP"><FONT FACE="Arial" SIZE="-1">
-            <B>Previous child abuse by woman or partner (<I>CA</I>)</B><BR>
-            &#8226;Do you/your partner have children not living with you? If so, why?<BR>
-            &#8226;Have you ever had involvement with a child protection agency (i.e.,
-            Children's Aid Society)?</FONT></TD>
-        <TD WIDTH="50%" VALIGN="TOP"><FONT FACE="Arial" SIZE="-1">&nbsp;</FONT></TD>
-    </TR>
-    <TR>
-        <TD WIDTH="50%" VALIGN="TOP"><FONT FACE="Arial" SIZE="-1">
-            <B>Child discipline (<I>CA</I>)</B><BR>
-            &#8226;How were you disciplined as a child?<BR>
-            &#8226;How do you think you will discipline your child?<BR>
-            &#8226;How do you deal with your kids at home when they misbehave?</FONT></TD>
-        <TD WIDTH="50%" VALIGN="TOP"><FONT FACE="Arial" SIZE="-1">&nbsp;</FONT></TD>
-    </TR>
-    <TR>
-        <TD COLSPAN="2" bgcolor="#f9f9f9"><B><FONT FACE="Arial"
-                                                   SIZE="-2"> <font size="-1">FOLLOW-UP PLAN:</font></FONT></B></TD>
-    </TR>
-    <TR>
-        <TD colspan="2" VALIGN="TOP"><FONT FACE="Arial" SIZE="-2">
-            <table border=0>
+        </th>
+    </tr>
+    <tr>
+        <th scope="col" class="alpha-col-head">ANTENATAL FACTORS</th>
+        <th scope="col" class="alpha-col-head">COMMENTS/PLAN</th>
+    </tr>
+    </thead>
+    <tbody>
+    <tr>
+        <td colspan="2" class="alpha-section">SUBSTANCE USE&nbsp;</td>
+    </tr>
+    <tr>
+        <td class="alpha-half">
+            <strong>Alcohol/drug abuse (<em>WA, </em>CA)</strong><br>
+&#8226;How many drinks of alcohol do you have per week?<br>
+&#8226;Are there times when you drink more than that?<br>
+&#8226;Do you or your partner use recreational drugs?<br>
+&#8226;Do you or your partner have a problem with alcohol or drugs?<br>
+&#8226;Consider CAGE (<strong>C</strong>ut down, <strong>A</strong>nnoyed, <strong>G</strong>uilty, <strong>E</strong>ye opener)</td>
+        <td class="alpha-half">&nbsp;</td>
+    </tr>
+    <tr>
+        <td colspan="2" class="alpha-section">FAMILY VIOLENCE&nbsp;</td>
+    </tr>
+    <tr>
+        <td class="alpha-half">
+            <strong>Woman or partner experienced or witnessed abuse (physical,&nbsp;emotional, sexual) (<em>CA, </em>WA)</strong><br>
+&#8226;What was your parents' relationship like?<br>
+&#8226;Did your father ever scare or hurt your mother?<br>
+&#8226;Did your parents ever scare or hurt you?<br>
+&#8226;Were you ever sexually abused as a child?</td>
+        <td class="alpha-half">&nbsp;</td>
+    </tr>
+    <tr>
+        <td class="alpha-half">
+            <strong>Current or past woman abuse (<em>WA</em>, CA, PD)</strong><br>
+&#8226;How do you and your partner solve arguments?<br>
+&#8226;Do you ever feel frightened by what your partner says or does?<br>
+&#8226;Have you ever been hit/pushed/slapped by a partner?<br>
+&#8226;Has your partner ever humiliated you or psychologically abused you in other ways?<br>
+&#8226;Have you ever been forced to have sex against your will?</td>
+        <td class="alpha-half">&nbsp;</td>
+    </tr>
+    <tr>
+        <td class="alpha-half">
+            <strong>Previous child abuse by woman or partner (<em>CA</em>)</strong><br>
+&#8226;Do you/your partner have children not living with you? If so, why?<br>
+&#8226;Have you ever had involvement with a child protection agency (i.e., Children's Aid Society)?</td>
+        <td class="alpha-half">&nbsp;</td>
+    </tr>
+    <tr>
+        <td class="alpha-half">
+            <strong>Child discipline (<em>CA</em>)</strong><br>
+&#8226;How were you disciplined as a child?<br>
+&#8226;How do you think you will discipline your child?<br>
+&#8226;How do you deal with your kids at home when they misbehave?</td>
+        <td class="alpha-half">&nbsp;</td>
+    </tr>
+    <tr>
+        <td colspan="2" class="alpha-section"><strong>FOLLOW-UP PLAN:</strong></td>
+    </tr>
+    <tr>
+        <td colspan="2">
+            <table class="alpha-followup" role="presentation">
                 <tr>
-                    <td><input type="checkbox" name="xml_fu_scbp" value="checked"
-                        <%=bNew?"":"datafld='xml_fu_scbp'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_scbp" value="checked" aria-label="Supportive counselling by provider" <c:if test="${not bNew}">datafld="xml_fu_scbp"</c:if>></td>
                     <td>Supportive counselling by provider</td>
-                    <td><input type="checkbox" name="xml_fu_homecare"
-                               value="checked" <%=bNew?"":"datafld='xml_fu_homecare'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_homecare" value="checked" aria-label="Homecare" <c:if test="${not bNew}">datafld="xml_fu_homecare"</c:if>></td>
                     <td>Homecare</td>
-                    <td><input type="checkbox" name="xml_fu_awhsc" value="checked"
-                        <%=bNew?"":"datafld='xml_fu_awhsc'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_awhsc" value="checked" aria-label="Assaulted women's helpline / shelter / counseling" <c:if test="${not bNew}">datafld="xml_fu_awhsc"</c:if>></td>
                     <td>Assaulted women's helpline / shelter / counseling</td>
                 </tr>
                 <tr>
-                    <td><input type="checkbox" name="xml_fu_apra" value="checked"
-                        <%=bNew?"":"datafld='xml_fu_apra'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_apra" value="checked" aria-label="Additional prenatal appointments" <c:if test="${not bNew}">datafld="xml_fu_apra"</c:if>></td>
                     <td>Additional prenatal appointments</td>
-                    <td><input type="checkbox" name="xml_fu_pcpsg" value="checked"
-                        <%=bNew?"":"datafld='xml_fu_pcpsg'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_pcpsg" value="checked" aria-label="Parenting classes / parents' support group" <c:if test="${not bNew}">datafld="xml_fu_pcpsg"</c:if>></td>
                     <td>Parenting classes / parents' support group</td>
-                    <td><input type="checkbox" name="xml_fu_la" value="checked"
-                        <%=bNew?"":"datafld='xml_fu_la'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_la" value="checked" aria-label="Legal advice" <c:if test="${not bNew}">datafld="xml_fu_la"</c:if>></td>
                     <td>Legal advice</td>
                 </tr>
                 <tr>
-                    <td><input type="checkbox" name="xml_fu_apoa" value="checked"
-                        <%=bNew?"":"datafld='xml_fu_apoa'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_apoa" value="checked" aria-label="Additional postpartum appointments" <c:if test="${not bNew}">datafld="xml_fu_apoa"</c:if>></td>
                     <td>Additional postpartum appointments</td>
-                    <td><input type="checkbox" name="xml_fu_atp" value="checked"
-                        <%=bNew?"":"datafld='xml_fu_atp'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_atp" value="checked" aria-label="Addiction treatment programs" <c:if test="${not bNew}">datafld="xml_fu_atp"</c:if>></td>
                     <td>Addiction treatment programs</td>
-                    <td><input type="checkbox" name="xml_fu_cas" value="checked"
-                        <%=bNew?"":"datafld='xml_fu_cas'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_cas" value="checked" aria-label="Children's Aid Society" <c:if test="${not bNew}">datafld="xml_fu_cas"</c:if>></td>
                     <td>Children's Aid Society</td>
                 </tr>
                 <tr>
-                    <td><input type="checkbox" name="xml_fu_awbv" value="checked"
-                        <%=bNew?"":"datafld='xml_fu_awbv'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_awbv" value="checked" aria-label="Additional card card-body bg-body-tertiary baby visits" <c:if test="${not bNew}">datafld="xml_fu_awbv"</c:if>></td>
                     <td>Additional card card-body bg-body-tertiary baby visits</td>
-                    <td><input type="checkbox" name="xml_fu_scr" value="checked"
-                        <%=bNew?"":"datafld='xml_fu_scr'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_scr" value="checked" aria-label="Smoking cessation resources" <c:if test="${not bNew}">datafld="xml_fu_scr"</c:if>></td>
                     <td>Smoking cessation resources</td>
-                    <td><input type="checkbox" name="xml_fu_other1" value="checked"
-                        <%=bNew?"":"datafld='xml_fu_other1'"%>></td>
-                    <td>Other: <input type="text" name="xml_fu_other11"
-                        <%=bNew?"":"datafld='xml_fu_other1'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_other1" value="checked" aria-label="Other 1" <c:if test="${not bNew}">datafld="xml_fu_other1"</c:if>></td>
+                    <td>Other: <input type="text" name="xml_fu_other11" aria-label="Other 1 details" <c:if test="${not bNew}">datafld="xml_fu_other1"</c:if>></td>
                 </tr>
                 <tr>
-                    <td><input type="checkbox" name="xml_fu_phr" value="checked"
-                        <%=bNew?"":"datafld='xml_fu_phr'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_phr" value="checked" aria-label="Public Health referral" <c:if test="${not bNew}">datafld="xml_fu_phr"</c:if>></td>
                     <td>Public Health referral</td>
-                    <td><input type="checkbox" name="xml_fu_sw" value="checked"
-                        <%=bNew?"":"datafld='xml_fu_sw'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_sw" value="checked" aria-label="Social Worker" <c:if test="${not bNew}">datafld="xml_fu_sw"</c:if>></td>
                     <td>Social Worker</td>
-                    <td><input type="checkbox" name="xml_fu_other2" value="checked"
-                        <%=bNew?"":"datafld='xml_fu_other2'"%>></td>
-                    <td>Other: <input type="text" name="xml_fu_other21"
-                        <%=bNew?"":"datafld='xml_fu_other21'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_other2" value="checked" aria-label="Other 2" <c:if test="${not bNew}">datafld="xml_fu_other2"</c:if>></td>
+                    <td>Other: <input type="text" name="xml_fu_other21" aria-label="Other 2 details" <c:if test="${not bNew}">datafld="xml_fu_other21"</c:if>></td>
                 </tr>
                 <tr>
-                    <td><input type="checkbox" name="xml_fu_pes" value="checked"
-                        <%=bNew?"":"datafld='xml_fu_pes'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_pes" value="checked" aria-label="Prenatal education services" <c:if test="${not bNew}">datafld="xml_fu_pes"</c:if>></td>
                     <td>Prenatal education services</td>
-                    <td><input type="checkbox" name="xml_fu_pp" value="checked"
-                        <%=bNew?"":"datafld='xml_fu_pp'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_pp" value="checked" aria-label="Psychologist / Psychiatrist" <c:if test="${not bNew}">datafld="xml_fu_pp"</c:if>></td>
                     <td>Psychologist / Psychiatrist</td>
-                    <td><input type="checkbox" name="xml_fu_other3" value="checked"
-                        <%=bNew?"":"datafld='xml_fu_other3'"%>></td>
-                    <td>Other: <input type="text" name="xml_fu_other31"
-                        <%=bNew?"":"datafld='xml_fu_other31'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_other3" value="checked" aria-label="Other 3" <c:if test="${not bNew}">datafld="xml_fu_other3"</c:if>></td>
+                    <td>Other: <input type="text" name="xml_fu_other31" aria-label="Other 3 details" <c:if test="${not bNew}">datafld="xml_fu_other31"</c:if>></td>
                 </tr>
                 <tr>
-                    <td><input type="checkbox" name="xml_fu_nutritionist"
-                               value="checked" <%=bNew?"":"datafld='xml_fu_nutritionist'"%>>
-                    </td>
+                    <td><input type="checkbox" name="xml_fu_nutritionist" value="checked" aria-label="Nutritionist" <c:if test="${not bNew}">datafld="xml_fu_nutritionist"</c:if>></td>
                     <td>Nutritionist</td>
-                    <td><input type="checkbox" name="xml_fu_pmft" value="checked"
-                        <%=bNew?"":"datafld='xml_fu_pmft'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_pmft" value="checked" aria-label="Psychotherapist / marital / family therapist" <c:if test="${not bNew}">datafld="xml_fu_pmft"</c:if>></td>
                     <td>Psychotherapist / marital / family therapist</td>
-                    <td><input type="checkbox" name="xml_fu_other4" value="checked"
-                        <%=bNew?"":"datafld='xml_fu_other4'"%>></td>
-                    <td>Other: <input type="text" name="xml_fu_other41"
-                        <%=bNew?"":"datafld='xml_fu_other41'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_other4" value="checked" aria-label="Other 4" <c:if test="${not bNew}">datafld="xml_fu_other4"</c:if>></td>
+                    <td>Other: <input type="text" name="xml_fu_other41" aria-label="Other 4 details" <c:if test="${not bNew}">datafld="xml_fu_other41"</c:if>></td>
                 </tr>
                 <tr>
-                    <td><input type="checkbox" name="xml_fu_crmg" value="checked"
-                        <%=bNew?"":"datafld='xml_fu_crmg'"%>></td>
+                    <td><input type="checkbox" name="xml_fu_crmg" value="checked" aria-label="Community resources / mothers' group" <c:if test="${not bNew}">datafld="xml_fu_crmg"</c:if>></td>
                     <td>Community resources / mothers' group</td>
                     <td>&nbsp;</td>
                     <td>&nbsp;</td>
@@ -228,34 +237,28 @@
                     <td>&nbsp;</td>
                 </tr>
             </table>
-
-        </FONT></TD>
-    </TR>
-    <TR>
-        <TD VALIGN="TOP" COLSPAN=2>
-            <p><FONT FACE="Arial" SIZE="-1"> <B>COMMENTS:<BR>
-            </B></FONT></p>
-            <p>&nbsp;</p>
-            <BR>
         </td>
     </tr>
     <tr>
-        <td>Date
-            Completed&nbsp;:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+        <td colspan="2">
+            <p><strong>COMMENTS:</strong></p>
+            <p>&nbsp;</p>
+            <br>
         </td>
+    </tr>
+    <tr>
+        <td>Date Completed&nbsp;:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td>
         <td>Signature :</td>
     </tr>
+    </tbody>
 </table>
-<table border="0">
+<table class="alpha-footer" role="presentation">
     <tr>
-        <td><FONT FACE="Arial" SIZE="-1">
-            <P><FONT SIZE="-2">Copyright &copy; ALPHA Project 1993
-                Version: May 1998<BR>
-                *The ALPHA Guide is available through the Department of Family and
-                Community Medicine, University of Toronto.</FONT>
-        </FONT></TD>
-    </TR>
-</TABLE>
-<P>
-</BODY>
-</HTML>
+        <td>
+            <p>Copyright &copy; ALPHA Project 1993 Version: May 1998<br>
+                *The ALPHA Guide is available through the Department of Family and Community Medicine, University of Toronto.</p>
+        </td>
+    </tr>
+</table>
+</body>
+</html>

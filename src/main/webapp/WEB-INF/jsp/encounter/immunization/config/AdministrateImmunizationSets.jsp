@@ -1,4 +1,4 @@
-<%@ page import="io.github.carlos_emr.carlos.encounter.immunization.config.data.EctImmImmunizationSetData" %><%--
+<%--
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
@@ -28,152 +28,119 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    AdministrateImmunizationSets.jsp - Clinic Immunization Set Administration List
 
+    Model: page (CarlosImmunizationSetListViewModel), assembled by
+    ImmunizationSetViewModelAssembler via ImmunizationSetController.
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_eChart" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_eChart");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%
-    int stat = 0;
-    stat = request.getParameter("stat") != null ? Integer.parseInt(request.getParameter("stat")) : stat;
-    stat = request.getAttribute("stat") != null ? Integer.parseInt((String) request.getAttribute("stat")) : stat;
-    boolean deletedList = stat == 0 ? false : true;
-
-    EctImmImmunizationSetData immuSets = new EctImmImmunizationSetData();
-    immuSets.estImmunizationVecs(stat);
-
-%>
-
-<html>
-
-
-    <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title><fmt:message key="encounter.immunization.config.administrativeImmunizationSets.title"/>
-        </title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-    </head>
-    <script language="javascript">
-        function BackToOscar() {
-            window.close();
-        }
-
-        function goURL(s) {
-            self.location.href = s;
-        }
-
-        function popupImmunizationSet(vheight, vwidth, varpage) { //open a new popup window
-            var page = varpage;
-            windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0";
-            var popup = window.open(varpage, "immSet", windowprops);
-            if (popup != null) {
-                if (popup.opener == null) {
-                    popup.opener = self;
-                }
-            }
-
-        }
-    </script>
-    <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
-
-
-    <body class="BodyStyle" vlink="#0000FF" onload="window.focus();">
-    <!--  -->
-    <table class="MainTable" id="scrollNumber1" name="encounterTable">
-        <tr class="MainTableTopRow">
-            <td class="MainTableTopRowLeftColumn"><fmt:message key="encounter.immunization.config.administrativeImmunizationSets.msgImm"/>
-            </td>
-            <td class="MainTableTopRowRightColumn">
-                <table class="TopStatusBar">
-                    <tr>
-                        <td></td>
-                        <td></td>
-                        <td style="text-align: right"><a
-                                href="javascript:history.go(-1);"><fmt:message key="global.btnBack"/></a> | <a href="javascript:window.close();"><fmt:message key="global.btnClose"/></a></td>
-                    </tr>
-                </table>
-            </td>
-        </tr>
-        <tr>
-            <td class="MainTableLeftColumn"></td>
-            <td class="MainTableRightColumn"><form action="${pageContext.request.contextPath}/encounter/immunization/config/deleteImmunizationSet" method="post">
-                <table width="50%" border=0 cellspacing=1>
+<carlos:scriptPolicy/>
+<fmt:message key="encounter.immunization.config.administrativeImmunizationSets.btnAddNew" var="btnAddNewLabel"/>
+<fmt:message key="encounter.immunization.config.administrativeImmunizationSets.btnSetlist" var="btnSetlistLabel"/>
+<fmt:message key="encounter.immunization.config.administrativeImmunizationSets.btnDelList" var="btnDelListLabel"/>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
+<head>
+    <meta charset="UTF-8"/>
+    <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
+    <title><fmt:message key="encounter.immunization.config.administrativeImmunizationSets.title"/></title>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:stylesheet href="/css/encounterStyles.css"/>
+    <carlos:stylesheet href="/css/encounter/immunization.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/encounter/carlosImmunizationSet.js" defer="defer"/>
+</head>
+<body class="BodyStyle" data-start="encounter.immunization.set.focusWindow">
+<table class="MainTable" id="scrollNumber1" name="encounterTable">
+    <tr class="MainTableTopRow">
+        <td class="MainTableTopRowLeftColumn">
+            <fmt:message key="encounter.immunization.config.administrativeImmunizationSets.msgImm"/>
+        </td>
+        <td class="MainTableTopRowRightColumn">
+            <table class="TopStatusBar">
+                <tr>
+                    <td></td>
+                    <td></td>
+                    <td class="imm-align-right">
+                        <a href="#" data-on-click="encounter.immunization.set.back"><fmt:message key="global.btnBack"/></a> |
+                        <a href="#" data-on-click="encounter.immunization.set.close"><fmt:message key="global.btnClose"/></a>
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+    <tr>
+        <td class="MainTableLeftColumn"></td>
+        <td class="MainTableRightColumn">
+            <form action="${carlos:forHtmlAttribute(page.changeAction())}" method="post">
+                <table class="imm-half-width" border="0" cellspacing="1">
                     <tr>
                         <th>&nbsp;</th>
-                        <th><font color="red"><%=deletedList ? "(Deleted)" : ""%>
-                        </font> <fmt:message key="encounter.immunization.config.administrativeImmunizationSets.msgImmName"/>
+                        <th>
+                            <c:if test="${page.deletedList()}"><span class="imm-deleted-marker">(Deleted)</span> </c:if>
+                            <fmt:message key="encounter.immunization.config.administrativeImmunizationSets.msgImmName"/>
                         </th>
-                        <th><fmt:message key="encounter.immunization.config.administrativeImmunizationSets.msgDateCreated"/>
+                        <th>
+                            <fmt:message key="encounter.immunization.config.administrativeImmunizationSets.msgDateCreated"/>
                         </th>
                     </tr>
-                    <%
-                        for (int i = 0; i < immuSets.setNameVec.size(); i++) {
-                            String name = (String) immuSets.setNameVec.elementAt(i);
-                            String id = (String) immuSets.setIdVec.elementAt(i);
-                            String createDate = (String) immuSets.createDateVec.elementAt(i);
-                    %>
-                    <tr bgcolor="<%= i%2==0? "#EEEEFF" : "#CCCCFF"%>">
-                        <td width="3%"><input type="checkbox" name="chkSetId"
-                                              value="<%=id%>"/></td>
-                        <td width="70%"><a
-                                href="javascript:popupImmunizationSet(768,1024,'encounter/immunization/config/ImmunizationSetDisplay?setId=<%=id%>')">
-                            <carlos:encode value='<%= name %>' context="html"/>
-                        </a></td>
-                        <td align="center"><%=createDate%>
-                        </td>
-                    </tr>
-                    <%}%>
+                    <c:forEach var="item" items="${page.sets()}" varStatus="line">
+                        <tr class="${line.index % 2 == 0 ? 'imm-row-even' : 'imm-row-odd'}">
+                            <td class="imm-col-checkbox">
+                                <input type="checkbox" name="chkSetId" value="${carlos:forHtmlAttribute(item.id())}"/>
+                            </td>
+                            <td class="imm-col-name">
+                                <a href="${carlos:forHtmlAttribute(item.displayUrl())}"
+                                   data-on-click="open-window"
+                                   data-window="immSet"
+                                   data-window-size="1024x768">${carlos:forHtmlContent(item.name())}</a>
+                            </td>
+                            <td class="imm-align-center">${carlos:forHtmlContent(item.formattedCreateDate())}</td>
+                        </tr>
+                    </c:forEach>
                 </table>
                 <br/>
-                <table width="50%" border=0 cellspacing=1>
+                <table class="imm-half-width" border="0" cellspacing="1">
                     <tr>
                         <td>
-                            <% if (deletedList == true) { %> <button type="submit" name="operation" value="restore"><fmt:message
-                                    key="encounter.immunization.config.administrativeImmunizationSets.btnRestore"/></button>
-                            <% } else { %> <button type="submit" name="operation" value="delete"><fmt:message
-                                    key="encounter.immunization.config.administrativeImmunizationSets.btnDelete"/></button>
-                            <% } %>
+                            <button type="submit">
+                                <c:choose>
+                                    <c:when test="${page.deletedList()}"><fmt:message key="encounter.immunization.config.administrativeImmunizationSets.btnRestore"/></c:when>
+                                    <c:otherwise><fmt:message key="encounter.immunization.config.administrativeImmunizationSets.btnDelete"/></c:otherwise>
+                                </c:choose>
+                            </button>
                         </td>
-                        <td align="right"><input type="button" name="Button"
-                                                 value="<fmt:message key="encounter.immunization.config.administrativeImmunizationSets.btnAddNew"/>"
-                                                 onClick="javascript:goURL('encounter/immunization/config/ViewCreateImmunizationSetInit');">
-                            <% if (deletedList == true) { %> <input type="button" name="action"
-                                                                    value="<fmt:message key="encounter.immunization.config.administrativeImmunizationSets.btnSetlist"/>"
-                                                                    onClick="goURL('encounter/immunization/config/initConfig');"> <% } else { %>
-                            <input type="button" name="action"
-                                   value="<fmt:message key="encounter.immunization.config.administrativeImmunizationSets.btnDelList"/>"
-                                   onClick="goURL('encounter/immunization/config/initConfig?stat=2');">
-                            <% } %>
+                        <td class="imm-align-right">
+                            <input type="button" name="Button" value="${carlos:forHtmlAttribute(btnAddNewLabel)}"
+                                   data-on-click="encounter.immunization.set.navigate"
+                                   data-target-url="${carlos:forHtmlAttribute(page.addNewUrl())}"/>
+                            <c:choose>
+                                <c:when test="${page.deletedList()}">
+                                    <input type="button" name="action" value="${carlos:forHtmlAttribute(btnSetlistLabel)}"
+                                           data-on-click="encounter.immunization.set.navigate"
+                                           data-target-url="${carlos:forHtmlAttribute(page.toggleListUrl())}"/>
+                                </c:when>
+                                <c:otherwise>
+                                    <input type="button" name="action" value="${carlos:forHtmlAttribute(btnDelListLabel)}"
+                                           data-on-click="encounter.immunization.set.navigate"
+                                           data-target-url="${carlos:forHtmlAttribute(page.toggleListUrl())}"/>
+                                </c:otherwise>
+                            </c:choose>
                         </td>
                     </tr>
                 </table>
-            </form></td>
-        </tr>
-        <tr>
-            <td class="MainTableBottomRowLeftColumn"></td>
-            <td class="MainTableBottomRowRightColumn"></td>
-        </tr>
-    </table>
-
-
-    </body>
+            </form>
+        </td>
+    </tr>
+    <tr>
+        <td class="MainTableBottomRowLeftColumn"></td>
+        <td class="MainTableBottomRowRightColumn"></td>
+    </tr>
+</table>
+</body>
 </html>

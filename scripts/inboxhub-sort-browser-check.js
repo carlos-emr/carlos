@@ -26,6 +26,7 @@ async function checkSort() {
             <tbody>${rows.join('')}</tbody></table>`);
         await loadInboxhubAssets(page);
         await page.addScriptTag({content: listScript});
+        await page.evaluate(() => initInboxhubListTable(document.getElementById('inbox_table')));
         const ids = () => page.locator('#inbox_table tbody tr').evaluateAll(
             rows => rows.map(row => Number(row.id.slice('labdoc_HL7_'.length))));
         assert.deepEqual(await ids(), [8, 7, 6, 5, 4, 3, 2, 1]);

@@ -21,6 +21,10 @@
  */
 package io.github.carlos_emr.carlos.appointment.pageUtil;
 
+import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -28,8 +32,6 @@ import io.github.carlos_emr.carlos.commn.dao.OtherIdDAO;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.demographic.data.DemographicData;
-import io.github.carlos_emr.carlos.demographic.data.DemographicMerged;
 import io.github.carlos_emr.carlos.event.EventService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -38,19 +40,14 @@ import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.waitinglist.WaitingList;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.transaction.PlatformTransactionManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -60,12 +57,13 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * The audit rows of the appointment popup's writes (Add, Update, Cancel, Delete, Cut). Each write
@@ -89,13 +87,12 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
     private final AppointmentArchiveDao archives = mock(AppointmentArchiveDao.class);
     private final ScheduleManager schedule = mock(ScheduleManager.class);
     private final EventService events = mock(EventService.class);
+    private final DemographicManager patients = mock(DemographicManager.class);
     private final LoggedInInfo info = mock(LoggedInInfo.class);
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<OtherIdManager> otherIds;
-    private MockedStatic<WaitingList> waitingLists;
 
     @BeforeEach
     void setUpActions() {
@@ -103,10 +100,11 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         registerMock(OscarAppointmentDao.class, appointments);
         registerMock(AppointmentArchiveDao.class, archives);
         registerMock(ScheduleManager.class, schedule);
+        registerMock(DemographicManager.class, patients);
+        registerMock(DemographicMergedDao.class, mock(DemographicMergedDao.class));
         registerMock(WaitingListDao.class, mock(WaitingListDao.class));
+        registerMock(WaitingListNameDao.class, mock(WaitingListNameDao.class));
         registerMock(EventService.class, events);
-        registerMock(PlatformTransactionManager.class,
-                new AppointmentAddRecord2ActionSubmissionUnitTest.RecordingTransactionManager());
         // OtherIdManager resolves its DAO when the class is first loaded.
         registerMock(OtherIdDAO.class, mock(OtherIdDAO.class));
 
@@ -117,22 +115,15 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         when(info.getLoggedInProviderNo()).thenReturn("999998");
 
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenAnswer(inv -> request);
-        servlet.when(ServletActionContext::getResponse).thenAnswer(inv -> response);
         otherIds = mockStatic(OtherIdManager.class);
-        WaitingList noWaitingList = mock(WaitingList.class);
-        when(noWaitingList.getFound()).thenReturn(false);
-        waitingLists = mockStatic(WaitingList.class);
-        waitingLists.when(WaitingList::getInstance).thenReturn(noWaitingList);
 
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_appointment"), anyString(), isNull())).thenReturn(true);
     }
 
     @AfterEach
     void tearDownActions() {
-        for (MockedStatic<?> mocked : new MockedStatic<?>[]{waitingLists, otherIds, servlet}) {
-            if (mocked != null) mocked.close();
+        if (otherIds != null) {
+            otherIds.close();
         }
     }
 
@@ -159,6 +150,10 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
             return appt;
         });
         return appt;
+    }
+
+    private String call(String handler) throws Exception {
+        return PageRequests.call(newController(AppointmentChangeController.class), handler, request, response);
     }
 
     private void fillEditForm(String demographicNo, String status) {
@@ -209,15 +204,11 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         patient.setLastName("FAKE-PATIENT");
         patient.setFirstName("Audit");
 
-        String result;
-        try (MockedConstruction<DemographicMerged> merged = mockConstruction(DemographicMerged.class,
-                (mock, context) -> when(mock.getHead("42")).thenReturn("42"));
-             MockedConstruction<DemographicData> data = mockConstruction(DemographicData.class,
-                     (mock, context) -> when(mock.getDemographic(info, "42")).thenReturn(patient))) {
-            result = new AppointmentAddRecord2Action().execute();
-        }
+        when(patients.getDemographic(info, "42")).thenReturn(patient);
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        String result = PageRequests.call(newController(AppointmentBookingController.class), "add", request, response);
+
+        assertThat(result).isEqualTo("appointment/appointmentaddarecord");
         logActionMock.verify(() -> LogAction.addLog(info, LogConst.ADD, LogConst.CON_APPT, "501", "42", null), times(1));
         assertNoAppointmentTextIsAudited();
     }
@@ -235,7 +226,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         request.setParameter("keyword", "FAKE-PATIENT,Meeting");
         request.setParameter("status", "t");
 
-        new AppointmentAddRecord2Action().execute();
+        PageRequests.call(newController(AppointmentBookingController.class), "add", request, response);
 
         logActionMock.verify(() -> LogAction.addLog(info, LogConst.ADD, LogConst.CON_APPT, "502", null, null), times(1));
     }
@@ -249,7 +240,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         request.setParameter("end_time", "09:14");
         request.setParameter("keyword", "FAKE-PATIENT,Meeting");
 
-        new AppointmentAddRecord2Action().execute();
+        PageRequests.call(newController(AppointmentBookingController.class), "add", request, response);
 
         logActionMock.verify(() -> LogAction.addLog(any(LoggedInInfo.class), eq(LogConst.ADD), eq(LogConst.CON_APPT),
                 anyString(), nullable(String.class), nullable(String.class)), never());
@@ -260,9 +251,9 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         stored(77, 42, "t");
         fillEditForm("42", "t");
 
-        String result = new AppointmentUpdateRecord2Action().execute();
+        String result = call("update");
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo("appointment/appointmentupdatearecord");
         // The schedule manager writes the edit's one audit row (ScheduleManagerUnitTest); a second
         // row from the popup action would record the same edit twice.
         verify(schedule).updateAppointment(eq(info), eq(77), any(), any());
@@ -275,9 +266,8 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
     void shouldCancelThroughTheManager_whenTheCancelButtonIsUsed() throws Exception {
         Appointment appt = stored(77, 42, "t");
         request.setParameter("appointment_no", "77");
-        request.setParameter("buttoncancel", "Cancel Appt");
 
-        new AppointmentUpdateRecord2Action().execute();
+        call("cancel");
 
         // The status change the manager then names in its audit row.
         assertThat(appt.getStatus()).isEqualTo("C");
@@ -289,7 +279,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
     void shouldNotAuditAnEdit_whenTheAppointmentDoesNotExist() throws Exception {
         request.setParameter("appointment_no", "78");
 
-        new AppointmentUpdateRecord2Action().execute();
+        call("update");
 
         assertThat(response.getStatus()).isEqualTo(404);
         logActionMock.verify(() -> LogAction.addLog(any(LoggedInInfo.class), anyString(), anyString(), anyString(),
@@ -301,9 +291,9 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         stored(77, 42, "t");
         request.setParameter("appointment_no", "77");
 
-        String result = new AppointmentDeleteRecord2Action().execute();
+        String result = call("delete");
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo("appointment/appointmentdeletearecord");
         // The row is written in the request thread, for the appointment the manager archived and removed.
         verify(schedule).removeAppointment(eq(info), eq(77), any());
         logActionMock.verify(() -> LogAction.addLogSynchronous(info, LogConst.DELETE, LogConst.CON_APPT, "77", "42",
@@ -318,7 +308,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         when(schedule.removeAppointment(eq(info), eq(77), any()))
                 .thenThrow(new AppointmentUpdateException(AppointmentUpdateException.Reason.STALE_VERSION));
 
-        new AppointmentDeleteRecord2Action().execute();
+        call("delete");
 
         assertThat(response.getStatus()).isEqualTo(409);
         logActionMock.verify(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), anyString(), anyString(),
@@ -332,7 +322,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         when(schedule.removeAppointment(eq(info), eq(77), any(), any()))
                 .thenThrow(new AppointmentUpdateException(AppointmentUpdateException.Reason.STALE_VERSION));
 
-        new AppointmentCutRecord2Action().execute();
+        call("cut");
 
         assertThat(response.getStatus()).isEqualTo(409);
         logActionMock.verify(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), anyString(), anyString(),
@@ -345,9 +335,9 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         fillEditForm("42", "t");
         request.setParameter("appointment_no", "77");
 
-        String result = new AppointmentCutRecord2Action().execute();
+        String result = call("cut");
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo("appointment/appointmentcutrecord");
         // The action name and "id=N" data are the receipt the cut-recovery check reads.
         logActionMock.verify(() -> LogAction.addLogSynchronous(info, "Appointment.cut", LogConst.CON_APPT, "77", "42",
                 "id=77"), times(1));

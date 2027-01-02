@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Issue #4811: legacy chart tabs, independent inbox filters and private attachments on a packaged install.
  * Owns FAKE patients, an orphaned appointment and two messages. Cleanup deletes only the owned fixtures.
- * The legacy owner action is exercised before entering the modern chart, which selects its layout.
+ * The older chart page is exercised before entering the modern chart, which selects its layout.
  */
 const { authenticatedProbe } = require('./lib/authenticated-probe');
 const h = require('./lib/playwright-harness');
@@ -10,6 +10,7 @@ const {runWorkflow} = require('./lib/workflow-session');
 const {textPdf} = require('./lib/stored-pdf-documents');
 const {csrfToken} = require('./lib/front-door-checks');
 const {waitForNavbars} = require('./echart-navbar-modules-playwright-checks');
+const { noteAddress } = require('./lib/chart-note-addresses');
 const q = h.sqlString;
 
 async function workflow(s) {
@@ -90,7 +91,7 @@ async function workflow(s) {
     const page = await context.newPage();
     for (const [tab, text] of [['Current Issues', 'Issue Filter'], ['Client History', 'Social History']]) {
       const response = tab === 'Current Issues'
-        ? await page.goto(url(`/CaseManagementView?method=view&demographicNo=${patient}&tab=${encodeURIComponent(tab)}`))
+        ? await page.goto(url(`/CaseManagementView?demographicNo=${patient}&tab=${encodeURIComponent(tab)}`))
         : (await Promise.all([page.waitForNavigation(), page.getByText(tab, {exact: true}).click()]))[0];
       h.assert(response.status() === 200, `${tab} returned HTTP ${response.status()}`);
       await h.assertNotErrorPage(page, tab);
@@ -199,11 +200,10 @@ async function workflow(s) {
         clearTimeout(timer);
         for (const detach of listeners) detach();
       }
-      const entryPath = new URL(url('/CaseManagementEntry'));
+      const entryPath = new URL(url(noteAddress('openChart')));
       const viewPath = new URL(url('/CaseManagementView'));
       const isChartDestination = destination => destination.origin === entryPath.origin
         && (destination.pathname === viewPath.pathname || (destination.pathname === entryPath.pathname
-          && destination.searchParams.get('method') === 'setUpMainEncounter'
           && destination.searchParams.get('chain') === 'list'));
       await chart.waitForURL(isChartDestination, {waitUntil: 'domcontentloaded'});
       await waitForNavbars(chart, 20000);
@@ -311,8 +311,8 @@ async function workflow(s) {
 
     for (const route of [
       `/messenger/ViewMessage?messageID=${ids[0]}&from=encounter&demographic_no=${otherPatient}`,
-      ...['reply', 'replyAll', 'forward'].map(operation =>
-        `/messenger/HandleMessages?messageNo=${ids[0]}&${operation}=1&chartPatientNo=${otherPatient}`),
+      ...['ReplyToSender', 'ReplyToAll', 'ForwardMessage'].map(operation =>
+        `/messenger/${operation}?messageNo=${ids[0]}&chartPatientNo=${otherPatient}`),
       `/messenger/ViewAttach?attachId=${ids[0]}&chartPatientNo=${otherPatient}`,
       `/messenger/ViewPDFAttach?attachId=${ids[0]}&chartPatientNo=${otherPatient}`,
       `/messenger/ViewPDFFile?attId=${ids[0]}&file_id=0&chartPatientNo=${otherPatient}`,
@@ -330,14 +330,14 @@ async function workflow(s) {
     const page = await context.newPage();
     try {
       const detail = `/messenger/ViewMessage?messageID=${ids[0]}&from=encounter&demographic_no=${patient}`;
-      for (const operation of ['reply', 'replyAll', 'forward']) {
+      for (const operation of ['ReplyToSender', 'ReplyToAll', 'ForwardMessage']) {
         const response = await page.goto(url(detail));
         h.assert(response.status() === 200, `Shared chart detail returned HTTP ${response.status()}`);
         await h.assertNotErrorPage(page, 'shared chart message detail');
         const body = await page.locator('body').innerText();
         h.assert(body.includes(marker + ' alpha') && !body.includes(otherName),
           'Shared chart detail lost the message or disclosed another linked patient');
-        h.assert(await page.locator('form[action$="/messenger/HandleMessages"] input[name="chartPatientNo"]').inputValue() === patient,
+        h.assert(await page.locator('form[action$="/messenger/ReplyToSender"] input[name="chartPatientNo"]').inputValue() === patient,
           'Shared chart detail lost the selected patient in its action form');
         for (const attachment of ['ViewAttach', 'ViewPDFAttach']) {
           const href = await page.locator(`a[href*="${attachment}?attachId="]`).first().getAttribute('href');
@@ -345,11 +345,11 @@ async function workflow(s) {
         }
         // The legacy encounter detail does not display reply buttons. Open the same
         // read-only route that a reconstructed quote uses, retaining its explicit chart.
-        const quote = await page.goto(url(`/messenger/HandleMessages?messageNo=${ids[0]}`
-          + `&${operation}=1&chartPatientNo=${patient}`));
+        const quote = await page.goto(url(`/messenger/${operation}?messageNo=${ids[0]}`
+          + `&chartPatientNo=${patient}`));
         h.assert(quote.status() === 200, `${operation} from a shared chart returned HTTP ${quote.status()}`);
         await page.locator('#subject').waitFor();
-        const expectedSubject = `${operation === 'forward' ? 'Fwd:' : 'Re:'}${marker} alpha`;
+        const expectedSubject = `${operation === 'ForwardMessage' ? 'Fwd:' : 'Re:'}${marker} alpha`;
         h.assert(await page.locator('#subject').inputValue() === expectedSubject,
           `${operation} from a shared chart lost its subject`);
         h.assert((await page.locator('textarea[name="message"]').inputValue()).includes('FAKE-PW content'),
@@ -388,8 +388,8 @@ async function workflow(s) {
     sql.execute(`UPDATE messagetbl SET sentbyNo='0' WHERE messageid=${ids[0]};
       DELETE FROM messagelisttbl WHERE message=${ids[0]}`);
     for (const route of [`/messenger/ViewMessage?messageID=${ids[0]}`,
-      ...['reply', 'replyAll', 'forward'].map(operation =>
-        `/messenger/HandleMessages?messageNo=${ids[0]}&${operation}=1`),
+      ...['ReplyToSender', 'ReplyToAll', 'ForwardMessage'].map(operation =>
+        `/messenger/${operation}?messageNo=${ids[0]}`),
       `/messenger/ViewAttach?attachId=${ids[0]}`,
       `/messenger/ViewPDFAttach?attachId=${ids[0]}`,
       `/messenger/ViewPDFFile?attId=${ids[0]}&file_id=0`]) {
@@ -435,13 +435,13 @@ async function workflow(s) {
       await h.assertNotErrorPage(page, 'read-only shared chart message');
       h.assert((await page.locator('body').innerText()).includes(marker + ' alpha'),
         'The shared read positive control lost its message');
-      h.assert(await page.locator('button[name="delete"],input[name="linkMsgDemo"]').count() === 0,
+      h.assert(await page.locator('button[formaction$="/messenger/DeleteMessage"],input[name="linkDemo"]').count() === 0,
         'A shared chart message offered participant-only mutation controls');
       h.assert(messageState() === before, 'Reading a shared chart marked a remote recipient read or changed links');
     } finally { await page.close(); }
     for (const [path, fields] of [
-      ['/messenger/HandleMessages', [['messageNo', ids[0]], ['delete', 'Delete'], ['chartPatientNo', patient]]],
-      ['/messenger/ViewMessage', [['messageID', ids[0]], ['linkMsgDemo', 'true'], ['demographic_no', patient]]],
+      ['/messenger/DeleteMessage', [['messageNo', ids[0]], ['chartPatientNo', patient]]],
+      ['/messenger/LinkMessageToDemographic', [['messageID', ids[0]], ['demographic_no', patient]]],
     ]) {
       const response = await post(path, fields);
       try {
@@ -454,7 +454,9 @@ async function workflow(s) {
   await s.step('patient-message unlink validates the complete selection before changing any association', async () => {
     const before = messageState();
     const route = `/messenger/DisplayDemographicMessages?demographic_no=${patient}`;
-    const get = await authenticatedProbe({context, config}, url(`${route}&messageNo=${ids[1]}`), {maxRedirects: 0});
+    const unlink = '/messenger/UnlinkDemographicMessages';
+    const get = await authenticatedProbe({context, config},
+      url(`${unlink}?demographic_no=${patient}&messageNo=${ids[1]}`), {maxRedirects: 0});
     try {
       h.assert(get.status() === 405 && get.headers().allow === 'POST',
         `An unlink GET did not require POST (HTTP ${get.status()})`);
@@ -462,7 +464,7 @@ async function workflow(s) {
     } finally { await get.dispose(); }
     // Put the authorized message first: a per-item authorize-then-remove loop would
     // silently unlink it before discovering that the second message is read-only.
-    const mixed = await post('/messenger/DisplayDemographicMessages', [
+    const mixed = await post(unlink, [
       ['demographic_no', patient], ['messageNo', ids[1]], ['messageNo', ids[0]],
     ]);
     try {
@@ -504,15 +506,15 @@ async function workflow(s) {
     const page = await context.newPage();
     try {
       for (const [button, status, box] of [
-        ['btnRead', 'read', '0'], ['btnUnread', 'new', '0'],
-        ['btnDelete', 'del', '0'], ['btnUnarchive', 'read', '2'],
+        ['MarkMessagesRead', 'read', '0'], ['MarkMessagesUnread', 'new', '0'],
+        ['ArchiveMessages', 'del', '0'], ['ReDisplayMessages', 'read', '2'],
       ]) {
         await page.goto(url(`/messenger/DisplayMessages?boxType=${box}&searchString=`
           + encodeURIComponent(marker + ' bravo')));
         await h.assertNotErrorPage(page, `mailbox before ${button}`);
         await page.locator(`input[name="messageNo"][value="${ids[1]}"]`).first().check();
         const [response] = await Promise.all([page.waitForNavigation(),
-          page.locator(`button[name="${button}"]`).filter({visible: true}).first().click()]);
+          page.locator(`button[formaction*="/messenger/${button}?"]`).filter({visible: true}).first().click()]);
         h.assert(response.status() === 200, `${button} returned HTTP ${response.status()}`);
         await h.assertNotErrorPage(page, button);
         h.assert(sql.value(`SELECT COUNT(*) FROM messagelisttbl WHERE message=${ids[1]}
@@ -534,12 +536,12 @@ async function workflow(s) {
         AND remoteLocation IN (${localLocations.join(',')}) AND destinationFacilityId=0 AND status='read'`)
         === String(localLocations.length), 'Opening a message did not mark every local recipient read');
       h.assert(remoteRows() === remoteBefore, 'Opening a local message marked a remote recipient read');
-      const refused = await authenticatedProbe({context, config}, url(`/messenger/HandleMessages?messageNo=${ids[1]}&delete=Delete`), {maxRedirects: 0});
+      const refused = await authenticatedProbe({context, config}, url(`/messenger/DeleteMessage?messageNo=${ids[1]}`), {maxRedirects: 0});
       try {
         h.assert(refused.status() === 405 && refused.headers().allow === 'POST',
           `Message deletion did not require POST (HTTP ${refused.status()})`);
       } finally { await refused.dispose(); }
-      const [deleted] = await Promise.all([page.waitForNavigation(), page.locator('button[name="delete"]').click()]);
+      const [deleted] = await Promise.all([page.waitForNavigation(), page.locator('button[formaction$="/messenger/DeleteMessage"]').click()]);
       h.assert(deleted.status() === 200, `Native message deletion returned HTTP ${deleted.status()}`);
       await h.assertNotErrorPage(page, 'native message deletion');
       h.assert(sql.value(`SELECT COUNT(*) FROM messagelisttbl WHERE message=${ids[1]}

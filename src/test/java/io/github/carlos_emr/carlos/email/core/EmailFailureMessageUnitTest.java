@@ -50,15 +50,6 @@ class EmailFailureMessageUnitTest {
     private static final List<String> LOCALES = List.of("en", "fr", "es", "pl", "pt_BR");
 
     @Test
-    @DisplayName("should give a fresh random reference for each failure")
-    void shouldGiveFreshReference_forEachFailure() {
-        String first = EmailFailureMessage.newReference();
-
-        assertThat(first).matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
-        assertThat(EmailFailureMessage.newReference()).isNotEqualTo(first);
-    }
-
-    @Test
     @DisplayName("should word each message in the reader's language and end it with the reference")
     void shouldWordMessageInReadersLanguage_withReference() {
         assertThat(EmailFailureMessage.format(Locale.ENGLISH, EmailFailureMessage.EFORM_ATTACHMENTS_KEY, "FAKE-ref"))

@@ -29,133 +29,58 @@
 
 --%>
 
-<%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
-<fmt:setBundle basename="oscarResources"/>
-<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils"%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%
-    if (session.getAttribute("user") == null)
-        response.sendRedirect(request.getContextPath() + "/logout.htm");
-    String curUser_no;
-    curUser_no = (String) session.getAttribute("user");
-    String tite = (String) request.getAttribute("provider.title");
-
-    ResourceBundle bundle = LocaleUtils.getBundle(request.getLocale());
-
-    String providertitle = (String) request.getAttribute("providertitle");
-    String providermsgPrefs = (String) request.getAttribute("providermsgPrefs");
-    String providermsgProvider = (String) request.getAttribute("providermsgProvider");
-    String providermsgEditFromExisting = (String) request.getAttribute("providermsgEditFromExisting");
-    String providermsgEditSaveNew = (String) request.getAttribute("providermsgEditSaveNew");
-    String providerbtnSubmit = (String) request.getAttribute("providerbtnSubmit");
-    String providermsgSuccess = (String) request.getAttribute("providermsgSuccess");
-%>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
 "http://www.w3.org/TR/html4/loose.dtd">
-<c:set var="ctx" value="${pageContext.request.contextPath}"
-       scope="request"/>
 <html>
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <title><%=bundle.getString(providertitle)%></title>
-
-        <link rel="stylesheet" type="text/css"
-              href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
-        <script type="text/javascript">
-            function validate() {
-                var date = document.getElementById("staleDate");
-                if (date.value == "") {
-                    alert("Please select a date before saving");
-                    return false;
-                }
-
-                return true;
-            }
-
-            function showhide() {
-                var el1 = document.getElementById('fromExisting');
-                var el2 = document.getElementById('saveNew');
-                if (el1.style.display === 'none' || el1.classList.contains('carlos-collapsed')) {
-                    el1.classList.remove('carlos-collapsed');
-                    el1.style.display = '';
-                    el2.classList.add('carlos-collapsed');
-                    el2.style.display = 'none';
-                    document.getElementById('chooseMode').value = 'existing';
-                } else {
-                    el1.classList.add('carlos-collapsed');
-                    el1.style.display = 'none';
-                    el2.classList.remove('carlos-collapsed');
-                    el2.style.display = '';
-                    document.getElementById('chooseMode').value = 'new';
-                }
-            }
-        </script>
-
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <title><fmt:message key="provider.setDefaultDocumentQueue.title"/></title>
+        <carlos:stylesheet href="/encounter/encounterStyles.css"/>
     </head>
 
     <body class="BodyStyle" vlink="#0000FF">
 
     <table class="MainTable" id="scrollNumber1" name="encounterTable">
         <tr class="MainTableTopRow">
-            <td class="MainTableTopRowLeftColumn"><%=bundle.getString(providermsgPrefs)%></td>
-            <td style="color: white" class="MainTableTopRowRightColumn"><%=bundle.getString(providermsgProvider)%></td>
+            <td class="MainTableTopRowLeftColumn"><fmt:message key="provider.setDefaultDocumentQueue.msgPrefs"/></td>
+            <td style="color: white" class="MainTableTopRowRightColumn"><fmt:message key="provider.setDefaultDocumentQueue.msgProfileView"/></td>
         </tr>
-        <%if (request.getAttribute("status") == null) {%>
-        <form action="${pageContext.request.contextPath}/setProviderStaleDate" method="post">
-            <tr>
-                <td class="MainTableLeftColumn">&nbsp;</td>
-                <td class="MainTableRightColumn">
-                    <a href="javascript:void(0);" onclick="showhide();"> <%=bundle.getString(providermsgEditFromExisting)%></a>
-                </td>
-            </tr>
-            <tr>
-                <td class="MainTableLeftColumn">&nbsp;</td>
-                <td class="MainTableRightColumn">
-                    <div id="fromExisting">
-                        ${carlos:forHtml(defaultDocQueueProperty.value)}
-                        <input type="hidden" name="method" value="${carlos:forHtmlAttribute(method)}">
-                        <select name="existingDefaultDocQueueProperty.value" id="existingDefaultDocQueueProperty.value">
-                            <c:forEach var="viewChoice" items="${viewChoices}">
-                                <option value="${carlos:forHtmlAttribute(viewChoice.value)}">
-                                        ${carlos:forHtml(viewChoice.label)}
-                                </option>
-                            </c:forEach>
-                        </select>
-                    </div>
-                </td>
-            </tr>
-            <tr>
-                <td class="MainTableLeftColumn">&nbsp;</td>
-                <td class="MainTableRightColumn">
-                    <a href="javascript:void(0);" onclick="showhide();"> <%=bundle.getString(providermsgEditSaveNew)%></a>
-                </td>
-            </tr>
-            <tr>
-                <td class="MainTableLeftColumn">&nbsp;</td>
-                <td class="MainTableRightColumn">
-                    <div id="saveNew" style="display:none">
-                        <input type="hidden" name="method" value="${carlos:forHtmlAttribute(method)}">
-                        <input type="text" name="newDefaultDocQueueProperty.value" id="newDefaultDocQueueProperty.value" />
-                    </div>
-                </td>
-            </tr>
-            <tr>
-                <td class="MainTableLeftColumn">&nbsp;</td>
-                <td class="MainTableRightColumn">
-                    <input id="chooseMode" name="chooseMode" type="hidden" value="existing"/>
-                    <input type="submit" value="<%=bundle.getString(providerbtnSubmit)%>"/>
-                </td>
-            </tr>
-        </form>
-        <%} else {%>
         <tr>
             <td class="MainTableLeftColumn">&nbsp;</td>
-            <td><%=bundle.getString(providermsgSuccess)%></td>
+            <td class="MainTableRightColumn">
+                <carlos:messages value="${actionErrors}" cssClass="error"/>
+                <c:choose>
+                    <c:when test="${saved}">
+                        <fmt:message key="provider.setDefaultDocumentQueue.msgSuccess"/>
+                    </c:when>
+                    <c:otherwise>
+                        <form action="${pageContext.request.contextPath}/saveDefaultDocumentQueue" method="post">
+                            <label for="existingQueue"><fmt:message key="provider.setDefaultDocumentQueue.msgEditFromExisting"/></label><br/>
+                            <select id="existingQueue" name="existingDefaultDocQueueProperty.value">
+                                <option value="-1"><fmt:message key="global.none"/></option>
+                                <c:forEach var="queue" items="${queues}">
+                                    <option value="${carlos:forHtmlAttribute(queue.id)}"<c:if test="${queue.id.toString() eq storedQueue}"> selected</c:if>>${carlos:forHtmlContent(queue.queue)}</option>
+                                </c:forEach>
+                            </select>
+                            <input type="submit" value="<fmt:message key="provider.setDefaultDocumentQueue.btnSubmit"/>"/>
+                        </form>
+                        <form action="${pageContext.request.contextPath}/createDefaultDocumentQueue" method="post">
+                            <label for="newQueue"><fmt:message key="provider.setDefaultDocumentQueue.msgEditSaveNew"/></label><br/>
+                            <input type="text" id="newQueue" name="newDefaultDocQueueProperty.value"
+                                   value="${carlos:forHtmlAttribute(typedQueue)}"/>
+                            <input type="submit" value="<fmt:message key="provider.setDefaultDocumentQueue.btnSubmit"/>"/>
+                        </form>
+                    </c:otherwise>
+                </c:choose>
+            </td>
         </tr>
-        <%}%>
         <tr>
             <td class="MainTableBottomRowLeftColumn"></td>
             <td class="MainTableBottomRowRightColumn"></td>

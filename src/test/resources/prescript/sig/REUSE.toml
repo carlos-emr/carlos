@@ -30,7 +30,7 @@ SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 # These sets include directions from release 2026.08, in particular RxUtilInstrucParserUnitTest
-# and RxWriteScript2ActionCardCorrectionUnitTest. The inherited GPL examples retain GPL-3.0-or-later.
+# and RxWriteScriptControllerCardCorrectionUnitTest. The inherited GPL examples retain GPL-3.0-or-later.
 # AGPL-3.0-or-later covers the new directions, answers and examples from AGPL tests.
 [[annotations]]
 path = [

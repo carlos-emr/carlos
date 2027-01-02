@@ -21,12 +21,18 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.app.mvc.PageControllers;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.form.engine.web.ExportFormsController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockServletContext;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMapping;
 
 /** The release must expose only the current chart and installed-form exporters. */
 class CdsExportCutoverUnitTest {
@@ -36,17 +42,32 @@ class CdsExportCutoverUnitTest {
 
     @Test
     void shouldRegisterOnlyCurrentExports_inTheActionMappings() throws IOException {
-        var classes = WEB.resolve("classes");
-        assertThat(Files.readString(classes.resolve("struts-demographic.xml")))
-                .containsOnlyOnce("name=\"form/cdsExport\"")
-                .containsOnlyOnce("name=\"form/cdsExportSubmit\"");
-        assertThat(Files.readString(classes.resolve("struts-form.xml")))
-                .containsOnlyOnce("name=\"form/exportForms\"");
-        try (var configs = Files.newDirectoryStream(classes, "struts*.xml")) {
-            for (var config : configs) {
-                assertThat(Files.readString(config)).as(config.toString())
-                        .doesNotContain(OLD_CHART, OLD_FORM, "DemographicExportAction42Action", "RourkeExport2Action");
-            }
+        assertThat(WEB.resolve("classes/struts-demographic.xml")).doesNotExist();
+        assertThat(WEB.resolve("classes/struts-form.xml")).doesNotExist();
+        try (var pages = PageServletFixture.createContext(new MockServletContext(), null, PageControllers.all())) {
+            var routes = pages.getBean(RequestMappingInfoHandlerMapping.class).getHandlerMethods();
+            var registrations = new java.util.ArrayList<String>();
+            routes.forEach((mapping, handler) -> {
+                assertThat(handler.getBeanType().getSimpleName()).isNotIn(
+                        "DemographicExportAction42Action", "RourkeExport2Action",
+                        "DemographicExportController", "RourkeExportController");
+                for (String path : mapping.getPatternValues()) {
+                    assertThat(path).doesNotContain(OLD_CHART, OLD_FORM);
+                    if (List.of("/form/cdsExport", "/form/cdsExportSubmit", "/form/cdsExportSettings",
+                            "/form/exportForms").contains(path)) {
+                        for (RequestMethod method : mapping.getMethodsCondition().getMethods()) {
+                            registrations.add(method + " " + path + " " + handler.getBeanType().getName());
+                        }
+                    }
+                }
+            });
+            assertThat(registrations).containsExactlyInAnyOrder(
+                    "GET /form/cdsExport " + ViewCdsExportController.class.getName(),
+                    "POST /form/cdsExportSubmit " + SubmitCdsExportController.class.getName(),
+                    "GET /form/cdsExportSettings " + CdsExportSettingsController.class.getName(),
+                    "POST /form/cdsExportSettings " + CdsExportSettingsController.class.getName(),
+                    "GET /form/exportForms " + ExportFormsController.class.getName(),
+                    "POST /form/exportForms " + ExportFormsController.class.getName());
         }
     }
 
@@ -61,11 +82,25 @@ class CdsExportCutoverUnitTest {
     }
 
     @Test
+    void shouldPostClinicSettingsToTheCurrentForm_andKeepTheReturnLink() throws IOException {
+        var views = WEB.resolve("jsp/demographic");
+        assertThat(Files.readString(views.resolve("demographicCdsExport.jsp")))
+                .containsOnlyOnce("/form/cdsExportSettings\"");
+        assertThat(Files.readString(views.resolve("cdsExportSettings.jsp")))
+                .containsOnlyOnce("/form/cdsExportSettings\"")
+                .contains("<form method=\"post\"", "/form/cdsExport\"", "name=\"apiVersion\" value=\"2\"");
+    }
+
+    @Test
     void shouldNeverFallBackToAnOldExport_onEitherPatientPage() throws IOException {
+        var assembler = Path.of("src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil",
+                "MasterRecordViewModelAssembler.java");
+        assertThat(Files.readString(assembler)).containsOnlyOnce("CdsExportWebService.maySubmitFromChart(");
         for (var page : List.of("edit.jsp", "edit-form-clinical.jsp")) {
             assertThat(Files.readString(WEB.resolve("jsp/demographic").resolve(page))).as(page)
-                    .contains("CdsExportWebService.maySubmitFromChart(", "/form/cdsExport#patient=")
-                    .doesNotContain(OLD_CHART, OLD_FORM);
+                    .containsOnlyOnce("<c:if test=\"${requestScope.masterRecord.cdsExportVisible}\">")
+                    .containsOnlyOnce("/form/cdsExport#patient=")
+                    .doesNotContain(OLD_CHART, OLD_FORM, "CdsExportWebService", "CdsExportViewModelAssembler");
         }
     }
 
@@ -74,7 +109,8 @@ class CdsExportCutoverUnitTest {
         for (var view : List.of("demographicExport.jsp", "rourkeExport.jsp")) {
             assertThat(WEB.resolve("jsp/demographic").resolve(view)).doesNotExist();
         }
-        for (var action : List.of("DemographicExportAction42Action", "RourkeExport2Action")) {
+        for (var action : List.of("DemographicExportAction42Action", "RourkeExport2Action",
+                "DemographicExportController", "RourkeExportController", "DemographicExportForm", "RourkeExportForm")) {
             String resource = "io/github/carlos_emr/carlos/demographic/pageUtil/" + action + ".class";
             assertThat(getClass().getClassLoader().getResource(resource)).as(action).isNull();
         }

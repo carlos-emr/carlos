@@ -36,7 +36,8 @@ function fixture() {
     function jQuery(selector) {
         if (selector === '#searchString') return box;
         if (selector === '#searchParamSet, #drugCategorySet') return box;
-        return {serialize: () => selector === '#drugCategorySet' ? 'method=searchAllCategories' : 'wildcard=' + state.exact};
+        assert.equal(selector, '#searchParamSet');
+        return {serialize: () => 'wildcard=' + state.exact};
     }
     jQuery.map = (values, mapper) => values.map(mapper);
     jQuery.ajax = options => {
@@ -55,8 +56,8 @@ function fixture() {
         requests.push(request);
         return request;
     };
-    vm.runInNewContext(widget, {jQuery, setDrugSearchAlert: value => alerts.push(value),
-        msgDrugrefUnavailableContact: 'unavailable', toDrugSearchItem: item => item});
+    vm.runInNewContext(widget, {ctx: '/carlos', jQuery, setDrugSearchAlert: value => alerts.push(value),
+        unavailableMessage: 'unavailable', toDrugSearchItem: item => item});
     return {search, requests, alerts, replies, events, state};
 }
 

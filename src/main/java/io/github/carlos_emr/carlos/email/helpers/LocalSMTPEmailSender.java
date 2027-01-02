@@ -27,6 +27,7 @@ import java.util.Properties;
 
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailConfig;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.EmailSendingException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -39,8 +40,8 @@ public class LocalSMTPEmailSender extends SMTPEmailSender {
 
     public LocalSMTPEmailSender(LoggedInInfo loggedInInfo, EmailConfig emailConfig,
                                 String[] recipients, String subject, String body,
-                                List<EmailAttachment> attachments) {
-        super(loggedInInfo, emailConfig, recipients, subject, body, attachments);
+                                List<EmailAttachment> attachments, SecurityInfoManager securityInfoManager) {
+        super(loggedInInfo, emailConfig, recipients, subject, body, attachments, securityInfoManager);
     }
 
     @Override

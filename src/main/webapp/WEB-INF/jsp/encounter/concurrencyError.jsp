@@ -30,7 +30,7 @@
 --%>
 <%--
     Legacy encounter concurrency recovery page. Displays the encounter text the refused save
-    submitted (the unsavedEncounter request attribute set by EctSaveEncounter2Action) as encoded,
+    submitted (the unsavedEncounter request attribute set by EctSaveEncounterController) as encoded,
     soft-wrapped text for the authorized user to recover without adding line breaks. It used to
     show the login-wide EctSessionBean's text, which follows whichever chart was entered last in
     any window (issue #4673). No request parameters; requires the authenticated session and
@@ -38,37 +38,23 @@
     @since 2026-09-27 (soft-wrap and save-order documentation)
 --%>
 
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_eChart" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_eChart");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%
-    Object unsaved = request.getAttribute("unsavedEncounter");
-    String unsavedEncounter = unsaved instanceof String ? (String) unsaved : "";
-%>
-<html>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <meta charset="UTF-8">
+        <carlos:script src="/js/global.js" defer="defer"/>
         <title><fmt:message key="encounter.concurrencyError.title"/></title>
     </head>
     <body>
     <h1><fmt:message key="encounter.concurrencyError.errorMsg"/></h1>
-    <textarea name="encounterTextarea" aria-label="<fmt:message key='encounter.noteBrowser.encounterNote'/>" wrap="soft" cols="99" rows="20"><carlos:encode value='<%= unsavedEncounter %>' context="htmlContent"/></textarea>
+    <fmt:message key="encounter.noteBrowser.encounterNote" var="noteLabel"/>
+    <textarea name="encounterTextarea" aria-label="${carlos:forHtmlAttribute(noteLabel)}" wrap="soft" cols="99" rows="20"><carlos:encode value="${unsavedEncounter}" context="htmlContent"/></textarea>
     </body>
 </html>

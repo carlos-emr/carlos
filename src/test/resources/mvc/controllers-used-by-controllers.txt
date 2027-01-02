@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: 2026 CARLOS Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Page controllers that use the class of another one. PageControllerUsersUnitTest lets no line be added: what two
+# controllers share is in a service or in a class of its own.

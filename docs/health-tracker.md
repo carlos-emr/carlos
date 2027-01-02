@@ -9,21 +9,21 @@ POST.
 It was removed from CARLOS in December 2025 (commit `2b69c3b357`, "Removed
 health tracker related code and files") and restored in September 2026 on the
 current frameworks. This document is the map of what the feature consists of,
-because it is spread across the flowsheet config, the encounter nav, a Struts
-route pair and several sibling pages.
+because it is spread across the flowsheet config, the encounter nav, a
+pair of addresses and several sibling pages.
 
 ## Reaching it
 
 | Route | Class | Purpose |
 | --- | --- | --- |
-| `GET /encounter/oscarMeasurements/ViewHealthTracker` | `ViewClinical2Action` | Renders the page. Same read gate as the other flowsheet views: `_eChart r` at the action, `_flowsheet r` in the JSP, plus `isAllowedAccessToPatientRecord` for the patient in `demographic_no` and `_flowsheet.<template> r` for the flowsheet actually asked for — the same per-flowsheet object the encounter nav entry gates on, so a role denied one flowsheet cannot read it by naming it in `?template=`. Flowsheets the role cannot read are left out of the switcher. |
-| `POST /encounter/oscarMeasurements/HealthTrackerUpdate` | `HealthTrackerUpdate2Action` | Saves the form. POST-only, `_measurement w`. |
+| `GET /encounter/oscarMeasurements/ViewHealthTracker` | `FlowsheetWindowController` | Renders the page. Same check as the other flowsheet views: `_eChart r` in the controller, `_flowsheet r` in the JSP, plus `isAllowedAccessToPatientRecord` for the patient in `demographic_no` and `_flowsheet.<template> r` for the flowsheet actually asked for — the same per-flowsheet object the encounter nav entry gates on, so a role denied one flowsheet cannot read it by naming it in `?template=`. Flowsheets the role cannot read are left out of the switcher. |
+| `POST /encounter/oscarMeasurements/HealthTrackerUpdate` | `HealthTrackerUpdateController` | Saves the form. POST-only, `_measurement w`. |
 
 Both routes are extensionless and both JSPs live under `/WEB-INF`, so the page
 has no public JSP URL.
 
 The entry point is a single item in the encounter **Measurements** left-nav
-module, contributed by `EctDisplayMeasurements2Action`, and is always the first
+module, contributed by `EctDisplayMeasurementsController`, and is always the first
 item in that module (above the universal, disease-registry and program
 flowsheets and the individual measurements), matching OSCAR 19. It appears
 only when:
@@ -74,9 +74,9 @@ feature's visibility is governed by the property instead.
 
 ## The save path
 
-`HealthTrackerUpdate2Action` is a thin web layer. The domain logic lives in
+`HealthTrackerUpdateController` is a thin web layer. The domain logic lives in
 `io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker`, which
-is servlet-free and Struts-free:
+is servlet-free:
 
 | Class | Responsibility |
 | --- | --- |
@@ -94,7 +94,7 @@ without a container.
 
 - **Field names are derived, not stored.** An input is named after its flowsheet
   item's *measurement type* — the weight row posts as `WT`. The derivation escapes
-  rather than strips: `EctAddMeasurementType2Action` accepts `^[\w\s,.?]*$`, so
+  rather than strips: `MeasurementTypeForm` accepts `^[\w\s,.?]*$`, so
   `FOO BAR` and `FOOBAR` are both creatable and stripping would give them one
   field name, one posted parameter, and a value written under the wrong type.
   Anything outside `[A-Za-z0-9]` becomes `_` plus its four-digit hex code, and a
@@ -131,7 +131,7 @@ without a container.
   `errors.maxlength`. The comments column holds 255 characters. The data field
   uses `MEDIUMTEXT` so other writers can store longer reports.
 - **A comment is stored exactly as entered, empty string included.** Every other
-  writer on this table (`EctMeasurements2Action`, `WriteNewMeasurements`) stores
+  writer on this table (`MeasurementEntryController`, `WriteNewMeasurements`) stores
   the raw parameter and `MeasurementDao.findMatching` compares comments with
   exact equality, so normalizing an empty comment to `" "` would make the
   duplicate check miss rows the Add Measurement path had written.
@@ -141,11 +141,10 @@ without a container.
   number, rejects a non-positive one, and then asks
   `SecurityInfoManager.isAllowedAccessToPatientRecord` (plus the patient-scoped
   `_measurement w` on the save path) before any patient-scoped query or write.
-  `EctDeleteData2Action`, which the tracker's delete control posts to, takes the
-  owning demographic from the row it is about to delete and applies the same two
-  checks — the id is client-supplied and names the row directly, so nothing else
-  bounds which chart a delete reaches. That check covers every caller of the
-  endpoint, not only the tracker.
+  `MeasurementHistoryController`, which the tracker's delete control posts to, applies
+  the same two checks with `_measurement d` and refuses a reading that is not this
+  patient's: the id is client-supplied and names the row directly. That covers every
+  caller of the endpoint, not only the tracker.
 - **Server-side validation is authoritative.** The `pattern`/`min`/`max`
   attributes the page renders are user feedback only.
 
@@ -153,7 +152,7 @@ without a container.
 
 A clean save redirects (POST/Redirect/GET) back to
 `ViewHealthTracker`, carrying `ycoord` so the clinician lands where they left
-off. Only the validation-error path resolves a Struts result, forwarding back to
+off. Only the validation-error path forwards back to
 the page so the `testOutput` request attribute survives.
 
 ## The page
@@ -225,7 +224,7 @@ flowsheet admin pages find their way back to it:
 
 - `adminFlowsheet/EditFlowsheet.jsp` — the back button targets
   `ViewHealthTracker` when opened with `&htracker`, and the customization form
-  round-trips the flag so `FlowSheetCustom2Action`'s forward lands back on
+  sends the flag along, so `FlowSheetCustomController` leads back to
   Edit Flowsheet with the origin still known.
 - `adminFlowsheet/UpdateFlowsheet.jsp` — already carried `htQueryString`.
 - `TemplateFlowSheetPrint.jsp` — "back" targets `ViewHealthTracker` when the
@@ -237,17 +236,15 @@ flowsheet admin pages find their way back to it:
 
 | Test | Covers |
 | --- | --- |
-| `HealthTrackerUpdate2ActionUnitTest` | POST-only, `_measurement w`, bad/unknown template handling, redirect vs. forward |
+| `HealthTrackerUpdateControllerUnitTest` | POST-only, `_measurement w`, bad/unknown template handling, redirect vs. forward |
 | `HealthTrackerSubmissionParserUnitTest` | field-name derivation, blank/prevention/unknown-type skipping, date fallback |
 | `HealthTrackerMeasurementPersisterUnitTest` | validation failures, duplicate suppression, persisted field mapping |
 | `HealthTrackerNoteComposerUnitTest` | opt-in note content and the empty-note case |
 | `HealthTrackerSubmissionServiceUnitTest` | partial success, note filing, role fallback |
 | `HealthTrackerFlowsheetDefinitionUnitTest` | flowsheet identity, absence of triggers/items, DRL compiles |
-| `MutatorActionGetRejectionContractUnitTest` | `HealthTrackerUpdate2Action` registered as an unconditional mutator |
 
 ```bash
 mvn test -Dtest='HealthTracker*'
-mvn test -Dtest=MutatorActionGetRejectionContractUnitTest
 ```
 
 The JSP itself is not covered by the default build: `jspc-maven-plugin` excludes

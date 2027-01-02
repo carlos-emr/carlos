@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/ExecuteOlisQueryController.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 89.39759036144578,
+    "instructions": 89.53995157384988,
+    "branches": 75.86206896551724,
+    "sourceBlob": "0ab8d2d1c6b276cfc3b63d33db34059b27c488dc"
+  },
+  "evidenceSha256": "75b490a2b8eb525c1c978797773454fa9d9a474724198ae49afe7c4dfcd025c2"
+}

@@ -146,6 +146,14 @@ public final class LocalOnlyUserAgent extends ITextUserAgent {
     private static final Pattern SCHEME = Pattern.compile("^([A-Za-z][A-Za-z0-9+.-]{0,15}):");
 
     private static final Set<String> NETWORK_SCHEMES = Set.of("http", "https", "ftp");
+    private static final String FILE = "file:";
+    private static final String DATA = "data:";
+
+    /** The style sheet with the classes for the look of a page, see docs/architecture/pages.md, "The PDF of a page". */
+    private static final Path LOOK = Path.of("css", "carlosPage.css");
+
+    /** A selector that counts nothing. Flying Saucer does not know it and leaves out every rule that has it. */
+    private static final Pattern WHERE = Pattern.compile(":where\\(([^()]*)\\)");
 
     private final int dotsPerPixel;
 
@@ -225,19 +233,19 @@ public final class LocalOnlyUserAgent extends ITextUserAgent {
         String lower = uri.toLowerCase(Locale.ROOT);
 
         // data: URIs hold their content inline; no request is made.
-        if (lower.startsWith("data:")) {
+        if (lower.startsWith(DATA)) {
             return super.resolveAndOpenStream(uri);
         }
 
         // A protocol-relative URL (//evil.com) would inherit the scheme of the base URL.
         if (uri.startsWith("//")) {
-            logger.warn("Blocked external resource fetch during PDF rendering ({})", describeForLog(uri));
+            logger.warn("Blocked external resource fetch during PDF rendering ({})", () -> describeForLog(uri));
             return null;
         }
 
         // file: URIs, absolute paths, relative paths and dot-relative paths. A single letter before
         // the colon is a drive letter, not a scheme.
-        if (lower.startsWith("file:") || uri.startsWith("/") || uri.startsWith(".")) {
+        if (lower.startsWith(FILE) || uri.startsWith("/") || uri.startsWith(".")) {
             return super.resolveAndOpenStream(uri);
         }
         int colonIdx = uri.indexOf(':');
@@ -245,7 +253,7 @@ public final class LocalOnlyUserAgent extends ITextUserAgent {
             return super.resolveAndOpenStream(uri);
         }
 
-        logger.warn("Blocked external resource fetch during PDF rendering ({})", describeForLog(uri));
+        logger.warn("Blocked external resource fetch during PDF rendering ({})", () -> describeForLog(uri));
         return null;
     }
 
@@ -259,40 +267,48 @@ public final class LocalOnlyUserAgent extends ITextUserAgent {
      */
     @Override
     protected InputStream openStream(String uri) throws IOException {
-        if (uri != null) {
-            if (isDefaultStylesheet(uri)) {
-                return super.openStream(uri);
-            }
-            String lower = uri.toLowerCase(Locale.ROOT);
-            if (lower.contains(":") && !lower.startsWith("file:") && !lower.startsWith("data:")) {
-                logger.warn("Blocked non-local URI in openStream during PDF rendering ({})", describeForLog(uri));
-                return null;
-            }
-            if (lower.startsWith("file:") && !isAllowedLocalPath(uri)) {
-                logger.warn("Blocked file access outside the allowed directories during PDF rendering ({})",
-                        describeForLog(uri));
-                return null;
-            }
-            if (lower.startsWith("file:")) {
-                try {
-                    Path file = Path.of(new URI(uri));
-                    if (svgImageFiles.contains(file)) {
-                        try (InputStream stream = Files.newInputStream(file)) {
-                            byte[] bytes = stream.readNBytes(MAX_SVG_BYTES + 1);
-                            if (bytes.length > MAX_SVG_BYTES) {
-                                return null;
-                            }
-                            byte[] cleaned = svgCleaner.apply(bytes);
-                            return cleaned == null ? null : new ByteArrayInputStream(cleaned);
-                        }
-                    }
-                } catch (URISyntaxException | RuntimeException e) {
-                    // Invalid local resources fail closed without disclosing their URI or content.
-                    return null;
-                }
-            }
+        if (uri == null || isDefaultStylesheet(uri)) {
+            return super.openStream(uri);
+        }
+        String lower = uri.toLowerCase(Locale.ROOT);
+        if (lower.startsWith(FILE)) {
+            return openLocalFile(uri);
+        }
+        if (lower.contains(":") && !lower.startsWith(DATA)) {
+            logger.warn("Blocked non-local URI in openStream during PDF rendering ({})", () -> describeForLog(uri));
+            return null;
         }
         return super.openStream(uri);
+    }
+
+    private InputStream openLocalFile(String uri) throws IOException {
+        if (!isAllowedLocalPath(uri)) {
+            logger.warn("Blocked file access outside the allowed directories during PDF rendering ({})", () -> describeForLog(uri));
+            return null;
+        }
+        try {
+            Path file = Path.of(new URI(uri));
+            if (svgImageFiles.contains(file)) {
+                return openCleanedSvg(file);
+            }
+            if (file.endsWith(LOOK)) {
+                String rules = WHERE.matcher(Files.readString(file)).replaceAll("$1");
+                return new ByteArrayInputStream(rules.getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (URISyntaxException | RuntimeException _) {
+            // Invalid local resources fail closed without disclosing their URI or content.
+            return null;
+        }
+        return super.openStream(uri);
+    }
+
+    /** Opens the picture as the service's sanitizer gives it back, or returns {@code null} if it is refused or too large. */
+    private InputStream openCleanedSvg(Path file) throws IOException {
+        try (InputStream stream = Files.newInputStream(file)) {
+            byte[] bytes = stream.readNBytes(MAX_SVG_BYTES + 1);
+            byte[] cleaned = bytes.length > MAX_SVG_BYTES ? null : svgCleaner.apply(bytes);
+            return cleaned == null ? null : new ByteArrayInputStream(cleaned);
+        }
     }
 
     /**
@@ -308,9 +324,9 @@ public final class LocalOnlyUserAgent extends ITextUserAgent {
         if (url != null && isDefaultStylesheet(url)) {
             return;
         }
-        if (url != null && !url.toLowerCase(Locale.ROOT).startsWith("file:")) {
+        if (url != null && !url.toLowerCase(Locale.ROOT).startsWith(FILE)) {
             logger.warn("Rejected a non-file base URL to prevent SSRF via relative URI resolution ({})",
-                    describeForLog(url));
+                    () -> describeForLog(url));
             return;
         }
         super.setBaseURL(url);
@@ -352,11 +368,11 @@ public final class LocalOnlyUserAgent extends ITextUserAgent {
             return new ImageResource(null, null);
         }
         try {
-            ImageResource decided = uriStr.toLowerCase(Locale.ROOT).startsWith("data:")
+            ImageResource decided = uriStr.toLowerCase(Locale.ROOT).startsWith(DATA)
                     ? vetImageBytes(uriStr, decodeDataUri(uriStr), null)
                     : vetImageFile(uriStr);
             // Flying Saucer recognises only a lower-case data: scheme; URI schemes are case-insensitive.
-            String loadUri = DataUris.isDataUri(uriStr) ? "data:" + uriStr.substring(5) : uriStr;
+            String loadUri = DataUris.isDataUri(uriStr) ? DATA + uriStr.substring(DATA.length()) : uriStr;
             ImageResource resource = inOutputUnits(decided != null ? decided : super.getImageResource(loadUri));
             if (resource.getImage() == null) {
                 leftOutImages++;
@@ -390,14 +406,14 @@ public final class LocalOnlyUserAgent extends ITextUserAgent {
     /** Returns the verdict for a local image file, or {@code null} to let Flying Saucer load it. */
     private ImageResource vetImageFile(String uriStr) throws IOException {
         String resolved = resolveURI(uriStr);
-        if (resolved == null || !resolved.toLowerCase(Locale.ROOT).startsWith("file:")) {
+        if (resolved == null || !resolved.toLowerCase(Locale.ROOT).startsWith(FILE)) {
             // Not a local file: the stream methods refuse it.
             return null;
         }
         Path file;
         try {
             file = Path.of(new URI(resolved));
-        } catch (URISyntaxException | RuntimeException e) {
+        } catch (URISyntaxException | RuntimeException _) {
             return new ImageResource(uriStr, null);
         }
         if (!isInAllowedDirectory(file)) {
@@ -467,7 +483,7 @@ public final class LocalOnlyUserAgent extends ITextUserAgent {
         try (InputStream in = Files.newInputStream(file)) {
             String head = new String(in.readNBytes(1024), StandardCharsets.ISO_8859_1).toLowerCase(Locale.ROOT);
             return !head.startsWith("%pdf-") && head.contains("<svg");
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException _) {
             return false;
         }
     }
@@ -517,7 +533,7 @@ public final class LocalOnlyUserAgent extends ITextUserAgent {
             String path = Configuration.valueFor("xr.css.user-agent-default-css") + "XhtmlNamespaceHandler.css";
             URL url = XhtmlCssOnlyNamespaceHandler.class.getResource(path);
             return url == null ? null : url.toExternalForm();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             return null;
         }
     }
@@ -545,7 +561,7 @@ public final class LocalOnlyUserAgent extends ITextUserAgent {
                     String safeHost = CONTROL_CHARS.matcher(host).replaceAll("_");
                     return "scheme: " + scheme + ", host: " + (safeHost.length() > 253 ? safeHost.substring(0, 253) : safeHost);
                 }
-            } catch (URISyntaxException e) {
+            } catch (URISyntaxException _) {
                 // fall through: the scheme alone is enough
             }
         }

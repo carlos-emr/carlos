@@ -5,9 +5,9 @@
  *
  * User path: E-Chart ▸ Consultations "+" (new consultation form, Appointment
  * Instructions dropdown) as the baseline; Schedule ▸ Administration ▸ Forms/eForms ▸
- * Customize Consult Appointment Instructions (lookupListManagerAction manageSingle,
+ * Customize Consult Appointment Instructions (lookupListManagerSingle,
  * #myFrame) ▸ add; E-Chart ▸ Consultations "+" again; Administration ▸ System
- * Management ▸ Manage Lookup Lists (method=manage) ▸ X on the owned item; form again.
+ * Management ▸ Manage Lookup Lists (lookupListManagerAll) ▸ X on the owned item; form again.
  *
  * Asserted: an owned item added to the consultApptInst list is listed with its exact
  * text and stored in LookupListItem (active, appended display order, creator, UUID
@@ -81,7 +81,7 @@ async function workflow(s) {
   }
   async function managerPost(frame, action) {
     const response = admin.waitForResponse(r => r.request().method() === 'POST'
-      && new URL(r.url()).pathname.endsWith('/lookupListManagerAction') && r.request().frame() === frame, {timeout: TIMEOUT});
+      && /\/lookupListManager(Add|Remove)Item$/.test(new URL(r.url()).pathname) && r.request().frame() === frame, {timeout: TIMEOUT});
     // Settle both so a click that fails before dispatch cannot leave the waiter to reject unhandled.
     const [, answered] = await settleOperations([Promise.resolve().then(action), response]);
     h.assert(answered.status() === 200, `The lookup list manager answered HTTP ${answered.status()}`);
@@ -89,7 +89,7 @@ async function workflow(s) {
   }
 
   // Best-effort application-layer removal of owned items a failed run left active, through
-  // the same X control (method=remove, LookupListManager.removeLookupListItem) the removal
+  // the same X control (LookupListManager.removeLookupListItem) the removal
   // step drives. Errors are only logged so the original failure is the one reported.
   async function removeActiveOwnedItems() {
     const active = sql.rows(`SELECT id FROM LookupListItem WHERE ${owned} AND active=1`).map(([id]) => id);
@@ -159,18 +159,18 @@ async function workflow(s) {
     h.assert(!options.some(o => o.value === value || o.text.includes(marker)), 'The consultation form still offers the removed instruction');
   });
 
-  const orderNow = () => sql.value(`SELECT displayOrder FROM LookupListItem WHERE id=${itemId}`);
-  const probe = {method: 'order', lookupListItemId: itemId, lookupListItemDisplayOrder: String(orderBefore + 50)};
-  await s.step('a POST without the CSRF token does not change the item', async () => {
-    const before = orderNow();
-    const response = await s.context.request.post(h.appUrl(s.config.baseUrl, '/lookupListManagerAction'), {form: probe, maxRedirects: 0});
+  const itemsNow = () => JSON.stringify(sql.rows(`SELECT id,label,active FROM LookupListItem WHERE lookupListId=${listId} ORDER BY id`));
+  const probe = {lookupListId: listId, lookupListItemLabel: `${marker} probe`};
+  await s.step('a POST without the CSRF token adds nothing', async () => {
+    const before = itemsNow();
+    const response = await s.context.request.post(h.appUrl(s.config.baseUrl, '/lookupListManagerAddItem'), {form: probe, maxRedirects: 0});
     h.assert(response.status() !== 200 || !(await response.text()).includes('lookupListItems_'), 'A tokenless POST was answered with the manager page');
-    h.assert(orderNow() === before, 'A tokenless POST changed the item display order');
+    h.assert(itemsNow() === before, 'A tokenless POST changed the list');
   });
   await s.step('a GET to the lookup list mutator is refused and changes nothing', async () => {
-    const before = orderNow();
-    const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/lookupListManagerAction'), {params: probe, maxRedirects: 0});
-    h.assert(orderNow() === before, 'A GET changed the item display order');
+    const before = itemsNow();
+    const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/lookupListManagerAddItem'), {params: probe, maxRedirects: 0});
+    h.assert(itemsNow() === before, 'A GET changed the list');
     h.assert(response.status() === 405, `A GET to the lookup list mutator answered HTTP ${response.status()} instead of 405`);
   });
   if (admin && admin !== s.schedule && !admin.isClosed()) await admin.close();

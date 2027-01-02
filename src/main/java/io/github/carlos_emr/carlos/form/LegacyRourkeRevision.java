@@ -23,7 +23,6 @@ import io.github.carlos_emr.carlos.form.model.BooleanValueForm;
 import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormNote;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Tuple;
@@ -140,19 +139,21 @@ public final class LegacyRourkeRevision {
     /**
      * Locks the patient, latest 2017 parent row, and supplemental notes in deterministic order.
      *
-     * @param em the transaction-bound persistence context
-     * @param draft FormRourke2017 new revision draft
-     * @param posted Properties submitted form properties
+     * @param em                the transaction-bound persistence context
+     * @param draft             FormRourke2017 new revision draft
+     * @param posted            Properties submitted form properties
+     * @param originalFormTable OriginalFormTable guard rejecting tables owned by the forms engine
      * @return Locked2017 handle holding the validated source ID and merged notes
      */
-    public static Locked2017 lock2017(EntityManager em, FormRourke2017 draft, Properties posted) {
+    public static Locked2017 lock2017(EntityManager em, FormRourke2017 draft, Properties posted,
+                                      OriginalFormTable originalFormTable) {
         String version = posted.getProperty(NOTE_VERSION);
         if ((version != null && !"1".equals(version))
                 || posted.stringPropertyNames().stream().anyMatch(UNDISPLAYED_2017::contains)) {
             throw new StaleFormRevisionException();
         }
         int source = lockSource(em, draft, posted.getProperty("formId"));
-        SpringUtils.getBean(OriginalFormTable.class).requireWritable(FormRourke2017.FORM_TABLE);
+        originalFormTable.requireWritable(FormRourke2017.FORM_TABLE);
         int patient = draft.choiceOwner();
         boolean available = legacyNotesAvailable(em);
         var notes = new HashMap<String, String>();

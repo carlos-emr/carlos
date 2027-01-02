@@ -1,5 +1,4 @@
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%--
     SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
@@ -32,19 +31,20 @@
 --%>
 
 
-<html>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
-        <%@ include file="record-policy.jspf" %>
+    <%@ include file="record-policy.jspf" %>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath()%>/js/global.js" integrity="sha384-fN13EUrYXZkbgbPSDU5hWZG8zBI2EHSoHj5OJGWyMTO+MqbTug8sZw1T1UfHsWAq"></script>
-    <script type="text/javascript" src="<%= request.getContextPath()%>/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
-    <script src="<%= request.getContextPath()%>/library/jquery/jquery-compat.js" integrity="sha384-UF6B4k1UGlk8lsiB98KivljFOtNXVgFk6TeGm+gid9FgfLrOANorfovo4HENmXoX"></script>
-    <link href="<%=request.getContextPath()%>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
+    <carlos:script src="/js/global.js"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js"/>
+    <carlos:script src="/library/jquery/jquery-compat.js"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     <title>PATIENT DETAIL INFO</title>
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
-    <script src="${pageContext.request.contextPath}/js/demographic/card-validate.js" integrity="sha384-kKAJSQWGxX5rh4onhW3UkcQHKmtZDAxodVN6fG8g718uwMd6FTyV8NctQxyHqnVG"></script>
+    <carlos:stylesheet href="/web.css"/>
+    <carlos:script src="/js/demographic/card-validate.js"/>
 </head>
-<body background="<%= request.getContextPath() %>/images/gray_bg.jpg" bgproperties="fixed" data-record-load="setfocus" topmargin="0" leftmargin="0"
+<body background="${pageContext.request.contextPath}/images/gray_bg.jpg" bgproperties="fixed" data-record-load="setfocus" topmargin="0" leftmargin="0"
       rightmargin="0">
 
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
@@ -55,7 +55,7 @@
     </tr>
 </table>
 
-<form method="post" action="<%=request.getContextPath() %>/demographic/ValidateSwipeCard" data-record-submit="verify-input">
+<form method="post" action="${pageContext.request.contextPath}/demographic/ValidateSwipeCard" data-record-submit="verify-input">
     <div class="container">
 
         <p class="row">

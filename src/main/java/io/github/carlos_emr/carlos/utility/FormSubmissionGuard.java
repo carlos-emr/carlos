@@ -22,8 +22,15 @@
 package io.github.carlos_emr.carlos.utility;
 
 import java.io.Serializable;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -73,7 +80,7 @@ public final class FormSubmissionGuard {
     /** How long a repeat waits for a first submission that is still saving. */
     public static final long DEFAULT_WAIT_MILLIS = 20_000;
 
-    /** The Struts result every guarded action maps to {@code /WEB-INF/jsp/common/formSubmissionRefused.jsp}. */
+    /** The answer to a refused repeat: {@code /WEB-INF/jsp/common/formSubmissionRefused.jsp}. */
     public static final String REFUSED_RESULT = "submissionRefused";
 
     /** The request attribute naming the refusal's bundle key for that page. */
@@ -83,6 +90,7 @@ public final class FormSubmissionGuard {
     private static final String SESSION_KEY = FormSubmissionGuard.class.getName();
     private static final long POLL_MILLIS = 100;
     private static final int TOKEN_LENGTH = 36;
+    private static final Set<String> TOKENS = Set.of(PARAMETER, "CSRF-TOKEN");
 
     /** The guarded forms. A token only ever answers for the scope it was issued for. */
     public enum Scope {
@@ -94,11 +102,13 @@ public final class FormSubmissionGuard {
          * Cancel and Group Delete on the Group Appointment page.
          */
         APPOINTMENT_GROUP,
-        /** {@code billing/CA/ON/BillingONSave} from the Ontario bill review page. */
+        /** The Ontario bill review page: Save, Save &amp; Add Another, Save &amp; Print and Settle &amp; Print. */
         BILLING_ON_SAVE,
+        /** The confirmation of the Ontario hospital bill: Save, and Save and Back. */
+        BILLING_ON_HOSPITAL_SAVE,
         /**
-         * {@code billing/CA/ON/billingON3rdPayments?method=savePayment} from the Ontario invoice's
-         * payments window (Save, and Save &amp; settle), bound to the invoice number.
+         * {@code billing/CA/ON/billingON3rdPaymentsSave} from the Ontario invoice's payments window (Save, and
+         * Save &amp; settle), bound to the invoice number.
          */
         BILLING_ON_PAYMENT,
         /**
@@ -107,11 +117,6 @@ public final class FormSubmissionGuard {
          * without one.
          */
         BILLING_ON_THIRD_PARTY_PAYMENT,
-        /**
-         * {@code billing/CA/BC/BillingCorrectionSubmit} from the BC correction review page, bound
-         * to the staged correction's key.
-         */
-        BILLING_BC_CORRECTION,
         /**
          * {@code billing/CA/BC/SaveBilling} from the BC bill review page ({@code billingCreated.jsp}),
          * bound to the bill's {@code BcBillStaging} key.
@@ -125,9 +130,15 @@ public final class FormSubmissionGuard {
         PROVIDER_ADD,
         /** {@code encounter/AddService} from Consultation configuration &gt; Add Service. */
         CONSULTATION_SERVICE_ADD,
+        /** {@code encounter/AddSpecialist} from Consultation configuration &gt; Add Specialist. */
+        CONSULTATION_SPECIALIST_ADD,
+        /** {@code encounter/AddInstitution} from Consultation configuration &gt; Add Institution. */
+        CONSULTATION_INSTITUTION_ADD,
+        /** {@code encounter/AddDepartment} from Consultation configuration &gt; Add Department. */
+        CONSULTATION_DEPARTMENT_ADD,
         /**
-         * {@code encounter/RequestConsultation} from the form of a new consultation request (Submit,
-         * Submit And Print Preview, Submit And Fax), bound to the patient.
+         * {@code encounter/RequestConsultationCreate}, {@code …CreateAndPrintPreview} and {@code …CreateAndFax}
+         * from the form of a new consultation request, bound to the patient.
          */
         CONSULTATION_CREATE,
         /** {@code Pregnancy} from the patient-bound Add pregnancy form. */
@@ -139,20 +150,34 @@ public final class FormSubmissionGuard {
         BPMH_REVIEW,
         /** Indicator Dashboard Manager create form. */
         DASHBOARD_CREATE,
-        /** {@code FlowSheetCustomAction?method=createNewFlowSheet} from Create New Flowsheet. */
+        /** {@code ClinicMessageSave} from Administration &gt; Clinic Messages &gt; Add Clinic Message. */
+        CLINIC_MESSAGE_ADD,
+        /** {@code issueAdminSave} from Administration &gt; Issue Editor &gt; Add Issue. */
+        ISSUE_ADD,
+        /** {@code lookupListManagerAddItem} from Administration &gt; Manage Lookup Lists. */
+        LOOKUP_ITEM_ADD,
+        /** {@code admin/KeygenCreateKey} from Administration &gt; Key Pair Creation. */
+        LAB_KEY_CREATE,
+        /** {@code encounter/oscarMeasurements/adminFlowsheet/CreateFlowsheet} from Create New Flowsheet. */
         FLOWSHEET_CREATE,
         /** One patient-bound encounter measurement group. */
         ENCOUNTER_MEASUREMENTS,
         /**
-         * {@code CaseManagementEntry?method=saveAndExit}: Sign &amp; Save, Verify &amp; Sign and Bill in the
+         * {@code CaseManagementEntrySaveAndExit}: Sign &amp; Save, Verify &amp; Sign and Bill in the
          * chart, and Save and Exit in the classic note editor, bound to the patient.
          */
         CHART_NOTE_EXIT,
         /**
-         * The INR Batch Billing generate actions ({@code billing/CA/ON/ViewInrGenINRbilling} and
-         * {@code billing/CA/ON/ViewInrOnGenINRbilling}), no binding.
+         * The INR Batch Billing generate address ({@code billing/CA/ON/ViewInrOnGenINRbilling}), no binding.
          */
-        INR_BATCH
+        INR_BATCH,
+        /** {@code admin/SaveHrmCategory} from the page with the categories of hospital reports. */
+        HRM_CATEGORY_ADD,
+        /**
+         * {@code billing/CA/BC/formwcb}, {@code formwcbSaveAndClose} and {@code formwcbSaveAndBill}
+         * from a new WorkSafeBC report form, bound to the patient.
+         */
+        WCB_REPORT_ADD
     }
 
     private enum State { ISSUED, SAVING, SAVED, REPLACED }
@@ -290,8 +315,7 @@ public final class FormSubmissionGuard {
     /**
      * Answers a repeat that must not write and cannot be answered with the first save's own
      * result: HTTP 409, never cached, and the localized reason for
-     * {@code /WEB-INF/jsp/common/formSubmissionRefused.jsp}. Each guarded action maps
-     * {@link #REFUSED_RESULT} to that page.
+     * {@code /WEB-INF/jsp/common/formSubmissionRefused.jsp}.
      *
      * @param request the refused request
      * @param response its response
@@ -319,6 +343,34 @@ public final class FormSubmissionGuard {
             case UNCONFIRMED -> "global.formSubmission.unconfirmed";
             default -> "global.formSubmission.stale";
         };
+    }
+
+    /**
+     * Tells a repeat of a form from the same form with other values, without keeping the values.
+     *
+     * @param posted the fields of the form; the two tokens do not count
+     * @return a SHA-256, equal for two posts exactly when they send the same values
+     */
+    public static String digest(Map<String, String[]> posted) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            new TreeMap<>(posted).forEach((name, values) -> {
+                if (TOKENS.contains(name)) return;
+                update(digest, name);
+                digest.update(ByteBuffer.allocate(4).putInt(values.length).array());
+                for (String value : values) update(digest, value);
+            });
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 is required by every Java runtime", impossible);
+        }
+    }
+
+    /** Length-prefixed, so text moved from one field to the next is another content. */
+    private static void update(MessageDigest digest, String text) {
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        digest.update(ByteBuffer.allocate(4).putInt(bytes.length).array());
+        digest.update(bytes);
     }
 
     private static String normalize(String binding) {
@@ -367,6 +419,7 @@ public final class FormSubmissionGuard {
         private final Entry issued;
         private boolean closed;
         private volatile int completion = NOT_STARTED;
+        private volatile boolean possiblyCommitted;
         private volatile String result;
 
         private Claim(HttpSession session, String token, Entry issued) {
@@ -378,7 +431,9 @@ public final class FormSubmissionGuard {
         /**
          * Called first inside the save's transaction, before anything is written, so the claim
          * learns whether that transaction committed or rolled back. Outside a transaction the
-         * outcome stays unknown and the token is never freed for a retry.
+         * outcome stays unknown and the token is never freed for a retry. If called across more
+         * than one transaction, any commit or unknown outcome permanently blocks retry even if a
+         * later transaction rolls back.
          */
         public void storageStarted() {
             completion = TransactionSynchronization.STATUS_UNKNOWN;
@@ -387,8 +442,13 @@ public final class FormSubmissionGuard {
                     @Override
                     public void afterCompletion(int status) {
                         completion = status;
+                        if (status != TransactionSynchronization.STATUS_ROLLED_BACK) {
+                            possiblyCommitted = true;
+                        }
                     }
                 });
+            } else {
+                possiblyCommitted = true;
             }
         }
 
@@ -404,7 +464,7 @@ public final class FormSubmissionGuard {
 
         /** Whether the outcome proves that this attempt wrote nothing, so the form may be submitted again. */
         public boolean canRetry() {
-            return result == null
+            return !possiblyCommitted && result == null
                     && (completion == NOT_STARTED || completion == TransactionSynchronization.STATUS_ROLLED_BACK);
         }
 

@@ -37,6 +37,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
@@ -48,14 +49,13 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting;
+import io.github.carlos_emr.carlos.lab.service.CommonLabResultWriteService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.AfterEach;
@@ -66,7 +66,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionSystemException;
 import org.springframework.transaction.support.DefaultTransactionStatus;
@@ -96,37 +95,25 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
     private final ProviderLabRoutingDao labRouting = mock(ProviderLabRoutingDao.class);
     private final HRMDocumentDao reports = mock(HRMDocumentDao.class);
     private final HRMDocumentToDemographicDao patientLinks = mock(HRMDocumentToDemographicDao.class);
+    private final HRMDocumentToProviderDao hrmProviderLinks = mock(HRMDocumentToProviderDao.class);
     private final HrmProviderRoutingService hrmRouting = mock(HrmProviderRoutingService.class);
+    private final PatientLabRoutingDao patientRouting = mock(PatientLabRoutingDao.class);
+    private final QueueDocumentLinkDao queues = mock(QueueDocumentLinkDao.class);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
-    private final Map<String, Object> originals = new LinkedHashMap<>();
     private JdbcDataSource source;
+    private CommonLabResultWriteService reportWrites;
 
     @BeforeEach
     void fixture() {
-        registerMock(SecurityInfoManager.class, security);
-        PatientLabRoutingDao patientRouting = mock(PatientLabRoutingDao.class);
-        QueueDocumentLinkDao queues = mock(QueueDocumentLinkDao.class);
         registerMock(PatientLabRoutingDao.class, patientRouting);
         registerMock(ProviderLabRoutingDao.class, labRouting);
         registerMock(QueueDocumentLinkDao.class, queues);
-        registerMock(HRMDocumentDao.class, reports);
-        registerMock(HRMDocumentToDemographicDao.class, patientLinks);
-        registerMock(HRMDocumentToProviderDao.class, mock(HRMDocumentToProviderDao.class));
-        registerMock(HrmProviderRoutingService.class, hrmRouting);
-        // CommonLabResultData resolves these once, when the class loads; another test in the
-        // same fork may have loaded it first, leaving that test's mocks in every one of them.
-        for (String field : new String[]{"securityInfoManager", "providerLabRoutingDao",
-                "patientLabRoutingDao", "queueDocumentLinkDao"}) {
-            originals.put(field, ReflectionTestUtils.getField(CommonLabResultData.class, field));
-        }
-        ReflectionTestUtils.setField(CommonLabResultData.class, "securityInfoManager", security);
-        ReflectionTestUtils.setField(CommonLabResultData.class, "providerLabRoutingDao", labRouting);
-        ReflectionTestUtils.setField(CommonLabResultData.class, "patientLabRoutingDao", patientRouting);
-        ReflectionTestUtils.setField(CommonLabResultData.class, "queueDocumentLinkDao", queues);
+        registerMock(SecurityInfoManager.class, security);
+        createAndRegisterMock(io.github.carlos_emr.carlos.managers.ProgramManager2.class);
         // A real transaction manager, so commit and rollback are the ones production gets.
         source = new JdbcDataSource();
         source.setURL("jdbc:h2:mem:hrm-inbox-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
-        registerMock(PlatformTransactionManager.class, new DataSourceTransactionManager(source));
+        reportWrites = writeService(new DataSourceTransactionManager(source));
 
         when(user.getLoggedInProviderNo()).thenReturn(ACTING_PROVIDER);
         when(security.hasPrivilege(user, "_lab", "w", null)).thenReturn(true);
@@ -136,7 +123,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         var document = new io.github.carlos_emr.carlos.commn.model.Document(42);
         when(documents.findForPageMutation(42)).thenReturn(document);
         when(documents.find(42)).thenReturn(document);
-        var links = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class);
+        var links = createAndRegisterMock(CtlDocumentDao.class);
         var link = new io.github.carlos_emr.carlos.commn.model.CtlDocument();
         link.setId(new io.github.carlos_emr.carlos.commn.model.CtlDocumentPK("demographic", PATIENT, 42));
         when(links.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of(link));
@@ -145,9 +132,14 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(user, PATIENT)).thenReturn(true);
     }
 
+    private CommonLabResultWriteService writeService(PlatformTransactionManager transactionManager) {
+        return new CommonLabResultWriteService(patientRouting, labRouting, queues, documents,
+                mock(CtlDocumentDao.class), reports, patientLinks, hrmProviderLinks, hrmRouting,
+                security, mock(io.github.carlos_emr.carlos.commn.dao.TableModificationDao.class), transactionManager);
+    }
+
     @AfterEach
     void release() {
-        originals.forEach((field, value) -> ReflectionTestUtils.setField(CommonLabResultData.class, field, value));
         if (source != null) new JdbcTemplate(source).execute("SHUTDOWN");
     }
 
@@ -175,7 +167,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         void shouldSignReportOffForActingProvider_whenHospitalReportIsFiled() {
             filedToPatient(true);
 
-            assertThat(CommonLabResultData.fileLabs(selection("77:HRM"), user)).isTrue();
+            assertThat(reportWrites.fileLabs(selection("77:HRM"), user)).isTrue();
 
             InOrder order = inOrder(reports, hrmRouting);
             order.verify(reports).findForUpdate(REPORT);
@@ -188,7 +180,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         void shouldRefuseBeforeAnyWrite_whenUserLacksHrmWrite() {
             when(security.hasPrivilege(user, "_hrm", "w", null)).thenReturn(false);
 
-            assertThatThrownBy(() -> CommonLabResultData.fileLabs(selection("77:HRM"), user))
+            assertThatThrownBy(() -> reportWrites.fileLabs(selection("77:HRM"), user))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_hrm)");
 
@@ -199,7 +191,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         void shouldRefuseBeforeAnyWrite_whenReportPatientIsNotReadable() {
             filedToPatient(false);
 
-            assertThatThrownBy(() -> CommonLabResultData.fileLabs(selection("77:HRM"), user))
+            assertThatThrownBy(() -> reportWrites.fileLabs(selection("77:HRM"), user))
                     .isInstanceOf(SecurityException.class);
 
             verifyNoInteractions(reports, hrmRouting, labRouting);
@@ -210,7 +202,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
             when(security.hasPrivilege(user, "_hrm", "w", null)).thenReturn(false);
 
             // The lab comes first and would have been filed before the report was reached.
-            assertThatThrownBy(() -> CommonLabResultData.fileLabs(selection("42:HL7", "77:HRM"), user))
+            assertThatThrownBy(() -> reportWrites.fileLabs(selection("42:HL7", "77:HRM"), user))
                     .isInstanceOf(SecurityException.class);
 
             verifyNoInteractions(reports, hrmRouting, labRouting);
@@ -219,7 +211,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         @Test
         void shouldRefuseHospitalReport_whenCallerNamesNoAuthenticatedUser() {
             // The provider-number overload cannot say who is asking, so nothing can be decided.
-            assertThatThrownBy(() -> CommonLabResultData.fileLabs(selection("77:HRM"), ACTING_PROVIDER))
+            assertThatThrownBy(() -> reportWrites.fileLabs(selection("77:HRM"), ACTING_PROVIDER))
                     .isInstanceOf(SecurityException.class);
 
             verifyNoInteractions(reports, hrmRouting, labRouting);
@@ -230,7 +222,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
             when(reports.findForUpdate(REPORT)).thenReturn(null);
 
             // A sign-off row for no report breaks every later inbox load for its provider.
-            assertThatThrownBy(() -> CommonLabResultData.fileLabs(selection("77:HRM"), user))
+            assertThatThrownBy(() -> reportWrites.fileLabs(selection("77:HRM"), user))
                     .isInstanceOfSatisfying(CommonLabResultData.FilingFailure.class, failure -> {
                         assertThat(failure.accepted()).isFalse();
                         assertThat(failure).hasRootCauseInstanceOf(IllegalArgumentException.class);
@@ -249,7 +241,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
             when(patientLinks.findByHrmDocumentId(REPORT)).thenReturn(List.of(), List.of(link));
             when(security.isAllowedAccessToPatientRecord(user, PATIENT)).thenReturn(false);
 
-            assertThatThrownBy(() -> CommonLabResultData.fileLabs(selection("77:HRM"), user))
+            assertThatThrownBy(() -> reportWrites.fileLabs(selection("77:HRM"), user))
                     .isInstanceOfSatisfying(CommonLabResultData.FilingFailure.class, failure -> {
                         assertThat(failure.accepted()).isFalse();
                         assertThat(failure).hasRootCauseInstanceOf(SecurityException.class);
@@ -261,7 +253,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldReportNothingFiled_whenTheTransactionCannotBegin() {
-            registerMock(PlatformTransactionManager.class, new DataSourceTransactionManager(source) {
+            reportWrites = writeService(new DataSourceTransactionManager(source) {
                 @Override
                 protected void doBegin(Object transaction, org.springframework.transaction.TransactionDefinition definition) {
                     throw new org.springframework.transaction.CannotCreateTransactionException("No connection available");
@@ -269,7 +261,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
             });
 
             // Nothing ran, so nothing can have been stored: the report is safe to file again.
-            assertThatThrownBy(() -> CommonLabResultData.fileLabs(selection("77:HRM"), user))
+            assertThatThrownBy(() -> reportWrites.fileLabs(selection("77:HRM"), user))
                     .isInstanceOfSatisfying(CommonLabResultData.FilingFailure.class,
                             failure -> assertThat(failure.accepted()).isFalse());
 
@@ -278,7 +270,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldReportAnUnconfirmedOutcome_whenCommitAcknowledgementIsLost() {
-            registerMock(PlatformTransactionManager.class, new DataSourceTransactionManager(source) {
+            reportWrites = writeService(new DataSourceTransactionManager(source) {
                 @Override
                 protected void doCommit(DefaultTransactionStatus status) {
                     super.doCommit(status);
@@ -287,7 +279,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
             });
 
             // The sign-off may be stored, so the caller must not be told it is safe to file again.
-            assertThatThrownBy(() -> CommonLabResultData.fileLabs(selection("77:HRM"), user))
+            assertThatThrownBy(() -> reportWrites.fileLabs(selection("77:HRM"), user))
                     .isInstanceOfSatisfying(CommonLabResultData.FilingFailure.class,
                             failure -> assertThat(failure.accepted()).isTrue());
 
@@ -301,7 +293,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         @Test
         void shouldAssignEachRecipientThroughHrmRouting_whenHospitalReportIsForwarded() {
             try (var labRoutes = mockConstruction(ProviderLabRouting.class)) {
-                assertThat(CommonLabResultData.updateLabRouting(selection("77:HRM"),
+                assertThat(reportWrites.updateLabRouting(selection("77:HRM"),
                         new String[]{"991002", "991003"}, user)).isTrue();
 
                 InOrder order = inOrder(reports, hrmRouting);
@@ -318,7 +310,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldReportAnUnconfirmedForward_whenCommitAcknowledgementIsLost() {
-            registerMock(PlatformTransactionManager.class, new DataSourceTransactionManager(source) {
+            reportWrites = writeService(new DataSourceTransactionManager(source) {
                 @Override
                 protected void doCommit(DefaultTransactionStatus status) {
                     super.doCommit(status);
@@ -327,7 +319,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
             });
 
             // Every write was made and may be stored: "not forwarded" would be untrue.
-            assertThatThrownBy(() -> CommonLabResultData.updateLabRouting(selection("77:HRM"), new String[]{"991002"}, user))
+            assertThatThrownBy(() -> reportWrites.updateLabRouting(selection("77:HRM"), new String[]{"991002"}, user))
                     .isInstanceOf(CommonLabResultData.RoutingNotConfirmedException.class)
                     .hasCauseInstanceOf(TransactionSystemException.class);
 
@@ -336,7 +328,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldReportNothingForwarded_whenTheCommitFindsTheTransactionRolledBack() {
-            registerMock(PlatformTransactionManager.class, new DataSourceTransactionManager(source) {
+            reportWrites = writeService(new DataSourceTransactionManager(source) {
                 @Override
                 protected void doCommit(DefaultTransactionStatus status) {
                     // Marked rollback-only by a participant: the commit rolls back, certainly.
@@ -344,25 +336,25 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
                 }
             });
 
-            assertThat(CommonLabResultData.updateLabRouting(selection("77:HRM"), new String[]{"991002"}, user)).isFalse();
+            assertThat(reportWrites.updateLabRouting(selection("77:HRM"), new String[]{"991002"}, user)).isFalse();
         }
 
         @Test
         void shouldReportNothingForwarded_whenTheTransactionCannotBegin() {
-            registerMock(PlatformTransactionManager.class, new DataSourceTransactionManager(source) {
+            reportWrites = writeService(new DataSourceTransactionManager(source) {
                 @Override
                 protected void doBegin(Object transaction, org.springframework.transaction.TransactionDefinition definition) {
                     throw new org.springframework.transaction.CannotCreateTransactionException("No connection available");
                 }
             });
 
-            assertThat(CommonLabResultData.updateLabRouting(selection("77:HRM"), new String[]{"991002"}, user)).isFalse();
+            assertThat(reportWrites.updateLabRouting(selection("77:HRM"), new String[]{"991002"}, user)).isFalse();
             verifyNoInteractions(reports, hrmRouting);
         }
 
         @Test
         void shouldLockAndAssignOnce_whenSelectionNamesTheSameHospitalReportTwice() {
-            assertThat(CommonLabResultData.updateLabRouting(selection("77:HRM", "77:HRM"), new String[]{"991002"}, user)).isTrue();
+            assertThat(reportWrites.updateLabRouting(selection("77:HRM", "77:HRM"), new String[]{"991002"}, user)).isTrue();
 
             verify(reports).findForUpdate(REPORT);
             verify(hrmRouting).assignProvider(REPORT, "991002", ACTING_PROVIDER);
@@ -372,7 +364,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         void shouldRouteNothing_whenForwardedHospitalReportDoesNotExist() {
             when(reports.findForUpdate(REPORT)).thenReturn(null);
 
-            assertThat(CommonLabResultData.updateLabRouting(selection("77:HRM"), new String[]{"991002"}, user)).isFalse();
+            assertThat(reportWrites.updateLabRouting(selection("77:HRM"), new String[]{"991002"}, user)).isFalse();
 
             verifyNoInteractions(hrmRouting, labRouting);
         }
@@ -384,7 +376,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
             when(hrmRouting.assignProvider(REPORT, "", ACTING_PROVIDER))
                     .thenThrow(new IllegalArgumentException("an HRM report cannot be routed to a blank provider"));
             try (var labRoutes = mockConstruction(ProviderLabRouting.class)) {
-                assertThat(CommonLabResultData.updateLabRouting(selection("42:DOC", "77:HRM"), "", user)).isFalse();
+                assertThat(reportWrites.updateLabRouting(selection("42:DOC", "77:HRM"), "", user)).isFalse();
 
                 // Hospital reports are routed first, so no lab row was written before the refusal.
                 for (ProviderLabRouting route : labRoutes.constructed()) {
@@ -399,7 +391,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
             // is held it is filed to a patient whose chart this user is locked out of.
             filedToPatient(false);
             try (var labRoutes = mockConstruction(ProviderLabRouting.class)) {
-                assertThatThrownBy(() -> CommonLabResultData.updateLabRouting(selection("42:DOC", "77:HRM"),
+                assertThatThrownBy(() -> reportWrites.updateLabRouting(selection("42:DOC", "77:HRM"),
                         new String[]{"991002"}, user))
                         .isInstanceOf(SecurityException.class)
                         .hasMessage("missing required patient read access");
@@ -417,7 +409,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         void shouldRefuseUnderTheReportLock_whenTheUserLacksHrmWrite() {
             when(security.hasPrivilege(user, "_hrm", "w", null)).thenReturn(false);
 
-            assertThatThrownBy(() -> CommonLabResultData.updateLabRouting(selection("77:HRM"), new String[]{"991002"}, user))
+            assertThatThrownBy(() -> reportWrites.updateLabRouting(selection("77:HRM"), new String[]{"991002"}, user))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_hrm)");
 
@@ -426,7 +418,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldForwardNoHospitalReport_whenCallerNamesNoAuthenticatedUser() {
-            assertThatThrownBy(() -> CommonLabResultData.updateLabRouting(selection("77:HRM"), "991002", null))
+            assertThatThrownBy(() -> reportWrites.updateLabRouting(selection("77:HRM"), "991002", null))
                     .isInstanceOf(SecurityException.class);
 
             verifyNoInteractions(hrmRouting);
@@ -436,7 +428,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         void shouldForwardToEachProviderOfACommaSeparatedValue_whenTheUserMayChangeTheReport() {
             filedToPatient(true);
 
-            assertThat(CommonLabResultData.updateLabRouting(selection("77:HRM"), "991002,991003", user)).isTrue();
+            assertThat(reportWrites.updateLabRouting(selection("77:HRM"), "991002,991003", user)).isTrue();
 
             verify(hrmRouting).assignProvider(REPORT, "991002", ACTING_PROVIDER);
             verify(hrmRouting).assignProvider(REPORT, "991003", ACTING_PROVIDER);
@@ -445,7 +437,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         @Test
         void shouldKeepLabAndHospitalRoutingApart_whenSelectionHoldsBoth() {
             try (var labRoutes = mockConstruction(ProviderLabRouting.class)) {
-                assertThat(CommonLabResultData.updateLabRouting(selection("42:DOC", "77:HRM"),
+                assertThat(reportWrites.updateLabRouting(selection("42:DOC", "77:HRM"),
                         new String[]{"991002"}, user)).isTrue();
 
                 assertThat(labRoutes.constructed()).hasSize(1);
@@ -465,7 +457,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         void shouldRouteNoLab_whenTheHospitalReportInTheSelectionDoesNotExist() {
             when(reports.findForUpdate(REPORT)).thenReturn(null);
             try (var labRoutes = mockConstruction(ProviderLabRouting.class)) {
-                assertThat(CommonLabResultData.updateLabRouting(selection("42:DOC", "77:HRM"),
+                assertThat(reportWrites.updateLabRouting(selection("42:DOC", "77:HRM"),
                         new String[]{"991002"}, user)).isFalse();
 
                 // The report is checked before any lab row is written, so nothing needs undoing.
@@ -497,7 +489,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         void shouldSendTheReportToTheMrp_whenItIsStillFiledToThePatientOnceItsRowIsHeld() {
             filedToPatient(true);
 
-            assertThat(CommonLabResultData.sendToPatientMrp(selection("77:HRM"), "991002", PATIENT, user)).isTrue();
+            assertThat(reportWrites.sendToPatientMrp(selection("77:HRM"), "991002", PATIENT, user)).isTrue();
 
             InOrder order = inOrder(reports, patientLinks, hrmRouting);
             order.verify(reports).findForUpdate(REPORT);
@@ -507,7 +499,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldRouteNothing_whenTheReportIsLinkedToAnotherPatientWhileTheRequestWaitsForItsLock() {
-            // The action found the report filed to PATIENT. While this request waited for the
+            // The controller found the report filed to PATIENT. While this request waited for the
             // report row, another user unlinked it and linked it to OTHER_PATIENT.
             filedToPatient(true);
             when(reports.findForUpdate(REPORT)).thenAnswer(held -> {
@@ -515,7 +507,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
                 return new HRMDocument();
             });
             try (var labRoutes = mockConstruction(ProviderLabRouting.class)) {
-                assertThatThrownBy(() -> CommonLabResultData.sendToPatientMrp(selection("42:DOC", "77:HRM"),
+                assertThatThrownBy(() -> reportWrites.sendToPatientMrp(selection("42:DOC", "77:HRM"),
                         "991002", PATIENT, user))
                         .isInstanceOf(HRMReportAccess.NotFiledToPatientException.class)
                         .hasMessage("hospital report is not filed to the named patient");
@@ -537,7 +529,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
                 return new HRMDocument();
             });
 
-            assertThatThrownBy(() -> CommonLabResultData.sendToPatientMrp(selection("77:HRM"), "991002", PATIENT, user))
+            assertThatThrownBy(() -> reportWrites.sendToPatientMrp(selection("77:HRM"), "991002", PATIENT, user))
                     .isInstanceOf(HRMReportAccess.NotFiledToPatientException.class);
 
             verifyNoInteractions(hrmRouting);
@@ -546,7 +538,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         @Test
         void shouldSendADocumentToTheMrp_withoutAskingWhereAHospitalReportIsFiled() {
             try (var labRoutes = mockConstruction(ProviderLabRouting.class)) {
-                assertThat(CommonLabResultData.sendToPatientMrp(selection("42:DOC"), "991002", PATIENT, user)).isTrue();
+                assertThat(reportWrites.sendToPatientMrp(selection("42:DOC"), "991002", PATIENT, user)).isTrue();
 
                 assertThat(labRoutes.constructed()).hasSize(1);
                 verify(labRoutes.constructed().get(0)).routeMagic(42, "991002", "DOC");
@@ -565,7 +557,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
                 return new HRMDocument();
             });
 
-            assertThatThrownBy(() -> CommonLabResultData.sendToPatientMrp(selection("77:HRM"), "991002", PATIENT, user))
+            assertThatThrownBy(() -> reportWrites.sendToPatientMrp(selection("77:HRM"), "991002", PATIENT, user))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required patient read access");
 

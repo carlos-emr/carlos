@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
@@ -38,6 +39,7 @@ import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartDirectOneIdVerifier;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
@@ -53,7 +55,6 @@ import java.security.MessageDigest;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.owasp.csrfguard.CsrfGuard;
@@ -66,7 +67,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *
  * <p>Registered in {@code web.xml} directly beside {@code mobileStaff} (after
  * {@code LoggedInUserFilter}, before {@code ChartProgramContextFilter} and
- * {@code struts2-execute}). Enforces HTTPS transport, native CARLOS MFA or active Direct ONE ID
+ * the page servlet). Enforces HTTPS transport, native CARLOS MFA or active Direct ONE ID
  * assurance, {@code CsrfGuard} token validation, #3903 patient-chart privilege, CAISI program-domain
  * isolation, {@code X-Frame-Options: DENY}, {@code Referrer-Policy: no-referrer}, and exact-origin
  * {@code Content-Security-Policy} {@code form-action 'self' https://<callback-authority>}.</p>
@@ -82,7 +83,7 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
     private final SmartAuthorizationService authorizationService;
     private final SmartDirectOneIdVerifier directOneIdVerifier;
     private final SecurityInfoManager securityInfoManager;
-    private CdsImportMaintenanceFilter maintenanceFilter = new CdsImportMaintenanceFilter();
+    private CdsImportMaintenanceFilter maintenanceFilter;
     private CaseManagementManager caseManagementManager;
     private DemographicDao demographicDao;
     private DemographicMergedDao demographicMergedDao;
@@ -112,14 +113,12 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
     }
 
     /**
-     * Overrides the maintenance filter collaborator (intended for Spring wiring or unit tests).
+     * Sets the filter that also decides here whether clinical access is paused.
      *
      * @param maintenanceFilter CdsImportMaintenanceFilter clinical maintenance checker
      */
     public void setMaintenanceFilter(CdsImportMaintenanceFilter maintenanceFilter) {
-        if (maintenanceFilter != null) {
-            this.maintenanceFilter = maintenanceFilter;
-        }
+        this.maintenanceFilter = maintenanceFilter;
     }
 
     /** Injects {@link CaseManagementManager} for CAISI program-domain consent checks. */
@@ -139,8 +138,9 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
                 ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER,
                 ResponseDefaultsFilter.CONSENT_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION + "; form-action 'self'");
         response.setContentType("text/html;charset=UTF-8");
+        request.setAttribute("smartLocale", LocaleUtils.resolveBundleLocale(request));
 
-        String correlationId = UUID.randomUUID().toString();
+        String correlationId = RequestNumber.current();
         response.setHeader("X-Correlation-ID", correlationId);
 
         try {

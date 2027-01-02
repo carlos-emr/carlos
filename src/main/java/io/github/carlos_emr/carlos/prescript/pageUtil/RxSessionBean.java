@@ -40,13 +40,13 @@ import io.github.carlos_emr.CarlosProperties;
 
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BooleanSupplier;
 
 public class RxSessionBean implements java.io.Serializable {
     private static final Logger logger = MiscUtils.getLogger();
 
     private String providerNo = null;
     private int demographicNo = 0;
-    private String view = "Active";
 
     private ArrayList<RxPrescriptionData.Prescription> stash = new ArrayList();
     // private ArrayList stash=new ArrayList();
@@ -97,8 +97,8 @@ public class RxSessionBean implements java.io.Serializable {
     }
 
     /**
-     * Adds a source drug id to the ReRx list; {@code saveDrug()} archives a listed source when its
-     * replacement is saved. Callers that stage a copy use {@code RxRePrescribe2Action.recordReRxSource},
+     * Adds a source drug id to the ReRx list; the save archives a listed source when its
+     * replacement is saved. Callers that stage a copy use {@code RxRePrescribeController.stageCopy},
      * which adds an id once.
      *
      * @param s the source drug id
@@ -128,14 +128,6 @@ public class RxSessionBean implements java.io.Serializable {
 
     public void setProviderNo(String RHS) {
         this.providerNo = RHS;
-    }
-
-    public String getView() {
-        return view;
-    }
-
-    public void setView(String view) {
-        this.view = view;
     }
 
     public int getDemographicNo() {
@@ -372,6 +364,19 @@ public class RxSessionBean implements java.io.Serializable {
         stash = new ArrayList();
         stashIndex = -1;
         clearReRxDrugIdList();
+    }
+
+    /**
+     * {@link #clearStash()} if the check agrees. No other window of the patient changes the cards between the two.
+     *
+     * @return the answer of the check
+     */
+    public synchronized boolean clearStashIf(BooleanSupplier check) {
+        boolean clear = check.getAsBoolean();
+        if (clear) {
+            clearStash();
+        }
+        return clear;
     }
 
     /**
@@ -636,7 +641,6 @@ public class RxSessionBean implements java.io.Serializable {
         return new ToStringBuilder(this)
                 .append("providerNo", providerNo)
                 .append("demographicNo", demographicNo)
-                .append("view", view)
                 .append("stash", stash)
                 .append("favIdRandomIdMap", favIdRandomIdMap)
                 .append("stashIndex", stashIndex)

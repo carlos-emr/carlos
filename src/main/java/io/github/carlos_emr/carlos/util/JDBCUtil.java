@@ -52,7 +52,6 @@ import javax.xml.transform.TransformerException;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.utility.xml.DomXml;
 import org.w3c.dom.Document;
@@ -165,9 +164,18 @@ public class JDBCUtil {
         }
     }
 
-    public static void toDataBase(InputStream inputStream, String fileName) throws XmlImportException {
+    /**
+     * Imports a single legacy form XML entry through the supplied import service.
+     *
+     * @param inputStream   InputStream XML content to import
+     * @param fileName      String archive entry name identifying form table, patient, and edit timestamp
+     * @param importService FormXmlImportService executing the transactional import
+     * @throws XmlImportException if parsing, validation, or persistence fails
+     */
+    public static void toDataBase(InputStream inputStream, String fileName, FormXmlImportService importService)
+            throws XmlImportException {
         try {
-            SpringUtils.getBean(FormXmlImportService.class).importEntry(inputStream, fileName);
+            importService.importEntry(inputStream, fileName);
         } catch (RuntimeException e) {
             throw new XmlImportException("Unable to import form XML row", e);
         }
@@ -182,10 +190,19 @@ public class JDBCUtil {
         @Override public String toString() { return "FormImportRequest[redacted]"; }
     }
 
-    /** Parse before persistence; the archive name remains authoritative for patient and edit date. */
-    public static FormImportRequest readImportRequest(InputStream input, String fileName) throws XmlImportException {
+    /**
+     * Parse before persistence; the archive name remains authoritative for patient and edit date.
+     *
+     * @param input            InputStream XML entry content
+     * @param fileName         String archive entry name
+     * @param encounterFormDao EncounterFormDao used to validate non-built-in form table names
+     * @return FormImportRequest parsed target and field values
+     * @throws XmlImportException if the archive name, table, or XML content is invalid
+     */
+    public static FormImportRequest readImportRequest(
+            InputStream input, String fileName, EncounterFormDao encounterFormDao) throws XmlImportException {
         FormImportTarget target = parseImportFileName(fileName);
-        validateImportFormTable(target.formName());
+        validateImportFormTable(target.formName(), encounterFormDao);
         Document document = parseImportDocument(input);
         Map<String, String> values = new LinkedHashMap<>();
         Element root = document.getDocumentElement();
@@ -353,7 +370,8 @@ public class JDBCUtil {
         return value >= '0' && value <= '9';
     }
 
-    static String validateImportFormTable(String formName) throws XmlImportException {
+    static String validateImportFormTable(String formName, EncounterFormDao encounterFormDao)
+            throws XmlImportException {
         if (formName == null) {
             throw new XmlImportException("Unknown encounter form table name");
         }
@@ -361,7 +379,6 @@ public class JDBCUtil {
             return formName;
         }
 
-        EncounterFormDao encounterFormDao = SpringUtils.getBean(EncounterFormDao.class);
         List<?> configuredForms = encounterFormDao.findByFormTable(formName);
         if (configuredForms != null && !configuredForms.isEmpty()) {
             return formName;

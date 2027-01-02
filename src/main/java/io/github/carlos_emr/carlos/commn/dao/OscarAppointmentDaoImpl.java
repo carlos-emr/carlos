@@ -913,18 +913,12 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     }
 
     @Override
-    public List<Appointment> search_otherappt(Date appointmentDate, Date startTime1, Date endTime1, Date startTime2,
-                                              Date startTime3) {
-        String sql = "SELECT a from Appointment a where a.appointmentDate=?1 and ((a.startTime <= ?2 and a.endTime >= ?3) or (a.startTime > ?4 and a.startTime < ?5) ) order by a.providerNo, a.startTime";
-
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, appointmentDate);
-        query.setParameter(2, TimeOfDay.of(startTime1));
-        query.setParameter(3, TimeOfDay.of(endTime1));
-        query.setParameter(4, TimeOfDay.of(startTime2));
-        query.setParameter(5, TimeOfDay.of(startTime3));
-
-        return query.getResultList();
+    public List<Appointment> findOverlapping(Date day, Date firstMinute, Date lastMinute) {
+        return entityManager.createQuery("select a from Appointment a where a.appointmentDate = :day "
+                        + "and a.startTime <= :lastMinute and (a.endTime >= :firstMinute or a.endTime < a.startTime) "
+                        + "order by a.providerNo, a.startTime, a.id", Appointment.class)
+                .setParameter("day", day).setParameter("firstMinute", TimeOfDay.of(firstMinute))
+                .setParameter("lastMinute", TimeOfDay.of(lastMinute)).getResultList();
     }
 
     @Override

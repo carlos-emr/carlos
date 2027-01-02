@@ -41,11 +41,27 @@ class FlowSheetEditorJspRegressionTest {
 
     private static final Path EDIT_FLOWSHEET_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp");
+    private static final Path EDIT_FLOWSHEET_JS =
+            Path.of("src/main/webapp/js/encounter/flowsheet/carlosEditFlowsheet.js");
     private static final Path PRINT_FLOWSHEET_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp");
-    private static final Path UPDATE_FLOWSHEET_JSP = EDIT_FLOWSHEET_JSP.resolveSibling("UpdateFlowsheet.jsp");
+    private static final Path CHART_FLOWSHEET_JSP = PRINT_FLOWSHEET_JSP.resolveSibling("TemplateFlowSheet.jsp");
     private static final Path CHART_FLOWSHEET_PAGE = PRINT_FLOWSHEET_JSP.resolveSibling("TemplateFlowSheetPage.jspf");
+    private static final Path CHART_FLOWSHEET_JS =
+            Path.of("src/main/webapp/js/encounter/flowsheet/carlosTemplateFlowsheet.js");
     private static final Path HEALTH_TRACKER_PAGE = PRINT_FLOWSHEET_JSP.resolveSibling("HealthTrackerPage.jspf");
+    private static final Path PAGE_UTIL_DIR =
+            Path.of("src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil");
+    private static final Path EDIT_FLOWSHEET_ASSEMBLER =
+            PAGE_UTIL_DIR.resolve("CarlosEditFlowsheetViewModelAssembler.java");
+    private static final Path CHART_FLOWSHEET_ASSEMBLER =
+            PAGE_UTIL_DIR.resolve("CarlosTemplateFlowsheetViewModelAssembler.java");
+    private static final Path PRINT_FLOWSHEET_ASSEMBLER =
+            PAGE_UTIL_DIR.resolve("CarlosTemplateFlowsheetPrintViewModelAssembler.java");
+    private static final Path HEALTH_TRACKER_ASSEMBLER =
+            PAGE_UTIL_DIR.resolve("CarlosHealthTrackerViewModelAssembler.java");
+    private static final Path FLOWSHEET_WINDOW_CONTROLLER =
+            PAGE_UTIL_DIR.resolve("FlowsheetWindowController.java");
     private static final Path PACKAGED_FAVICON =
             Path.of("src/main/webapp/images/favicon.ico");
 
@@ -53,8 +69,15 @@ class FlowSheetEditorJspRegressionTest {
     @DisplayName("dynamic customization forms should copy the CSRF token before submission")
     void dynamicCustomizationFormsShouldCopyCsrfTokenBeforeSubmission() throws IOException {
         String jsp = Files.readString(EDIT_FLOWSHEET_JSP, StandardCharsets.UTF_8);
+        String script = Files.readString(EDIT_FLOWSHEET_JS, StandardCharsets.UTF_8);
+        String assembler = Files.readString(EDIT_FLOWSHEET_ASSEMBLER, StandardCharsets.UTF_8);
 
         assertThat(jsp)
+                .contains("/js/encounter/flowsheet/carlosEditFlowsheet.js")
+                .contains("carlos:forJsonAttribute(page.settings)");
+        assertThat(assembler)
+                .contains("The security token is unavailable. Reload this page and try again.");
+        assertThat(script)
                 .contains("input[name=\"CSRF-TOKEN\"]")
                 .contains("csrfInput.name = 'CSRF-TOKEN'")
                 .contains("csrfInput.value = csrfElement.value")
@@ -71,43 +94,78 @@ class FlowSheetEditorJspRegressionTest {
     }
 
     @Test
+    void shouldAskWhomTheFlowsheetIsFor_beforeSavingANewOne() throws IOException {
+        String form = Files.readString(EDIT_FLOWSHEET_JSP.resolveSibling("FlowsheetAdd.jsp"), StandardCharsets.UTF_8)
+                .replaceAll("\\s+", " ");
+        String script = Files.readString(Path.of("src/main/webapp/js/encounter/flowsheet/carlosFlowsheetAdd.js"),
+                StandardCharsets.UTF_8).replaceAll("\\s+", " ");
+        String assembler = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/"
+                        + "CarlosFlowsheetEditorViewModelAssembler.java"), StandardCharsets.UTF_8);
+
+        assertThat(form).containsPattern("<select name=\"scope\"[^>]* required[^>]*> <option value=\"\">")
+                .contains("data-on-click=\"encounter.flowsheetAdd.save\"");
+        assertThat(script).containsSubsequence("function saveFlowsheet()", "reportValidity()", "return;",
+                "settings.saveUrl");
+        assertThat(assembler).contains("\"/admin/FlowsheetAdd\"");
+    }
+
+    @Test
     void shouldListOnlyDisplayableRows_onTheFlowsheetPageAndItsPrint() throws IOException {
         // The rules decide which rows a patient's flowsheet has, so the list is read after they ran.
-        for (Path page : new Path[] {CHART_FLOWSHEET_PAGE, PRINT_FLOWSHEET_JSP}) {
-            assertThat(Files.readString(page, StandardCharsets.UTF_8)).as(page.toString())
-                    .containsSubsequence("mFlowsheet.getMessages(mi);", "mFlowsheet.getDisplayedItems(mi)", "displayed.id()")
+        for (Path assembler : new Path[] {CHART_FLOWSHEET_ASSEMBLER, PRINT_FLOWSHEET_ASSEMBLER}) {
+            assertThat(Files.readString(assembler, StandardCharsets.UTF_8)).as(assembler.toString())
+                    .containsSubsequence("mFlowsheet.getMessages(mi);", "mFlowsheet.getDisplayedItems(mi, measurementTypeBeanHandler)", "displayed.id()")
                     .doesNotContain("mFlowsheet.getVisibleMeasurementList()", "getMeasurementDisplayName(", "getEntryType(");
         }
+        assertThat(Files.readString(CHART_FLOWSHEET_PAGE, StandardCharsets.UTF_8))
+                .contains("items=\"${page.rows}\"");
+        assertThat(Files.readString(PRINT_FLOWSHEET_JSP, StandardCharsets.UTF_8))
+                .contains("items=\"${page.itemRows}\"");
     }
 
     @Test
     void shouldEscapeHeadingsAndFilterByStableCodes_whileSupportingOlderLabelLinks() throws IOException {
-        for (Path page : new Path[] {CHART_FLOWSHEET_PAGE, PRINT_FLOWSHEET_JSP}) {
-            assertThat(Files.readString(page)).as(page.toString())
-                    .containsSubsequence("String rowHeading = displayed.rowHeading(item);",
-                            "<carlos:encode value='<%= rowHeading %>' context=\"html\"/>");
-        }
-        assertThat(Files.readString(CHART_FLOWSHEET_PAGE))
-                .contains("SafeEncode.forHtmlAttribute(rowHeading)")
-                .containsSubsequence("&selectedMeasurement=", "encodeURIComponent(elements[i].value)",
-                        "getParameterValues(\"selectedMeasurement\")", "getParameter(\"selectedItems\")",
+        assertThat(Files.readString(CHART_FLOWSHEET_ASSEMBLER, StandardCharsets.UTF_8))
+                .containsSubsequence("getParameterValues(\"selectedMeasurement\")", "getParameter(\"selectedItems\")",
+                        "String rowHeading = displayed.rowHeading(item);",
                         "selectedCodes.contains(measure)", "selectedLabels.contains(prevName)",
-                        "SafeEncode.forHtmlAttribute(measure)", "prevName.hashCode()");
+                        "rowHeading,", "rowHeading,", "prevName.hashCode()");
+        assertThat(Files.readString(PRINT_FLOWSHEET_ASSEMBLER, StandardCharsets.UTF_8))
+                .containsSubsequence("String rowHeading = displayed.rowHeading(item);", "rowHeading,");
+        assertThat(Files.readString(CHART_FLOWSHEET_PAGE, StandardCharsets.UTF_8))
+                .containsSubsequence("id=\"${carlos:forHtmlAttribute(row.itemId)}\"",
+                        "data-carlos-tooltip-header=\"${carlos:forHtmlAttribute(row.tooltipHeader)}\"",
+                        "value=\"${carlos:forHtmlAttribute(row.itemId)}\"",
+                        "<carlos:encode value=\"${row.rowHeading}\"/>");
+        assertThat(Files.readString(PRINT_FLOWSHEET_JSP, StandardCharsets.UTF_8))
+                .contains("<carlos:encode value=\"${row.heading}\"/>");
+        assertThat(Files.readString(CHART_FLOWSHEET_JSP, StandardCharsets.UTF_8))
+                .contains("/js/encounter/flowsheet/carlosTemplateFlowsheet.js");
+        assertThat(Files.readString(CHART_FLOWSHEET_JS, StandardCharsets.UTF_8))
+                .containsSubsequence("&selectedMeasurement=", "encodeURIComponent(elements[i].value)");
     }
 
     @Test
     void shouldWarnAboutAnUnavailableInput_withoutRevealingHiddenRows() throws IOException {
-        assertThat(Files.readString(HEALTH_TRACKER_PAGE))
-                .containsSubsequence("mType.getEntryType(measure)", "!entry.unavailable() || !hidden.isEmpty()",
-                        "continue;", "if (entry.unavailable())", "encounter.healthtracker.entryUnavailable",
-                        "entry-controls", "fieldName + \"_definition\"", "mtypeBean.getId()",
-                        "if (!entry.unavailable())", "add-box", "history-strip");
+        assertThat(Files.readString(HEALTH_TRACKER_ASSEMBLER, StandardCharsets.UTF_8))
+                .containsSubsequence("mType.getEntryType(measure)", "!entryType.unavailable() || hidden",
+                        "continue;", "String.valueOf(mtypeBean.getId())", "entryType.unavailable()");
+        assertThat(Files.readString(HEALTH_TRACKER_PAGE, StandardCharsets.UTF_8))
+                .containsSubsequence("<c:when test=\"${card.entryUnavailable}\">",
+                        "encounter.healthtracker.entryUnavailable",
+                        "entry-controls",
+                        "name=\"${carlos:forHtmlAttribute(card.fieldName)}_definition\"",
+                        "value=\"${carlos:forHtmlAttribute(card.definitionId)}\"",
+                        "<c:if test=\"${not card.entryUnavailable and page.canWriteFlowsheetBase}\">",
+                        "add-box",
+                        "history-strip");
     }
 
     @Test
     void shouldReadPreventions_beforeTheRemindersAreWorkedOut() throws IOException {
-        for (Path page : new Path[] {CHART_FLOWSHEET_PAGE, PRINT_FLOWSHEET_JSP, HEALTH_TRACKER_PAGE}) {
-            assertThat(Files.readString(page, StandardCharsets.UTF_8)).as(page.toString())
+        for (Path assembler : new Path[] {CHART_FLOWSHEET_ASSEMBLER, PRINT_FLOWSHEET_ASSEMBLER, HEALTH_TRACKER_ASSEMBLER}) {
+            assertThat(Files.readString(assembler, StandardCharsets.UTF_8)).as(assembler.toString())
                     .containsSubsequence("mi.getMeasurements(", "mi.getPreventions(", "mFlowsheet.getMessages(mi);");
         }
     }
@@ -115,28 +173,58 @@ class FlowSheetEditorJspRegressionTest {
     @Test
     void shouldOpenTheFlowsheetOfThisChart_onEveryPageForAPatient() throws IOException {
         // A flowsheet made for one patient or provider is not registered under its name alone.
-        for (Path page : new Path[] {CHART_FLOWSHEET_PAGE, PRINT_FLOWSHEET_JSP, HEALTH_TRACKER_PAGE,
-                EDIT_FLOWSHEET_JSP, UPDATE_FLOWSHEET_JSP}) {
-            assertThat(Files.readString(page, StandardCharsets.UTF_8).replaceAll("\\s+", "")).as(page.toString())
-                    .containsPattern("mFlowsheet=templateConfig\\.getFlowSheet\\(\\w+,\\w+(\\.getLoggedInProviderNo\\(\\))?,"
-                            + "\\w+(\\.\\w+\\(\\w+\\))?,\\w+\\);");
+        String controller = Files.readString(FLOWSHEET_WINDOW_CONTROLLER, StandardCharsets.UTF_8);
+        String[] handlers = {
+                "public String flowsheet(",
+                "public String healthTracker(",
+                "public String print(",
+                "public String customization(",
+                "public String customizedMeasurement("
+        };
+        for (String handler : handlers) {
+            int start = controller.indexOf(handler);
+            assertThat(start).as(handler).isGreaterThanOrEqualTo(0);
+            int nextHandler = controller.indexOf("public String ", start + handler.length());
+            int nextPrivate = controller.indexOf("private ", start + handler.length());
+            int end = controller.length();
+            if (nextHandler > start) {
+                end = Math.min(end, nextHandler);
+            }
+            if (nextPrivate > start) {
+                end = Math.min(end, nextPrivate);
+            }
+            String body = controller.substring(start, end).replaceAll("\\s+", "");
+            assertThat(body).as(handler)
+                    .containsPattern("mFlowsheet=(?:MeasurementTemplateFlowSheetConfig\\.getInstance\\(\\)|templateConfig)"
+                            + "\\.getFlowSheet\\(\\w+,\\w+,\\w+,\\w+\\);");
         }
     }
 
     @Test
     void shouldShowTheSavedChangeNotice_whenCustomFlowsheetRefreshIsPending() throws IOException {
-        assertThat(Files.readString(EDIT_FLOWSHEET_JSP.resolveSibling("FlowsheetAdd.jsp")))
-                .contains("data.refreshPending", "ViewFlowsheetManager' + pending");
-        assertThat(Files.readString(EDIT_FLOWSHEET_JSP.resolveSibling("FlowsheetManager.jsp")))
-                .contains("get('refreshPending')", "!xml.refreshPending", "flowsheet.refreshPending");
+        Path jsDir = Path.of("src/main/webapp/js/encounter/flowsheet");
+        String assembler = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/"
+                        + "CarlosFlowsheetEditorViewModelAssembler.java"), StandardCharsets.UTF_8);
+        assertThat(Files.readString(jsDir.resolve("carlosFlowsheetAdd.js"), StandardCharsets.UTF_8))
+                .contains("data.refreshPending", "settings.managerUrl + pending");
+        assertThat(assembler).contains("ViewFlowsheetManager");
+        assertThat(Files.readString(jsDir.resolve("carlosFlowsheetManager.js"), StandardCharsets.UTF_8))
+                .contains("get('refreshPending')", "!xml.refreshPending");
+        assertThat(Files.readString(EDIT_FLOWSHEET_JSP.resolveSibling("FlowsheetManager.jsp"), StandardCharsets.UTF_8))
+                .contains("flowsheet.refreshPending");
     }
 
     @Test
     void shouldTellTheAdministrator_whenAFlowsheetOrItemCouldNotBeSaved() throws IOException {
-        for (String page : new String[] {"FlowsheetAdd.jsp", "FlowsheetItemEditor.jsp"}) {
-            assertThat(Files.readString(EDIT_FLOWSHEET_JSP.resolveSibling(page), StandardCharsets.UTF_8)).as(page)
-                    .containsSubsequence(".fail(function", "getElementById('save-error').hidden = false",
-                            "id=\"save-error\" role=\"alert\" hidden");
+        Path jsDir = Path.of("src/main/webapp/js/encounter/flowsheet");
+        assertThat(Files.readString(EDIT_FLOWSHEET_JSP.resolveSibling("FlowsheetAdd.jsp"), StandardCharsets.UTF_8))
+                .contains("id=\"save-error\" role=\"alert\" hidden");
+        assertThat(Files.readString(EDIT_FLOWSHEET_JSP.resolveSibling("FlowsheetItemEditor.jsp"), StandardCharsets.UTF_8))
+                .contains("id=\"save-error\" role=\"alert\" hidden");
+        for (String scriptName : new String[] {"carlosFlowsheetAdd.js", "carlosFlowsheetItemEditor.js"}) {
+            assertThat(Files.readString(jsDir.resolve(scriptName), StandardCharsets.UTF_8)).as(scriptName)
+                    .containsSubsequence(".catch(", "getElementById('save-error').hidden = false");
         }
     }
 

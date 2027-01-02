@@ -276,7 +276,7 @@ WHERE demographic_no = '1'
 2. Generate a unique probe token: `PROBE="AUTOSAVE-PROBE-$TIMESTAMP"`.
 3. Type the probe token into the encounter note textarea (element id `caseNote`).
 4. Wait **≥ 7 seconds** so the 5-second autosave timer fires and `autoSave()` POSTs
-   to `/oscar/CaseManagementEntry?method=autosave`. The "draft saved" timestamp
+   to `/carlos/CaseManagementEntrySaveDraft`. The "draft saved" timestamp
    should appear next to the textarea (`#autosaveTime`).
 
 **Screenshot**: `test-6-23-probe-typed-autosaved.png`
@@ -303,10 +303,9 @@ ORDER BY update_date DESC LIMIT 1;" | grep -q "$PROBE" \
    the test drives the navigation explicitly).
 
 **Screenshot**: `test-6-24-exit-without-save.png`
-**Expected**: Tab returned to dashboard/patient search; no network POST with
-`method=cancel` was issued (verify via `browser_network_requests` — assert the
-request list contains no entry whose URL includes `CaseManagementEntry` AND whose
-body contains `method=cancel`).
+**Expected**: Tab returned to dashboard/patient search; no network POST to
+`/carlos/CaseManagementEntryDiscardDraft` was issued (verify via
+`browser_network_requests`).
 
 **DB assertion** (required for this step — the behavioral contract of #1873):
 ```bash
@@ -331,13 +330,13 @@ ORDER BY update_date DESC LIMIT 1;" | grep -q "$PROBE" \
 
 #### Step 26: Negative control — explicit Cancel still clears the draft
 **Purpose**: Prove the explicit Cancel button (not the Exit / `closeEnc` path) still
-invokes `method=cancel` → `deleteTmpSave`. This guards against over-correcting and
+posts to `/CaseManagementEntryDiscardDraft`, which deletes the draft of this editor. This guards against over-correcting and
 breaking intentional cancel behavior.
 
 **Action**:
 1. In the restored encounter, click the explicit **Cancel** button (the one defined
-   at `src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp:462`, which
-   sets `frm.method.value='cancel'` and submits the form).
+   in `src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp`, which
+   submits the form to `/CaseManagementEntryDiscardDraft`).
 2. Accept any resulting dialog.
 
 **Screenshot**: `test-6-26-cancel-button-clears.png`

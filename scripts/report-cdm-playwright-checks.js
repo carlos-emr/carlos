@@ -20,16 +20,16 @@ const { throwawayLoginFixture } = require('./lib/throwaway-login-fixture');
 const SETUP_ROUTE = '/oscarReport/oscarMeasurements/SetupSelectCDMReport';
 const INSTRUCTION = 'fixture reading';
 
-async function openScreen(s, group, forward) {
+async function openScreen(s, group, screen) {
   const page = await s.context.newPage();
   await h.gotoApp(page, s.config.baseUrl, SETUP_ROUTE);
   await h.assertNotErrorPage(page, 'CDM report entry page');
   await page.locator('select[name="value(CDMgroup)"]').selectOption(group);
   await Promise.all([
-    page.waitForURL(/\/oscarReport\/oscarMeasurements\/SelectCDMReport(?:$|[?#])/),
-    page.locator(`input[type="button"][onclick*="set('${forward}')"]`).click(),
+    page.waitForURL(url => url.pathname.endsWith(`/oscarReport/oscarMeasurements/${screen}`)),
+    page.locator(`input[type="submit"][formaction$="/oscarReport/oscarMeasurements/${screen}"]`).click(),
   ]);
-  await h.assertNotErrorPage(page, `CDM ${forward} screen`);
+  await h.assertNotErrorPage(page, `CDM ${screen} screen`);
   return page;
 }
 
@@ -98,20 +98,20 @@ async function workflow(s) {
   h.assert(sql.value(`SELECT COUNT(*) FROM measurements WHERE type=${q(type)}`) === '4', 'The reading fixtures were not created');
   const [narrowStart, narrowEnd] = sql.rows('SELECT CURDATE() - INTERVAL 45 DAY, CURDATE() - INTERVAL 20 DAY')[0];
   const line = `${type} ${INSTRUCTION} -> `;
-  async function secondGroupTab(forward) {
+  async function secondGroupTab(screen) {
     const other = sql.value(`SELECT name FROM measurementGroup WHERE name<>${q(group)} ORDER BY name LIMIT 1`);
     h.assert(other, 'A second CDM group is needed for the shared-session controls');
-    return openScreen(s, other, forward);
+    return openScreen(s, other, screen);
   }
 
   await s.step('"Patients who met guideline" counts the latest in-window reading of each owned patient (> 6: 1 of 2)', async () => {
-    const page = await openScreen(s, group, 'patientWhoMetGuideline');
+    const page = await openScreen(s, group, 'PatientsMetGuidelineCDMReport');
     const row = await rowOf(page, 'measurementType', type);
     await page.locator('input[name="patientSeenCheckbox"]').uncheck();
     await page.locator(`input[name="guidelineCheckbox"][value="${row}"]`).check();
     await page.locator('input[name="guidelineB"]').nth(row).fill('6');
     await page.locator(`input[name="value(aboveBelow${row})"][value=">"]`).check();
-    const otherTab = await secondGroupTab('patientWhoMetGuideline');
+    const otherTab = await secondGroupTab('PatientsMetGuidelineCDMReport');
     const text = await generate(page, 'InitializePatientsMetGuidelineCDMReport');
     const [met, total] = counts(text, line, 'met-guideline');
     h.assert(met === 1 && total === 2, `Met guideline > 6 counted ${met} of ${total}; SQL fixtures give 1 of 2`);
@@ -120,7 +120,7 @@ async function workflow(s) {
   });
 
   await s.step('"Patients who met guideline" honours the date window (one owned patient in range, below 6)', async () => {
-    const page = await openScreen(s, group, 'patientWhoMetGuideline');
+    const page = await openScreen(s, group, 'PatientsMetGuidelineCDMReport');
     const row = await rowOf(page, 'measurementType', type);
     await page.locator('input[name="patientSeenCheckbox"]').uncheck();
     await page.locator(`input[name="guidelineCheckbox"][value="${row}"]`).check();
@@ -135,7 +135,7 @@ async function workflow(s) {
   });
 
   await s.step('"Patients in abnormal range" 3 to 5 counts only the owned patient whose latest reading is 4 (1 of 2)', async () => {
-    const page = await openScreen(s, group, 'patientInAbnormalRange');
+    const page = await openScreen(s, group, 'PatientsInAbnormalRangeCDMReport');
     const row = await rowOf(page, 'measurementTypeC', type);
     for (const [field, label] of [['upperBound', 'Upper Bound'], ['lowerBound', 'Lower Bound']]) {
       h.assert(await page.getByRole('columnheader', {name: label, exact: true}).count() === 1,
@@ -148,7 +148,7 @@ async function workflow(s) {
     await page.locator(`input[name="abnormalCheckbox"][value="${row}"]`).check();
     await page.locator('input[name="lowerBound"]').nth(row).fill('3');
     await page.locator('input[name="upperBound"]').nth(row).fill('5');
-    const otherTab = await secondGroupTab('patientInAbnormalRange');
+    const otherTab = await secondGroupTab('PatientsInAbnormalRangeCDMReport');
     const text = await generate(page, 'InitializePatientsInAbnormalRangeCDMReport');
     const [inRange, total] = counts(text, `${line}From 3 to 5: `, 'abnormal-range');
     h.assert(inRange === 1 && total === 2, `Abnormal range 3..5 counted ${inRange} of ${total}; SQL fixtures give 1 of 2`);
@@ -158,13 +158,13 @@ async function workflow(s) {
 
   // Invalid dates return the same authorized form with escaped validation feedback.
   const invalidDate = [
-    ['patientWhoMetGuideline', 'measurementType', 'guidelineCheckbox', 'startDateB', 'InitializePatientsMetGuidelineCDMReport'],
-    ['patientInAbnormalRange', 'measurementTypeC', 'abnormalCheckbox', 'startDateC', 'InitializePatientsInAbnormalRangeCDMReport'],
-    ['freqencyOfReleventTests', 'measurementTypeD', 'frequencyCheckbox', 'startDateD', 'InitializeFrequencyOfRelevantTestsCDMReport'],
+    ['PatientsMetGuidelineCDMReport', 'measurementType', 'guidelineCheckbox', 'startDateB', 'InitializePatientsMetGuidelineCDMReport'],
+    ['PatientsInAbnormalRangeCDMReport', 'measurementTypeC', 'abnormalCheckbox', 'startDateC', 'InitializePatientsInAbnormalRangeCDMReport'],
+    ['FrequencyOfRelevantTestsCDMReport', 'measurementTypeD', 'frequencyCheckbox', 'startDateD', 'InitializeFrequencyOfRelevantTestsCDMReport'],
   ];
   await s.step('an invalid start date returns each CDM form with its error, owned row, and no report', async () => {
-    for (const [forward, prefix, checkbox, dateField, route] of invalidDate) {
-      const page = await openScreen(s, group, forward);
+    for (const [screen, prefix, checkbox, dateField, route] of invalidDate) {
+      const page = await openScreen(s, group, screen);
       const row = await rowOf(page, prefix, type);
       for (const field of ['startDateA', `${dateField}[${row}]`, `${dateField.replace('start', 'end')}[${row}]`]) {
         const calendar = page.locator(`button[onclick*="type=${field}&"]`);
@@ -188,12 +188,12 @@ async function workflow(s) {
         await popup.close();
       }
       await page.locator(`input[name="${checkbox}"][value="${row}"]`).check();
-      if (forward === 'patientWhoMetGuideline') await page.locator('input[name="guidelineB"]').nth(row).fill('6');
-      if (forward === 'patientInAbnormalRange') {
+      if (screen === 'PatientsMetGuidelineCDMReport') await page.locator('input[name="guidelineB"]').nth(row).fill('6');
+      if (screen === 'PatientsInAbnormalRangeCDMReport') {
         await page.locator('input[name="lowerBound"]').nth(row).fill('3');
         await page.locator('input[name="upperBound"]').nth(row).fill('5');
       }
-      if (forward === 'freqencyOfReleventTests') {
+      if (screen === 'FrequencyOfRelevantTestsCDMReport') {
         for (const name of ['exactly', 'moreThan', 'lessThan']) await page.locator(`input[name="${name}"]`).nth(row).fill('1');
       }
       await page.locator('input[name="patientSeenCheckbox"]').uncheck();
@@ -201,7 +201,7 @@ async function workflow(s) {
       const instruction = page.locator(`input[type="checkbox"][name^="value(${instructionPrefix}${row}"]`).first();
       const instructionName = await instruction.getAttribute('name');
       await instruction.uncheck();
-      if (forward === 'patientWhoMetGuideline') {
+      if (screen === 'PatientsMetGuidelineCDMReport') {
         await page.locator(`input[name="value(aboveBelow${row})"][value="<"]`).check();
       }
       await page.locator(`input[name="${dateField}"]`).nth(row).fill('not-a-date');
@@ -223,13 +223,13 @@ async function workflow(s) {
       h.assert(await page.locator(`input[name="${checkbox}"][value="${row}"]`).isChecked(), `${route} cleared the selected report row`);
       h.assert(!(await page.locator('input[name="patientSeenCheckbox"]').isChecked()), `${route} reselected the patient count`);
       h.assert(!(await page.locator(`input[name="${instructionName}"]`).isChecked()), `${route} reselected an omitted instruction`);
-      const numbers = forward === 'patientWhoMetGuideline' ? [['guidelineB', '6']]
-        : forward === 'patientInAbnormalRange' ? [['lowerBound', '3'], ['upperBound', '5']]
+      const numbers = screen === 'PatientsMetGuidelineCDMReport' ? [['guidelineB', '6']]
+        : screen === 'PatientsInAbnormalRangeCDMReport' ? [['lowerBound', '3'], ['upperBound', '5']]
           : [['exactly', '1'], ['moreThan', '1'], ['lessThan', '1']];
       for (const [name, value] of numbers) {
         h.assert(await page.locator(`input[name="${name}"]`).nth(row).inputValue() === value, `${route} lost ${name}`);
       }
-      if (forward === 'patientWhoMetGuideline') {
+      if (screen === 'PatientsMetGuidelineCDMReport') {
         h.assert(await page.locator(`input[name="value(aboveBelow${row})"][value="<"]`).isChecked(), `${route} lost the comparison`);
       }
       await page.close();
@@ -237,7 +237,7 @@ async function workflow(s) {
   });
 
   await s.step('"frequency of relevant tests" and "patients seen" equal SQL', async () => {
-    const page = await openScreen(s, group, 'freqencyOfReleventTests');
+    const page = await openScreen(s, group, 'FrequencyOfRelevantTestsCDMReport');
     const row = await rowOf(page, 'measurementTypeD', type);
     const [start, end] = await Promise.all(['startDateA', 'endDateA'].map(name => page.locator(`input[name="${name}"]`).inputValue()));
     const seenSql = `SELECT COUNT(DISTINCT demographicNo) FROM measurements
@@ -246,7 +246,7 @@ async function workflow(s) {
     await page.locator('input[name="exactly"]').nth(row).fill('2');
     await page.locator('input[name="moreThan"]').nth(row).fill('0');
     await page.locator('input[name="lessThan"]').nth(row).fill('1');
-    const otherTab = await secondGroupTab('freqencyOfReleventTests');
+    const otherTab = await secondGroupTab('FrequencyOfRelevantTestsCDMReport');
     const seenBefore = Number(sql.value(seenSql));
     const text = await generate(page, 'InitializeFrequencyOfRelevantTestsCDMReport');
     const seenAfter = Number(sql.value(seenSql));
@@ -291,10 +291,10 @@ async function workflow(s) {
     const otherGroup = sql.value(`SELECT name FROM measurementGroup WHERE name<>${q(group)} ORDER BY name LIMIT 1`);
     h.assert(otherGroup, 'A second CDM group is needed for the cross-tab conversion control');
     for (const field of ['exactly', 'moreThan', 'lessThan']) {
-      const authorized = await openScreen(s, group, 'freqencyOfReleventTests');
+      const authorized = await openScreen(s, group, 'FrequencyOfRelevantTestsCDMReport');
       const row = await rowOf(authorized, 'measurementTypeD', type);
       const formContext = await authorized.locator('input[name="cdmFormContext"]').inputValue();
-      const otherTab = await openScreen(s, otherGroup, 'freqencyOfReleventTests');
+      const otherTab = await openScreen(s, otherGroup, 'FrequencyOfRelevantTestsCDMReport');
       try {
         await authorized.locator('input[name="patientSeenCheckbox"]').uncheck();
         await authorized.locator(`input[name="frequencyCheckbox"][value="${row}"]`).check();
@@ -321,7 +321,7 @@ async function workflow(s) {
         await authorized.close();
       }
     }
-    const authorized = await openScreen(s, group, 'freqencyOfReleventTests');
+    const authorized = await openScreen(s, group, 'FrequencyOfRelevantTestsCDMReport');
     const authorizedToken = await authorized.locator('input[name="CSRF-TOKEN"]').first().inputValue();
     const stale = await s.context.request.post(h.appUrl(s.config.baseUrl, route), {
       form: {'CSRF-TOKEN': authorizedToken, exactly: 'not-an-integer'}, maxRedirects: 0,

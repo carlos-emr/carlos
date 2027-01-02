@@ -33,7 +33,7 @@
  *      screenshots to PREAUTH_DOS_SCREENSHOT_DIR.
  *   6. JavaMelody JSP timing (#6588 review): when PREAUTH_DOS_MONITORING_URL names the
  *      loopback-only Tomcat /monitoring endpoint, opening the signed-in schedule raises
- *      JavaMelody's hit count for that one view (/WEB-INF/jsp/provider/providercontrol),
+ *      JavaMelody's hit count for its view (/WEB-INF/jsp/provider/appointmentprovideradminday),
  *      proving CarlosMonitoringFilter kept JSP timing while it still
  *      never reads request bodies. /monitoring is refused at the nginx edge, so this step needs
  *      the direct loopback Tomcat URL; without it the result reports jspTiming "not-configured".
@@ -76,7 +76,7 @@ function setCookieNames(response) {
 /**
  * Reads JavaMelody's JSP counter and returns its total hits and the timed JSP views.
  * part=counterSummaryPerClass&counter=jsp exports that one counter as a list of requests
- * (aggregated by view, so "/WEB-INF/jsp/provider/providercontrol.jsp" is listed without
+ * (aggregated by view, so "/WEB-INF/jsp/provider/appointmentprovideradminday.jsp" is listed without
  * ".jsp"). Not the whole-collector export: it also serializes cache statistics and fails
  * part-way through without Ehcache, which the WAR does not ship. format=gson, not format=json:
  * JavaMelody's json format needs XStream, which the WAR does not ship either.
@@ -240,14 +240,14 @@ async function main(state = {}) {
 
   await screenshot(signedInPage, screenshotDir, 'authenticated-clinical-home');
 
-  // #6588 review: JavaMelody must still time the JSP Struts forwards to for a signed-in page.
+  // #6588 review: JavaMelody must still time the JSP a signed-in page is drawn with.
   // Count one known view before and after this session renders it, so neither the anonymous
   // login page nor an older entry for the view can satisfy the check. An anonymous request
   // context reads the counter: the loopback restriction and the monitoring account admit it,
   // never a clinical session.
   let jspTiming = 'not-configured';
   if (monitoringUrl) {
-    const view = '/WEB-INF/jsp/provider/providercontrol';
+    const view = '/WEB-INF/jsp/provider/appointmentprovideradminday';
     const before = (await jspCounterSnapshot(anon, monitoringUrl, monitoringUser, monitoringPassword)).get(view) || 0;
     const schedule = await signedInPage.goto(app('/provider/providercontrol'), { waitUntil: 'domcontentloaded' });
     assert(schedule && schedule.status() === 200,

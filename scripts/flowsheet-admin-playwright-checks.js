@@ -267,8 +267,8 @@ async function cleanupCreatedRowsThroughApplication() {
   }
   for (const row of rows) {
     sql(`DELETE FROM flowsheet_customization WHERE flowsheet='${escapeSql(row.name)}'`);
-    const response = await browserContext.request.post(appUrl('/admin/Flowsheet'), {
-      form: { method: 'deleteFlowsheet', id: row.id, 'CSRF-TOKEN': csrfToken },
+    const response = await browserContext.request.post(appUrl('/admin/FlowsheetDelete'), {
+      form: { id: row.id, 'CSRF-TOKEN': csrfToken },
       timeout: 30000,
     });
     if (!response.ok()) {
@@ -289,10 +289,9 @@ async function restoreVisibilityToggleThroughApplication() {
     throw new Error('Cannot restore the flowsheet visibility test without an authenticated browser context and CSRF token');
   }
   const response = await browserContext.request.post(
-    appUrl('/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomAction'),
+    appUrl('/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomRestoreMeasurement'),
     {
       form: {
-        method: 'restore',
         flowsheet: VISIBILITY_FLOWSHEET,
         measurement: VISIBILITY_MEASUREMENT,
         'CSRF-TOKEN': csrfToken,
@@ -416,10 +415,10 @@ async function createFlowsheet(page) {
       return request.isNavigationRequest()
         && request.method() === 'POST'
         && isWithinConfiguredApp(url)
-        && url.pathname.endsWith('/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomAction');
+        && url.pathname.endsWith('/encounter/oscarMeasurements/adminFlowsheet/CreateFlowsheet');
     }, { timeout: 30000 }),
     page.waitForURL((url) => isWithinConfiguredApp(url)
-      && url.pathname.endsWith('/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomAction'), {
+      && url.pathname.endsWith('/encounter/oscarMeasurements/adminFlowsheet/CreateFlowsheet'), {
       waitUntil: 'domcontentloaded',
       timeout: 30000,
     }),
@@ -486,24 +485,27 @@ async function editFromManager(page, rowText, label) {
   await assertEditor(page, label, response);
 }
 
-async function submitVisibilityToggle(page, row, linkTitle, label) {
-  const [response] = await Promise.all([
-    page.waitForResponse((candidate) => {
-      const request = candidate.request();
-      const url = new URL(candidate.url());
-      return request.isNavigationRequest()
-        && request.method() === 'POST'
-        && isWithinConfiguredApp(url)
-        && url.pathname.endsWith('/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomAction');
-    }, { timeout: 30000 }),
+/** The change is a POST; the editor that opens after it is a page of its own, so a reload changes nothing. */
+async function submitVisibilityToggle(page, row, linkTitle, change, label) {
+  const answer = (method, address) => page.waitForResponse((candidate) => {
+    const request = candidate.request();
+    const url = new URL(candidate.url());
+    return request.isNavigationRequest()
+      && request.method() === method
+      && isWithinConfiguredApp(url)
+      && url.pathname.endsWith(`/encounter/oscarMeasurements/adminFlowsheet/${address}`);
+  }, { timeout: 30000 });
+  const [response, editor] = await Promise.all([
+    answer('POST', change),
+    answer('GET', 'ViewEditFlowsheet'),
     row.getByTitle(linkTitle).click(),
   ]);
-  await response.finished();
+  await editor.finished();
   await page.waitForLoadState('domcontentloaded', { timeout: 30000 });
-  if (response.status() !== 200) {
-    throw new Error(`${label} returned HTTP ${response.status()}`);
+  if (response.status() !== 302 || editor.status() !== 200) {
+    throw new Error(`${label} returned HTTP ${response.status()}, its editor HTTP ${editor.status()}`);
   }
-  checks.push({ label, status: response.status(), url: response.url() });
+  checks.push({ label, status: editor.status(), url: editor.url() });
 }
 
 async function verifyMeasurementVisibilityToggle(page) {
@@ -522,11 +524,11 @@ async function verifyMeasurementVisibilityToggle(page) {
 
   visibilityCustomizationBaselineIds = visibilityCustomizationIds();
   visibilityToggleNeedsRestore = true;
-  await submitVisibilityToggle(page, row, 'Hide this measurement', 'measurement-hide');
+  await submitVisibilityToggle(page, row, 'Hide this measurement', 'FlowSheetCustomHideMeasurement', 'measurement-hide');
   row = page.locator('tbody tr').filter({ hasText: /drinks.*week/i }).first();
   await row.getByTitle('Show this measurement').waitFor({ state: 'visible', timeout: 30000 });
 
-  await submitVisibilityToggle(page, row, 'Show this measurement', 'measurement-restore');
+  await submitVisibilityToggle(page, row, 'Show this measurement', 'FlowSheetCustomRestoreMeasurement', 'measurement-restore');
   visibilityToggleNeedsRestore = false;
   row = page.locator('tbody tr').filter({ hasText: /drinks.*week/i }).first();
   await row.getByTitle('Hide this measurement').waitFor({ state: 'visible', timeout: 30000 });

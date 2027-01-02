@@ -139,9 +139,29 @@ test('date range queues notes whose observation dates use the chart locale', () 
   assert.deepEqual(queued, ['11']);
 });
 
+for (const [kind, observationDate, expected] of [
+  ['with a date typed without its time', {value: ' 02-Oct-2026 '}, ['0-open']],
+  ['outside the range', {value: '04-Oct-2026 09:30'}, []],
+  ['without a field for its date', null, []],
+]) {
+  test(`date range and an open note ${kind}`, () => {
+    const {context, elements} = setup('', 2);
+    elements.nc2 = {down: () => ({id: 'n0-open'})};
+    elements['print0-open'] = {id: 'print0-open'};
+    elements.observationDate = observationDate;
+    const queued = [];
+    context.noteIsQeued = () => -1;
+    context.addPrintQueue = id => queued.push(id);
+    context.alert = () => assert.fail('A valid range must not alert');
+    vm.runInContext(functions('printDateRange', 'printSetup'), context);
+    assert.equal(context.printDateRange(), true);
+    assert.deepEqual(queued, expected);
+  });
+}
+
 test('Today formats the server day through both localized calendars', () => {
   const {context, elements} = setup('');
-  elements.serverDate = {value: 'irrelevant localized server text', getAttribute: () => '2026-01-03'};
+  elements.serverDate = {value: 'irrelevant localized server text', dataset: {printDate: '2026-01-03'}};
   const calls = [];
   for (const id of ['printStartDate', 'printEndDate']) {
     elements[id]._flatpickr = {setDate: (...args) => calls.push([id, ...args])};
@@ -162,26 +182,32 @@ for (const previousTarget of [null, 'existing-editor-target']) {
     elements.printopDates.checked = false;
     elements.printopAll.checked = false;
     let target = previousTarget;
+    let action = '/carlos/CaseManagementEntrySave';
     const submissions = [];
     const timers = [];
     const form = {
-      method: {}, pStartDate: {}, pEndDate: {}, pType: {},
-      getAttribute: () => target,
-      setAttribute(name, value) { assert.equal(name, 'target'); target = value; },
+      pStartDate: {}, pEndDate: {}, pType: {},
+      getAttribute: name => (name === 'action' ? action : target),
+      setAttribute(name, value) {
+        if (name === 'action') { action = value; return; }
+        assert.equal(name, 'target');
+        target = value;
+      },
       removeAttribute(name) { assert.equal(name, 'target'); target = null; },
-      submit() { submissions.push({target, release: context.needToReleaseLock}); },
+      submit() { submissions.push({target, action, release: context.needToReleaseLock}); },
     };
     context.document.forms = {caseManagementEntryForm: form};
-    context.chartActionUrl = () => '/carlos/CaseManagementEntry';
+    context.ctx = '/carlos';
     context.needToReleaseLock = true;
     context.setTimeout = callback => timers.push(callback);
     vm.runInContext(functions('printNotes', 'printToday'), context);
     for (let print = 0; print < 3; print++) {
       assert.equal(context.printNotes(), false);
       assert.equal(target, previousTarget);
+      assert.equal(action, '/carlos/CaseManagementEntrySave', 'The next save must not go to the print');
     }
     for (const timer of timers) timer();
-    assert.deepEqual(submissions, Array(3).fill({target: '_blank', release: true}));
+    assert.deepEqual(submissions, Array(3).fill({target: '_blank', action: '/carlos/CaseManagementEntryPrint', release: true}));
     assert.equal(context.needToReleaseLock, true, 'Printing must retain normal navigation lock release');
   });
 }
@@ -191,17 +217,19 @@ test('a failed print submission restores the form without changing an existing l
   elements.printopDates.checked = false;
   elements.printopAll.checked = false;
   let target = 'existing-editor-target';
+  let action = '/carlos/CaseManagementEntrySave';
   context.document.forms = {caseManagementEntryForm: {
-    method: {}, pStartDate: {}, pEndDate: {}, pType: {},
-    getAttribute: () => target,
-    setAttribute(name, value) { target = value; },
+    pStartDate: {}, pEndDate: {}, pType: {},
+    getAttribute: name => (name === 'action' ? action : target),
+    setAttribute(name, value) { if (name === 'action') action = value; else target = value; },
     removeAttribute() { target = null; },
     submit() { throw new Error('Submission failed'); },
   }};
-  context.chartActionUrl = () => '/carlos/CaseManagementEntry';
+  context.ctx = '/carlos';
   context.needToReleaseLock = false;
   vm.runInContext(functions('printNotes', 'printToday'), context);
   assert.throws(() => context.printNotes(), /Submission failed/);
   assert.equal(target, 'existing-editor-target');
+  assert.equal(action, '/carlos/CaseManagementEntrySave');
   assert.equal(context.needToReleaseLock, false);
 });

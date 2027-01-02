@@ -45,17 +45,15 @@ import org.springframework.transaction.annotation.Transactional;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Integration test for {@link BillingOnErrorReportService}, exercising the
- * Action → Service → DAO chain end-to-end against H2 with the real
- * Hibernate/JPA wiring.
+ * Integration test for {@link BillingOnErrorReportService} and its DAO against
+ * H2 with the real Hibernate/JPA wiring.
  *
  * <p>Specifically pins the post-{@code S-C} contract on
  * {@link BillingOnErrorReportService#updateErrorReportStatus(String, String)}:
- * the method now returns {@code true} only when a row was actually mutated,
- * so the UI's "checked" / "uncheck" AJAX response no longer lies to the
- * provider when the row id has been deleted out from under them. The
- * surrounding 2Action surfaces a 404 in the false branch — verified at the
- * unit level; this test pins the service-layer half.</p>
+ * the method returns {@code true} only when a row was actually changed, so
+ * the page's "checked" / "uncheck" answer does not lie to the provider when
+ * somebody has deleted the row in the meantime. On {@code false} the
+ * controller answers 404, which its unit test verifies.</p>
  *
  * @since 2026-04-29
  */
@@ -148,8 +146,7 @@ public class BillingOnErrorReportServiceIntegrationTest extends CarlosTestBase {
     void shouldPersistStatusChange_whenRecordExists() {
         BillingONEAReport seeded = persistEAReport('N');
 
-        boolean updated = service.updateErrorReportStatus(
-                String.valueOf(seeded.getId()), "Y");
+        boolean updated = service.updateErrorReportStatus(seeded.getId(), "Y");
 
         assertThat(updated)
                 .as("updateErrorReportStatus should return true on a real row")
@@ -169,11 +166,11 @@ public class BillingOnErrorReportServiceIntegrationTest extends CarlosTestBase {
     @DisplayName("should return false and not throw when record id does not exist")
     void shouldReturnFalse_whenRecordIdDoesNotExist() {
         // No row seeded — pick an id that won't collide.
-        boolean updated = service.updateErrorReportStatus("999999999", "Y");
+        boolean updated = service.updateErrorReportStatus(999999999, "Y");
 
         assertThat(updated)
                 .as("updateErrorReportStatus must return false on a missing id "
-                        + "so the action surfaces a 404 instead of a misleading "
+                        + "so the page answers 404 instead of a misleading "
                         + "\"checked\" AJAX response")
                 .isFalse();
     }

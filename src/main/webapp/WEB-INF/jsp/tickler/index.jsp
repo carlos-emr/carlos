@@ -28,15 +28,19 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<html>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
     <title>Untitled Document</title>
 </head>
 
-<body bgcolor="#FFFFFF">
+<body class="bg-white">
 You got something wrong! ^=^
 </body>
 </html>

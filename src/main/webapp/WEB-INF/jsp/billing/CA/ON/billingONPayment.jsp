@@ -23,41 +23,30 @@
 <%--
   Purpose: Supports billingONPayment in the Ontario billing workflow.
   Expected request model data includes: paymentModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<!DOCTYPE html>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="oscar.billing.paymentReceived.title"/></title>
 
-    <script type="text/javascript" src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="${pageContext.request.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-    <script src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js"></script>
-
-    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-    <link href="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/fontawesome-all.min.css">
-
-    <script type="text/javascript">
-        function popupPage(vheight, vwidth, varpage) {
-            var page = "" + varpage;
-            windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0";
-            var popup = window.open(page, "billcorrection", windowprops);
-            if (popup != null) {
-                if (popup.opener == null) {
-                    popup.opener = self;
-                }
-                popup.focus();
-            }
-        }
-    </script>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+    <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingONPayment.js" defer="defer"/>
 
     <style>
         table td, th {
@@ -69,7 +58,7 @@
 <body>
 <h3><fmt:message key="admin.admin.paymentReceived"/></h3>
 
-<div class="container-fluid">
+<div class="container-fluid" data-start="billing.payment">
     <span class="float-end"><carlos:encode value="${paymentModel.today}" context="html"/></span>
 
     <div class="row card card-body bg-body-tertiary">
@@ -156,8 +145,10 @@
             <tr class="<carlos:encode value='${ra.rowColor}' context='htmlAttribute'/>">
                 <c:choose>
                 <c:when test="${ra.firstRowForBill}">
-                <td style="text-align:center"><a href="#"
-                                                 onclick="popupPage(700,700,'${pageContext.request.contextPath}/billing/CA/ON/BillingONCorrection?billing_no=<carlos:encode value='${ra.billingNo}' context='javaScript'/>');return false;"><carlos:encode value="${ra.billingNo}" context="html"/>
+                <td style="text-align:center"><a href="${pageContext.request.contextPath}/billing/CA/ON/BillingONCorrection?billing_no=${carlos:forUriComponent(ra.billingNo)}"
+                                                 data-on-click="open-window"
+                                                 data-window="billcorrection"
+                                                 data-window-size="700x700"><carlos:encode value="${ra.billingNo}" context="html"/>
                 </a></td>
                 </c:when>
                 <c:otherwise>
@@ -170,8 +161,10 @@
                 </td>
                 <c:choose>
                 <c:when test="${ra.firstRowForBill}">
-                <td style="text-align:center"><a href="#"
-                                                 onclick="popupPage(800,740,'${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=<carlos:encode value='${ra.demographicNo}' context='javaScript'/>');return false;"><carlos:encode value="${ra.demographicName}" context="html"/>
+                <td style="text-align:center"><a href="${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(ra.demographicNo)}"
+                                                 data-on-click="open-window"
+                                                 data-window="billcorrection"
+                                                 data-window-size="740x800"><carlos:encode value="${ra.demographicName}" context="html"/>
                 </a></td>
                 </c:when>
                 <c:otherwise>
@@ -278,8 +271,10 @@
             <tr class="<carlos:encode value='${tp.rowColor}' context='htmlAttribute'/>">
                 <c:choose>
                 <c:when test="${not paymentModel.thisProviderOnly}">
-                <td style="text-align:center"><a href="#"
-                                                 onclick="popupPage(700,700,'${pageContext.request.contextPath}/billing/CA/ON/BillingONCorrection?billing_no=<carlos:encode value='${tp.billingNo}' context='javaScript'/>');return false;"><carlos:encode value="${tp.billingNo}" context="html"/>
+                <td style="text-align:center"><a href="${pageContext.request.contextPath}/billing/CA/ON/BillingONCorrection?billing_no=${carlos:forUriComponent(tp.billingNo)}"
+                                                 data-on-click="open-window"
+                                                 data-window="billcorrection"
+                                                 data-window-size="700x700"><carlos:encode value="${tp.billingNo}" context="html"/>
                 </a></td>
                 </c:when>
                 <c:otherwise>
@@ -289,8 +284,10 @@
                 </c:choose>
                 <td style="text-align:center"><carlos:encode value="${tp.billingDate}" context="html"/>
                 </td>
-                <td style="text-align:center"><a href="#"
-                                                 onclick="popupPage(800,740,'${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=<carlos:encode value='${tp.demographicNo}' context='javaScript'/>');return false;"><carlos:encode value="${tp.demographicName}" context="html"/>
+                <td style="text-align:center"><a href="${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(tp.demographicNo)}"
+                                                 data-on-click="open-window"
+                                                 data-window="billcorrection"
+                                                 data-window-size="740x800"><carlos:encode value="${tp.demographicName}" context="html"/>
                 </a></td>
                 <c:forEach var="it" items="${tp.items}" varStatus="itSt">
                     <c:if test="${not itSt.first}">
@@ -363,11 +360,6 @@
 
     </div><!--row-->
 </div><!--container-->
-
-<script type="text/javascript">
-    flatpickr("#startDateText", {dateFormat: "Y-m-d", allowInput: true});
-    flatpickr("#endDateText", {dateFormat: "Y-m-d", allowInput: true});
-</script>
 
 </body>
 </html>

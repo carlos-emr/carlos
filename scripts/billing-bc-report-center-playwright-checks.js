@@ -29,8 +29,7 @@
  * is added for the run. It shows in every user's report-provider lists, so the check runs EXCLUSIVE. The throwaway
  * login holds one owned role. Cleanup deletes the bills (registerOwnedBcBillCleanup), the appointments, the
  * report-provider row it added, the role and the login, and asserts they are gone.
- * Expected (see the manifest notes): on release/2026.08 the refusal step fails until #4940 is fixed (the billing
- * package maps no SecurityException, so the refusal is a 500 error page).
+ * The refusal has to be the application's own 403 page, not a 500 error page (#4940).
  */
 const { randomInt } = require('node:crypto');
 const h = require('./lib/playwright-harness');

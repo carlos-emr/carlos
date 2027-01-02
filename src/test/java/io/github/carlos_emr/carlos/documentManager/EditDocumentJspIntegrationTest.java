@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.documentManager.data.AddEditDocument2Form;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -53,7 +54,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * and the replacement file input. A popup re-rendered after a refused save echoes the revisions it
  * was posted rather than reading new ones. The review button now validates and confirms before it
  * submits, and the {@code <font>} markup became spans and a label. Before #6336 the disabled
- * controls and the alert were asserted only at action level ({@code AddEditDocument2ActionUnitTest})
+ * controls and the alert were asserted only on the controller ({@code AddEditDocumentControllerUnitTest})
  * and never in a rendered page.</p>
  */
 @Tag("integration")
@@ -69,6 +70,7 @@ class EditDocumentJspIntegrationTest {
     static Path directory;
     private static JspRenderServer server;
     private static final DocumentReviewService REVIEWS = mock(DocumentReviewService.class);
+    private static EditDocumentViewModelAssembler ASSEMBLER;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -85,15 +87,18 @@ class EditDocumentJspIntegrationTest {
         retired.setStatus("I");
         CtlDocTypeDao types = mock(CtlDocTypeDao.class);
         when(types.findByStatusAndModule(new String[]{"A", "H", "I"}, "demographic")).thenReturn(List.of(retired));
+        DocumentExtraReviewerDao extraReviewers = mock(DocumentExtraReviewerDao.class);
+        CtlDocClassDao docClasses = mock(CtlDocClassDao.class);
+        ASSEMBLER = new EditDocumentViewModelAssembler(extraReviewers, docClasses, REVIEWS);
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
                 .grantRole("doctor", "x")
                 .bean(DocumentReviewService.class, REVIEWS)
                 .bean(DocumentDao.class, documents)
-                .bean(DocumentExtraReviewerDao.class, mock(DocumentExtraReviewerDao.class))
+                .bean(DocumentExtraReviewerDao.class, extraReviewers)
                 .bean(ProviderDataDao.class, mock(ProviderDataDao.class))
                 .bean(CtlDocTypeDao.class, types)
-                .bean(CtlDocClassDao.class, mock(CtlDocClassDao.class))
+                .bean(CtlDocClassDao.class, docClasses)
                 .bean(ProviderDao.class, mock(ProviderDao.class))
                 .start();
     }
@@ -109,25 +114,30 @@ class EditDocumentJspIntegrationTest {
     void shouldPostTheStoredRevisions_whenTheEditorOpensADocument() throws Exception {
         JspRenderServer.RenderedPage page = server.request(PAGE)
                 .parameter("editDocumentNo", String.valueOf(READABLE))
-                .render(EditDocumentJspIntegrationTest::signIn)
+                .render(request -> {
+                    signIn(request);
+                    request.setAttribute("page", ASSEMBLER.assemble(
+                            LoggedInInfo.getLoggedInInfoFromSession(request),
+                            String.valueOf(READABLE), "", "", null, null, null, null, null));
+                })
                 .assertOk();
 
-        Element form = page.document().selectFirst("form[action$=/documentManager/addEditDocument]");
+        Element form = page.document().selectFirst("form[action$=/documentManager/updateDocument]");
         assertThat(only(form, "#docType option[selected]").val()).isEqualTo("lab");
         assertThat(form.attr("method")).isEqualToIgnoringCase("post");
         assertThat(only(form, "input[name=contentRevision]").val()).isEqualTo("FAKE-content-rev-42");
         assertThat(only(form, "input[name=metadataRevision]").val()).isEqualTo("FAKE-metadata-rev-42");
-        assertThat(form.selectFirst("input[name=mode]").val()).isEqualTo(String.valueOf(READABLE));
+        assertThat(form.selectFirst("input[name=documentNo]").val()).isEqualTo(String.valueOf(READABLE));
         assertThat(form.selectFirst("input[name=docDesc]").val()).isEqualTo("FAKE description 42");
         assertThat(page.document().select("div[role=alert]")).isEmpty();
         assertThat(reviewedButton(form).hasAttr("disabled")).isFalse();
         assertThat(form.getElementById("replacementDocFile").hasAttr("disabled")).isFalse();
         assertThat(form.selectFirst("label[for=replacementDocFile] span.comment").text()).isEqualTo("(blank to keep file)");
         assertThat(page.document().select("font")).isEmpty();
-        // reviewed() sets review intent only for a submit that validates, and clears it otherwise.
-        assertThat(page.body())
-                .contains("if (submitUpload(thisForm, {reviewing: true}) && thisForm.reportValidity()) {")
-                .contains("thisForm.reviewDoc.value = false;");
+        String script = java.nio.file.Files.readString(Path.of("src/main/webapp/js/documentManager/editDocument.js"));
+        assertThat(script)
+                .contains("if (submitUpload(form, { reviewing: true }) && form.reportValidity()) {")
+                .contains("form.reviewDoc.value = false;");
         verify(REVIEWS).baseline(any(), eq(READABLE));
     }
 
@@ -139,7 +149,12 @@ class EditDocumentJspIntegrationTest {
         JspRenderServer.RenderedPage page = server.request(PAGE)
                 .header("Accept-Language", language)
                 .parameter("editDocumentNo", String.valueOf(SOURCE_UNAVAILABLE))
-                .render(EditDocumentJspIntegrationTest::signIn)
+                .render(request -> {
+                    signIn(request);
+                    request.setAttribute("page", ASSEMBLER.assemble(
+                            LoggedInInfo.getLoggedInInfoFromSession(request),
+                            String.valueOf(SOURCE_UNAVAILABLE), "", "", null, null, null, null, null));
+                })
                 .assertOk();
 
         List<Element> alerts = page.document().select("div[role=alert]");
@@ -147,7 +162,7 @@ class EditDocumentJspIntegrationTest {
         Element alert = alerts.get(0);
         assertThat(alert.hasClass("warning")).isTrue();
         assertThat(alert.wholeText()).isEqualTo(bundle.getString("documentMutation.sourceUnavailable"));
-        Element form = page.document().selectFirst("form[action$=/documentManager/addEditDocument]");
+        Element form = page.document().selectFirst("form[action$=/documentManager/updateDocument]");
         assertThat(alert.nextElementSibling()).isSameAs(form);
         assertThat(reviewedButton(form).hasAttr("disabled")).isTrue();
         assertThat(form.getElementById("replacementDocFile").hasAttr("disabled")).isTrue();
@@ -170,15 +185,18 @@ class EditDocumentJspIntegrationTest {
                 .parameter("metadataRevision", postedMetadata)
                 .render(request -> {
                     signIn(request);
-                    // What AddEditDocument2Action sets when the stored source changed under the editor.
+                    // What AddEditDocumentController sets when the stored source changed under the editor.
                     Hashtable<String, String> errors = new Hashtable<>();
                     errors.put("sourcechanged", "dms.error.documentChanged");
                     request.setAttribute("docerrors", errors);
                     request.setAttribute("editDocumentNo", String.valueOf(RETRIED));
+                    request.setAttribute("page", ASSEMBLER.assemble(
+                            LoggedInInfo.getLoggedInInfoFromSession(request),
+                            String.valueOf(RETRIED), "", "", null, errors, null, postedContent, postedMetadata));
                 })
                 .assertOk();
 
-        Element form = page.document().selectFirst("form[action$=/documentManager/addEditDocument]");
+        Element form = page.document().selectFirst("form[action$=/documentManager/updateDocument]");
         List<Element> contentRevisions = form.select("input[name=contentRevision]");
         assertThat(contentRevisions).hasSize(1);
         assertThat(contentRevisions.get(0).val()).isEqualTo(postedContent);
@@ -191,6 +209,46 @@ class EditDocumentJspIntegrationTest {
         assertThat(page.document().select("div[role=alert]")).isEmpty();
         assertThat(reviewedButton(form).hasAttr("disabled")).isFalse();
         verify(REVIEWS, never()).baseline(any(), eq(RETRIED));
+    }
+
+    @Test
+    void shouldPreserveSubmittedFieldsAndCustomDocType_whenRefusedEditSuppliesCompletedForm() throws Exception {
+        AddEditDocument2Form completed = new AddEditDocument2Form();
+        completed.setFunction("demographic");
+        completed.setFunctionId("1001");
+        completed.setDocType("FAKE Custom Type");
+        completed.setDocDesc("FAKE Refused Edit Description");
+        completed.setDocSubClass("Cardiology");
+        completed.setSource("FAKE Author");
+        completed.setSourceFacility("FAKE Clinic");
+        completed.setObservationDate("2026/05/01");
+        completed.setReceivedDate("2026/05/02");
+
+        JspRenderServer.RenderedPage page = server.request(PAGE)
+                .post()
+                .parameter("documentNo", String.valueOf(RETRIED))
+                .render(request -> {
+                    signIn(request);
+                    Hashtable<String, String> errors = new Hashtable<>();
+                    errors.put("desctoolong", "dms.error.descriptionTooLong");
+                    request.setAttribute("docerrors", errors);
+                    request.setAttribute("editDocumentNo", String.valueOf(RETRIED));
+                    request.setAttribute("completedForm", completed);
+                    request.setAttribute("page", ASSEMBLER.assemble(
+                            LoggedInInfo.getLoggedInInfoFromSession(request),
+                            String.valueOf(RETRIED), "", "", completed, errors, null, "", ""));
+                })
+                .assertOk();
+
+        Element form = page.document().selectFirst("form[action$=/documentManager/updateDocument]");
+        assertThat(form.selectFirst("input[name=documentNo]").val()).isEqualTo(String.valueOf(RETRIED));
+        assertThat(only(form, "#docType option[selected]").val()).isEqualTo("FAKE Custom Type");
+        assertThat(form.selectFirst("input[name=docDesc]").val()).isEqualTo("FAKE Refused Edit Description");
+        assertThat(form.selectFirst("input[name=docSubClass]").val()).isEqualTo("Cardiology");
+        assertThat(form.selectFirst("input[name=source]").val()).isEqualTo("FAKE Author");
+        assertThat(form.selectFirst("input[name=sourceFacility]").val()).isEqualTo("FAKE Clinic");
+        assertThat(form.selectFirst("input[name=observationDate]").val()).isEqualTo("2026/05/01");
+        assertThat(form.selectFirst("input[name=receivedDate]").val()).isEqualTo("2026/05/02");
     }
 
     /** The one element {@code selector} matches in {@code scope}; fails if there is none or more. */

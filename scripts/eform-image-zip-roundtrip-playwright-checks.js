@@ -136,7 +136,7 @@ async function workflow(s) {
     await manager.locator('#eformOptions a[href="#import"]').click();
     const frame=manager.frameLocator('#importFrame');
     await frame.locator('#zippedForm').setInputFiles({name:name+'-over-limit.zip',mimeType:'application/zip',buffer:bytes});
-    const [response]=await Promise.all([manager.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/eform/manageEForm')),
+    const [response]=await Promise.all([manager.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/eform/importEForm')),
       frame.locator('input.upload[type="submit"]').click()]);
     h.assert(response.status()===200,'Over-limit ZIP did not return the import page');
     await frame.locator('.text-danger',{hasText:'The ZIP archive could not be imported.'}).waitFor();
@@ -149,7 +149,7 @@ async function workflow(s) {
   await s.step('native export contains exact HTML, properties and both image resources',async()=>{
     await h.gotoApp(manager,s.config.baseUrl,'/eform/efmformmanager');
     const link=manager.locator(`#eformTbl a[href*="method=exportEForm"][href*="fid=${sourceId}"]`);
-    exported=await x.saveDownload(manager,scratch,()=>link.click(),{route:/\/eform\/manageEForm$/});
+    exported=await x.saveDownload(manager,scratch,()=>link.click(),{route:/\/eform\/exportEForm$/});
     h.assert(exported.status===200,'ZIP export failed');verifyArchive(exported.bytes,{name,html,filename,assets,provider});
   });
   await s.step('source template and images are absent before the exported bytes are imported',async()=>{
@@ -163,7 +163,7 @@ async function workflow(s) {
     await manager.locator('#eformOptions a[href="#import"]').click();
     const frame=manager.frameLocator('#importFrame');
     await frame.locator('#zippedForm').setInputFiles({name:name+'.zip',mimeType:'application/zip',buffer:exported.bytes});
-    const [response]=await Promise.all([manager.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/eform/manageEForm')),
+    const [response]=await Promise.all([manager.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/eform/importEForm')),
       frame.locator('input.upload[type="submit"]').click()]);
     const body=await response.text();h.assert(response.status()===200&&body.includes('Your eform was imported.'),'Native import did not report success');
     importId=sql.value(`SELECT fid FROM eform WHERE form_name=${q(name)}`);h.assert(/^[1-9]\d*$/.test(importId)&&importId!==sourceId,'Import did not create a new template');fids.add(importId);

@@ -46,11 +46,15 @@ public class ConsultationEditSnapshotLoader {
     private final UnavailableHrmAttachmentService unavailableHrms;
     private final AttachmentOwnershipService ownership;
     private final AttachmentSelectionAccess selections;
+    private final ConsultationFormValuesLoader formValues;
+    private final ConsultationRequestDetailsFactory detailsFactory;
 
+    @SuppressWarnings("java:S107")
     ConsultationEditSnapshotLoader(ConsultationRequestDao consultations, ConsultationRequestExtDao extensions,
             ConsultDocsDao attachments, SecurityInfoManager security, ConsultationManager manager,
             UnavailableHrmAttachmentService unavailableHrms, AttachmentOwnershipService ownership,
-            AttachmentSelectionAccess selections) {
+            AttachmentSelectionAccess selections, ConsultationFormValuesLoader formValues,
+            ConsultationRequestDetailsFactory detailsFactory) {
         this.consultations = consultations;
         this.extensions = extensions;
         this.attachments = attachments;
@@ -59,6 +63,8 @@ public class ConsultationEditSnapshotLoader {
         this.unavailableHrms = unavailableHrms;
         this.ownership = ownership;
         this.selections = selections;
+        this.formValues = formValues;
+        this.detailsFactory = detailsFactory;
     }
 
     /**
@@ -96,11 +102,11 @@ public class ConsultationEditSnapshotLoader {
         var stored = consultations.getConsultation(consultationId);
         var extras = extensions.getConsultationRequestExts(consultationId);
         var active = attachments.findByRequestId(consultationId);
-        var details = new EctConsultationFormRequestUtil();
+        var details = detailsFactory.create();
         details.loadStoredRequest(info, requestId, stored, extras);
         details.editVersion = ConsultationEditVersion.of(stored, extras, active);
         if (form == null) form = new EctConsultationFormRequest2Form();
-        EctViewRequest2Action.fillStoredValues(info, form, stored, extras);
+        formValues.fillStoredValues(info, form, stored, extras);
 
         var storedForms = active.stream().filter(row -> ConsultDocs.DOCTYPE_FORM.equals(row.getDocType())).toList();
         var storedHrms = active.stream().filter(row -> ConsultDocs.DOCTYPE_HRM.equals(row.getDocType())).toList();

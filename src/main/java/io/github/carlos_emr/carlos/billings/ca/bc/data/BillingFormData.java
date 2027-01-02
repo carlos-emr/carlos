@@ -36,12 +36,14 @@ import java.lang.reflect.Array;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingStatusTypesDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingStatusTypes;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.entities.BillingStatusType;
 import io.github.carlos_emr.carlos.entities.PaymentType;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
+import java.time.LocalDate;
 import java.util.*;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -336,7 +338,7 @@ public class BillingFormData {
 
     }
 
-    public class BillingForm {
+    public static class BillingForm {
         String formcode;
         String description;
 
@@ -445,14 +447,16 @@ public class BillingFormData {
         return "";
     }
 
-    public void setPrivateFees(BillingFormData.BillingService[] svc) {
-        BillingServiceDao dao = SpringUtils.getBean(BillingServiceDao.class);
-
-        for (int i = 0; i < svc.length; i++) {
-            String serviceCode = "A" + svc[i].getServiceCode();
-
-            for (io.github.carlos_emr.carlos.commn.model.BillingService b : dao.findByServiceCode(serviceCode))
-                svc[i].price = b.getValue();
+    /**
+     * Gives each service the price that a bill will have for it.
+     *
+     * @param privateBill whether the patient pays the bill
+     * @param serviceDay  the day of the service
+     */
+    public void setFeesOfBill(BillingFormData.BillingService[] services, boolean privateBill, LocalDate serviceDay) {
+        BcFeeResolver fees = new BcFeeResolver(SpringUtils.getBean(BillingServiceDao.class));
+        for (BillingService service : services) {
+            fees.feeOfBill(service.getServiceCode(), privateBill, serviceDay).ifPresent(fee -> service.price = fee.getValue());
         }
     }
 

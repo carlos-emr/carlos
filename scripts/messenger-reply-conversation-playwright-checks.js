@@ -9,15 +9,15 @@
  *
  * User path, as THROWAWAY logins (lib/throwaway-login-fixture.js) A and B; C is a third throwaway that
  * only receives:
- *   B: Schedule ▸ Msg ▸ the message from A (also sent to C) ▸ Reply (messenger/HandleMessages) ▸ type ▸
+ *   B: Schedule ▸ Msg ▸ the message from A (also sent to C) ▸ Reply (messenger/ReplyToSender) ▸ type ▸
  *      Send Message (messenger/CreateMessage);
  *   A: Schedule ▸ Msg ▸ B's reply.
  *
- * What the code means to do (MsgHandleMessages2Action with MessagingManagerImpl): Reply addresses the
+ * What the code means to do (MessageController with MessagingManagerImpl): Reply addresses the
  * original sender only (getReplyToSender: sentbyNo at sentByLocation), so CreateMessage.jsp ticks that
  * one Local Member even when another recipient of the original is listed too; the subject gains "Re:",
  * the original is quoted with ">" lines, and the original's linked patient (msgDemoMap) rides along as
- * demographic_no, which MsgCreateMessage2Action links to the reply. Sending writes one messagelisttbl
+ * demographic_no, which MessageComposeController links to the reply. Sending writes one messagelisttbl
  * row per ticked recipient (status new) and none for the sender. Reading marks the reader's own
  * delivery row read.
  *
@@ -29,7 +29,7 @@
  *
  * Fixtures: three throwaway logins, each enrolled as a local messenger contact the way Group Admin's
  * add writes it (groupMembers_tbl: group 0, facility 0, the current location); one message from A to B
- * and C, delivered by SQL the way MsgMessageData.sendMessage2 writes a local message and linked to the
+ * and C, delivered by SQL the way MessageDeliveryService writes a local message and linked to the
  * owned FAKE- patient. Cleanup removes every message whose subject carries the run marker (with its
  * delivery and patient-link rows), the contact rows, then the throwaways.
  */
@@ -159,7 +159,7 @@ async function workflow(s) {
   await s.step('B\'s Reply ticks only the sender and carries Re:, the quoted original and the linked patient', async () => {
     await openMessage(inboxB, original);
     expectDeliveries(original, [[B, 'read'], [C, 'new']], 'Opening the message did not mark only B\'s copy read');
-    await clickAndLoad(inboxB, inboxB.locator('button[name="reply"]'), '/messenger/HandleMessages');
+    await clickAndLoad(inboxB, inboxB.locator('button[formaction$="/messenger/ReplyToSender"]'), '/messenger/ReplyToSender');
     const d = await draft(inboxB);
     h.assert(JSON.stringify(d.recipients) === JSON.stringify([A.no]), `Reply ticked ${JSON.stringify(d.recipients)}, not only the sender`);
     h.assert(d.subject === `Re:${subject}`, 'Reply did not prefix the subject with Re:');

@@ -651,9 +651,9 @@ lines. The run covered 755 of them (98.31%), with 98.56% of their instructions a
 96.25% of their branches.
 
 Six new test cases cover the changed lines that left `LoggedInInfo`, the CML
-`LabUpload2Action` and `Login2Action` below their retained floors. All 44 sources
+`LabUploadController` and `Login2Action` below their retained floors. All 44 sources
 meet their floors in this report. The importer kept every higher earlier floor and
-raised four metrics: `Contact2Action` lines and instructions, `OscarRequestTokenService`
+raised four metrics: `ContactController` lines and instructions, `OscarRequestTokenService`
 instructions and `WsUtils` branches. Every one of these sources has a floor above
 zero, and no waiver was added. The 69 unreviewed zero floors on other sources are
 unchanged. This is a focused measurement, not the release-lane union, and it does
@@ -696,7 +696,7 @@ them (98.96%).
 This measurement has no zero floor. The importer raised floors on
 `OhipClaimFileService`, `HRMModifyDocument2Action`, `HRMReportAccess`,
 `LabDataController` and `PreventionData` (instructions and branches). It kept
-four earlier floors that exceed this run: `CaseManagementEntry2Action`
+four earlier floors that exceed this run: `CaseManagementEntryController`
 (instructions and branches), `CommonLabResultData`, `LogAction` and
 `PreventionData` (lines). The 14 lines the run did not execute, in
 `OhipClaimFileService`, `CommonLabResultData`, `LogAction`, `PreventionData`,
@@ -717,7 +717,7 @@ sources have 1,456 changed executable lines. The run executed 1,442 of them
 The importer bound the floors of the 15 sources changed in review to their
 current blobs. It gave `NoteLockLostException` a floor of 100% on all three
 metrics and raised `HRMReportAccess` (instructions and branches). It kept three
-earlier floors that exceed this run: `CaseManagementEntry2Action` (instructions
+earlier floors that exceed this run: `CaseManagementEntryController` (instructions
 and branches), `CommonLabResultData` and `LogAction`. The `PreventionData` floor
 from the first measurement is unchanged. The 14 lines the run did not execute
 are the same 14 as before, all written by earlier merged PRs; every line this PR
@@ -730,7 +730,7 @@ The second round of review changes was measured again at `02a7e17c3761`, in
 the same way, with every class compiled from that commit's tree. Five sources
 changed in that round: `OhipClaimFileService` (the regeneration of a filed
 bonus claim), `EForm`, `HRMReportAccess`, `CommonLabResultData` and
-`SendMostResponProv2Action`. The complete Java suite ran 51,576 cases, with no
+`SendMostResponProvController`. The complete Java suite ran 51,576 cases, with no
 failures or errors and the same 553 skips. Against the fixed comparison base,
 the 36 sources have 1,485 changed executable lines. The run executed 1,471 of
 them (99.06%).
@@ -753,8 +753,8 @@ measurement does not qualify the release coverage.
 The third round of review changes was measured again at `8cb1f8d395`, in the
 same way, with every class compiled from that commit's tree. Three sources
 changed in that round: `CommonLabResultData` (a routing commit that fails after
-every write is reported as unconfirmed), `ReportReassign2Action` (a Forward to
-a number no provider has is refused) and `SendMostResponProv2Action`. The
+every write is reported as unconfirmed), `ReportReassignController` (a Forward to
+a number no provider has is refused) and `SendMostResponProvController`. The
 complete Java suite ran 51,589 cases, with no failures or errors and the same
 553 skips. Against the fixed comparison base, the 36 sources have 1,525 changed
 executable lines. The run executed 1,509 of them (98.95%).
@@ -767,7 +767,7 @@ lab's unassigned (`0`) routing row when the lab is forwarded. #4670 wrote them;
 they count as changed here because this round indented them inside the new
 commit check. An integration test added after the run forwards an unassigned
 lab and checks that the row is removed, and a JaCoCo run of
-`ReportReassign2ActionIntegrationTest` alone executes both lines. The kept
+`ReportReassignControllerIntegrationTest` alone executes both lines. The kept
 floors still have to be met by the release-lane union. No waiver was added.
 This measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/2e1c192ae7392017b091d135d4093f67ae4edf5844a727570084bc73414c34c0.json)
@@ -784,10 +784,10 @@ and kept its earlier floors, which exceed this run. No waiver was added. This
 measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/af685dce5344f106b4b42c3c3621eb989c3becee7cc25ff24ccd4e19b2686fd6.json)
 
-`SendMostResponProv2Action` then gained a refusal of an MRP number that names no
+`SendMostResponProvController` then gained a refusal of an MRP number that names no
 provider, so its floor was measured again at `ab21f5cd27`. This was a focused
 run, not the complete suite: the three test classes that name the action
-(`SendMostResponProv2ActionUnitTest`, `HrmInboxBulkActionIntegrationTest` and
+(`SendMostResponProvControllerUnitTest`, `HrmInboxBulkActionIntegrationTest` and
 `MutatorActionGetRejectionContractUnitTest`) ran 330 cases with no failures,
 errors or skips. The run executed all 31 changed executable lines of that
 source and all of their instructions and branches, so its floor stays at 100%
@@ -832,13 +832,13 @@ in the 47 sources was executed.
 
 This measurement has no zero line floor. The importer recorded all 47 sources
 against it: the 21 without a floor got their first, and the other 26 were bound
-to their current blobs. It raised `ManageTeleplan2Action` (lines and
+to their current blobs. It raised `ManageTeleplanController` (lines and
 instructions), `InboxResultsDaoImpl` (instructions and branches),
-`Contact2Action` (lines and instructions), `AddEForm2Action` (branches),
-`EctDisplayHRM2Action` (lines and instructions) and `LabPDFCreator` (all
+`ContactController` (lines and instructions), `AddEFormController` (branches),
+`EctDisplayHRMController` (lines and instructions) and `LabPDFCreator` (all
 three). It kept 12 earlier floors that exceed this run. Seven came from source
-records: `ManageTeleplan2Action` (branches), `CaseManagementEntry2Action`,
-`AddEditDocument2Action` and `RxRePrescribe2Action` (instructions and branches),
+records: `ManageTeleplanController` (branches), `CaseManagementEntryController`,
+`AddEditDocumentController` and `RxRePrescribeController` (instructions and branches),
 `PreventionManagerImpl` (branches), and `Hl7TextInfoDaoImpl` and
 `PatientLabRoutingDaoImpl` (all three). Five came from the seed, so these new
 source records carry figures measured on earlier blobs rather than in this run:
@@ -857,7 +857,7 @@ with no failures or errors and 5 skips (the MariaDB-only
 eight floors to their new blobs. Each source measured at or above its figure in
 the complete run. `PreventionManagerImpl` measured 100% on all three metrics, so
 its floor no longer exceeds its evidence. Two floors exceed this run and were
-kept: `ManageTeleplan2Action` branches (98.25%, as in the complete run) and
+kept: `ManageTeleplanController` branches (98.25%, as in the complete run) and
 `DxresearchDAOImpl` lines and instructions (36.84% and 29.57%, against the
 seed's 41.67% and 35.80%; the misses are the MariaDB-only CDS export reads and
 `findActiveCdmPatients`). No waiver was added. This measurement does not qualify
@@ -887,7 +887,7 @@ native MariaDB statements the H2 lane does not run.
 The importer gave the 11 sources their first floors and bound the other 18 to
 their current blobs. `BillingClaimSubmissionService`, `FOBTReport`,
 `MammogramReport` and `PapReport` now measure 100% on all three metrics, so the
-seed figures they had kept are met, and `ManageTeleplan2Action` measures 100%
+seed figures they had kept are met, and `ManageTeleplanController` measures 100%
 branches. Two floors exceed this run and were kept: `OhipClaimFileService`
 branches (95.83%; the missed branch is #7031's) and `Hl7TextInfoDaoImpl` (all
 three; besides those native statements, it misses branches of the recent lab
@@ -897,15 +897,15 @@ qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/a12dba53fd0759d0c1c2f5da682683e2f1ed40e4e1637671899ed4fb0e251e70.json)
 
 After these runs, seven floors this PR records exceed their own evidence:
-`OhipClaimFileService` (branches), `CaseManagementEntry2Action`,
-`AddEditDocument2Action` and `RxRePrescribe2Action` (instructions and branches),
+`OhipClaimFileService` (branches), `CaseManagementEntryController`,
+`AddEditDocumentController` and `RxRePrescribeController` (instructions and branches),
 `DxresearchDAOImpl` (lines and instructions), and `Hl7TextInfoDaoImpl` and
 `PatientLabRoutingDaoImpl` (all three). A JaCoCo run of the 146 test classes
 that name one of the last five found their gaps unchanged since the complete
 run, and all but one in code written by commits already on the release branch:
 branches in the three actions, and native MariaDB reads (the CDS export reads
 among them) in the two DAOs. The one branch this PR wrote, the case where a
-newer editor's cached lock replaces a stale copy while `CaseManagementEntry2Action`
+newer editor's cached lock replaces a stale copy while `CaseManagementEntryController`
 reads the row, has a unit test added after these runs
 (`CaseManagementNoteRevisionConflictUnitTest`). The kept floors still have
 to be met by the release-lane union, whose native lanes run the MariaDB reads.
@@ -925,7 +925,7 @@ base the ten sources have 441 changed executable lines, and the run executed 418
 of them (94.78%). Every line and branch the fixes wrote was executed. Of the 23
 lines not executed, 21 were written by commits already on the release branch:
 `DxresearchDAOImpl`'s MariaDB-only CDS export reads and `findActiveCdmPatients`,
-eight debug log lines in `ManageTeleplan2Action`'s other Teleplan actions, and
+eight debug log lines in `ManageTeleplanController`'s other Teleplan actions, and
 the `CdmPatientRow` record in `DxresearchDAO`. The other two are `TeleplanAPI`'s
 catch of a `TeleplanNotSentException` that its caller never asks for, which the
 compiler requires.
@@ -950,7 +950,7 @@ in `EFormBase`, `EFormAssetReferences` and `EFormRenderPdfHtmlComposer`. They
 were measured at `64e41a8c61`, whose Java sources are those of `f48b432d3b`,
 in a focused run, not the complete suite: the 75 test classes that name one
 of the eleven sources, `Hl7TextInfoDao` or `EFormBase.setImagePath`, plus the
-`AddEForm2Action` tests, ran 1,644 cases, with no failures or errors and 27
+`AddEFormController` tests, ran 1,644 cases, with no failures or errors and 27
 skips (the MariaDB-only `LegacyLabNativeMariaDbIntegrationTest`,
 `CdsExportLaboratoryReadMariaDbIntegrationTest` and
 `CdsExportLaboratoryWindowMariaDbIntegrationTest`).
@@ -970,13 +970,13 @@ redirect, which leaves the reply null exactly as the return did.
 `86aab28877`, `f48b432d3b` and `64e41a8c61` add `TeleplanServiceUnitTest`,
 `TeleplanApiClientUnitTest` (the legacy `(username, password)` constructor
 to which `672c3fbdbe` added a line), `TeleplanResponseUnitTest` and an
-answered-download case in `ManageTeleplan2ActionUnitTest`.
+answered-download case in `ManageTeleplanControllerUnitTest`.
 
 Against the fixed comparison base the eleven sources have 461 changed
 executable lines, and the run executed 443 of them (96.10%). Of the 18 lines
 not executed, 16 were written by commits already on the release branch:
 `Hl7TextInfoDaoImpl`'s MariaDB-only CDS export reads and native low-priority
-status update, four `ManageTeleplan2Action` debug log lines for a failed
+status update, four `ManageTeleplanController` debug log lines for a failed
 Teleplan connection, and one line of #7059's `EFormAssetReferences`. The other
 two are `TeleplanAPI`'s catch that the compiler requires. Every branch this PR
 wrote was taken both ways. The nine missed branches are release-branch code
@@ -987,7 +987,7 @@ The importer gave the five new sources their first floors. All are 100% on
 all three metrics except `EFormAssetReferences`, at 97.73% lines, 99.56%
 instructions and 90% branches. It bound the other six to their new blobs.
 `TeleplanAPI` rose to 96.00% lines and 98.50% instructions, and
-`ManageTeleplan2Action` to 96.61% and 96.28%. Both keep 100% branches. One
+`ManageTeleplanController` to 96.61% and 96.28%. Both keep 100% branches. One
 source keeps floors above this run: `Hl7TextInfoDaoImpl` holds 90.91% lines,
 80.88% instructions and 100% branches, against 71.05%, 71.56% and 83.33%
 measured. Its floors come from an earlier, smaller diff, and all its misses
@@ -1023,7 +1023,7 @@ review fixes wrote was executed. Of the 19 lines not executed, 17 were written
 by commits already on the release branch:
 - `DxresearchDAOImpl`'s MariaDB-only CDS export reads and
   `findActiveCdmPatients`;
-- four `ManageTeleplan2Action` debug log lines for a failed Teleplan
+- four `ManageTeleplanController` debug log lines for a failed Teleplan
   connection;
 - the `CdmPatientRow` record in `DxresearchDAO`.
 
@@ -1135,10 +1135,10 @@ which `2d8ba17f582` closed:
 
 They were measured at `30d0cf27d96` in a focused run of 42 test classes, the
 19 of the earlier runs and every other class that names
-`CaseManagementEntry2Action`: 1309 cases, with no failures, errors or skips.
+`CaseManagementEntryController`: 1309 cases, with no failures, errors or skips.
 Against the fixed comparison base the run executed all 75 changed executable
 lines of `CaseManagementPrint` and every branch on them, and all 340 of
-`CaseManagementEntry2Action` (instructions 98.83%, branches 89.43%; the missed
+`CaseManagementEntryController` (instructions 98.83%, branches 89.43%; the missed
 branches are on lines earlier commits wrote, none on lines these commits
 changed). Of `RecordUxService`'s 46 it executed 39, including every line and
 branch these commits changed; the 7 it did not execute are still the
@@ -1168,7 +1168,7 @@ test classes that name one of them or that `#7052` added or changed under
 billing: 656 cases, with no failures or errors and 3 skips (the MariaDB-only
 `BillingOnInvoiceBalanceMariaDbIntegrationTest`). The importer keeps the
 floors recorded before `#7052`, and three sources measured below them:
-`BillingOnPayments2Action` (lines 81.58% against 100%, branches 62.22%
+`BillingOnPaymentsController` (lines 81.58% against 100%, branches 62.22%
 against 88.89%; the OSCAR 19 payment amounts on `viewPayment_ext` and the
 unlisted-payment row of the payment list did not run), `DocumentUploadServlet`
 (lines 91.49% against 92.21%) and `BillingONPaymentDaoImpl` (branches 83.33%
@@ -1188,7 +1188,7 @@ their chart panels need. One rule, `CaseManagementPrint.unreadablePrintedSection
 serves the encounter print and the REST record print. The three sources were
 measured at `b1deaec550e` in a focused run of 42 test classes: 1317 cases,
 with no failures, errors or skips. The run executed every changed line of
-`CaseManagementPrint` and `CaseManagementEntry2Action`, including each of the
+`CaseManagementPrint` and `CaseManagementEntryController`, including each of the
 four refusals in both prints, and 43 of `RecordUxService`'s 50. The 7 it did
 not execute are still the left-hand summary checks in `getSummary`. The
 importer keeps the earlier floors and binds them to the new blobs. This
@@ -1237,14 +1237,14 @@ run executes all but four:
   `BillingCorrectionSubmitService.rowState`, which a conforming Java platform
   cannot reach;
 - one title line each in `EctDisplayLabAction2` and
-  `EctDisplayLabAction22Action`, whose records are seed zero floors.
+  `EctDisplayLabController`, whose records are seed zero floors.
 
 The importer gave the nine sources their first floors and bound the other 23
-to their current blobs. It raised `BillingSaveBilling2Action` to 98.44% lines,
+to their current blobs. It raised `BillingSaveBillingController` to 98.44% lines,
 97.73% instructions and 86.96% branches, and `MrpRoutingService` to 100% on
 all three. Seven sources keep floors above this run: `BillingmasterDAO` (lines
 and instructions), `BillingDaoImpl` (all three), `EctDisplayDxAction` and
-`EctDisplayHRM2Action` (lines and instructions), `EctDisplayPrevention2Action`
+`EctDisplayHRMController` (lines and instructions), `EctDisplayPreventionController`
 (all three), `MessageUploader` (instructions and branches) and
 `IHAPOIHandler` (lines and instructions). Their shortfalls are all on lines
 that other release pull requests wrote; the kept floors still have to be met
@@ -1318,23 +1318,23 @@ binds the 14 changed sources to their new blobs. It raises
 branches, `DHIRSubmissionManager` to 98.17% instructions,
 `DigitalSignatureUtils` to 73.68% branches and `WaitingListAvailabilityService`
 to 96.55% instructions and 68.18% branches. Every other floor is kept, including
-those above this run (`BillingReProcessBill2Action`, `FlowSheetCustom2Action`,
-`DmsInboxManage2Action`, `SubmitImmunization2Action`, `CommonLabResultData`,
-`ScheduleTemplateCodeSetting2Action` and `ConsultationWebService` on all three
-metrics, `AddEForm2Action` and `DHIRSubmissionManager` on branches,
+those above this run (`BillingReProcessBillController`, `FlowSheetCustomController`,
+`DmsInboxManageController`, `SubmitImmunizationController`, `CommonLabResultData`,
+`ScheduleTemplateCodeSettingController` and `ConsultationWebService` on all three
+metrics, `AddEFormController` and `DHIRSubmissionManager` on branches,
 `DigitalSignatureUtils` on lines and instructions); the release-lane union
 must still meet them. No waiver was added, and the 54 unreviewed zero floors
 are unchanged. This focused measurement does not qualify release coverage.
 [Measured evidence](../../scripts/coverage/evidence/fe65f4f4993afd56721ad195e049088f82803eb3dd4dce03a3305c19873afd2c.json)
 
-The PR #7271 SonarCloud blocker and reliability fixes (`EmailSend2Action`,
+The PR #7271 SonarCloud blocker and reliability fixes (`EmailSendController`,
 `HL7A04Data`, `MeasurementManagerImpl`, the five demographic view gate actions,
 `DHIRSubmissionManager`, `InboxService` and `PreventionManagerImpl`) were
 measured at `0fc09124d6` on OpenJDK 25.0.5.1 in a focused run of 26 test
 classes: 784 recorded Surefire test cases (785 total with JUnit nested
 summary), with zero failures, errors or skips. The importer binds all 11
 changed sources to their new blobs without lowering any floor or adding any
-waiver. It raises `EmailSend2Action` to 98.48% lines and 98.13% instructions,
+waiver. It raises `EmailSendController` to 98.48% lines and 98.13% instructions,
 and `DHIRSubmissionManager` to 98.26% instructions; `MeasurementManagerImpl`
 and all five demographic gate actions measure 100% on lines, instructions and
 branches. `HL7A04Data`, `InboxService`, `PreventionManagerImpl` and
@@ -1397,10 +1397,10 @@ run did not provide. Against the fixed comparison base, the 37 sources have
 1,977 changed executable lines. The run covered 1,736 of them (87.81%), with
 87.86% of their instructions and 85.03% of their branches. Of the 716
 executable lines the PR itself changed, it executed all but one,
-`BulkPatientDashboard2Action` line 367, and 463 of their 478 branch outcomes.
+`BulkPatientDashboardController` line 367, and 463 of their 478 branch outcomes.
 
 `c3f1479bc` adds tests for that line and for two of the branch outcomes, in
-`BulkPatientDashboard2Action` and `MsgCreateMessage2Action`. Both sources were
+`BulkPatientDashboardController` and `MsgCreateMessageController`. Both sources were
 measured again at `1a3bbe6d2`, in a focused run of the four test classes that
 name either one: 136 cases, with no failures, errors or skips. With that run,
 every line the PR changed is executed, and 465 of the 478 branch outcomes. The
@@ -1423,12 +1423,12 @@ The importer gave 14 sources their first per-source floors and bound the other
 73.73% instructions, `SQLNumerator` to 100% on all three, `EmailComposeManager`
 to 92.75% lines, 94.75% instructions and 81.58% branches,
 `ThirdApptTimeReporter` to 89.00%, 90.51% and 71.43%, and
-`BulkPatientDashboard2Action` to 97.78%, 99.16% and 95.83%, with smaller rises
-for `MsgCreateMessage2Action` and `BillingSaveBilling2Action`. No floor was
+`BulkPatientDashboardController` to 97.78%, 99.16% and 95.83%, with smaller rises
+for `MsgCreateMessageController` and `BillingSaveBillingController`. No floor was
 lowered. Eight sources keep floors above these runs: `BillingmasterDAO`,
 `BillingDaoImpl`, `LegacyJdbcQuery`, `EFormRenderPdfHtmlComposer` and
 `QueryByExampleSqlValidator` (all three metrics), `LoginCheckLoginBean`
-(instructions and branches), and `DemographicUpdate2Action` and
+(instructions and branches), and `DemographicUpdateController` and
 `PhsStarHandler` (branches). Apart from the validator's eight guards, their
 shortfalls are all on lines that other pull requests wrote. The validator's
 100% floors were already above `main`'s own last measurement of it (93.91%
@@ -1448,14 +1448,14 @@ sources.
 [Measured evidence](../../scripts/coverage/evidence/20a5d489364afa1ece85548c5681c746907fa0e0313d0569500684ec8e18de40.json)
 
 `11b79fb5d` splits two combined privilege checks so that each refusal names
-the object that was missing: `BpmhFormRetrieve2Action`'s re-check before a
-draft, history or print, and `CaseManagementEntry2Action`'s issue write gate.
+the object that was missing: `BpmhFormRetrieveController`'s re-check before a
+draft, history or print, and `CaseManagementEntryController`'s issue write gate.
 Both faults were older than this PR. `bdbbb6cc8` adds a comment and a Semgrep
-suppression to `BulkPatientDashboard2Action`, which moves its lines. A focused
+suppression to `BulkPatientDashboardController`, which moves its lines. A focused
 run at `bdbbb6cc8` of the 29 test classes that name any of the three passed
 1,521 tests, with no failures, errors or skips.
 
-The split changed which of `BpmhFormRetrieve2Action`'s lines differ from the
+The split changed which of `BpmhFormRetrieveController`'s lines differ from the
 comparison base, and that run measured it just under its floor: 0.02 points
 on lines and 0.03 on instructions. `6afecb0ff` adds tests for two refusals the
 action already made, which no test reached. A run at that commit of the two
@@ -1464,10 +1464,10 @@ lines, 94.52% of instructions and 86.46% of branches, all above the old floor,
 and those values are the new floor.
 
 These commits leave no changed line or branch unexecuted.
-`CaseManagementEntry2Action` keeps its 100% seed floors. This run reached
+`CaseManagementEntryController` keeps its 100% seed floors. This run reached
 91.60% of its lines, 91.00% of its instructions and 80.75% of its branches,
 and every line it missed was written by another pull request.
-`BulkPatientDashboard2Action` keeps 97.78%, 99.16% and 95.83%, now bound to the
+`BulkPatientDashboardController` keeps 97.78%, 99.16% and 95.83%, now bound to the
 moved source. No floor was lowered and no waiver was added.
 [Measured evidence](../../scripts/coverage/evidence/a37333bfe8e53ba69ec3a66936a331bd59b6631393579b2f8c6e336a6610b8f4.json)
 and [the second run](../../scripts/coverage/evidence/c9fd7140c73c26575957dad20baef63bc9e1e46d0610020c6bf079d11bea4be8.json)
@@ -1519,7 +1519,7 @@ header the save could not write was reported saved. The fix changes
 `BillingShortcutPg2ViewModel`. A focused run at `a99a5419b` passed 1,235 tests,
 with no failures, errors or skips. It ran 67 test classes: the 65 that name any
 of the three, `BillingErrorPageNavigationUnitTest` for the error page their
-refusals show, and the BC `BillingCorrectionSubmit2ActionUnitTest`, which
+refusals show, and the BC `BillingCorrectionSubmitControllerUnitTest`, which
 shares its class name with an Ontario one. The run leaves no line or branch
 this PR changed unexecuted. `BillingShortcutPg2Service` and
 `BillingValidationException` keep 100% on all three metrics, now bound to the
@@ -1561,7 +1561,7 @@ consolidation, prescribing editors and downstream medication callers) was
 measured at `ba46e75bc`, with `release/2026.08` (`e20ad5883`) merged in, on
 OpenJDK 25 in Ubuntu 24.04 using a focused H2 Surefire + JaCoCo 0.8.16 run
 (`io.github.carlos_emr.carlos.prescript.**.*Test` plus
-`CdsExportMedicationMapperUnitTest`, `EctDisplayRx2ActionTitleUnitTest`,
+`CdsExportMedicationMapperUnitTest`, `EctDisplayRxControllerTitleUnitTest`,
 `MedicationBlockLoaderUnitTest`, `BundledDatabaseApSqlUnitTest`,
 `MutatorActionGetRejectionContractUnitTest`, and
 `OscarResourcesBundleParseTest`): 7,648 test cases with zero failures, errors
@@ -1571,13 +1571,13 @@ measured values plus `prescript/sig/package-info.java` recorded as a documented
 nonexecutable exclusion; `13` pre-existing modified sources), removes the
 orphaned draft tombstone `SigClause.java.json`, and prunes 20 unreferenced
 intermediate PR-draft evidence files. Against `origin/release/2026.08`, floors
-are raised for `RxChooseDrug2Action` (70.15% lines, 67.05% instructions, 56.25%
+are raised for `RxChooseDrugController` (70.15% lines, 67.05% instructions, 56.25%
 branches), `RxInstructionPolicy` (98.99% lines, 99.27% instructions, 96.15%
 branches whole-file; 100% across all 66 changed lines), and
-`RxViewScript2Action` (91.40% instructions), while higher pre-existing floors
+`RxViewScriptController` (91.40% instructions), while higher pre-existing floors
 are retained on `MedicationBlockLoader`, `CdsExportMedicationMapper`,
-`EctDisplayRx2Action`, `RxPrescriptionData`, `UniqueMedicationList`,
-`RxAddFavorite2Action`, `RxSessionBean`, `RxWriteScript2Action`,
+`EctDisplayRxController`, `RxPrescriptionData`, `UniqueMedicationList`,
+`RxAddFavoriteController`, `RxSessionBean`, `RxWriteScriptController`,
 `PrescriptionDispensingFooter`, and `RxUtil`, which the release-lane union must
 still meet. No `origin/release/2026.08` floor is lowered, no waiver is added,
 and the 529 unreviewed zero floors are unchanged. This focused measurement does

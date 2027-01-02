@@ -6,7 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const root = path.join(__dirname, '../src/main/webapp');
 const index = fs.readFileSync(path.join(root, 'share/javascript/oscarMDSIndex.js'), 'utf8');
-const inbox = fs.readFileSync(path.join(root, 'WEB-INF/jsp/web/inboxhub/InboxhubForm.jsp'), 'utf8');
+const inbox = fs.readFileSync(path.join(root, 'js/inboxhub/inboxhubForm.js'), 'utf8');
 
 function setup(rows, modern = true) {
   function collection(items) {
@@ -26,8 +26,10 @@ function setup(rows, modern = true) {
   }
   const context = vm.createContext({ jQuery });
   if (modern) {
-    vm.runInContext(inbox.slice(inbox.indexOf('function inboxhubItemElement('),
-      inbox.indexOf('var countedAcknowledgedItems')), context);
+    const start = inbox.indexOf('function inboxhubItemElement(');
+    const end = inbox.indexOf('var countedAcknowledgedItems');
+    assert.ok(start >= 0 && end > start, 'inboxhubItemElement must be present in inboxhubForm.js');
+    vm.runInContext(inbox.slice(start, end), context);
   }
   vm.runInContext(index.slice(index.indexOf('function labDocumentRows('), index.indexOf('function bulkInboxAction(')), context);
   return (id, type) => context.labDocumentRows(id, type).items;

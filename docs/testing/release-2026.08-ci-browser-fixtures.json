@@ -18,7 +18,7 @@
         "scripts/dependency-tables-playwright-checks.js"
       ],
       "source": "scripts/dependency-tables-playwright-checks.js",
-      "sourceSha256": "95494770d31d7a35d3d6bf35bc1bfb6cd04c3c1397a56f809ade3bb91b81bc58",
+      "sourceSha256": "cc8d583cff145396c13e076c851f0bd6c86ea19faf25fa2c5791a95a7b93638e",
       "minimumAssertions": 76
     },
     {
@@ -57,7 +57,7 @@
         "scripts/measurement-whtr-browser-check.js"
       ],
       "source": "scripts/measurement-whtr-browser-check.js",
-      "sourceSha256": "9f56497855564e75ca9efb98931e99aebb46dcd15526bf6479b16e0416052953",
+      "sourceSha256": "8f31720cefea81fe02e85e9eecc92da6707a568e1013dabdeab03ea7b859f5c5",
       "minimumAssertions": 31
     },
     {
@@ -87,7 +87,7 @@
         "scripts/tablet-signature-browser-check.js"
       ],
       "source": "scripts/tablet-signature-browser-check.js",
-      "sourceSha256": "a7d02c7ea44ef91a3c8041e90ce3c76c1bbbe100662cf797c4bac2d19c557e91",
+      "sourceSha256": "81214af3da307b039ce086c8b97ccce0115af878a4f7061954c03477d022ad83",
       "minimumAssertions": 98
     },
     {
@@ -107,7 +107,7 @@
         "scripts/eform-pdf-import-browser-check.js"
       ],
       "source": "scripts/eform-pdf-import-browser-check.js",
-      "sourceSha256": "d40818ee5f7aaad1d3d4c5a4ca1c367ad2aa7f842edb7c5e47050ba5690f6478",
+      "sourceSha256": "63fa1b1be662ade43f16e70081db3f1ead8d0644f38624e54827673c4a1cde84",
       "minimumAssertions": 180
     },
     {
@@ -117,7 +117,7 @@
         "scripts/dashboard-tickler-picker-browser-check.js"
       ],
       "source": "scripts/dashboard-tickler-picker-browser-check.js",
-      "sourceSha256": "105b625d6fb509dc3fb9557173d1f7f8313f5c5317265f6dff06748ad7b30152",
+      "sourceSha256": "f7af77946c7915e51cc5c8234bef76be38ac2fddc454bd9e2de94edc2abce67d",
       "minimumAssertions": 314
     },
     {
@@ -127,7 +127,7 @@
         "scripts/calendar-eform-browser-check.js"
       ],
       "source": "scripts/calendar-eform-browser-check.js",
-      "sourceSha256": "28cf28c148a0beec3331ac171ce8f0df951d23ea8e03a2e6b56978f886fefef7",
+      "sourceSha256": "07ae4906f54cef2fa48de3a5109978ad6235ed16e75e116ece14dffc66b778c7",
       "minimumAssertions": 456
     },
     {
@@ -177,7 +177,7 @@
         "scripts/messenger-reply-form-browser-check.js"
       ],
       "source": "scripts/messenger-reply-form-browser-check.js",
-      "sourceSha256": "1728619c2b2c768ef6f8c86c85fd33de4e09248e7753c85f05b0ea052134f8b4",
+      "sourceSha256": "fb3d08d2f7b6f7d438c633912718980107987595021eb1378fe769e5368dc756",
       "minimumAssertions": 12
     },
     {
@@ -197,7 +197,7 @@
         "scripts/tickler-crud-browser-check.js"
       ],
       "source": "scripts/tickler-crud-browser-check.js",
-      "sourceSha256": "bc30e2f68b1045fa149e8058e10ec0f9c5e652a04b19d22a624590f97128eeae",
+      "sourceSha256": "cb0c344df2659411c717edbc2c67df70764b653239269d0c8301845311d02250",
       "minimumAssertions": 44
     },
     {
@@ -207,7 +207,7 @@
         "scripts/ui-scroll-quick-pick-browser-check.js"
       ],
       "source": "scripts/ui-scroll-quick-pick-browser-check.js",
-      "sourceSha256": "77e0b31c5360510deefc85efe4dc7d5edf4887ebdd92d069dfe88bc98f5dcef8",
+      "sourceSha256": "c8a2faa3f55b7b798f5158c85de6b0fa724b918c11b8dc9255b95973d2910b76",
       "minimumAssertions": 61
     },
     {
@@ -218,7 +218,7 @@
         "scripts/facility-disable-browser-checks.js"
       ],
       "source": "scripts/facility-disable-browser-checks.js",
-      "sourceSha256": "71616efdf3614b8d556e0c50fba0bd8d79542ab8d9933f3d3a157e9e7892ff68",
+      "sourceSha256": "fadeffa48cc8adf85f77a87c124d4dcca8392086edcc0dd9cc972ef912981efe",
       "minimumAssertions": 10,
       "requiredCases": [
         "retired ListFacilities.jsp is removed",
@@ -234,7 +234,7 @@
         "scripts/job-types-datatable-browser-check.js"
       ],
       "source": "scripts/job-types-datatable-browser-check.js",
-      "sourceSha256": "db43a2d2480b3dc06f1acb174f745b1d96431d031a77f994d9c57683faa4d9aa",
+      "sourceSha256": "105620d524c231aa58925b04d9302afd7832ad67440f58e7b2588d5b480ac26b",
       "minimumAssertions": 139
     },
     {
@@ -245,7 +245,7 @@
         "scripts/admin-jobs-save-browser-checks.js"
       ],
       "source": "scripts/admin-jobs-save-browser-checks.js",
-      "sourceSha256": "1056d9a40599436da11df81a7b75bcfdd9fea196c71f40a3b967d7c9502b4412",
+      "sourceSha256": "80aab1245778ca80ed23f152393f764049d5ff850ecdb32ed8e593f86bdc15d6",
       "minimumAssertions": 98,
       "requiredCases": [
         "shouldKeepJobDialogOpen_whileItsSaveIsPending",
@@ -273,7 +273,7 @@
         "scripts/phone-input-browser-check.js"
       ],
       "source": "scripts/phone-input-browser-check.js",
-      "sourceSha256": "444bd5469123aafe94ef5b3fe5c9913efafa01520756921543939d2e0dba3be9",
+      "sourceSha256": "b5554f9955d4bd46ce2977ed037d4a20a45a3658d5761d05a29dae8184631db1",
       "minimumAssertions": 177
     },
     {
@@ -283,7 +283,7 @@
         "scripts/inboxhub-pages-browser-check.js"
       ],
       "source": "scripts/inboxhub-pages-browser-check.js",
-      "sourceSha256": "0305909679db91427ad29addba461629455b32040180fb46f2be273a884589ed",
+      "sourceSha256": "77849e567b836df17e37c9453242ae7f6373ba0838480883a30b5fe9c30dafb0",
       "minimumAssertions": 57
     },
     {
@@ -293,7 +293,7 @@
         "scripts/inboxhub-sort-browser-check.js"
       ],
       "source": "scripts/inboxhub-sort-browser-check.js",
-      "sourceSha256": "938af1a3bee3ecaca38954039e61ad50f392b485559c41c6c2d18cf5cc68a25c",
+      "sourceSha256": "e8724e157d14dc8ed97e0c3d5c077c84b16ae41f868eabe1c15473c908ee74fa",
       "minimumAssertions": 8
     },
     {
@@ -303,7 +303,7 @@
         "scripts/inboxhub-patients-browser-check.js"
       ],
       "source": "scripts/inboxhub-patients-browser-check.js",
-      "sourceSha256": "00efe64a73955a0855ac823a3c2b18bd0cbbf398c9404e4ba82455abdc3a0ad4",
+      "sourceSha256": "fe50d612a0b0be74a8e69eeffb941abd4e27ae67f51bb3b87e518d97a525a9b1",
       "minimumAssertions": 44
     },
     {
@@ -314,42 +314,11 @@
         "scripts/inbox-classic-list-browser-checks.js"
       ],
       "source": "scripts/inbox-classic-list-browser-checks.js",
-      "sourceSha256": "3996ae6d421073c75d8e60330360e6aa97f693d95119068f8b415072e475ff51",
-      "minimumAssertions": 4687,
+      "sourceSha256": "0ad4fbbbda8bc6bc776af2c550661e2a2f30ee89c40abf99d94a6ef7c2e9d7dd",
+      "minimumAssertions": 31,
       "requiredCases": [
-        "shouldOpenTheToolbarActions_forTheCurrentProvider",
-        "shouldLoadTheRemainingPagesOnce_whenLoadAllIsClicked",
-        "shouldRestoreTheSearch_whenReturningFromAPatientToAll",
-        "shouldShowEachItemOnce_whenTheListPageArrives",
-        "shouldShowEachItemOnce_whenThePreviewPageArrives",
-        "shouldRefreshTheSidebarOnce_afterAnItemIsRemoved",
-        "shouldFileTheTickedRows_fromTheCopiedButtons",
-        "shouldEmptyTheList_whileAnotherSelectionLoads",
-        "shouldOfferARetry_whenTheServerFailsForAnotherSelection",
-        "shouldOfferARetry_whenTheConnectionDropsForAnotherSelection",
-        "shouldOfferARetry_whenTheAnswerIsNotAnInboxPageForAnotherSelection",
-        "shouldOfferARetry_whenTheAnswerIsEmptyForAnotherSelection",
-        "shouldRetryTheSamePage_whenALaterPageFails",
-        "shouldReportNoFailure_whenANewerSelectionReplacesARequest",
-        "shouldLoadEveryItem_whenTheListIsShorterThanTheWindow",
-        "shouldLoadOn_whenTheFirstListPageHoldsNothingThisUserMaySee",
-        "shouldAskForOnePage_whenTheListIsLongerThanTheWindow",
-        "shouldLoadEveryItem_whenThePreviewIsShorterThanTheWindow",
-        "shouldLoadOn_whenTheFirstPreviewPageHoldsNothingThisUserMaySee",
-        "shouldAskForOnePage_whenThePreviewIsLongerThanTheWindow",
-        "shouldLoadOn_whenTheWindowIsMadeLarger",
-        "shouldSayThereAreNoReports_whenTheInboxIsEmpty",
-        "shouldListEveryResult_afterFilingInBulk",
-        "shouldListEveryResult_afterReportsAreRemovedByTheirWindows",
-        "shouldFillAShortListAgain_afterFilingInBulk",
-        "shouldListEveryResult_afterADocumentIsFiledInItsPreview",
-        "shouldRemoveOnlyTheSelectedProvidersPreview_afterUnlinkingADocument",
-        "shouldKeepTheLatestSidebar_whenTwoRemovalRepliesArriveInOrder",
-        "shouldKeepTheLatestSidebar_whenTwoRemovalRepliesArriveInReverseOrder",
-        "shouldLoadOn_afterEveryPreviewOnTheScreenIsFiled",
-        "shouldListEveryResult_whenAnItemIsRemovedWhileAPageLoads",
-        "shouldListEveryResult_whenAnItemIsRemovedWhileTheListLoads",
-        "shouldKeepTheRowsAndOfferARetry_whenTheListCannotBeReadAgain"
+        "shouldKeepRetiredClassicInboxFilesRemoved",
+        "shouldSubmitLegacyLabSearchToInboxhub_inChromium"
       ]
     },
     {
@@ -360,7 +329,7 @@
         "scripts/document-split-keyboard-browser-checks.js"
       ],
       "source": "scripts/document-split-keyboard-browser-checks.js",
-      "sourceSha256": "7580d3a5a599df72f9c9b0086e6ed69dc1145af0addcfa55ef48186c19c133b7",
+      "sourceSha256": "29144c8fd7b85b5a5af929a8eb9447105190de9168125d8344f5a005fbf9d8ad",
       "minimumAssertions": 292,
       "requiredCases": [
         "shouldChooseAndAddPages_withEnter",
@@ -609,7 +578,7 @@
         "shows a report of what was saved, and opens the record again when the report is closed",
         "opens the bill of the saved record before the window goes",
         "names what is not in the chart yet, and sends the save that enters it although nothing else is changed",
-        "sends the clinician\u2019s save after a timed one, because only that one enters it in the chart",
+        "sends the clinician’s save after a timed one, because only that one enters it in the chart",
         "asks before the window is left while something is not in the chart",
         "says that something was left out of the chart after the clinician confirmed it",
         "asks the question of a package at every save, as the old pages do, and always tells the server",
@@ -634,7 +603,7 @@
         "keeps what was entered since then before it is examined, drafts revision",
         "keeps nothing without a later entry, and nothing where the package has no drafts",
         "saves the later entry also when it cannot be kept",
-        "removes it with \u201cSave and exit\u201d after the entry was taken back, so that a new form does not offer the saved answers",
+        "removes it with “Save and exit” after the entry was taken back, so that a new form does not offer the saved answers",
         "puts the later entry in its place, which is then offered with the saved record and not in a new form",
         "removes it when the later entry could not be kept and the clinician leaves without saving",
         "removes it when only an entry that is not finished is left, and says that this one is not kept",
@@ -662,8 +631,8 @@
         "distinguishes automatic cleanup from explicitly discarding a partially restored draft",
         "does not confirm newer edits when a private draft response arrives late",
         "is removed at the next time, so that nothing offers them again",
-        "is removed when the clinician leaves before that with \u201cExit\u201d, also when it was one of an earlier window",
-        "is removed when the clinician leaves before that with \u201cSave and exit\u201d, also when it was one of an earlier window",
+        "is removed when the clinician leaves before that with “Exit”, also when it was one of an earlier window",
+        "is removed when the clinician leaves before that with “Save and exit”, also when it was one of an earlier window",
         "keeps answers after a while, and nothing of them after the button for leaving",
         "keeps answers after a while, and nothing of them after a command of the package",
         "sends none for a form that was only read, whatever it shows by itself",
@@ -805,5 +774,5 @@
       ]
     }
   ],
-  "workflowSha256": "5ff3b7e78b859f3addb81e52898135d50ff2153c75916639f14cb2de70c2c778"
+  "workflowSha256": "234c866102b0449927fb7497bcd834ff0f5b38a89a93878f4aec13631f200f27"
 }

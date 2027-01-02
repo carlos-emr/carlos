@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { createRecorder } = require('./lib/playwright-harness');
 const { assertExpectedProbeResponses } = require('./messenger-group-admin-playwright-checks');
 
-const url = 'https://localhost/carlos/messenger?method=add&member=101-0-1&group=7';
+const url = 'https://localhost/carlos/messenger/AddMember?member=101-0-1&group=7';
 const expected = [{ method: 'POST', url, status: 409, count: 1 }];
 function fixture() {
   const recorder = createRecorder();

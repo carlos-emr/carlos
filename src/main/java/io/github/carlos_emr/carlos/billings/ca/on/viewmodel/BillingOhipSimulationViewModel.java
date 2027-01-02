@@ -31,14 +31,9 @@ import java.util.List;
  * OHIP-extract simulation admin form.
  *
  * <p>Populated by
- * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler#assemble}
- * (invoked from
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOhipSimulation2Action})
- * and exposed to the JSP as request attribute {@code simulationModel}.</p>
- *
- * <p>The simulation HTML preview is built when
- * {@code submit=Create Report} is posted; otherwise the field is empty
- * and the JSP renders only the form.</p>
+ * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler}
+ * and exposed to the JSP as request attribute {@code simulationModel}. The preview is
+ * empty until a report is asked for; the JSP then renders only the form.</p>
  *
  * @since 2026-04-25
  */
@@ -60,6 +55,60 @@ public final class BillingOhipSimulationViewModel {
     private final List<ProviderOption> providers;
     private final SimulationPreview preview;
 
+    /** One claim row rendered inside a simulation section. */
+    public record SimulationRow(
+            boolean firstOfClaim,
+            String styleClass,
+            String ohipNo,
+            String billId,
+            String demoNo,
+            String demoName,
+            String roster,
+            String dob,
+            String sex,
+            String hinVer,
+            String billDate,
+            String serviceCode,
+            String fee,
+            String dx,
+            String flags,
+            String siteName,
+            String siteBgColor) { }
+
+    /** Pass/fail verdict and error lines for one provider section in a simulation. */
+    public record SimulationVerdict(
+            boolean passed,
+            List<String> initialErrors,
+            List<String> remainingErrors) {
+        public SimulationVerdict {
+            initialErrors = initialErrors == null ? Collections.emptyList() : List.copyOf(initialErrors);
+            remainingErrors = remainingErrors == null ? Collections.emptyList() : List.copyOf(remainingErrors);
+        }
+    }
+
+    /** One provider's structured simulation table (used for both solo and multisite previews). */
+    public record SimulationSection(
+            boolean multisite,
+            boolean summaryView,
+            String providerDomToken,
+            String providerRegNum,
+            String paymentDate,
+            String ohipNo,
+            int recordCount,
+            String total,
+            List<SimulationRow> rows,
+            SimulationVerdict verdict) {
+        public SimulationSection {
+            providerDomToken = BillingViewStrings.nullToEmpty(providerDomToken);
+            providerRegNum = BillingViewStrings.nullToEmpty(providerRegNum);
+            paymentDate = BillingViewStrings.nullToEmpty(paymentDate);
+            ohipNo = BillingViewStrings.nullToEmpty(ohipNo);
+            total = BillingViewStrings.nullToEmpty(total);
+            rows = rows == null ? Collections.emptyList() : List.copyOf(rows);
+            verdict = verdict == null ? new SimulationVerdict(true, List.of(), List.of()) : verdict;
+        }
+    }
+
     /** OHIP simulation result data rendered by the JSP. */
     public record SimulationPreview(
             boolean present,
@@ -69,14 +118,28 @@ public final class BillingOhipSimulationViewModel {
             String bodyMarkup,
             int recordCount,
             int errorCount,
-            String total) {
+            String total,
+            List<SimulationSection> sections) {
         public static final SimulationPreview EMPTY = new SimulationPreview(
-                false, false, false, List.of(), "", 0, 0, "");
+                false, false, false, List.of(), "", 0, 0, "", List.of());
+
+        public SimulationPreview(
+                boolean present,
+                boolean multisite,
+                boolean summaryView,
+                List<String> errorMessages,
+                String bodyMarkup,
+                int recordCount,
+                int errorCount,
+                String total) {
+            this(present, multisite, summaryView, errorMessages, bodyMarkup, recordCount, errorCount, total, List.of());
+        }
 
         public SimulationPreview {
             errorMessages = errorMessages == null ? Collections.emptyList() : List.copyOf(errorMessages);
             bodyMarkup = BillingViewStrings.nullToEmpty(bodyMarkup);
             total = BillingViewStrings.nullToEmpty(total);
+            sections = sections == null ? Collections.emptyList() : List.copyOf(sections);
         }
     }
 

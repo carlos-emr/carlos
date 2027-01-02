@@ -23,10 +23,10 @@
 <%--
     dbUpdateINRbilling.jsp (WEB-INF view)
 
-    View fragment for InrBillingRecordUpdate2Action.
+    The page after a change of an INR row (InrBillingController).
     Renders success/failure confirmation and closes the popup.
 
-    Request Attributes (set by InrBillingRecordUpdate2Action):
+    Request Attributes:
     - errorCode (String): validation error messages (empty = no error)
     - inraction (String): the action performed ("update" or "delete")
     - billinginr_no (String): the billing record number
@@ -34,51 +34,37 @@
     @since 2026-04-05
 --%>
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script language="JavaScript">
-        function start() { this.focus(); }
-    </script>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/inr/dbUpdateINRbilling.js" defer="defer"/>
+    <title>UPDATE A BILLING RECORD</title>
 </head>
-<body onload="start()">
+<body>
+<div data-start="billing.inrUpdateResult"></div>
 <center>
     <table border="0" cellspacing="0" cellpadding="0" width="90%">
         <tr bgcolor="#486ebd">
             <th align="CENTER"><font face="Helvetica" color="#FFFFFF">UPDATE A BILLING RECORD</font></th>
         </tr>
     </table>
-    <%
-        String errorCode = (String) request.getAttribute("errorCode");
-        String inraction = (String) request.getAttribute("inraction");
-        String billinginr_no = (String) request.getAttribute("billinginr_no");
-        if (errorCode == null) errorCode = "";
-        if (inraction == null) inraction = "";
-        if (billinginr_no == null) billinginr_no = "";
-
-        if (errorCode.isEmpty()) {
-    %>
-    <script language="JavaScript">
-        if (window.opener && !window.opener.closed) {
-            window.opener.location.reload();
-        }
-        window.close();
-    </script>
-    <%
-        } else {
-    %>
-    <div style="white-space: pre-line"><carlos:encode value='<%= errorCode %>' context="html"/></div>
-    <input type="button" value="Change" onClick="history.go(-1);return false;">
-    <%
-        }
-    %>
-    <p><carlos:encode value='<%= inraction %>' context="html"/> Bill number <carlos:encode value='<%= billinginr_no %>' context="html"/></p>
+    <c:choose>
+        <c:when test="${empty errorCode}">
+            <div data-start="billing.inrUpdateResult.close"></div>
+        </c:when>
+        <c:otherwise>
+            <div style="white-space: pre-line"><carlos:encode value="${errorCode}" context="html"/></div>
+            <input type="button" value="Change" data-on-click="go-back">
+        </c:otherwise>
+    </c:choose>
+    <p><carlos:encode value="${inraction}" context="html"/> Bill number <carlos:encode value="${billinginr_no}" context="html"/></p>
     <hr width="90%"/>
-    <form><input type="button" value="Close this window" onClick="window.close()"></form>
+    <form><input type="button" value="Close this window" data-on-click="close-window"></form>
 </center>
 </body>
 </html>

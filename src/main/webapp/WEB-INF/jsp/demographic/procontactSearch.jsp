@@ -33,7 +33,7 @@
     Search popup for professional contacts, opened by the Contacts editor
     (ManageContacts.jsp) and by the Health Care Team panel (manageHealthCareTeam.jsp).
     Features: name search over external professional contacts (or, with list=all,
-    professional specialists too), paging, and "Add/Edit Professional Contact".
+    professional specialists too) and "Add/Edit Professional Contact".
     Parameters: form, elementName and elementId name the opener's fields that a
     picked result fills (or the popUpData callback when the opener has one);
     keyword and contactRole prefill the add form; contactType is the kind of
@@ -65,302 +65,141 @@
 * <OSCAR TEAM>
 */
 -->
-<%@ page import="java.util.*" %>
-
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.web.Contact2Action" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.ProfessionalContact" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Contact" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicContact" %>
-
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%@ include file="/taglibs.jsp" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%
-    if (session.getAttribute("user") == null) {
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-    }
-    String strLimit1 = "0";
-    String strLimit2 = "10";
-    if (request.getParameter("limit1") != null) strLimit1 = request.getParameter("limit1");
-    if (request.getParameter("limit2") != null) strLimit2 = request.getParameter("limit2");
-
-    int nItems = 0;
-    Properties prop = null;
-    String form = request.getParameter("form") == null ? "" : request.getParameter("form");
-    String elementName = request.getParameter("elementName") == null ? "" : request.getParameter("elementName");
-    String elementId = request.getParameter("elementId") == null ? "" : request.getParameter("elementId");
-    String keyword = request.getParameter("keyword");
-    String contactRole = request.getParameter("contactRole") == null ? "" : request.getParameter("contactRole");
-    // The type of contact the opener is choosing. The Contacts editor's External row asks for an external
-    // professional contact (TYPE_CONTACT), which is the only kind its search lists, so "Add/Edit Professional
-    // Contact" must create that kind. The Health Care Team panel sends no type and adds professional specialists
-    // (TYPE_PROFESSIONALSPECIALIST). Anything else is treated as the panel's request (#4987).
-    String contactType = String.valueOf(DemographicContact.TYPE_CONTACT).equals(request.getParameter("contactType"))
-            ? String.valueOf(DemographicContact.TYPE_CONTACT)
-            : String.valueOf(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
-
-    // Every button here sends its label, which is translated: any submit is a request to search.
-    if (request.getParameter("submit") != null) {
-
-        String search_mode = request.getParameter("search_mode") == null ? "search_name" : request.getParameter("search_mode");
-        String orderBy = request.getParameter("orderby") == null ? "c.lastName,c.firstName" : request.getParameter("orderby");
-        String list = request.getParameter("list");
-        List<?> contacts;
-
-        if ("all".equalsIgnoreCase(list)) {
-            contacts = Contact2Action.searchAllContacts(search_mode, orderBy, keyword);
-            pageContext.setAttribute("toggleSearchTool", list);
-        } else {
-            contacts = Contact2Action.searchProContacts(search_mode, orderBy, keyword);
-        }
-
-        nItems = contacts.size();
-        pageContext.setAttribute("contacts", contacts);
-    }
-
-
-%>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="demographic.contactSearch.titleProfessional"/></title>
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-        <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css"/>
-        <script type="text/javascript">
-
-            //<!--
-            function setfocus() {
-                var toggleSearchTool = "${carlos:forJavaScript(toggleSearchTool)}";
-                if (toggleSearchTool) {
-                    document.getElementById("procontactSearch_searchTools").style.display = "none";
-                }
-
-                this.focus();
-                document.forms[0].keyword.focus();
-                document.forms[0].keyword.select();
+        <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+        <carlos:stylesheet href="/share/css/OscarStandardLayout.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/demographic/procontact-search.js" defer="defer"/>
+        <style>
+            .procontact-results {
+                width: 100%;
+                text-align: left;
+                border-collapse: separate;
+                border-spacing: 1px;
+                background-color: #ABABAB;
             }
-
-            function check() {
-                document.forms[0].submit.value = "Search";
-                return true;
+            .procontact-results th,
+            .procontact-results td {
+                padding: 2px;
             }
-
-            function selectResult(data1, data2) {
-
-                try {
-                    serializePopupData(data1, data2);
-                } catch (error) {
-                    // split contact type [0] from contact id [1]
-                    data1 = data1.split("_")[1].trim();
-                    opener.document
-                ['<carlos:encode value='<%= form %>' context="javaScriptBlock"/>'].
-                    elements['<carlos:encode value='<%= elementId %>' context="javaScriptBlock"/>'].value = data1;
-                    opener.document
-                ['<carlos:encode value='<%= form %>' context="javaScriptBlock"/>'].
-                    elements['<carlos:encode value='<%= elementName %>' context="javaScriptBlock"/>'].value = data2;
-                    self.close();
-                }
-
+            .procontact-results-heading {
+                background-color: white;
             }
-
-            function serializePopupData(data1, data2) {
-
-                var id1 = '<carlos:encode value='<%= elementId %>' context="javaScriptBlock"/>';
-                var id2 = '<carlos:encode value='<%= elementName %>' context="javaScriptBlock"/>';
-                var contactType = data1.split("_")[0].trim();
-                var contactId = data1.split("_")[1].trim();
-
-                var data = '{"' +
-                    id1 + '":"' + contactId +
-                    '","' + id2 + '":"' + data2 +
-                    '","contactRole":"' +
-                    '","demographicContactId":"0' +
-                    '","method":"saveManage' +
-                    '","contactType":"' + contactType + '"}';
-
-                opener.popUpData(data);
-                self.close();
+            .procontact-row-even {
+                background-color: #EEEEFF;
             }
-
-            //-->
-
-        </script>
+            .procontact-row-odd {
+                background-color: ivory;
+            }
+            .procontact-row:hover {
+                cursor: pointer;
+                background-color: pink;
+            }
+            .procontact-add-link {
+                font: inherit;
+                display: block;
+                margin: 10px;
+            }
+        </style>
     </head>
-    <body onload="setfocus()" class="BodyStyle">
+    <body class="BodyStyle">
 
-    <form method="post" name="titlesearch" action="<%= request.getContextPath() %>/demographic/ViewProContactSearch" onSubmit="return check();">
+    <form method="post" name="titlesearch"
+          action="${pageContext.request.contextPath}/demographic/ViewProContactSearch"
+          data-start="procontact-search"
+          data-settings="${carlos:forJsonAttribute(page.settings)}">
 
-        <table class="MainTable">
+        <table class="MainTable" role="presentation">
 
             <tr class="MainTableTopRow">
-                <td class="MainTableTopRowLeftColumn" width="20%"><fmt:message key="demographic.contactSearch.titleProfessional"/></td>
+                <td class="MainTableTopRowLeftColumn" style="width:20%"><fmt:message key="demographic.contactSearch.titleProfessional"/></td>
                 <td class="MainTableTopRowRightColumn">
-                    <table class="TopStatusBar">
+                    <table class="TopStatusBar" role="presentation">
                         <tr>
                             <td>&nbsp;</td>
                             <td>&nbsp;</td>
                             <td style="text-align: right"><a
-                                    href="<%=request.getContextPath()%>/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
-                                    href="<%=request.getContextPath()%>/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
+                                    href="${pageContext.request.contextPath}/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
+                                    href="${pageContext.request.contextPath}/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
                         </tr>
                     </table>
                 </td>
             </tr>
 
-            <!--  tr>
-                <td class="searchTitle" colspan="4"><fmt:message key="demographic.contactSearch.titleProfessional"/></td>
-            </tr-->
-            <tr id="procontactSearch_searchTools">
+            <tr id="procontactSearch_searchTools"${page.listAll ? ' hidden' : ''}>
                 <td class="blueText">
-                    <input type="radio" name="search_mode" value="search_name" checked="checked"> <label
-                        for="search_mode"><fmt:message key="demographic.contactSearch.searchByName"/></label>
+                    <label for="keyword"><fmt:message key="demographic.contactSearch.searchByName"/></label>
                 </td>
-                <td valign="middle" rowspan="2" align="left">
-                    <input type="text" name="keyword" value="" size="17" maxlength="100">
-                    <input type="hidden" name="orderby" value="c.lastName, c.firstName">
-                    <input type="hidden" name="limit1" value="0">
-                    <input type="hidden" name="limit2" value="10">
-                    <input type="hidden" name="submit" value='Search'>
-                    <input type="submit" value='<fmt:message key="demographic.contactSearch.search"/>'>
+                <td style="vertical-align:middle;text-align:left;" rowspan="2">
+                    <input type="text" id="keyword" name="keyword" value="" size="17" maxlength="100" data-start="focus-and-select">
+                    <input type="submit" value="<fmt:message key='demographic.contactSearch.search'/>">
                 </td>
             </tr>
         </table>
 
-        <!-- table width="95%" border="0">
-	<tr>
-		<td align="left"><fmt:message key="demographic.contactSearch.resultsBasedOnKeywords"/> <carlos:encode value='<%= keyword == null ? "" : keyword %>' context="html"/></td>
-	</tr>
-</table  -->
-
-        <input type='hidden' name='form' value="<carlos:encode value='<%= form %>' context="htmlAttribute"/>"/>
-        <input type='hidden' name='elementName' value="<carlos:encode value='<%= elementName %>' context="htmlAttribute"/>"/>
-        <input type='hidden' name='elementId' value="<carlos:encode value='<%= elementId %>' context="htmlAttribute"/>"/>
-        <input type='hidden' name='contactType' value="<carlos:encode value='<%= contactType %>' context="htmlAttribute"/>"/>
-        <c:if test="${not empty toggleSearchTool}"><input type='hidden' name='list' value="all"/></c:if>
+        <input type="hidden" name="form" value="${carlos:forHtmlAttribute(page.form)}"/>
+        <input type="hidden" name="elementName" value="${carlos:forHtmlAttribute(page.elementName)}"/>
+        <input type="hidden" name="elementId" value="${carlos:forHtmlAttribute(page.elementId)}"/>
+        <input type="hidden" name="contactType" value="${carlos:forHtmlAttribute(page.contactType)}"/>
+        <c:if test="${page.listAll}"><input type="hidden" name="list" value="all"/></c:if>
 
     </form>
 
-    <table width="100%" style="text-align:left;"
-           cellpadding="2" cellspacing="1"
-           bgcolor="#ABABAB">
+    <table class="procontact-results">
 
-        <tr style="background-color:white;border:white;">
+        <tr class="procontact-results-heading">
             <td colspan="3">
-                <strong><fmt:message key="demographic.contactSearch.resultsBasedOnKeywords"/></strong> <carlos:encode value='<%= keyword == null ? "" : keyword %>' context="html"/>
+                <strong><fmt:message key="demographic.contactSearch.resultsBasedOnKeywords"/></strong> <carlos:encode value="${page.keyword}"/>
             </td>
         </tr>
 
         <tr class="title">
-            <th><strong><fmt:message key="demographic.contactSearch.lastName"/></strong></th>
-            <th><strong><fmt:message key="demographic.contactSearch.firstName"/></strong></th>
-            <th><strong><fmt:message key="demographic.contactSearch.phone"/></strong></th>
+            <th scope="col"><strong><fmt:message key="demographic.contactSearch.lastName"/></strong></th>
+            <th scope="col"><strong><fmt:message key="demographic.contactSearch.firstName"/></strong></th>
+            <th scope="col"><strong><fmt:message key="demographic.contactSearch.phone"/></strong></th>
         </tr>
 
-        <c:forEach var="contact" items="${contacts}" varStatus="i">
-            <%
-                ProfessionalContact contact = (ProfessionalContact) pageContext.getAttribute("contact");
-                jakarta.servlet.jsp.jstl.core.LoopTagStatus i = (jakarta.servlet.jsp.jstl.core.LoopTagStatus) pageContext.getAttribute("i");
-                String bgColor = i.getIndex() % 2 == 0 ? "#EEEEFF" : "ivory";
-                String strOnClick;
-                strOnClick = "selectResult('" + SafeEncode.forJavaScript(contact.getSystemId() + "_" + contact.getId()) + "','" + SafeEncode.forJavaScript(contact.getLastName() + "," + contact.getFirstName()) + "')";
-
-            %>
-            <tr bgcolor="<%=bgColor%>"
-                onMouseOver="this.style.cursor='pointer';this.style.backgroundColor='pink';"
-                onMouseout="this.style.backgroundColor='<%=bgColor%>';" onClick="<carlos:encode value='<%= strOnClick %>' context="htmlAttribute"/>">
-                <td>${carlos:forHtml(contact.lastName)}</td>
-                <td>${carlos:forHtml(contact.firstName)}</td>
-                <td>${carlos:forHtml(contact.residencePhone)}</td>
+        <c:forEach var="contact" items="${page.contacts}" varStatus="i">
+            <tr class="procontact-row ${i.index % 2 eq 0 ? 'procontact-row-even' : 'procontact-row-odd'}"
+                tabindex="0"
+                data-on-click="procontact-search.select"
+                data-on-keydown="procontact-search.key"
+                data-contact-key="${carlos:forHtmlAttribute(contact.selectionKey)}"
+                data-contact-name="${carlos:forHtmlAttribute(contact.selectionName)}">
+                <td><carlos:encode value="${contact.lastName}"/></td>
+                <td><carlos:encode value="${contact.firstName}"/></td>
+                <td><carlos:encode value="${contact.residencePhone}"/></td>
             </tr>
         </c:forEach>
 
-        <%
-            int nLastPage = 0, nNextPage = 0;
-            nNextPage = Integer.parseInt(strLimit2) + Integer.parseInt(strLimit1);
-            nLastPage = Integer.parseInt(strLimit1) - Integer.parseInt(strLimit2);
-        %>
-        <%
-            if (nItems == 0 && nLastPage <= 0) {
-        %>
+        <c:if test="${page.searched and empty page.contacts}">
         <tr>
             <td colspan="3"><fmt:message key="demographic.search.noResultsWereFound"/></td>
         </tr>
-        <% } %>
-
-        <tr>
-            <form method="post" name="nextform" action="<%= request.getContextPath() %>/demographic/ViewProContactSearch">
-                <%
-                    if (nLastPage >= 0) {
-                %>
-                <td><input type="submit" class="mbttn" name="submit"
-                           value="<fmt:message key="demographic.demographicsearch2apptresults.btnPrevPage"/>"
-                           onClick="last()"></td>
-                <%
-                    }
-                    if (nItems == Integer.parseInt(strLimit2)) {
-                %>
-                <td><input type="submit" class="mbttn" name="submit"
-                           value="<fmt:message key="demographic.demographicsearch2apptresults.btnNextPage"/>"
-                           onClick="next()"></td>
-                <%
-                    }
-                %>
-            </form>
-        </tr>
+        </c:if>
 
     </table>
-    <table>
-
+    <table role="presentation">
         <tr>
             <td>
-                <a href="<%= request.getContextPath() %>/demographic/Contact?method=addProContact&keyword=<carlos:encode value='<%= StringUtils.noNull(keyword) %>' context="uriComponent"/>&contactRole=<carlos:encode value='<%= contactRole %>' context="uriComponent"/>&contactType=<carlos:encode value='<%= contactType %>' context="uriComponent"/>&parentForm=<carlos:encode value='<%= form %>' context="uriComponent"/>&parentElementName=<carlos:encode value='<%= elementName %>' context="uriComponent"/>&parentElementId=<carlos:encode value='<%= elementId %>' context="uriComponent"/>"
-                   style="font:inherit;display:block;margin:10px;">
+                <a href="${pageContext.request.contextPath}${carlos:forHtmlAttribute(page.addContactUrl)}"
+                   class="procontact-add-link">
                     Add/Edit Professional Contact
-             <c:set var="__enc_1"><carlos:encode value='<%= form %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_2"><carlos:encode value='<%= elementName %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_3"><carlos:encode value='<%= elementId %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_4"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("keyword")) %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_5"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("search_mode")) %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_6"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("orderby")) %>' context="uriComponent"/></c:set>
-               </a>
+                </a>
             </td>
         </tr>
     </table>
-
-
-    <script type="text/javascript">
-        //<!--
-        function last() {
-            <c:set var="__enc_1"><carlos:encode value='<%= form %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_2"><carlos:encode value='<%= elementName %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_3"><carlos:encode value='<%= elementId %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_4"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("keyword")) %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_5"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("search_mode")) %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_6"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("orderby")) %>' context="uriComponent"/></c:set>
-            document.nextform.action = "<%= request.getContextPath() %>/demographic/ViewProContactSearch?form=<carlos:encode value='${__enc_1}' context="javaScript"/>&elementName=<carlos:encode value='${__enc_2}' context="javaScript"/>&elementId=<carlos:encode value='${__enc_3}' context="javaScript"/>&keyword=<carlos:encode value='${__enc_4}' context="javaScript"/>&search_mode=<carlos:encode value='${__enc_5}' context="javaScript"/>&orderby=<carlos:encode value='${__enc_6}' context="javaScript"/>&contactType=<carlos:encode value='<%= contactType %>' context="javaScript"/>&limit1=<%=nLastPage%>&limit2=<carlos:encode value='<%= strLimit2 %>' context="javaScript"/><c:if test="${not empty toggleSearchTool}">&list=all</c:if>";
-            document.nextform.submit();
-        }
-
-        function next() {
-            <c:set var="__enc_7"><carlos:encode value='<%= form %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_8"><carlos:encode value='<%= elementName %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_9"><carlos:encode value='<%= elementId %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_10"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("keyword")) %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_11"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("search_mode")) %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_12"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("orderby")) %>' context="uriComponent"/></c:set>
-            document.nextform.action = "<%= request.getContextPath() %>/demographic/ViewProContactSearch?form=<carlos:encode value='${__enc_7}' context="javaScript"/>&elementName=<carlos:encode value='${__enc_8}' context="javaScript"/>&elementId=<carlos:encode value='${__enc_9}' context="javaScript"/>&keyword=<carlos:encode value='${__enc_10}' context="javaScript"/>&search_mode=<carlos:encode value='${__enc_11}' context="javaScript"/>&orderby=<carlos:encode value='${__enc_12}' context="javaScript"/>&contactType=<carlos:encode value='<%= contactType %>' context="javaScript"/>&limit1=<%=nNextPage%>&limit2=<carlos:encode value='<%= strLimit2 %>' context="javaScript"/><c:if test="${not empty toggleSearchTool}">&list=all</c:if>";
-            document.nextform.submit();
-        }
-
-        //-->
-    </script>
 
     </body>
 </html>

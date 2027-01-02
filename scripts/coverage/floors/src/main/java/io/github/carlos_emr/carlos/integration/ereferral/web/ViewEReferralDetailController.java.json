@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/ViewEReferralDetailController.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 91.83673469387755,
+    "instructions": 94.56066945606695,
+    "branches": 85.29411764705883,
+    "executableLines": 146,
+    "sourceBlob": "c6ce542d30255c3c76eb7e2686a115d5269dec2a"
+  },
+  "evidenceSha256": "02bb2079ba93b74c67313043054f454f993102237553ac9664849ed041857d54"
+}

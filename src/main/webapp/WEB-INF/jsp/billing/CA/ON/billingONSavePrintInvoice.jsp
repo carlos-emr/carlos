@@ -22,41 +22,31 @@
 --%>
 <%--
   Purpose: Supports billingONSavePrintInvoice in the Ontario billing workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%--
     billingONSavePrintInvoice.jsp (view) - Ontario billing save + print invoice page.
     Opens the invoice popup, closes the billing window, and triggers a schedule refresh.
-    Rendered by BillingOnSave2Action on "Save &amp; Print Invoice" or "Settle &amp; Print Invoice".
+    Shown after "Save &amp; Print Invoice" and "Settle &amp; Print Invoice".
     @since 2026
 --%>
-<%@ page contentType="text/html;charset=UTF-8" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8">
+    <title>Billing Print Invoice</title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingONSavePrintInvoice.js" defer="defer"/>
 </head>
 <body>
-<script type="text/javascript">
-    function popupPage(vheight, vwidth, varpage) {
-        var page = "" + varpage;
-        var windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0";
-        var popup = window.open(page, "billcorrection", windowprops);
-        if (popup != null) {
-            if (popup.opener == null) {
-                popup.opener = self;
-            }
-            popup.focus();
-        }
-    }
-
-    popupPage(700, 720, '${pageContext.request.contextPath}/billing/CA/ON/ViewBillingON3rdInv?billingNo=${empty billingNo ? 0 : billingNo}');
-    self.close();
-    try { if (self.opener && self.opener.refresh) { self.opener.refresh(); } else { new BroadcastChannel('carlos_schedule_refresh').postMessage('refresh'); } } catch(e) { new BroadcastChannel('carlos_schedule_refresh').postMessage('refresh'); }
-</script>
+<div data-start="billing.save.printInvoice"
+     data-invoice-url="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingON3rdInv?billingNo=${carlos:forUriComponent(empty billingNo ? '0' : billingNo)}"
+     hidden></div>
 </body>
 </html>

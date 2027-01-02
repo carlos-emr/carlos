@@ -205,7 +205,7 @@ async function main({cancellation,fixture}={}) {
     if (FORBIDDEN_ASSET.test(url)) {
       forbiddenRequests.push(url);
     }
-    if (/method=showPage/.test(url)) {
+    if (/\/ManageDocumentShowPage\?/.test(url)) {
       imageRequests.push(url);
     }
   });
@@ -412,7 +412,7 @@ async function main({cancellation,fixture}={}) {
         // written to the document store and not merely recorded.
         const openable = await page.evaluate(async (args) => {
           const r = await fetch(
-            `${args.base}/documentManager/ManageDocument?method=showPage&doc_no=${args.docNo}&page=1`,
+            `${args.base}/documentManager/ManageDocumentShowPage?doc_no=${args.docNo}&page=1`,
             { credentials: 'same-origin' },
           );
           const bytes = await r.arrayBuffer();
@@ -506,7 +506,7 @@ async function main({cancellation,fixture}={}) {
       const pageResponses = [];
       const ownsPageRequest = request => {
         const url = new URL(request.url());
-        return (url.searchParams.get('doc_no') === String(coldDocumentNo) && url.searchParams.get('method') === 'showPage')
+        return (url.searchParams.get('doc_no') === String(coldDocumentNo) && url.pathname.endsWith('/ManageDocumentShowPage'))
           || (url.pathname.endsWith('/DocumentTextBoxes') && url.searchParams.get('docId') === String(coldDocumentNo));
       };
       const onPageRequest = request => {
@@ -1849,10 +1849,10 @@ async function main({cancellation,fixture}={}) {
 
     // A failed page image is visible and cannot be annotated as an empty sheet.
     let busyImageAttempts = 0;
-    const busyImagePattern = '**/documentManager/ManageDocument?**';
+    const busyImagePattern = '**/documentManager/ManageDocumentShowPage?**';
     const busyImage = route => {
       const url = new URL(route.request().url());
-      if (url.searchParams.get('method') !== 'showPage' || url.searchParams.get('page') !== '1') return route.continue();
+      if (url.searchParams.get('page') !== '1') return route.continue();
       busyImageAttempts++;
       return busyImageAttempts <= 5
         ? route.fulfill({status: 503, headers: {'Retry-After': '1'}, body: 'Synthetic document capacity limit'})
@@ -1909,7 +1909,7 @@ async function main({cancellation,fixture}={}) {
     await page.unroute('**/SaveAnnotatedDocument?*', saveCapacity);
     cancellation?.throwIfCancelled();
 
-    await page.route('**/ManageDocument?method=showPage&**', route => route.fulfill({ status: 500, body: '' }));
+    await page.route('**/ManageDocumentShowPage?**', route => route.fulfill({ status: 500, body: '' }));
     cancellation?.throwIfCancelled();
     page.once('dialog', dialog => dialog.accept());
     await navigateAnnotationViewer(page, baseUrl, docId);
@@ -1920,7 +1920,7 @@ async function main({cancellation,fixture}={}) {
       (await page.locator('#status').textContent()).includes('could not be loaded')
       && await page.locator('#btnSave').isDisabled());
     cancellation?.throwIfCancelled();
-    await page.unroute('**/ManageDocument?method=showPage&**');
+    await page.unroute('**/ManageDocumentShowPage?**');
     cancellation?.throwIfCancelled();
     // No unsaved marks were present, so no before-unload dialog should have fired.
     page.removeAllListeners('dialog');
@@ -1933,15 +1933,15 @@ async function main({cancellation,fixture}={}) {
     cancellation?.throwIfCancelled();
     await waitForAnnotationFaxCover(page, cspViolations);
     cancellation?.throwIfCancelled();
-    await page.waitForURL('**/fax/faxAction*', { timeout: 120000 });
+    await page.waitForURL('**/fax/PrepareFax*', { timeout: 120000 });
     cancellation?.throwIfCancelled();
     check('Save and fax reaches the protected POST cover page', await page.locator('#btnSend').count() === 1);
     cancellation?.throwIfCancelled();
     const preview = await page.locator('input[name="faxFilePath"]').inputValue();
     cancellation?.throwIfCancelled();
     check('document fax uses a staged copy', preview.includes('carlos-temp'));
-    const countResponse = await authenticatedProbe({config:readConfig(),context},`${baseUrl}/fax/faxAction`, {
-      params: { method: 'getPageCount', faxFilePath: preview }
+    const countResponse = await authenticatedProbe({config:readConfig(),context},`${baseUrl}/fax/FaxPageCount`, {
+      params: { faxFilePath: preview }
     });
     cancellation?.throwIfCancelled();
     check('session-owned document fax preview can be read', countResponse.status() === 200);
@@ -1951,13 +1951,13 @@ async function main({cancellation,fixture}={}) {
     cancellation?.throwIfCancelled();
     await page.locator('#btnCancel').click();
     cancellation?.throwIfCancelled();
-    await page.waitForURL('**/documentManager/ManageDocument?*', { timeout: 30000 });
+    await page.waitForURL('**/documentManager/ManageDocumentDisplay?*', { timeout: 30000 });
     cancellation?.throwIfCancelled();
     check('cancelling returns to the saved document without a missing result error',
       !(await page.title()).includes('Error'));
     cancellation?.throwIfCancelled();
-    const cancelledPreview = await authenticatedProbe({config:readConfig(),context},`${baseUrl}/fax/faxAction`, {
-      params: { method: 'getPageCount', faxFilePath: preview }
+    const cancelledPreview = await authenticatedProbe({config:readConfig(),context},`${baseUrl}/fax/FaxPageCount`, {
+      params: { faxFilePath: preview }
     });
     cancellation?.throwIfCancelled();
     check('cancelled document preview cannot be read again', cancelledPreview.status() === 403);

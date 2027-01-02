@@ -35,7 +35,6 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7OrcDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Orc;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.Node;
 
@@ -47,7 +46,6 @@ import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.Node;
  */
 public class ORC extends Node {
     private static Logger logger = MiscUtils.getLogger();
-    private static Hl7OrcDao dao = SpringUtils.getBean(Hl7OrcDao.class);
 
     public Node Parse(String line) {
         if (line.startsWith("ORC")) {
@@ -64,7 +62,7 @@ public class ORC extends Node {
         return null;
     }
 
-    public int ToDatabase(int parent) throws SQLException {
+    public int ToDatabase(int parent, Hl7OrcDao dao) throws SQLException {
 
         Hl7Orc h = new Hl7Orc();
         h.setPidId(parent);

@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Data carrier for {@code BillingOnCorrectionViewModelUnitTest}.
  *
- * <p>These classes carry legacy billing state between services, actions, and
+ * <p>These classes carry legacy billing state between services, controllers, and
  * JSPs. Prefer explicit fields and accessors here over loosely typed request
  * attributes in the view layer.</p>
  */
@@ -149,7 +149,7 @@ class BillingOnCorrectionViewModelUnitTest {
     /**
      * The bill-record fields (billLocationNo, payProgram, billDate, billStatus,
      * billProvider, billTotal, hcType, hcSex) are populated by
-     * BillingCorrection2Action#loadBillRecord from a BillingONCHeader1 row.
+     * BillingCorrectionController#loadBillRecord from a BillingONCHeader1 row.
      * They MUST be independent — collapsing any pair would re-introduce the
      * d2db61d4 bridge-migration class of bugs.
      */

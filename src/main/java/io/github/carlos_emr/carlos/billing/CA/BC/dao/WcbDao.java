@@ -29,6 +29,7 @@
 package io.github.carlos_emr.carlos.billing.CA.BC.dao;
 
 import java.util.List;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb;
@@ -40,6 +41,16 @@ public class WcbDao extends AbstractDaoImpl<Wcb> {
 
     public WcbDao() {
         super(Wcb.class);
+    }
+
+    /**
+     * Loads a WCB report row under a pessimistic write lock.
+     *
+     * @param id int the report primary key
+     * @return Wcb the locked report row, or null when absent
+     */
+    public Wcb findForUpdate(int id) {
+        return entityManager.find(Wcb.class, id, LockModeType.PESSIMISTIC_WRITE);
     }
 
     public List<Wcb> findByBillingNo(int billingNo) {

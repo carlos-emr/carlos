@@ -45,6 +45,11 @@ import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 import io.github.carlos_emr.carlos.managers.DHIRSubmissionManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
+import io.github.carlos_emr.carlos.managers.PreventionManagerImpl;
+import io.github.carlos_emr.carlos.prevention.web.AddPreventionViewModelAssembler;
+import io.github.carlos_emr.carlos.prevention.web.DhirReviewViewModelAssembler;
+import io.github.carlos_emr.carlos.prevention.web.PreventionDisambiguateViewModelAssembler;
+import io.github.carlos_emr.carlos.prevention.web.PreventionIndexViewModelAssembler;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.web.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -208,6 +213,10 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         PartialDateDao dates = mock(PartialDateDao.class);
         when(dates.getDatePartial(any(String.class), any(Integer.class), any(Integer.class), any(Integer.class)))
                 .thenAnswer(call -> call.getArgument(0));
+        // Exercise the page's bulk lookup and count the underlying clinic setting read as well.
+        var settings = mock(PreventionManagerImpl.class);
+        when(settings.getCustomPreventionItems()).thenReturn("");
+        when(settings.getHiddenItems()).thenCallRealMethod();
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
                 .jsp(ADD)
@@ -216,7 +225,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
                 .bean(ProviderDao.class, mock(ProviderDao.class))
                 .bean(DHIRSubmissionManager.class, mock(DHIRSubmissionManager.class))
                 .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
-                .bean(PreventionManager.class, mock(PreventionManager.class))
+                .bean(PreventionManager.class, settings)
                 .bean(PreventionDS.class, new PreventionDSImpl())
                 .bean(CdsSourceFieldPresenceResolver.class, mock(CdsSourceFieldPresenceResolver.class))
                 .bean(CaseManagementManager.class, mock(CaseManagementManager.class))
@@ -320,7 +329,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
     @Test
     void shouldRefuseTheLot_whenItsBrandHasNoParentVaccine() throws Exception {
         Document html = server.request(ADD).parameter("demographic_no", String.valueOf(ACCENTED_PATIENT))
-                .parameter("lotNumber", "LOT-7").render(AddPreventionDataDisambiguateJspIntegrationTest::signIn)
+                .parameter("lotNumber", "LOT-7").render(AddPreventionDataDisambiguateJspIntegrationTest::prepareAdd)
                 .assertOk().document();
         assertThat(html.select("[role=alert]").text()).isNotBlank().doesNotContain("???");
         assertThat(html.select("form")).isEmpty();
@@ -332,11 +341,22 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         String old = (String) properties.setProperty("dhir.enabled", "true");
         try {
             for (int patient : List.of(MARKUP_PATIENT, ACCENTED_PATIENT)) {
-                Document html = server.request(ADD).parameter("demographic_no", String.valueOf(patient))
-                        .parameter("prevention", "Tdap").parameter("snomedId", SNOMED_ID)
-                        .render(AddPreventionDataDisambiguateJspIntegrationTest::signIn).assertOk().document();
-                assertThat(html.select("input[name=snomedId]").val()).isEqualTo(SNOMED_ID);
-                assertThat(html.select("input[name=action]")).hasSize(patient == MARKUP_PATIENT ? 2 : 1);
+                for (String language : List.of("en", "fr", "es", "pl", "pt-BR")) {
+                    Document html = server.request(ADD).header("Accept-Language", language)
+                            .parameter("demographic_no", String.valueOf(patient))
+                            .parameter("prevention", "Tdap").parameter("snomedId", SNOMED_ID)
+                            .render(AddPreventionDataDisambiguateJspIntegrationTest::prepareAdd)
+                            .assertOk().document();
+                    assertThat(html.select("input[name=snomedId]").val()).isEqualTo(SNOMED_ID);
+                    assertThat(html.select("#savePrevention")).hasSize(1);
+                    var submitButton = html.select("#savePreventionAndSubmit");
+                    assertThat(submitButton).hasSize(patient == MARKUP_PATIENT ? 1 : 0);
+                    if (patient == MARKUP_PATIENT) {
+                        assertThat(submitButton.attr("formaction"))
+                                .isEqualTo(JspRenderServer.CONTEXT_PATH + "/prevention/AddPreventionAndSubmit");
+                        assertThat(submitButton.hasAttr("name")).isFalse();
+                    }
+                }
             }
         } finally {
             if (old == null) properties.remove("dhir.enabled");
@@ -350,8 +370,9 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         for (String page : List.of(CLOSE, REVIEW)) {
             Document html = server.request(page).header("Accept-Language", "en").render(request -> {
                 signIn(request);
-                request.setAttribute("bundle", new Bundle());
-                request.setAttribute("demographicNo", patient);
+                if (REVIEW.equals(page)) {
+                    prepareReview(request, patient);
+                }
                 request.setAttribute("completedPrevention", Map.of(
                         "patient", patient, "provider", "99", "type", "Inf", "date", "2026-10-03"));
             }).assertOk().document();
@@ -379,8 +400,13 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
                             .render(request -> {
                                 signIn(request);
                                 request.getSession().removeAttribute("oneIdEmail");
-                                request.setAttribute("bundle", new Bundle());
-                                request.setAttribute("demographicNo", String.valueOf(ACCENTED_PATIENT));
+                                if (INDEX.equals(page)) {
+                                    prepareIndex(request);
+                                } else if (ADD.equals(page)) {
+                                    prepareAdd(request);
+                                } else {
+                                    prepareReview(request, String.valueOf(ACCENTED_PATIENT));
+                                }
                             }).assertOk().document();
                     pages.assertThat(html.text()).as(page + " in " + language)
                             .contains(message).doesNotContain("not logged into OneId");
@@ -416,7 +442,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
             ReflectionTestUtils.setField(PreventionDisplayConfig.class, "preventionDisplayConfig", config);
             ReflectionTestUtils.setField(PreventionData.class, "preventionDao", dao);
             Document html = server.request(ADD).parameter("demographic_no", String.valueOf(ACCENTED_PATIENT))
-                    .parameter("prevention", "Flu").render(AddPreventionDataDisambiguateJspIntegrationTest::signIn)
+                    .parameter("prevention", "Flu").render(AddPreventionDataDisambiguateJspIntegrationTest::prepareAdd)
                     .assertOk().document();
             String type = html.select("input[name=prevention]").val();
             String code = html.select("input[name=snomedId]").val();
@@ -528,7 +554,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
             Document mismatch = server.request(ADD).parameter("demographic_no", String.valueOf(CHART_PATIENT))
                     .parameter("prevention", "Inf").parameter("snomedId", "456")
                     .parameter("vaccineLabel", alternate.getPicklistName())
-                    .render(AddPreventionDataDisambiguateJspIntegrationTest::signIn).assertOk().document();
+                    .render(AddPreventionDataDisambiguateJspIntegrationTest::prepareAdd).assertOk().document();
             assertThat(mismatch.select("legend").text()).doesNotContain(alternate.getPicklistName());
             assertThat(mismatch.select("input[name=snomedId]").val()).isEqualTo("456");
         }
@@ -568,6 +594,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
                 Document chart = openChart();
                 assertThat(entry(chart, 18).text()).contains("Submitted");
                 assertThat(entry(chart, 19).text()).doesNotContain("Submitted");
+                verify(settings).getHiddenItems();
                 verify(settings).getCustomPreventionItems();
                 verify(settings, never()).hideItem(any());
                 verify(dao).findNotDeletedByDemographicId(CHART_PATIENT);
@@ -643,21 +670,22 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         }
 
         private Element entry(Document chart, int id) {
-            var entries = chart.select(".preventionProcedure[onclick*='?id=" + id + "&']");
+            var entries = chart.select(".preventionProcedure:has(button[data-url*='?id=" + id + "&'])");
             assertThat(entries).hasSize(1);
             return entries.first();
         }
 
         private void addFromChart(Document chart, String label) throws Exception {
-            var links = chart.select("a[onclick]").stream().filter(link -> label.equals(link.text())).toList();
-            assertThat(links).hasSizeGreaterThan(1).allSatisfy(link -> assertThat(link.attr("onclick"))
+            var links = chart.select("a[data-on-click='prevention.openPopup']").stream()
+                    .filter(link -> label.equals(link.text())).toList();
+            assertThat(links).hasSizeGreaterThan(1).allSatisfy(link -> assertThat(link.attr("href"))
                     .contains("/prevention/ViewAddPreventionData?", "snomedId=123&prevention=Inf&"));
             Element sidebar = links.stream().filter(link -> link.closest(".leftBox") != null).findFirst().orElseThrow();
-            String url = sidebar.attr("onclick").split("'")[1];
+            String url = sidebar.attr("href");
             var request = server.request(ADD);
             UriComponentsBuilder.fromUriString(url).build().getQueryParams().forEach((name, values) ->
                     request.parameter(name, URLDecoder.decode(values.getFirst(), StandardCharsets.UTF_8)));
-            Document form = request.render(AddPreventionDataDisambiguateJspIntegrationTest::signIn).assertOk().document();
+            Document form = request.render(AddPreventionDataDisambiguateJspIntegrationTest::prepareAdd).assertOk().document();
             assertThat(form.select("legend").text()).contains(label);
             String type = form.select("input[name=prevention]").val();
             String code = form.select("input[name=snomedId]").val();
@@ -817,9 +845,35 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
 
         Document fromSearch = server.request(ADD).parameter("demographic_no", String.valueOf(CHART_PATIENT))
                 .parameter("search", "1").parameter("snomedId", "123").parameter("brandSnomedId", "123")
-                .render(AddPreventionDataDisambiguateJspIntegrationTest::signIn).assertOk().document();
+                .render(AddPreventionDataDisambiguateJspIntegrationTest::prepareAdd).assertOk().document();
         assertThat(fromSearch.select("input[name=lot]")).hasSize(1);
         assertThat(fromSearch.select("input[name=lot]").val()).isEmpty();
+    }
+
+    @Test
+    void shouldOfferOneLotFieldWithTheListOfItsLayout_forCatalogueAndOtherVaccines() throws Exception {
+        Document catalogue = openForm("lotNumber", "LOT-123", "");
+        assertThat(catalogue.select("#lot")).singleElement().satisfies(field -> {
+            assertThat(field.attr("name")).isEqualTo("lot");
+            assertThat(field.attr("aria-describedby")).isEqualTo("cvcLotWarning");
+            assertThat(field.attr("data-on-input")).isEqualTo("prevention.manualLotInput");
+        });
+        assertThat(catalogue.select("select#cvcLot[name=cvcLot]")).hasSize(1);
+        assertThat(FieldNames.of(catalogue, "[name=lot], [name=cvcLot]")).containsExactly("Lot:", "Lot:");
+        assertThat(FieldNames.of(catalogue, "[name=doseUnit]")).singleElement().asString().isNotBlank();
+        assertThat(catalogue.select("#lotDrop")).isEmpty();
+        assertThat(catalogue.select("input#expiryDate[name=expiryDate]")).hasSize(1);
+
+        Document other = openRecordedOn("2019-01-01", null, "Tdap", null);
+        assertThat(other.select("#lot")).singleElement().satisfies(field -> {
+            assertThat(field.attr("name")).isEqualTo("lot");
+            assertThat(field.hasAttr("aria-describedby")).isFalse();
+            assertThat(field.hasAttr("data-on-input")).isFalse();
+        });
+        assertThat(FieldNames.of(other, "#lot")).containsExactly("Lot:");
+        assertThat(FieldNames.of(other, "#lotDrop")).containsExactly("Lot:");
+        assertThat(other.select("select#lotDrop[name=lotItem] option").eachAttr("value")).containsExactly("-1");
+        assertThat(other.select("#cvcLot, #cvcLotWarning, #expiryDate")).isEmpty();
     }
 
     @Test
@@ -849,12 +903,12 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
     private static Document openForm(String parameter, String value, String code) throws Exception {
         return server.request(ADD).parameter("demographic_no", String.valueOf(CHART_PATIENT))
                 .parameter(parameter, value).parameter("snomedId", code)
-                .render(AddPreventionDataDisambiguateJspIntegrationTest::signIn).assertOk().document();
+                .render(AddPreventionDataDisambiguateJspIntegrationTest::prepareAdd).assertOk().document();
     }
 
     private static Document openChart() throws Exception {
         return server.request(INDEX).parameter("demographic_no", String.valueOf(CHART_PATIENT))
-                .render(AddPreventionDataDisambiguateJspIntegrationTest::signIn).assertOk().document();
+                .render(AddPreventionDataDisambiguateJspIntegrationTest::prepareIndex).assertOk().document();
     }
 
     /** Change only this test's private catalogue. Public lookups return detached copies. */
@@ -896,7 +950,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         return server.request(PAGE)
                 .parameter("demographic_no", String.valueOf(demographicNo))
                 .parameter("prevention", prevention)
-                .render(AddPreventionDataDisambiguateJspIntegrationTest::signIn)
+                .render(AddPreventionDataDisambiguateJspIntegrationTest::preparePicker)
                 .assertOk();
     }
 
@@ -923,7 +977,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
     }
 
     /** The session {@code <security:oscarSec>} reads; the bean grants the role read on _prevention. */
-    private static void signIn(HttpServletRequest request) {
+    private static LoggedInInfo signIn(HttpServletRequest request) {
         HttpSession session = request.getSession();
         session.setAttribute("userrole", "doctor");
         session.setAttribute("oneIdEmail", "test@example.invalid");
@@ -931,5 +985,70 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         LoggedInInfo clinician = new LoggedInInfo();
         clinician.setLoggedInProvider(new Provider("999998"));
         LoggedInInfo.setLoggedInInfoIntoSession(session, clinician);
+        return clinician;
+    }
+
+    private static void prepareIndex(HttpServletRequest request) {
+        LoggedInInfo clinician = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (clinician == null) {
+            clinician = signIn(request);
+        }
+        var assembler = new PreventionIndexViewModelAssembler(
+                SpringUtils.getBean(DHIRSubmissionManager.class),
+                SpringUtils.getBean(UserPropertyDAO.class),
+                SpringUtils.getBean(PreventionManager.class),
+                SpringUtils.getBean(PreventionDS.class),
+                SpringUtils.getBean(CVCMappingDao.class),
+                SpringUtils.getBean(ConsentDao.class));
+        request.setAttribute("page", assembler.assemble(
+                clinician,
+                request.getParameter("demographic_no"),
+                request.getSession(false),
+                request.getContextPath(),
+                false,
+                false,
+                request.getLocale()));
+    }
+
+    private static void prepareAdd(HttpServletRequest request) {
+        LoggedInInfo clinician = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (clinician == null) {
+            clinician = signIn(request);
+        }
+        var assembler = new AddPreventionViewModelAssembler(
+                SpringUtils.getBean(CanadianVaccineCatalogueManager.class),
+                SpringUtils.getBean(CVCMappingDao.class),
+                SpringUtils.getBean(CVCImmunizationDao.class),
+                SpringUtils.getBean(PartialDateDao.class),
+                SpringUtils.getBean(PreventionsLotNrsDao.class),
+                SpringUtils.getBean(ConsentDao.class));
+        request.setAttribute("page", assembler.assemble(clinician, request, null));
+    }
+
+    private static void preparePicker(HttpServletRequest request) {
+        LoggedInInfo clinician = signIn(request);
+        var assembler = new PreventionDisambiguateViewModelAssembler(
+                SpringUtils.getBean(CVCMappingDao.class),
+                SpringUtils.getBean(CVCImmunizationDao.class));
+        request.setAttribute("page", assembler.assemble(
+                clinician,
+                request.getParameter("prevention"),
+                request.getParameter("demographic_no"),
+                request.getParameter("prevResultDesc")));
+    }
+
+    private static void prepareReview(HttpServletRequest request, String demographicNo) {
+        LoggedInInfo clinician = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (clinician == null) {
+            clinician = signIn(request);
+        }
+        var assembler = new DhirReviewViewModelAssembler(SpringUtils.getBean(CanadianVaccineCatalogueManager.class));
+        HttpSession session = request.getSession(false);
+        request.setAttribute("page", assembler.assemble(
+                clinician,
+                new Bundle(),
+                7,
+                demographicNo,
+                session != null && session.getAttribute("oneIdEmail") != null));
     }
 }

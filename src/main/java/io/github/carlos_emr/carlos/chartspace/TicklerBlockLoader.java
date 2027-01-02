@@ -38,7 +38,6 @@ import org.springframework.stereotype.Service;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayTickler2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -46,7 +45,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 /**
  * Data logic of the ChartSpace Ticklers block (#4349).
  *
- * <p>Lists what the legacy eChart's Tickler box lists ({@link EctDisplayTickler2Action}): the
+ * <p>Lists what the legacy eChart's Tickler box lists ({@code EctDisplayTicklerController}): the
  * patient's active ticklers, oldest service date first, each flagged {@link RowFlag#OVERDUE} once a
  * full day past its service date and {@link RowFlag#HIGH_PRIORITY} when high priority, opening the
  * legacy tickler editor. Reads go through {@link TicklerManager}, which audits them.</p>

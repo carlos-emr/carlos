@@ -118,8 +118,8 @@ jobs:
             --start scripts/native-forms --output "$RUNNER_TEMP/native-forms-pack-tests.json"
           /usr/bin/python3 scripts/ci/run-python-release-tests.py \
             --start scripts/native-forms/report-tools --output "$RUNNER_TEMP/native-forms-report-tools-tests.json"
-      - name: Validate all configured Struts action classes
-        run: bash scripts/validate_struts_actions.sh
+      - name: Validate the table of page addresses
+        run: python3 scripts/validate_page_routes.py
       - name: Check chart geometry and dashed grids in Chromium
         env:
           CHART_SCREENSHOT_DIR: target/chart-fixtures

@@ -23,6 +23,7 @@
 --%>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 
 <fmt:setBundle basename="oscarResources"/>
 <%--
@@ -38,23 +39,19 @@
 
     @since 2026-04 waiting-list JSP gating hardening
 --%>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
     <title><fmt:message key='oscarwaitinglist.removeFromWaitingListResult.title'/></title>
 </head>
 <body>
-<table>
+<table data-start="auto-close-and-refresh" data-opener-action="reload">
     <tr>
         <td><fmt:message key='oscarwaitinglist.removeFromWaitingListResult.update'/></td>
     </tr>
 </table>
-<script type="text/javascript">
-    if (window.opener && !window.opener.closed) {
-        window.opener.location.reload();
-    }
-    self.close();
-</script>
 </body>
 </html>

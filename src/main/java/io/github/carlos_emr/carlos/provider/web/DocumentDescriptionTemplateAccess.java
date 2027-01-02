@@ -46,7 +46,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * </ul>
  *
  * <p>The page gate, {@code displayDocumentDescriptionTemplate.jsp} and the JSON/write endpoint
- * ({@link DocumentDescriptionTemplate2Action}) all apply these rules, so a page never opens for a
+ * ({@link DocumentDescriptionTemplateController}) all apply these rules, so a page never opens for a
  * user whose writes would then be refused, and a crafted request cannot reach past the page.</p>
  *
  * @since 2026-10-22

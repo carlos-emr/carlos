@@ -2,12 +2,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const {loadMainMenu, menuFile} = require('./lib/main-menu-sandbox');
+const path = require('node:path');
+const {loadMainMenu} = require('./lib/main-menu-sandbox');
 
-// The Help entry of the shared menu (mainMenu.jsp) carries the clinic's saved help address in
+// The Help entry of the shared menu (mainMenuItems.tag) carries the clinic's saved help address in
 // data-help-url; share/javascript/mainMenu.js opens it (issue #7452 moved this out of an inline
 // onclick so the menu runs under a script-src 'self' policy).
-const page = fs.readFileSync(menuFile, 'utf8');
+const menuItemsTag = fs.readFileSync(
+  path.join(__dirname, '../src/main/webapp/WEB-INF/tags/provider/mainMenuItems.tag'),
+  'utf8',
+);
 
 function openHelp(value) {
   const menu = loadMainMenu({href: 'https://clinic.invalid/carlos/administration'});
@@ -20,7 +24,7 @@ function openHelp(value) {
 }
 
 test('Help carries the encoded clinic address for the menu script', () => {
-  assert.match(page, /<a href="#" data-menu-action="help-url"\s+data-help-url="\$\{carlos:forHtmlAttribute\(clinicHelpUrl\)\}">/);
+  assert.match(menuItemsTag, /<a href="#" data-menu-action="help-url"\s+data-help-url="\$\{carlos:forHtmlAttribute\(menu\.clinicHelpUrl\)\}">/);
 });
 
 for (const value of ['https://help.invalid/clinic?a=1&b=2', 'http://help.invalid/', '/help/clinic', "https://help.invalid/?q='\"><img src=x>"]) {

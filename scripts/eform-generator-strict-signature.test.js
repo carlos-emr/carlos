@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const GENERATOR = path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/eform/eformGenerator.jsp');
+const GENERATOR = path.join(__dirname, '../src/main/webapp/js/eform/eformGenerator.js');
 const REFUSED = 'FAKE refusal: "nobody"';
 const LOCUM = '900002';
 const MAIN_DOCTOR = '900001';
@@ -21,7 +21,7 @@ const stampOf = (provider) => `/carlos/eform/displayImage?imagefile=consult_sig_
 function between(source, start, end) {
   const from = source.indexOf(start);
   const to = source.indexOf(end, from);
-  assert.ok(from >= 0 && to > from, `Not found in eformGenerator.jsp: ${start}`);
+  assert.ok(from >= 0 && to > from, `Not found in eformGenerator.js: ${start}`);
   return source.slice(from, to);
 }
 
@@ -32,13 +32,12 @@ function decode(html) {
 
 /** Runs the two parts of the generator that write the stamp script and its hidden fields. */
 function generate(option) {
-  const source = fs.readFileSync(GENERATOR, 'utf8')
-    .replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '/carlos')
-    .replace(/\$\{carlos:forJavaScript\(stampRefusedMessage\)\}/g, REFUSED.replace(/"/g, '\\x22'));
+  const source = fs.readFileSync(GENERATOR, 'utf8');
   const checked = new Set(['AddStamp2', option]);
   const context = {
     textTop: '',
     textBottom: '',
+    generatorSettings: { contextPath: '/carlos', stampRefusedMessage: REFUSED },
     document: { getElementById: (id) => ({ checked: checked.has(id) }) },
   };
   vm.runInNewContext([

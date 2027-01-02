@@ -40,13 +40,12 @@ class EmailTransportConfigurationUnitTest extends CarlosUnitTestBase {
             "{\"host\":\"localhost\",\"port\":65536}",
             "{\"password\":\"private-sentinel\",invalid}"})
     void shouldReportCheckedPrivateErrors_withInvalidStoredConfiguration(String json) {
-        createAndRegisterMock(SecurityInfoManager.class);
-        createAndRegisterMock(org.springframework.mail.javamail.JavaMailSender.class);
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         EmailConfig config = new EmailConfig();
         config.setConfigDetailsJson(json);
         for (SMTPEmailSender sender : List.of(
-                new SMTPEmailSender(null, config, new String[0], "", "", List.of()),
-                new LocalSMTPEmailSender(null, config, new String[0], "", "", List.of()))) {
+                new SMTPEmailSender(null, config, new String[0], "", "", List.of(), security),
+                new LocalSMTPEmailSender(null, config, new String[0], "", "", List.of(), security))) {
             assertThatThrownBy(() -> sender.createTLSMailSender(config))
                     .isInstanceOf(EmailSendingException.class)
                     .hasMessageNotContaining("private-sentinel")
@@ -56,15 +55,14 @@ class EmailTransportConfigurationUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldKeepValidTransportSettings_withStringOrNumericPorts() throws Exception {
-        createAndRegisterMock(SecurityInfoManager.class);
-        createAndRegisterMock(org.springframework.mail.javamail.JavaMailSender.class);
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         EmailConfig config = new EmailConfig();
         config.setConfigDetailsJson("{\"host\":\"localhost\",\"port\":25}");
-        var local = new LocalSMTPEmailSender(null, config, new String[0], "", "", List.of());
+        var local = new LocalSMTPEmailSender(null, config, new String[0], "", "", List.of(), security);
         assertThat(((JavaMailSenderImpl) local.createTLSMailSender(config)).getPort()).isEqualTo(25);
         config.setConfigDetailsJson("{\"host\":\"smtp.example.invalid\",\"port\":\"587\","
                 + "\"username\":\"operator\",\"password\":\"private-sentinel\"}");
-        var smtp = new SMTPEmailSender(null, config, new String[0], "", "", List.of());
+        var smtp = new SMTPEmailSender(null, config, new String[0], "", "", List.of(), security);
         var sender = (JavaMailSenderImpl) smtp.createTLSMailSender(config);
         assertThat(sender.getHost()).isEqualTo("smtp.example.invalid");
         assertThat(sender.getPort()).isEqualTo(587);
@@ -80,7 +78,7 @@ class EmailTransportConfigurationUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldEncodeTheOriginalAttachmentBytes_inSendGridJson(@TempDir Path folder) throws Exception {
-        createAndRegisterMock(SecurityInfoManager.class);
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         EmailConfig config = new EmailConfig();
         config.setSenderEmail("sender@example.invalid");
         config.setSenderFirstName("Test");
@@ -91,7 +89,7 @@ class EmailTransportConfigurationUnitTest extends CarlosUnitTestBase {
         attachment.setFileName("report.pdf");
         attachment.setFilePath(file.toString());
         var sender = new APISendGridEmailSender(new LoggedInInfo(), config,
-                new String[]{"recipient@example.invalid"}, "Subject", "Body", List.of(attachment));
+                new String[]{"recipient@example.invalid"}, "Subject", "Body", List.of(attachment), security);
 
         // Build the request body without invoking the transport or resolving an endpoint.
         String body = ReflectionTestUtils.invokeMethod(sender, "createEmailJSON");
@@ -108,16 +106,15 @@ class EmailTransportConfigurationUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldSignInWithTheRealPassword_whenItIsStoredEncrypted() throws Exception {
-        createAndRegisterMock(SecurityInfoManager.class);
-        createAndRegisterMock(org.springframework.mail.javamail.JavaMailSender.class);
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         prepareEncryptionKey();
         EmailConfig config = new EmailConfig();
         config.setConfigDetailsJson("{\"host\":\"localhost\",\"port\":25,\"username\":\"operator\",\"password\":\""
                 + EncryptionUtils.encrypt("private-sentinel") + "\"}");
 
         for (SMTPEmailSender sender : List.of(
-                new SMTPEmailSender(null, config, new String[0], "", "", List.of()),
-                new LocalSMTPEmailSender(null, config, new String[0], "", "", List.of()))) {
+                new SMTPEmailSender(null, config, new String[0], "", "", List.of(), security),
+                new LocalSMTPEmailSender(null, config, new String[0], "", "", List.of(), security))) {
             assertThat(((JavaMailSenderImpl) sender.createTLSMailSender(config)).getPassword())
                     .isEqualTo("private-sentinel");
         }
@@ -125,13 +122,12 @@ class EmailTransportConfigurationUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldNameTheSettingOnly_whenStoredPasswordCannotBeRead() throws Exception {
-        createAndRegisterMock(SecurityInfoManager.class);
-        createAndRegisterMock(org.springframework.mail.javamail.JavaMailSender.class);
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         prepareEncryptionKey();
         EmailConfig config = new EmailConfig();
         config.setConfigDetailsJson("{\"host\":\"localhost\",\"port\":25,\"username\":\"operator\","
                 + "\"password\":\"{ENC}bm90IG1hZGUgd2l0aCB0aGlzIGtleQ==\"}");
-        var sender = new SMTPEmailSender(null, config, new String[0], "", "", List.of());
+        var sender = new SMTPEmailSender(null, config, new String[0], "", "", List.of(), security);
 
         assertThatThrownBy(() -> sender.createTLSMailSender(config))
                 .isInstanceOf(EmailSendingException.class)

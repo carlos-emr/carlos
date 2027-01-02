@@ -40,7 +40,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Preparing an eForm email's attachments, and reading the patient's email consent, need their read
- * privileges. A missing one is refused as an access denial, which the action layer sends to the
+ * privileges. A missing one is refused as an access denial, which the controller sends to the
  * access-denied page, rather than as a failure the compose window would offer to retry.
  *
  * @since 2026-10-14

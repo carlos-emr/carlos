@@ -29,7 +29,7 @@ var RxHideCpp = (function () {
         var checkbox = options.checkbox;
         var requested = checkbox.checked;
         checkbox.disabled = true;
-        var body = 'method=update&prescriptId=' + encodeURIComponent(options.prescriptId)
+        var body = 'prescriptId=' + encodeURIComponent(options.prescriptId)
             + '&value=' + encodeURIComponent(requested);
         return Promise.resolve().then(function () {
             return options.fetch(options.url, {

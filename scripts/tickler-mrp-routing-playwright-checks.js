@@ -93,7 +93,7 @@ async function workflow(s) {
   /** Set the owned author's assignee preference through the native Preferences form. */
   async function setPreference(value) {
     const prefs=await popup(author.schedule,author.schedule.getByTitle(/Edit your personal setting/i).first(),'MRP-preferences');
-    const link=prefs.locator('a[href*="method=viewTicklerTaskAssignee"]').first();await revealAuditLink(prefs,link,20000);
+    const link=prefs.locator('a[href$="/viewTicklerTaskAssignee"]').first();await revealAuditLink(prefs,link,20000);
     const form=await popup(prefs,link,'MRP-default-assignee');
     await form.locator(value==='mrp'?'#taskAssigneeMRP':'#taskAssigneeDefault').check();
     await ui.clickAndAwaitReload(form,form.locator('form input[type="submit"]'));await form.locator('#AlertBanner').waitFor();
@@ -233,7 +233,7 @@ async function workflow(s) {
     h.assert(sql.value("SELECT COUNT(*) FROM demographic WHERE last_name LIKE 'FAKE-PW%' ")==='6','Paging fixtures do not form one owned six-patient result set');
     await repeated.locator('input[name="keyword"]').fill('FAKE-PW');
     const [repeatedResponse]=await Promise.all([
-      one.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/demographic/DemographicSearch')),
+      one.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/demographic/DemographicSearchChoosePatient')),
       ui.clickAndAwaitReload(one,repeated.locator('input[type="submit"]')),
     ]);
     const repeatedFields=new URLSearchParams(repeatedResponse.request().postData());
@@ -325,7 +325,7 @@ async function workflow(s) {
           await page.locator('input[name="xml_appointment_date"]').fill('2031-01-31');
           await page.locator('select[name="priority"]').selectOption('Low');
           const clinic=page.locator('select#site'),assignee=page.locator('select[name="task_assigned_to"]');
-          if(!await clinic.isVisible())await page.locator('#nameWrapper a[onclick*="toggleWrappers"]').click();
+          if(!await clinic.isVisible())await page.locator('#nameWrapper button[data-on-click="tickler.toggleWrappers"], #nameWrapper a[onclick*="toggleWrappers"]').click();
           await clinic.selectOption(clinicNames[0]);await assignee.selectOption(control.fixture.providerNo);
           if(clear)await clinic.selectOption(clinicNames[1]);
           const expected=clear?'':control.fixture.providerNo;
@@ -333,7 +333,7 @@ async function workflow(s) {
           h.assert(await page.locator('form[name="ADDAPPT"] input[name="taskTo"]').inputValue()===expected,'Transport retained a stale recipient');
           const search=page.locator('form[name="ADDAPPT"]');await search.locator('input[name="keyword"]').fill(bMarker);
           const [response]=await Promise.all([
-            page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/demographic/DemographicSearch')),
+            page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/demographic/DemographicSearchChoosePatient')),
             ui.clickAndAwaitReload(page,search.locator('input[type="submit"][name="Submit"]')),
           ]);
           h.assert(new URLSearchParams(response.request().postData()).get('taskTo')===expected,'Patient search submitted another recipient');

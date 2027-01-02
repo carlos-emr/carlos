@@ -46,8 +46,8 @@
   // The space the frame leaves below it, at the bottom of the window.
   var BOTTOM_GAP = 16;
   // Pages of the legacy chart itself; anything else replaces the whole window.
-  var CHART_PATHS = [/\/CaseManagementEntry$/, /\/CaseManagementView$/, /\/casemgmt\//, /\/encounter\//];
-  // The legacy issue codes and message keys accepted by CaseManagementView.listNotes.
+  var CHART_PATHS = [/\/CaseManagementEntry[A-Za-z]*$/, /\/CaseManagementView$/, /\/casemgmt\//, /\/encounter\//];
+  // The legacy issue codes and message keys that /CaseManagementViewListNotes accepts.
   var CPP = new Map([
     ['socialHistory', ['SocHistory', 'socHistory']],
     ['medicalHistory', ['MedHistory', 'medHistory']],
@@ -121,7 +121,7 @@
       observer.observe(panel, { childList: true });
     }
     try {
-      var url = win.chartActionUrl('/CaseManagementView?method=listNotes&cmd=' + panelId
+      var url = win.chartActionUrl('/CaseManagementViewListNotes?cmd=' + panelId
         + '&providerNo=' + encodeURIComponent(win.providerNo) + '&demographicNo=' + encodeURIComponent(patient)
         + '&appointment_no=' + encodeURIComponent(win.appointmentNo || 0)
         + '&issue_code=' + issue[0] + '&title=encounter.' + issue[1] + '.title');

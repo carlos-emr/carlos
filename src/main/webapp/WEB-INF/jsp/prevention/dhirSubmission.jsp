@@ -33,39 +33,41 @@
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <%@ taglib prefix="carlos" uri="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!doctype html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <meta charset="utf-8">
     <title><fmt:message key="prevention.dhir.submission.title"/></title>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
 </head>
 <body>
 <main>
     <h1><fmt:message key="prevention.dhir.submission.title"/></h1>
     <c:choose>
-        <c:when test="${requestScope.dhirRetry}">
+        <c:when test="${dhirRetry}">
             <p><fmt:message key="prevention.dhir.submission.retry"/></p>
         </c:when>
-        <c:when test="${requestScope.dhirRejected}">
+        <c:when test="${dhirRejected}">
             <p><fmt:message key="prevention.dhir.submission.rejected"/></p>
         </c:when>
-        <c:when test="${requestScope.dhirNotSent}">
+        <c:when test="${dhirNotSent}">
             <p><fmt:message key="prevention.dhir.submission.notSent"/></p>
         </c:when>
-        <c:when test="${requestScope.dhirPending and requestScope.dhirSubmitted}">
+        <c:when test="${dhirPending and dhirSubmitted}">
             <p><fmt:message key="prevention.dhir.submission.acceptedPending"/></p>
         </c:when>
-        <c:when test="${requestScope.dhirPending}">
+        <c:when test="${dhirPending}">
             <p><fmt:message key="prevention.dhir.submission.unknown"/></p>
         </c:when>
-        <c:when test="${requestScope.dhirSubmitted}">
+        <c:when test="${dhirSubmitted}">
             <p><fmt:message key="prevention.dhir.submission.submitted"/></p>
         </c:when>
         <c:otherwise>
             <p><fmt:message key="prevention.dhir.submission.unconfirmed"/></p>
         </c:otherwise>
     </c:choose>
-    <button type="button" onclick="window.close()"><fmt:message key="global.btnClose"/></button>
+    <button type="button" data-on-click="close-window"><fmt:message key="global.btnClose"/></button>
 </main>
 </body>
 </html>

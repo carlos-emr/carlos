@@ -14,36 +14,27 @@ const path = require('node:path');
 const vm = require('node:vm');
 const rxDirectory = path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx');
 
-for (const page of ['LimitedUseCode.jsp', 'WriteScript.jsp']) {
+for (const page of ['LimitedUseCode.jsp']) {
   test(`${page}: offered LU links cancel navigation and append repeated codes to only their directions`, () => {
     const source = fs.readFileSync(path.join(rxDirectory, page), 'utf8');
-    const rawAnchor = source.match(/<a\s+onclick="[^]*?addLuCode\([^]*?<\/a>/)[0];
-    const rawParts = rawAnchor.match(/onclick="([^]*?)"\s+href="[^"]*">([^]*?)<\/a>/);
-    assert.ok(rawParts, 'LU link must expose its handler and visible label');
-    assert.match(rawParts[1],
-      /<carlos:encode\s+value='<%=\s*limitedUseCode\.getUseId\(\)\s*%>'\s+context="javaScriptAttribute"\s*\/>/,
-      'LU code must use javaScriptAttribute encoding');
-    assert.match(rawParts[2],
-      /<carlos:encode\s+value='<%=\s*limitedUseCode\.getUseId\(\)\s*%>'\s+context="html"\s*\/>/,
-      'Visible LU code must use html encoding');
     assert.match(source,
-      /<td>\s*<carlos:encode\s+value='<%=\s*limitedUseCode\.getTxt\(\)\s*%>'\s+context="html"\s*\/>\s*<\/td>/,
+      /data-on-click="rx\.addLuCode"\s+data-target-id="\$\{carlos:forHtmlAttribute\(page\.targetId\)\}"\s+data-lu-code="\$\{carlos:forHtmlAttribute\(limitedUseCode\.useId\)\}">\s*<carlos:encode\s+value="\$\{limitedUseCode\.useId\}"\s+context="html"\s*\/>\s*<\/button>/,
+      'LU button must htmlAttribute-encode data attributes and html-encode visible code');
+    assert.match(source,
+      /<td>\s*<carlos:encode\s+value="\$\{limitedUseCode\.description\}"\s+context="html"\s*\/>\s*<\/td>/,
       'LU description text must use html encoding');
     assert.doesNotMatch(
-      source.replace(/<carlos:encode\s+value='<%=\s*limitedUseCode\.getTxt\(\)\s*%>'\s+context="html"\s*\/>/g, ''),
-      /limitedUseCode\.getTxt\(\)/,
+      source.replace(/<carlos:encode\s+value="\$\{limitedUseCode\.description\}"\s+context="html"\s*\/>/g, ''),
+      /limitedUseCode\.description/,
       'LU description text must not be rendered unencoded');
-    const anchor = rawAnchor
-      .replace(/<carlos:encode[^]*?\/>/g, tag => tag.includes('randomId') ? 'selected' : '123')
-      .replace(/<%=\s*limitedUseCode\.getUseId\(\)\s*%>/g, '123');
-    const handler = anchor.match(/onclick="([^"]*)"/)[1];
-    const href = anchor.match(/href="([^"]*)"/)[1];
-    // A link's default action must also be syntactically valid if invoked.
-    if (/^javascript:/i.test(href)) new vm.Script(href.slice('javascript:'.length));
     const selected = {value: '1 tab daily '}, control = {value: 'control directions'};
     const elements = {instructions_selected: selected, instructions_control: control};
     const edits = [];
+    const handlers = {};
+    const carlosPage = { on(type, map) { handlers[type] = map; } };
     const context = vm.createContext({
+      carlosPage,
+      window: null,
       updateProperty(id) { assert.equal(id, 'instructions_selected'); edits.push(elements[id].value); },
       parseIntr() { assert.fail('An LU code must not recalculate the prescribed dose or quantity'); },
       frm: {special: selected, control},
@@ -52,17 +43,13 @@ for (const page of ['LimitedUseCode.jsp', 'WriteScript.jsp']) {
         return elements[id];
       }},
     });
-    const functionPage = page === 'LimitedUseCode.jsp' ? 'SearchDrug3.jsp' : page;
-    const readPage = page === 'LimitedUseCode.jsp' ? require('./lib/read-rx-card-page') : fs.readFileSync;
-    const functionSource = readPage(path.join(rxDirectory, functionPage), 'utf8')
+    context.window = context;
+    const readPage = require('./lib/read-rx-card-page');
+    const functionSource = readPage(path.join(rxDirectory, 'SearchDrug3.jsp'), 'utf8')
       .match(/function addLuCode\([^]*?\n\s*\}/)[0];
-    if (page === 'WriteScript.jsp') {
-      context.frm._rxManuallyEditedSpecial = selected.value;
-      const append = source.match(/function appendPrescriptionText\([^]*?\n\s*\}/)[0];
-      vm.runInContext(append, context);
-    }
-    vm.runInContext(functionSource, context);
-    const click = vm.runInContext(`(function(event) { ${handler} })`, context);
+    const luJs = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/rx/limitedUseCode.js'), 'utf8');
+    vm.runInContext(`${functionSource}\n${luJs}`, context);
+    const click = event => handlers.click['rx.addLuCode']({dataset: {targetId: 'instructions_selected', luCode: '123'}}, event);
     for (let index = 0; index < 3; index++) {
       const event = {defaultPrevented: false, preventDefault() {this.defaultPrevented = true;}};
       click(event);
@@ -71,18 +58,14 @@ for (const page of ['LimitedUseCode.jsp', 'WriteScript.jsp']) {
     assert.equal((selected.value.match(/LU Code: 123/g) || []).length, 3);
     assert.ok(selected.value.startsWith('1 tab daily '));
     assert.equal(control.value, 'control directions');
-    if (page === 'WriteScript.jsp') {
-      assert.equal(context.frm._rxManuallyEditedSpecial, selected.value);
-    } else {
-      assert.equal(edits.length, 3);
-      assert.equal(edits.at(-1), selected.value);
-      const optIn = require('./lib/read-rx-card-page')(path.join(rxDirectory, '../carlosrx/SearchDrug.jsp'), 'utf8');
-      const append = optIn.match(/function addLuCode\([^]*?\n\s*\}/)[0];
-      vm.runInContext(append, context);
-      context.addLuCode('instructions_selected', '321');
-      assert.equal(edits.length, 4);
-      assert.equal(edits.at(-1), selected.value);
-      assert.ok(selected.value.endsWith(' LU Code: 321'));
-    }
+    assert.equal(edits.length, 3);
+    assert.equal(edits.at(-1), selected.value);
+    const optIn = require('./lib/read-rx-card-page')(path.join(rxDirectory, '../carlosrx/SearchDrug.jsp'), 'utf8');
+    const append = optIn.match(/function addLuCode\([^]*?\n\s*\}/)[0];
+    vm.runInContext(append, context);
+    context.addLuCode('instructions_selected', '321');
+    assert.equal(edits.length, 4);
+    assert.equal(edits.at(-1), selected.value);
+    assert.ok(selected.value.endsWith(' LU Code: 321'));
   });
 }

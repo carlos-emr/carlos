@@ -506,9 +506,9 @@ legacyHarness.runLegacyCheck('patient-search-dob',async context=>{
 
     // Appointment/contact pickers have their own search form and POST routing.
     // Exercise the actual dropdown and submission, including its localized alert.
-    await safeGoto(page, '/demographic/DemographicSearch',
+    await safeGoto(page, '/demographic/DemographicSearchChoosePatient',
       { waitUntil: 'domcontentloaded', timeout: 30000 },
-      { displaymode: 'Search ', search_mode: 'search_dob', keyword: '1980', ptstatus: 'active' });
+      { search_mode: 'search_dob', keyword: '1980', ptstatus: 'active' });
     cancellation?.throwIfCancelled();
     await assertNoErrorPage(page, 'appointment-search');
     cancellation?.throwIfCancelled();
@@ -536,7 +536,7 @@ legacyHarness.runLegacyCheck('patient-search-dob',async context=>{
     cancellation?.throwIfCancelled();
       expectValue('appointment-dob-keyword', await page.locator('form[name="titlesearch"] input[name="keyword"]').inputValue(), expected);
     cancellation?.throwIfCancelled();
-      expectValue('appointment-search-context', await page.locator('form[name="titlesearch"] input[type="hidden"][name="displaymode"]').inputValue(), 'Search ');
+      expectValue('appointment-search-context', new URL(page.url()).pathname.endsWith('/demographic/DemographicSearchChoosePatient'), true);
     cancellation?.throwIfCancelled();
     }
     for (const invalid of ['198', '1980-13', '%']) {
@@ -573,7 +573,7 @@ legacyHarness.runLegacyCheck('patient-search-dob',async context=>{
     // the same form on its results page, where manual submission owns the flow.
     await safeGoto(page, '/demographic/DemographicSearch',
       { waitUntil: 'domcontentloaded', timeout: 30000 },
-      { displaymode: 'Search', search_mode: 'search_dob', keyword: '1980', ptstatus: 'active' });
+      { search_mode: 'search_dob', keyword: '1980', ptstatus: 'active' });
     cancellation?.throwIfCancelled();
     await selectDobMode(page);
     cancellation?.throwIfCancelled();
@@ -620,10 +620,10 @@ legacyHarness.runLegacyCheck('patient-search-dob',async context=>{
       { timeout: 30000 });
     await Promise.all([
       page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30000 }),
-      page.locator('form[name="titlesearch"] button[name="dboperation"]').click(),
+      page.locator('form[name="titlesearch"] button[name="mergedOnly"]').click(),
     ]);
     cancellation?.throwIfCancelled();
-    expectValue('merged-search-operation', new URLSearchParams((await submitted).postData()).get('dboperation'), 'demographic_search_merged');
+    expectValue('merged-search-operation', new URLSearchParams((await submitted).postData()).get('mergedOnly'), 'true');
     cancellation?.throwIfCancelled();
     await assertNoErrorPage(page, 'merged-search');
     cancellation?.throwIfCancelled();
@@ -632,7 +632,7 @@ legacyHarness.runLegacyCheck('patient-search-dob',async context=>{
       page.locator('button[form="search-sort"][name="orderby"][value="last_name"]').first().click(),
     ]);
     cancellation?.throwIfCancelled();
-    expectValue('merged-search-sort-keeps-scope', await page.locator('#search-page input[name="dboperation"]').inputValue(), 'demographic_search_merged');
+    expectValue('merged-search-sort-keeps-scope', await page.locator('#search-page input[name="mergedOnly"]').inputValue(), 'true');
     cancellation?.throwIfCancelled();
     await assertNoErrorPage(page, 'merged-search-sorted');
     cancellation?.throwIfCancelled();

@@ -28,8 +28,8 @@ import java.util.List;
  * Immutable view model for {@code billing/CA/ON/billingCalendarPopup.jsp},
  * the generic month-grid date-picker popup. Built by
  * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCalendarPopupViewModelAssembler}
- * after the action validates the {@code year}/{@code month}/{@code delta}/{@code type}
- * request parameters.
+ * from the {@code year}/{@code month}/{@code delta}/{@code type} request
+ * parameters.
  *
  * <p>Captures the resolved year/month (after applying delta), the type echo
  * (drives the typeInDate vs typeSrvDate JS callback), and the per-week list

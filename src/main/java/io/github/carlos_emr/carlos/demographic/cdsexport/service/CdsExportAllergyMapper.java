@@ -212,7 +212,7 @@ public final class CdsExportAllergyMapper {
      * The ATC class category: an allergy filed under its class code (the Penicillin and Sulfa
      * shortcuts, #4576), or an allergen picked under the allergy search's "ATC Class" heading,
      * which is saved with its DrugRef search id and no class code (ChooseAllergy2.jsp posts none
-     * for a search result; RxAddAllergy2Action).
+     * for a search result; AllergyComposer).
      */
     private static final String ATC_CLASS_TYPE = "8";
 
@@ -322,7 +322,7 @@ public final class CdsExportAllergyMapper {
         String din = source.raw("regional_identifier");
         String type = null, code = null;
         if (BRAND_TYPE.equals(typeCode) && din != null && din.matches("[0-9]{8}")) {
-            // A brand chosen from the drug search: RxAddAllergy2Action stores the DIN DrugRef
+            // A brand chosen from the drug search: AllergyComposer stores the DIN DrugRef
             // resolved for that product, and the ATC code of the same product. The DIN is the
             // standard allergy Code, as the legacy exporter wrote it; the ATC is derived from
             // that product, not an independent coding (the importer refuses two codings).
@@ -350,12 +350,12 @@ public final class CdsExportAllergyMapper {
                 source.operational("TYPECODE", "DRUGREF_SEARCH_CATEGORY_NOT_A_DRUG_CODE");
             else if (BRAND_TYPE.equals(typeCode) && (din == null || din.isEmpty()))
                 // A brand chosen from the drug search whose DrugRef lookup returned no DIN:
-                // RxAddAllergy2Action saves it anyway so the clinician's record is not lost. The
+                // AllergyComposer saves it anyway so the clinician's record is not lost. The
                 // allergen is named by its description (and its product's ATC class, if DrugRef
                 // gave one); without a DIN the category is lookup metadata, as for 10-14 above.
                 source.operational("TYPECODE", "DRUGREF_BRAND_WITHOUT_RESOLVED_DIN");
         }
-        // The DrugRef search id is a catalogue lookup key, never a DIN (RxAddAllergy2Action).
+        // The DrugRef search id is a catalogue lookup key, never a DIN (AllergyComposer).
         if (source.raw("drugref_id") != null)
             source.operational("drugref_id", "DRUGREF_SEARCH_ID_IS_NOT_A_DRUG_CODE");
         String age =

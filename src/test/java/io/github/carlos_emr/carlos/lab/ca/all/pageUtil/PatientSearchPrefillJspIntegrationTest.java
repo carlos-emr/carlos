@@ -8,11 +8,13 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
+import io.github.carlos_emr.carlos.mds.web.PatientSearchViewModelAssembler;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.io.TempDir;
@@ -83,13 +85,17 @@ class PatientSearchPrefillJspIntegrationTest {
         DemographicDao patients = mock(DemographicDao.class);
         when(patients.findLabPatientChoices(anyString(), anyString(), anyString(), anyInt(), anyInt())).thenReturn(List.of());
 
+        ProviderDao providers = mock(ProviderDao.class);
+        PatientSearchViewModelAssembler assembler = new PatientSearchViewModelAssembler(patients, providers);
         try (JspRenderServer server = JspRenderServer.builder(directory).jsp(SEARCH).grantRole("doctor", "r")
-                .bean(ProviderDao.class, mock(ProviderDao.class))
+                .bean(ProviderDao.class, providers)
                 .bean(Hl7TextMessageDao.class, reports).bean(DemographicDao.class, patients).start()) {
             return server.request(SEARCH).parameter("labNo", "42").parameter("labType", "HL7")
                     .parameter("search_mode", "search_name").parameter("keyword", "FAKE").render(request -> {
                         request.getSession().setAttribute("userrole", "doctor");
                         request.getSession().setAttribute("user", "999998");
+                        request.setAttribute("page", assembler.assemble(
+                                "", "42", "HL7", "FAKE", "search_name", "", "0", "500", Locale.ENGLISH));
                     }).assertOk().document();
         }
     }

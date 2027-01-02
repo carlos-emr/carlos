@@ -105,69 +105,7 @@ function load() {
     window.scrollTo(0, 0);
 }
 
-function submitPending(stashId, action) {
-    var frm = document.forms.RxStashForm;
-    frm.stashId.value = stashId;
-    frm.action.value = action;
-    frm.submit();
-}
-
-
 function ShowDrugInfo(GN) {
     window.open("drugInfo?GN=" + encodeURIComponent(GN), "_blank",
         "location=no, menubar=no, toolbar=no, scrollbars=yes, status=yes, resizable=yes");
-}
-
-
-function reprint(drug) {
-    document.forms[0].drugList.value = drug;
-    document.forms[0].method.value = "reprint";
-    document.forms[0].submit();
-
-}
-
-function RePrescribe() {
-
-    if (document.getElementsByName('chkRePrescribe') != null) {
-        var checks = document.getElementsByName('chkRePrescribe');
-        var s = '';
-        var i;
-
-        for (i = 0; i < checks.length; i++) {
-            if (checks[i].checked) {
-                s += checks[i].getAttribute("drugId") + ',';
-            }
-        }
-
-        if (s.length > 1) {
-            s = s.substring(0, s.length - 1);
-
-            document.forms[0].drugList.value = s;
-            document.forms[0].method.value = "represcribe";
-            document.forms[0].submit();
-        }
-    }
-}
-
-function Delete() {
-    if (document.getElementsByName('chkDelete') != null) {
-        var checks = document.getElementsByName('chkDelete');
-        var s = '';
-        var i;
-
-        for (i = 0; i < checks.length; i++) {
-            if (checks[i].checked) {
-                s += checks[i].getAttribute("drugId") + ',';
-            }
-        }
-
-        if (s.length > 1) {
-            if (confirm('Are you sure you wish to delete the selected prescriptions?')) {
-                s = s.substring(0, s.length - 1);
-
-                document.forms[1].drugList.value = s;
-                document.forms[1].submit();
-            }
-        }
-    }
 }

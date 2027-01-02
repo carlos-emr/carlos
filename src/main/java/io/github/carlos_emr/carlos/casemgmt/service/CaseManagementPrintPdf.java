@@ -51,7 +51,6 @@ import io.github.carlos_emr.carlos.commn.printing.FontSettings;
 import io.github.carlos_emr.carlos.commn.printing.PdfWriterFactory;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
 
@@ -80,7 +79,8 @@ import java.util.stream.Stream;
  *
  * <p>Typical usage:
  * <pre>
- *   CaseManagementPrintPdf engine = new CaseManagementPrintPdf(request, outputStream);
+ *   CaseManagementPrintPdf engine = new CaseManagementPrintPdf(request, outputStream,
+ *           preventionDates, cdsTemporalReads, programManager2);
  *   engine.printDocHeaderFooter();
  *   engine.printNotes(notes);
  *   engine.finish();
@@ -112,22 +112,27 @@ public class CaseManagementPrintPdf {
     public final float FONTSIZE = 10;
     public final int NUMCOLS = 2;
 
-    /**
-     * Creates a new PDF print engine bound to the given request and output stream.
-     *
-     * @param request HttpServletRequest the HTTP request containing patient demographic attributes
-     * @param os      OutputStream the stream to write the generated PDF to
-     */
-    public CaseManagementPrintPdf(HttpServletRequest request, OutputStream os) {
-        this(request, os, () -> SpringUtils.getBean(io.github.carlos_emr.carlos.prevention.PreventionDateService.class));
-    }
+    private final java.util.function.Supplier<CdsTemporalReadService> cdsTemporalReads;
+    private final java.util.function.Supplier<ProgramManager2> programManager2Supplier;
 
-    /** Legacy constructor resolves the reader only when this optional print section is requested. */
+    /**
+     * Creates a new PDF print engine bound to the given request, output stream, and lazy service suppliers.
+     *
+     * @param request                 HttpServletRequest the HTTP request containing patient demographic attributes
+     * @param os                      OutputStream the stream to write the generated PDF to
+     * @param preventionDates         Supplier providing {@code PreventionDateService} when preventions are printed
+     * @param cdsTemporalReads        Supplier providing {@code CdsTemporalReadService} when temporal dates are printed
+     * @param programManager2Supplier Supplier providing {@code ProgramManager2} when program headers are enabled
+     */
     public CaseManagementPrintPdf(HttpServletRequest request, OutputStream os,
-            java.util.function.Supplier<io.github.carlos_emr.carlos.prevention.PreventionDateService> preventionDates) {
+            java.util.function.Supplier<io.github.carlos_emr.carlos.prevention.PreventionDateService> preventionDates,
+            java.util.function.Supplier<CdsTemporalReadService> cdsTemporalReads,
+            java.util.function.Supplier<ProgramManager2> programManager2Supplier) {
         this.request = request;
         this.os = os;
         this.preventionDates = preventionDates;
+        this.cdsTemporalReads = cdsTemporalReads;
+        this.programManager2Supplier = programManager2Supplier;
         formatter = new SimpleDateFormat("dd-MMM-yyyy");
     }
 
@@ -189,7 +194,7 @@ public class CaseManagementPrintPdf {
         //Create the font we are going to print to
         bf = PdfFonts.createFont(BaseFont.HELVETICA, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
         font = new Font(bf, FONTSIZE, Font.NORMAL);
-        sections = new ChartPrintSections(document, writer, font, formatter);
+        sections = new ChartPrintSections(document, writer, font, formatter, cdsTemporalReads);
 
 
         //set up document title and header
@@ -218,7 +223,7 @@ public class CaseManagementPrintPdf {
                 "Fax: " + Objects.toString(clinicData.getClinicFax(), "")};
 
         if ("true".equals(CarlosProperties.getInstance().getProperty("print.useCurrentProgramInfoInHeader", "false"))) {
-            ProgramManager2 programManager2 = SpringUtils.getBean(ProgramManager2.class);
+            ProgramManager2 programManager2 = programManager2Supplier.get();
             LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
             ProgramProvider pp = programManager2.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
             if (pp != null) {
@@ -359,7 +364,7 @@ public class CaseManagementPrintPdf {
                 p = new Paragraph();
                 p.setAlignment(Paragraph.ALIGN_LEFT);
                 phrase = PdfFonts.phrase(LEADING, "Start Date: ", curFont);
-                String dateLabel = SpringUtils.getBean(CdsTemporalReadService.class).display(
+                String dateLabel = cdsTemporalReads.get().display(
                         allergy.getStartDate(), PartialDate.ALLERGIES, allergy.getId(),
                         PartialDate.ALLERGIES_STARTDATE, formatter);
                 PdfFonts.addText(phrase, dateLabel, phrase.getFont());

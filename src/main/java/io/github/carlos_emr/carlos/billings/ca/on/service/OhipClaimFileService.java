@@ -52,6 +52,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingDomIdTokens;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOhipSimulationViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao.ClaimDiskLink;
 import io.github.carlos_emr.carlos.commn.dao.BillingONItemDao;
@@ -92,8 +93,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *       — dry-run preview ({@code eFlag="0"}).</li>
  *   <li>{@link BillingOnDiskService} — actual disk creation /
  *       regeneration ({@code eFlag="1"}).</li>
- *   <li>{@code ViewOnReportGeneration2Action} / {@code ViewOnReportRegeneration2Action}
- *       — gate actions for the two report-generation pages.</li>
  * </ul>
  *
  * <p><strong>Scope:</strong> {@code prototype}. Unlike most services in
@@ -121,6 +120,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @org.springframework.context.annotation.Scope("prototype")
 public class OhipClaimFileService {
 
+    private static final String HOME_DIR_SETTING = "HOME_DIR";
     private static final Logger _logger = MiscUtils.getLogger();
 
     private String errorFatalMsg = "";
@@ -232,6 +232,8 @@ public class OhipClaimFileService {
     private final Set<Integer> groupClaimsOmittedByValidation = new HashSet<>();
     private String contextPath = "";
     private final List<String> pendingBilledClaimHeaderIds = new ArrayList<>();
+    private final List<BillingOhipSimulationViewModel.SimulationRow> simulationRows = new ArrayList<>();
+    private BillingOhipSimulationViewModel.SimulationSection simulationSection;
     private String pendingBatchHeaderId;
     private int pendingHealthcardCount;
     private int pendingPatientCount;
@@ -578,9 +580,34 @@ public class OhipClaimFileService {
                     + "<td align='right' class='" + styleClass + "'>" + html(currentItem.getFee()) + "</td>"
                     + "<td align='right' class='" + styleClass + "'>" + html(currentItem.getDx()) + "</td>"
                     + "<td class='" + styleClass + "'> &nbsp; &nbsp;" + referral + hcFlag + m_Flag + " </td></tr>";
+            if (simulation) {
+                simulationRows.add(new BillingOhipSimulationViewModel.SimulationRow(
+                        true,
+                        styleClass,
+                        currentClaimHeader.providerOhipNo(),
+                        String.valueOf(currentClaimHeader.getId()),
+                        String.valueOf(currentClaimHeader.demographicNo()),
+                        currentClaimHeader.demographicName(),
+                        demo == null ? "" : demo.getRosterStatus(),
+                        demo == null ? "" : demo.getBirthDayAsString(),
+                        demo == null ? "" : demo.getSex(),
+                        concatValues(currentClaimHeader.getHin(), currentClaimHeader.getVer()),
+                        currentClaimHeader.billingDate(),
+                        currentItem.serviceCode(),
+                        currentItem.getFee(),
+                        currentItem.getDx(),
+                        referral + hcFlag + m_Flag,
+                        "",
+                        ""));
+            }
         } else {
             ret = "\n<tr " + summaryRecordAttribute + ">" + "<td class='" + styleClass + "'>&nbsp;</td>" + "<td class='" + styleClass + "'>&nbsp;</td> <td class='" + styleClass + "'>&nbsp;</td><td class='" + styleClass + "'>&nbsp;</td><td class='" + styleClass + "'>&nbsp;</td><td class='" + styleClass + "'>&nbsp;</td>" + "<td class='" + styleClass + "'>&nbsp;</td> <td class='" + styleClass + "'>&nbsp;</td>" + "<td class='" + styleClass + "'>"
                     + html(currentItem.serviceCode()) + "</td><td align='right' class='" + styleClass + "'>" + html(currentItem.getFee()) + "</td><td align='right' class='" + styleClass + "'>" + html(currentItem.getDx()) + "</td><td class='" + styleClass + "'>&nbsp;</td></tr>";
+            if (simulation) {
+                simulationRows.add(new BillingOhipSimulationViewModel.SimulationRow(
+                        false, styleClass, "", "", "", "", "", "", "", "", "",
+                        currentItem.serviceCode(), currentItem.getFee(), currentItem.getDx(), "", "", ""));
+            }
         }
         return ret;
     }
@@ -597,13 +624,35 @@ public class OhipClaimFileService {
             ret = "\n<tr><td class=\"myIvory\"><a href=\"#\" onclick=\"" + billOnclick + "\">" + safeIdHtml + "</a></td>"
                     + "<td class=\"myIvory\"><a href=\"#\" onclick=\"" + demoOnclick + "\">" + safeDemoName + "</a></td><td class='myIvory'>" + html(currentClaimHeader.getHin(), currentClaimHeader.getVer())
                     + "</td><td class='myIvory'>" + html(currentClaimHeader.billingDate()) + "</td><td class='myIvory'>" + html(currentItem.serviceCode()) + "</td><td align='right' class='myIvory'>" + html(currentItem.getFee()) + "</td><td align='right' class='myIvory'>" + html(currentItem.getDx()) + "</td><td class='myIvory'> &nbsp; &nbsp;" + referral + hcFlag + m_Flag + " </td>" + "<td bgcolor='" + clinicBgColor + "'> " + html(clinicShortName.get(currentClaimHeader.getClinic())) + "</td></tr>";
+            simulationRows.add(new BillingOhipSimulationViewModel.SimulationRow(
+                    true,
+                    "myIvory",
+                    "",
+                    String.valueOf(currentClaimHeader.getId()),
+                    String.valueOf(currentClaimHeader.demographicNo()),
+                    currentClaimHeader.demographicName(),
+                    "",
+                    "",
+                    "",
+                    concatValues(currentClaimHeader.getHin(), currentClaimHeader.getVer()),
+                    currentClaimHeader.billingDate(),
+                    currentItem.serviceCode(),
+                    currentItem.getFee(),
+                    currentItem.getDx(),
+                    referral + hcFlag + m_Flag,
+                    clinicShortName.get(currentClaimHeader.getClinic()),
+                    clinicBgColor));
         } else {
             ret = "\n<tr><td class='myIvory'>&nbsp;</td> <td class='myIvory'>&nbsp;</td>" + "<td class='myIvory'>&nbsp;</td> <td class='myIvory'>&nbsp;</td>" + "<td class='myIvory'>" + html(currentItem.serviceCode()) + "</td><td align='right' class='myIvory'>" + html(currentItem.getFee()) + "</td><td align='right' class='myIvory'>" + html(currentItem.getDx()) + "</td><td class='myIvory'>&nbsp;</td>" + "<td bgcolor='" + clinicBgColor + "'> " + html(clinicShortName.get(currentClaimHeader.getClinic())) + "</td></tr>";
+            simulationRows.add(new BillingOhipSimulationViewModel.SimulationRow(
+                    false, "myIvory", "", "", "", "", "", "", "", "", "",
+                    currentItem.serviceCode(), currentItem.getFee(), currentItem.getDx(), "",
+                    clinicShortName.get(currentClaimHeader.getClinic()), clinicBgColor));
         }
         return ret;
     }
 
-    private static String html(Object... values) {
+    private static String concatValues(Object... values) {
         StringBuilder raw = new StringBuilder();
         if (values != null) {
             for (Object value : values) {
@@ -612,7 +661,11 @@ public class OhipClaimFileService {
                 }
             }
         }
-        return SafeEncode.forHtml(raw.toString());
+        return raw.toString();
+    }
+
+    private static String html(Object... values) {
+        return SafeEncode.forHtml(concatValues(values));
     }
 
     private String buildHTMLContentTrailer(boolean simulation) {
@@ -914,6 +967,8 @@ public class OhipClaimFileService {
     public void createBillingFileStr(LoggedInInfo loggedInInfo, String bid, String[] status, boolean simulation, String mohOffice, boolean summaryView, boolean useProviderMOH) {
         this.summaryView = summaryView;
         groupClaimsOmittedByValidation.clear();
+        simulationRows.clear();
+        simulationSection = null;
         resetGeneratedDiskFinalization();
         try {
             if (!"0".equals(bid)) { // for simulation only
@@ -1082,6 +1137,19 @@ public class OhipClaimFileService {
             htmlContent = htmlContentBuilder.toString();
 
             htmlCode = buildHTMLContentTrailer(simulation);
+            if (simulation) {
+                simulationSection = new BillingOhipSimulationViewModel.SimulationSection(
+                        false,
+                        summaryView,
+                        BillingDomIdTokens.sanitize(providerNo),
+                        currentBatchHeader == null ? "" : currentBatchHeader.getProviderRegNum(),
+                        output,
+                        ohipNo,
+                        proItem,
+                        String.valueOf(proTotal),
+                        simulationRows,
+                        buildSimulationVerdict());
+            }
             // writeHtml(htmlCode);
             ohipReciprocal = String.valueOf(hcCount);
             ohipRecord = String.valueOf(rCount);
@@ -1092,17 +1160,16 @@ public class OhipClaimFileService {
                         healthcardCount, patientCount, recordCount);
             }
         } catch (BillingFileWriteException | BillingDataLoadException | BillingValidationException domain) {
-            // Already a typed domain exception — let it through so the
-            // global Struts mapping routes to the right operator page
-            // (file-write banner vs data-load banner). Wrapping these
-            // would re-introduce the misdirection the typed hierarchy exists
-            // to prevent. Log at ERROR before rethrow so the cause chain
-            // (with the raw malformed value from the entity getter) lands
-            // in the application log alongside the operator-facing banner.
+            // Already a typed domain exception — let it through: the page the
+            // operator gets tells a failed file write from billing data that
+            // could not be loaded and from refused input. Log at ERROR before
+            // rethrow so the cause chain (with the raw malformed value from
+            // the entity getter) lands in the application log alongside the
+            // operator-facing banner.
             _logger.error("OHIP claim file aborted: {}", LogSafe.exceptionTrace(domain));
             throw domain;
         } catch (Exception e) {
-            // Propagate partial-write failures so Struts renders the file-write error page.
+            // Propagate partial-write failures so the operator gets the file-write error page.
             _logger.error("OHIP claim file generation failed: {}", LogSafe.exceptionTrace(e));
             throw new BillingFileWriteException(
                     "OHIP claim file generation failed", e);
@@ -1118,6 +1185,8 @@ public class OhipClaimFileService {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public void createSiteBillingFileStr(LoggedInInfo loggedInInfo, String bid, String[] statuses) {
         resetGeneratedDiskFinalization();
+        simulationRows.clear();
+        simulationSection = null;
 
         try {
             if (!"0".equals(bid)) { // for simulation only
@@ -1204,6 +1273,17 @@ public class OhipClaimFileService {
             htmlContent = htmlContentBuilder.toString();
 
             htmlCode = buildSiteHTMLContentTrailer();
+            simulationSection = new BillingOhipSimulationViewModel.SimulationSection(
+                    true,
+                    false,
+                    BillingDomIdTokens.sanitize(providerNo),
+                    currentBatchHeader == null ? "" : currentBatchHeader.getProviderRegNum(),
+                    output,
+                    currentBatchHeader == null ? "" : currentBatchHeader.getProviderRegNum(),
+                    patientCount,
+                    BigTotal.toString(),
+                    simulationRows,
+                    buildSimulationVerdict());
             // writeHtml(htmlCode);
             ohipReciprocal = String.valueOf(hcCount);
             ohipRecord = String.valueOf(rCount);
@@ -1216,7 +1296,7 @@ public class OhipClaimFileService {
         } catch (BillingFileWriteException | BillingDataLoadException domain) {
             throw domain;
         } catch (Exception e) {
-            // Propagate partial-write failures so Struts renders the file-write error page.
+            // Propagate partial-write failures so the operator gets the file-write error page.
             _logger.error("OHIP site claim file generation failed: {}", LogSafe.exceptionTrace(e));
             throw new BillingFileWriteException(
                     "OHIP site claim file generation failed", e);
@@ -1244,6 +1324,27 @@ public class OhipClaimFileService {
 
     public String getHtmlValue() {
         return htmlValue;
+    }
+
+    /** Returns the structured preview section produced by the most recent simulation run, or {@code null}. */
+    public BillingOhipSimulationViewModel.SimulationSection getSimulationSection() {
+        return simulationSection;
+    }
+
+    private BillingOhipSimulationViewModel.SimulationVerdict buildSimulationVerdict() {
+        if (errorMsg.isEmpty() && errorFatalMsg.isEmpty()) {
+            return new BillingOhipSimulationViewModel.SimulationVerdict(true, List.of(), List.of());
+        }
+        String combined = errorMsg + (!errorMsg.isEmpty() && !errorFatalMsg.isEmpty() ? "<br>" : "") + errorFatalMsg;
+        List<String> lines = Arrays.stream(combined.split("<br>"))
+                .filter(line -> !line.isEmpty())
+                .map(line -> org.jsoup.parser.Parser.unescapeEntities(line, false))
+                .toList();
+        if (lines.size() > 3) {
+            return new BillingOhipSimulationViewModel.SimulationVerdict(
+                    false, lines.subList(0, 3), lines.subList(3, lines.size()));
+        }
+        return new BillingOhipSimulationViewModel.SimulationVerdict(false, lines, List.of());
     }
 
     public String getOhipClaim() {
@@ -1444,9 +1545,8 @@ public class OhipClaimFileService {
             // Distinguish missing-header from file-write failure: a missing
             // batch_header row is a data-integrity error, not a disk error.
             // Throw the typed BillingDataLoadException so the surrounding
-            // catch in createBillingFileStr lets it through to the
-            // billingDataLoadError struts mapping, instead of collapsing
-            // it to "disk full" misdirection.
+            // catch in createBillingFileStr lets it through instead of
+            // telling the operator that the disk is full.
             throw new BillingDataLoadException(
                     "OHIP claim file aborted: batch_header bid=" + bid + " not found",
                     BillingDataLoadException.Phase.BATCH_HEADER_LOOKUP,
@@ -1530,7 +1630,7 @@ public class OhipClaimFileService {
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     public void readInBillingNo() {
-        String home_dir = CarlosProperties.getInstance().getProperty("HOME_DIR");
+        String home_dir = CarlosProperties.getInstance().getProperty(HOME_DIR_SETTING);
         java.io.File safeOhipFile = io.github.carlos_emr.carlos.utility.PathValidationUtils.validatePath(
                 ohipFilename, new java.io.File(home_dir));
         BillingImportedFiles.requireResolved(diskNameDao.importedFilenameReviews(ohipFilename),
@@ -1604,9 +1704,9 @@ public class OhipClaimFileService {
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     public void renameFile() {
         String home_dir;
-        home_dir = CarlosProperties.getInstance().getProperty("HOME_DIR");
+        home_dir = CarlosProperties.getInstance().getProperty(HOME_DIR_SETTING);
         // PathValidationUtils for consistency with the rest of the billing
-        // module (OnMohFiles2Action, BillingDocumentErrorReportUpload2Action).
+        // module (OnMohFilesController, MohReportImportService).
         // The filenames here are server-derived (not user input) so the
         // immediate risk is low; the validation closes any path-traversal
         // hole that would surface if a future caller wired filename through
@@ -1619,8 +1719,8 @@ public class OhipClaimFileService {
 
         File file2 = io.github.carlos_emr.carlos.utility.PathValidationUtils.validatePath(newName, homeDirFile);
 
-        // Files.move (not renameTo) so an IOException surfaces with a real
-        // cause and the action's exception mapping fires. A silent rename
+        // Files.move (not renameTo) so that a failure surfaces with a real
+        // cause and ends on the file-write error page. A silent rename
         // failure here would re-pick the un-renamed file on the next batch
         // run, producing a duplicate MOH submission.
         try {
@@ -1734,7 +1834,7 @@ public class OhipClaimFileService {
         try {
             // Everything that can fail stays inside: the caller has already committed
             // the regeneration, and an escaping exception would report it as uncertain.
-            File homeDirFile = new File(CarlosProperties.getInstance().getProperty("HOME_DIR"));
+            File homeDirFile = new File(CarlosProperties.getInstance().getProperty(HOME_DIR_SETTING));
             File retained = io.github.carlos_emr.carlos.utility.PathValidationUtils.validatePath(retainedName, homeDirFile);
             try {
                 java.nio.file.Files.move(lastRenamedBackupFile.toPath(), retained.toPath(),

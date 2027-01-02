@@ -10,7 +10,7 @@
  * request the application really accepts, or it passes on a malformed request: so each mutation is
  * first performed by the full-privilege login through the real UI, captured, and replayed with the
  * restricted login's cookies and its OWN valid CSRF token (lib/mutation-replay.js), so CSRFGuard
- * lets it through and the action's own privilege check is what answers. The same request is then
+ * lets it through and the controller's own privilege check is what answers. The same request is then
  * sent again by the full-privilege login and must write: the refusal was about the role, not the
  * request.
  *
@@ -44,7 +44,7 @@
  *       no Bill button to a role without `_billing`.
  *   AUTHZ_WRITE_MODE=issue-change  (authz-write-issue-change) keeps the matrix role and asks the one write
  *       the families above do not reach: may a role with chart read and no note or issue right change the
- *       STATE of a chart issue? CaseManagementEntry2Action.execute gates the whole action on `_demographic`
+ *       STATE of a chart issue? CaseManagementEntryController.execute gates the whole action on `_demographic`
  *       r (:154) and issueChange (:2737) checks only that a role is in the session (:2744), then saves the
  *       acute / certain / major / resolved flags it is sent (:2790). The full login resolves an owned,
  *       SQL-seeded issue through the note editor's checklist (revealed by a script: nothing reveals it,
@@ -66,6 +66,7 @@ const { authzReadFixture, WRITE_RESTRICTED_PRIVILEGES } = require('./lib/authz-r
 const { signIn } = require('./lib/authz-read-probe');
 const F = require('./lib/mutation-families');
 const R = require('./lib/mutation-replay');
+const { noteOperation } = require('./lib/chart-note-addresses');
 
 const NAME = 'authz-write-role-matrix';
 const TIMEOUT = 30000;
@@ -180,8 +181,8 @@ async function openRestrictedChart(restricted, config, patient, { awaitToolbar =
   h.assert(await echart.count() === 1, 'The restricted Master Record offers no E-Chart link');
   const [chart] = await Promise.all([restricted.context.waitForEvent('page', { timeout: TIMEOUT }), echart.click()]);
   // The popup starts on about:blank and is redirected (IncomingEncounter, casemgmt/ViewForward) to the chart.
-  await chart.waitForURL((url) => /\/CaseManagementEntry$/.test(new URL(String(url)).pathname), { timeout: TIMEOUT }).catch(() => {});
-  h.assert(/\/CaseManagementEntry$/.test(h.pathOnly(chart.url())), `The E-Chart link opened ${h.pathOnly(chart.url()) || 'nothing'}, not the chart`);
+  await chart.waitForURL((url) => noteOperation(url) === 'openChart', { timeout: TIMEOUT }).catch(() => {});
+  h.assert(noteOperation(chart.url()) === 'openChart', `The E-Chart link opened ${h.pathOnly(chart.url()) || 'nothing'}, not the chart`);
   await chart.waitForLoadState('domcontentloaded', { timeout: TIMEOUT });
   const settled = await navbarSettled(chart);
   // A role expected to have the toolbar waits for it, so another box's refusal text cannot end the
@@ -209,15 +210,10 @@ async function topBarItems(page) {
 }
 
 /**
- * Capture the chart's next CaseManagementEntry POST whose `method` field is `method`. The chart posts several
- * CaseManagementEntry methods (lock refreshes, note saves), so the URL alone would match the wrong one.
+ * Capture the chart's next request to the address of `operation` (see lib/chart-note-addresses).
  */
-function captureChartPost(page, method, act) {
-  const watcher = {
-    waitForRequest: (predicate, options) => page.waitForRequest(
-      (request) => predicate(request) && new URLSearchParams(request.postData() || '').get('method') === method, options),
-  };
-  return R.captureRequest(watcher, (url) => /\/CaseManagementEntry$/.test(url.pathname), act, { timeout: TIMEOUT });
+function captureChartPost(page, operation, act) {
+  return R.captureRequest(page, (url) => noteOperation(url) === operation, act, { timeout: TIMEOUT });
 }
 
 /**
@@ -270,7 +266,7 @@ async function issueChange(s, { restricted, restrictedToken, fullToken, name, ca
     h.assert(captured.status === 200, `Choosing Resolved in the full login's chart answered HTTP ${captured.status}`);
     await R.expectCount(sql, 'casemgmt_issue', `id=${issueRow} AND resolved=1`, 1, 'The full login\'s own issueChange did not resolve the issue');
 
-    h.assert(captured.body.get('caseIssueId') === issueRow && captured.body.get('issueResolved') === 'true',
+    h.assert(captured.body.get('caseIssueId')?.split(':')[0] === issueRow && captured.body.get('issueResolved') === 'true',
       'The captured issue change does not target the owned issue and resolved flag');
     overrides = { issueMajor: 'true' };
 
@@ -288,7 +284,7 @@ async function issueChange(s, { restricted, restrictedToken, fullToken, name, ca
     // Opened after the reseed: the session's form bean is built from the rows as they are when the chart opens.
     const { offers } = await openRestrictedChart(restricted, config, patient);
     h.assert(offers.toolbar === 0, 'The restricted chart rendered a note toolbar, so the role has note rights and this is not the question asked');
-    // edit() files the lock (isNoteEdited, CaseManagementEntry2Action:553) just before it stores the session's form bean (:566).
+    // edit() files the lock (isNoteEdited, CaseManagementEntryController:553) just before it stores the session's form bean (:566).
     h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_note_lock WHERE demographic_no=${patient} AND provider_no=${q(restricted.login.providerNo)}`) !== '0',
       'Opening the restricted chart filed no note lock, so its session may hold no form bean for issueChange to read');
     const before = R.count(sql, 'casemgmt_issue', unchanged());

@@ -38,7 +38,7 @@ async function workflow(s) {
   const third = g.seedAppointment(s, { time: '16:30:00' });
   await g.showSeededAppointments(s);
   const claims = () => sql.value(`SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no=${patient}`);
-  // Back to Edit forwards the form from BillingONSave, so the URL cannot identify the view.
+  // The form opens at more than one address (billingView also answers Back to Edit), so its fields identify the view.
   const onForm = async form => form.locator('#titlesearch input[name="serviceCode0"]').isVisible();
   let form;
 
@@ -71,7 +71,7 @@ async function workflow(s) {
     await h.assertNotErrorPage(form, 'review page');
     h.assert((await form.locator('body').innerText()).includes('A007A'), 'The review page does not list the typed code');
     await Promise.all([
-      form.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/billing/CA/ON/BillingONSave'), { timeout: 30000 }),
+      form.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/billing/CA/ON/billingView'), { timeout: 30000 }),
       form.locator('form[name="titlesearch"] input[value="Back to Edit"]').click(),
     ]);
     await form.locator('input[name="serviceCode0"]').waitFor({ state: 'visible', timeout: 30000 });
@@ -92,7 +92,7 @@ async function workflow(s) {
     h.assert(await form.locator('form[name="titlesearch"] input[type="submit"][value="Save"]').count() === 0,
       'The review page offers Save for an unknown service code');
     await Promise.all([
-      form.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/billing/CA/ON/BillingONSave'), { timeout: 30000 }),
+      form.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/billing/CA/ON/billingView'), { timeout: 30000 }),
       form.locator('form[name="titlesearch"] input[value="Back to Edit"]').click(),
     ]);
     await form.locator('input[name="serviceCode0"]').waitFor({ state: 'visible', timeout: 30000 });
@@ -101,7 +101,7 @@ async function workflow(s) {
     await form.locator('select[name="xml_slicode"]').selectOption('HOP');
     await g.nextToReview(form);
     await Promise.all([
-      form.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/billing/CA/ON/BillingONSave'), { timeout: 30000 }),
+      form.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/billing/CA/ON/billingView'), { timeout: 30000 }),
       form.locator('form[name="titlesearch"] input[value="Back to Edit"]').click(),
     ]);
     await form.locator('select[name="xml_slicode"]').waitFor({ state: 'visible', timeout: 30000 });
@@ -116,7 +116,7 @@ async function workflow(s) {
       'The review page offers Save for a duplicated service code');
     h.assert(claims() === '0', 'A rejected review wrote a claim');
     await Promise.all([
-      form.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/billing/CA/ON/BillingONSave'), { timeout: 30000 }),
+      form.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/billing/CA/ON/billingView'), { timeout: 30000 }),
       form.locator('form[name="titlesearch"] input[value="Back to Edit"]').click(),
     ]);
     await form.locator('input[name="serviceCode0"]').waitFor({ state: 'visible', timeout: 30000 });
@@ -148,7 +148,7 @@ async function workflow(s) {
       h.assert(claims() === '0', 'A malformed-percent review wrote a claim');
       await Promise.all([
         form.waitForResponse(response => response.request().method() === 'POST'
-          && new URL(response.url()).pathname.endsWith('/billing/CA/ON/BillingONSave')),
+          && new URL(response.url()).pathname.endsWith('/billing/CA/ON/billingView')),
         form.locator('input[type="submit"][value="Back to Edit"]').click(),
       ]);
       await form.locator('input[name="serviceCode0"]').waitFor({ state: 'visible' });

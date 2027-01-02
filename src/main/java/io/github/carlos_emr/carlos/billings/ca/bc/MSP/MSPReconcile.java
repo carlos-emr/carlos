@@ -46,7 +46,6 @@ import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.entities.MSPBill;
 import io.github.carlos_emr.carlos.entities.Provider;
 import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.billings.ca.bc.data.BillRecipient;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.MissingBcPaymentProviderException;
@@ -62,7 +61,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class MSPReconcile {
     private static Logger log = MiscUtils.getLogger();
-    private BillRecipientsDao billRecipientDao = SpringUtils.getBean(BillRecipientsDao.class);
 
     private BillingDao billingDao = SpringUtils.getBean(BillingDao.class);
     private BillingmasterDAO billingmasterDao = SpringUtils.getBean(BillingmasterDAO.class);
@@ -960,56 +958,6 @@ public class MSPReconcile {
     }
 
     /**
-     * Saves a BillRecipient to database. If a record with the specified  billing number exists, an update is performed<p>
-     * otherwise, a new record is inserted
-     *
-     * @param recip BillReceipient - The BillRecipient instance to be persisted
-     */
-    public void saveOrUpdateBillRecipient(BillRecipient recip) {
-        List<BillRecipients> bs = billRecipientDao.findByBillingNo(Integer.parseInt(recip.getBillingNo()));
-        boolean existingBill = false;
-        if (bs.size() > 0) existingBill = true;
-
-        if (existingBill) {
-            for (BillRecipients b : bs) {
-                b.setName(recip.getName());
-                b.setAddress(recip.getAddress());
-                b.setCity(recip.getCity());
-                b.setProvince(recip.getProvince());
-                // remove spaces from postal
-                String postal = removeSpaces(recip.getPostal());
-                postal = postal.toUpperCase();
-                b.setPostal(postal);
-                b.setUpdateTime(new Date());
-                billRecipientDao.merge(b);
-            }
-        } else {
-            BillRecipients b = new BillRecipients();
-            b.setName(recip.getName());
-            b.setAddress(recip.getAddress());
-            b.setCity(recip.getCity());
-            b.setProvince(recip.getProvince());
-            // remove spaces from postal
-            String postal = removeSpaces(recip.getPostal());
-            postal = postal.toUpperCase();
-            b.setPostal(postal);
-            b.setCreationTime(new Date());
-            b.setUpdateTime(new Date());
-            b.setBillingNo(Integer.parseInt(recip.getBillingNo()));
-            billRecipientDao.persist(b);
-        }
-
-    }
-
-    private static String removeSpaces(String str) {
-        String newstr = "";
-        if (str != null && !str.isEmpty()) {
-            newstr = str.replaceAll("\\s", "");
-        }
-        return newstr;
-    }
-
-    /**
      * @Deprecated use method signature updateBillingStatusWCB(String stat, String billingMasterNo
      */
     @Deprecated
@@ -1121,19 +1069,6 @@ public class MSPReconcile {
     }
 
     /**
-     * Apply the S01–S04 status using the import transaction. A missing or settled
-     * claim keeps its remittance detail without an automatic status change.
-     * Archive failures must reach the transaction boundary.
-     */
-    void applyRemittanceStatus(String status, String billingNo, String sequence) {
-        Billingmaster claim = billingmasterDao.lockForRemittance(Integer.parseInt(billingNo));
-        if (claim != null && !SETTLED.equals(claim.getBillingstatus())) {
-            claim.setBillingstatus(status);
-            dao.createBillingHistoryArchive(billingNo, sequence);
-        }
-    }
-
-    /**
      * Updates the status of the specified billingmaster record
      *
      * @param billingMasterNo String
@@ -1180,7 +1115,7 @@ public class MSPReconcile {
             } else if (stat.equals(PAIDWITHEXP)) {
                 newStat = PAIDWITHEXP;
             } else if (stat.equals(REFUSED)) {
-                // An S03 refusal in an uploaded remittance (genTA.jsp, GenTa2Action). Without this branch
+                // An S03 refusal in a remittance. Without this branch
                 // newStat stayed empty and the refused claim was saved with a blank status (#4933).
                 newStat = REFUSED;
             } else if (stat.equals(BADDEBT)) {
@@ -2084,60 +2019,5 @@ public class MSPReconcile {
                 log.debug("amount owing is less than or equal to 0");
             }
         }
-    }
-
-    /**
-     * Settles all bills paid by MSP that have an explanatory code of 'BG'
-     * Bills of this type were paid an amount that was different from the original bill amount.
-     * Therefore, an 'Internal Adjustment' is applied to the difference in order to ensure that the
-     * amount owing is $0.00.
-     */
-    public void settleBGBills() {
-        List<Integer> skipped = settleBGBillsWithReport();
-        if (!skipped.isEmpty()) {
-            log.warn("Skipped {} BG adjustments with missing billing records", skipped.size());
-        }
-    }
-
-    /** Returns billing line numbers needing reconciliation after the other claims have run. */
-    public List<Integer> settleBGBillsWithReport() {
-        List<Integer> skipped = new ArrayList<>();
-        //get all bills with explanation of type 'BG'
-        TeleplanS00Dao sDao = SpringUtils.getBean(TeleplanS00Dao.class);
-        BillingmasterDAO bDao = SpringUtils.getBean(BillingmasterDAO.class);
-        //for each bill, get amount owing
-        for (TeleplanS00 s : sDao.findBgs()) {
-            int billingmaster_no = UtilMisc.safeParseInt(s.getOfficeNo());
-            Billingmaster billingMaster = bDao.getBillingmaster(billingmaster_no);
-            if (billingmaster_no > 0 && billingMaster == null) {
-                skipped.add(billingmaster_no);
-                continue;
-            }
-            //if billingmaster_no = 0 indicates corrupt record id
-            if (shouldMakeInternalAdjustment(billingmaster_no, billingMaster)) {
-                String strBmNo = String.valueOf(billingmaster_no);
-                double parseAmt = UtilMisc.safeParseDouble(s.getBillAmount()) * .01; //ensure correct decimal position
-                double amountOwing = this.getAmountOwing(strBmNo, String.valueOf(parseAmt), "");
-                //if the the amount owing is not zero
-                if (amountOwing != 0) {
-                    //then apply an adjustment that is equal to the difference
-                    try {
-                        dao.createBillingHistoryArchive(strBmNo, amountOwing, MSPReconcile.PAYTYPE_IA);
-                    } catch (BillingHistoryDAO.MissingBillingLineException missingLine) {
-                        skipped.add(billingmaster_no);
-                        continue;
-                    }
-                    settleIfBalanced(strBmNo);
-                }
-            }
-        }
-        return skipped;
-    }
-
-    private boolean shouldMakeInternalAdjustment(int billingMasterNumber,
-                                                 Billingmaster billingMaster) {
-        return billingMasterNumber != 0
-                && billingMaster != null
-                && "E".equals(billingMaster.getBillingstatus());
     }
 }

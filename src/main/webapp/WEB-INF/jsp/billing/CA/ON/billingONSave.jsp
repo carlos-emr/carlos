@@ -22,25 +22,28 @@
 --%>
 <%--
   Purpose: Supports billingONSave in the Ontario billing workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%--
     billingONSave.jsp (view) - Ontario billing save success page.
     Closes the billing window and triggers a schedule refresh via BroadcastChannel.
-    Rendered by BillingOnSave2Action on successful save.
+    Also says why a bill could not be saved.
     @since 2026
 --%>
-<%@ page contentType="text/html;charset=UTF-8" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8">
+    <title>Billing Save</title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingONSave.js" defer="defer"/>
 </head>
 <body>
 <c:choose>
@@ -51,23 +54,10 @@
         </c:if>
     </c:when>
     <c:when test="${addAnotherBill}">
-        <script type="text/javascript">
-            try { if (self.opener && self.opener.refresh) { self.opener.refresh(); } else { new BroadcastChannel('carlos_schedule_refresh').postMessage('refresh'); } } catch(e) { new BroadcastChannel('carlos_schedule_refresh').postMessage('refresh'); }
-            <c:choose>
-                <c:when test="${not empty safeUrlBack}">
-                    self.location.href = "<carlos:encode value='${safeUrlBack}' context='javaScript'/>";
-                </c:when>
-                <c:otherwise>
-                    self.close();
-                </c:otherwise>
-            </c:choose>
-        </script>
+        <div data-start="billing.save.addAnother" data-url-back="${carlos:forHtmlAttribute(safeUrlBack)}" hidden></div>
     </c:when>
     <c:otherwise>
-        <script type="text/javascript">
-            self.close();
-            try { if (self.opener && self.opener.refresh) { self.opener.refresh(); } else { new BroadcastChannel('carlos_schedule_refresh').postMessage('refresh'); } } catch(e) { new BroadcastChannel('carlos_schedule_refresh').postMessage('refresh'); }
-        </script>
+        <div data-start="billing.save.close" hidden></div>
     </c:otherwise>
 </c:choose>
 </body>

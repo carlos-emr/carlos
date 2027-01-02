@@ -169,16 +169,21 @@ test('both Rx modules paste into the matching ChartSpace editor without advancin
       return true;
     } };
     const jsp = fs.readFileSync(path.join(JS_DIR, '../../WEB-INF/jsp', route, 'ViewScript2.jsp'), 'utf8');
-    const source = jsp.slice(jsp.indexOf('function printPaste2Parent('), jsp.indexOf('function writeToEncounter('))
-      .replace(/<%--[\s\S]*?--%>/g, '')
-      .replace(/<%= SafeEncode.forJavaScript\(viewScriptChartContext\) %>/g, 'ctx')
-      .replace(/<%[\s\S]*?%>/g, '2').replace(/<carlos:encode\b[^>]*\/>/g, 'provider');
-    const state = {
-      document: doc, window: { parent: { opener: window } }, notesConflict: false, hasPreview: true, isReprint: false,
+    assert.match(jsp, new RegExp(`<carlos:script\\s+src="/js/${route}/viewScript\\.js"`));
+    const script = fs.readFileSync(path.join(JS_DIR, '..', route, 'viewScript.js'), 'utf8');
+    const source = script.slice(script.indexOf('    function printPaste2Parent('), script.indexOf('    function writeToEncounter('));
+    assert.ok(source.includes('function printPaste2Parent(') && source.includes('function matchesRxChart('));
+    const win = {
+      parent: { opener: window }, notesConflict: false, hasPreview: true, isReprint: false,
       faxQueued: false, faxSubmissionPending: false, faxSubmissionUncertain: false, faxPreviewReloading: false,
-      frames: { preview: { document: { getElementById: () => ({}) } } }, matchesFaxPreview: () => true,
-      printIframe: () => calls.push('print'), writeToEncounter: () => calls.push('server append'),
+      frames: { preview: { document: { getElementById: () => ({}) } } },
       alert: () => calls.push('refused')
+    };
+    const state = {
+      document: doc, window: win, config: {}, msgs: { msgNoteRefused: 'refused', msgNoteDraft: 'draft' },
+      viewScriptDemographicNo: '2', viewScriptChartContext: 'ctx',
+      matchesFaxPreview: () => true,
+      printIframe: () => calls.push('print'), writeToEncounter: () => calls.push('server append')
     };
     vm.runInNewContext(source, state);
     const print = () => state.printPaste2Parent(true, false, true, 'prescription');
@@ -196,7 +201,7 @@ test('both Rx modules paste into the matching ChartSpace editor without advancin
     frame.contentDocument = null;
     assert.equal(await print(), false);
     assert.deepEqual(calls, ['refused', 'refused', 'refused', 'refused']);
-    assert.equal(state.faxPasteCanRetry, true);
+    assert.equal(win.faxPasteCanRetry, true);
   }
 });
 

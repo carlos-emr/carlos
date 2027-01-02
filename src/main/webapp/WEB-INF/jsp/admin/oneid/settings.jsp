@@ -29,13 +29,14 @@
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="${pageContext.request.locale.language}">
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title><fmt:message key="oneid.admin.settings.title"/></title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="bg-light">
 <main class="container py-4">
@@ -110,8 +111,7 @@
     <div class="card mb-3">
         <div class="card-header"><fmt:message key="oneid.admin.settings.draftHeading"/></div>
         <div class="card-body">
-            <form method="post" action="${pageContext.request.contextPath}/admin/oneId/settings" autocomplete="off">
-                <input type="hidden" name="operation" value="saveDraft"/>
+            <form method="post" action="${pageContext.request.contextPath}/admin/oneId/settingsSaveDraft" autocomplete="off">
                 <input type="hidden" name="configVersion" value="<carlos:encode value='${oneIdConfig.configVersion}' context='htmlAttribute'/>"/>
                 <div class="row g-3">
                     <div class="col-md-4">
@@ -336,8 +336,7 @@
 
     <c:if test="${oneIdCanWrite}">
         <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
-            <form method="post" action="${pageContext.request.contextPath}/admin/oneId/settings" class="d-flex align-items-center gap-2">
-                <input type="hidden" name="operation" value="validate"/>
+            <form method="post" action="${pageContext.request.contextPath}/admin/oneId/settingsValidate" class="d-flex align-items-center gap-2">
                 <div class="form-check mb-0">
                     <input id="validateGateway" name="validateGateway" value="true" type="checkbox" class="form-check-input"/>
                     <label class="form-check-label small" for="validateGateway">
@@ -346,8 +345,7 @@
                 </div>
                 <button type="submit" class="btn btn-outline-primary btn-sm"><fmt:message key="oneid.admin.settings.validateButton"/></button>
             </form>
-            <form method="post" action="${pageContext.request.contextPath}/admin/oneId/settings" class="d-flex align-items-center gap-2">
-                <input type="hidden" name="operation" value="activate"/>
+            <form method="post" action="${pageContext.request.contextPath}/admin/oneId/settingsActivate" class="d-flex align-items-center gap-2">
                 <div class="form-check mb-0">
                     <input id="confirmIssuerMigration" name="confirmIssuerMigration" value="true" type="checkbox" class="form-check-input"/>
                     <label class="form-check-label small" for="confirmIssuerMigration">
@@ -361,8 +359,7 @@
         <div class="card">
             <div class="card-header"><fmt:message key="oneid.admin.settings.modesHeading"/></div>
             <div class="card-body">
-                <form method="post" action="${pageContext.request.contextPath}/admin/oneId/settings">
-                    <input type="hidden" name="operation" value="updateModes"/>
+                <form method="post" action="${pageContext.request.contextPath}/admin/oneId/settingsUpdateModes">
                     <div class="form-check mb-2">
                         <input id="directLoginEnabled" name="directLoginEnabled" value="true" type="checkbox" class="form-check-input"
                                ${oneIdConfig.directLoginEnabled ? 'checked' : ''}/>
@@ -388,8 +385,7 @@
                 <div class="card-header"><fmt:message key="oneid.admin.settings.withdrawHeading"/></div>
                 <div class="card-body">
                     <p class="form-text mt-0"><fmt:message key="oneid.admin.settings.withdrawHelp"/></p>
-                    <form method="post" action="${pageContext.request.contextPath}/admin/oneId/settings" class="d-flex flex-wrap align-items-center gap-3">
-                        <input type="hidden" name="operation" value="withdrawKey"/>
+                    <form method="post" action="${pageContext.request.contextPath}/admin/oneId/settingsWithdrawKey" class="d-flex flex-wrap align-items-center gap-3">
                         <div class="d-flex align-items-center gap-2">
                             <label for="withdrawKeyAlias"><fmt:message key="oneid.admin.settings.keyAlias"/></label>
                             <select id="withdrawKeyAlias" name="withdrawKeyAlias" class="form-select form-select-sm">

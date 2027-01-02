@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Pins the browser-side half of the Rich Text Letter print / PDF fix.
  *
  * <p>Two assets are involved. {@code printControl.js} injects the "PDF" / "Submit &amp; PDF" buttons and
- * posts {@code print=true}, which {@code AddEForm2Action} treats as the save-and-download workflow.
+ * posts {@code print=true}, which {@code AddEFormController} treats as the save-and-download workflow.
  * It used to guard its hidden inputs with {@code if (printHolder == null || !printHolder)} on a
  * jQuery object, which is never falsy, so the flag was never posted and the buttons were a plain
  * Save; it must also serialize the letter through {@code saveRTL()} so the stored value carries the

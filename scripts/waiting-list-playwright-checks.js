@@ -3,19 +3,19 @@
 /*
  * Waiting list workflow, entered the way clinic staff enter it:
  *   Report ▸ Waiting List (waitinglist/SetupDisplayWaitingList) ▸ Create List
- *   (waitinglist/WLEditWaitingListNameAction) creates the list for the login's group;
+ *   (waitinglist/WLEditWaitingListNameAction ▸ WaitingListNameCreate) creates the list for the login's group;
  *   Schedule ▸ Search ▸ Master Record ▸ Edit ▸ Waiting List section ▸ Update Record
  *   (adds the patient; the update page auto-posts waitinglist/Add2WaitingList)
  *   Master Record ▸ Waiting List (waitinglist/SetupDisplayPatientWaitingList) ▸ remove
  *   (confirm() ▸ POST waitinglist/RemoveFromWaitingList in a self-closing popup that
  *   reloads the opener), and the note edited again from the Master Record
- *   (DemographicUpdate ▸ WLWaitingListUtil.updateWaitingListRecord).
+ *   (DemographicUpdate ▸ WaitingListService.changeOrPutBack).
  * Asserts, after every step, the `waitingListName` / `waitingList` rows that reached
  * MariaDB (one current row per edit, the previous one marked history, the removal
  * marking all of them history), the Master Record offering the list with an editable
  * note and date while DEMOGRAPHIC_WAITING_LIST=true (issue #4229), list names
  * printed as text, a list archived or moved to another group after the form was
- * drawn refused (HTTP 409) by both write actions before anything is written, a
+ * drawn refused (HTTP 409) by both saves before anything is written, a
  * "--Select Waiting List--" save still saving the patient, the manager and the patient
  * waiting-list page rendering the current row, a cancelled confirm() changing
  * nothing, and the mutators refusing GET and a tokenless POST without writing.
@@ -37,6 +37,8 @@ const LIST_SELECT = 'select[name="list_id"]';
 const NOTE_INPUT = 'input[name="waiting_list_note"]';
 const DATE_INPUT = 'input[name="waiting_list_referral_date"]';
 const REPORT_ENTRY = '#waitingListReport';
+/** The label of the window that removes an entry and closes itself (see h.excuseAbandonedScriptLoads). */
+const REMOVAL_POPUP = 'waiting-list-removal';
 
 /** The Master Record's Edit toggle reveals the form in place (no request). */
 async function openEditForm(master) {
@@ -213,7 +215,7 @@ async function workflow(s) {
     h.assert((await s.master.locator(DATE_INPUT).first().inputValue()).startsWith('2026-03-04'), 'The reopened edit form lost the date');
   });
 
-  await s.step('a list archived or moved to another group after the form was drawn is refused by both write actions before any write', async () => {
+  await s.step('a list archived or moved to another group after the form was drawn is refused by both saves before any write', async () => {
     const fields = await s.master.locator('form[name="updatedelete"]')
       .evaluate(element => Object.fromEntries(new FormData(element)));
     h.assert(fields['CSRF-TOKEN'], 'The stale-submit probe needs the real form CSRF token');
@@ -276,12 +278,12 @@ async function workflow(s) {
   await s.step('Report ▸ Waiting List lists the patient with the current note on the chosen list', async () => {
     const { report, manager } = await openWaitingListManager(s);
     await manager.locator('#selectedWL').selectOption(listId);
-    await ui.clickAndAwaitReload(manager, manager.locator('input[type="button"][onclick*="goToPage"]'),
+    await ui.clickAndAwaitReload(manager, manager.locator('input[type="button"][data-on-click="waitinglist.goToList"]'),
       { timeout: 20000, label: 'Generate Report' });
     await manager.waitForURL(url => url.searchParams.get('waitingListId') === listId, { timeout: 20000 });
     await h.assertNotErrorPage(manager, 'the waiting-list report');
     // The patient's name is the row's Master Record control (a button since #5477, formerly an anchor).
-    h.assert(await manager.locator('[onclick*="popupDemographicPage("]', { hasText: marker }).count() === 1,
+    h.assert(await manager.locator('[data-on-click="waitinglist.openDemographic"]', { hasText: marker }).count() === 1,
       'The waiting-list report does not list the patient once');
     const notes = await manager.locator('textarea[name$="].note"]').evaluateAll(areas => areas.map(area => area.value));
     h.assert(JSON.stringify(notes) === JSON.stringify([secondNote]), 'The waiting-list report does not show the current note');
@@ -339,7 +341,8 @@ async function workflow(s) {
       [method === 'get' ? 'params' : 'form']: { listId, demographicNo: patient, waitingListNote: 'must not save' },
       maxRedirects: 0,
     });
-    for (const route of ['/waitinglist/RemoveFromWaitingList', '/waitinglist/Add2WaitingList']) {
+    for (const route of ['/waitinglist/RemoveFromWaitingList', '/waitinglist/Add2WaitingList', '/waitinglist/WaitingListEntryUpdate',
+      '/waitinglist/WaitingListNameCreate', '/waitinglist/WaitingListNameRename', '/waitinglist/WaitingListNameRemove']) {
       h.assert((await probe(route, 'get')).status() === 405, `${route} accepted GET`);
       h.assert((await probe(route, 'post')).status() === 403, `${route} accepted a POST without a CSRF token`);
     }
@@ -347,7 +350,9 @@ async function workflow(s) {
   });
 
   await s.step('confirmed remove posts through the popup, reloads the page and marks every row history', async () => {
-    const popupPromise = s.context.waitForEvent('page', { timeout: 20000 });
+    const since = s.recorder.requestFailures.length;
+    const popupPromise = s.context.waitForEvent('page', { timeout: 20000 })
+      .then(popup => { h.relabelStrictPage(popup, REMOVAL_POPUP); return popup; });
     // The remove link is href="#", so a frame navigation fires on the click itself;
     // only a new document loses the sentinel, which is what proves the reload.
     const sentinel = await ui.markOpener(listPage);
@@ -357,6 +362,7 @@ async function workflow(s) {
     const popup = await popupPromise;
     if (!popup.isClosed()) await popup.waitForEvent('close', { timeout: 20000 }).catch(() => {});
     h.assert(popup.isClosed(), 'The removal popup did not close itself, so the removal never completed');
+    h.excuseAbandonedScriptLoads(s.recorder, since, REMOVAL_POPUP);
     await listPage.waitForFunction(name => window[name] === undefined, sentinel.marker, { timeout: 20000 }); // nosemgrep: javascript.playwright.security.audit.playwright-evaluate-arg-injection.playwright-evaluate-arg-injection -- the sentinel name is a module constant
     await listPage.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
     await h.assertNotErrorPage(listPage, 'the reloaded patient waiting-list page');

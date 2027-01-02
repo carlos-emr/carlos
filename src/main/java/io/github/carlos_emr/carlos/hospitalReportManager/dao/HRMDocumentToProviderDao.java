@@ -28,7 +28,6 @@ import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
@@ -227,6 +226,21 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
         query.setParameter("hrmDocumentId", hrmDocumentId);
         query.setParameter("providerNo", providerNo);
         return query.getResultList();
+    }
+
+    /**
+     * Sets {@code viewed} in the rows of one provider that do not have it yet, and no other column:
+     * a sign-off that is stored at the same time stays.
+     *
+     * @return the number of rows changed
+     */
+    public int markViewed(int hrmDocumentId, String providerNo) {
+        return resolveEntityManager().createQuery(
+                        "UPDATE HRMDocumentToProvider p SET p.viewed = 1 WHERE p.hrmDocumentId = :hrmDocumentId "
+                                + "AND p.providerNo = :providerNo AND (p.viewed IS NULL OR p.viewed <> 1)")
+                .setParameter("hrmDocumentId", hrmDocumentId)
+                .setParameter("providerNo", providerNo)
+                .executeUpdate();
     }
 
     /**
@@ -490,13 +504,6 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
     }
 
     private SystemPreferencesDao resolveSystemPreferencesDao() {
-        if (systemPreferencesDao != null) {
-            return systemPreferencesDao;
-        }
-        try {
-            return SpringUtils.getBean(SystemPreferencesDao.class);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
+        return systemPreferencesDao;
     }
 }

@@ -73,14 +73,14 @@ async function workflow(s) {
   for (const mode of MODES.filter((m) => m.key !== 'slowResubmit')) {
     await s.step(`Add Document via ${mode.label} files exactly one document`, async () => {
       const add = await s.popup(chart, chart.locator('a[onclick*="ViewDocumentReport?"][onclick*="mode=add"]').first(), 'document-add');
-      const form = add.locator('form[action*="addEditDocument"]').first();
+      const form = add.locator('form[action*="addDocument"]').first();
       await form.waitFor({ state: 'visible', timeout: 20000 });
       const types = await form.locator('select[name="docType"] option').evaluateAll((os2) => os2.map((o) => o.value).filter((x) => x));
       await form.locator('select[name="docType"]').selectOption(types[0]);
       const desc = `${marker}-${mode.tag} double submit`;
       await form.locator('input[name="docDesc"]').fill(desc);
       await form.locator('input[type="file"]').setInputFiles(tinyPdf(scratch, `dbl-${mode.tag}.pdf`));
-      const route = /\/documentManager\/addEditDocument$/;
+      const route = /\/documentManager\/addDocument$/;
       const posts = watchPosts(add.context(), route);
       const since = recorderMark(s.recorder);
       const disarm = mode.key === 'slowResubmit' ? await armSlowServer(s.context, route) : null;
@@ -92,7 +92,7 @@ async function workflow(s) {
       posts.stop();
       await sleep(300);
       forgiveAbortedSecondRequest(s.recorder, since, /\/documentManager\//);
-      console.log(`    (${posts.seen.length} addEditDocument POST(s))`);
+      console.log(`    (${posts.seen.length} addDocument POST(s))`);
       v.record(mode.label, count, { exactly: 1 });
       if (!add.isClosed()) await add.close().catch(() => {});
     });

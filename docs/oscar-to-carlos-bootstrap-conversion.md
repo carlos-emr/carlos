@@ -193,20 +193,13 @@ When the converted file is a `.jsp` (not a static `.html`):
 
 3. **CSRF tokens are auto-injected** by `CsrfGuardScriptInjectionFilter` — do not manually add
    hidden `<input name="CSRF-TOKEN">` elements in JSP markup; the filter handles injection
-   automatically for standard form submits. However, if you convert a form submit to
-   `fetch()` or XHR, you must read the auto-injected token and include it explicitly:
-   ```javascript
-   const csrfToken = document.querySelector('input[name="CSRF-TOKEN"]')?.value;
-   // include csrfToken in the request body or as a header
-   ```
-   
-   A shared `getCsrfToken()` helper is available in
-   `src/main/webapp/share/javascript/oscarMDSIndex.js` and is the recommended pattern for
-   fetch/XHR CSRF inclusion.
+   automatically for standard form submits. If you convert a form submit to a request from a
+   script, send it with `carlosPage.send`, which adds the token. See
+   [Requests from a script](architecture/pages.md#requests-from-a-script).
 
-4. **Preserve all `name` attributes** on form fields exactly — back-end Actions read these by name.
+4. **Preserve all `name` attributes** on form fields exactly — the controllers read these by name.
 
-5. **Preserve form `action` URLs** — do not change `.do` action paths.
+5. **Preserve form `action` URLs** — do not change the addresses.
 
 ---
 
@@ -269,14 +262,11 @@ to all rules in `CLAUDE.md`**:
    - Danger / delete buttons: `class="btn btn-danger btn-sm"`
 
 7. **Never change form field `name` attributes or form `action` URLs.**
-   Back-end Struts Actions and Managers depend on these exact values.
+   The controllers and managers behind them depend on these exact values.
 
 8. **Preserve the CSRF token behaviour.** Do not manually add hidden CSRF token `<input>`
    elements in JSP markup — they are auto-injected by `CsrfGuardScriptInjectionFilter` for
-   standard form submits. If converting a form to `fetch()` or XHR, read the injected token
-   via `document.querySelector('input[name="CSRF-TOKEN"]')?.value` and include it in the
-   request body or header. Use the `getCsrfToken()` helper from
-   `src/main/webapp/share/javascript/oscarMDSIndex.js` where available.
+   standard form submits. If a script sends the form, use `carlosPage.send`.
 
 9. **Preserve GPL copyright headers** at the top of JSP files. Do not remove or alter them.
 
@@ -284,8 +274,8 @@ to all rules in `CLAUDE.md`**:
     Use `${carlos:forHtmlContent(value)}` (EL) or `SafeEncode.forHtmlContent(value)` (scriptlet) for HTML text.
     See the OWASP Encoding section in `CLAUDE.md` for the full context-specific reference.
 
-11. **Security checks must be preserved.** Do not remove or weaken `SecurityInfoManager
-    .hasPrivilege()` checks in backing Action classes when refactoring the accompanying JSP.
+11. **Security checks must be preserved.** When refactoring a JSP, do not remove or weaken the right
+    that its controller declares, or a `SecurityInfoManager.hasPrivilege()` check in the controller.
 
 12. **Test after conversion.** Run `make install` and verify the page renders correctly.
     Check for JavaScript console errors, broken form submissions, and missing data.
@@ -315,6 +305,7 @@ When converting a complete page (not just editing a small section):
 
 - `docs/OSCAR_standard_layout_Example.html` — annotated example of the legacy OSCAR layout
 - `docs/CARLOS_bootstrap_layout_Example.html` — reference Bootstrap 5 equivalent
-- `docs/JSP-REFACTORING-GUIDE.md` — detailed JSP refactoring process (scriptlets, JSTL migration, phased approach)
+- `docs/architecture/pages.md` — the standard for Java, values, scripts and events of a page
+- `docs/JSP-REFACTORING-GUIDE.md` — what has to stay when a page gets a new look
 - `CLAUDE.md` → _OWASP Encoding — XSS Prevention_ section — encoding rules for all output contexts
-- `CLAUDE.md` → _Struts2 Migration Pattern ("2Action")_ section — backing Action class conventions
+- [Web pages](web-pages.md) — conventions of the controller behind a JSP

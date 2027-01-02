@@ -6,7 +6,7 @@
  * presses the page's sequence save. Only that save is pressed: the page's username/password, change
  * password, Get Sequence # and code-list buttons log in to Teleplan (live MSP) and are never touched.
  * User path: Schedule ▸ Administration ▸ Billing ▸ Manage Teleplan (billing/CA/BC/ManageTeleplan, in the
- * Administration panel) ▸ Manually Set Sequence # ▸ save (method=setSequenceNumber, POST). The form is
+ * Administration panel) ▸ Manually Set Sequence # ▸ save (POST ManageTeleplanSetSequenceNumber). The form is
  * shown only to the BILLING_SUPERUSER login; SKIP when the test login is not it.
  * Asserted: the page shows the stored number as its Last Sequence #; a saved number is stored exactly
  * and shown; a number that is not one, or is out of range (below 0 or above 9999999), stores nothing;
@@ -20,6 +20,7 @@ const { runWorkflow } = require('./lib/workflow-session');
 const { openAdminPage, submitInFrame } = require('./lib/admin-frame');
 
 const ROUTE = 'billing/CA/BC/ManageTeleplan';
+const SAVE_ROUTE = `${ROUTE}SetSequenceNumber`;
 const SEQUENCE = 'teleplan_sequence';
 const REFUSED = ['12a', '-1', '10000000'];
 
@@ -46,7 +47,7 @@ async function workflow(s) {
     }
     h.assert(JSON.stringify(rows()) === JSON.stringify(before), 'The Teleplan sequence is not as the check found it');
   });
-  // What the page reads (TeleplanSequenceDAO.getLastSequenceNumber): the last row's number, or 0 without one.
+  // What the page reads (TeleplanAccountService.overview): the last row's number, or 0 without one.
   const stored = () => {
     const list = rows();
     return list.length ? list[list.length - 1][1] : '0';
@@ -60,11 +61,11 @@ async function workflow(s) {
 
   let admin;
   let frame;
-  const form = () => frame.locator('form', { has: frame.locator('input[name="method"][value="setSequenceNumber"]') });
+  const form = () => frame.locator(`form[action$="${SAVE_ROUTE}"]`);
   async function saveSequence(value) {
     await form().locator('input[name="num"]').fill(value);
     let response;
-    ({ response, frame } = await submitInFrame(admin, form().locator('input[type="submit"]'), ROUTE));
+    ({ response, frame } = await submitInFrame(admin, form().locator('input[type="submit"]'), SAVE_ROUTE));
     h.assert(response.status() === 200, `The sequence save answered HTTP ${response.status()}`);
     await h.assertNotErrorPage(frame, 'manage-teleplan');
   }

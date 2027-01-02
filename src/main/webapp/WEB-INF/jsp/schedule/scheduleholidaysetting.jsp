@@ -28,7 +28,6 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
 <%--
 /*
  * $RCSfile: AbstractApplication.java,v $ *
@@ -52,150 +51,29 @@
  * Ontario, Canada
 */
 --%>
-<%
-
-%>
-<%@ page
-        import="java.util.*, io.github.carlos_emr.*, java.lang.*"
-        errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%-- The holidays of the clinic in the calendar of a month: ticked days get a name, or lose their holiday. --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
-     encoded where it is used: a translation may contain a quote (French "vos données d'entrée"),
-     which ended the string, so the script failed to parse in that language. --%>
+<%-- Read here and encoded where it is used, because a translation may contain a quote. --%>
 <fmt:message key="schedule.scheduleholidaysetting.msgCheckInput" var="checkInputMessage"/>
-
-
-<jsp:useBean id="scheduleHolidayBean" class="java.util.Hashtable" scope="session"/>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.ScheduleHoliday" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleHolidayDao" %>
-<%@ page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
-
-<%
-    ScheduleHolidayDao scheduleHolidayDao = SpringUtils.getBean(ScheduleHolidayDao.class);
-    // What the buttons send, the same in every language; only their labels are translated.
-    String opDelete = "Delete";
-    String opSave = "Save";
-%>
-
-<% //save or delete the holiday settings
-    if (request.getParameter("dboperation") != null && (request.getParameter("dboperation").equals(opSave) || request.getParameter("dboperation").equals(opDelete))) {
-        //save the record first, change holidaybean next
-        String temp = null;
-        int rowsAffected = 0;
-        String[] param1 = new String[2];
-        for (Enumeration e = request.getParameterNames(); e.hasMoreElements(); ) {
-            temp = e.nextElement().toString();
-
-            if (!temp.startsWith("sdate_") || request.getParameter(temp).equals("")) continue;
-
-            ScheduleHoliday sh = scheduleHolidayDao.find(MyDateFormat.getSysDate(request.getParameter(temp)));
-            if (sh != null) {
-                scheduleHolidayDao.remove(sh.getId());
-            }
-
-            scheduleHolidayBean.remove(request.getParameter(temp));
-
-            if (request.getParameter("dboperation").equals(opSave)) {
-                sh = new ScheduleHoliday();
-                sh.setId(MyDateFormat.getSysDate(request.getParameter(temp)));
-                sh.setHolidayName(request.getParameter("holiday_name"));
-                scheduleHolidayDao.persist(sh);
-                scheduleHolidayBean.put(request.getParameter(temp), new HScheduleHoliday(request.getParameter("holiday_name")));
-            }
-
-        }
-    }
-%>
-
-<%
-    //to prepare calendar display
-    GregorianCalendar now = new GregorianCalendar();
-    int year = now.get(Calendar.YEAR);
-    int month = now.get(Calendar.MONTH) + 1;
-    int day = now.get(Calendar.DATE);
-    int delta = 0; //add or minus month
-    now = new GregorianCalendar(year, month - 1, 1);
-
-    if (request.getParameter("bFirstDisp") != null && request.getParameter("bFirstDisp").compareTo("0") == 0) {
-        year = Integer.parseInt(request.getParameter("year"));
-        month = Integer.parseInt(request.getParameter("month"));
-        day = Integer.parseInt(request.getParameter("day"));
-        delta = Integer.parseInt(request.getParameter("delta") == null ? "0" : request.getParameter("delta"));
-        now = new GregorianCalendar(year, month - 1, 1);
-        now.add(Calendar.MONTH, delta);
-        year = now.get(Calendar.YEAR);
-        month = now.get(Calendar.MONTH) + 1;
-    }
-
-    if (request.getParameter("bFirstDisp") == null || request.getParameter("bFirstDisp").compareTo("1") == 0) {
-        //create scheduleHolidayBean record
-        scheduleHolidayBean.clear();
-
-        for (ScheduleHoliday sh : scheduleHolidayDao.findAll()) {
-
-            scheduleHolidayBean.put(ConversionUtils.toDateString(sh.getId()), new HScheduleHoliday(sh.getHolidayName()));
-        }
-    }
-
-%>
-<html>
+<c:set var="editor" value="${pageContext.request.contextPath}/schedule/HolidaySetting"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/schedule/scheduleholidaysetting.js" defer="defer"/>
         <title><fmt:message key="schedule.scheduleholidaysetting.title"/></title>
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
-
-        <script language="JavaScript">
-            <!--
-            function setfocus() {
-                this.focus();
-                document.schedule.holiday_name.focus();
-                document.schedule.holiday_name.select();
-            }
-
-            function upCaseCtrl(ctrl) {
-                ctrl.value = ctrl.value.toUpperCase();
-            }
-
-            function checkInput() {
-                if (document.schedule.holiday_name.value == "") {
-                    alert('${carlos:forJavaScript(checkInputMessage)}');
-                    return false;
-                } else {
-                    return true;
-                }
-            }
-
-            function addspace() {
-                document.schedule.holiday_name.value = " ";
-            }
-
-            function deleteHoliday() {
-                addspace();
-                document.forms['schedule'].dboperation.value = '<%= opDelete %>';
-                document.forms['schedule'].submit();
-            }
-
-            function saveHoliday() {
-                if (checkInput()) {
-                    document.forms['schedule'].dboperation.value = '<%= opSave %>';
-                    document.forms['schedule'].submit();
-                } else {
-                    return false;
-                }
-                return true;
-            }
-
-            //-->
-        </script>
+        <carlos:stylesheet href="/web.css"/>
     </head>
-    <body bgcolor="ivory" bgproperties="fixed" onLoad="setfocus()"
-          topmargin="0" leftmargin="0" rightmargin="0">
-    <form method="post" name="schedule" action="${pageContext.request.contextPath}/schedule/HolidaySetting"
-          onSubmit="return(checkInput());">
+    <body bgcolor="ivory" bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0"
+          data-start="schedule.holidaySetting">
+    <form method="post" name="schedule" action="${editor}Save">
 
         <table border="0" width="100%">
             <tr>
@@ -207,30 +85,24 @@
                             <td bgcolor="#CCFFCC">
                                 <p align="right"><fmt:message key="schedule.scheduleholidaysetting.formHolidayName"/>:</p>
                             </td>
-                            <td bgcolor="#CCFFCC"><input type="text" name="holiday_name"></td>
+                            <td bgcolor="#CCFFCC"><input type="text" name="holiday_name" data-start="focus-and-select"></td>
                         </tr>
                     </table>
-                    <%
-                        //now = new GregorianCalendar(year, month+1, 1);
-                        now.add(Calendar.DATE, -1);
-                        DateInMonthTable aDate = new DateInMonthTable(year, month - 1, 1);
-                        int[][] dateGrid = aDate.getMonthDateGrid();
-                    %>
                     <table BORDER="0" CELLPADDING="0" CELLSPACING="0" WIDTH="95%">
                         <tr>
                             <td width="50%" align="center"><a
-                                    href="${pageContext.request.contextPath}/schedule/HolidaySetting?year=<%=year%>&month=<%=month%>&day=<%=day%>&delta=-1&bFirstDisp=0">
-                                &nbsp;&nbsp;<img src="<%= request.getContextPath() %>/images/previous.gif" WIDTH="10" HEIGHT="9"
+                                    href="${editor}?year=${carlos:forUriComponent(month.year)}&amp;month=${carlos:forUriComponent(month.monthValue)}&amp;delta=-1">
+                                &nbsp;&nbsp;<img src="${pageContext.request.contextPath}/images/previous.gif" WIDTH="10" HEIGHT="9"
                                                  BORDER="0"
                                                  ALT='<fmt:message key="schedule.scheduleholidaysetting.btnLastMonthTip"/>'
                                                  vspace="2"> <fmt:message key="schedule.scheduleholidaysetting.btnLastMonth"/>&nbsp;&nbsp; </a>
-                                <b><span CLASS=title><%=year%>-<%=month%></span></b> <a
-                                        href="${pageContext.request.contextPath}/schedule/HolidaySetting?year=<%=year%>&month=<%=month%>&day=<%=day%>&delta=1&bFirstDisp=0">
+                                <b><span CLASS=title><carlos:encode value="${month.year}"/>-<carlos:encode value="${month.monthValue}"/></span></b> <a
+                                        href="${editor}?year=${carlos:forUriComponent(month.year)}&amp;month=${carlos:forUriComponent(month.monthValue)}&amp;delta=1">
                                     &nbsp;&nbsp;<fmt:message key="schedule.scheduleholidaysetting.btnNextMonth"/> <img
-                                        src="<%= request.getContextPath() %>/images/next.gif" WIDTH="10" HEIGHT="9" BORDER="0"
+                                        src="${pageContext.request.contextPath}/images/next.gif" WIDTH="10" HEIGHT="9" BORDER="0"
                                         ALT='<fmt:message key="schedule.scheduleholidaysetting.btnNextMonthTip"/>'
                                         vspace="2">&nbsp;&nbsp;</a></td>
-                        </TR>
+                        </tr>
                     </table>
 
                     <table width="95%" border="1" cellspacing="0" cellpadding="2"
@@ -246,60 +118,42 @@
                             <td width="12.5%"><font FACE="VERDANA,ARIAL,HELVETICA" SIZE="2"
                                                     color="green"><fmt:message key="schedule.scheduleholidaysetting.msgSaturday"/></font></td>
                         </tr>
-                        <%
-                            StringBuffer bgcolor = new StringBuffer("white");
-                            StringBuffer strHolidayName = new StringBuffer("");
-                            HScheduleHoliday aHScheduleHoliday = null;
-                            for (int i = 0; i < dateGrid.length; i++) {
-                                out.println("<tr>");
-                                for (int j = 0; j < 7; j++) {
-                                    if (dateGrid[i][j] == 0) out.println("<td></td>");
-                                    else {
-                                        now.add(Calendar.DATE, 1);
-                                        bgcolor = new StringBuffer("ivory");
-                                        strHolidayName = new StringBuffer("");
-                                        aHScheduleHoliday = (HScheduleHoliday) scheduleHolidayBean.get(year + "-" + MyDateFormat.getDigitalXX(month) + "-" + MyDateFormat.getDigitalXX(dateGrid[i][j]));
-                                        if (aHScheduleHoliday != null) {
-                                            bgcolor = new StringBuffer("pink");
-                                            strHolidayName = new StringBuffer(aHScheduleHoliday.holiday_name);
-                                        }
-
-                        %>
-                        <td bgcolor='<%=bgcolor.toString()%>'><font color="red"><%= dateGrid[i][j] %>
-                        </font>
-                            <input type="checkbox" name="sdate_<%=month+"_"+dateGrid[i][j]%>"
-                                   value="<%=year+"-"+MyDateFormat.getDigitalXX(month)+"-"+MyDateFormat.getDigitalXX(dateGrid[i][j])%>">
-                            <font size="-2"> <br>
-                                &nbsp;<carlos:encode value='<%= strHolidayName.toString() %>' context="html"/>
-                            </font></td>
-                        <%
-                                    }
-                                }
-                                out.println("</tr>");
-                            }
-                        %>
+                        <c:forEach var="week" items="${weeks}">
+                        <tr>
+                            <c:forEach var="date" items="${week}">
+                            <c:choose>
+                            <c:when test="${empty date}"><td></td></c:when>
+                            <c:otherwise>
+                            <td bgcolor="${names.containsKey(date) ? 'pink' : 'ivory'}"><font color="red"><carlos:encode value="${date.dayOfMonth}"/></font>
+                                <input type="checkbox" name="day" value="${carlos:forHtmlAttribute(date)}">
+                                <font size="-2"> <br>
+                                    &nbsp;<carlos:encode value="${names[date]}"/>
+                                </font></td>
+                            </c:otherwise>
+                            </c:choose>
+                            </c:forEach>
+                        </tr>
+                        </c:forEach>
                     </table>
 
 
                     <table width="95%" border="0" cellspacing="0" cellpadding="2"
                            bgcolor="silver">
                         <tr bgcolor="#CCFFCC">
-                            <input type="hidden" name="dboperation" value="">
-                            <td><input type="button"
-                                       value='<fmt:message key="schedule.scheduleholidaysetting.btnDelete"/>'
-                                       onclick="deleteHoliday();"></td>
                             <td>
-                                <div align="right"><input type="hidden" name="year"
-                                                          value="<%=year%>"> <input type="hidden" name="month"
-                                                                                    value="<%=month%>"> <input
-                                        type="hidden" name="day"
-                                        value="<%=day%>"> <input type="hidden" name="bFirstDisp"
-                                                                 value="0"> <input type="button"
-                                                                                   value='<fmt:message key="schedule.scheduleholidaysetting.btnSave"/>'
-                                                                                   onclick="return(saveHoliday());">
+                                <div align="right">
+                                    <input type="hidden" name="year" value="${carlos:forHtmlAttribute(month.year)}">
+                                    <input type="hidden" name="month" value="${carlos:forHtmlAttribute(month.monthValue)}">
+                                    <%-- Enter presses the first button of the form, and that has to be Save. --%>
+                                    <input type="submit"
+                                           data-on-click="schedule.checkHolidayInput"
+                                           data-msg-empty="${carlos:forHtmlAttribute(checkInputMessage)}"
+                                           value='<fmt:message key="schedule.scheduleholidaysetting.btnSave"/>'>
                                     <input type="button"
                                            value='<fmt:message key="global.btnClose"/>'
-                                           onClick="window.close()"></div>
+                                           data-on-click="close-window">
+                                    <input type="submit" formaction="${editor}Delete" style="float: left"
+                                           value='<fmt:message key="schedule.scheduleholidaysetting.btnDelete"/>'></div>
                             </td>
                         </tr>
                     </table>

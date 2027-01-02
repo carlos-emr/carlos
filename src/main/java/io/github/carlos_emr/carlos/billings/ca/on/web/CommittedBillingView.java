@@ -41,7 +41,7 @@ final class CommittedBillingView {
             MiscUtils.getLogger().warn("Committed bill could not be reloaded ({})", unavailable.getClass().getSimpleName());
             response.setHeader("Cache-Control", "no-store");
             request.setAttribute("correctionBillingNo", Integer.valueOf(invoiceNo));
-            return "correctionSaved";
+            return "billing/CA/ON/billingCorrectionSaved";
         }
     }
 }

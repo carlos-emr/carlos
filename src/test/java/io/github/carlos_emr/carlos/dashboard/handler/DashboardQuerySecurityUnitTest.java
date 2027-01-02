@@ -45,8 +45,6 @@ import java.util.stream.Stream;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -54,18 +52,21 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.w3c.dom.Document;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
-import io.github.carlos_emr.carlos.dashboard.admin.ExportResults2Action;
-import io.github.carlos_emr.carlos.dashboard.display.DisplayDashboard2Action;
-import io.github.carlos_emr.carlos.dashboard.display.DisplayDrilldown2Action;
-import io.github.carlos_emr.carlos.dashboard.display.DisplayIndicator2Action;
+import io.github.carlos_emr.carlos.dashboard.admin.ExportResultsController;
+import io.github.carlos_emr.carlos.dashboard.display.DashboardController;
 import io.github.carlos_emr.carlos.dashboard.query.Parameter;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.DashboardManagerImpl;
@@ -78,6 +79,8 @@ import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Security unit tests for dashboard indicator, drilldown, and export SQL execution:
@@ -223,7 +226,13 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
                     (p, deadline) -> DriverManager.getConnection(url, "sa", ""),
                     QueryByExampleSqlValidator::validateTemplateStatement,
                     () -> props,
-                    () -> ReportCohortAccessResolver.withSecurityManager(security));
+                    () -> new ReportCohortAccessResolver(
+                            security,
+                            mock(ProviderDataDao.class),
+                            mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
+                            mock(io.github.carlos_emr.carlos.commn.dao.SiteDao.class),
+                            () -> false));
+            handler.setSecurityInfoManager(security);
             handler.setLoggedInInfo(loggedInInfo);
 
             Parameter provider = new Parameter();
@@ -351,7 +360,13 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
                 (p, deadline) -> { throw new SQLTimeoutException("FAKE-timeout"); },
                 QueryByExampleSqlValidator::validateTemplateStatement,
                 () -> props,
-                () -> ReportCohortAccessResolver.withSecurityManager(security));
+                () -> new ReportCohortAccessResolver(
+                            security,
+                            mock(ProviderDataDao.class),
+                            mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
+                            mock(io.github.carlos_emr.carlos.commn.dao.SiteDao.class),
+                            () -> false));
+        handler.setSecurityInfoManager(security);
         handler.setLoggedInInfo(loggedInInfo);
         handler.setQuery("SELECT demographic_no FROM demographic");
 
@@ -373,7 +388,13 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
                 (p, deadline) -> DriverManager.getConnection(url, "sa", ""),
                 QueryByExampleSqlValidator::validateTemplateStatement,
                 () -> props,
-                () -> ReportCohortAccessResolver.withSecurityManager(security));
+                () -> new ReportCohortAccessResolver(
+                            security,
+                            mock(ProviderDataDao.class),
+                            mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
+                            mock(io.github.carlos_emr.carlos.commn.dao.SiteDao.class),
+                            () -> false));
+        handler.setSecurityInfoManager(security);
         handler.setLoggedInInfo(loggedInInfo);
         Parameter provider = new Parameter();
         provider.setId("provider");
@@ -465,54 +486,31 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
         when(dashboardManager.getRequestedProviderNo(loggedInInfo))
                 .thenThrow(new IllegalArgumentException("Invalid dashboard providerNo"));
 
-        ActionContext original = ActionContext.getContext();
-        try {
-            // DisplayDashboard2Action
-            MockHttpServletRequest req1 = new MockHttpServletRequest("GET", "/web/dashboard/display/DashboardDisplay");
-            MockHttpServletResponse resp1 = new MockHttpServletResponse();
-            LoggedInInfo.setLoggedInInfoIntoSession(req1.getSession(), loggedInInfo);
-            req1.setParameter("dashboardId", "1");
-            ActionContext.bind(ActionContext.of().withServletRequest(req1).withServletResponse(resp1));
-            assertThat(new DisplayDashboard2Action().execute()).isEqualTo(ActionSupport.NONE);
-            assertThat(resp1.getStatus()).isEqualTo(400);
-
-            // DisplayDrilldown2Action
-            MockHttpServletRequest req2 = new MockHttpServletRequest("GET", "/web/dashboard/display/DrilldownDisplay");
-            MockHttpServletResponse resp2 = new MockHttpServletResponse();
-            LoggedInInfo.setLoggedInInfoIntoSession(req2.getSession(), loggedInInfo);
-            req2.setParameter("indicatorTemplateId", "not-a-number");
-            ActionContext.bind(ActionContext.of().withServletRequest(req2).withServletResponse(resp2));
-            assertThat(new DisplayDrilldown2Action().execute()).isEqualTo(ActionSupport.NONE);
-            assertThat(resp2.getStatus()).isEqualTo(400);
-
-            // DisplayIndicator2Action
-            MockHttpServletRequest req3 = new MockHttpServletRequest("GET", "/web/dashboard/display/DisplayIndicator");
-            MockHttpServletResponse resp3 = new MockHttpServletResponse();
-            LoggedInInfo.setLoggedInInfoIntoSession(req3.getSession(), loggedInInfo);
-            req3.setParameter("indicatorId", "1");
-            ActionContext.bind(ActionContext.of().withServletRequest(req3).withServletResponse(resp3));
-            assertThat(new DisplayIndicator2Action().execute()).isEqualTo(ActionSupport.NONE);
-            assertThat(resp3.getStatus()).isEqualTo(400);
-
-            // ExportResults2Action
-            MockHttpServletRequest req4 = new MockHttpServletRequest("POST", "/web/dashboard/display/ExportResults");
-            MockHttpServletResponse resp4 = new MockHttpServletResponse();
-            LoggedInInfo.setLoggedInInfoIntoSession(req4.getSession(), loggedInInfo);
-            req4.setParameter("indicatorId", "1");
-            ActionContext.bind(ActionContext.of().withServletRequest(req4).withServletResponse(resp4));
-            assertThat(new ExportResults2Action().execute()).isEqualTo(ActionSupport.NONE);
-            assertThat(resp4.getStatus()).isEqualTo(400);
-        } finally {
-            if (original == null) {
-                ActionContext.clear();
-            } else {
-                ActionContext.bind(original);
+        try (PageServletFixture pages = PageServletFixture.withRegisteredMocks(DashboardController.class)) {
+            for (String[] address : new String[][] {
+                    {"GET", "/web/dashboard/display/DashboardDisplay", "dashboardId", "1"},
+                    {"GET", "/web/dashboard/display/DrilldownDisplay", "indicatorTemplateId", "1"},
+                    {"GET", "/web/dashboard/display/DrilldownDisplay", "indicatorTemplateId", "not-a-number"},
+                    {"GET", "/web/dashboard/display/DrilldownDisplayBySharedMetricSet", "sharedMetricSetName", "FAKE metric"},
+                    {"POST", "/web/dashboard/display/DisplayIndicator", "indicatorId", "1"}}) {
+                MockHttpServletRequest request = pages.signedIn(address[0], address[1]);
+                LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
+                request.setParameter(address[2], address[3]);
+                assertThat(pages.send(request).getStatus()).as(address[1]).isEqualTo(400);
             }
         }
+
+        // ExportResultsController
+        MockHttpServletRequest req4 = new MockHttpServletRequest("POST", "/web/dashboard/display/ExportResults");
+        LoggedInInfo.setLoggedInInfoIntoSession(req4.getSession(), loggedInInfo);
+        req4.setParameter("indicatorId", "1");
+        assertThatThrownBy(() -> PageRequests.answer(newController(ExportResultsController.class), "export", security, req4,
+                new MockHttpServletResponse())).isInstanceOfSatisfying(ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
     }
 
     @Test
-    @DisplayName("ExportResults2Action denies export when _demographic read privilege is missing")
+    @DisplayName("ExportResultsController denies export when _demographic read privilege is missing")
     void shouldDenyExport_whenDemographicReadPrivilegeIsMissing() throws Exception {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         createAndRegisterMock(DashboardManager.class);
@@ -520,20 +518,12 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.WRITE, null)).thenReturn(true);
         when(security.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)).thenReturn(false);
 
-        ActionContext original = ActionContext.getContext();
-        try {
-            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/web/dashboard/display/ExportResults");
-            MockHttpServletResponse resp = new MockHttpServletResponse();
-            LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), loggedInInfo);
-            ActionContext.bind(ActionContext.of().withServletRequest(req).withServletResponse(resp));
-            assertThat(new ExportResults2Action().execute()).isEqualTo("unauthorized");
-        } finally {
-            if (original == null) {
-                ActionContext.clear();
-            } else {
-                ActionContext.bind(original);
-            }
-        }
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/web/dashboard/display/ExportResults");
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+        LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), loggedInInfo);
+        assertThatThrownBy(() -> PageRequests.answer(newController(ExportResultsController.class), "export", security, req, resp))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
     }
 
     @Test
@@ -546,12 +536,11 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.doReturn(rows).when(handler).execute();
         org.mockito.Mockito.doReturn(rows).when(handler).getQueryResultList();
         when(handler.getGraphPlots()).thenReturn(IndicatorQueryHandler.createGraphPlots(rows));
-        registerMock(IndicatorQueryHandler.class, handler);
 
         byte[] fixture = new ClassPathResource("dashboard/synthetic-query.xml").getContentAsByteArray();
         IndicatorTemplateXML xml = new IndicatorTemplateHandler(fixture).getIndicatorTemplateXML();
         xml.setProviderNo("999998");
-        var beanFactory = new io.github.carlos_emr.carlos.dashboard.factory.IndicatorBeanFactory(xml);
+        var beanFactory = new io.github.carlos_emr.carlos.dashboard.factory.IndicatorBeanFactory(xml, handler);
         var bean = beanFactory.getIndicatorBean();
         assertThat(bean).isNotNull();
         assertThat(bean.getName()).isEqualTo("Kite stock");
@@ -663,6 +652,7 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
             when(resolver.resolveAllowedProviderNos(loggedInInfo)).thenReturn(java.util.Optional.empty());
 
             DrilldownQueryHandler handler = new DrilldownQueryHandler();
+            handler.setSecurityInfoManager(security);
             handler.setLoggedInInfo(loggedInInfo);
             handler.configureExecutionSeams(
                     (p, d) -> DriverManager.getConnection(url, "sa", ""),

@@ -24,34 +24,14 @@
  */
 -->
 
-<html>
+<!DOCTYPE html>
+<html lang="en">
 <head>
     <title>PATIENT DETAIL INFO</title>
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
-    <script language="JavaScript">
-        <!--
-        function setfocus() {
-            this.focus();
-            document.swipecard.card_no.focus();
-            document.swipecard.card_no.select();
-        }
-
-        //-->
-
-
-        function validate() {
-            var cardNo = document.swipecard.card_no.value;
-            if (!cardNo) {
-                alert("Incorrect value provided for card number");
-                return false;
-            } else {
-                return true;
-
-            }
-        }
-    </script>
+    <link rel="stylesheet" href="../web.css" integrity="sha384-8IEiK7WMKbxSqLwIuNls5TWX4XN43o820Xhbp7pZvdztOsnmuBMlV+JA1o+Y6hgG"/>
+    <script src="../js/demographic/zadddemographicswipe.js" integrity="sha384-5sykiJcCGt7YMyR4mb94uv8/rC96E9sMV43mFlkFy6ZJa4QEsIyUzNQe4rMAvev1" defer></script>
 </head>
-<body onLoad="setfocus()" topmargin="0" leftmargin="0" rightmargin="0">
+<body topmargin="0" leftmargin="0" rightmargin="0">
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
     <tr bgcolor="#486ebd">
         <th align=CENTER NOWRAP><font face="Helvetica" color="#FFFFFF">PATIENT'S
@@ -61,7 +41,7 @@
 <table BORDER="0" CELLPADDING="1" CELLSPACING="0" WIDTH="100%"
        BGCOLOR="#C4D9E7">
     <form method="post" name="swipecard"
-          action="addnewdemographicswipe.jsp" onsubmit="return validate();">
+          action="addnewdemographicswipe.jsp">
         <tr valign="top">
             <td rowspan="2" ALIGN="right" valign="middle"><font
                     face="Verdana" color="#0000FF"><b><i>Swipe Card </i></b></font></td>
@@ -75,7 +55,6 @@
 </table>
 <br>
 <br>
-<form><input type="button" name="Button" value="Cancel"
-             onclick=self.close();></form>
+<form><input type="button" id="cancelSwipeButton" name="Button" value="Cancel"></form>
 </body>
 </html>

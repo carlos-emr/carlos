@@ -38,14 +38,18 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.dao.utils.AuthUtils;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard;
 import org.springframework.test.util.ReflectionTestUtils;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.prev.reports.Report;
 import io.github.carlos_emr.carlos.prev.reports.ReportBuilder;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -56,9 +60,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -80,7 +82,19 @@ import static org.mockito.Mockito.when;
 class PreventionReportBuilderIntegrationTest extends CarlosTestBase {
 
     @Autowired private DemographicDao demographicDao;
+    @Autowired private DemographicManager demographicManager;
+    @Autowired private OscarAppointmentDao appointmentDao;
+    @Autowired private BillingONCHeader1Dao billingONCHeader1Dao;
+    @Autowired private ProviderDao providerDao;
+    @Autowired private FormsDao formsDao;
+    @Autowired private SecurityInfoManager securityInfoManager;
+    @Autowired private DemographicArchiveDao demographicArchiveDao;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
+
+    private ReportBuilder reportBuilder() {
+        return new ReportBuilder(demographicManager, appointmentDao, billingONCHeader1Dao, providerDao,
+                formsDao, securityInfoManager, demographicArchiveDao);
+    }
 
     private int born(String year, String month, String day) {
         Demographic patient = new Demographic();
@@ -115,10 +129,9 @@ class PreventionReportBuilderIntegrationTest extends CarlosTestBase {
             candidates.addAll(rows);
             return Set.of();
         });
-        try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
-            beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(permissions);
-            assertThat(new ReportBuilder().runReport(user, "-1", criteria).getItems()).isEmpty();
-        }
+        ReportBuilder builder = new ReportBuilder(demographicManager, appointmentDao, billingONCHeader1Dao,
+                providerDao, formsDao, permissions, demographicArchiveDao);
+        assertThat(builder.runReport(user, "-1", criteria).getItems()).isEmpty();
         candidates.retainAll(seeded);
         return candidates;
     }
@@ -139,10 +152,8 @@ class PreventionReportBuilderIntegrationTest extends CarlosTestBase {
                 criteria.setSex("1");
                 LoggedInInfo user = AuthUtils.initLoginContext();
                 FormsDao forms = mock(FormsDao.class);
-                try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
-                    beans.when(() -> SpringUtils.getBean(FormsDao.class)).thenReturn(forms);
-                    new ReportBuilder().runReport(user, "-1", criteria);
-                }
+                new ReportBuilder(demographicManager, appointmentDao, billingONCHeader1Dao, providerDao,
+                        forms, securityInfoManager, demographicArchiveDao).runReport(user, "-1", criteria);
                 var sql = org.mockito.ArgumentCaptor.forClass(String.class);
                 verify(forms).runParameterizedNativeQuery(sql.capture(), anyMap());
                 Boolean clinical = ReflectionTestUtils.invokeMethod(CdsJdbcAdmissionGuard.class, "clinical",
@@ -209,7 +220,7 @@ class PreventionReportBuilderIntegrationTest extends CarlosTestBase {
             preventionSearchTo1.setSex("1");
 
             LoggedInInfo loggedInInfo = AuthUtils.initLoginContext();
-            ReportBuilder reportBuilder = new ReportBuilder();
+            ReportBuilder reportBuilder = reportBuilder();
             Report report = reportBuilder.runReport(loggedInInfo, providerNo, preventionSearchTo1);
 
             assertThat(report).isNotNull();
@@ -233,7 +244,7 @@ class PreventionReportBuilderIntegrationTest extends CarlosTestBase {
             searchConfig.setSex("2");
 
             LoggedInInfo loggedInInfo = AuthUtils.initLoginContext();
-            ReportBuilder reportBuilder = new ReportBuilder();
+            ReportBuilder reportBuilder = reportBuilder();
             Report report = reportBuilder.runReport(loggedInInfo, providerNo, searchConfig);
 
             assertThat(report.getSearchConfig()).isNotNull();
@@ -254,7 +265,7 @@ class PreventionReportBuilderIntegrationTest extends CarlosTestBase {
             preventionSearchTo1.setSex("2");
 
             LoggedInInfo loggedInInfo = AuthUtils.initLoginContext();
-            ReportBuilder reportBuilder = new ReportBuilder();
+            ReportBuilder reportBuilder = reportBuilder();
             Report report = reportBuilder.runReport(loggedInInfo, providerNo, preventionSearchTo1);
 
             assertThat(report).isNotNull();
@@ -274,7 +285,7 @@ class PreventionReportBuilderIntegrationTest extends CarlosTestBase {
             preventionSearchTo1.setSex("1");
 
             LoggedInInfo loggedInInfo = AuthUtils.initLoginContext();
-            ReportBuilder reportBuilder = new ReportBuilder();
+            ReportBuilder reportBuilder = reportBuilder();
             Report report = reportBuilder.runReport(loggedInInfo, providerNo, preventionSearchTo1);
 
             assertThat(report).isNotNull();

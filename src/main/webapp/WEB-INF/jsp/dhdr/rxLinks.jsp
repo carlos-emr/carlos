@@ -24,7 +24,7 @@
     Ontario DHDR: the links fragment on the prescribing screen (issue #3983)
 
     Purpose:
-    What ViewDhdrRxLinks2Action forwards to for GET dhdr/rxLinks. rx/SearchDrug3.jsp holds an
+    What DhdrPageController forwards to for GET dhdr/rxLinks. rx/SearchDrug3.jsp holds an
     empty Ontario-only placeholder beside "Timeline Drug Profile"; dhdr-rx-links.js fetches this
     fragment and copies its links into the placeholder. See
     docs/plans/dhdr-integration-3983-plan.md, section 11.2 (DHDR12.01, DHDR12.02).
@@ -37,7 +37,7 @@
     An empty model renders an empty span, and the placeholder stays hidden.
 
     Security:
-    - The action has already checked _rx read for the patient the request names.
+    - The controller has already checked _rx read for the patient the request names.
     - Every value goes through the CARLOS null-safe encoders. The script copies only anchors
       marked data-dhdr-link, and only their address, text and title, so no markup or handler
       in this fragment ever reaches the prescribing screen.

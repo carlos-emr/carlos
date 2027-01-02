@@ -20,7 +20,7 @@ Both extend `CarlosUnitTestBase` — no Spring context or database needed. The t
 | Test SOAP envelope processing | `CarlosSoapTestBase` |
 | Test business logic with mocked DAOs | `CarlosUnitTestBase` |
 | Test with real database | `CarlosTestBase` |
-| Test Struts2 Actions | `CarlosWebTestBase` |
+| Test a controller of a web page | None for the handler itself, `PageServletFixture` for the address, the right and the form. See [Testing a page](../web-pages.md#testing-a-page) |
 
 ## REST Endpoint Testing
 

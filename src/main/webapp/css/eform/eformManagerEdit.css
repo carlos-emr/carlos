@@ -1,0 +1,31 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+.input-error {
+    border-color: rgba(229, 103, 23, 0.8) !important;
+    box-shadow: 0 1px 1px rgba(229, 103, 23, 0.075) inset, 0 0 8px rgba(229, 103, 23, 0.6) !important;
+    outline: 0 none !important;
+}
+
+#popupDisplay {
+    display: inline-block;
+}
+
+#panelDisplay {
+    display: none;
+}
+
+.eform-editor-card {
+    position: relative;
+}
+
+.eform-editor-last-saved {
+    position: absolute;
+    top: 2px;
+    right: 4px;
+}
+
+.eform-editor-field {
+    display: inline-block;
+}

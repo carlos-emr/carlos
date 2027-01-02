@@ -22,9 +22,11 @@
  */
 package io.github.carlos_emr.carlos.documentManager.annotation;
 
+import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -32,8 +34,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
 import java.nio.file.Files;
@@ -58,9 +62,17 @@ class AnnotatedDocumentFilingUnitTest extends CarlosUnitTestBase {
     }
 
     private AnnotatedDocumentService service(Transactions tx, OscarLogDao audit) {
-        registerMock(PlatformTransactionManager.class, tx);
-        registerMock(OscarLogDao.class, audit);
-        return new AnnotatedDocumentService(mock(SecurityInfoManager.class), new AnnotatedDocumentComposer(), null);
+        ProxyFactory proxy = new ProxyFactory(new AnnotatedDocumentPersister(audit));
+        proxy.setProxyTargetClass(true);
+        proxy.addAdvice(new TransactionInterceptor(tx, new AnnotationTransactionAttributeSource()));
+        AnnotatedDocumentPersister persister = (AnnotatedDocumentPersister) proxy.getProxy();
+        return new AnnotatedDocumentService(mock(SecurityInfoManager.class), new AnnotatedDocumentComposer(),
+                persister, mock(CtlDocumentDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class),
+                mock(io.github.carlos_emr.carlos.managers.ProgramManager2.class),
+                mock(NioFileManager.class), null);
     }
 
     @Test

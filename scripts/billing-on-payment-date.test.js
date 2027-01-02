@@ -27,8 +27,6 @@ function part(from, to) {
     .replaceAll('${itr.index}', '0')
     .replace(/\$\{[^}]*\}/g, '');
 }
-const scripts = part('function popupPage(', '</script>').replace('</script>', '');
-const setup = part('Calendar.setup({', '});');
 const form = part('<form name="editPayment"', '</form>');
 
 let browser;
@@ -42,18 +40,19 @@ async function openWindow(t) {
   page.on('dialog', dialog => { state.dialogs.push(dialog.message()); return dialog.accept(); });
   await page.route('**/*', route => {
     const { pathname } = new URL(route.request().url());
-    if (pathname === ROUTE && route.request().method() === 'POST') {
+    if (pathname === ROUTE + 'Save') {
       state.posts.push(new URLSearchParams(route.request().postData()));
       return route.fulfill({ json: { ret: 0 } });
     }
     if (pathname === ROUTE) {
       state.loads += 1;
       return route.fulfill({ contentType: 'text/html', body: `<!DOCTYPE html><html><head>
-        <script src="/share/calendar/calendar.js"></script>
-        <script src="/share/calendar/lang/calendar-en.js"></script>
-        <script src="/share/calendar/calendar-setup.js"></script>
-        <script src="/library/jquery/jquery-3.7.1.min.js"></script>
-        <script>${scripts}</script></head><body>${form}<script>${setup}</script></body></html>` });
+        <script src="/share/calendar/calendar.js" defer></script>
+        <script src="/share/calendar/lang/calendar-en.js" defer></script>
+        <script src="/share/calendar/calendar-setup.js" defer></script>
+        <script src="/library/jquery/jquery-3.7.1.min.js" defer></script>
+        <script src="/js/carlosPage.js" defer></script>
+        <script src="/js/billing/CA/ON/billingON3rdPayments.js" defer></script></head><body>${form}</body></html>` });
     }
     const file = path.join(webapp, pathname);
     return fs.existsSync(file) ? route.fulfill({ path: file }) : route.fulfill({ status: 404, body: '' });
@@ -89,7 +88,7 @@ for (const button of ['saveBtn', 'saveAndSettleBtn']) {
       await reloaded;
       assert.equal(posts.length, 1);
       assert.equal(posts[0].get('paymentDate'), '2026-02-28');
-      assert.equal(posts[0].get('payment0'), '12.50');
+      assert.equal(posts[0].get('payment'), '12.50');
       assert.equal(posts[0].get('status'), button === 'saveBtn' ? null : 'S');
       assert.deepEqual(dialogs, ['Save payments successfully!']);
     });

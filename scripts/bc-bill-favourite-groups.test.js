@@ -19,30 +19,26 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const PAGE = path.join(__dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'billing', 'CA', 'BC', 'billingBC.jsp');
+const SCRIPT = path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'billing', 'CA', 'BC', 'billingBC.js');
 const SOURCE = fs.readFileSync(PAGE, 'utf8');
+const SCRIPT_SOURCE = fs.readFileSync(SCRIPT, 'utf8');
 
-/** Every favourite checkbox tag of the page, with the JSP expressions inside it left in place. */
+/** Every favourite checkbox tag of the page. */
 function favouriteCheckboxes() {
-  // A JSP expression and an encode tag are each written so that they can be matched in one way
-  // only (up to the first "%>" or "/>", with no lazy wildcard): inside a repeated group a lazy
-  // wildcard lets a run of expressions be split in exponentially many ways.
-  const tag = /<input\b(?:[^<>]|<%(?:[^%]|%+[^%>])*%+>|<carlos:encode(?:[^/]|\/+[^/>])*\/+>)*?\/?>/g;
+  const tag = /<input\b(?:[^<>]|<carlos:encode(?:[^/]|\/+[^/>])*\/+>)*?\/?>/g;
   return [...SOURCE.matchAll(tag)].map((match) => match[0]).filter((html) => /\bname="service"/.test(html));
 }
 
-/** The page functions that move a favourite's code into the bill, taken from the JSP unchanged. */
+/** The page functions that move a favourite's code into the bill, taken from billingBC.js unchanged. */
 function favouriteFunctions() {
-  const start = SOURCE.indexOf('function codeEntered(svcCode)');
-  const end = SOURCE.indexOf('function HideElementById(ele)');
-  assert.ok(start > 0 && end > start, 'billingBC.jsp no longer has the favourite-code functions in one block');
-  const script = SOURCE.slice(start, end);
-  assert.ok(!script.includes('<%'), 'the favourite-code functions must stay free of JSP scriptlets');
-  return script;
+  const start = SCRIPT_SOURCE.indexOf('function codeEntered(svcCode)');
+  const end = SCRIPT_SOURCE.indexOf('function hideElementById(id)');
+  assert.ok(start > 0 && end > start, 'billingBC.js no longer has the favourite-code functions in one block');
+  return SCRIPT_SOURCE.slice(start, end);
 }
 
 /**
- * A bill form with one favourite per group and empty "other service" fields. The codes can be
- * given: the form editor lets one code be a favourite in more than one group.
+ * A bill form with one favourite per group and empty "other service" fields.
  */
 function billForm(codes = ['00100', '00200', '00300']) {
   const field = () => ({ value: '', dataset: {} });
@@ -54,7 +50,12 @@ function billForm(codes = ['00100', '00200', '00300']) {
   };
   const alerts = [];
   const context = {
-    document: { forms: [form] }, jsAssocCodes: [], trayAssocCodes: [], alert(text) { alerts.push(text); }, oscarLog() {},
+    document: { forms: [form] },
+    jsAssocCodes: [],
+    trayAssocCodes: [],
+    window: { alert(text) { alerts.push(text); } },
+    alert(text) { alerts.push(text); },
+    oscarLog() {},
   };
   vm.createContext(context);
   vm.runInContext(favouriteFunctions(), context);
@@ -63,23 +64,27 @@ function billForm(codes = ['00100', '00200', '00300']) {
     form.service[index].checked = checked;
     context.addSvcCode(form.service[index].value, form.service[index]);
   };
-  /** Editing the text box fires its actual input handler. Setting a prefilled value does not. */
+  /** Editing the text box fires its delegated clearFavouriteMeta handler. */
   const edit = (row, code) => {
     const name = 'xml_other' + row;
     const tag = SOURCE.slice(SOURCE.indexOf('name="' + name + '"')).split('/>', 1)[0];
-    const handler = /oninput="([^"]+)"/.exec(tag);
-    assert.ok(handler, name + ' has an input handler');
+    assert.match(tag, /data-on-input="billing\.bc\.clearFavouriteMeta"/, name + ' has an input handler');
+    const handlerStart = SCRIPT_SOURCE.indexOf("'billing.bc.clearFavouriteMeta': function (field) {");
+    const handlerEnd = SCRIPT_SOURCE.indexOf('\n        }', handlerStart);
+    assert.ok(handlerStart > 0 && handlerEnd > handlerStart);
+    const body = '(' + SCRIPT_SOURCE.slice(handlerStart, handlerEnd + '\n        }'.length)
+      .replace("'billing.bc.clearFavouriteMeta': ", '') + ')';
     form[name].value = code;
-    vm.runInContext('(function () { ' + handler[1] + ' })', context).call(form[name]);
+    vm.runInContext(body, context)(form[name]);
     context.checkSelectedCodes();
   };
   const billed = () => [form.xml_other1.value, form.xml_other2.value, form.xml_other3.value];
   /** Run the Populate handler called by wcbForms.jsp, including its favourite checkbox updates. */
   const populate = (diagnosis, fee, extraFee) => {
-    const start = SOURCE.indexOf('function addCodeToList(svcCode)');
-    const end = SOURCE.indexOf('jQuery(document).ready(', start);
+    const start = SCRIPT_SOURCE.indexOf('function addCodeToList(myform, svcCode)');
+    const end = SCRIPT_SOURCE.indexOf('function copyServiceTime(', start);
     assert.ok(start > 0 && end > start);
-    vm.runInContext(SOURCE.slice(start, end), context);
+    vm.runInContext(SCRIPT_SOURCE.slice(start, end), context);
     context.checkifSet(diagnosis, fee, extraFee);
   };
   return { form, context, alerts, click, edit, billed, populate };
@@ -89,24 +94,19 @@ test('shouldCallAddSvcCode_whenAFavouriteIsTickedInAnyGroup', () => {
   const boxes = favouriteCheckboxes();
   assert.equal(boxes.length, 3, 'expected one favourite checkbox per group');
   for (const [index, html] of boxes.entries()) {
-    const list = `billlist${index + 1}`;
-    assert.ok(html.includes(`${list}[i].getServiceCode()`), `checkbox ${index + 1} is not the ${list} one`);
-    assert.match(html, /\bonclick="(?:<%=\s*svcCall\s*%>|addSvcCode\('<carlos:encode\b(?:[^<>]|<%(?:[^%]|%+[^%>])*%+>)*context="javaScriptAttribute"\/>', this\))"/,
-      `the Group ${index + 1} favourite does not add its code to the bill when ticked`);
+    assert.match(html, /data-on-click="billing\.bc\.toggleService"/,
+      `the Group ${index + 1} favourite does not wire toggleService`);
   }
+  assert.match(SCRIPT_SOURCE, /'billing\.bc\.toggleService': function \(box\) \{\s*addSvcCode\(box\.value, box\);/);
 });
 
-test('shouldEncodeTheCodeForAScriptAttribute_whenAGroupWritesItsHandlerInline', () => {
-  // A handler written in the markup carries the code inside a quoted script string in an attribute.
-  let inlineHandlers = 0;
-  for (const html of favouriteCheckboxes()) {
-    const inline = /onclick="addSvcCode\('(<carlos:encode\b(?:[^<>]|<%(?:[^%]|%+[^%>])*%+>)*\/>)', this\)"/.exec(html);
-    if (!inline) { continue; }
-    inlineHandlers += 1;
-    assert.match(inline[1], /context="javaScriptAttribute"/);
-    assert.doesNotMatch(inline[1], /context="html/);
+test('shouldEncodeTheCodeForAnHtmlAttribute_inEveryFavouriteCheckbox', () => {
+  const boxes = favouriteCheckboxes();
+  assert.equal(boxes.length, 3);
+  for (const html of boxes) {
+    assert.match(html, /value="\$\{carlos:forHtmlAttribute\(item\.code\)\}"/);
+    assert.doesNotMatch(html, /\bonclick=/i);
   }
-  assert.ok(inlineHandlers >= 1, 'expected the Group 3 favourite to write its handler inline');
 });
 
 test('shouldKeepATickedFavouriteOnTheBill_whenTheFormChecksItsSelectedCodes', () => {
@@ -138,9 +138,9 @@ test('shouldUntickAFavourite_whenItsCodeNeverReachedTheBill', () => {
 test('shouldCallAddSvcCodeWithTheClickedBox_whenAFavouriteIsTickedInAnyGroup', () => {
   // A code can sit in two groups; only the clicked box says whether it was ticked or unticked.
   const groups = favouriteCheckboxes();
-  assert.ok(SOURCE.includes(`"addSvcCode('" + SafeEncode.forJavaScriptAttribute(billlist1[i].getServiceCode()) + "', this)"`));
-  assert.ok(SOURCE.includes(`"addSvcCode('" + SafeEncode.forJavaScriptAttribute(billlist2[i].getServiceCode()) + "', this)"`));
-  assert.match(groups[2], /', this\)"/);
+  assert.equal(groups.length, 3);
+  assert.ok(groups.every((html) => html.includes('data-on-click="billing.bc.toggleService"')));
+  assert.match(SCRIPT_SOURCE, /addSvcCode\(box\.value, box\);/);
 });
 
 test('shouldBillTheCode_whenItsGroup3BoxIsTickedAndGroup1HasTheSameCodeUnticked', () => {

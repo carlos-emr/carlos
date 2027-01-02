@@ -52,6 +52,8 @@ final class OlisSearchSessionStore {
 
     static final String SESSION_RESULT_HANDLES_ATTR = "olis.search.resultHandles";
     static final String SESSION_PCOI_STATE_ATTR = "olis.pcoi.sessionState";
+    /** Session attribute storing the active OLIS CMS hub topic token per session. */
+    static final String SESSION_HUB_TOPIC_ATTR = "olis.pcoi.hubTopic";
 
     static final Duration RESULT_TTL = Duration.ofMinutes(15);
     static final Duration PCOI_TTL = Duration.ofMinutes(30);
@@ -206,7 +208,7 @@ final class OlisSearchSessionStore {
         String token = generateHandle();
         PCOI_CACHE.put(sessionKey(session, token), state);
         session.setAttribute(SESSION_PCOI_STATE_ATTR, token);
-        session.setAttribute(SubmitOlisConsentContext2Action.SESSION_HUB_TOPIC_ATTR, state.hubTopic());
+        session.setAttribute(SESSION_HUB_TOPIC_ATTR, state.hubTopic());
     }
 
     static Optional<StoredPcoiSession> consumePcoiSession(
@@ -222,13 +224,13 @@ final class OlisSearchSessionStore {
         StoredPcoiSession state = PCOI_CACHE.getIfPresent(cacheKey);
         if (state == null) {
             session.removeAttribute(SESSION_PCOI_STATE_ATTR);
-            session.removeAttribute(SubmitOlisConsentContext2Action.SESSION_HUB_TOPIC_ATTR);
+            session.removeAttribute(SESSION_HUB_TOPIC_ATTR);
             return Optional.empty();
         }
         if (state.expiresAt() != null && now != null && now.isAfter(state.expiresAt())) {
             PCOI_CACHE.invalidate(cacheKey);
             session.removeAttribute(SESSION_PCOI_STATE_ATTR);
-            session.removeAttribute(SubmitOlisConsentContext2Action.SESSION_HUB_TOPIC_ATTR);
+            session.removeAttribute(SESSION_HUB_TOPIC_ATTR);
             return Optional.empty();
         }
         // Validate ownership BEFORE removing session state so mismatched requests never destroy an active session.
@@ -241,7 +243,7 @@ final class OlisSearchSessionStore {
         }
         PCOI_CACHE.invalidate(cacheKey);
         session.removeAttribute(SESSION_PCOI_STATE_ATTR);
-        session.removeAttribute(SubmitOlisConsentContext2Action.SESSION_HUB_TOPIC_ATTR);
+        session.removeAttribute(SESSION_HUB_TOPIC_ATTR);
         return Optional.of(state);
     }
 

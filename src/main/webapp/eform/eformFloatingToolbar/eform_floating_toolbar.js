@@ -325,7 +325,7 @@ document.addEventListener("formdata", function (event) {
  * "carlos-data-uri:<nonce>:<n>", n being the value's position among the carlos-data-uri values and
  * nonce a random value drawn for this submission and posted as "carlos-data-uri-nonce". The server
  * treats only values bearing that nonce as references, so a field whose own text happens to read
- * "carlos-data-uri:0" is stored as typed. AddEForm2Action, through EFormDataUriCarrier, puts every
+ * "carlos-data-uri:0" is stored as typed. AddEFormController, through EFormDataUriCarrier, puts every
  * value back before the eForm is stored. The page itself never changes: the fields keep their data
  * URIs.
  *
@@ -735,7 +735,7 @@ const eformDataUriCarrier = (function () {
  * the save. Using the same carrier pattern as eformDataUriCarrier above, this moves non-structural
  * prose values into the fixed "carlos-eform-prose" argument (covered by rule 1168 for the six
  * clinical-prose families only; attack-xss stays enabled) and leaves "carlos-eform-prose:<nonce>:<n>"
- * in place for AddEForm2Action to restore through EFormProseCarrier.
+ * in place for AddEFormController to restore through EFormProseCarrier.
  */
 // <eform-prose-carrier>
 const eformProseCarrier = (function () {
@@ -1385,7 +1385,7 @@ eformToolbarJQuery()(document).on('click', '*[data-poload]', function () {
     const fdid = document.getElementById("fdid").value;
     const context = document.getElementById("context").value;
     let trigger = jq(this);
-    trigger.data('poload', context + '/previewDocs?method=fetchEFormDocuments&demographicNo=' + demographicNo + '&fdid=' + fdid);
+    trigger.data('poload', context + '/chooseEFormAttachments?demographicNo=' + demographicNo + '&fdid=' + fdid);
     trigger.off('click');
     let title = trigger.attr("title");
     let pickerLoaded = false;
@@ -1548,11 +1548,10 @@ function addFormIfNotFound(form, demographicNo, delegate) {
         text: 'Preview',
         title: 'Preview'
     }).click(function () {
-        const formPreviewParameters = 'method=renderFormPDF'
-            + '&formId=' + encodeURIComponent(formValue)
+        const formPreview = 'previewEncounterForm?formId=' + encodeURIComponent(formValue)
             + '&formName=' + encodeURIComponent(formName)
             + '&demographicNo=' + encodeURIComponent(demographicNo);
-        getPdf('FORM', formValue, formPreviewParameters);
+        getPdf('FORM', formValue, formPreview);
     });
 
     const newLiFormElement = jQuery('<li>', {
@@ -1898,7 +1897,7 @@ function remoteEmail() {
  *
  * Without it, a cancelled composite leaves its inputs behind. A form-authored onsubmit that returns
  * false cancels the POST, but remoteSave() still reports success, so faxEForm/recipient/
- * recipientFaxNumber survive on the form — and AddEForm2Action reads those parameters verbatim, so
+ * recipientFaxNumber survive on the form — and AddEFormController reads those parameters verbatim, so
  * the clinician's next plain Save would take the fax branch with the earlier recipient.
  */
 function remoteSaveOnly() {
@@ -2370,10 +2369,10 @@ function includeHTML(elmnt) {
                 // carlos-eform-ui scopes the page's Bootstrap copy to the toolbar, so the eForm
                 // around it keeps its own styling (#3944).
                 toolbarWrapper.setAttribute("class", "carlos-eform-ui hidden-print DoNotPrint no-print");
-                // Same-origin JSP fragment (eform_floating_toolbar) with server-defined
-                // event handlers — innerHTML is required for toolbar functionality.
+                // Same-origin JSP fragment (eform_floating_toolbar) without inline event handlers.
                 toolbarWrapper.innerHTML = this.responseText; // nosemgrep: javascript.browser.security.insecure-document-method.insecure-document-method
                 elmnt.append(toolbarWrapper);
+                bindToolbarHandlers(toolbarWrapper);
                 window.__carlosEformTimerCompat?.labelNotice?.();
                 // Initialize only once the asynchronous toolbar input exists.
                 moveSubjectReverse();
@@ -2400,6 +2399,38 @@ function includeHTML(elmnt) {
     /* Exit the function: */
     return;
 
+}
+
+/**
+ * Wires event handlers for the floating toolbar fragment after injection.
+ * Replaces inline onclick/onsubmit attributes removed from eform_floating_toolbar.jspf.
+ */
+function bindToolbarHandlers(wrapper) {
+    const form = wrapper.querySelector('#eform_floating_toolbar_form');
+    if (form) {
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+        });
+    }
+    const bindings = [
+        ['#remoteSubmitButton', remoteSaveOnly],
+        ['#remotePrintButton', remotePrint],
+        ['#remotePrintPdfButton', remotePrintOnly],
+        ['#remoteSavePdfButton', remoteDownload],
+        ['#remoteDownloadButton', remoteDownload],
+        ['#remoteFaxButton', remoteFax],
+        ['#remoteSaveEdocumentButton', remoteEdocument],
+        ['#remoteEmailButton', remoteEmail],
+        ['#remoteCloseEformWindow', remoteClose],
+        ['#closeToolbarButton', closeToolbar],
+        ['#openToolbarButton', openToolbar]
+    ];
+    for (const [selector, handler] of bindings) {
+        const el = wrapper.querySelector(selector);
+        if (el) {
+            el.addEventListener('click', handler);
+        }
+    }
 }
 
 /**

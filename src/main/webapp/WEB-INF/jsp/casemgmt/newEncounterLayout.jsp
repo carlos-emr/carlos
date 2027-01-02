@@ -32,84 +32,35 @@
 <%--
     E-Chart encounter layout: assembles chart modules, note editing and the print dialog.
     Print extensions register before their controls are added and report registration failures.
-    Parameters: demographicNo, appointmentNo and encounter view preferences from the action.
+    Parameters: demographicNo, appointmentNo and encounter view preferences from the controller.
     @since 2026-07-07
 --%>
 
 
 
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%-- The same negotiation the header and note fragments perform, so this page's own
-     <fmt:message> text, the header include and the html lang attribute all answer the
-     browser's Accept-Language with one policy (see LocaleUtils.resolveBundleLocale). --%>
-<fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
+<fmt:setLocale value="${page.bundleLocale}"/>
 <fmt:setBundle basename="oscarResources"/>
-
-<%@page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.*" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO, io.github.carlos_emr.CarlosProperties" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver" %>
-<%@ page import="io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.common.Colour" %>
-<%@page import="java.util.Random" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean" %>
-<%@ page import="io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt" %>
-<%@ page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean" %>
-
-
-<%
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-    String roleName = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-
-    EctSessionBean bean = null;
-    String beanName = "casemgmt_oscar_bean" + (String) request.getAttribute("demographicNo");
-
-    pageContext.setAttribute("providerNo", request.getParameter("providerNo"), PageContext.PAGE_SCOPE);
-    pageContext.setAttribute("demographicNo", request.getParameter("demographicNo"), PageContext.PAGE_SCOPE);
-
-    CaseManagementNoteExt cme = new CaseManagementNoteExt();
-
-    String frmName = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.formKey(request, request.getParameter("demographicNo"));
-    CaseManagementEntryFormBean cform = (CaseManagementEntryFormBean) session.getAttribute(frmName);
-
-    String encTimeMandatoryValue = CarlosProperties.getInstance().getProperty("ENCOUNTER_TIME_MANDATORY", "false");
-    // ChartSpace's notes frame (#4349): the notes and note editor only. ChartSpace shows the
-    // patient header and every box itself, so the header, navbars and CPP boxes are not loaded and
-    // are hidden (their elements stay, so the scripts that refresh them still find them).
-    boolean chartSpaceNotesOnly = io.github.carlos_emr.carlos.chartspace.ChartViewRoute.notesOnlyRequested(request);
-
-    CppPreferencesUIBean cppPreferences = new CppPreferencesUIBean(loggedInInfo.getLoggedInProviderNo());
-    cppPreferences.loadValues();
-    pageContext.setAttribute("cppPreferences", cppPreferences, PageContext.PAGE_SCOPE);
-
-    // The note editor's formatting bar (#4349) is OSCAR 19's opt-in, as the formatted notes are:
-    // the clinic property encounter.render_markdown, then the provider's own "Format notes" setting.
-    pageContext.setAttribute("noteFormattingShown", SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
-            .isNoteFormattingShown(loggedInInfo.getLoggedInProviderNo()), PageContext.PAGE_SCOPE);
-%>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <%-- lang is the negotiated chart language: assistive technology reads the page in the right
      language (WCAG 3.1.1), and a field report of a chart "in the wrong language" can name
      which language the server actually chose for that load (see newEncounterHeader.jsp). --%>
-<html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
+<html lang="${carlos:forHtmlAttribute(page.languageTag)}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%-- OSCAR 19's eChart window title, "E - LAST, FIRST M 41 years": the patient's name, sex and
              age in the popup's title bar and taskbar entry, so a provider with several charts open
-             can tell them apart. oscar:nameage encodes the text for HTML. --%>
-        <title><fmt:message key="encounter.Index.windowTitle"/> - <oscar:nameage demographicNo="${demographicNo}"/></title>
+             can tell them apart. --%>
+        <title><fmt:message key="encounter.Index.windowTitle"/> - <carlos:encode value="${page.windowPatientTitle}"/></title>
         <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
-        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/encounterStyles.css?v=${carlos:forUriComponent(carlos:assetVersion())}" type="text/css">
+        <carlos:stylesheet href="/css/encounterStyles.css"/>
         <%-- The note editor's formatting bar (#4349): Markdown marks in the note text, offered only
-             when formatting is on for this provider (noteFormattingShown above). --%>
-        <c:if test="${noteFormattingShown}">
+             when formatting is on for this provider. --%>
+        <c:if test="${page.noteFormattingShown}">
         <fmt:message key="encounter.noteFormat.toolbar" var="noteFormat_toolbar"/>
         <fmt:message key="encounter.noteFormat.bold" var="noteFormat_bold"/>
         <fmt:message key="encounter.noteFormat.italic" var="noteFormat_italic"/>
@@ -118,7 +69,7 @@
         <fmt:message key="encounter.noteFormat.numbers" var="noteFormat_numbers"/>
         <fmt:message key="encounter.noteFormat.link" var="noteFormat_link"/>
         <fmt:message key="encounter.noteFormat.linkText" var="noteFormat_linkText"/>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/noteFormatToolbar.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-9A5Z/POiP0+HBhv6cBAPD7hSdqzMNRsfEVb2qgtgLO51t2rloMJPWJ8LzGRBNYIu"
+        <script src="${pageContext.request.contextPath}/js/noteFormatToolbar.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-9A5Z/POiP0+HBhv6cBAPD7hSdqzMNRsfEVb2qgtgLO51t2rloMJPWJ8LzGRBNYIu"
                 data-toolbar="${carlos:forHtmlAttribute(noteFormat_toolbar)}"
                 data-bold="${carlos:forHtmlAttribute(noteFormat_bold)}"
                 data-italic="${carlos:forHtmlAttribute(noteFormat_italic)}"
@@ -128,20 +79,17 @@
                 data-link="${carlos:forHtmlAttribute(noteFormat_link)}"
                 data-link-text="${carlos:forHtmlAttribute(noteFormat_linkText)}"></script>
         </c:if>
-        <%-- Font Awesome 6 (bundled locally): the header bar's phone, cell and work-phone glyphs, the
-             same icon family OSCAR 19's header used. --%>
-        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/fontawesome-all.min.css" type="text/css">
-
-        <link rel="stylesheet" type="text/css" href="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-ui-1.14.2.min.css"/>
-        <link rel="stylesheet" type="text/css" href="${carlos:forHtmlAttribute(ctx)}/css/oscarRx.css">
+        <%-- Font Awesome 6 (bundled locally): the header bar's phone, cell and work-phone glyphs. --%>
+        <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+        <carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css"/>
+        <carlos:stylesheet href="/css/oscarRx.css"/>
         <!-- calendar stylesheet -->
-        <link rel="stylesheet" type="text/css" media="all" href="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar.css"
-              title="win2k-cold-1">
-        <link rel="stylesheet" type="text/css" href="${carlos:forHtmlAttribute(ctx)}/css/print.css" media="print">
+        <carlos:stylesheet href="/share/calendar/calendar.css" media="all" title="win2k-cold-1"/>
+        <carlos:stylesheet href="/css/print.css" media="print"/>
 
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-ui-1.14.2.min.js" integrity="sha384-tBcEcHGtNy7/Mx08+YxuvQ6v6s0N2jgehtFiT+bLtGwTj/txXtB/L5GqXfggm5sS"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/formOpenGuard.js" integrity="sha384-75snJkV+v0bdpOsOItIXzWDvc4PCz8yMb9KfpNGk3O8Jni7xLDuGjgBK65cxmbNN"></script>
+        <script type="text/javascript" src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
+        <script type="text/javascript" src="${pageContext.request.contextPath}/library/jquery/jquery-ui-1.14.2.min.js" integrity="sha384-tBcEcHGtNy7/Mx08+YxuvQ6v6s0N2jgehtFiT+bLtGwTj/txXtB/L5GqXfggm5sS"></script>
+        <script src="${pageContext.request.contextPath}/js/formOpenGuard.js" integrity="sha384-75snJkV+v0bdpOsOItIXzWDvc4PCz8yMb9KfpNGk3O8Jni7xLDuGjgBK65cxmbNN"></script>
         <script src="${carlos:forHtmlAttribute(ctx)}/js/jqueryNoConflict.js" integrity="sha384-sgEhFZui4zkmOUamM9GCqyDXYbLuf3mQAMKl+kiCKRWagWPCQShN2n/Ibx4Eh6Z7"></script>
         <!-- Prototype.js/Scriptaculous removed — using prototype-compat.js shim + carlos-ajax.js (Phase 4d migration) -->
         <!-- jQuery.noConflict() frees $ for the Prototype shim; use jQuery() or jQuery.ajax() for jQuery calls -->
@@ -175,71 +123,50 @@
         </c:choose>
 
         <!-- the following script defines the Calendar.setup helper function, which makes adding a calendar a matter of 1 or 2 lines of code. -->
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar-setup.js" integrity="sha384-nvRf3zWn109quQjToIyEU/HpAS96CI3dmmo4guOIhd8mpt0eIpPs98bM3WkXQO2n"></script>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar-setup.js" integrity="sha384-v81FyBA/7l9xgcWA7+1iGuDXPvNlSd9J9JwMsKwXZCw7L5bP2YVB4qfSKJkCAEb0"></script>
 
         <!-- vanilla JS autocomplete select box (replaces Scriptaculous Autocompleter.SelectBox) -->
         <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/select.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-QU9y4/sOQbK5/UuabRg2OUHakE6PPMngz4w9Ah/TGIAlHOMmiG259vL6stigFm1H"></script>
 
         <script src="${carlos:forHtmlAttribute(ctx)}/js/validateTextInputs.js" integrity="sha384-W/2ENEm5lBO+jpGgbH3tcFXyEK+zMDA3q91Z+GcQMU6njUtklP6CPBUnNgBmC6rj"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterContext.js" integrity="sha384-g96aquCVY5S9reVcaDMtfmTvz/90ovH1RL0nOYHnaNnOoKMCUXseyRNOW5hDcSRw"
-                data-chart-context="<%= SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"
-                data-prevention="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().prevention) %>"
-                data-tickler="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().tickler) %>"
-                data-disease="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().disease) %>"
-                data-forms="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().forms) %>"
-                data-e-forms="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().eForms) %>"
-                data-documents="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().documents) %>"
-                data-labs="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().labs) %>"
-                data-messages="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().messages) %>"
-                data-measurements="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().measurements) %>"
-                data-consultation="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().consultation) %>"
-                data-hrm-documents="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().hrmDocuments) %>"
-                data-allergy="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().allergy) %>"
-                data-rx="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().rx) %>"
-                data-omed="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().omed) %>"
-                data-risk-factors="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().riskFactors) %>"
-                data-family-history="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().familyHistory) %>"
-                data-unresolved-issues="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().unresolvedIssues) %>"
-                data-resolved-issues="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().resolvedIssues) %>"
-                data-episode="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().episode) %>"
-                data-pregancies="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().episode) %>"
-                data-contacts="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().contacts) %>"></script>
+        <script src="${pageContext.request.contextPath}/js/encounterContext.js" integrity="sha384-g96aquCVY5S9reVcaDMtfmTvz/90ovH1RL0nOYHnaNnOoKMCUXseyRNOW5hDcSRw"
+                data-chart-context="${carlos:forHtmlAttribute(page.chartContext)}"
+                data-prevention="${carlos:forHtmlAttribute(page.colours.prevention)}"
+                data-tickler="${carlos:forHtmlAttribute(page.colours.tickler)}"
+                data-disease="${carlos:forHtmlAttribute(page.colours.disease)}"
+                data-forms="${carlos:forHtmlAttribute(page.colours.forms)}"
+                data-e-forms="${carlos:forHtmlAttribute(page.colours.eForms)}"
+                data-documents="${carlos:forHtmlAttribute(page.colours.documents)}"
+                data-labs="${carlos:forHtmlAttribute(page.colours.labs)}"
+                data-messages="${carlos:forHtmlAttribute(page.colours.messages)}"
+                data-measurements="${carlos:forHtmlAttribute(page.colours.measurements)}"
+                data-consultation="${carlos:forHtmlAttribute(page.colours.consultation)}"
+                data-hrm-documents="${carlos:forHtmlAttribute(page.colours.hrmDocuments)}"
+                data-allergy="${carlos:forHtmlAttribute(page.colours.allergy)}"
+                data-rx="${carlos:forHtmlAttribute(page.colours.rx)}"
+                data-omed="${carlos:forHtmlAttribute(page.colours.omed)}"
+                data-risk-factors="${carlos:forHtmlAttribute(page.colours.riskFactors)}"
+                data-family-history="${carlos:forHtmlAttribute(page.colours.familyHistory)}"
+                data-unresolved-issues="${carlos:forHtmlAttribute(page.colours.unresolvedIssues)}"
+                data-resolved-issues="${carlos:forHtmlAttribute(page.colours.resolvedIssues)}"
+                data-episode="${carlos:forHtmlAttribute(page.colours.episode)}"
+                data-pregancies="${carlos:forHtmlAttribute(page.colours.episode)}"
+                data-contacts="${carlos:forHtmlAttribute(page.colours.contacts)}"></script>
 <%@ include file="/WEB-INF/jsp/casemgmt/caseManagementScript.jspf" %>
 
-            <%
-                int appointmentNoVal = 0;
-                String appointmentNoParam = request.getParameter("appointmentNo");
-                if (appointmentNoParam != null && !appointmentNoParam.isEmpty()) {
-                    try { appointmentNoVal = Integer.parseInt(appointmentNoParam); } catch (NumberFormatException ignored) {}
-                }
-            %>
-        <%
-            UserPropertyDAO uPropDao = SpringUtils.getBean(UserPropertyDAO.class);
-            String providerNo = loggedInInfo.getLoggedInProviderNo();
-            UserProperty widthP = uPropDao.getProp(providerNo, "encounterWindowWidth");
-            UserProperty heightP = uPropDao.getProp(providerNo, "encounterWindowHeight");
-            UserProperty maximizeP = uPropDao.getProp(providerNo, "encounterWindowMaximize");
-
-        %>
-        <c:forEach var="entry" items="${param}">
-            <c:if test="${entry.key != 'method' and entry.key != 'fullChart'}">
-                <meta name="chart-param" data-key="${carlos:forHtmlAttribute(entry.key)}" content="${carlos:forHtmlAttribute(entry.value)}">
-            </c:if>
+        <c:forEach var="entry" items="${page.chartParams}">
+            <meta name="chart-param" data-key="${carlos:forHtmlAttribute(entry.key)}" content="${carlos:forHtmlAttribute(entry.value)}">
         </c:forEach>
-        <!-- Instead of importing cme.js using the CME tag (as done in Oscar19/OscarPro), we are opting to directly import cme.js without utilizing the CME tag. -->
         <%-- Matches OSCAR19's CustomInterfaceTag: cme_js alone gates the script tag. The
-             echart_show_ocean admin toggle instead gates the #ocean_placeholder div the
-             script looks for (see newCaseManagementView.jsp), same as OSCAR19. --%>
+             echart_show_ocean admin toggle instead gates #ocean_placeholder (see newCaseManagementView.jsp). --%>
         <%-- ChartSpace hosts Ocean in its own widget, so its notes frame does not load it again. --%>
-        <% if (!chartSpaceNotesOnly && "ocean".equals(CarlosProperties.getInstance().get("cme_js"))) {
-            pageContext.setAttribute("oceanHost", CarlosProperties.getInstance().getProperty("ocean_host"));
-            int randomNo = new Random().nextInt();%>
-        <script id="mainScript"
-                src="${ pageContext.request.contextPath }/js/custom/ocean/cme.js?no-cache=<%=randomNo%>&autoRefresh=true" integrity="sha384-iSSpAOMlXt8kxfsOO4xNvgXg0oL+WVFYbLz5axm7zzVRDyBE29JShc/8C4DpyjOD"
-                ocean-host="${carlos:forUriComponent(oceanHost)}"></script>
-        <% } %>
+        <c:if test="${page.showOceanScript}">
+            <script id="mainScript"
+                    src="${pageContext.request.contextPath}/js/custom/ocean/cme.js?no-cache=${carlos:forUriComponent(page.oceanRandom)}&amp;autoRefresh=true" integrity="sha384-iSSpAOMlXt8kxfsOO4xNvgXg0oL+WVFYbLz5axm7zzVRDyBE29JShc/8C4DpyjOD"
+                    ocean-host="${carlos:forUriComponent(page.oceanHost)}"></script>
+        </c:if>
 
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
         <fmt:message key="encounter.quickChart.msg" var="enc_quickChartMsg"/>
         <fmt:message key="encounter.fullChart.msg" var="enc_fullChartMsg"/>
         <fmt:message key="encounter.templateError.msg" var="enc_insertTemplateError"/>
@@ -284,19 +211,19 @@
         <fmt:message key="encounter.cppSaveError.msg" var="cppSaveErrorText"/>
         <fmt:message key="encounter.chartLoadError.msg" var="chartLoadErrorText"/>
         <fmt:message key="encounter.issueSidebarRefreshError.msg" var="issueSidebarRefreshErrorText"/>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterLayout.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-M4cQUNqYbUFFy7PheO/by0yBCncU3ma1CZK3+PUgpqaHeBsW+RV4A1CARDQHk501"
-                data-context-path="${carlos:forHtmlAttribute(ctx)}"
-                data-demographic="${carlos:forHtmlAttribute(demographicNo)}"
-                data-provider="${carlos:forHtmlAttribute(providerNo)}"
-                data-resident="<%= "resident".equals(loggedInInfo.getLoggedInProvider().getProviderType()) %>"
-                data-notes-only="<%= chartSpaceNotesOnly %>"
-                data-message="${carlos:forHtmlAttribute(requestScope.encounterMessage)}"
-                data-date-error="${carlos:forHtmlAttribute(DateError)}"
-                data-appointment="<%= appointmentNoVal %>"
-                data-maximize="<%= SafeEncode.forHtmlAttribute(maximizeP == null ? "" : maximizeP.getValue()) %>"
-                data-width="<%= SafeEncode.forHtmlAttribute(widthP == null ? "" : widthP.getValue()) %>"
-                data-height="<%= SafeEncode.forHtmlAttribute(heightP == null ? "" : heightP.getValue()) %>"
-                data-time-mandatory="<%= Boolean.parseBoolean(encTimeMandatoryValue) %>"
+        <script src="${pageContext.request.contextPath}/js/encounterLayout.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-rD8R9kAIom/Xlm/3QIYvnmkGvFzt+IaXOLA9vRacSkAOpdAW9pVdjcRW2txRaNKP"
+                data-context-path="${pageContext.request.contextPath}"
+                data-demographic="${carlos:forHtmlAttribute(page.demographicNo)}"
+                data-provider="${carlos:forHtmlAttribute(page.providerNo)}"
+                data-resident="${page.resident ? 'true' : 'false'}"
+                data-notes-only="${page.notesOnly ? 'true' : 'false'}"
+                data-message="${carlos:forHtmlAttribute(page.encounterMessage)}"
+                data-date-error="${carlos:forHtmlAttribute(page.dateError)}"
+                data-appointment="${carlos:forHtmlAttribute(page.appointmentNo)}"
+                data-maximize="${carlos:forHtmlAttribute(page.maximize)}"
+                data-width="${carlos:forHtmlAttribute(page.windowWidth)}"
+                data-height="${carlos:forHtmlAttribute(page.windowHeight)}"
+                data-time-mandatory="${page.timeMandatory ? 'true' : 'false'}"
                 data-quick-chart-msg="${carlos:forHtmlAttribute(enc_quickChartMsg)}"
                 data-full-chart-msg="${carlos:forHtmlAttribute(enc_fullChartMsg)}"
                 data-insert-template-error="${carlos:forHtmlAttribute(enc_insertTemplateError)}"
@@ -341,31 +268,33 @@
                 data-cpp-save-error-text="${carlos:forHtmlAttribute(cppSaveErrorText)}"
                 data-chart-load-error-text="${carlos:forHtmlAttribute(chartLoadErrorText)}"
                 data-issue-sidebar-refresh-error-text="${carlos:forHtmlAttribute(issueSidebarRefreshErrorText)}"
-                data-enable="${carlos:forHtmlAttribute(cppPreferences.enable)}"
-                data-social-hx-position="${carlos:forHtmlAttribute(cppPreferences.socialHxPosition)}"
-                data-medical-hx-position="${carlos:forHtmlAttribute(cppPreferences.medicalHxPosition)}"
-                data-ongoing-concerns-position="${carlos:forHtmlAttribute(cppPreferences.ongoingConcernsPosition)}"
-                data-reminders-position="${carlos:forHtmlAttribute(cppPreferences.remindersPosition)}"
-                data-preventions-display="${carlos:forHtmlAttribute(cppPreferences.preventionsDisplay)}"
-                data-dx-registry-display="${carlos:forHtmlAttribute(cppPreferences.dxRegistryDisplay)}"
-                data-forms-display="${carlos:forHtmlAttribute(cppPreferences.formsDisplay)}"
-                data-eforms-display="${carlos:forHtmlAttribute(cppPreferences.eformsDisplay)}"
-                data-documents-display="${carlos:forHtmlAttribute(cppPreferences.documentsDisplay)}"
-                data-labs-display="${carlos:forHtmlAttribute(cppPreferences.labsDisplay)}"
-                data-measurements-display="${carlos:forHtmlAttribute(cppPreferences.measurementsDisplay)}"
-                data-consultations-display="${carlos:forHtmlAttribute(cppPreferences.consultationsDisplay)}"
-                data-hrm-display="${carlos:forHtmlAttribute(cppPreferences.hrmDisplay)}"
-                data-allergies-display="${carlos:forHtmlAttribute(cppPreferences.allergiesDisplay)}"
-                data-medications-display="${carlos:forHtmlAttribute(cppPreferences.medicationsDisplay)}"
-                data-other-meds-display="${carlos:forHtmlAttribute(cppPreferences.otherMedsDisplay)}"
-                data-risk-factors-display="${carlos:forHtmlAttribute(cppPreferences.riskFactorsDisplay)}"
-                data-family-hx-display="${carlos:forHtmlAttribute(cppPreferences.familyHxDisplay)}"
-                data-unresolved-issues-display="${carlos:forHtmlAttribute(cppPreferences.unresolvedIssuesDisplay)}"
-                data-resolved-issues-display="${carlos:forHtmlAttribute(cppPreferences.resolvedIssuesDisplay)}"
-                data-episodes-display="${carlos:forHtmlAttribute(cppPreferences.episodesDisplay)}"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterControls.js" integrity="sha384-VVF76ugPVnyytVPx8AJDJzlK/z4pw2N8NL9bP0psaXzJlIm0T4zCC5Se34M6UHZa"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-TUcbZoBn9PAhM4OEvgDftMVfLcL2AFRJo7otxeqQtkKDa3t7rwKaniJT/K0gkY8m"></script>
-        <% if (chartSpaceNotesOnly) { %>
+                data-enable="${carlos:forHtmlAttribute(page.cppPreferences.enable)}"
+                data-social-hx-position="${carlos:forHtmlAttribute(page.cppPreferences.socialHxPosition)}"
+                data-medical-hx-position="${carlos:forHtmlAttribute(page.cppPreferences.medicalHxPosition)}"
+                data-ongoing-concerns-position="${carlos:forHtmlAttribute(page.cppPreferences.ongoingConcernsPosition)}"
+                data-reminders-position="${carlos:forHtmlAttribute(page.cppPreferences.remindersPosition)}"
+                data-preventions-display="${carlos:forHtmlAttribute(page.cppPreferences.preventionsDisplay)}"
+                data-dx-registry-display="${carlos:forHtmlAttribute(page.cppPreferences.dxRegistryDisplay)}"
+                data-forms-display="${carlos:forHtmlAttribute(page.cppPreferences.formsDisplay)}"
+                data-eforms-display="${carlos:forHtmlAttribute(page.cppPreferences.eformsDisplay)}"
+                data-documents-display="${carlos:forHtmlAttribute(page.cppPreferences.documentsDisplay)}"
+                data-labs-display="${carlos:forHtmlAttribute(page.cppPreferences.labsDisplay)}"
+                data-measurements-display="${carlos:forHtmlAttribute(page.cppPreferences.measurementsDisplay)}"
+                data-consultations-display="${carlos:forHtmlAttribute(page.cppPreferences.consultationsDisplay)}"
+                data-hrm-display="${carlos:forHtmlAttribute(page.cppPreferences.hrmDisplay)}"
+                data-allergies-display="${carlos:forHtmlAttribute(page.cppPreferences.allergiesDisplay)}"
+                data-medications-display="${carlos:forHtmlAttribute(page.cppPreferences.medicationsDisplay)}"
+                data-other-meds-display="${carlos:forHtmlAttribute(page.cppPreferences.otherMedsDisplay)}"
+                data-risk-factors-display="${carlos:forHtmlAttribute(page.cppPreferences.riskFactorsDisplay)}"
+                data-family-hx-display="${carlos:forHtmlAttribute(page.cppPreferences.familyHxDisplay)}"
+                data-unresolved-issues-display="${carlos:forHtmlAttribute(page.cppPreferences.unresolvedIssuesDisplay)}"
+                data-resolved-issues-display="${carlos:forHtmlAttribute(page.cppPreferences.resolvedIssuesDisplay)}"
+                data-episodes-display="${carlos:forHtmlAttribute(page.cppPreferences.episodesDisplay)}"></script>
+        <script src="${pageContext.request.contextPath}/js/encounterControls.js" integrity="sha384-L9CunA9CJuLKaXcYGpuV4TDeKqEaKalr6CIHt+e+Fi98P6RY3+m7ushZ23JdXFy8"></script>
+        <script src="${pageContext.request.contextPath}/js/chartNotes.js" integrity="sha384-8zZgkO/s8KcrWJdrakMPdY9A/Z5anXt591k7vArAqwz/cd7wrF5bmU+rbbtDh2oY"></script>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/encounter/carlosLeftNavBarDisplay.js" defer="defer"/>
+        <c:if test="${page.notesOnly}">
         <style>
             .chartspace-notes #header, .chartspace-notes #leftNavBar, .chartspace-notes #rightNavBar,
             .chartspace-notes #cppBoxes { display: none !important; }
@@ -373,12 +302,11 @@
             .chartspace-notes #content { margin: 0 !important; width: auto !important; left: 0 !important; right: 0 !important; }
             .chartspace-notes #noteEditTxt { box-sizing: border-box; max-width: 100%; }
         </style>
-        <% } %>
+        </c:if>
     </head>
     <%-- The two initial AJAX requests can arrive in either order. Each consumes its own copy once. --%>
-    <% String formOpening = java.util.UUID.randomUUID().toString(); %>
-    <body id="body" data-timeline-opening="<%= SafeEncode.forHtmlAttribute(formOpening) %>"
-          data-sidebar-opening="<%= SafeEncode.forHtmlAttribute(formOpening) %>" class="encounter-layout<%= chartSpaceNotesOnly ? " chartspace-notes" : "" %>">
+    <body id="body" data-timeline-opening="${carlos:forHtmlAttribute(page.formOpening)}"
+          data-sidebar-opening="${carlos:forHtmlAttribute(page.formOpening)}" class="encounter-layout${page.notesOnly ? ' chartspace-notes' : ''}">
     <jsp:include page="/WEB-INF/jsp/includes/spinner.jspf" flush="true"/>
     <div id="header">
         <jsp:include page="/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp"/>
@@ -398,7 +326,7 @@
                 newCaseManagementView.jsp supplies the CPP summary boxes and the empty #notCPP
                 container. The clinical notes panel (ChartNotes.jsp) is deliberately NOT included
                 here: the DOM-ready handler above calls viewFullChart(false), which POSTs to
-                CaseManagementEntry (method=edit, chain=list) and renders ChartNotes.jsp into
+                CaseManagementEntry (chain=list) and renders ChartNotes.jsp into
                 #notCPP with the state only that path prepares (entry form bean, restored draft,
                 note lock, filter lists). Filter and save reloads replace #notCPP the same way.
                 A second, server-side include of ChartNotes.jsp outside #notCPP once lived here;
@@ -578,15 +506,14 @@
                                value="selected">
                         <fmt:message key="encounter.Index.PrintSelect"/></td>
                     <td>
-                        <security:oscarSec roleName="<%=roleName%>"
-                                           objectName="_newCasemgmt.cpp" rights="r" reverse="false">
+                        <c:if test="${page.canPrintCpp}">
                             <button type="button" class="print-section-toggle" id="imgPrintCPP" aria-pressed="false"
                                     title="<fmt:message key="encounter.print.title"/>"
                                     data-print-info="printCPP">
                                 <img alt="<fmt:message key="encounter.togglePrintCPP.title"/>"
-                                     src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png">
+                                     src="${pageContext.request.contextPath}/encounter/graphics/printer.png">
                             </button>&nbsp;<fmt:message key="encounter.cpp.title"/>
-                        </security:oscarSec>
+                        </c:if>
                     </td>
                 </tr>
                 <tr>
@@ -594,61 +521,53 @@
                                value="all">
                         <fmt:message key="encounter.Index.PrintAll"/></td>
                     <td>
-                        <%-- The print refuses prescriptions to a reader without _rx read (CaseManagementPrint.unreadablePrintedSection). --%>
-                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}"
-                                           objectName="_rx" rights="r" reverse="false">
+                        <c:if test="${page.canPrintRx}">
                             <button type="button" class="print-section-toggle" id="imgPrintRx" aria-pressed="false"
                                     title="<fmt:message key="encounter.print.title"/>"
                                     data-print-info="printRx">
                                 <img alt="<fmt:message key="encounter.togglePrintRx.title"/>"
-                                     src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png">
+                                     src="${pageContext.request.contextPath}/encounter/graphics/printer.png">
                             </button>&nbsp;<fmt:message key="encounter.Rx.title"/>
-                        </security:oscarSec>
+                        </c:if>
                     </td>
                 </tr>
                 <tr>
                     <td></td>
                     <td>
-                        <%-- The print refuses labs to a reader without _lab read (CaseManagementPrint.unreadablePrintedSection). --%>
-                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}"
-                                           objectName="_lab" rights="r" reverse="false">
+                        <c:if test="${page.canPrintLabs}">
                             <button type="button" class="print-section-toggle" id="imgPrintLabs" aria-pressed="false"
                                     title="<fmt:message key="encounter.print.title"/>"
                                     data-print-info="printLabs">
                                 <img alt="<fmt:message key="encounter.togglePrintLabs.title"/>"
-                                     src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png">
+                                     src="${pageContext.request.contextPath}/encounter/graphics/printer.png">
                             </button>&nbsp;<fmt:message key="encounter.Labs.title"/>
-                        </security:oscarSec>
+                        </c:if>
                     </td>
                 </tr>
                 <tr>
                     <td></td>
                     <td>
-                        <%-- The print refuses preventions to a reader without _prevention read (CaseManagementPrint.unreadablePrintedSection). --%>
-                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}"
-                                           objectName="_prevention" rights="r" reverse="false">
+                        <c:if test="${page.canPrintPreventions}">
                             <button type="button" class="print-section-toggle" id="imgPrintPreventions" aria-pressed="false"
                                     title="<fmt:message key="encounter.print.title"/>"
                                     data-print-info="printPreventions">
                                 <img alt="<fmt:message key="encounter.togglePrintPreventions.title"/>"
-                                     src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png">
+                                     src="${pageContext.request.contextPath}/encounter/graphics/printer.png">
                             </button>&nbsp;<fmt:message key="encounter.Preventions.title"/>
-                        </security:oscarSec>
+                        </c:if>
                     </td>
                 </tr>
                 <tr>
                     <td></td>
                     <td>
-                        <%-- The print refuses allergies to a reader without _allergy read (CaseManagementPrint.unreadablePrintedSection). --%>
-                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}"
-                                           objectName="_allergy" rights="r" reverse="false">
+                        <c:if test="${page.canPrintAllergies}">
                             <button type="button" class="print-section-toggle" id="imgPrintAllergies" aria-pressed="false"
                                     title="<fmt:message key="encounter.print.title"/>"
                                     data-print-info="printAllergies">
                                 <img alt="<fmt:message key="encounter.togglePrintAllergies.title"/>"
-                                     src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png">
+                                     src="${pageContext.request.contextPath}/encounter/graphics/printer.png">
                             </button>&nbsp;<fmt:message key="encounter.Allergies.title"/>
-                        </security:oscarSec>
+                        </c:if>
                     </td>
                 </tr>
                 <!--  extension point -->

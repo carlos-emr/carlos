@@ -28,11 +28,16 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const JQUERY_PATH = path.join(REPO_ROOT, 'src/main/webapp/library/jquery/jquery-3.7.1.min.js');
 const OSCAR_JS_PATH = path.join(REPO_ROOT, 'src/main/webapp/share/javascript/Oscar.js');
 const FLOWSHEET_MGR_JSP = path.join(REPO_ROOT, 'src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/FlowsheetManager.jsp');
+const FLOWSHEET_MGR_JS = path.join(REPO_ROOT, 'src/main/webapp/js/encounter/flowsheet/carlosFlowsheetManager.js');
 const EFORM_REPORT_JSP = path.join(REPO_ROOT, 'src/main/webapp/WEB-INF/jsp/admin/eformReportTool/eformReportTool.jsp');
+const EFORM_REPORT_JS = path.join(REPO_ROOT, 'src/main/webapp/js/admin/eformReportTool.js');
 const REPORT_INR_JSP = path.join(REPO_ROOT, 'src/main/webapp/WEB-INF/jsp/billing/CA/ON/inr/reportINR.jsp');
+const REPORT_INR_JS = path.join(REPO_ROOT, 'src/main/webapp/js/billing/CA/ON/inr/reportINR.js');
 const NOTE_BROWSER_JSP = path.join(REPO_ROOT, 'src/main/webapp/WEB-INF/jsp/casemgmt/noteBrowser.jsp');
+const NOTE_BROWSER_JS = path.join(REPO_ROOT, 'src/main/webapp/js/casemgmt/noteBrowser.js');
 const SCHEDULE_JSP = path.join(REPO_ROOT, 'src/main/webapp/WEB-INF/jsp/encounter/immunization/Schedule.jsp');
-const CALENDAR_POPUP_JSP = path.join(REPO_ROOT, 'src/main/webapp/WEB-INF/jsp/share/CalendarPopup.jsp');
+const SCHEDULE_JS = path.join(REPO_ROOT, 'src/main/webapp/js/encounter/carlosImmunizationSchedule.js');
+const CALENDAR_POPUP_JS = path.join(REPO_ROOT, 'src/main/webapp/js/share/CalendarPopup.js');
 
 function readRepoFile(filePath) {
   return fs.readFileSync(filePath, 'utf8');
@@ -109,20 +114,25 @@ h.runCheck({
     const jqueryCode = readRepoFile(JQUERY_PATH);
     const oscarJsCode = readRepoFile(OSCAR_JS_PATH);
     const flowsheetMgrSrc = readRepoFile(FLOWSHEET_MGR_JSP);
+    const flowsheetMgrJsSrc = readRepoFile(FLOWSHEET_MGR_JS);
     const eformReportSrc = readRepoFile(EFORM_REPORT_JSP);
+    const eformReportJsSrc = readRepoFile(EFORM_REPORT_JS);
     const reportInrSrc = readRepoFile(REPORT_INR_JSP);
+    const reportInrJsSrc = readRepoFile(REPORT_INR_JS);
     const noteBrowserSrc = readRepoFile(NOTE_BROWSER_JSP);
+    const noteBrowserJsSrc = readRepoFile(NOTE_BROWSER_JS);
     const scheduleSrc = readRepoFile(SCHEDULE_JSP);
-    const calendarPopupSrc = readRepoFile(CALENDAR_POPUP_JSP);
+    const scheduleJsSrc = readRepoFile(SCHEDULE_JS);
+    const calendarPopupSrc = readRepoFile(CALENDAR_POPUP_JS);
 
     // Static regression assertions on the actual modified JSP/JS sources.
     h.assert(!oscarJsCode.includes('eval('), 'Oscar.js must not call eval()');
-    h.assert(!reportInrSrc.includes('eval('), 'reportINR.jsp must not call eval()');
-    h.assert(!scheduleSrc.includes('eval('), 'Schedule.jsp must not call eval()');
-    h.assert(!noteBrowserSrc.includes('.innerHTML ='), 'noteBrowser.jsp must not use innerHTML iframe assembly');
-    h.assert(flowsheetMgrSrc.includes(".text(fs.displayName"), 'FlowsheetManager.jsp must use text-safe DOM builder');
-    h.assert(eformReportSrc.includes(".text(e.name"), 'eformReportTool.jsp must use text-safe DOM builder');
-    h.assert(calendarPopupSrc.includes('targetForm.elements.namedItem('), 'CalendarPopup.jsp must use namedItem()');
+    h.assert(!reportInrSrc.includes('eval(') && !reportInrJsSrc.includes('eval('), 'reportINR.jsp/js must not call eval()');
+    h.assert(!scheduleSrc.includes('eval(') && !scheduleJsSrc.includes('eval('), 'Schedule.jsp/carlosImmunizationSchedule.js must not call eval()');
+    h.assert(!noteBrowserSrc.includes('.innerHTML =') && !noteBrowserJsSrc.includes('.innerHTML ='), 'noteBrowser.jsp/js must not use innerHTML iframe assembly');
+    h.assert(!flowsheetMgrSrc.includes('eval(') && flowsheetMgrJsSrc.includes('.text(fs.displayName'), 'carlosFlowsheetManager.js must use text-safe DOM builder');
+    h.assert(!eformReportSrc.includes('eval(') && eformReportJsSrc.includes('.text(e.name'), 'eformReportTool.js must use text-safe DOM builder');
+    h.assert(calendarPopupSrc.includes('targetForm.elements.namedItem('), 'CalendarPopup.js must use namedItem()');
 
     const { chromium } = require('playwright');
     const launchOptions = { headless: true };
@@ -137,18 +147,17 @@ h.runCheck({
     // 1. FlowsheetManager + eformReportTool safe jQuery DOM rendering (#6608)
     // -------------------------------------------------------------------------
     cancellation.throwIfCancelled();
-    const triggerCellFn = extractFunction(flowsheetMgrSrc, 'triggerCell');
-    const listFlowsheetsFn = extractFunction(flowsheetMgrSrc, 'listFlowsheets')
-      .replace(/<%=request\.getContextPath\(\)%>/g, '/carlos');
-    const listSystemFn = extractFunction(flowsheetMgrSrc, 'listSystemFlowsheets')
-      .replace(/<%=request\.getContextPath\(\)%>/g, '/carlos');
-    const listReportsFn = extractFunction(eformReportSrc, 'listReports')
-      .replace(/\$\{pageContext\.request\.contextPath\}/g, '/carlos')
-      .replace(/\$\{carlos:forJavaScriptBlock\(eformReportRemoveLabel\)\}/g, 'Remove')
-      .replace(/\$\{carlos:forJavaScriptBlock\(eformReportPopulateLabel\)\}/g, 'Populate')
-      .replace(/\$\{carlos:forJavaScriptBlock\(eformReportMarkLatestLabel\)\}/g, 'Mark Latest');
-    const fetchEFormsFn = extractFunction(eformReportSrc, 'fetchEFormsAndOpenDialog')
-      .replace(/\$\{pageContext\.request\.contextPath\}/g, '/carlos');
+    const createRemoveIconFn = extractFunction(flowsheetMgrJsSrc, 'createRemoveIcon');
+    const triggerCellFn = extractFunction(flowsheetMgrJsSrc, 'triggerCell');
+    const listFlowsheetsFn = extractFunction(flowsheetMgrJsSrc, 'listFlowsheets');
+    const listSystemFn = extractFunction(flowsheetMgrJsSrc, 'listSystemFlowsheets');
+    const flowsheetClickStart = flowsheetMgrJsSrc.indexOf("carlosPage.on('click'");
+    const flowsheetClickEnd = flowsheetMgrJsSrc.indexOf('    });', flowsheetClickStart);
+    h.assert(flowsheetClickStart >= 0 && flowsheetClickEnd > flowsheetClickStart,
+      'Could not locate delegated click handler registration in carlosFlowsheetManager.js');
+    const flowsheetClickSrc = flowsheetMgrJsSrc.slice(flowsheetClickStart, flowsheetClickEnd + 7);
+    const listReportsFn = extractFunction(eformReportJsSrc, 'listReports');
+    const fetchEFormsFn = extractFunction(eformReportJsSrc, 'fetchEFormsAndOpenDialog');
 
     await page.setContent(`<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>CARLOS #6878 — Safe DOM Rendering</title>
@@ -173,7 +182,7 @@ h.runCheck({
 </body></html>`);
     await page.addScriptTag({ content: jqueryCode });
 
-    const domResult = await page.evaluate(({ triggerCellSrc, listSystemSrc, listFlowsheetsSrc, listReportsSrc, fetchEFormsSrc }) => {
+    const domResult = await page.evaluate(({ createRemoveIconSrc, triggerCellSrc, listSystemSrc, listFlowsheetsSrc, flowsheetClickSrc, listReportsSrc, fetchEFormsSrc }) => {
       window.__xss = 0;
       window.__editedIds = [];
       window.__deletedIds = [];
@@ -227,24 +236,53 @@ h.runCheck({
         }
       };
 
-      // Evaluate extracted functions from FlowsheetManager.jsp and eformReportTool.jsp (fixed repo sources)
+      // Evaluate extracted functions from carlosFlowsheetManager.js and eformReportTool.js (fixed repo sources)
       // nosemgrep: javascript.browser.security.eval-detected.eval-detected
-      const runSystem = new Function(`${triggerCellSrc}; ${listSystemSrc}; return listSystemFlowsheets;`)();
-      const runClinic = new Function(`${triggerCellSrc}; ${listFlowsheetsSrc}; return listFlowsheets;`)();
-      const runListReports = new Function(`${listReportsSrc}; return listReports;`)();
-      const runFetchEForms = new Function(`${fetchEFormsSrc}; return fetchEFormsAndOpenDialog;`)();
+      const flowsheetSettings = 'const settings = { listSystemUrl: "/carlos/listSystem", listUrl: "/carlos/list" };';
+      const eformSettings = 'const contextPath = "/carlos"; const labels = { remove: "Remove", populate: "Populate", markLatest: "Mark Latest" };';
+      const runSystem = new Function(`${flowsheetSettings} ${triggerCellSrc}; ${listSystemSrc}; return listSystemFlowsheets;`)();
+      const runClinic = new Function(`${flowsheetSettings} ${createRemoveIconSrc}; ${triggerCellSrc}; ${listFlowsheetsSrc}; return listFlowsheets;`)();
+      const runListReports = new Function(`${eformSettings} ${listReportsSrc}; return listReports;`)();
+      const runFetchEForms = new Function(`${eformSettings} ${fetchEFormsSrc}; return fetchEFormsAndOpenDialog;`)();
       runSystem();
       runClinic('clinic');
       runListReports();
       runFetchEForms();
 
-      // Click generated clinic edit link and eForm report remove link to verify handler wiring
-      jQuery('#clinicTable tbody tr td u a').first().trigger('click');
-      jQuery('#listTable tbody tr td a').first().trigger('click');
+      // Wire the real delegated click listener from carlosFlowsheetManager.js with navigation stubs
+      const flowsheetClickHandlers = {};
+      window.carlosPage = {
+        on(type, map) {
+          if (type === 'click') Object.assign(flowsheetClickHandlers, map);
+        },
+      };
+      new Function(
+        'carlosPage',
+        'addNewFlowsheet',
+        'editFlowsheet',
+        'deleteFlowsheet',
+        flowsheetClickSrc
+      )(
+        window.carlosPage,
+        () => {},
+        (id) => { window.__editedIds.push(id); },
+        (id) => { window.__deletedIds.push(id); }
+      );
+      document.addEventListener('click', (ev) => {
+        const control = ev.target.closest('[data-on-click]');
+        if (control && flowsheetClickHandlers[control.dataset.onClick]) {
+          flowsheetClickHandlers[control.dataset.onClick](control, ev);
+        }
+      });
+
+      // Trigger real clicks on clinic edit link and eForm report remove button
+      const clinicEditLink = jQuery('#clinicTable tbody tr td u a').first();
+      clinicEditLink[0].click();
+      jQuery('#listTable tbody tr td button').first().trigger('click');
 
       const injectedImgs = document.querySelectorAll('img[onerror]').length;
       const injectedScripts = document.querySelectorAll('tbody script, select script').length;
-      const renderedText = jQuery('#clinicTable tbody tr td u a').first().text();
+      const renderedText = clinicEditLink.text();
       const renderedTriggerLines = ['systemFsTable', 'clinicTable'].map(id =>
         document.querySelector(`#${id} tbody tr td:nth-child(4)`).innerText.split('\n'));
       const renderedReportName = jQuery('#listTable tbody tr td').eq(1).text();
@@ -265,7 +303,7 @@ h.runCheck({
         removedReportIds: window.__removedReportIds,
         expectedPayload: payload,
       };
-    }, { triggerCellSrc: triggerCellFn, listSystemSrc: listSystemFn, listFlowsheetsSrc: listFlowsheetsFn, listReportsSrc: listReportsFn, fetchEFormsSrc: fetchEFormsFn });
+    }, { createRemoveIconSrc: createRemoveIconFn, triggerCellSrc: triggerCellFn, listSystemSrc: listSystemFn, listFlowsheetsSrc: listFlowsheetsFn, flowsheetClickSrc, listReportsSrc: listReportsFn, fetchEFormsSrc: fetchEFormsFn });
 
     h.assert(domResult.xss === 0, `XSS executed in FlowsheetManager/eformReportTool DOM builder: ${domResult.xss}`);
     h.assert(domResult.injectedImgs === 0, 'Adversarial <img> element was parsed into DOM');
@@ -276,7 +314,7 @@ h.runCheck({
     h.assert(domResult.renderedText === domResult.expectedPayload, 'Literal punctuation/payload text was altered');
     h.assert(domResult.renderedReportName === domResult.expectedPayload, 'eformReportTool listReports altered literal text');
     h.assert(domResult.renderedOptionText === domResult.expectedPayload && domResult.dialogOpened, 'eformReportTool fetchEFormsAndOpenDialog failed');
-    h.assert(domResult.editedIds.length === 1 && domResult.editedIds[0] === 42, 'Edit link click handler did not fire with id=42');
+    h.assert(domResult.editedIds.length === 1 && domResult.editedIds[0] === '42', 'Edit link delegated click handler did not fire with id=42');
     h.assert(domResult.removedReportIds.length === 1 && domResult.removedReportIds[0] === 99, 'Remove report click handler did not fire with id=99');
     if (screenshotDir) {
       await page.screenshot({ path: path.join(screenshotDir, '01-flowsheet-eform-safe-dom.png'), fullPage: true });
@@ -287,16 +325,9 @@ h.runCheck({
     // 2. eval() removal, createElement('iframe'), & Schedule.jsp delegated click (#6644, #6717)
     // -------------------------------------------------------------------------
     cancellation.throwIfCancelled();
-    const jumpMenuFn = extractFunction(reportInrSrc, 'jumpMenu');
-    const buildPreviewIframeFn = extractFunction(noteBrowserSrc, 'buildPreviewIframe');
+    const jumpMenuFn = extractFunction(reportInrJsSrc, 'jumpMenu');
+    const buildPreviewIframeFn = extractFunction(noteBrowserJsSrc, 'buildPreviewIframe');
     const grabEnterFn = extractFunction(oscarJsCode, 'grabEnter');
-    const returnEditFn = extractFunction(scheduleSrc, 'returnEdit')
-      .replace(/<fmt:message key="encounter\.immunization\.Schedule\.msgRefused"\/>/g, 'Refused');
-    const scheduleListenerStart = scheduleSrc.indexOf("document.addEventListener('click', function (ev)");
-    const scheduleListenerEnd = scheduleSrc.indexOf('});', scheduleListenerStart);
-    h.assert(scheduleListenerStart >= 0 && scheduleListenerEnd > scheduleListenerStart,
-      'Could not locate delegated click listener in Schedule.jsp');
-    const scheduleListenerSrc = scheduleSrc.slice(scheduleListenerStart, scheduleListenerEnd + 3);
 
     await page.setContent(`<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>CARLOS #6878 — Safe Dispatch &amp; DOM</title>
@@ -314,15 +345,23 @@ h.runCheck({
   <div class="card"><strong>3. noteBrowser.jsp buildPreviewIframe()</strong>: <span id="iframe-status" class="ok"></span><div id="docdisp" style="margin-top:8px"></div></div>
   <div class="card">
     <strong>4. Schedule.jsp delegated .imm-edit-trigger &amp; frm.elements[]</strong>: <span id="imm-status" class="ok"></span>
-    <form name="immForm">
-      <input type="hidden" name="tdSet0_Row0_Col1_lot" value="" />
-      <span id="tdSet0_Row0_Col1_label"></span>
-      <button type="button" class="imm-edit-trigger" data-node-name="tdSet0_Row0_Col1" data-col-name="Dose 1 &#39;);window.__xss++;//">Edit Cell</button>
-    </form>
+    <div data-start="encounter.immunization.schedule"
+         data-edit-base-url="/carlos/encounter/immunization/ViewScheduleEdit"
+         data-demo-no="1"
+         data-refused-label="Refused">
+      <form name="immForm">
+        <input type="hidden" name="tdSet0_Row0_Col1_lot" value="" />
+        <span id="tdSet0_Row0_Col1_label"></span>
+        <button type="button" class="imm-edit-trigger"
+                data-on-click="encounter.immunization.editDose"
+                data-node-name="tdSet0_Row0_Col1"
+                data-col-name="Dose 1 &#39;);window.__xss++;//">Edit Cell</button>
+      </form>
+    </div>
   </div>
 </body></html>`);
 
-    const dispatchResult = await page.evaluate(({ jumpMenuSrc, buildPreviewSrc, grabEnterSrc, returnEditSrc, scheduleListener }) => {
+    const dispatchResult = await page.evaluate(({ jumpMenuSrc, buildPreviewSrc, grabEnterSrc, scheduleJs }) => {
       window.__xss = 0;
       window.__allowlistedRan = 0;
       window.ReferralScriptAttach1 = function () { window.__allowlistedRan += 1; };
@@ -350,7 +389,7 @@ h.runCheck({
       // 3. buildPreviewIframe: attribute breakout payload safely percent-encoded & DOM-created
       const buildPreviewIframe = new Function(`${buildPreviewSrc}; return buildPreviewIframe;`)();
       const evilDocId = '42" onload="window.__xss++"><img src=x onerror=window.__xss++>';
-      const url2 = '/carlos/documentManager/ManageDocument?method=display&doc_no=' + encodeURIComponent(evilDocId);
+      const url2 = '/carlos/documentManager/ManageDocumentDisplay?doc_no=' + encodeURIComponent(evilDocId);
       const iframe = buildPreviewIframe(url2, { width: 320, height: 60, title: 'Document preview' });
       document.getElementById('docdisp').replaceChildren(iframe);
       const injectedInDisp = document.querySelectorAll('#docdisp img').length;
@@ -358,14 +397,32 @@ h.runCheck({
       document.getElementById('iframe-status').textContent =
         `PASS — single <iframe> created via DOM API, 0 injected nodes, src=${iframeSrc.slice(0, 90)}...`;
 
-      // 4. Schedule.jsp real extracted returnEdit + delegated .imm-edit-trigger listener (zero eval)
+      // 4. carlosImmunizationSchedule.js delegated editDose + returnEdit (zero eval)
       const editCalls = [];
-      const returnEdit = new Function(`${returnEditSrc}; return returnEdit;`)();
-      window.edit = (nodeName, colName) => {
-        editCalls.push({ nodeName, colName });
-        returnEdit(nodeName, '2026-12-06', '', 'LOT-SAFE-2026', '999998', 'Safe note');
+      const clickHandlers = {};
+      window.carlosPage = {
+        start(name, fn) {
+          if (name === 'encounter.immunization.schedule') {
+            fn(document.querySelector('[data-start="encounter.immunization.schedule"]'));
+          }
+        },
+        on(type, map) {
+          if (type === 'click') Object.assign(clickHandlers, map);
+        },
+        opener: () => null,
       };
-      new Function(scheduleListener)();
+      window.open = (url) => {
+        const parsed = new URL(url, window.location.origin);
+        editCalls.push({ nodeName: parsed.searchParams.get('node'), colName: parsed.searchParams.get('name') });
+        window.returnEdit(parsed.searchParams.get('node'), '2026-12-06', '', 'LOT-SAFE-2026', '999998', 'Safe note');
+      };
+      new Function(scheduleJs)();
+      document.addEventListener('click', (ev) => {
+        const btn = ev.target.closest('[data-on-click]');
+        if (btn && clickHandlers[btn.dataset.onClick]) {
+          clickHandlers[btn.dataset.onClick](btn, ev);
+        }
+      });
       document.querySelector('.imm-edit-trigger').click();
       const lotValue = document.forms.immForm.elements.tdSet0_Row0_Col1_lot.value;
       const labelText = document.getElementById('tdSet0_Row0_Col1_label').textContent;
@@ -382,7 +439,7 @@ h.runCheck({
         lotValue,
         labelText,
       };
-    }, { jumpMenuSrc: jumpMenuFn, buildPreviewSrc: buildPreviewIframeFn, grabEnterSrc: grabEnterFn, returnEditSrc: returnEditFn, scheduleListener: scheduleListenerSrc });
+    }, { jumpMenuSrc: jumpMenuFn, buildPreviewSrc: buildPreviewIframeFn, grabEnterSrc: grabEnterFn, scheduleJs: scheduleJsSrc });
 
     h.assert(dispatchResult.xss === 0, `Unexpected XSS execution: ${dispatchResult.xss}`);
     h.assert(dispatchResult.allowlistedRan === 1, 'Allowlisted grabEnter callback did not run');
@@ -398,7 +455,7 @@ h.runCheck({
     console.log('  PASS  eval() removal, DOM iframe creation, and delegated immunization edit');
 
     // -------------------------------------------------------------------------
-    // 3. CSP: sandbox on ManageDocument2Action.display() and CalendarPopup write-back (#6631)
+    // 3. CSP: sandbox on the document viewer and CalendarPopup write-back (#6631)
     // -------------------------------------------------------------------------
     cancellation.throwIfCancelled();
     server = http.createServer((req, res) => {
@@ -461,17 +518,13 @@ h.runCheck({
     h.assert(landed.includes('Meta refresh succeeded'), 'Meta refresh failed under CSP sandbox');
     await linkPage.close();
 
-    // 3c: real extracted CalendarPopup.jsp typeInDate. FormPropertyEncoder's rendered output is checked against
+    // 3c: real extracted CalendarPopup.js typeInDate. FormPropertyEncoder's rendered output is checked against
     // the installed formInvoice and formGrowthChart pages by form-property-encoding-playwright-checks.js.
-    const rawTypeInDateFn = extractFunction(calendarPopupSrc, 'typeInDate');
-    const buildTypeInDateForField = (fieldName) => rawTypeInDateFn
-      .replace(/<%[\s\S]*?if \(formDateBoxTarget\.isPresent\(\)\)[\s\S]*?%>/, '')
-      .replace(/<%= target\.formIndex\(\) %>/g, '0')
-      .replace(/<carlos:encode value='<%= target\.fieldName\(\) %>' context="javaScriptBlock"\/>/g, fieldName)
-      .replace(/<%\s*\}\s*else if \(!urlfrom\.isEmpty\(\)\)[\s\S]*?%>/, '')
-      .replace(/opener\.location\.href[\s\S]*?<%  \}  %>/, '');
-    const typeInDateValidSrc = buildTypeInDateForField('xml_vdate');
-    const typeInDateProtoSrc = buildTypeInDateForField('__proto__');
+    const forbiddenFieldsDecl = calendarPopupSrc.slice(
+      calendarPopupSrc.indexOf('const FORBIDDEN_FIELD_NAMES ='),
+      calendarPopupSrc.indexOf(']);') + 3,
+    );
+    const rawTypeInDateFn = `${forbiddenFieldsDecl}\n${extractFunction(calendarPopupSrc, 'typeInDate')}`;
 
     await page.setContent(`<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>CARLOS #6878 — CalendarPopup Write-back</title>
@@ -494,15 +547,14 @@ h.runCheck({
   </div>
 </body></html>`);
 
-    const formCheck = await page.evaluate(({ validSrc, protoSrc }) => {
+    const formCheck = await page.evaluate(({ fnSrc }) => {
       window.__xss = 0;
       const str_date = "2000\x2F01\x2F01\x22;window.__xss++;\x2F\x2F\x3C\x2Fscript\x3E";
       const fakeOpener = { document };
       const fakeSelf = { closed: 0, close() { this.closed += 1; } };
-      const runValid = new Function('opener', 'self', `${validSrc}; return typeInDate;`)(fakeOpener, fakeSelf);
-      const runProto = new Function('opener', 'self', `${protoSrc}; return typeInDate;`)(fakeOpener, fakeSelf);
-      runValid('2026', '12', '06');
-      runProto('2026', '12', '06');
+      const runTypeInDate = new Function('opener', 'self', `${fnSrc}; return typeInDate;`)(fakeOpener, fakeSelf);
+      runTypeInDate('2026', '12', '06', { formIndex: '0', fieldName: 'xml_vdate' });
+      runTypeInDate('2026', '12', '06', { formIndex: '0', fieldName: '__proto__' });
       document.getElementById('form-status').textContent =
         'PASS — xml_vdate=' + document.forms[0].elements.namedItem('xml_vdate').value
         + ', jsVarLen=' + str_date.length;
@@ -512,7 +564,7 @@ h.runCheck({
         protoPolluted: Object.prototype.hasOwnProperty.call(HTMLFormControlsCollection.prototype, 'value'),
         selfClosed: fakeSelf.closed,
       };
-    }, { validSrc: typeInDateValidSrc, protoSrc: typeInDateProtoSrc });
+    }, { fnSrc: rawTypeInDateFn });
     h.assert(formCheck.xss === 0, 'XSS executed through the CalendarPopup write-back');
     h.assert(formCheck.xmlVdate === '2026-12-06', 'CalendarPopup namedItem write-back failed');
     h.assert(!formCheck.protoPolluted, 'CalendarPopup mutated HTMLFormControlsCollection.prototype.value');

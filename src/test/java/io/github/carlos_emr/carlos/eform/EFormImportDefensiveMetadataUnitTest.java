@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.eform;
 
 import io.github.carlos_emr.carlos.eform.data.EForm;
-import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
@@ -14,6 +13,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mockStatic;
 
@@ -31,7 +31,9 @@ class EFormImportDefensiveMetadataUnitTest {
             zip.write(new byte[]{1,2,3});
             zip.closeEntry();
         }
-        var importer = new EFormExportZip(registrations -> {throw new AssertionError("Invalid metadata reached registration");}) {
+        var importer = new EFormExportZip(_ -> {
+                throw new AssertionError("Invalid metadata reached registration");
+            }) {
             @Override public EForm createEFormFromProperties(Properties properties) {
                 var form = new EForm();
                 form.setFormName(missingName ? null : "FAKE custom metadata");
@@ -39,8 +41,8 @@ class EFormImportDefensiveMetadataUnitTest {
                 return form;
             }
         };
-        try (var folder = mockStatic(ImageUpload2Action.class)) {
-            folder.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
+        try (var folder = mockStatic(EFormImageFolder.class)) {
+            folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             assertThat(importer.importForm(new ByteArrayInputStream(bytes.toByteArray())))
                     .singleElement().asString().contains(missingName ? "no form name" : "no form filename");
         }

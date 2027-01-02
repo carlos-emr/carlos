@@ -25,27 +25,26 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManagerImpl;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
-import io.github.carlos_emr.carlos.test.web.StrutsRouteServlet;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /** Who reaches the episode pages: the real privilege rules over the rows that the seeds give each role. */
 @Tag("integration")
 @Tag("security")
 class EpisodeAccessJspIntegrationTest {
-    private static final String ROUTE = "/WEB-INF/jsp/test-route.jsp";
-
     /** Seeded rights of the roles on the two objects; none of them holds {@code _admin}. */
     private static final Map<String, Map<String, String>> SEEDED = Map.of(
             "doctor", Map.of("_demographic", "x", "_eChart", "x"),
@@ -75,15 +74,7 @@ class EpisodeAccessJspIntegrationTest {
         ReflectionTestUtils.setField(security, "secRoleDao", mock(SecRoleDao.class));
 
         server = JspRenderServer.builder(directory)
-                .jsp(StrutsRouteServlet.results("struts-scheduling.xml", "Episode").values().toArray(String[]::new))
-                .file(ROUTE, "<% pageContext.forward(\"/Episode\"); %>")
-                .servlet("/Episode", new StrutsRouteServlet("struts-scheduling.xml", "Episode", () -> {
-                    Episode2Action action = new Episode2Action();
-                    if ("save".equals(ServletActionContext.getRequest().getParameter("method"))) {
-                        action.setEpisode(submitted());
-                    }
-                    return action;
-                }))
+                .controller(EpisodeController.class, () -> newController(EpisodeController.class))
                 .bean(EpisodeDao.class, episodes)
                 .bean(SecurityInfoManager.class, security)
                 .bean(SecObjPrivilegeDao.class, privileges)
@@ -97,15 +88,6 @@ class EpisodeAccessJspIntegrationTest {
         row.setPrivilege(SEEDED.get(role).get(object));
         row.setPriority(0);
         return row;
-    }
-
-    private static Episode submitted() {
-        Episode episode = new Episode();
-        episode.setDemographicNo(10);
-        episode.setDescription("FAKE episode");
-        episode.setStatus("Current");
-        episode.setStartDateStr("2026-01-02");
-        return episode;
     }
 
     @AfterAll
@@ -132,41 +114,41 @@ class EpisodeAccessJspIntegrationTest {
         });
     }
 
-    private static JspRenderServer.RenderedPage open(String method) throws Exception {
-        return send(server.request(ROUTE).parameter("method", method));
+    private static JspRenderServer.RenderedPage open(String address) throws Exception {
+        return send(server.open(address));
     }
 
     private static JspRenderServer.RenderedPage save() throws Exception {
-        return send(server.request(ROUTE).post().parameter("method", "save"));
+        return send(server.open("/EpisodeSave").post().parameter("description", "FAKE episode")
+                .parameter("status", "Current").parameter("startDate", "2026-01-02"));
     }
 
     private static void assertRefused(JspRenderServer.RenderedPage page) {
-        assertThat(page.failure()).get().extracting(failure -> root(failure))
-                .isInstanceOf(SecurityException.class).extracting(Throwable::getMessage)
-                .isEqualTo("missing required sec object (_eChart)");
-    }
-
-    private static Throwable root(Throwable failure) {
-        return failure.getCause() == null ? failure : root(failure.getCause());
+        assertThat(page.status()).isEqualTo(403);
+        assertThat(page.document().select("#carlos-permission-denied")).hasSize(1);
     }
 
     @Test
     void shouldOpenAndSaveAnEpisode_forADoctorWithoutAdministratorRights() throws Exception {
         role = "doctor";
 
-        assertThat(open("list").assertOk().document().title()).isEqualTo("Episode List");
-        assertThat(open("edit").assertOk().document().title()).isEqualTo("Episode Form");
+        assertThat(open("/Episode").assertOk().document().title()).isEqualTo("Episode List");
+        assertThat(open("/EpisodeEdit").assertOk().document().title()).isEqualTo("Episode Form");
         save().assertOk();
 
-        verify(episodes).persist(any(Episode.class));
+        ArgumentCaptor<Episode> saved = ArgumentCaptor.forClass(Episode.class);
+        verify(episodes).persist(saved.capture());
+        assertThat(saved.getValue().getDemographicNo()).isEqualTo(10);
+        assertThat(saved.getValue().getDescription()).isEqualTo("FAKE episode");
+        assertThat(saved.getValue().getStartDateStr()).isEqualTo("2026-01-02");
     }
 
     @Test
     void shouldRefuseTheEpisodes_forAReceptionistWithoutChartRights() throws Exception {
         role = "receptionist";
 
-        assertRefused(open("list"));
-        assertRefused(open("edit"));
+        assertRefused(open("/Episode"));
+        assertRefused(open("/EpisodeEdit"));
         assertRefused(save());
 
         verifyNoInteractions(episodes);
@@ -176,10 +158,10 @@ class EpisodeAccessJspIntegrationTest {
     void shouldShowButNotSaveAnEpisode_forAReaderOfTheChart() throws Exception {
         role = "FAKE-reader";
 
-        open("list").assertOk();
-        open("edit").assertOk();
+        open("/Episode").assertOk();
+        open("/EpisodeEdit").assertOk();
         clearInvocations(episodes);
-        assertThat(save().failure()).get().extracting(failure -> root(failure)).isInstanceOf(SecurityException.class);
+        assertRefused(save());
 
         verifyNoInteractions(episodes);
     }

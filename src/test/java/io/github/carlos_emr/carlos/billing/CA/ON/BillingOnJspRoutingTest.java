@@ -54,7 +54,8 @@ class BillingOnJspRoutingTest {
                     .toList();
 
             for (Path jspFile : jspFiles) {
-                String content = readJspContent(jspFile);
+                String content = readJspContent(jspFile)
+                        .replaceAll("<carlos:(?:stylesheet|script)\\b[^>]*>", "");
                 assertThat(content)
                         .as("billing ON HTML routes should stay context-aware in %s", jspFile)
                         .doesNotContain("action=\"/billing/")
@@ -72,23 +73,20 @@ class BillingOnJspRoutingTest {
             }
         }
 
-        String billingOn = readJspContent(BILLING_ON_JSP_DIR.resolve("billingON.jsp"));
-        assertThat(billingOn).contains("jQuery.getJSON(ctx + ajaxUrl");
-        assertThat(billingOn).contains("/billing/CA/ON/ViewBillingDigSearchAjax");
-        assertThat(billingOn).contains("/billing/CA/ON/ViewBillingCodeSearchAjax");
-        assertThat(billingOn).doesNotContain("ctx + \"/billing/CA/ON/ViewBillingDigSearchAjax\"");
-        assertThat(billingOn).doesNotContain("ctx + \"/billing/CA/ON/ViewBillingCodeSearchAjax\"");
+        String billingOnJs = readJspContent(Path.of("src/main/webapp/js/billing/CA/ON/billingON.js"));
+        assertThat(billingOnJs).contains("jQuery.getJSON(billingContextPath + ajaxUrl");
+        assertThat(billingOnJs).contains("/billing/CA/ON/ViewBillingDigSearchAjax");
+        assertThat(billingOnJs).contains("/billing/CA/ON/ViewBillingCodeSearchAjax");
+        assertThat(billingOnJs).doesNotContain("billingContextPath + \"/billing/CA/ON/ViewBillingDigSearchAjax\"");
+        assertThat(billingOnJs).doesNotContain("billingContextPath + \"/billing/CA/ON/ViewBillingCodeSearchAjax\"");
 
-        String billingShortcutPg1 = readJspContent(BILLING_ON_JSP_DIR.resolve("billingShortcutPg1.jsp"));
-        assertThat(billingShortcutPg1)
+        String billingShortcutPg1Js = readJspContent(Path.of("src/main/webapp/js/billing/CA/ON/billingShortcutPg1.js"));
+        assertThat(billingShortcutPg1Js)
                 .contains("var billingContextPath =")
                 .contains("self.location.href = billingContextPath + \"/billing\" + a;");
 
-        // reportINR.jsp was refactored from a scriptlet-built `inrBillingAction`
-        // to a ViewModel-supplied `reportInrModel.inrBillingActionUrl` rendered
-        // through `${carlos:forHtmlAttribute(...)}`. The original
-        // /billing/CA/ON/ViewInr* routes are still constructed (now in the
-        // ViewInrReport2Action assembler) and remain context-path-aware.
+        // The addresses that bill the selected rows come from BillingInrReportViewModelAssembler,
+        // which writes the context path in front of them.
         String reportInr = readJspContent(BILLING_ON_JSP_DIR.resolve("inr/reportINR.jsp"));
         assertThat(reportInr).contains("${carlos:forHtmlAttribute(reportInrModel.inrBillingActionUrl)}");
     }

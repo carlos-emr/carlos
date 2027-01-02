@@ -41,4 +41,11 @@ public interface TicklerTextSuggestDao extends AbstractDao<TicklerTextSuggest> {
     public List<TicklerTextSuggest> getActiveTicklerTextSuggests();
 
     public List<TicklerTextSuggest> getInactiveTicklerTextSuggests();
+
+    /**
+     * Offers a stored text or stops to offer it. Nothing else of it is written.
+     *
+     * @return whether there is a text with this number
+     */
+    boolean setActive(Integer id, boolean active);
 }

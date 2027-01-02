@@ -16,13 +16,14 @@
 <% pageContext.setAttribute("pageLocale", LocaleUtils.resolveBundleLocale(request)); %>
 <fmt:setLocale value="${pageLocale}"/>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!doctype html>
 <html lang="${carlos:forHtmlAttribute(pageLocale.language)}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="mobile.consent.title"/></title>
-    <link rel="stylesheet" href="<c:url value='/library/bootstrap/5.3.8/css/bootstrap.min.css'/>">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body>
 <main class="container py-5">

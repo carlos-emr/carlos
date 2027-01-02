@@ -43,13 +43,13 @@ const { masterRecordLink } = require('./lib/master-record-link');
 const { pdfText, requirePoppler } = require('./lib/stored-pdf-documents');
 const { waitForNotePreview } = require('./lib/note-browser-preview');
 const { watchChartPrintDownload } = require('./lib/chart-print-download');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 const TIMEOUT = 20000;
 const PREFERENCE = 'edoc_browser_in_document_report';
 const CRON = '0 15,45 3 * * *';
 
-const isEntry = method => r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
-  && new URLSearchParams(r.request().postData() || '').get('method') === method;
+const isEntry = method => r => isNotePost(r.request(), method);
 
 /**
  * The install's document store. DOCUMENT_DIR names it; RX_FAX_DOCUMENT_DIR, which the
@@ -236,7 +236,7 @@ async function workflow(s) {
     const edited = `${marker} edited`;
     await editor.locator('input[name="docDesc"]').fill(edited);
     const [post] = await Promise.all([
-      editor.waitForResponse(r => new URL(r.url()).pathname.endsWith('/documentManager/addEditDocument') && r.request().method() === 'POST',
+      editor.waitForResponse(r => new URL(r.url()).pathname.endsWith('/documentManager/updateDocument') && r.request().method() === 'POST',
         { timeout: TIMEOUT }),
       editor.locator('input[name="Submit"]').click(),
     ]);
@@ -368,14 +368,14 @@ async function workflow(s) {
     };
     s.context.on('request', listener);
     // Chromium may deliver the download to the opener before the print popup appears.
-    const downloaded = watchChartPrintDownload(s.context, h.appUrl(s.config.baseUrl, '/CaseManagementEntry'), { timeout: TIMEOUT });
+    const downloaded = watchChartPrintDownload(s.context, h.appUrl(s.config.baseUrl, '/CaseManagementEntryPrint'), { timeout: TIMEOUT });
     let popup;
     try {
       [popup] = await Promise.all([notes.waitForEvent('popup', { timeout: TIMEOUT }), notes.locator('#imgPrintEncounter').click()]);
       const download = await downloaded.promise;
       h.assert(download && await download.failure() === null, 'The note print download failed');
       const params = new URL(download.url()).searchParams;
-      h.assert(params.get('method') === 'print' && params.get('demographicNo') === patient && params.get('notes2print') === noteId,
+      h.assert(params.get('demographicNo') === patient && params.get('notes2print') === noteId,
         'The downloaded print was not for the selected patient and note');
       const file = await download.path();
       h.assert(fs.readFileSync(file).subarray(0, 5).toString('latin1') === '%PDF-', 'The note print is not a PDF');

@@ -117,6 +117,14 @@ public interface DxresearchDAO extends AbstractDao<Dxresearch>, CdsExportPatient
 
     public List<Dxresearch> findByDemographicNoResearchCodeAndCodingSystem(Integer demographicNo, String dxresearchCode, String codingSystem);
 
+    /**
+     * The entry as it is stored now, locked until the end of the transaction. Whoever changes an entry and stores the
+     * whole row takes it from here, so that the change of somebody else is kept.
+     *
+     * @return {@code null} if there is no such entry
+     */
+    Dxresearch findForUpdate(Integer id);
+
     public List<dxCodeSearchBean> getQuickListItems(String quickListName);
 
     public List<Object[]> getDataForInrReport(Date fromDate, Date toDate);

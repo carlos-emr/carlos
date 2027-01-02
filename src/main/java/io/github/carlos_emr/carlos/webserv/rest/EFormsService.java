@@ -35,7 +35,7 @@ import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.EFormTo1;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
-import io.github.carlos_emr.carlos.eform.actions.DisplayImage2Action;
+import io.github.carlos_emr.carlos.eform.EFormUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -122,7 +122,7 @@ public class EFormsService extends AbstractServiceImpl
 			return RestResponse.errorResponse("Image directory not available");
 		}
 
-		ArrayList<String> imagesNames = DisplayImage2Action.getFiles(directory, ".*\\.(jpg|jpeg|png|gif)$", null);
+		ArrayList<String> imagesNames = EFormUtil.getFiles(directory, ".*\\.(jpg|jpeg|png|gif)$", null);
 		Collections.sort(imagesNames);
 		return RestResponse.successResponse(imagesNames);
 	}

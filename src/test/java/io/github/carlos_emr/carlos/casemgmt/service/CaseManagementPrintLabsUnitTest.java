@@ -133,7 +133,7 @@ class CaseManagementPrintLabsUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(QueueDocumentLinkDao.class);
         createAndRegisterMock(SecurityInfoManager.class);
         createAndRegisterMock(AllergyDao.class);
-        createAndRegisterMock(CaseManagementManager.class);
+        CaseManagementManager caseManagementManager = createAndRegisterMock(CaseManagementManager.class);
         createAndRegisterMock(NoteService.class);
         createAndRegisterMock(ProgramManager2.class);
         createAndRegisterMock(ProgramManager.class);
@@ -158,7 +158,9 @@ class CaseManagementPrintLabsUnitTest extends CarlosUnitTestBase {
              var merger = mockStatic(ConcatPDF.class)) {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             var day = GregorianCalendar.from(LocalDate.of(2026, 3, 8).atStartOfDay(ZONE));
-            new CaseManagementPrint().doPrint(login, PATIENT, false, new String[0],
+            new CaseManagementPrint(new CaseManagementPrint.Collaborators(
+                    caseManagementManager, null, null, null, null, null, java.util.Map.of(),
+                    () -> null, () -> null, () -> null)).doPrint(login, PATIENT, false, new String[0],
                     false, false, includeLabs, false, false, useRange,
                     useRange ? day : null, useRange ? day : null,
                     request, new ByteArrayOutputStream());

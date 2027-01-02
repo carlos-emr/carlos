@@ -6,12 +6,12 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const jsp = fs.readFileSync(path.join(__dirname,
-  '../src/main/webapp/WEB-INF/jsp/documentManager/attachDocument.jsp'), 'utf8');
-const start = jsp.indexOf('        function toggleSelectAll(');
-const end = jsp.indexOf('        // advisoryIssues', start);
+const js = fs.readFileSync(path.join(__dirname,
+  '../src/main/webapp/js/documentManager/attachDocument.js'), 'utf8');
+const start = js.indexOf('    function toggleSelectAll(');
+const end = js.indexOf('    // advisoryIssues', start);
 assert.ok(start >= 0 && end > start);
-const toggleSelectAll = jsp.slice(start, end);
+const toggleSelectAll = js.slice(start, end);
 
 function picker() {
   const options = [

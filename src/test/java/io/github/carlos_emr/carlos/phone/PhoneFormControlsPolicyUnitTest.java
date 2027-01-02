@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Tag;
@@ -24,14 +25,14 @@ class PhoneFormControlsPolicyUnitTest {
     private static final String JSP = "WEB-INF/jsp/";
     private static final String INCLUDE = "file=\"/WEB-INF/jspf/carlos-phone-input.jspf\"";
     private static final Pattern CONTROL = Pattern.compile("(?is)<input\\b[^>]*>");
-    private static final String PREFERENCE_FAX =
-            "<%=UserPreference2Action.getTextData(prefs, \"pref.\" + UserProperty.FAX)%>";
+    /** Stored by older versions; no page shows or writes them. */
+    private static final Set<String> KEYS_WITHOUT_A_PAGE = Set.of("APPT_CARD_PHONE", "APPT_CARD_FAX", "pref.fax");
 
     @Test
     void shouldMarkEveryFormControl_boundToAContactField() throws IOException {
         for (PhoneField field : PhoneFields.contact()) {
-            if ("APPT_CARD_PHONE".equals(field.key()) || "APPT_CARD_FAX".equals(field.key())) {
-                assertThat(field.formControls()).as("historical fallback key").isEmpty();
+            if (field.key() != null && KEYS_WITHOUT_A_PAGE.contains(field.key())) {
+                assertThat(field.formControls()).as(field.key()).isEmpty();
                 continue;
             }
             assertThat(field.formControls()).as("%s.%s", field.table(), field.label()).isNotEmpty();
@@ -79,10 +80,16 @@ class PhoneFormControlsPolicyUnitTest {
         String toolbar = Files.readString(WEB.resolve(JSP + "eform/eformFloatingToolbar/eform_floating_toolbar.jspf"));
         verifyControl(toolbar, "remoteFaxNumber", "fax", "eForm toolbar");
         assertThat(toolbar).contains("carlos-phone-messages.jspf");
-        for (String renderer : List.of("efmformadd_data.jsp", "efmshowform_data.jsp")) {
-            String page = Files.readString(WEB.resolve(JSP + "eform/" + renderer));
-            assertThat(page).contains("addHeadJavascript(request.getContextPath()+\"/share/javascript/carlosPhoneInput.js\")");
-        }
+        assertThat(Files.readString(WEB.resolve(JSP + "eform/efmformadd_data.jsp")))
+                .contains("EFormRenderedPageAssembler", ".buildNewFormHtml(request)");
+        assertThat(Files.readString(WEB.resolve(JSP + "eform/efmshowform_data.jsp")))
+                .contains("EFormRenderedPageAssembler", ".buildStoredFormHtml(request)");
+        String eformAssembler = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/eform/web/EFormRenderedPageAssembler.java"));
+        assertThat(eformAssembler)
+                .contains("attachSharedAssets(thisEForm, contextPath, false);")
+                .contains("attachSharedAssets(eForm, contextPath, true);")
+                .contains("eForm.addHeadJavascript(contextPath + \"/share/javascript/carlosPhoneInput.js\");");
         assertThat(Files.readString(WEB.resolve(JSP + "administration/index.jsp"))).contains(INCLUDE);
         assertThat(Files.readString(WEB.resolve("js/demographic/field-length-limits.js")))
                 .contains("phone: 40,", "phone2: 40,");
@@ -108,21 +115,16 @@ class PhoneFormControlsPolicyUnitTest {
                 if (retired.matcher(source).find()) violations.add(WEB.relativize(page));
             }
         }
-        Path providers = Path.of("src/main/java/io/github/carlos_emr/carlos/providers/pageUtil");
-        for (String name : List.of("ProEditPhoneNum2Action.java", "ProEditFaxNum2Action.java")) {
-            String action = Files.readString(providers.resolve(name));
-            if (action.contains("Pattern.compile(") || action.contains(".matches(")) violations.add(Path.of(name));
-        }
+        Path preferences = Path.of("src/main/java/io/github/carlos_emr/carlos/provider/service/ProviderPhoneProperties.java");
+        String source = Files.readString(preferences);
+        if (source.contains("Pattern.compile(") || source.contains(".matches(")) violations.add(preferences);
         assertThat(violations).as("Page and provider-specific phone validation").isEmpty();
     }
 
     @Test
     void shouldMatchThePostMigrationCapacity_ofClinicalRecordBoxes() throws IOException {
         var forms = Map.of(
-                "formbchppg1.jsp", List.of("pg1_phone", "pg1_emergContactPhone", "pg1_mdPhone"),
-                "formMentalHealthForm1.jsp", List.of("telephoneNumber", "faxNumber"),
-                "formDischargeSummary.jsp", List.of("phoneNumber1", "phoneNumber2", "phoneNumber3", "phoneNumber4"),
-                "formbcinr.jsp", List.of("c_phone1", "c_phone2", "c_phone3"));
+                "formDischargeSummary.jsp", List.of("phoneNumber1", "phoneNumber2", "phoneNumber3", "phoneNumber4"));
         for (var form : forms.entrySet()) {
             String page = Files.readString(WEB.resolve(JSP + "form/" + form.getKey()));
             for (String name : form.getValue()) {
@@ -130,28 +132,23 @@ class PhoneFormControlsPolicyUnitTest {
                 assertThat(control.results().map(match -> match.group())
                         .filter(tag -> name.equals(attribute(tag, "name"))).toList())
                         .as("%s#%s", form.getKey(), name).singleElement().satisfies(tag ->
-                                assertThat(attribute(tag, "maxlength")).isEqualTo(switch (form.getKey()) {
-                                    case "formMentalHealthForm1.jsp" -> "20";
-                                    case "formDischargeSummary.jsp" -> "30";
-                                    case "formbcinr.jsp" -> "c_phone3".equals(name) ? "20" : "40";
-                                    default -> "40";
-                                }));
+                                assertThat(attribute(tag, "maxlength")).isEqualTo("30"));
             }
         }
     }
 
     @Test
     void shouldAllowClearingRxOverrides_whileProfessionalWorkPhoneRemainsRequired() throws IOException {
-        for (String page : List.of("providerPhone.jsp", "providerFax.jsp")) {
-            String source = Files.readString(WEB.resolve(JSP + "provider/" + page));
-            Matcher input = inputTags(source);
+        String preferences = Files.readString(WEB.resolve(JSP + "provider/providerpreference.jsp"));
+        for (String name : List.of("rxPhone", "faxnumber")) {
+            Matcher input = inputTags(preferences);
             assertThat(input.results().map(match -> match.group())
-                    .filter(tag -> "faxNumber".equals(attribute(tag, "name"))).toList()).as(page)
+                    .filter(tag -> name.equals(attribute(tag, "name"))).toList()).as(name)
                     .singleElement().satisfies(tag ->
                             assertThat(tag).doesNotMatch("(?is).*\\s(?:disabled|readonly|required)\\b.*"));
         }
         String professional = Files.readString(WEB.resolve("js/demographic/professional-contact-editor.js"));
-        assertThat(professional).contains("fieldname == 'pcontact.workPhone' && fieldvalue.length == 0");
+        assertThat(professional).contains("['lastName', 'firstName', 'workPhone'].map(");
     }
 
     @Test
@@ -168,10 +165,8 @@ class PhoneFormControlsPolicyUnitTest {
     }
 
     private Matcher inputTags(String jsp) {
-        // Remove nested server tags before scanning the HTML. The UserPreferences action
-        // writes its name and value as a pair, so the expression is its binding in source.
-        String markup = jsp.replace(PREFERENCE_FAX, "name=\"pref.fax\"")
-                .replaceAll("(?s)<%.*?%>", "")
+        // Remove nested server tags before scanning the HTML.
+        String markup = jsp.replaceAll("(?s)<%.*?%>", "")
                 .replaceAll("(?s)<(?:carlos:encode|fmt:message)\\b[^>]*?/>", "");
         return CONTROL.matcher(markup);
     }

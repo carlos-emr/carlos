@@ -28,6 +28,12 @@
 package io.github.carlos_emr.carlos.oscarLab.ca.all.upload.handlers;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -57,7 +63,6 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 import org.apache.commons.io.IOUtils;
-import org.mockito.MockedStatic;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -207,13 +212,13 @@ class IHAPOIUploadHandlerUnitTest {
             + "</messages></messageSpec>";
 
     /** Runs the upload parse of {@code content}, the caller holding routing mocked; restores DOCUMENT_DIR. */
-    private String upload(IHAPOIHandler handler, String content) throws Exception {
+    private String upload(IHAPOIHandler handler, MessageUploader uploader, String content) throws Exception {
         Path documentDir = Files.createTempDirectory("ihapoi-document-dir");
         Path uploadFile = Files.writeString(documentDir.resolve("ihapoi-batch.xml"), content);
         String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         try {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
-            return handler.parse(null, "qa", uploadFile.toString(), 7, "127.0.0.1");
+            return handler.parse(null, "qa", uploadFile.toString(), 7, "127.0.0.1", uploader, null, null);
         } finally {
             restoreDocumentDir(previousDocumentDir);
             Files.deleteIfExists(uploadFile);
@@ -225,46 +230,40 @@ class IHAPOIUploadHandlerUnitTest {
     @DisplayName("should reject the whole file when a later message is not stored")
     void shouldRejectTheWholeFile_whenALaterMessageIsNotStored() throws Exception {
         IHAPOIHandler handler = new IHAPOIHandler();
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-                MockedStatic<MessageUploader> route = mockStatic(MessageUploader.class)) {
-            route.when(() -> MessageUploader.routeReport(isNull(), eq("qa"), eq("IHAPOI"), anyString(), eq(7)))
-                    .thenAnswer(inv -> "MSH|second".equals(inv.getArgument(3)) ? "" : "success");
+        MessageUploader route = mock(MessageUploader.class);
+        when(route.routeReport(isNull(), eq("qa"), eq("IHAPOI"), anyString(), eq(7)))
+                .thenAnswer(inv -> "MSH|second".equals(inv.getArgument(3)) ? "" : "success");
 
-            // null makes FileUploadCheck roll back the first message and the checksum together.
-            assertThat(upload(handler, FILE_WITH_THREE_MESSAGES)).isNull();
-            assertThat(handler.getRejectionReason()).isEqualTo("IHAPOI message 2 could not be imported.");
-            route.verify(() -> MessageUploader.routeReport(isNull(), anyString(), anyString(), eq("MSH|third"), anyInt()), never());
-            // The rollback removes the stored rows; the handler no longer cleans and commits.
-            route.verify(() -> MessageUploader.clean(anyInt()), never());
-        }
+        // null makes FileUploadCheck roll back the first message and the checksum together.
+        assertThat(upload(handler, route, FILE_WITH_THREE_MESSAGES)).isNull();
+        assertThat(handler.getRejectionReason()).isEqualTo("IHAPOI message 2 could not be imported.");
+        verify(route, never()).routeReport(isNull(), anyString(), anyString(), eq("MSH|third"), anyInt());
+        // The rollback removes the stored rows; the handler no longer cleans and commits.
+        verify(route, never()).clean(anyInt());
     }
 
     @Test
     @DisplayName("should reject the file when the first message throws")
     void shouldRejectTheFile_whenTheFirstMessageThrows() throws Exception {
         IHAPOIHandler handler = new IHAPOIHandler();
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-                MockedStatic<MessageUploader> route = mockStatic(MessageUploader.class)) {
-            route.when(() -> MessageUploader.routeReport(isNull(), eq("qa"), eq("IHAPOI"), anyString(), eq(7)))
-                    .thenThrow(new IllegalStateException("synthetic routing failure"));
+        MessageUploader route = mock(MessageUploader.class);
+        when(route.routeReport(isNull(), eq("qa"), eq("IHAPOI"), anyString(), eq(7)))
+                .thenThrow(new IllegalStateException("synthetic routing failure"));
 
-            assertThat(upload(handler, FILE_WITH_THREE_MESSAGES)).isNull();
-            assertThat(handler.getRejectionReason()).isEqualTo("IHAPOI message 1 could not be imported.");
-            route.verify(() -> MessageUploader.routeReport(isNull(), anyString(), anyString(), anyString(), anyInt()), times(1));
-            route.verify(() -> MessageUploader.clean(anyInt()), never());
-        }
+        assertThat(upload(handler, route, FILE_WITH_THREE_MESSAGES)).isNull();
+        assertThat(handler.getRejectionReason()).isEqualTo("IHAPOI message 1 could not be imported.");
+        verify(route, times(1)).routeReport(isNull(), anyString(), anyString(), anyString(), anyInt());
+        verify(route, never()).clean(anyInt());
     }
 
     @Test
     @DisplayName("should reject a file that cannot be read as an IHAPOI batch, storing nothing")
     void shouldRejectTheFile_whenItIsNotAnIhapoiBatch() throws Exception {
         IHAPOIHandler handler = new IHAPOIHandler();
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-                MockedStatic<MessageUploader> route = mockStatic(MessageUploader.class)) {
-            assertThat(upload(handler, "<messageSpec><messages><message msgId=")).isNull();
-            assertThat(handler.getRejectionReason()).isEqualTo("Invalid IHAPOI file.");
-            route.verify(() -> MessageUploader.routeReport(any(), anyString(), anyString(), anyString(), anyInt()), never());
-        }
+        MessageUploader route = mock(MessageUploader.class);
+        assertThat(upload(handler, route, "<messageSpec><messages><message msgId=")).isNull();
+        assertThat(handler.getRejectionReason()).isEqualTo("Invalid IHAPOI file.");
+        verify(route, never()).routeReport(any(), anyString(), anyString(), anyString(), anyInt());
     }
 
     static Stream<Arguments> filesRepeatingAMessageId() {
@@ -289,100 +288,83 @@ class IHAPOIUploadHandlerUnitTest {
     @DisplayName("should distinguish repeated and missing IDs without storing a partial file")
     void shouldRejectTheFile_whenAMessageRepeatsAnEarlierMessageId(String content, String reason) throws Exception {
         IHAPOIHandler handler = new IHAPOIHandler();
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-                MockedStatic<MessageUploader> route = mockStatic(MessageUploader.class)) {
-            assertThat(upload(handler, content)).isNull();
-            assertThat(handler.getRejectionReason()).isEqualTo(reason);
-            route.verifyNoInteractions();
-        }
+        MessageUploader route = mock(MessageUploader.class);
+        assertThat(upload(handler, route, content)).isNull();
+        assertThat(handler.getRejectionReason()).isEqualTo(reason);
+        verifyNoInteractions(route);
     }
 
     @Test
     void shouldResetTheRejectionReason_whenAFileCannotBeOpenedAfterADuplicate() throws Exception {
         IHAPOIHandler handler = new IHAPOIHandler();
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-                MockedStatic<MessageUploader> route = mockStatic(MessageUploader.class)) {
-            assertThat(upload(handler, FILE_WITH_THREE_MESSAGES.replace("FAKE-C", "FAKE-A"))).isNull();
-            assertThat(handler.getRejectionReason()).contains("repeats the message id");
-            try (var paths = mockStatic(PathValidationUtils.class)) {
-                paths.when(() -> PathValidationUtils.validateExistingDocumentPath(anyString()))
-                        .thenThrow(new SecurityException());
-                paths.when(() -> PathValidationUtils.validateUpload(any(File.class)))
-                        .thenThrow(new SecurityException());
-                assertThat(upload(handler, FILE_WITH_THREE_MESSAGES)).isNull();
-                assertThat(handler.getRejectionReason()).isEqualTo("Invalid IHAPOI file.");
-            }
-            route.verifyNoInteractions();
+        MessageUploader route = mock(MessageUploader.class);
+        assertThat(upload(handler, route, FILE_WITH_THREE_MESSAGES.replace("FAKE-C", "FAKE-A"))).isNull();
+        assertThat(handler.getRejectionReason()).contains("repeats the message id");
+        try (var paths = mockStatic(PathValidationUtils.class)) {
+            paths.when(() -> PathValidationUtils.validateExistingDocumentPath(anyString()))
+                    .thenThrow(new SecurityException());
+            paths.when(() -> PathValidationUtils.validateUpload(any(File.class)))
+                    .thenThrow(new SecurityException());
+            assertThat(upload(handler, route, FILE_WITH_THREE_MESSAGES)).isNull();
+            assertThat(handler.getRejectionReason()).isEqualTo("Invalid IHAPOI file.");
         }
+        verifyNoInteractions(route);
     }
 
     @Test
     void shouldAcceptTheFile_whenOnlyOneMessageHasNoId() throws Exception {
         IHAPOIHandler handler = new IHAPOIHandler();
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-                MockedStatic<MessageUploader> route = mockStatic(MessageUploader.class)) {
-            route.when(() -> MessageUploader.routeReport(isNull(), eq("qa"), eq("IHAPOI"), anyString(), eq(7)))
-                    .thenReturn("success");
-            String single = "<messageSpec><messages><message>MSH|first</message></messages></messageSpec>";
-            assertThat(upload(handler, single)).isEqualTo("success:");
-            assertThat(upload(handler, FILE_WITH_THREE_MESSAGES.replace(" msgId=\"FAKE-B\"", "")))
-                    .isEqualTo("success:FAKE-A,success:,success:FAKE-C");
-            assertThat(handler.getRejectionReason()).isNull();
-        }
+        MessageUploader route = mock(MessageUploader.class);
+        when(route.routeReport(isNull(), eq("qa"), eq("IHAPOI"), anyString(), eq(7))).thenReturn("success");
+        String single = "<messageSpec><messages><message>MSH|first</message></messages></messageSpec>";
+        assertThat(upload(handler, route, single)).isEqualTo("success:");
+        assertThat(upload(handler, route, FILE_WITH_THREE_MESSAGES.replace(" msgId=\"FAKE-B\"", "")))
+                .isEqualTo("success:FAKE-A,success:,success:FAKE-C");
+        assertThat(handler.getRejectionReason()).isNull();
     }
 
     @Test
     @DisplayName("should report every message in file order when all are stored")
     void shouldReportEveryMessageInFileOrder_whenAllAreStored() throws Exception {
         IHAPOIHandler handler = new IHAPOIHandler();
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-                MockedStatic<MessageUploader> route = mockStatic(MessageUploader.class)) {
-            route.when(() -> MessageUploader.routeReport(isNull(), eq("qa"), eq("IHAPOI"), anyString(), eq(7)))
-                    .thenReturn("success");
+        MessageUploader route = mock(MessageUploader.class);
+        when(route.routeReport(isNull(), eq("qa"), eq("IHAPOI"), anyString(), eq(7))).thenReturn("success");
 
-            assertThat(upload(handler, FILE_WITH_THREE_MESSAGES))
-                    .isEqualTo("success:FAKE-A,success:FAKE-B,success:FAKE-C");
-            assertThat(handler.getRejectionReason()).isNull();
-        }
+        assertThat(upload(handler, route, FILE_WITH_THREE_MESSAGES))
+                .isEqualTo("success:FAKE-A,success:FAKE-B,success:FAKE-C");
+        assertThat(handler.getRejectionReason()).isNull();
     }
 
     @Test
     @DisplayName("should refuse a file that holds no messages")
     void shouldRefuseTheFile_whenItHoldsNoMessages() throws Exception {
         IHAPOIHandler handler = new IHAPOIHandler();
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-                MockedStatic<MessageUploader> route = mockStatic(MessageUploader.class)) {
-            assertThat(upload(handler, "   ")).isNull();
-            assertThat(handler.getRejectionReason()).isEqualTo("Invalid IHAPOI file.");
-            route.verifyNoInteractions();
-        }
+        MessageUploader route = mock(MessageUploader.class);
+        assertThat(upload(handler, route, "   ")).isNull();
+        assertThat(handler.getRejectionReason()).isEqualTo("Invalid IHAPOI file.");
+        verifyNoInteractions(route);
     }
 
     @Test
     @DisplayName("should refuse a batch whose messages element holds no message")
     void shouldRefuseTheFile_whenItsBatchHoldsNoMessageElements() throws Exception {
         IHAPOIHandler handler = new IHAPOIHandler();
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-                MockedStatic<MessageUploader> route = mockStatic(MessageUploader.class)) {
-            assertThat(upload(handler, "<messageSpec><messages>none</messages></messageSpec>")).isNull();
-            assertThat(handler.getRejectionReason()).isEqualTo("Invalid IHAPOI file.");
-            route.verifyNoInteractions();
-        }
+        MessageUploader route = mock(MessageUploader.class);
+        assertThat(upload(handler, route, "<messageSpec><messages>none</messages></messageSpec>")).isNull();
+        assertThat(handler.getRejectionReason()).isEqualTo("Invalid IHAPOI file.");
+        verifyNoInteractions(route);
     }
 
     @Test
     @DisplayName("should reject the file when the router returns no audit for a message")
     void shouldRejectTheFile_whenTheRouterReturnsNoAudit() throws Exception {
         IHAPOIHandler handler = new IHAPOIHandler();
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-                MockedStatic<MessageUploader> route = mockStatic(MessageUploader.class)) {
-            route.when(() -> MessageUploader.routeReport(isNull(), eq("qa"), eq("IHAPOI"), anyString(), eq(7)))
-                    .thenReturn(null);
+        MessageUploader route = mock(MessageUploader.class);
+        when(route.routeReport(isNull(), eq("qa"), eq("IHAPOI"), anyString(), eq(7))).thenReturn(null);
 
-            assertThat(upload(handler, FILE_WITH_THREE_MESSAGES)).isNull();
-            assertThat(handler.getRejectionReason()).isEqualTo("IHAPOI message 1 could not be imported.");
-            route.verify(() -> MessageUploader.routeReport(isNull(), anyString(), anyString(), anyString(), anyInt()), times(1));
-        }
+        assertThat(upload(handler, route, FILE_WITH_THREE_MESSAGES)).isNull();
+        assertThat(handler.getRejectionReason()).isEqualTo("IHAPOI message 1 could not be imported.");
+        verify(route, times(1)).routeReport(isNull(), anyString(), anyString(), anyString(), anyInt());
     }
 
     private static void restoreDocumentDir(String previousDocumentDir) {

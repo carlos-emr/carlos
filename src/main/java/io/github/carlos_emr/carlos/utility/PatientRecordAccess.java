@@ -28,7 +28,7 @@ import java.util.Set;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 /**
- * Patient-specific privilege and record-access boundary for chart and registry actions.
+ * Patient-specific privilege and record-access boundary for chart and registry pages.
  *
  * @since 2026-10-24
  */

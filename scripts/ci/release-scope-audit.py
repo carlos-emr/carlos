@@ -37,8 +37,13 @@ def comparison(root, base, head):
 # scripts named by debian/rules so a new build input cannot silently escape.
 RELEASE_BUILD_INPUTS = frozenset({
     "scripts/build/GenerateJdbcRows.java",
+    "scripts/build/GenerateSigCatalogue.java",
     "scripts/build-demo-additive.sh",
     "scripts/check-demo-additive.sh",
+    "scripts/ontario-clinic/browser.js",
+    "scripts/ontario-clinic/requirements.txt",
+    "scripts/ontario-clinic/requirements-audit.txt",
+    "LICENSES/AGPL-3.0-or-later.txt",
     "scripts/schema-contract.py",
     "scripts/check-war-container-apis.py",
     "scripts/ci/check_service_war.py",
@@ -61,8 +66,13 @@ RELEASE_BUILD_INPUTS = frozenset({
 
 
 def runtime_path(path):
-    return (path.startswith(("src/main/", "database/", ".devcontainer/", "local_repo/", "third-party/",
-                            "scripts/ontario-clinic/"))
+    # Match the non-recursive shell globs in debian/rules' stage-demo target.
+    directory, _, name = path.rpartition("/")
+    if directory == "scripts/ontario-clinic" and not name.startswith(".") and name.endswith((".py", ".sql", ".toml")):
+        return True
+    if directory == "docs" and name.startswith("ontario-demo") and name.endswith(".md"):
+        return True
+    return (path.startswith(("src/main/", "database/", ".devcontainer/", "local_repo/", "third-party/"))
             or path.startswith("debian/") and not path.startswith(("debian/assets/tests/", "debian/tests/"))
             or path in ("pom.xml", "package.json", "package-lock.json")
             or path in RELEASE_BUILD_INPUTS)
@@ -92,7 +102,8 @@ def inventory(plan, root=ROOT, head="HEAD"):
     for scope, base in plan["baselines"].items():
         for status, path in comparison(root, base, resolved):
             binding = bindings.get(path)
-            production = runtime_path(path)
+            # The development image copies the whole training directory before generating the database.
+            production = runtime_path(path) or path.startswith("scripts/ontario-clinic/")
             if production and binding is None:
                 missing.add(path)
             rows.append({"scope": scope, "base": base, "head": resolved, "status": status, "path": path,

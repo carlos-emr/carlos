@@ -595,6 +595,32 @@ class IncomingDocUtilUnitTest {
     }
 
     @Test
+    @DisplayName("should omit the server path when deleting a queued PDF fails without recycle bin")
+    void shouldNotExposeServerPath_whenDeletePdfFailsWithRecycleBinOff() throws Exception {
+        CarlosProperties.getInstance().setProperty("INCOMINGDOCUMENT_RECYCLEBIN", "false");
+        File source = queuedPdf("fax.pdf", 1);
+        File unremovable = org.mockito.Mockito.mock(File.class);
+        org.mockito.Mockito.when(unremovable.getPath()).thenReturn(source.getPath());
+        org.mockito.Mockito.when(unremovable.getCanonicalFile()).thenReturn(source.getCanonicalFile());
+        org.mockito.Mockito.when(unremovable.delete()).thenReturn(false);
+
+        try (org.mockito.MockedStatic<io.github.carlos_emr.carlos.utility.PathValidationUtils> validation =
+                org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.utility.PathValidationUtils.class,
+                        org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            validation.when(() -> io.github.carlos_emr.carlos.utility.PathValidationUtils
+                    .validateExistingPath(org.mockito.ArgumentMatchers.argThat(
+                            (File file) -> file != null && source.getPath().equals(file.getPath())),
+                            org.mockito.ArgumentMatchers.any(File.class)))
+                    .thenReturn(unremovable);
+
+            assertThatThrownBy(() -> IncomingDocUtil.DeletePDF("1", "Fax", "fax.pdf"))
+                    .isInstanceOf(Exception.class)
+                    .hasMessage("Error in deleting file: fax.pdf")
+                    .hasMessageNotContaining(incomingRoot.toString());
+        }
+    }
+
+    @Test
     @DisplayName("whole-document recycling preserves an older fax with the same incoming name")
     void shouldPreserveOlderWholeDocument_whenIncomingNameIsReused() throws Exception {
         File source = queuedPdf("fax.pdf", 2);

@@ -35,7 +35,7 @@ import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.stereotype.Service;
 
 /**
  * The other charts a group note was entered in, and replacing the version they show.
@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2026-12-24
  */
+@Service
 public final class GroupNoteCopies {
 
     private final GroupNoteDao links;
@@ -53,17 +54,12 @@ public final class GroupNoteCopies {
     private final CaseManagementManager notes;
     private final SystemPreferencesDao preferences;
 
-    GroupNoteCopies(GroupNoteDao links, SecurityInfoManager security, CaseManagementManager notes,
-                    SystemPreferencesDao preferences) {
+    public GroupNoteCopies(GroupNoteDao links, SecurityInfoManager security, CaseManagementManager notes,
+                           SystemPreferencesDao preferences) {
         this.links = links;
         this.security = security;
         this.notes = notes;
         this.preferences = preferences;
-    }
-
-    static GroupNoteCopies fromContext() {
-        return new GroupNoteCopies(SpringUtils.getBean(GroupNoteDao.class), SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(CaseManagementManager.class), SpringUtils.getBean(SystemPreferencesDao.class));
     }
 
     /**
@@ -74,13 +70,12 @@ public final class GroupNoteCopies {
      * @param programId the program of this chart window
      * @return the number of charts to ask about, 0 for no question
      */
-    public static int chartsToAskAbout(LoggedInInfo login, CaseManagementNote note, String programId) {
+    public int chartsToAskAbout(LoggedInInfo login, CaseManagementNote note, String programId) {
         if (login == null || programId == null || programId.isBlank()
                 || note == null || note.getId() == null || note.getId() <= 0) {
             return 0;
         }
-        SystemPreferencesDao preferences = SpringUtils.getBean(SystemPreferencesDao.class);
-        return isEnabled(preferences) ? fromContext().replaceableCharts(login, note.getId(), programId) : 0;
+        return isEnabled(this.preferences) ? this.replaceableCharts(login, note.getId(), programId) : 0;
     }
 
     /** Counts the linked charts this user may write in; the others keep their version whatever the answer is. */
@@ -139,11 +134,17 @@ public final class GroupNoteCopies {
     }
 
     private boolean mayReplace(LoggedInInfo login, int patient, String programId) {
+        return mayEnterIn(security, notes, login, patient, programId);
+    }
+
+    /** The one rule for entering a group note into another chart and for replacing it there. */
+    static boolean mayEnterIn(SecurityInfoManager security, CaseManagementManager notes, LoggedInInfo login,
+                              int patient, String programId) {
         return security.hasPrivilege(login, "_demographic", "r", String.valueOf(patient))
                 && mayWriteIn(security, notes, login, patient, programId);
     }
 
-    /** The one rule for entering a group note into another chart, replacing it there and withdrawing it. */
+    /** The one rule for withdrawing a group note from another chart. */
     static boolean mayWriteIn(SecurityInfoManager security, CaseManagementManager notes, LoggedInInfo login,
                               int patient, String programId) {
         String target = Integer.toString(patient);

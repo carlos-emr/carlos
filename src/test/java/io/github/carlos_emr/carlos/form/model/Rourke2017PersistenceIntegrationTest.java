@@ -32,6 +32,7 @@ class Rourke2017PersistenceIntegrationTest {
             var answers = new FormBooleanValueDao();
             ReflectionTestUtils.setField(forms, "entityManager", session);
             ReflectionTestUtils.setField(answers, "entityManager", session);
+            ReflectionTestUtils.setField(forms, "formBooleanValueDao", answers);
             spring.when(() -> SpringUtils.getBean(Rourke2017Dao.class)).thenReturn(forms);
             spring.when(() -> SpringUtils.getBean(FormBooleanValueDao.class)).thenReturn(answers);
 

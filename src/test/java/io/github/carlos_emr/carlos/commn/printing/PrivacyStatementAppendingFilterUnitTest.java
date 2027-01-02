@@ -17,6 +17,8 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.FilterConfig;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.http.MappingMatch;
+import io.github.carlos_emr.carlos.app.mvc.PageDispatcherServlet;
 import java.io.PrintWriter;
 import java.io.UnsupportedEncodingException;
 import java.io.Writer;
@@ -29,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletMapping;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -703,6 +706,32 @@ class PrivacyStatementAppendingFilterUnitTest {
             filter.doFilter(request, response, chain);
 
             assertThat(response.getContentAsString()).isEqualTo(body);
+        } finally {
+            props.remove("confidentiality_statement.v1");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({PageDispatcherServlet.NAME + ", false", "default, true"})
+    @DisplayName("should append the statement to files and other servlets, not to a page of the page servlet")
+    void shouldAppendStatement_exceptToAnswersOfThePageServlet(String servlet, boolean appended) throws Exception {
+        io.github.carlos_emr.CarlosProperties props = io.github.carlos_emr.CarlosProperties.getInstance();
+        props.setProperty("confidentiality_statement.v1", "Test confidentiality statement.");
+        try {
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/casemgmt/viewNotes");
+            request.setServletPath("/casemgmt/viewNotes");
+            request.setHttpServletMapping(new MockHttpServletMapping("", "/", servlet, MappingMatch.DEFAULT));
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            String body = "<html><body>notes</body></html>";
+
+            filter.doFilter(request, response, (servletRequest, servletResponse) -> {
+                servletResponse.setContentType("text/html;charset=UTF-8");
+                servletResponse.getWriter().write(body);
+            });
+
+            assertThat(response.getContentAsString()).startsWith(body);
+            assertThat(response.getContentAsString().contains("Test confidentiality statement."))
+                    .as("statement in the answer of the servlet %s", servlet).isEqualTo(appended);
         } finally {
             props.remove("confidentiality_statement.v1");
         }

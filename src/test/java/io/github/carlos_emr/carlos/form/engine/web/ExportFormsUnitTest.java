@@ -21,14 +21,19 @@ package io.github.carlos_emr.carlos.form.engine.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicSetsDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicSets;
+import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportAccessService;
 import io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportWebService;
 import io.github.carlos_emr.carlos.demographic.cdsexport.web.ExportPatientSets;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfTestServices;
@@ -50,12 +55,15 @@ import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -67,6 +75,154 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 @Tag("unit")
 class ExportFormsUnitTest {
+    private static final String ADDRESS = "/form/exportForms";
+
+    @Test
+    void shouldDispatchSelectionAndDownloadSeparately_andReauthorizeTheSameSession() throws Exception {
+        var plan = WebFixture.plan();
+        var run = new History(plan);
+        var web = mock(CdsExportWebService.class);
+        var sets = mock(ExportPatientSets.class);
+        var security = mock(SecurityInfoManager.class);
+        var controller = new ExportFormsController(web, security, sets, run.exports);
+        when(sets.names()).thenReturn(List.of("FAKE group"));
+        when(sets.patients(null, "FAKE group")).thenReturn(List.of(7));
+        when(run.history.form(WebFixture.USER, 7, plan.id())).thenReturn(new ChartForms(List.of(), List.of(), List.of()));
+        try (var pages = PageServletFixture.with(security, ExportFormsController.class, () -> controller)) {
+            var get = pages.signedIn("GET", ADDRESS);
+            when(web.authorize(get, security)).thenReturn(WebFixture.USER);
+            var page = pages.send(get);
+            assertThat(page.getStatus()).isEqualTo(200);
+            assertThat(page.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/form/engine/export-forms.jsp");
+            assertThat(page.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(get.getAttribute("patientSets")).isEqualTo(List.of("FAKE group"));
+            assertThat(get.getAttribute("plans")).isEqualTo(List.of(Map.of("id", plan.id(), "title", plan.title(),
+                    "edition", java.util.Objects.toString(plan.edition(), ""), "formats", List.of())));
+            verifyNoInteractions(run.history, run.forms, run.patients, run.audit);
+
+            var post = pages.request("POST", ADDRESS);
+            post.setSession(get.getSession());
+            post.addParameter("apiVersion", "2");
+            post.addParameter("acknowledged", "yes");
+            post.addParameter("patientSet", "FAKE group");
+            post.addParameter("choice", plan.id() + "/fhir");
+            when(web.authorize(post, security)).thenReturn(WebFixture.USER);
+            var zip = pages.send(post);
+            assertThat(zip.getStatus()).isEqualTo(200);
+            assertThat(zip.getForwardedUrl()).isNull();
+            assertThat(zip.getHeader("Content-Disposition")).isEqualTo("attachment; filename=exports.zip");
+            assertThat(unpack(zip)).containsOnlyKeys("result.txt").containsEntry("result.txt", "records=0\nincompleteCharts=0\n");
+
+            var order = inOrder(web, sets, run.catalog, run.history);
+            order.verify(web).authorize(get, security);
+            order.verify(web).parameters(get, Set.of(), true);
+            order.verify(run.catalog).active();
+            order.verify(sets).names();
+            order.verify(web).authorize(post, security);
+            order.verify(web).parameters(post, Set.of("choice", "patient", "patientSet", "acknowledged",
+                    "includeIncompleteXml", "includeSourceFhir"), false);
+            order.verify(run.catalog).active();
+            order.verify(sets).patients(null, "FAKE group");
+            order.verify(run.history).form(WebFixture.USER, 7, plan.id());
+        }
+    }
+
+    @Test
+    void shouldRefuseUnsignedOrWrongMethodRequests_beforeReadingTheCatalog() throws Exception {
+        var web = mock(CdsExportWebService.class);
+        var sets = mock(ExportPatientSets.class);
+        var security = mock(SecurityInfoManager.class);
+        var exports = mock(FormExportService.class);
+        try (var pages = PageServletFixture.with(security, ExportFormsController.class,
+                () -> new ExportFormsController(web, security, sets, exports))) {
+            for (String method : List.of("GET", "POST")) {
+                assertThat(pages.send(pages.request(method, ADDRESS)).getStatus()).isEqualTo(403);
+            }
+            for (String method : List.of("HEAD", "PUT", "DELETE")) {
+                var refusal = pages.send(pages.signedIn(method, ADDRESS));
+                assertThat(refusal.getStatus()).isEqualTo(405);
+                assertThat(refusal.getHeader("Allow")).isEqualTo("GET, POST");
+                assertThat(refusal.getForwardedUrl()).isNull();
+            }
+            var options = pages.send(pages.signedIn("OPTIONS", ADDRESS));
+            assertThat(options.getStatus()).isEqualTo(200);
+            assertThat(options.getHeader("Allow")).isEqualTo("GET, POST, OPTIONS");
+            assertThat(options.getForwardedUrl()).isNull();
+            var head = pages.send(pages.request("HEAD", ADDRESS));
+            assertThat(head.getStatus()).isEqualTo(405);
+            assertThat(head.getHeader("Allow")).isEqualTo("GET, POST");
+            var query = pages.signedIn("GET", ADDRESS);
+            query.addParameter("patient", "7");
+            var refusal = pages.send(query);
+            assertThat(refusal.getStatus()).isEqualTo(405);
+            assertThat(refusal.getHeader("Allow")).isEqualTo("GET, POST");
+        }
+        verifyNoInteractions(web, sets, exports);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET,403", "POST,403", "GET,503", "POST,503"})
+    void shouldWithholdBothSelectionAndArchive_whenTheLiveOperatorCheckFails(String method, int expected) throws Exception {
+        var access = mock(CdsExportAccessService.class);
+        var web = new CdsExportWebService(access);
+        var sets = mock(ExportPatientSets.class);
+        var security = mock(SecurityInfoManager.class);
+        var exports = mock(FormExportService.class);
+        try (var pages = PageServletFixture.with(security, ExportFormsController.class,
+                () -> new ExportFormsController(web, security, sets, exports))) {
+            var request = pages.signedIn(method, ADDRESS);
+            if (method.equals("POST")) {
+                request.addParameter("apiVersion", "2");
+                request.addParameter("patient", "7");
+                request.addParameter("choice", "fake-visit/fhir");
+                request.addParameter("acknowledged", "yes");
+            }
+            var user = LoggedInInfo.getLoggedInInfoFromSession(request);
+            var account = new Security();
+            account.setSecurityNo(7);
+            user.setLoggedInSecurity(account);
+            when(security.hasPrivilege(user, "_demographic", "r", (String) null)).thenReturn(true);
+            when(security.hasPrivilege(user, "_cds_export", "w", (String) null)).thenReturn(true);
+            when(access.operatorSession(user)).thenThrow(expected == 403
+                    ? new SecurityException("FAKE revoked") : new IllegalStateException("FAKE unavailable"));
+
+            var response = pages.send(request);
+
+            assertThat(response.getStatus()).isEqualTo(expected);
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(response.getHeader("Content-Disposition")).isNull();
+            assertThat(response.getForwardedUrl()).isNull();
+            assertThat(response.getContentAsString()).doesNotContain("FAKE");
+            assertThat(request.getAttribute("plans")).isNull();
+            assertThat(request.getAttribute("patientSets")).isNull();
+            verify(access).operatorSession(user);
+            verifyNoInteractions(sets, exports);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"no,fake-visit/fhir", "yes,fake-visit", "yes,fake-visit/fhir/extra", "yes,absent/pdf",
+            "yes,fake-visit/xml-absent", "yes,fake-visit/other"})
+    void shouldRefuseUnapprovedDisclosures_beforeResolvingPatients(String acknowledged, String choice) throws Exception {
+        var run = new History(WebFixture.plan());
+        var web = mock(CdsExportWebService.class);
+        var sets = mock(ExportPatientSets.class);
+        var request = new MockHttpServletRequest("POST", ADDRESS);
+        request.addParameter("apiVersion", "2");
+        request.addParameter("patient", "7");
+        request.addParameter("acknowledged", acknowledged);
+        request.addParameter("choice", choice);
+        when(web.authorize(request, null)).thenReturn(WebFixture.USER);
+        var response = new MockHttpServletResponse();
+
+        new ExportFormsController(web, null, sets, run.exports).download(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        verifyNoInteractions(sets, run.history, run.forms, run.patients, run.audit);
+    }
+
     @Test
     void shouldRequireFormReadAccessAndPrintAnswers_whenThePlanHasNoRegistrationOrPaper() {
         var sample = WebFixture.plan();
@@ -136,9 +292,10 @@ class ExportFormsUnitTest {
         when(forms.export(user, plan.id(), 7, 1, ref.source())).thenReturn(new ExportedForm(plan, record, WebFixture.ZONE));
         var reports = new CapturedReportService(null, catalog, null,
                 new PdfReportRenderer(HtmlPdfTestServices.newService()), new MessageComposer(), null, null);
-        var action = new ExportForms2Action(null, null, null, catalog, history, forms, reports, null, mock(FormAudit.class));
+        var exports = new FormExportService(catalog, history, forms, reports, null, mock(FormAudit.class));
         var response = new MockHttpServletResponse();
-        action.write(user, plan, format, List.of(9, 7), true, !format.startsWith("xml-"), response);
+        var selection = exports.select(plan.id() + "/" + format, true, !format.startsWith("xml-"));
+        exports.write(user, selection, List.of(9, 7), response.getLocale(), response.getOutputStream());
         verify(forms).export(user, plan.id(), 7, 1, ref.source());
         var files = unpack(response);
         String prefix = format.equals("xml-required") ? "incomplete/" : "";
@@ -187,14 +344,14 @@ class ExportFormsUnitTest {
         final Demographic person = new Demographic();
         final DemographicDao patients = mock(DemographicDao.class);
         final FormPlan active;
-        final ExportForms2Action action;
+        final FormExportService exports;
         final List<HistoryEntry> entries = new java.util.ArrayList<>();
 
         History(FormPlan active) {
             this.active = active;
             when(patients.getDemographicById(7)).thenReturn(person);
             when(catalog.active()).thenReturn(Map.of(active.id(), active));
-            action = new ExportForms2Action(null, null, null, catalog, history, forms, null, patients, audit);
+            exports = new FormExportService(catalog, history, forms, null, patients, audit);
         }
 
         void add(FormPlan saved, String value) throws Exception {
@@ -218,7 +375,8 @@ class ExportFormsUnitTest {
             when(history.form(WebFixture.USER, 7, active.id()))
                     .thenReturn(new ChartForms(List.of(), entries, List.of()));
             var response = new MockHttpServletResponse();
-            action.write(WebFixture.USER, active, "xml-trip", List.of(7), includeIncompleteXml, includeSourceFhir, response);
+            var selection = exports.select(active.id() + "/xml-trip", includeIncompleteXml, includeSourceFhir);
+            exports.write(WebFixture.USER, selection, List.of(7), response.getLocale(), response.getOutputStream());
             return unpack(response);
         }
     }
@@ -247,7 +405,7 @@ class ExportFormsUnitTest {
         var sets = mock(ExportPatientSets.class);
         var request = new MockHttpServletRequest("POST", "/form/exportForms");
         var response = new MockHttpServletResponse();
-        request.addParameter("apiVersion", "1");
+        request.addParameter("apiVersion", "2");
         request.addParameter("choice", plan.id() + "/fhir-xml");
         request.addParameter("acknowledged", "yes");
         request.addParameter("patient", "7");
@@ -255,13 +413,13 @@ class ExportFormsUnitTest {
         request.addParameter("includeSourceFhir", "yes");
         when(web.authorize(request, null)).thenReturn(WebFixture.USER);
         when(sets.patients("7", null)).thenReturn(List.of(7));
-        var action = new ExportForms2Action(web, null, sets, run.catalog, run.history, run.forms, null, run.patients, run.audit);
-        org.apache.struts2.ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
-        try {
-            assertThat(action.execute()).isEqualTo(ExportForms2Action.NONE);
-        } finally {
-            org.apache.struts2.ActionContext.clear();
-        }
+        var controller = new ExportFormsController(web, null, sets, run.exports);
+        controller.download(request, response);
+        assertThat(response.getForwardedUrl()).isNull();
+        assertThat(response.getRedirectedUrl()).isNull();
+        assertThat(response.getContentType()).isEqualTo("application/zip");
+        assertThat(response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=exports.zip");
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         var files = unpack(response);
@@ -345,7 +503,7 @@ class ExportFormsUnitTest {
         var request = new MockHttpServletRequest("POST", "/form/exportForms");
         var response = new MockHttpServletResponse();
         request.setPreferredLocales(List.of(java.util.Locale.CANADA_FRENCH));
-        request.addParameter("apiVersion", "1");
+        request.addParameter("apiVersion", "2");
         request.addParameter("choice", plan.id() + "/xml-trip");
         request.addParameter("acknowledged", "yes");
         request.addParameter("patient", "7");
@@ -353,13 +511,13 @@ class ExportFormsUnitTest {
         else request.addParameter("includeSourceFhir", "yes");
         when(web.authorize(request, null)).thenReturn(WebFixture.USER);
         when(sets.patients("7", null)).thenReturn(List.of(7));
-        var action = new ExportForms2Action(web, null, sets, run.catalog, run.history, run.forms, null, run.patients, run.audit);
-        org.apache.struts2.ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
-        try {
-            assertThat(action.execute()).isEqualTo(ExportForms2Action.NONE);
-        } finally {
-            org.apache.struts2.ActionContext.clear();
-        }
+        var controller = new ExportFormsController(web, null, sets, run.exports);
+        controller.download(request, response);
+        assertThat(response.getForwardedUrl()).isNull();
+        assertThat(response.getRedirectedUrl()).isNull();
+        assertThat(response.getContentType()).isEqualTo("application/zip");
+        assertThat(response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=exports.zip");
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         var files = unpack(response);

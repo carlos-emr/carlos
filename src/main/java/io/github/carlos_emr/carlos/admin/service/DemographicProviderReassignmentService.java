@@ -23,6 +23,10 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class DemographicProviderReassignmentService {
+
+    /** What the provider is for the patients: the most responsible provider, or a member of their care team. */
+    public enum Position { MRP, RESIDENT, NURSE, MIDWIFE }
+
     private final DemographicManager demographics;
     private final ProviderManager2 providers;
     private final SecurityInfoManager security;
@@ -48,7 +52,7 @@ public class DemographicProviderReassignmentService {
     @Transactional
     // FindSecBugs IMPROPER_UNICODE: maps a validated ASCII A-Z range, never a security identity. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Name-range endpoints are restricted to one ASCII A-Z/a-z character before Locale.ROOT case mapping; Unicode input is rejected")
-    public int reassign(LoggedInInfo user, String operation, String oldProvider, String newProvider,
+    public int reassign(LoggedInInfo user, Position position, String oldProvider, String newProvider,
                         String from, String to) {
         if (user == null || !security.hasPrivilege(user, "_admin.misc", "w", null)) {
             throw new SecurityException("missing required sec object (_admin.misc w)");
@@ -65,7 +69,7 @@ public class DemographicProviderReassignmentService {
             throw new IllegalArgumentException("Select existing providers.");
         }
         if (targetValidator.isSiteScoped(user)) {
-            if (!"UpdateMrp".equals(operation) && oldProvider.isEmpty()) {
+            if (position != Position.MRP && oldProvider.isEmpty()) {
                 throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
             }
             if (!oldProvider.isEmpty() && !targetValidator.sharesActiveSiteWith(user, oldProvider)) {
@@ -76,7 +80,7 @@ public class DemographicProviderReassignmentService {
             }
         }
         String regex = "^[" + from.toUpperCase(Locale.ROOT) + "-" + to.toUpperCase(Locale.ROOT) + "]";
-        if ("UpdateMrp".equals(operation)) {
+        if (position == Position.MRP) {
             // The existing form offers "No Provider"; an empty replacement clears the MRP.
             // Its empty source selection historically matches no MRP records.
             if (old == null) return 0;
@@ -94,18 +98,18 @@ public class DemographicProviderReassignmentService {
             }
             return patients.size();
         }
-        List<Integer> ids = switch (operation) {
-            case "UpdateResident" -> demographics.getDemographicNumbersByResidentNumberAndDemographicLastNameRegex(user, oldProvider, regex);
-            case "UpdateNurse" -> demographics.getDemographicNumbersByNurseNumberAndDemographicLastNameRegex(user, oldProvider, regex);
-            case "UpdateMidwife" -> demographics.getDemographicNumbersByMidwifeNumberAndDemographicLastNameRegex(user, oldProvider, regex);
-            default -> throw new IllegalArgumentException("Unknown reassignment operation.");
+        List<Integer> ids = switch (position) {
+            case RESIDENT -> demographics.getDemographicNumbersByResidentNumberAndDemographicLastNameRegex(user, oldProvider, regex);
+            case NURSE -> demographics.getDemographicNumbersByNurseNumberAndDemographicLastNameRegex(user, oldProvider, regex);
+            case MIDWIFE -> demographics.getDemographicNumbersByMidwifeNumberAndDemographicLastNameRegex(user, oldProvider, regex);
+            case MRP -> throw new IllegalStateException("The most responsible provider stands in the patient record");
         };
         // Check every affected patient before modifying even an in-memory entity.
         for (Integer id : ids) requirePatientWrite(user, id);
         if (ids.isEmpty()) return 0;
-        List<DemographicExt> extensions = switch (operation) {
-            case "UpdateResident" -> demographics.getMultipleResidentForDemographicNumbersByProviderNumber(user, ids, oldProvider);
-            case "UpdateNurse" -> demographics.getMultipleNurseForDemographicNumbersByProviderNumber(user, ids, oldProvider);
+        List<DemographicExt> extensions = switch (position) {
+            case RESIDENT -> demographics.getMultipleResidentForDemographicNumbersByProviderNumber(user, ids, oldProvider);
+            case NURSE -> demographics.getMultipleNurseForDemographicNumbersByProviderNumber(user, ids, oldProvider);
             default -> demographics.getMultipleMidwifeForDemographicNumbersByProviderNumber(user, ids, oldProvider);
         };
         for (DemographicExt extension : extensions) {

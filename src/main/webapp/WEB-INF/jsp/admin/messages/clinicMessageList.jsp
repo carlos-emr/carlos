@@ -23,7 +23,7 @@
 --%>
 <%--
     Clinic Messages Administration: list view (Administration > System Management > Clinic Messages).
-    Rendered by ClinicMessage2Action as its "list" result. Full HTML5 document so
+    Shown by ClinicMessageController. Full HTML5 document so
     CsrfGuardScriptInjectionFilter injects the CSRFGuard token handler before </head>/</body>.
 
     @since 2026-12-13
@@ -31,19 +31,8 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<fmt:setBundle basename="oscarResources"/>
-<c:set var="roleName$" value="${sessionScope.userrole},${sessionScope.user}"/>
-<c:set var="canReadClinicMessages" value="${false}"/>
-<security:oscarSec roleName="${roleName$}" objectName="_admin" rights="r"><c:set var="canReadClinicMessages" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="${roleName$}" objectName="_admin.systemMessage" rights="r"><c:set var="canReadClinicMessages" value="${true}"/></security:oscarSec>
-<c:if test="${not canReadClinicMessages}">
-    <c:redirect url="/securityError?type=_admin.systemMessage"/>
-</c:if>
-<c:set var="canWriteClinicMessages" value="${false}"/>
-<security:oscarSec roleName="${roleName$}" objectName="_admin" rights="w"><c:set var="canWriteClinicMessages" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="${roleName$}" objectName="_admin.systemMessage" rights="w"><c:set var="canWriteClinicMessages" value="${true}"/></security:oscarSec>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
@@ -51,7 +40,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title>Clinic Messages</title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/admin/clinicMessages.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
 </head>
 <body class="bg-light">
 <div class="container-fluid py-3">
@@ -61,7 +52,7 @@
             <small class="text-muted">Announcements displayed on the clinic schedule banner until expiry.</small>
         </div>
         <c:if test="${canWriteClinicMessages}">
-            <a class="btn btn-primary btn-sm" href="${pageContext.request.contextPath}/ClinicMessage?method=edit">
+            <a class="btn btn-primary btn-sm" href="${pageContext.request.contextPath}/ClinicMessageEdit">
                 Add Clinic Message
             </a>
         </c:if>
@@ -88,14 +79,14 @@
                 <thead class="table-light">
                 <tr>
                     <th>Message</th>
-                    <c:if test="${multisiteEnabled}">
-                        <th style="width: 160px;">Site</th>
+                    <c:if test="${siteNames != null}">
+                        <th class="clinic-message-col-site">Site</th>
                     </c:if>
-                    <th style="width: 155px;">Created</th>
-                    <th style="width: 155px;">Expires</th>
-                    <th style="width: 95px;">Status</th>
+                    <th class="clinic-message-col-date">Created</th>
+                    <th class="clinic-message-col-date">Expires</th>
+                    <th class="clinic-message-col-status">Status</th>
                     <c:if test="${canWriteClinicMessages}">
-                        <th style="width: 210px;" class="text-end">Actions</th>
+                        <th class="clinic-message-col-actions text-end">Actions</th>
                     </c:if>
                 </tr>
                 </thead>
@@ -103,7 +94,7 @@
                 <c:choose>
                     <c:when test="${empty clinicMessages}">
                         <tr>
-                            <td colspan="${multisiteEnabled ? (canWriteClinicMessages ? 6 : 5) : (canWriteClinicMessages ? 5 : 4)}"
+                            <td colspan="${siteNames != null ? (canWriteClinicMessages ? 6 : 5) : (canWriteClinicMessages ? 5 : 4)}"
                                 class="text-center text-muted py-4">
                                 No clinic messages have been posted.
                             </td>
@@ -112,8 +103,8 @@
                     <c:otherwise>
                         <c:forEach var="item" items="${clinicMessages}">
                             <tr>
-                                <td class="text-break" style="white-space: pre-wrap;">${carlos:forHtml(item.message)}</td>
-                                <c:if test="${multisiteEnabled}">
+                                <td class="text-break clinic-message-body">${carlos:forHtml(item.message)}</td>
+                                <c:if test="${siteNames != null}">
                                     <td>
                                         <c:choose>
                                             <c:when test="${empty item.siteId}">
@@ -140,19 +131,18 @@
                                 <c:if test="${canWriteClinicMessages}">
                                     <td class="text-end text-nowrap">
                                         <a class="btn btn-outline-primary btn-sm"
-                                           href="${pageContext.request.contextPath}/ClinicMessage?method=edit&amp;id=${carlos:forHtmlAttribute(item.id)}">
+                                           href="${pageContext.request.contextPath}/ClinicMessageEdit?id=${carlos:forUriComponent(item.id)}">
                                             Edit
                                         </a>
                                         <c:if test="${item.active}">
-                                            <form action="${pageContext.request.contextPath}/ClinicMessage" method="post" class="d-inline">
-                                                <input type="hidden" name="method" value="expire"/>
+                                            <form action="${pageContext.request.contextPath}/ClinicMessageExpire" method="post" class="d-inline">
                                                 <input type="hidden" name="id" value="${carlos:forHtmlAttribute(item.id)}"/>
                                                 <button type="submit" class="btn btn-outline-warning btn-sm">Expire Now</button>
                                             </form>
                                         </c:if>
-                                        <form action="${pageContext.request.contextPath}/ClinicMessage" method="post" class="d-inline"
-                                              onsubmit="return confirm('Delete this clinic message?');">
-                                            <input type="hidden" name="method" value="delete"/>
+                                        <form action="${pageContext.request.contextPath}/ClinicMessageDelete" method="post" class="d-inline"
+                                              data-on-submit="confirm-submit"
+                                              data-confirm="Delete this clinic message?">
                                             <input type="hidden" name="id" value="${carlos:forHtmlAttribute(item.id)}"/>
                                             <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
                                         </form>

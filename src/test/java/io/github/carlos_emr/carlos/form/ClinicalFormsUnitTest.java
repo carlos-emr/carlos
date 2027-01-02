@@ -37,7 +37,10 @@ class ClinicalFormsUnitTest {
                 assertThat(ClinicalForms.forView(view)).contains(type);
             }
             assertThat(ClinicalForms.forFormClass(type.formClass())).contains(type);
-            assertThat(FrmRecordFactory.ALLOWED_FORM_CLASSES).contains(type.formClass());
+            assertThat(FrmRecordFactory.ALLOWED_FORM_CLASSES.contains(type.formClass())
+                    || FrmRecordFactory.RETIRED_FORM_CLASSES.contains(type.formClass()))
+                    .as("registered in FrmRecordFactory: %s", type.formClass())
+                    .isTrue();
             assertThat(RehabStudyForms.forFormClass(type.formClass())).isEmpty();
         }
 

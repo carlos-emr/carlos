@@ -5,7 +5,6 @@
 package io.github.carlos_emr.carlos.eform;
 
 import io.github.carlos_emr.carlos.eform.data.EForm;
-import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -105,14 +104,14 @@ class EFormExportZipCopyUnitTest {
             assertThat(entries).isEqualTo(3);
         }
         List<EForm> saved = new ArrayList<>();
-        try (var imageFolder = mockStatic(ImageUpload2Action.class);
+        try (var imageFolder = mockStatic(EFormImageFolder.class);
              var forms = mockStatic(EFormUtil.class)) {
-            imageFolder.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
+            imageFolder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             forms.when(() -> EFormUtil.saveEForm(any(EForm.class))).thenAnswer(invocation -> {
                 saved.add(invocation.getArgument(0));
                 return "synthetic-fixture";
             });
-            assertThat(new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(archive.toByteArray()))).isEmpty();
+            assertThat(new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(archive.toByteArray()))).isEmpty();
         }
         assertThat(saved).singleElement().satisfies(form -> {
             assertThat(form.getFormName()).isEqualTo(original.getFormName());
@@ -153,10 +152,10 @@ class EFormExportZipCopyUnitTest {
                 return read;
             }
         };
-        try (var imageFolder = mockStatic(ImageUpload2Action.class);
+        try (var imageFolder = mockStatic(EFormImageFolder.class);
              var forms = mockStatic(EFormUtil.class)) {
-            imageFolder.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
-            assertThatThrownBy(() -> new EFormExportZip(Runnable::run).importForm(failing)).isInstanceOf(IOException.class);
+            imageFolder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
+            assertThatThrownBy(() -> new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(failing)).isInstanceOf(IOException.class);
             forms.verify(() -> EFormUtil.saveEForm(any(EForm.class)), never());
         }
         try (var staging = Files.list(images.resolve("extractFolder"))) {

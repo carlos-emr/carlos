@@ -5,14 +5,14 @@
 Generate the per-form ModSecurity exclusions for clinician prose on the encounter forms.
 
 Reads every form JSP under src/main/webapp/WEB-INF/jsp/form, works out which route each
-form saves through and which `form_class` it posts, collects the names of its free-text
-cells, and writes debian/assets/modsecurity/REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf:
+form saves through, to which other routes its buttons send it ("Print") and which
+`form_class` it posts, collects the names of its free-text cells, and writes debian/assets/modsecurity/REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf:
 one chained rule per (route, form_class) that removes the six CRS content-attack tag
 families that misread prose (SQLi, RCE, PHP injection, protocol, LFI, RFI) from exactly
 those argument names, on POST only. The XSS family stays on: it did not fire on any
 measured prose shape, and legacy views still render some stored text raw.
 
-Why generated: 136 form JSPs carry several hundred distinct free-text names and gain new
+Why generated: the kept encounter form JSPs carry many distinct free-text names and gain new
 ones over time. A hand-written list silently sends a new field back to the front-door 403.
 FormProseWafExclusionRegressionTest re-derives the same table from the JSPs and fails when
 the committed file and the JSPs disagree, so regenerate after editing a form:
@@ -32,16 +32,26 @@ groups, and both are deliberate residuals rather than gaps in the generator:
     "ARGS:value(subjective)" in a ctl action quoted, unquoted and backslash-escaped, so the
     only per-route spelling is impossible; a config-time SecRuleUpdateTargetByTag would
     accept an anchored regex but is NOT route-scoped, and this deployment's policy is one
-    route, one argument. The form cannot submit on this line anyway (its Struts 2 migration
+    route, one argument. The form cannot submit on this line anyway (its migration
     is unfinished, see docs/ui-tests/deb-install-validation.md); when it is restored, give
     its cells names this per-route file can target;
   * row-indexed cells (comment_<%=i%>, descOther<%=i %>): a global ^comment_[0-9]+$ would
     unscore the same-named prescription comment (rx/prescribe.jsp posts comment_<rand>) and
     hand a forged POST to any route a rule-free parameter name. The clean fix is a per-form
-    rename to fixed repeated names, which the save action (keyed by row index) must follow.
+    rename to fixed repeated names, which the save (keyed by row index) must follow.
 
 How a form is resolved:
   * the save route is the <form ... action="..."> whose path is under /form/;
+  * a script of the page that sets another path under /form/ as the action sends the same
+    cells there: "Print" does, to /form/createpdf or to a page of its own. The cells of the
+    pages that do so are exempted there as well, or a text could be saved and not printed.
+    These rules follow those of the save routes. A function that no button calls counts
+    too, so do not keep one. The script files that a page loads are read as well;
+  * an address that cannot be read there stops the generator with the name of the page, because
+    a missing rule would only be noticed as a 403 at a clinic. Write the address out, as
+    form.action = "<%= request.getContextPath() %>/form/...", put a saved one back
+    (saved = form.action; ... form.action = saved), or read it by hand and name it in
+    SAVE_ADDRESSES. Not seen are a form that a script builds itself and a request without a form;
   * the form_class is the hidden <input name="form_class"> — a literal value, or the JSP's
     `String formClass = "..."` assignment when the input renders that variable;
   * a JSP with prose cells but no <form> tag is a page that another JSP includes with
@@ -56,7 +66,8 @@ import sys
 from collections import OrderedDict, defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-FORM_DIR = os.path.join(ROOT, "src", "main", "webapp", "WEB-INF", "jsp", "form")
+WEBAPP = os.path.join(ROOT, "src", "main", "webapp")
+FORM_DIR = os.path.join(WEBAPP, "WEB-INF", "jsp", "form")
 OUTPUT = os.path.join(ROOT, "debian", "assets", "modsecurity",
                       "REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf")
 FIRST_RULE_ID = 1200
@@ -88,18 +99,32 @@ EMBEDDED_TAGS = ("<carlos:encode", "<fmt:message")
 # An attribute name starts only after a non-name character (the tag's attribute text begins
 # with whitespace), so each name character is scanned once even when no "=" follows.
 ATTR_RE = re.compile(r"""(?:^|[^a-zA-Z_:-])([a-zA-Z_:-]++)\s*=\s*("([^"]*)"|'([^']*)')""", re.DOTALL)
+# A script that sends the form to another address: document.forms[0].action = "<%= ... %>/form/createpdf?..."
+ACTION_ASSIGN_RE = re.compile(r"\.action[ \t]*=(?!=)[ \t]*([^;\n]*)")
+ACTION_ROUTE_RE = re.compile(r"""(["'])(?:[^"'\n]*/)?(form/[A-Za-z0-9_]+)(?:\?|\1\s*(?:$|["}]))""")
+# The other ways to give a form or a button an address. None of the forms needs one.
+OTHER_ACTION_RE = re.compile(
+    r"""(?:(?:setAttribute|attr|prop)\(\s*["']action["']\s*,|\[\s*["']action["']\s*\]\s*=(?!=)|"""
+    r"""\.formAction\s*=(?!=)|\sformaction\s*=\s*["'])[^\n]*""", re.IGNORECASE)
+VARIABLE_RE = re.compile(r"[A-Za-z_$][\w$]*")
+OWN_ACTION_RE = re.compile(r"""[\w.$\[\]()"']+\.action""")
+SCRIPT_FILE_RE = re.compile(r"""\bsrc\s*=\s*["'][^\n]*?([\w./-]+\.js)(?:\?[^"'\n]*)?["']""")
+# Addresses that a script puts together or that stand on a button, read by hand:
+# each maps to the route it posts to, or None when it posts to the form's own action or carries no prose.
+SAVE_ADDRESSES = {
+    ("WEB-INF/jsp/form/formselect.jsp", 'formaction="${pageContext.request.contextPath}/form/ShowForms"'): None,
+    ("WEB-INF/jsp/form/formselect.jsp", 'formaction="${pageContext.request.contextPath}/form/HideForms"'): None,
+    ("WEB-INF/jsp/form/formselect.jsp", 'formaction="${pageContext.request.contextPath}/form/MoveFormsUp"'): None,
+    ("WEB-INF/jsp/form/formselect.jsp", 'formaction="${pageContext.request.contextPath}/form/MoveFormsDown"'): None,
+    ("WEB-INF/jsp/form/formselect.jsp", "button.formAction"): None,
+}
 DYNAMIC_RE = re.compile(r"<%|\$\{")
 # The only characters libmodsecurity accepts in a literal ctl target name.
 LITERAL_TARGET_RE = re.compile(r"^[A-Za-z0-9_.\-]+$")
 FORM_CLASS_ASSIGN_RE = re.compile(r'^\s*String\s+formClass\s*=\s*"([^"]+)"', re.MULTILINE)
 # Pages under the form directory whose prose does not post to a /form/ route, and where it
 # goes instead. Listed so the report says what happened to them rather than "SKIPPED".
-NON_FORM_ROUTE_PAGES = {
-    "addRhInjection.jsp": "posts reason/reasonOtherText to /prevention/AddPrevention, "
-                          "covered by rule 1117 in REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf",
-    "pharmaForms/formBPMH.jsp": "posts to /formBPMH. Rule 1146 covers its four fixed clinical text names on POST. "
-                                "Chart names are displayed from the reviewed record",
-}
+NON_FORM_ROUTE_PAGES = {}
 INCLUDE_RE = re.compile(r"""<jsp:include\s+page\s*=\s*["']([^"']+)["']|<%@\s*include\s+file\s*=\s*["']([^"']+)["']""",
                         re.IGNORECASE)
 # A field that lives only inside a comment is not a submittable control, so it must not produce a
@@ -109,10 +134,63 @@ INCLUDE_RE = re.compile(r"""<jsp:include\s+page\s*=\s*["']([^"']+)["']|<%@\s*inc
 # HTML comment opener once the surrounding JSP comment is gone.
 JSP_COMMENT_RE = re.compile(r"<%--.*?--%>", re.DOTALL)
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+SCRIPT_LINE_COMMENT_RE = re.compile(r"^\s*//.*$", re.MULTILINE)
 
 
 def strip_comments(text):
     return HTML_COMMENT_RE.sub(" ", JSP_COMMENT_RE.sub(" ", text))
+
+
+def puts_back(script, value):
+    """Whether the value is a variable that never holds anything but the form's own address, or nothing yet."""
+    if not VARIABLE_RE.fullmatch(value):
+        return False
+    held = re.findall(r"(?:^|[;{}(,]|\b(?:var|let|const)\b)[ \t]*" + re.escape(value) + r"[ \t]*=(?!=)[ \t]*([^;\n]*)",
+                      script, re.MULTILINE)
+    return bool(held) and all(address.strip() in ('""', "''") or OWN_ACTION_RE.fullmatch(address.strip()) for address in held)
+
+
+def scripted_routes(source, name, page=None):
+    """The routes that the scripts of a file set as the action of its form. A browser runs a script
+    that is wrapped in <!-- -->, so only JSP comments and commented script lines are left out. Stops
+    at an address that it cannot read. name is the path of the file under src/main/webapp, page the
+    form that loads it if it is a script file."""
+    script = SCRIPT_LINE_COMMENT_RE.sub(" ", JSP_COMMENT_RE.sub(" ", source))
+    unread = [m.group(0).strip() for m in OTHER_ACTION_RE.finditer(script)
+              if (name, m.group(0).strip()) not in SAVE_ADDRESSES]
+    routes = OrderedDict()
+    for found in OTHER_ACTION_RE.finditer(script):
+        entry = (name, found.group(0).strip())
+        if SAVE_ADDRESSES.get(entry):
+            routes[SAVE_ADDRESSES[entry]] = True
+    for value in (m.group(1).strip() for m in ACTION_ASSIGN_RE.finditer(script)):
+        route = ACTION_ROUTE_RE.match(value)
+        if route:
+            routes["/carlos/" + route.group(2)] = True
+        elif (name, value) in SAVE_ADDRESSES:
+            if SAVE_ADDRESSES[(name, value)]:
+                routes[SAVE_ADDRESSES[(name, value)]] = True
+        elif not puts_back(script, value):
+            unread.append(value)
+    if unread:
+        sys.exit(f"{name}{' (loaded by ' + page + ')' if page else ''}: a script sends the form to an address that cannot be read here: {'; '.join(unread)}\n"
+                 "Without a rule the firewall can refuse the text there that it lets the user save. "
+                 "See \"How a form is resolved\" in this script.")
+    return list(routes)
+
+
+def script_files(source):
+    """The script files that a page loads, as paths under src/main/webapp; one of a jar or of another host is not there."""
+    names = OrderedDict.fromkeys(m.group(1).lstrip("/") for m in SCRIPT_FILE_RE.finditer(JSP_COMMENT_RE.sub(" ", source)))
+    return [name for name in names if os.path.isfile(os.path.join(WEBAPP, name))]
+
+
+def routes_of_scripts(source, page_key):
+    routes = OrderedDict.fromkeys(scripted_routes(source, posixpath.join("WEB-INF/jsp/form", page_key)))
+    for name in script_files(source):
+        with open(os.path.join(WEBAPP, name), encoding="utf-8", errors="replace") as script:
+            routes.update(OrderedDict.fromkeys(scripted_routes(script.read(), name, page_key)))
+    return list(routes)
 
 
 def attrs(raw):
@@ -197,9 +275,11 @@ def include_key(page_key, target):
 
 
 def analyse(path, page_key):
-    with open(path, encoding="utf-8", errors="replace") as source:
-        text = strip_comments(source.read())
+    with open(path, encoding="utf-8", errors="replace") as page:
+        source = page.read()
+    text = strip_comments(source)
     info = {"route": None, "form_class": None, "names": [], "dynamic": [], "has_form": False,
+            "scripted": routes_of_scripts(source, page_key),
             "includes": [include_key(page_key, m.group(1) or m.group(2)) for m in INCLUDE_RE.finditer(text)]}
     for tag, raw in find_tags(text):
         a = attrs(raw)
@@ -235,17 +315,19 @@ def analyse(path, page_key):
 
 
 def resolve(f, infos, includers, depth=0):
-    """(route, form_class) a page's cells are posted under, following jsp:include upwards."""
+    """(save route, form_class, other routes) a page's cells are posted under, following jsp:include upwards."""
     info = infos[f]
     if info["route"] is not None:
         form_class = info["form_class"]
+        scripted = OrderedDict.fromkeys(info["scripted"])
         for page in info["includes"]:
-            if form_class is None and page in infos:
-                form_class = infos[page]["form_class"]
-        return info["route"], form_class
+            if page in infos:
+                form_class = infos[page]["form_class"] if form_class is None else form_class
+                scripted.update(OrderedDict.fromkeys(infos[page]["scripted"]))
+        return info["route"], form_class, [route for route in scripted if route != info["route"]]
     if not info["has_form"] and f in includers and depth < 5:
         return resolve(includers[f], infos, includers, depth + 1)
-    return None, None
+    return None, None, []
 
 
 def collect():
@@ -261,6 +343,7 @@ def collect():
             if page in infos and infos[page]["route"] is None:
                 includers[page] = f
     groups = OrderedDict()   # (route, form_class) -> ordered names
+    saves = set()            # the keys of groups that save a form
     report = []
     for f in files:
         info = infos[f]
@@ -275,15 +358,17 @@ def collect():
             continue
         if not info["names"]:
             continue
-        route, form_class = resolve(f, infos, includers)
+        route, form_class, others = resolve(f, infos, includers)
         if route is None:
             report.append(f"SKIPPED {f}: prose cells but no /form/ save route ({len(info['names'])} names)")
             continue
-        groups.setdefault((route, form_class), [])
-        for n in info["names"]:
-            if n not in groups[(route, form_class)]:
-                groups[(route, form_class)].append(n)
-    ordered = OrderedDict(sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][1] or "")))
+        saves.add((route, form_class))
+        targets = [route, *others]
+        for target in targets:
+            names = groups.setdefault((target, form_class), [])
+            names.extend(n for n in info["names"] if n not in names)
+    # The save routes first, so that a new print button moves no rule id of theirs.
+    ordered = OrderedDict(sorted(groups.items(), key=lambda kv: (kv[0] not in saves, kv[0][0], kv[0][1] or "")))
     return ordered, report
 
 
@@ -310,8 +395,9 @@ def render(groups):
                "# save. See rule 1010 in REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf for the\n"
                "# rule ids and tag families involved; the treatment here is the same,\n"
                "# per argument, per route, and additionally per form.\n#\n"
-               "# Each rule below is keyed on the save route, POST, and — for the generic\n"
-               "# route — the form's own form_class parameter, so a discharge summary field name is\n"
+               "# Each rule below is keyed on the route that saves the form, or that a script of\n"
+               "# the page sends it to instead (\"Print\"), on POST, and — for the generic\n"
+               "# routes — the form's own form_class parameter, so a discharge summary field name is\n"
                "# exempt only when a discharge summary is being saved. The targets are the form's\n"
                "# <textarea> cells and the single-line inputs whose names mark them as\n"
                "# narrative boxes (see the generator's PROSE_INPUT_NAME); dates, codes,\n"
@@ -324,14 +410,28 @@ def render(groups):
                "# the CRS content-attack rules are phase 2 as well, and this file loads\n"
                "# before them, so the exclusions still apply first. Route-only rules stay\n"
                "# phase 1 like the rest of the BEFORE-CRS exclusions.")
+    merged = OrderedDict()
+    for (route, form_class), names in groups.items():
+        if route.startswith("/carlos/form/"):
+            merged.setdefault((form_class, tuple(names)), []).append(route[len("/carlos/form/"):])
+        else:
+            merged.setdefault((form_class, tuple(names), route), []).append(route)
     rule_id = FIRST_RULE_ID
     total = 0
-    for (route, form_class), names in groups.items():
+    for key, targets in merged.items():
+        form_class, names_tuple = key[0], key[1]
+        names = list(names_tuple)
         total += len(names)
-        label = f"{route} form_class={form_class}" if form_class else route
+        if len(key) == 2:
+            route_regex = f"/carlos/form/(?:{'|'.join(targets)})" if len(targets) > 1 else f"/carlos/form/{targets[0]}"
+            label_route = route_regex
+        else:
+            route_regex = re.escape(targets[0])
+            label_route = targets[0]
+        label = f"{label_route} form_class={form_class}" if form_class else label_route
         out.append(f"\n# {rule_id}: {label} ({len(names)} free-text cells)")
         phase = 2 if form_class else 1
-        lines = [f'SecRule REQUEST_URI "@rx ^{re.escape(route)}(?:[;?]|$)" \\',
+        lines = [f'SecRule REQUEST_URI "@rx ^{route_regex}(?:[;?]|$)" \\',
                  f'    "id:{rule_id},phase:{phase},pass,nolog,chain"',
                  '    SecRule REQUEST_METHOD "@streq POST" \\']
         if form_class:

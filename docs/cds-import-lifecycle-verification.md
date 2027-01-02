@@ -22,7 +22,7 @@ program and facility, merge disabled, and provider-name matching disabled. The
 last setting deliberately differs from the form's checked default.
 
 1. The genuine isolated Nginx listener18085 forwards through an owned streaming
-   relay18086 to native Tomcat. The relay forwards the exact armed contract-2
+   relay18086 to native Tomcat. The relay forwards the exact armed contract-3
    submit unchanged once and withholds only its verified native202 response.
    SQL must prove a native patient/note, nonzero checkpoints, pending units and
    a hold before the real Nginx15-second read timeout produces504, and again

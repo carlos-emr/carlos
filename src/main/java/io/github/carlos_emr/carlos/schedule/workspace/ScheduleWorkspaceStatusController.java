@@ -1,0 +1,171 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.schedule.workspace;
+
+import java.io.IOException;
+import java.util.function.Supplier;
+
+import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Controller;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionException;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService.TransitionResult;
+import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.DatabaseWriteConflict;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+
+/**
+ * Advances an appointment's status from the Schedule Workspace ({@code POST
+ * /schedule/workspace/status}, #7452): the click on a cell's status icon, as on the legacy day sheet.
+ *
+ * <p>The page sends what it drew: the appointment and its version, its provider column, the status it
+ * showed and the next status it offered. {@link AppointmentStatusTransitionService} locks the row and
+ * refuses the change unless all of those still hold, so a stale page never overwrites a newer status,
+ * nor changes a visit that has been moved to another time since; it
+ * archives the old row, checks the caller's write access to the patient, and publishes the change
+ * after the commit.</p>
+ *
+ * <p>The change is held to what the workspace draws for the caller, as a move is
+ * ({@link ScheduleMoveValidator}): the submitted column and the locked appointment's authoritative
+ * provider must be ones the caller may open ({@link ScheduleResourceResolver#mayView}), and the
+ * locked appointment's program and site ones the view draws ({@link ScheduleSiteScope#shows}). An
+ * appointment outside that view is refused before its patient access, version or status is checked,
+ * even when its number, provider and status are known and the caller may write its patient.</p>
+ *
+ * <p>POST only (405 otherwise), {@code _appointment w}. Answers 200 with the stored status, 400 for
+ * malformed fields, 403 without access to the patient or outside the caller's schedule, 404 for a
+ * missing appointment, 409 when the status or provider changed since the page drew it, and 422 when
+ * the offered status is no longer the configured next one.</p>
+ *
+ * @since 2026-12-21
+ */
+@Controller
+public class ScheduleWorkspaceStatusController {
+
+    private static final Logger LOGGER = MiscUtils.getLogger();
+
+    private final SecurityInfoManager securityInfoManager;
+    private final AppointmentStatusTransitionService transitions;
+    private final ScheduleWorkspaceSettingsLoader settingsLoader;
+    private final ScheduleResourceResolver resourceResolver;
+    private final ScheduleViewContextLoader viewContextLoader;
+
+    /**
+     * @param securityInfoManager checks the caller's {@code _appointment} write privilege, and for an ER clerk
+     * @param transitions         locks the appointment, checks the page's view of it and stores the
+     *                            next status
+     * @param settingsLoader      the caller's schedule settings
+     * @param resourceResolver    the providers and sites the caller's workspace draws
+     * @param viewContextLoader   the session's site and schedule view, read as one snapshot
+     */
+    public ScheduleWorkspaceStatusController(SecurityInfoManager securityInfoManager,
+                                         AppointmentStatusTransitionService transitions,
+                                         ScheduleWorkspaceSettingsLoader settingsLoader,
+                                         ScheduleResourceResolver resourceResolver,
+                                         ScheduleViewContextLoader viewContextLoader) {
+        this.securityInfoManager = securityInfoManager;
+        this.transitions = transitions;
+        this.settingsLoader = settingsLoader;
+        this.resourceResolver = resourceResolver;
+        this.viewContextLoader = viewContextLoader;
+    }
+
+    /**
+     * Validates the posted change and stores it, writing the JSON answer or error status itself.
+     *
+     * @throws SecurityException without a session or the {@code _appointment} write privilege, and for an ER clerk
+     * @throws IOException       if writing the response fails
+     */
+    @PostMapping("/schedule/workspace/status")
+    @RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
+    public void changeStatus(@Valid @ModelAttribute ScheduleStatusForm form, BindingResult problems, LoggedInInfo loggedInInfo,
+            HttpServletRequest request, HttpServletResponse response) throws IOException {
+        ScheduleViewRoute.refuseErClerk(securityInfoManager, loggedInInfo);
+        if (problems.hasErrors()) {
+            ScheduleJson.error(response, HttpServletResponse.SC_BAD_REQUEST, "badRequest");
+            return;
+        }
+
+        // The scope a move is held to: the column must be one the caller may open, and the locked
+        // row's program, site and authoritative provider ones the view draws (asked under the lock,
+        // so a row belonging to or moved into a restricted column is refused before version or status
+        // checks).
+        ScheduleRangeComposer.ViewContext view = viewContextLoader.load(request, loggedInInfo.getLoggedInProviderNo());
+        ScheduleWorkspaceSettings settings = settingsLoader.load(loggedInInfo.getLoggedInProviderNo())
+                .withMyGroupNo(view.group());
+        ScheduleSiteScope sites = resourceResolver.siteScope(loggedInInfo, view.rememberedSite(), settings.multisites());
+        if (!resourceResolver.mayView(loggedInInfo, settings, sites, view.mobile(), form.providerNo())) {
+            ScheduleJson.error(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
+            return;
+        }
+
+        TransitionResult result;
+        try {
+            result = store(() -> transitions.transition(form.appointmentNo(), form.providerNo(), form.currentStatus(),
+                    form.nextStatus(), loggedInInfo.getLoggedInProviderNo(), loggedInInfo, form.editVersion(),
+                    appointment -> inScope(loggedInInfo, settings, sites, view.mobile(), form.providerNo(), appointment)));
+        } catch (SecurityException | io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException _) {
+            ScheduleJson.error(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
+            return;
+        } catch (AppointmentStatusTransitionException refused) {
+            switch (refused.getReason()) {
+                case APPOINTMENT_NOT_FOUND -> ScheduleJson.error(response, HttpServletResponse.SC_NOT_FOUND, "notFound");
+                case STALE_VERSION, STALE_STATUS, PROVIDER_MISMATCH -> ScheduleJson.error(response, HttpServletResponse.SC_CONFLICT, "stale");
+                default -> ScheduleJson.error(response, 422, "invalidTransition");
+            }
+            return;
+        }
+        ScheduleJson.write(response, HttpServletResponse.SC_OK, new StatusDto(result.providerNo(),
+                result.appointmentStatus()));
+    }
+
+    /**
+     * Stores the change, once more when the database ended the first transaction to resolve a conflict
+     * with another one, as for a move ({@link ScheduleWorkspaceMoveController}): a colleague's save of the
+     * same appointment between this transaction's first read and its lock. That transaction stored
+     * nothing, and the second one checks the stored status again, so an appointment that has another
+     * status by now is refused as stale, not overwritten.
+     */
+    private static TransitionResult store(Supplier<TransitionResult> transition) {
+        try {
+            return transition.get();
+        } catch (RuntimeException failure) {
+            if (!DatabaseWriteConflict.isConflict(failure)) {
+                throw failure;
+            }
+            LOGGER.info("Schedule status change ended by a database conflict; storing it again");
+            return transition.get();
+        }
+    }
+
+    private boolean inScope(LoggedInInfo loggedInInfo, ScheduleWorkspaceSettings settings, ScheduleSiteScope sites,
+                            boolean mobile, String submittedProviderNo, Appointment appointment) {
+        if (!ScheduleRangeComposer.drawsProgram(appointment) || !sites.shows(appointment.getLocation())) {
+            return false;
+        }
+        String actualProviderNo = appointment.getProviderNo();
+        return actualProviderNo != null && (submittedProviderNo.equals(actualProviderNo)
+                || resourceResolver.mayView(loggedInInfo, settings, sites, mobile, actualProviderNo));
+    }
+
+    /**
+     * The stored status.
+     *
+     * @param providerNo the appointment's provider
+     * @param status     its status now
+     */
+    record StatusDto(String providerNo, String status) {
+    }
+}

@@ -73,9 +73,8 @@ class AppointmentUtilUnitTest extends CarlosUnitTestBase {
     private OscarAppointmentDao appointmentDao;
 
     @BeforeEach
-    void registerAppointmentDao() {
+    void createAppointmentDao() {
         appointmentDao = mock(OscarAppointmentDao.class);
-        registerMock(OscarAppointmentDao.class, appointmentDao);
     }
 
     /**
@@ -95,7 +94,7 @@ class AppointmentUtilUnitTest extends CarlosUnitTestBase {
             "2147483648", "99999999999"})
         @DisplayName("should return the sentinel without a lookup")
         void shouldReturnNone_forInputThatIdentifiesNoPatient(String demographicNo) {
-            assertThat(AppointmentUtil.getNextAppointment(demographicNo)).isEqualTo(NONE);
+            assertThat(AppointmentUtil.getNextAppointment(demographicNo, appointmentDao)).isEqualTo(NONE);
 
             verifyNoInteractions(appointmentDao);
         }
@@ -111,7 +110,7 @@ class AppointmentUtilUnitTest extends CarlosUnitTestBase {
             when(appointmentDao.findNextAppointmentDates(anyCollection()))
                 .thenReturn(Map.of(DEMOGRAPHIC_NO, date(2026, Calendar.JULY, 15)));
 
-            assertThat(AppointmentUtil.getNextAppointment(String.valueOf(DEMOGRAPHIC_NO)))
+            assertThat(AppointmentUtil.getNextAppointment(String.valueOf(DEMOGRAPHIC_NO), appointmentDao))
                 .isEqualTo("2026-07-15");
             assertThat(requestedIds()).containsExactly(DEMOGRAPHIC_NO);
         }
@@ -122,7 +121,7 @@ class AppointmentUtilUnitTest extends CarlosUnitTestBase {
             when(appointmentDao.findNextAppointmentDates(anyCollection()))
                 .thenReturn(Map.of(DEMOGRAPHIC_NO, date(2026, Calendar.JULY, 15)));
 
-            assertThat(AppointmentUtil.getNextAppointment("  " + DEMOGRAPHIC_NO + "  "))
+            assertThat(AppointmentUtil.getNextAppointment("  " + DEMOGRAPHIC_NO + "  ", appointmentDao))
                 .isEqualTo("2026-07-15");
             assertThat(requestedIds()).containsExactly(DEMOGRAPHIC_NO);
         }
@@ -132,7 +131,7 @@ class AppointmentUtilUnitTest extends CarlosUnitTestBase {
         void shouldReturnNone_whenNoAppointmentExists() {
             when(appointmentDao.findNextAppointmentDates(anyCollection())).thenReturn(Map.of());
 
-            assertThat(AppointmentUtil.getNextAppointment(String.valueOf(DEMOGRAPHIC_NO)))
+            assertThat(AppointmentUtil.getNextAppointment(String.valueOf(DEMOGRAPHIC_NO), appointmentDao))
                 .isEqualTo(NONE);
             assertThat(requestedIds()).containsExactly(DEMOGRAPHIC_NO);
         }
@@ -148,7 +147,7 @@ class AppointmentUtilUnitTest extends CarlosUnitTestBase {
             when(appointmentDao.findNextAppointmentDates(anyCollection()))
                 .thenThrow(new IllegalStateException("lookup failed"));
 
-            assertThatThrownBy(() -> AppointmentUtil.getNextAppointment(String.valueOf(DEMOGRAPHIC_NO)))
+            assertThatThrownBy(() -> AppointmentUtil.getNextAppointment(String.valueOf(DEMOGRAPHIC_NO), appointmentDao))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("lookup failed");
         }
@@ -169,7 +168,7 @@ class AppointmentUtilUnitTest extends CarlosUnitTestBase {
                 .thenReturn(Map.of(DEMOGRAPHIC_NO, date(2026, Calendar.JULY, 15)));
 
             Map<Integer, String> nextAppointments =
-                AppointmentUtil.getNextAppointments(Arrays.asList(DEMOGRAPHIC_NO, OTHER_DEMOGRAPHIC_NO));
+                AppointmentUtil.getNextAppointments(Arrays.asList(DEMOGRAPHIC_NO, OTHER_DEMOGRAPHIC_NO), appointmentDao);
 
             assertThat(nextAppointments)
                 .containsEntry(DEMOGRAPHIC_NO, "2026-07-15")
@@ -182,7 +181,7 @@ class AppointmentUtilUnitTest extends CarlosUnitTestBase {
         void shouldDeduplicateIds_whenTheSamePatientRepeats() {
             when(appointmentDao.findNextAppointmentDates(anyCollection())).thenReturn(Map.of());
 
-            AppointmentUtil.getNextAppointments(Arrays.asList(DEMOGRAPHIC_NO, DEMOGRAPHIC_NO, null));
+            AppointmentUtil.getNextAppointments(Arrays.asList(DEMOGRAPHIC_NO, DEMOGRAPHIC_NO, null), appointmentDao);
 
             assertThat(requestedIds()).containsExactly(DEMOGRAPHIC_NO);
         }
@@ -193,7 +192,7 @@ class AppointmentUtilUnitTest extends CarlosUnitTestBase {
             when(appointmentDao.findNextAppointmentDates(anyCollection())).thenReturn(Map.of());
 
             Map<Integer, String> nextAppointments =
-                AppointmentUtil.getNextAppointments(Arrays.asList(DEMOGRAPHIC_NO, 0, -1));
+                AppointmentUtil.getNextAppointments(Arrays.asList(DEMOGRAPHIC_NO, 0, -1), appointmentDao);
 
             assertThat(nextAppointments)
                 .containsEntry(DEMOGRAPHIC_NO, NONE)
@@ -207,7 +206,7 @@ class AppointmentUtilUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should answer only invalid ids without querying the database")
         void shouldReturnNone_withoutLookupWhenAllIdsInvalid() {
-            assertThat(AppointmentUtil.getNextAppointments(Arrays.asList(null, 0, -1)))
+            assertThat(AppointmentUtil.getNextAppointments(Arrays.asList(null, 0, -1), appointmentDao))
                 .containsOnlyKeys(0, -1)
                 .containsEntry(0, NONE)
                 .containsEntry(-1, NONE);
@@ -217,9 +216,9 @@ class AppointmentUtilUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should return an empty map without a lookup when there is nothing to look up")
         void shouldReturnEmptyMap_forNoUsableIds() {
-            assertThat(AppointmentUtil.getNextAppointments(null)).isEmpty();
-            assertThat(AppointmentUtil.getNextAppointments(Collections.emptyList())).isEmpty();
-            assertThat(AppointmentUtil.getNextAppointments(Collections.singletonList(null))).isEmpty();
+            assertThat(AppointmentUtil.getNextAppointments(null, appointmentDao)).isEmpty();
+            assertThat(AppointmentUtil.getNextAppointments(Collections.emptyList(), appointmentDao)).isEmpty();
+            assertThat(AppointmentUtil.getNextAppointments(Collections.singletonList(null), appointmentDao)).isEmpty();
 
             verifyNoInteractions(appointmentDao);
         }

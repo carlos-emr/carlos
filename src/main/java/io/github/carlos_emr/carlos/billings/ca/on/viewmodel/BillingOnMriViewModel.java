@@ -40,8 +40,6 @@ import java.util.Map;
  *
  * <p>Populated by
  * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler#assemble}
- * (invoked from
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnMri2Action})
  * and exposed to the JSP as request attribute {@code mriModel}.</p>
  *
  * <p>Eliminates the 4 inline {@code SpringUtils.getBean} lookups the JSP

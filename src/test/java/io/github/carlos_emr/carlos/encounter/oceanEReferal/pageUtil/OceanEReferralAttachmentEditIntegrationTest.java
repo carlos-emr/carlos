@@ -16,6 +16,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
@@ -41,7 +42,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.Date;
 import java.util.List;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -215,8 +215,7 @@ class OceanEReferralAttachmentEditIntegrationTest extends CarlosTestBase {
     }
 
     private MockHttpServletResponse change(String documents) throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/encounter/eRefer");
-        request.setParameter("method", "editOceanEReferralConsult");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/encounter/eReferEdit");
         request.setParameter("demographicNo", String.valueOf(patient));
         request.setParameter("requestId", String.valueOf(referral));
         request.setParameter("documents", documents);
@@ -227,12 +226,28 @@ class OceanEReferralAttachmentEditIntegrationTest extends CarlosTestBase {
         var access = new AttachmentSelectionAccess(security, applicationContext.getBean(DocumentDao.class),
                 applicationContext.getBean(EFormDataDao.class),
                 applicationContext.getBean(HRMDocumentToDemographicDao.class), mock(FormsManager.class));
-        try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS);
-             var struts = mockStatic(ServletActionContext.class)) {
+        ReflectionTestUtils.setField(manager, "consultDocsDao",
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao.class));
+        ReflectionTestUtils.setField(manager, "eFormDocsDao",
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.EFormDocsDao.class));
+        ReflectionTestUtils.setField(manager, "attachmentSelectionAccess", access);
+        ReflectionTestUtils.setField(manager, "demographicDao",
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
+        ReflectionTestUtils.setField(manager, "transactionManager", transactions);
+        ReflectionTestUtils.setField(manager, "consultationRequestDao", requests);
+        ReflectionTestUtils.setField(manager, "consultationManager",
+                mock(io.github.carlos_emr.carlos.managers.ConsultationManager.class));
+        ReflectionTestUtils.setField(manager, "eFormDataDao",
+                applicationContext.getBean(EFormDataDao.class));
+        ReflectionTestUtils.setField(manager, "patientLabRoutingDao",
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class));
+        ReflectionTestUtils.setField(manager, "eReferAttachmentDao", batches);
+        ReflectionTestUtils.setField(manager, "eReferAttachmentDataDao",
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDao.class));
+        try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
             beans.when(() -> SpringUtils.getBean(AttachmentSelectionAccess.class)).thenReturn(access);
-            struts.when(ServletActionContext::getRequest).thenReturn(request);
-            struts.when(ServletActionContext::getResponse).thenReturn(response);
-            new OceanEReferralAttachment2Action(security, manager, batches, ownership, transactions).execute();
+            PageRequests.call(new OceanEReferralAttachmentController(security, ownership,
+                    new OceanEReferralAttachmentService(manager, batches, transactions)), "edit", request, response);
         }
         return response;
     }

@@ -19,7 +19,7 @@ async function workflow(s) {
   assert(/^[1-9]\d*$/.test(contact), 'Contact directory fixture was not created');
   let editor;
   const open = async () => {
-    editor = await s.popup(s.master, masterRecordLink(s.master, 'Contact?method=manage').first(), 'contacts');
+    editor = await s.popup(s.master, masterRecordLink(s.master, '/demographic/Contact?demographic_no=').first(), 'contacts');
   };
   const field = name => editor.locator(`[name="contact_1.${name}"]`);
   const row = () => `SELECT CONCAT(role,'|',sdm,'|',ec,'|',consentToContact,'|',active,'|',note)
@@ -46,7 +46,7 @@ async function workflow(s) {
     const search = await s.popup(editor, editor.locator('a[onclick*="doPersonalSearch"]'), 'contact-search');
     await search.locator('input[name="keyword"][type="text"]').fill(marker);
     await clickAndAwaitReload(search, search.locator('input[type="submit"]').first());
-    await clickAndAwaitClose(search, search.locator('tr[onclick]').filter({ hasText: marker }));
+    await clickAndAwaitClose(search, search.locator('tr[data-on-click="contact-search.select"]').filter({ hasText: marker }));
     assert(await field('contactId').inputValue() === contact, 'Contact search selected the wrong record');
     assert(await field('contactName').inputValue() === `${contactName},Fixture`, 'Contact search corrupted punctuation in the name');
     await field('role').selectOption('Guardian');
@@ -140,7 +140,7 @@ async function workflow(s) {
     await patientSearch.locator('input[name="keyword"][type="text"]').fill(relatedName);
     await clickAndAwaitReload(patientSearch, patientSearch.locator('input[type="submit"]').first());
     // Each result row's pick button is name="pick_demographic" since #3985; older pages named it demographic_no.
-    await clickAndAwaitClose(patientSearch, patientSearch.locator('tr[onclick]').filter({
+    await clickAndAwaitClose(patientSearch, patientSearch.locator('tr[data-on-click="picker.select-row"]').filter({
       has: patientSearch.locator(`input[name="pick_demographic"][value="${related}"], input[name="demographic_no"][value="${related}"]`),
     }).locator('td.lastName'));
     assert(await field('contactId').inputValue() === related, 'Internal search selected the wrong patient');
@@ -172,7 +172,7 @@ async function workflow(s) {
       action: element.action, entries: Array.from(new FormData(element).entries()),
     }));
     const original = new URLSearchParams(form.entries);
-    assert(original.get('method') === 'saveManage', 'The actual contact form does not target saveManage');
+    assert(new URL(form.action).pathname.endsWith('/demographic/ContactSaveList'), 'The actual contact form does not save the lists');
     const ownId = original.get('contact_1.id');
     const related = original.get('contact_1.contactId');
     assert(/^[1-9]\d*$/.test(ownId) && /^[1-9]\d*$/.test(related), 'Missing owned internal association');

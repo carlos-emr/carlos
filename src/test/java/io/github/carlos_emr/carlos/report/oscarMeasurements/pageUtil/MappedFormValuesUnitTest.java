@@ -28,36 +28,16 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.regex.Pattern;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Unit tests for {@link MappedFormValues}, the reader for {@code value(key)} fields that Struts 7
- * does not bind.
+ * Unit tests for {@link MappedFormValues}, the reader for {@code value(key)} fields, which the form
+ * binder leaves alone.
  */
 @Tag("unit")
 @Tag("report")
 @DisplayName("MappedFormValues")
 class MappedFormValuesUnitTest {
-
-    /**
-     * Struts 7.1.1 {@code DefaultAcceptedPatternsChecker.ACCEPTED_PATTERNS}: the {@code params}
-     * interceptor accepts only a numeric or quoted key inside parentheses.
-     */
-    private static final Pattern STRUTS_ACCEPTED = Pattern.compile(
-            "\\w+((\\.\\w+)|(\\[\\d+])|(\\(\\d+\\))|(\\['(\\w-?|[\\u4e00-\\u9fa5]-?)+'])|(\\('(\\w-?|[\\u4e00-\\u9fa5]-?)+'\\)))*");
-
-    @Test
-    @DisplayName("should confirm Struts rejects the value(key) names the CDM JSPs post")
-    void shouldBeRejectedByStruts_forCdmFieldNames() {
-        assertThat(STRUTS_ACCEPTED.matcher("value(CDMgroup)").matches()).isFalse();
-        assertThat(STRUTS_ACCEPTED.matcher("value(measurementType0)").matches()).isFalse();
-        assertThat(STRUTS_ACCEPTED.matcher("value(mInstrcsCheckbox01)").matches()).isFalse();
-    }
 
     @Test
     @DisplayName("should read the posted value(key) parameter")
@@ -79,21 +59,5 @@ class MappedFormValuesUnitTest {
         assertThat(MappedFormValues.get(request, "CDMgroup")).isNull();
         assertThat(MappedFormValues.get(request, null)).isNull();
         assertThat(MappedFormValues.get(null, "CDMgroup")).isNull();
-    }
-
-    @Test
-    @DisplayName("should route getValue through MappedFormValues in every CDM report action")
-    void shouldReadRequestFallback_inEveryCdmAction() throws Exception {
-        Path dir = Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "report",
-                "oscarMeasurements", "pageUtil");
-        for (String action : new String[] {
-                "RptSelectCDMReport2Action.java",
-                "RptInitializePatientsMetGuidelineCDMReport2Action.java",
-                "RptInitializePatientsInAbnormalRangeCDMReport2Action.java",
-                "RptInitializeFrequencyOfRelevantTestsCDMReport2Action.java"}) {
-            assertThat(Files.readString(dir.resolve(action), StandardCharsets.UTF_8))
-                    .as(action)
-                    .contains("MappedFormValues.get(request, key)");
-        }
     }
 }

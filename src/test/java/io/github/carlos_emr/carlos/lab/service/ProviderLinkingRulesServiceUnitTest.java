@@ -66,11 +66,11 @@ class ProviderLinkingRulesServiceUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
-        coordination = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class);
+        coordination = mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class);
         propertyDao = mock(PropertyDao.class);
         security = mock(SecurityInfoManager.class);
         admin = mock(LoggedInInfo.class);
-        service = new ProviderLinkingRulesService(propertyDao, security);
+        service = new ProviderLinkingRulesService(propertyDao, security, coordination);
     }
 
     private static Property row(String providerNo, String value) {

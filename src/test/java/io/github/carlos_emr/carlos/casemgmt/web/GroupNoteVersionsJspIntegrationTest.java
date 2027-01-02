@@ -33,8 +33,10 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
+import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -43,16 +45,20 @@ import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.EmailManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.SelectedRoleAccess;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -67,6 +73,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -92,10 +99,14 @@ class GroupNoteVersionsJspIntegrationTest {
     private static final DocumentDao DOCUMENTS = mock(DocumentDao.class);
     private static final SystemPreferencesDao PREFERENCES = mock(SystemPreferencesDao.class);
     private static final SecurityInfoManager SECURITY = mock(SecurityInfoManager.class);
+    private static final ProgramDao PROGRAMS = mock(ProgramDao.class);
+    private static final ChartNoteLinkLoader LINK_LOADER = new ChartNoteLinkLoader(NOTE_LINKS, EMAILS, DOCUMENTS);
+    private static final EchartDisplayPreferenceResolver DISPLAY_PREFERENCES = mock(EchartDisplayPreferenceResolver.class);
 
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static GroupNoteCopies groupNoteCopies;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -107,6 +118,7 @@ class GroupNoteVersionsJspIntegrationTest {
         when(SECURITY.isAllowedAccessToPatientRecord(any(), eq(2004))).thenReturn(false);
         CaseManagementManager notes = mock(CaseManagementManager.class);
         when(notes.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
+        groupNoteCopies = new GroupNoteCopies(links, SECURITY, notes, PREFERENCES);
         server = JspRenderServer.builder(directory)
                 .jsp(CLASSIC_EDITOR, NOTES, GROUP_WINDOW, GROUP_SAVED)
                 .grantRole("doctor", "x", SECURITY)
@@ -115,9 +127,9 @@ class GroupNoteVersionsJspIntegrationTest {
                 .bean(SystemPreferencesDao.class, PREFERENCES)
                 .bean(DemographicManager.class, mock(DemographicManager.class))
                 .bean(ProgramManager2.class, mock(ProgramManager2.class))
-                .bean(ProgramDao.class, mock(ProgramDao.class))
-                .bean(ChartNoteLinkLoader.class, new ChartNoteLinkLoader(NOTE_LINKS, EMAILS, DOCUMENTS))
-                .bean(EchartDisplayPreferenceResolver.class, mock(EchartDisplayPreferenceResolver.class))
+                .bean(ProgramDao.class, PROGRAMS)
+                .bean(ChartNoteLinkLoader.class, LINK_LOADER)
+                .bean(EchartDisplayPreferenceResolver.class, DISPLAY_PREFERENCES)
                 .start();
     }
 
@@ -216,6 +228,113 @@ class GroupNoteVersionsJspIntegrationTest {
         assertThat(html.getElementById("txt713").text()).isEqualTo(preview + " recent details");
     }
 
+    /** A preference can be stored without a value. The chart then shows the notes of one year in full, as without a row. */
+    @ParameterizedTest
+    @NullAndEmptySource
+    void shouldShowTheNotesOfOneYearInFull_whenTheStoredAgeHasNoValue(String age) throws Exception {
+        Date lastMonth = Date.from(Instant.now().minus(30, ChronoUnit.DAYS));
+        UserProperty stored = new UserProperty();
+        stored.setName(UserProperty.STALE_NOTEDATE);
+        stored.setValue(age);
+
+        Document html = server.request(NOTES)
+                .parameter("from", "casemgmt")
+                .parameter("demographicNo", PATIENT)
+                .parameter("providerNo", PROVIDER)
+                .parameter("offset", "0")
+                .render(request -> {
+                    request.setAttribute(UserProperty.STALE_NOTEDATE, stored);
+                    openChart(request, NOTES,
+                            List.of(local(731, "FAKE old text", new Date(0)), local(732, "FAKE new text", lastMonth)),
+                            false, stored);
+                })
+                .assertOk()
+                .document();
+
+        assertThat(html.getElementById("full731").val()).isEqualTo("false");
+        assertThat(html.getElementById("full732").val()).isEqualTo("true");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRenderOneProfileNoteOnTheSecondPage_withOrWithoutAnObservationDate(boolean dated) throws Exception {
+        Issue history = new Issue();
+        history.setCode("MedHistory");
+        history.setDescription("FAKE medical history");
+        CaseManagementIssue assignment = new CaseManagementIssue();
+        assignment.setIssue(history);
+        CaseManagementNote note = new CaseManagementNote();
+        note.setId(721L);
+        note.setDemographic_no(PATIENT);
+        note.setProviderNo(PROVIDER);
+        note.setNote("FAKE profile text");
+        note.setSigned(true);
+        note.setRevision("2");
+        note.setObservation_date(dated ? new Date() : null);
+        NoteDisplayLocal display = new NoteDisplayLocal(null, note, List.of(assignment));
+
+        Document html = renderNextBatch(1, List.of(display));
+
+        assertThat(html.select(".note-contents").eachAttr("id")).containsExactly("n721");
+        Element text = html.expectFirst("#nc11 #n721 #txt721");
+        assertThat(text.attr("name")).isEqualTo("expandableReadonlyNoteText");
+        assertThat(text.text()).isEqualTo("FAKE profile text");
+        Element historyLink = html.expectFirst("#n721 [data-note-action=history]");
+        assertThat(historyLink.attr("data-note-id")).isEqualTo("721");
+        assertThat(historyLink.text()).isEqualTo("2");
+        String date = html.expectFirst("#obs721").text();
+        if (dated) {
+            assertThat(date).isNotBlank().isNotEqualTo("N/A");
+        } else {
+            assertThat(date).isEqualTo("N/A");
+        }
+    }
+
+    @Test
+    void shouldRenderTheLinkedFormOnItsOwnPage_withoutReopeningTheEditor() throws Exception {
+        when(NOTE_LINKS.getLastLinksByNote(List.of(722L))).thenReturn(Map.of(
+                722L, new CaseManagementNoteLink(CaseManagementNoteLink.EFORMDATA, 46L, 722L)));
+
+        Document html = renderNextBatch(1, List.of(local(722, "FAKE linked form")));
+
+        assertThat(html.select(".note-contents").eachAttr("id")).containsExactly("nEFORM722");
+        assertThat(html.expectFirst("#nc11 #txtEFORM722").text()).isEqualTo("FAKE linked form");
+        assertThat(html.expectFirst("#nEFORM722 [data-note-action=eform]").attr("data-url"))
+                .endsWith("/eform/efmshowform_data?fdid=46");
+    }
+
+    @Test
+    void shouldFinishTheBatch_whenTheNextPageIsEmpty() throws Exception {
+        Document html = renderNextBatch(2, List.of());
+
+        assertThat(html.select(".note, .note-contents")).isEmpty();
+    }
+
+    /** The controller supplies the selected slice and marks a subsequent page with moreNotes. */
+    private static Document renderNextBatch(int offset, List<NoteDisplay> selected) throws Exception {
+        var response = server.request(NOTES)
+                .parameter("demographicNo", PATIENT)
+                .parameter("providerNo", PROVIDER)
+                .parameter("offset", String.valueOf(offset))
+                .parameter("numToReturn", "1")
+                .render(request -> {
+                    request.setAttribute("moreNotes", true);
+                    openChart(request, NOTES, selected, true, null);
+                }).assertOk();
+
+        assertThat(response.body().stripTrailing()).endsWith("<!--carlos-note-batch-end-->");
+        Document html = response.document();
+        assertThat(html.select("[data-note-batch]")).hasSize(1);
+        Element batch = html.expectFirst("[data-note-batch]");
+        assertThat(batch.attr("data-offset")).isEqualTo(String.valueOf(offset));
+        assertThat(batch.attr("data-size")).isEqualTo(String.valueOf(selected.size()));
+        assertThat(batch.attr("data-max-id")).isEqualTo(selected.isEmpty() ? "0" : "11");
+        assertThat(batch.attr("data-initial")).isEqualTo("false");
+        assertThat(batch.attr("data-found")).isEqualTo("false");
+        assertThat(html.select("textarea[name=caseNote_note], #noteIssues, [role=alert]")).isEmpty();
+        return html;
+    }
+
     private static NoteDisplayLocal local(long id, String text) {
         return local(id, text, new Date());
     }
@@ -238,8 +357,8 @@ class GroupNoteVersionsJspIntegrationTest {
             signIn(request);
             request.setAttribute("groupNoteMembers", List.of());
             request.setAttribute("groupNoteCurrentMembers", List.of(
-                    new GroupNoteSelect2Action.Member("2002", "FAKE-CURRENT, One", false, false),
-                    new GroupNoteSelect2Action.Member("2003", "FAKE-EARLIER, Two", false, true)));
+                    new GroupNoteMember("2002", "FAKE-CURRENT, One", false, false),
+                    new GroupNoteMember("2003", "FAKE-EARLIER, Two", false, true)));
             request.setAttribute("groupNotePatient", PATIENT);
             request.setAttribute("groupNoteProgram", "7");
             request.setAttribute("groupNoteId", String.valueOf(OPEN_NOTE));
@@ -257,7 +376,9 @@ class GroupNoteVersionsJspIntegrationTest {
                 .render(GroupNoteVersionsJspIntegrationTest::signIn).assertOk().document();
 
         assertThat(html.getElementById("injected")).isNull();
-        assertThat(html.select("script").html()).contains("window.opener.groupNoteShared('").doesNotContain("1');</");
+        assertThat(html.body().attr("data-group-note-id")).isEqualTo(hostile);
+        assertThat(html.body().attr("data-group-note-charts")).isEqualTo(hostile);
+        assertThat(html.select("script[src*='/js/casemgmt/groupNoteSelectAction.js']")).hasSize(1);
     }
 
     private static void groupNotes(boolean enabled) {
@@ -266,18 +387,18 @@ class GroupNoteVersionsJspIntegrationTest {
 
     private static Document render(String page, List<NoteDisplay> shown) throws Exception {
         return server.request(page)
-                .parameter("method", "edit")
                 .parameter("from", "casemgmt")
                 .parameter("demographicNo", PATIENT)
                 .parameter("providerNo", PROVIDER)
                 .parameter("offset", "0")
-                .render(request -> openChart(request, shown))
+                .render(request -> openChart(request, page, shown, false, null))
                 .assertOk()
                 .document();
     }
 
-    /** The session and request state the chart actions leave for both pages, with a stored note open. */
-    private static void openChart(HttpServletRequest request, List<NoteDisplay> shown) {
+    /** The session and request state the chart's controllers leave for both pages, with a stored note open. */
+    private static void openChart(HttpServletRequest request, String page, List<NoteDisplay> shown,
+            boolean moreNotes, UserProperty staleDate) {
         signIn(request);
         LoggedInInfo login = new LoggedInInfo();
         login.setLoggedInProvider(new Provider(PROVIDER));
@@ -300,6 +421,16 @@ class GroupNoteVersionsJspIntegrationTest {
         WebApplicationContext web = mock(WebApplicationContext.class);
         when(web.getBean(CaseManagementManager.class)).thenReturn(mock(CaseManagementManager.class));
         request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, web);
+        if (CLASSIC_EDITOR.equals(page)) {
+            SelectedRoleAccess selectedRoles = mock(SelectedRoleAccess.class);
+            when(selectedRoles.allows(any(), eq("doctor"), any(), eq("_casemgmt.notes"),
+                    eq(SecurityInfoManager.UPDATE))).thenReturn(true);
+            request.setAttribute("page", CaseManagementEntryViewModel.assemble(request, login, selectedRoles, groupNoteCopies));
+        } else {
+            request.setAttribute("page", ChartNotesAjaxViewModel.assemble(
+                    request, login, PATIENT, shown, moreNotes,
+                    staleDate, null, PREFERENCES, PROGRAMS, LINK_LOADER, DISPLAY_PREFERENCES, groupNoteCopies));
+        }
     }
 
     private static void signIn(HttpServletRequest request) {

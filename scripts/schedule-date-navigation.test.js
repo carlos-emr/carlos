@@ -17,8 +17,19 @@ const DAY_JSP = fs.readFileSync(path.join(
 const MONTH_JSP = fs.readFileSync(path.join(
   __dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'provider', 'appointmentprovideradminmonth.jsp',
 ), 'utf8');
+const DAY_ASSEMBLER = fs.readFileSync(path.join(
+  __dirname, '..', 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos',
+  'provider', 'web', 'ScheduleDayViewModelAssembler.java',
+), 'utf8');
+const MONTH_ASSEMBLER = fs.readFileSync(path.join(
+  __dirname, '..', 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos',
+  'provider', 'web', 'ScheduleMonthViewModelAssembler.java',
+), 'utf8');
 const CALENDAR_JSP = fs.readFileSync(path.join(
   __dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'share', 'CalendarPopup.jsp',
+), 'utf8');
+const CALENDAR_JS = fs.readFileSync(path.join(
+  __dirname, '..', 'src', 'main', 'webapp', 'js', 'share', 'CalendarPopup.js',
 ), 'utf8');
 const BUNDLE = fs.readFileSync(path.join(
   __dirname, '..', 'src', 'main', 'resources', 'oscarResources_en.properties',
@@ -33,13 +44,17 @@ const BUNDLE = fs.readFileSync(path.join(
  */
 
 test('the page really does build its day links by raw arithmetic', () => {
-  // This is the whole premise. If the JSP ever computes a real date, the check
-  // still passes but stops being interesting, and this says so out loud.
-  assert.match(DAY_JSP, /day=<%=isWeekView\?\(day-7\):\(day-1\)%>/);
-  assert.match(DAY_JSP, /day=<%=isWeekView\?\(day\+7\):\(day\+1\)%>/);
+  // This is the whole premise. If the assembler ever computes a real date, the
+  // check still passes but stops being interesting, and this says so out loud.
+  assert.match(DAY_JSP, /href="\$\{carlos:forHtmlAttribute\(page\.prevNavUrl\)\}"/);
+  assert.match(DAY_JSP, /href="\$\{carlos:forHtmlAttribute\(page\.nextNavUrl\)\}"/);
+  assert.match(DAY_ASSEMBLER, /prevNavUrl[\s\S]*?"&day=" \+ \(isWeekView \? day - 7 : day - 1\)/);
+  assert.match(DAY_ASSEMBLER, /nextNavUrl[\s\S]*?"&day=" \+ \(isWeekView \? day \+ 7 : day \+ 1\)/);
   // And the month view does the same with the month number.
-  assert.match(MONTH_JSP, /month=<%=\(month-1\)%>/);
-  assert.match(MONTH_JSP, /month=<%=\(month\+1\)%>/);
+  assert.match(MONTH_JSP, /href="\$\{carlos:forHtmlAttribute\(page\.prevMonthUrl\)\}"/);
+  assert.match(MONTH_JSP, /href="\$\{carlos:forHtmlAttribute\(page\.nextMonthUrl\)\}"/);
+  assert.match(MONTH_ASSEMBLER, /prevMonthUrl[\s\S]*?\.with\("month", month - 1\)/);
+  assert.match(MONTH_ASSEMBLER, /nextMonthUrl[\s\S]*?\.with\("month", month \+ 1\)/);
 });
 
 test('stepping back from the 1st asks the server for day 0', () => {
@@ -90,8 +105,8 @@ test('the two arrows are told apart by their icons, not by position', () => {
 });
 
 test('the calendar popup navigates the opener, which is why the check waits there', () => {
-  assert.match(CALENDAR_JSP, /opener\.location\.href =/);
-  assert.match(CALENDAR_JSP, /self\.close\(\)/);
+  assert.match(CALENDAR_JS, /targetOpener\.location\.href =/);
+  assert.match(CALENDAR_JS, /self\.close\(\)/);
   // The wait is on the OPENER, not on the popup that was clicked.
   assert.match(SOURCE, /clickAndAwaitReload\(schedulePage, cell, \{ timeout, label: 'the calendar day cell' \}\)/);
 });
@@ -158,7 +173,7 @@ test('the calendar day cells are selected by their handler, not by being in a td
   );
   const jump = source.slice(source.indexOf('async function jumpToDay'));
   const body = jump.slice(0, jump.indexOf('\n}\n'));
-  assert.match(body, /const DAY_CELL = 'td a\[onclick\*="typeInDate"\]'/);
+  assert.match(body, /const DAY_CELL = 'td a\[data-on-click="share\.calendarPopup\.pick"\]'/);
   // Both the text read and the click must use the same list, or the index the
   // one produced addresses a different anchor in the other.
   assert.match(body, /\$\$eval\(DAY_CELL,/);
@@ -175,6 +190,6 @@ test('the calendar markup really does render out-of-month cells empty', () => {
   const jsp = fs.readFileSync(path.join(
     __dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'share', 'CalendarPopup.jsp',
   ), 'utf8');
-  assert.match(jsp, /if \(dateGrid\[i\]\[j\] == 0\) out\.println\("<td><\/td>"\)/);
-  assert.match(jsp, /onclick="typeInDate\(/);
+  assert.match(jsp, /<c:when test="\$\{cell\.day == 0\}"><td><\/td><\/c:when>/);
+  assert.match(jsp, /data-on-click="share\.calendarPopup\.pick"/);
 });

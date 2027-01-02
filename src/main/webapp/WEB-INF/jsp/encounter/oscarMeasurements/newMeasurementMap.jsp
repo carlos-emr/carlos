@@ -28,23 +28,24 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<!DOCTYPE html>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
 
-<html>
+<html lang="${pageContext.request.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <meta charset="UTF-8">
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title>Measurement Mapping Configuration</title>
-        <!-- css -->
-        <link href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet"> <!-- Bootstrap -->
-        <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/measurementMapPopup.js" integrity="sha384-l+9vAF+/9ZyvraebrCzNEZXL15pU6HG8i7C6l/kEaTRQoQGmzPxkat9WMmMAzAJl"></script>
-
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:script src="/js/measurementMapPopup.js" defer="defer"/>
     </head>
     <body>
-    <form id="measurementMapForm" data-outcome="${carlos:forHtmlAttribute(param.outcome)}"
-      method="post" name="LOINC" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/oscarMeasurements/NewMeasurementMap"><input
+    <form id="measurementMapForm" data-outcome="${carlos:forHtmlAttribute(outcome)}"
+      method="post" name="LOINC" action="${pageContext.request.contextPath}/encounter/oscarMeasurements/NewMeasurementMap"><input
             type="hidden" name="identifier" value="">
         <table style="width:100%">
             <tr class="MainTableTopRow">
@@ -55,8 +56,8 @@
                                        value=" <fmt:message key="global.btnClose"/> "
                                        id="closeMapping"></td>
                             <td style="text-align:right"><a
-                                    href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
-                                    href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
+                                    href="${pageContext.request.contextPath}/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
+                                    href="${pageContext.request.contextPath}/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
                         </tr>
                     </table>
                 </td>

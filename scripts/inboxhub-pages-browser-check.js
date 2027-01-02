@@ -10,15 +10,14 @@ const {launchBrowser} = require('./lib/playwright-harness');
 const {listScript, loadInboxhubAssets} = require('./lib/inboxhub-browser');
 
 const jsp = name => fs.readFileSync(path.resolve(__dirname, '../src/main/webapp/WEB-INF/jsp/web/inboxhub', name), 'utf8');
-const form = jsp('InboxhubForm.jsp');
+const form = fs.readFileSync(path.resolve(__dirname, '../src/main/webapp/js/inboxhub/inboxhubForm.js'), 'utf8');
 const list = jsp('InboxhubListMode.jsp');
-const display = jsp('../../lab/CA/ALL/labDisplay.jsp');
-const macro = display.slice(display.indexOf('    function notifyInboxhubAfterMacro('), display.indexOf('    // Fetch CSRF token', display.indexOf('    function dropFromInboxhubDirectly(')));
-const functions = form.slice(form.indexOf('    var page = 1;'), form.lastIndexOf('</script>'))
-    .replace(/jQuery\(document\)\.ready[\s\S]*?\n    \}\);/, '')
-    .replace(/<fmt:message[^>]*\/>/g, '')
-    .replace(/<carlos:encode[^>]*\/>/g, '/carlos')
-    .replace(/\$\{[^}]+\}/g, 'false');
+const display = fs.readFileSync(path.resolve(__dirname, '../src/main/webapp/js/lab/labDisplay.js'), 'utf8');
+const macroStart = display.indexOf('    function dropFromInboxhubDirectly(');
+const macroEnd = display.indexOf('    function closeLabAfterMacro(');
+assert(macroStart >= 0 && macroEnd > macroStart, 'labDisplay.js macro notification helpers not found');
+const macro = display.slice(macroStart, macroEnd);
+const functions = form.slice(form.indexOf('    var page = 1;'));
 const toolbar = list.slice(list.indexOf('<span class="ms-2 me-2" role="status">'), list.indexOf('<div class="inbox-table-responsive">'))
     .replace(/<fmt:message[^>]*\/>/g, 'label');
 
@@ -28,10 +27,10 @@ async function check() {
         const tab = await browser.newPage();
         const errors = [];
         tab.on('pageerror', error => errors.push(error.message));
-        await tab.setContent(`<form id="inboxSearchForm"><input id="btnViewMode" name="query.viewMode" value="false"><input name="query.status" value="N">
-            <input id="btnDoc" name="query.doc" type="checkbox" checked>
-            <input id="btnLab" name="query.lab" type="checkbox" checked>
-            <input id="btnHRM" name="query.hrm" type="checkbox" checked></form>
+        await tab.setContent(`<form id="inboxSearchForm"><input id="btnViewMode" name="viewMode" value="false"><input name="status" value="N">
+            <input id="btnDoc" name="doc" type="checkbox" checked>
+            <input id="btnLab" name="lab" type="checkbox" checked>
+            <input id="btnHRM" name="hrm" type="checkbox" checked></form>
             <form id="lab"><input name="segmentID" value="202"><input name="labType" value="HL7"></form>
             <input id="totalDocsCount" value="45"><input id="totalLabsCount" value="205">
             <input id="totalHRMCount" value="45"><input id="totalResultsCount" value="295">
@@ -39,6 +38,8 @@ async function check() {
         await loadInboxhubAssets(tab);
         await tab.evaluate(({toolbar, listScript}) => {
             window.inboxContextPath = '/carlos';
+            window.listModeLabel = 'List Mode';
+            window.previewModeLabel = 'Preview Mode';
             window.ShowSpin = window.HideSpin = () => {};
             window.bootstrap = {Toast: {getInstance() {}, getOrCreateInstance() { return {hide() {}, show() {}}; }}};
             window.BroadcastChannel = class {
@@ -73,17 +74,18 @@ async function check() {
                     <td><input type="checkbox" name="flaggedLabs"></td><td><a onclick="opened.push('${key}')">${key}</a></td><td></td><td></td><td></td>
                     <td data-order="2026-01-01">2026</td><td></td><td></td><td></td><td></td></tr>`;
             };
-            window.first = rows => `<div>${toolbar}<table id="inbox_table">
+            window.first = rows => `<div>${toolbar}<table id="inbox_table" data-start="inboxhub.list">
                 <thead><tr><th><input type="checkbox" name="checkA"></th>${'<th>Test</th>'.repeat(9)}</tr></thead>
-                <tbody id="inboxhubListModeTableBody">${rows}</tbody></table><script>${listScript}</script>`;
+                <tbody id="inboxhubListModeTableBody">${rows}</tbody></table>`;
             window.ids = () => Array.from(document.querySelectorAll('#inbox_table tbody tr[id]'), tr => tr.id.slice(7));
             window.ack = (id, type) => dropAcknowledgedInboxhubItem(String(id), type, 1, []);
             window.last = () => queue.at(-1);
             window.more = () => document.getElementById('loadMoreInboxList').click();
             window.stopPage = () => document.getElementById('stopLoadingInboxList').click();
             window.tables = () => jQuery.fn.dataTable.settings.length;
-        }, {toolbar, listScript});
-        await tab.addScriptTag({content: functions + macro});
+        }, {toolbar});
+        await tab.addScriptTag({path: path.resolve(__dirname, '../src/main/webapp/js/carlosPage.js')});
+        await tab.addScriptTag({content: functions + macro + '\n' + listScript});
         assert.deepEqual(errors, []);
         const state = () => tab.evaluate(() => ({
             requests: queue.map(r => r.number), rows: ids(), opened,
@@ -177,7 +179,7 @@ async function check() {
                 fetchInboxhubDataByMode({checked: true});
                 old.send(first(row('HL7', 999)));
                 old.fail();
-                last().reply('<div id="inboxViewItems"></div><script>hasMoreData = false;</script>');
+                last().reply('<div id="inboxViewItems"></div><template data-inbox-has-more="false"></template>');
                 return [old.aborted, tables(), jQuery.hasData(table), !!document.getElementById('inbox_table')];
             }, i);
             assert.deepEqual(released, [true, 0, false, false]);
@@ -322,7 +324,7 @@ async function check() {
                     const results = Array.from({length: size}, (_, i) => row(type, i + 1)).join('');
                     searchProviderNo = 'A';
                     const field = document.createElement('input');
-                    field.name = 'query.searchProviderNo';
+                    field.name = 'searchProviderNo';
                     field.value = 'B';
                     inboxSearchForm.appendChild(field);
                     fetchInboxhubData();
@@ -332,7 +334,7 @@ async function check() {
                     const submit = HTMLFormElement.prototype.submit;
                     let requested;
                     HTMLFormElement.prototype.submit = function() {
-                        requested = new FormData(this).get('query.searchProviderNo');
+                        requested = new FormData(this).get('searchProviderNo');
                         fetchInboxhubData();
                         last().send(first(results));
                     };
@@ -354,7 +356,7 @@ async function check() {
         for (const opener of [false, true]) {
             for (const split of [false, true]) {
                 const result = await tab.evaluate(({opener, split}) => {
-                    document.querySelector('[name="query.status"]').value = '';
+                    document.querySelector('[name="status"]').value = '';
                     fetchInboxhubData();
                     const labs = row('HL7', 1) + (split ? '' : row('HL7', 2)) + row('HL7', 3);
                     last().send(first(labs));
@@ -403,7 +405,7 @@ async function check() {
         // totals. Widening back to All must restore counts for the other types.
         assert.deepEqual(await tab.evaluate(() => {
             toggleRapidReview(false);
-            document.querySelector('[name="query.status"]').value = 'N';
+            document.querySelector('[name="status"]').value = 'N';
             const docs = row('DOC', 1) + row('DOC', 2);
             const labs = row('HL7', 1) + row('HL7', 2) + row('HL7', 3);
             const reply = (rows, totals) => last().reply(first(rows)
@@ -435,7 +437,7 @@ async function check() {
             last().reply(first(row('DOC', 7)) + '<template data-inbox-page="1" data-has-more="true" data-totals="2,0,0,2"></template>');
             filterByType('ALL');
             const all = last().params;
-            return [doc.get('demographicFilter'), doc.get('typeFilter'), doc.has('query.doc'), doc.has('query.lab'),
+            return [doc.get('demographicFilter'), doc.get('typeFilter'), doc.has('doc'), doc.has('lab'),
                 all.get('demographicFilter'), all.get('typeFilter')];
         }), ['42', 'all', true, false, '42', 'all']);
 
@@ -448,7 +450,7 @@ async function check() {
             btnLab.checked = true;
             const roundTrip = () => {
                 fetchInboxhubDataByMode({checked: true});
-                last().reply('<div id="inboxViewItems"></div><script>hasMoreData = false;</script>');
+                last().reply('<div id="inboxViewItems"></div><template data-inbox-has-more="false"></template>');
                 fetchInboxhubDataByMode({checked: false});
             };
             roundTrip();
@@ -471,11 +473,11 @@ async function check() {
                 const scope = () => {
                     const params = last().params;
                     return [params.get('demographicFilter'), params.get('typeFilter'),
-                        params.has('query.doc'), params.has('query.lab'), activeTypeFilter];
+                        params.has('doc'), params.has('lab'), activeTypeFilter];
                 };
                 fetchInboxhubDataByMode({checked: true});
                 const preview = scope();
-                last().reply('<div id="inboxViewItems"></div><script>hasMoreData = false;</script>');
+                last().reply('<div id="inboxViewItems"></div><template data-inbox-has-more="false"></template>');
                 fetchInboxhubDataByMode({checked: false});
                 last().send(first(row('DOC', 7) + (category === 'all' ? row('HL7', 8) : '')));
                 return [preview, scope()];
@@ -491,7 +493,7 @@ async function check() {
             btnLab.checked = false;
             fetchInboxhubDataByMode({checked: true});
             const params = last().params;
-            return [params.get('demographicFilter'), params.get('typeFilter'), params.has('query.lab')];
+            return [params.get('demographicFilter'), params.get('typeFilter'), params.has('lab')];
         }), ['42', 'all', false]);
         assert.deepEqual(errors, []);
     } finally {

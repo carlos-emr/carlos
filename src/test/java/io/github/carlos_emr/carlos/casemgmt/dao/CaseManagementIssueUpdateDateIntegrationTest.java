@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.casemgmt.dao;
 
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
+import io.github.carlos_emr.carlos.casemgmt.service.PatientIssuesChangedException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -16,6 +17,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -26,6 +28,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * A patient issue's {@code update_date} is the time one of its own values changed (finding 361).
@@ -108,6 +111,60 @@ class CaseManagementIssueUpdateDateIntegrationTest extends CaseManagementNoteDao
         assertThat(resolved(issueA)).isTrue();
         assertThat(storedDate(issueB)).isEqualTo(STORED.getTime());
         assertThat(resolved(issueB)).isFalse();
+    }
+
+    /** A note save does not lock the rows that it lists, so another clinician's replacement can be committed after it has read them. */
+    // A resolution belongs to the diagnosis the editor saw. A replacement keeps its own status.
+    @ParameterizedTest
+    @CsvSource({"true,false", "true,true", "false,false"})
+    void shouldKeepTheNewDiagnosis_whenItIsCommittedBetweenReadingAndWritingTheRow(
+            boolean replaced, boolean storedResolution) {
+        Long committedDiagnosis = replaced ? catalogueB : catalogueA;
+        CaseManagementIssue copy = editorCopy(issueA, "stored");
+        copy.setResolved(true);
+        TransactionTemplate other = new TransactionTemplate(transactionManager);
+        other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        tx().executeWithoutResult(status -> {
+            assertThat(caseManagementIssueDAO.findById(issueA).getIssue_id()).isEqualTo(catalogueA);
+            other.executeWithoutResult(replacement -> entityManager.createQuery(
+                            "update CaseManagementIssue i set i.issue_id = :diagnosis, i.resolved = :resolved, "
+                                    + "i.acute = true where i.id = :id")
+                    .setParameter("diagnosis", committedDiagnosis).setParameter("resolved", storedResolution)
+                    .setParameter("id", issueA).executeUpdate());
+            caseManagementIssueDAO.saveAndUpdateCaseIssues(List.of(copy));
+        });
+
+        CaseManagementIssue saved = tx().execute(status -> caseManagementIssueDAO.findById(issueA));
+        assertThat(saved.getIssue_id()).isEqualTo(committedDiagnosis);
+        assertThat(saved.isAcute()).isTrue();
+        assertThat(saved.isResolved()).isEqualTo(!replaced || storedResolution);
+        assertThat(copy.getIssue_id()).isEqualTo(committedDiagnosis);
+        assertThat(copy.isResolved()).isEqualTo(saved.isResolved());
+    }
+
+    @Test
+    void shouldThrowPatientIssuesChangedWithoutResurrecting_whenIssueIsDeletedConcurrently() {
+        CaseManagementIssue copyA = editorCopy(issueA, "stored");
+        copyA.setResolved(true);
+        CaseManagementIssue copyB = editorCopy(issueB, "stored");
+        copyB.setResolved(true);
+        TransactionTemplate other = new TransactionTemplate(transactionManager);
+        other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        assertThatThrownBy(() -> tx().executeWithoutResult(status -> {
+            assertThat(caseManagementIssueDAO.findById(issueA)).isNotNull();
+            other.executeWithoutResult(deletion ->
+                    entityManager.createQuery("delete from CaseManagementIssue i where i.id = :id")
+                            .setParameter("id", issueA).executeUpdate());
+            caseManagementIssueDAO.saveAndUpdateCaseIssues(List.of(copyA, copyB));
+        })).isInstanceOf(PatientIssuesChangedException.class);
+
+        io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue remainingA =
+                tx().execute(status -> caseManagementIssueDAO.findById(issueA));
+        assertThat(remainingA).isNull();
+        assertThat(resolved(issueB)).isFalse();
+        assertThat(storedDate(issueB)).isEqualTo(STORED.getTime());
     }
 
     @ParameterizedTest

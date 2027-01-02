@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityEpoch;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
 import io.github.carlos_emr.carlos.sec.LoginFilter;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
@@ -234,7 +235,7 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
         incomplete.setAttribute(SessionConstants.PENDING_PRIMARY_COMPLETION, Boolean.TRUE);
         FilterChain chain = mock(FilterChain.class);
 
-        new LoginFilter().doFilter(concurrentReq, concurrentResp, chain);
+        new LoginFilter(mock(AccountLivenessResolver.class)).doFilter(concurrentReq, concurrentResp, chain);
 
         verify(chain, never()).doFilter(any(), any());
         assertThat(concurrentResp.getRedirectedUrl()).contains("/logoutPage");

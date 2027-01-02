@@ -27,7 +27,7 @@
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
 //This is the main utility object that:
-//   -Makes all database transactions (except one in GenerateReport2Action)
+//   -Makes all database transactions (except the one that a reporter runs)
 //   -Loads/saves all the reports
 //   -Saves/loads parameters
 //   -Parses/saves all XML
@@ -57,15 +57,17 @@ import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlText;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import io.github.carlos_emr.carlos.commn.dao.RBTGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -76,29 +78,43 @@ import io.github.carlos_emr.carlos.util.UtilXML;
  *
  * @author apavel (Paul)
  */
+@Service
 public class ReportManager {
 
-    private final ReportTemplatesDao dao = SpringUtils.getBean(ReportTemplatesDao.class);
-
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-
+    private final ReportTemplatesDao dao;
+    private final SecurityInfoManager securityInfoManager;
+    private final Supplier<RBTGroupDao> groups;
+    private final Supplier<PlatformTransactionManager> transactions;
     private final ReportTemplateQueryService queries;
     private final Supplier<ReportResultBudget.Limits> limits;
 
-    public ReportManager() {
-        this(new ReportTemplateQueryService(), ReportResultBudget.Limits::configured);
+    @Autowired
+    public ReportManager(ReportTemplatesDao dao, RBTGroupDao groups, SecurityInfoManager securityInfoManager,
+            PlatformTransactionManager transactions) {
+        this(dao, securityInfoManager, () -> groups, () -> transactions, new ReportTemplateQueryService(),
+                ReportResultBudget.Limits::configured);
     }
 
-    ReportManager(ReportTemplateQueryService queries, Supplier<ReportResultBudget.Limits> limits) {
+    ReportManager(ReportTemplatesDao dao, SecurityInfoManager securityInfoManager,
+            Supplier<RBTGroupDao> groups, Supplier<PlatformTransactionManager> transactions, ReportTemplateQueryService queries,
+            Supplier<ReportResultBudget.Limits> limits) {
+        this.dao = dao;
+        this.securityInfoManager = securityInfoManager;
+        this.groups = groups;
+        this.transactions = transactions;
         this.queries = queries;
         this.limits = limits;
     }
 
+    private ReportObjectGeneric attach(ReportObjectGeneric report) {
+        report.setReportManager(this);
+        return report;
+    }
+
     public ArrayList<ReportObjectGeneric> getReportTemplatesNoParam() {
-        ReportTemplatesDao dao = SpringUtils.getBean(ReportTemplatesDao.class);
         ArrayList<ReportObjectGeneric> reports = new ArrayList<ReportObjectGeneric>();
         for (ReportTemplates r : dao.findActive()) {
-            ReportObjectGeneric curReport = new ReportObjectGeneric(r.getId().toString(), r.getTemplateTitle(), r.getTemplateDescription());
+            ReportObjectGeneric curReport = attach(new ReportObjectGeneric(r.getId().toString(), r.getTemplateTitle(), r.getTemplateDescription()));
             reports.add(curReport);
         }
         return reports;
@@ -106,10 +122,9 @@ public class ReportManager {
 
     //gets the ReportObject without the parameters (don't always need parameters, no need to parse XML)
     public ReportObject getReportTemplateNoParam(String templateid) {
-        ReportTemplatesDao dao = SpringUtils.getBean(ReportTemplatesDao.class);
         ReportTemplates rt = dao.find(ConversionUtils.fromIntString(templateid));
 
-        ReportObjectGeneric curReport = new ReportObjectGeneric();
+        ReportObjectGeneric curReport = attach(new ReportObjectGeneric());
         if (rt == null) {
             return curReport;
         }
@@ -129,7 +144,7 @@ public class ReportManager {
     public ReportObject getReportTemplate(String templateid) {
         ReportTemplates rt = dao.find(ConversionUtils.fromIntString(templateid));
         if (rt == null || rt.getActive() != 1) {
-            return new ReportObjectGeneric(templateid, "Template Not Found");
+            return attach(new ReportObjectGeneric(templateid, "Template Not Found"));
         }
 
         try {
@@ -149,23 +164,23 @@ public class ReportManager {
                     for (XmlElement param : root.getChildren("param")) {
                         String paramid = param.getAttributeValue("id");
                         if (paramid == null) {
-                            return new ReportObjectGeneric(templateid, "Error: Param id not found");
+                            return attach(new ReportObjectGeneric(templateid, "Error: Param id not found"));
                         }
                         String paramtype = param.getAttributeValue("type");
                         if (paramtype == null) {
-                            return new ReportObjectGeneric(templateid, "Error: Param type not found on param '" + paramid + "'");
+                            return attach(new ReportObjectGeneric(templateid, "Error: Param type not found on param '" + paramid + "'"));
                         }
                         String paramdescription = param.getAttributeValue("description");
                         if (paramdescription == null) {
-                            return new ReportObjectGeneric(templateid, "Error: Param description not found on param '" + paramid + "'");
+                            return attach(new ReportObjectGeneric(templateid, "Error: Param description not found on param '" + paramid + "'"));
                         }
                         ArrayList<Choice> choices = new ArrayList<>();
                         String paramquery = param.getChildText("param-query");
                         if (paramquery != null) {
                             String refusal = readParameterChoices(run, budget, configured, choices, paramquery, templateid);
                             if (refusal != null) {
-                                return new ReportObjectGeneric(templateid,
-                                        "Error: The <param-query> of parameter '" + paramid + "'" + refusal);
+                                return attach(new ReportObjectGeneric(templateid,
+                                        "Error: The <param-query> of parameter '" + paramid + "'" + refusal));
                             }
                         }
                         List<Choice> staticChoices = new ArrayList<>();
@@ -183,12 +198,12 @@ public class ReportManager {
                     }
                 }
             }
-            return new ReportObjectGeneric(templateid, templatetitle, templatedescription, type, params);
+            return attach(new ReportObjectGeneric(templateid, templatetitle, templatedescription, type, params));
 
         } catch (Exception e) {
             MiscUtils.getLogger().warn("Could not read configuration for report template {} ({})",
                     LogSafe.sanitize(templateid), e.getClass().getSimpleName());
-            return new ReportObjectGeneric(templateid, "Error: The stored template cannot be read");
+            return attach(new ReportObjectGeneric(templateid, "Error: The stored template cannot be read"));
         }
     }
 
@@ -274,7 +289,6 @@ public class ReportManager {
     }
 
     public String getSQL(String templateId) {
-        ReportTemplatesDao dao = SpringUtils.getBean(ReportTemplatesDao.class);
         ReportTemplates rt = dao.find(ConversionUtils.fromIntString(templateId));
         if (rt == null) {
             return "";
@@ -283,7 +297,6 @@ public class ReportManager {
     }
 
     public String getTemplateXml(String templateid) {
-        ReportTemplatesDao dao = SpringUtils.getBean(ReportTemplatesDao.class);
         ReportTemplates rt = dao.find(ConversionUtils.fromIntString(templateid));
         if (rt == null) {
             return "";
@@ -558,7 +571,7 @@ public class ReportManager {
                 }
                 prepared.add(new PreparedTemplate(report, xml));
             }
-            TransactionTemplate transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+            TransactionTemplate transaction = new TransactionTemplate(transactions.get());
             transaction.executeWithoutResult(status -> {
                 for (PreparedTemplate template : prepared) {
                     saveTemplate(requestedUuid, templateId, template, loggedInInfo);
@@ -707,7 +720,7 @@ public class ReportManager {
     }
 
     /**
-     * Deletes one template.
+     * Deletes one template and takes it out of its groups.
      *
      * @param templateid numeric template id
      * @param loggedInInfo the acting user, who must hold {@code _admin} or {@code _admin.reporting} write
@@ -721,7 +734,10 @@ public class ReportManager {
         if (template == null) {
             return "Error: Template not found";
         }
-        dao.remove(template.getId());
+        new TransactionTemplate(transactions.get()).executeWithoutResult(status -> {
+            groups.get().deleteByTemplateId(id);
+            dao.remove(template.getId());
+        });
         LogAction.addLogSynchronous(loggedInInfo, "ReportManager.deleteTemplate", "id=" + template.getId());
         return "";
     }

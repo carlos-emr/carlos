@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmFormRHPreventionController.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [
+      144,
+      145,
+      149,
+      150,
+      151
+    ],
+    "missedBranchLines": [],
+    "executableLines": 15,
+    "sourceBlob": "65c80201a0d8197f659a1a8fc88ce5a37b815836"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

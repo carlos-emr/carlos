@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/programs/web/ProgramWaitlistController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 50,
+    "lines": 42.0,
+    "instructions": 41.33,
+    "branches": 50.0,
+    "sourceBlob": "7fb10540db8214d2cf553c4917775c3ae78a67bc"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

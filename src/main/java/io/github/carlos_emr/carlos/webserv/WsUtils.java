@@ -44,16 +44,15 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.login.Login2Action;
 import io.github.carlos_emr.carlos.login.LoginCheckLogin;
 import io.github.carlos_emr.carlos.login.LoginCheckLoginBean;
+import io.github.carlos_emr.carlos.login.NativeLocalAuthBridge;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Credential check shared by the SOAP {@code LoginService} and the WS-Security
@@ -155,11 +154,16 @@ public final class WsUtils {
      *                       lock-list name only when no security record matched
      * @param security       the matching security record, or {@code null} when none matched
      * @param securityToken  the account's password or a live SOAP token; {@code null} is refused
+     * @param providerDao    ProviderDao provider lookup DAO
+     * @param passwords      SecurityManager password verifier
+     * @param liveness       AccountLivenessResolver account liveness checker
+     * @param tokens         SoapTokenService SOAP bearer token validator
      * @return {@code true} when the caller is authenticated; every refusal returns {@code false}
      *         without saying why (the reason is logged server-side)
      */
     public static boolean checkAuthenticationAndSetLoggedInInfo(HttpServletRequest request, String claimedAccount,
-            Security security, String securityToken) {
+            Security security, String securityToken, ProviderDao providerDao, SecurityManager passwords,
+            AccountLivenessResolver liveness, SoapTokenService tokens) {
         if (request == null) {
             return false;
         }
@@ -170,15 +174,15 @@ public final class WsUtils {
         }
 
         Provider provider = security == null || security.getProviderNo() == null ? null
-                : SpringUtils.getBean(ProviderDao.class).getProvider(security.getProviderNo());
+                : providerDao.getProvider(security.getProviderNo());
         String refusal = security == null ? "unknown account" : refusalBeforeCredential(security, ip);
-        String refusalAfterCredential = refusal == null ? refusalAfterCredential(security, provider) : null;
+        String refusalAfterCredential = refusal == null ? refusalAfterCredential(security, provider, liveness) : null;
 
         // Token-shaped credentials (ct1.<base64url>) are 256-bit random bearer values, never
         // passwords. Always perform the token lookup uniformly so refusal timing does not
         // distinguish existing vs. non-existent or policy-refused accounts.
         if (SoapTokenService.looksLikeToken(securityToken)) {
-            boolean tokenValid = checkToken(security, securityToken);
+            boolean tokenValid = checkToken(tokens, security, securityToken);
             if (refusal != null) {
                 logRefusal(refusal, security, ip);
                 return false;
@@ -210,7 +214,6 @@ public final class WsUtils {
                 logRefusal("locked out (SOAP refusal)", security, ip);
                 return false;
             }
-            SecurityManager passwords = SpringUtils.getBean(SecurityManager.class);
             if (refusal != null) {
                 // Spend the same BCrypt work as a real check before refusing.
                 LoginCheckLoginBean.validateDummyPassword(passwords, securityToken);
@@ -296,7 +299,8 @@ public final class WsUtils {
      * correct password into the reset page, the "inactive" message or the MFA challenge, or
      * {@code null} when the account may sign in over SOAP.
      */
-    private static String refusalAfterCredential(Security security, Provider provider) {
+    private static String refusalAfterCredential(Security security, Provider provider,
+            AccountLivenessResolver liveness) {
         Date expiry = security.getDateExpiredate();
         if (expiry != null && expiry.before(new Date())) {
             // SOAP has always refused any past expiry date. The web login enforces the date only
@@ -304,7 +308,7 @@ public final class WsUtils {
             // account, so this stricter refusal does not count a correct password either.
             return "expired (date without b_ExpireSet)";
         }
-        if (Login2Action.isMandatoryPasswordResetEnabled() && Boolean.TRUE.equals(security.isForcePasswordReset())) {
+        if (NativeLocalAuthBridge.requiresForcedPasswordReset(security)) {
             // The web login sends such an account through the reset, which a SOAP client cannot do,
             // so it is refused here. When an operator turned mandatory_password_reset off, the web
             // login admits the account and so does SOAP: the entity defaults the flag to true, and
@@ -314,7 +318,7 @@ public final class WsUtils {
         if (provider == null || "0".equals(provider.getStatus())) {
             return "inactive provider";
         }
-        if (!SpringUtils.getBean(AccountLivenessResolver.class).isLoginLive(security.getId())) {
+        if (!liveness.isLoginLive(security.getId())) {
             return "account not live";
         }
         if (!secondFactorAccountsAllowed() && MfaManager.isOscarMfaEnabled() && security.isUsingMfa()) {
@@ -385,11 +389,18 @@ public final class WsUtils {
         return false;
     }
 
-    private static boolean checkToken(Security security, String securityToken) {
-        return SpringUtils.getBean(SoapTokenService.class).validate(security, securityToken);
+    private static boolean checkToken(SoapTokenService tokens, Security security, String securityToken) {
+        return tokens.validate(security, securityToken);
     }
 
-    public static String generateSecurityToken(Security security) {
-        return SpringUtils.getBean(SoapTokenService.class).issue(security);
+    /**
+     * Issues a new SOAP bearer token using the supplied token service.
+     *
+     * @param security Security authenticated account
+     * @param tokens SoapTokenService SOAP token issuer
+     * @return String issued opaque bearer token
+     */
+    public static String generateSecurityToken(Security security, SoapTokenService tokens) {
+        return tokens.issue(security);
     }
 }

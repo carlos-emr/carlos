@@ -321,7 +321,7 @@ class CarlosMonitoringFilterIntegrationTest {
                 page, response, (req, res) -> {
                     RequestDispatcher rd = req.getRequestDispatcher(jspPath);
                     dispatcher.set(rd);
-                    // Struts renders a JSP result through RequestDispatcher.forward().
+                    // The page servlet shows a JSP through RequestDispatcher.forward().
                     rd.forward(req, res);
                 });
 

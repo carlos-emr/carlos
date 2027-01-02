@@ -27,37 +27,6 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
---%>
-<%
-    if (session.getAttribute("user") == null) {
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-        return;
-    }
-    response.setHeader("X-Content-Type-Options", "nosniff");
-%>
-<%@page contentType="text/xml; charset=UTF-8" pageEncoding="UTF-8" %>
-<%@page
-        import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.*,io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.*" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ExportMeasurementType" %>
-<%@ page import="org.apache.commons.lang3.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%
-    String mstring = StringUtils.trimToEmpty(request.getParameter("mType"));
-    String export = "<ERROR/>";
-    if (!mstring.isEmpty()) {
-        EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
-        EctMeasurementTypesBean measurementTypesBean = mType.getMeasurementType(mstring);
-
-        if (measurementTypesBean != null) {
-            // Output is XML written by the CARLOS XML tree, which handles XML escaping internally.
-            // Do NOT wrap with SafeEncode.forHtml() as that would double-encode and break the XML structure.
-            ExportMeasurementType emt = new ExportMeasurementType();
-            export = emt.export(measurementTypesBean);
-        } else {
-            // Return safe error with the encoded parameter value for debugging
-            export = "<ERROR type=\"" + SafeEncode.forXmlAttribute(mstring) + "\"/>";
-        }
-    }
-%><%=export%>
+--%><%@ page contentType="text/xml; charset=UTF-8" pageEncoding="UTF-8" trimDirectiveWhitespaces="true" %><%@ taglib uri="jakarta.tags.core" prefix="c" %><%@ taglib uri="carlos" prefix="carlos" %><c:choose><c:when test="${page.found}"><measurement type="${carlos:forXmlAttribute(page.typeCode)}" typeDesc="${carlos:forXmlAttribute(page.typeDesc)}" typeDisplayName="${carlos:forXmlAttribute(page.typeDisplayName)}" measuringInstrc="${carlos:forXmlAttribute(page.measuringInstrc)}">
+  <validationRule<c:if test="${page.validationName ne null}"> name="${carlos:forXmlAttribute(page.validationName)}"</c:if><c:if test="${page.maxValue ne null}"> maxValue="${carlos:forXmlAttribute(page.maxValue)}"</c:if><c:if test="${page.minValue ne null}"> minValue="${carlos:forXmlAttribute(page.minValue)}"</c:if><c:if test="${page.dateRule ne null}"> isDate="${carlos:forXmlAttribute(page.dateRule)}"</c:if><c:if test="${page.numericRule ne null}"> isNumeric="${carlos:forXmlAttribute(page.numericRule)}"</c:if><c:if test="${page.regularExp ne null}"> regularExp="${carlos:forXmlAttribute(page.regularExp)}"</c:if><c:if test="${page.maxLength ne null}"> maxLength="${carlos:forXmlAttribute(page.maxLength)}"</c:if><c:if test="${page.minLength ne null}"> minLength="${carlos:forXmlAttribute(page.minLength)}"</c:if>/>
+</measurement></c:when><c:when test="${not empty page.requestedType}"><ERROR type="${carlos:forXmlAttribute(page.requestedType)}"/></c:when><c:otherwise><ERROR/></c:otherwise></c:choose>

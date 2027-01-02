@@ -23,7 +23,7 @@
 <%--
   Page role: Renders `gstreport.jsp` for the administration area.
   Expected request model data includes: gstReportModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <!DOCTYPE html>
@@ -32,19 +32,22 @@
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="admin.admin.gstReport"/></title>
 
-    <script type="text/javascript" src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="${pageContext.request.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-    <script src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js"></script>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
 
-    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-    <link href="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/fontawesome-all.min.css">
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+    <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/datePicker.js" defer="defer"/>
 </head>
 <body>
 <form name="gstform" action="${pageContext.request.contextPath}/admin/GstReport" class="d-flex flex-wrap align-items-center gap-2">
@@ -53,17 +56,17 @@
 
     <div class="container-fluid card card-body bg-body-tertiary">
         <div class="row">
-        <div class="col-md-2"><fmt:message key="admin.gstReport.date"/>: ${gstReportModel.today}
+        <div class="col-md-2"><fmt:message key="admin.gstReport.date"/>: <carlos:encode value="${gstReportModel.today}"/>
         </div>
         <div class="col-md-2 float-end">
-            <button class="btn btn-secondary" type="button" value="<fmt:message key='global.btnPrint'/>" onclick="window.print()">
+            <button class="btn btn-secondary" type="button" value="<fmt:message key='global.btnPrint'/>" data-on-click="print-page">
             <i class="fa-solid fa-print icon-white"></i> <fmt:message key="global.btnPrint"/></button></div>
 
         <div class="col-md-12">
             <div class="col-md-2">
                 <fmt:message key="admin.gstReport.start"/>:
                 <div class="input-group">
-                    <input type="text" name="xml_vdate" id="xml_vdate"
+                    <input type="text" name="xml_vdate" id="xml_vdate" data-start="date-picker"
                            value="<carlos:encode value='${gstReportModel.startDate}' context='htmlAttribute'/>"
                            pattern="^\d{4}-((0\d)|(1[012]))-(([012]\d)|3[01])$" autocomplete="off" style="width:90px"/>
                     <span class="input-group-text"><i class="fa-solid fa-calendar"></i></span>
@@ -72,7 +75,7 @@
             <div class="col-md-2">
                 <fmt:message key="admin.gstReport.end"/>:
                 <div class="input-group">
-                    <input type="text" name="xml_appointment_date" id="xml_appointment_date"
+                    <input type="text" name="xml_appointment_date" id="xml_appointment_date" data-start="date-picker"
                            value="<carlos:encode value='${gstReportModel.endDate}' context='htmlAttribute'/>"
                            pattern="^\d{4}-((0\d)|(1[012]))-(([012]\d)|3[01])$" autocomplete="off" style="width:90px"/>
                     <span class="input-group-text"><i class="fa-solid fa-calendar"></i></span>
@@ -131,24 +134,20 @@
                 <td width="20%" align="center"><carlos:encode value="${row.serviceDate}"/></td>
                 <td width="10%" align="center"><carlos:encode value="${row.demographicNo}"/></td>
                 <td width="15%" align="center"><carlos:encode value="${row.patientName}"/></td>
-                <td width="15%" align="center">${row.gstBilled}</td>
-                <td width="15%" align="center">${row.earned}</td>
-                <td width="15%" align="center">${row.billed}</td>
+                <td width="15%" align="center"><carlos:encode value="${row.gstBilled}"/></td>
+                <td width="15%" align="center"><carlos:encode value="${row.earned}"/></td>
+                <td width="15%" align="center"><carlos:encode value="${row.billed}"/></td>
             </tr>
         </c:forEach>
         <tr align="center" style="font-weight:bold;">
             <td width="20%">Totals:</td>
             <td></td>
             <td></td>
-            <td width="15%" align="center">${gstReportModel.gstTotal}</td>
-            <td width="15%">${gstReportModel.earnedTotal}</td>
-            <td width="15%">${gstReportModel.billedTotal}</td>
+            <td width="15%" align="center"><carlos:encode value="${gstReportModel.gstTotal}"/></td>
+            <td width="15%"><carlos:encode value="${gstReportModel.earnedTotal}"/></td>
+            <td width="15%"><carlos:encode value="${gstReportModel.billedTotal}"/></td>
         </tr>
     </table>
 </form>
 </body>
-<script type="text/javascript">
-    flatpickr("#xml_vdate", {dateFormat: "Y-m-d", allowInput: true});
-    flatpickr("#xml_appointment_date", {dateFormat: "Y-m-d", allowInput: true});
-</script>
 </html>

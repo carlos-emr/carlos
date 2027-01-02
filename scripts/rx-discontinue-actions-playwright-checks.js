@@ -80,7 +80,7 @@ async function workflow(s){
         h.assert(JSON.stringify(await rx.locator('#disReason option').evaluateAll(nodes=>nodes.map(x=>x.value)))===JSON.stringify(['',...reasons]),'The reason options changed without coverage review');
         await rx.locator('#disReason').selectOption(code);await rx.locator('#disComment').fill(marker+' '+code);
         const [response]=await Promise.all([
-          rx.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/rx/deleteRx')),
+          rx.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/rx/discontinueDrug')),
           panel.locator('input[onclick^="Discontinue2("]').click(),
         ]);
         h.assert(response.status()===200,'Discontinuation was refused');

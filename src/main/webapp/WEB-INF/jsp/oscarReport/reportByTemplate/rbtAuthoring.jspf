@@ -20,16 +20,7 @@
     CARLOS EMR Project
     https://github.com/carlos-emr/carlos
 
+    Report by Template access flags (rbtCanAuthor, rbtCanViewGroups, rbtCanRun,
+    rbtEditorOnly) are now resolved by controllers via ReportTemplateAccess.
+    Retained as a comment-only compatibility fragment with no scriptlets.
 --%>
-<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
-<%@ page import="io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateAuthoring" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%
-    // Evaluate the two privileges independently, just as the write actions do.
-    LoggedInInfo rbtUser = LoggedInInfo.getLoggedInInfoFromSession(request);
-    boolean rbtCanAuthor = rbtUser != null
-            && ReportTemplateAuthoring.isAllowed(SpringUtils.getBean(SecurityInfoManager.class), rbtUser);
-    boolean rbtCanViewGroups = rbtUser != null && SpringUtils.getBean(SecurityInfoManager.class)
-            .hasPrivilegeReadOnly(rbtUser, "_admin", SecurityInfoManager.READ, null);
-%>

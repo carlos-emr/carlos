@@ -27,8 +27,11 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -46,33 +49,35 @@ class AppointmentJspRoutingTest {
 
     @Test
     void shouldUseTheSavedAppointmentIdAndRefuseStaleEditsOnTheRecordCard() throws Exception {
-        String card = readJspContent("src/main/webapp/WEB-INF/jsp/appointment/appointmentaddrecordcard.jsp");
-        assertThat(card).containsSubsequence("schedule.addAppointment(", "savedApptId = a.getId()",
-                "Appointment updated = schedule.updateAppointment(", "savedApptId = updated.getId()",
-                "catch (AppointmentUpdateException", "AppointmentEditConflict.refuse(request, response)",
-                "pageContext.forward(AppointmentEditConflict.VIEW)", "return;",
-                "OtherIdManager.saveIdAppointment(savedApptId,", "appointmentCreated(this, savedApptId.toString()")
+        String service = readJspContent("src/main/java/io/github/carlos_emr/carlos/appointment/service/AppointmentCardSaveService.java");
+        String controller = readJspContent("src/main/java/io/github/carlos_emr/carlos/appointment/gate/ViewAppointmentWriteController.java");
+        assertThat(service).containsSubsequence("scheduleManager.addAppointment(", "savedApptId = appointment.getId()",
+                "Appointment updated = scheduleManager.updateAppointment(", "savedApptId = updated.getId()",
+                "OtherIdManager.saveIdAppointment(savedApptId,", "eventService.appointmentCreated(this, savedApptId.toString()")
                 .doesNotContain("search_appt_no(");
+        assertThat(controller).containsSubsequence("cardSaveService.saveAndBuildCard(",
+                "catch (AppointmentUpdateException", "AppointmentEditConflict.refuse(request, response)",
+                "return \"appointment/appointmentEditConflict\"");
     }
 
     @Test
     void shouldRouteLiveAppointmentCallers_directlyToFinalTargets() throws IOException {
         String editAppointment = readJspContent("src/main/webapp/WEB-INF/jsp/appointment/editappointment.jsp");
+        String editAppointmentJs = readJspContent("src/main/webapp/js/appointment/editAppointment.js");
         String addAppointment = readJspContent("src/main/webapp/WEB-INF/jsp/appointment/addappointment.jsp");
         String editRepeat = readJspContent("src/main/webapp/WEB-INF/jsp/appointment/appointmenteditrepeatbooking.jsp");
-        String repeat = readJspContent("src/main/webapp/WEB-INF/jsp/appointment/appointmentrepeatbooking.jsp");
         String groupRecords = readJspContent("src/main/webapp/WEB-INF/jsp/appointment/appointmentgrouprecords.jsp");
         String addRecord = readJspContent("src/main/webapp/WEB-INF/jsp/appointment/appointmentaddarecord.jsp");
         String updateRecord = readJspContent("src/main/webapp/WEB-INF/jsp/appointment/appointmentupdatearecord.jsp");
+        String resultJs = readJspContent("src/main/webapp/js/appointment/appointmentResult.js");
         String providerDay = readJspContent("src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp");
         String demographicApptHistory = readJspContent("src/main/webapp/WEB-INF/jsp/demographic/demographicappthistory.jsp");
         String ticklerAdd = readJspContent("src/main/webapp/WEB-INF/jsp/tickler/ticklerAdd.jsp");
         String addAlternateContact = readJspContent("src/main/webapp/WEB-INF/jsp/demographic/AddAlternateContact.jsp");
         String oscarJs = readJspContent("src/main/webapp/share/javascript/Oscar.js");
         String globalJs = readJspContent("src/main/webapp/js/global.js");
-        String schedulingStruts = readJspContent("src/main/webapp/WEB-INF/classes/struts-scheduling.xml");
 
-        assertThat(editAppointment).contains("/demographic/DemographicSearch");
+        assertThat(editAppointment).contains("/demographic/DemographicSearchChoosePatient\"");
         assertThat(editAppointment).contains("/appointment/UpdateRecord");
         assertThat(editAppointment).contains("/appointment/DeleteRecord");
         assertThat(editAppointment).contains("/appointment/appointmentgrouprecords");
@@ -80,77 +85,77 @@ class AppointmentJspRoutingTest {
         assertThat(editAppointment).contains("/appointment/appointmentcopyrecord");
         assertThat(editAppointment).contains("/appointment/appointmentviewrecordcard");
         assertThat(editAppointment).doesNotContain("/appointment/appointmentcontrol");
-        assertThat(editAppointment).contains("/appointment/appointmenteditrepeatbooking");
+        assertThat(editAppointmentJs).contains("settings.repeatActionUrl");
         assertThat(editAppointment).doesNotContain("appointmenteditrepeatbooking.jsp");
         String printReceiptButton = extractInputElement(editAppointment, "printReceiptButton");
         assertThat(printReceiptButton)
                 .as("the receipt update must use the same validated submit path as a normal update")
                 .contains(
-                        "formaction=\"<%=request.getContextPath() %>/appointment/UpdateRecord\"",
-                        "onclick=\"",
-                        "displaymode.value='Update Appt'",
-                        "printReceipt.value='1'",
-                        "onButUpdate()");
-        assertThat(editAppointment)
+                        "formaction=\"${pageContext.request.contextPath}/appointment/UpdateRecord\"",
+                        "data-on-click=\"appointmentEdit.prepareUpdate\"",
+                        "data-print-receipt=\"1\"");
+        assertThat(editAppointmentJs)
                 .as("the validated submit path must reserve the receipt window and explain a failed handoff")
                 .contains(
                         "if (document.EDITAPPT.printReceipt.value === '1')",
                         "reserveAppointmentReceiptWindow()",
                         "popupFocusPage(350, 750, '', 'appointmentReceipt')",
-                        "receiptDocument.title = '${carlos:forJavaScript(appointmentReceiptTitle)}'",
-                        "receiptDocument.body.textContent = '${carlos:forJavaScript(appointmentReceiptPending)}'");
+                        "receiptDocument.title = message('receiptTitle')",
+                        "receiptDocument.body.textContent = message('receiptPending')");
         assertThat(globalJs)
                 .as("popupFocusPage must return the reserved window so callers can manage its lifecycle")
                 .containsPattern(POPUP_FOCUS_PAGE_RETURN_PATTERN);
 
         assertThat(addAppointment).contains("/appointment/AddRecord");
         assertThat(addAppointment).contains("/appointment/appointmentgrouprecords");
-        assertThat(addAppointment).contains("/demographic/DemographicSearch");
+        assertThat(addAppointment).contains("/demographic/DemographicSearchChoosePatient\"");
         assertThat(addAppointment).doesNotContain("/appointment/appointmentcontrol");
-        assertThat(addAppointment).contains("/appointment/appointmentrepeatbooking");
+        assertThat(readJspContent("src/main/java/io/github/carlos_emr/carlos/appointment/web/AddAppointmentViewModelAssembler.java"))
+                .contains("/appointment/appointmentrepeatbooking");
         assertThat(addAppointment).contains("id=\"addButton\" class=\"btn btn-primary\"");
-        assertThat(addAppointment).contains("formaction=\"<%=request.getContextPath()%>/appointment/AddRecord\"");
+        assertThat(addAppointment).contains("formaction=\"${pageContext.request.contextPath}/appointment/AddRecord\"");
         assertThat(addAppointment).doesNotContain("appointmentrepeatbooking.jsp");
 
-        assertThat(editRepeat).contains("action=\"<%=request.getContextPath() %>/appointment/appointmenteditrepeatbooking\"");
-        assertThat(editRepeat).doesNotContain("action=\"appointmenteditrepeatbooking.jsp\"");
-
-        assertThat(repeat).contains("<jsp:forward page=\"/WEB-INF/jsp/appointment/appointmenteditrepeatbooking.jsp\"/>");
-        assertThat(repeat).doesNotContain("action=\"appointmentrepeatbooking.jsp\"");
-
-        assertThat(groupRecords).contains("action=\"<%=request.getContextPath() %>/appointment/appointmentgrouprecords\"");
-        assertThat(groupRecords).doesNotContain("action=\"appointmentgrouprecords.jsp\"");
+        for (String operation : List.of("Add", "Update", "Cancel", "Delete")) {
+            assertThat(editRepeat).contains("action=\"${ctx}/appointment/appointmenteditrepeatbooking" + operation + "\"");
+            assertThat(groupRecords).contains(
+                    "action=\"${pageContext.request.contextPath}/appointment/appointmentgrouprecords" + operation + "\"");
+        }
 
         assertThat(addRecord).contains("/appointment/printappointment?appointment_no=");
         assertThat(addRecord).contains("pageContext.request.contextPath");
-        assertThat(addRecord).contains("carlos:forJavaScript(carlos:forUriComponent(apptId))");
+        assertThat(addRecord).contains("carlos:forUriComponent(apptId)");
         assertThat(addRecord).doesNotContain("printappointment.jsp?appointment_no=");
 
         assertThat(updateRecord).contains("/appointment/printappointment?appointment_no=");
-        assertThat(updateRecord).containsAnyOf("request.getContextPath()", "pageContext.request.contextPath");
         assertThat(updateRecord).contains("pageContext.request.contextPath");
-        assertThat(updateRecord).contains("carlos:forJavaScript(carlos:forUriComponent(appointmentNo))");
-        assertThat(updateRecord)
+        assertThat(updateRecord).contains("carlos:forUriComponent(appointmentNo)");
+        assertThat(resultJs)
                 .as("the update result must reuse the dedicated receipt window, not its own attachment window")
                 .contains("popupFocusPage(350, 750,", "'appointmentReceipt'");
         assertThat(updateRecord).doesNotContain("printappointment.jsp?appointment_no=");
 
-        assertThat(providerDay).contains("/appointment/addappointment?");
-        assertThat(providerDay).contains("/appointment/editappointment?");
-        assertThat(providerDay).doesNotContain("/appointment/appointmentcontrol");
-        assertThat(providerDay).contains("return ctx + '/appointment/addappointment'");
-        assertThat(providerDay).doesNotContain("/appointment/addappointment.jsp");
+        String dayAssembler = readJspContent(
+                "src/main/java/io/github/carlos_emr/carlos/provider/web/ScheduleDayViewModelAssembler.java");
+        String dayScript = readJspContent("src/main/webapp/js/provider/appointmentDay.js");
+        assertThat(dayAssembler).contains("/appointment/addappointment?");
+        assertThat(dayAssembler).contains("/appointment/editappointment?");
+        assertThat(providerDay + dayAssembler + dayScript).doesNotContain("/appointment/appointmentcontrol");
+        assertThat(dayScript).contains("return ctx + '/appointment/addappointment'");
+        assertThat(providerDay + dayAssembler + dayScript).doesNotContain("/appointment/addappointment.jsp");
 
-        assertThat(demographicApptHistory).contains("/appointment/editappointment?demographic_no=");
-        assertThat(demographicApptHistory).doesNotContain("/appointment/appointmentcontrol");
+        String apptHistoryAssembler = readJspContent(
+                "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicApptHistoryViewModelAssembler.java");
+        assertThat(apptHistoryAssembler).containsSubsequence(
+                "LocalAddress.of(\"/appointment/editappointment\")",
+                ".with(\"demographic_no\", canonicalPatient)");
+        assertThat(demographicApptHistory).contains("data-url=\"${carlos:forHtmlAttribute(row.editUrl)}\"");
+        assertThat(demographicApptHistory + apptHistoryAssembler).doesNotContain("/appointment/appointmentcontrol");
 
-        assertThat(ticklerAdd).contains("action=\"<%= request.getContextPath() %>/demographic/DemographicSearch\"");
-        assertThat(ticklerAdd).contains("name=\"displaymode\" value=\"Search \"");
+        assertThat(ticklerAdd).contains("action=\"${pageContext.request.contextPath}/demographic/DemographicSearchChoosePatient\"");
         assertThat(ticklerAdd).doesNotContain("/appointment/appointmentcontrol");
 
-        assertThat(addAlternateContact).contains("action=\"<%= request.getContextPath() %>/demographic/DemographicSearch\"");
-        assertThat(addAlternateContact).contains("name=\"displaymode\"");
-        assertThat(addAlternateContact).contains("value=\"Search \"");
+        assertThat(addAlternateContact).contains("action=\"${pageContext.request.contextPath}/demographic/DemographicSearchChoosePatient\"");
         assertThat(addAlternateContact).doesNotContain("/appointment/appointmentcontrol");
 
         Matcher forceWindowPathsMatcher = FORCE_WINDOW_PATHS_PATTERN.matcher(oscarJs);
@@ -166,7 +171,7 @@ class AppointmentJspRoutingTest {
                 .contains("'editappointment'");
         assertThat(oscarJs).doesNotContain("appointmentcontrol.jsp");
 
-        assertThat(schedulingStruts).doesNotContain("<action name=\"appointment/appointmentcontrol\"");
+        assertNoRouteToTheDispatcher();
     }
 
     /**
@@ -174,7 +179,7 @@ class AppointmentJspRoutingTest {
      * appointmentcontrol dispatcher entirely.
      *
      * <p>The original blank-page bug came from routing the edit popup through
-     * appointmentcontrol.jsp, which then nested into other actions/JSPs.
+     * appointmentcontrol.jsp, which then nested into other pages.
      * Known live callers must now go directly to their final endpoints so the
      * dispatcher route is not part of the flow anymore.</p>
      */
@@ -186,7 +191,6 @@ class AppointmentJspRoutingTest {
         String demographicApptHistory = readJspContent("src/main/webapp/WEB-INF/jsp/demographic/demographicappthistory.jsp");
         String ticklerAdd = readJspContent("src/main/webapp/WEB-INF/jsp/tickler/ticklerAdd.jsp");
         String addAlternateContact = readJspContent("src/main/webapp/WEB-INF/jsp/demographic/AddAlternateContact.jsp");
-        String schedulingStruts = readJspContent("src/main/webapp/WEB-INF/classes/struts-scheduling.xml");
         String oscarJs = readJspContent("src/main/webapp/share/javascript/Oscar.js");
 
         assertThat(editAppointment).doesNotContain("/appointment/appointmentcontrol");
@@ -195,8 +199,14 @@ class AppointmentJspRoutingTest {
         assertThat(demographicApptHistory).doesNotContain("/appointment/appointmentcontrol");
         assertThat(ticklerAdd).doesNotContain("/appointment/appointmentcontrol");
         assertThat(addAlternateContact).doesNotContain("/appointment/appointmentcontrol");
-        assertThat(schedulingStruts).doesNotContain("<action name=\"appointment/appointmentcontrol\"");
+        assertNoRouteToTheDispatcher();
         assertThat(oscarJs).doesNotContain("appointmentcontrol.jsp");
+    }
+
+    private static void assertNoRouteToTheDispatcher() {
+        // The same question finds a route that exists.
+        assertThat(PageRoutes.has("/appointment/AddRecord")).isTrue();
+        assertThat(PageRoutes.has("/appointment/appointmentcontrol")).isFalse();
     }
 
     private String readJspContent(String path) throws IOException {

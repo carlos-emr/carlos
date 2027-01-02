@@ -29,7 +29,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Immutable HTTP response envelope for {@code documentManager/SplitDocument}.
+ * Immutable HTTP response envelope for {@code documentManager/SplitDocumentPages},
+ * {@code documentManager/RotateDocument}, and {@code documentManager/RemoveFirstDocumentPage}.
  *
  * @param httpStatus HTTP status code
  * @param retryAfterHeader optional {@code Retry-After} header value (non-null only on pre-publication 503)

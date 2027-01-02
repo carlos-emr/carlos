@@ -172,7 +172,7 @@ class DocumentAttachmentManagerImplLabsNotIncludedUnitTest extends CarlosUnitTes
         eDocUtil = mockStatic(EDocUtil.class);
         eDocUtil.when(() -> EDocUtil.listDocs(any(), any(), any(), anyBoolean())).thenReturn(new ArrayList<EDoc>());
 
-        request = new MockHttpServletRequest("POST", "/encounter/RequestConsultation");
+        request = new MockHttpServletRequest("POST", "/encounter/RequestConsultationPrintPreview");
         MockHttpSession session = new MockHttpSession();
         LoggedInInfo.setLoggedInInfoIntoSession(session, loggedInInfo);
         request.setSession(session);

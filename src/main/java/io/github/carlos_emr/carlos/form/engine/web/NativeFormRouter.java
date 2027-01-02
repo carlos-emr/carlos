@@ -41,7 +41,11 @@ public class NativeFormRouter {
     static final Set<String> RESERVED = Set.of("form", "source", "demographic_no", "formId", "entry", "page", "view", "appointmentNo");
     private static final String SHORTCUT = "/form/forwardshortcutname";
     private static final String AFTER_SAVE = "/form/forwardname";
+    private static final Set<String> AFTER_SAVES = Set.of(AFTER_SAVE, "/form/FormSaved");
     private static final String WRITER = "/form/formname";
+    private static final Set<String> WRITERS = Set.of(WRITER, "/form/SaveForm", "/form/SaveFormAndClose",
+            "/form/SaveFormAndPrint", "/form/AutosaveForm");
+    private static final Set<String> SUBMIT_FORMS = Set.of("/form/SubmitForm", "/form/SubmitFormAndExit");
 
     private final FormCatalog catalog;
     private final EncounterFormDao registry;
@@ -70,17 +74,23 @@ public class NativeFormRouter {
         String address = SiteForms.withoutExtension(path);
         Optional<FormCatalog.Route> route = SiteForms.route(catalog, address, parameters);
         if (route.isPresent()) return claim(route.get(), address, parameters);
-        String name = switch (address) {
-            case SHORTCUT -> FormUrls.decoded(one(parameters, "formname"));
-            case "/form/SetupForm" -> one(parameters, "formName");
-            case "/form/SubmitForm" -> one(parameters, "value(formName)");
-            case WRITER -> one(parameters, "form_class");
-            case AFTER_SAVE -> one(parameters, "form_link");
-            default -> null;
-        };
+        String name;
+        if (SHORTCUT.equals(address)) {
+            name = FormUrls.decoded(one(parameters, "formname"));
+        } else if ("/form/SetupForm".equals(address)) {
+            name = one(parameters, "formName");
+        } else if (SUBMIT_FORMS.contains(address)) {
+            name = one(parameters, "value(formName)");
+        } else if (WRITERS.contains(address)) {
+            name = one(parameters, "form_class");
+        } else if (AFTER_SAVES.contains(address)) {
+            name = one(parameters, "form_link");
+        } else {
+            name = null;
+        }
         if (name == null || name.isBlank()) return problem(problemOf(address), address, parameters);
         name = name.trim();
-        if (address.equals(AFTER_SAVE)) {
+        if (AFTER_SAVES.contains(address)) {
             String target = "/form/" + SiteForms.withoutExtension(name);
             route = SiteForms.route(catalog, target, parameters);
             return route.isPresent() ? claim(route.get(), address, parameters) : problem(problemOf(target), address, parameters);
@@ -102,7 +112,7 @@ public class NativeFormRouter {
                 return claim(new FormCatalog.Route(named.get(), SiteForms.entryNamed(named.get(), name), null, null, null, null), address, all);
             }
             String registeredName = name;
-            problem = catalog.nameProblem(name).or(() -> address.equals(WRITER) ? catalog.nameProblem("form" + registeredName) : Optional.empty());
+            problem = catalog.nameProblem(name).or(() -> WRITERS.contains(address) ? catalog.nameProblem("form" + registeredName) : Optional.empty());
         }
         return problem(problem, address, all);
     }

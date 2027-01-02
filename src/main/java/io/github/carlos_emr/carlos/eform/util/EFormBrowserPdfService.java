@@ -61,8 +61,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import io.github.carlos_emr.carlos.eform.util.RenderBrowser.LogEntry;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -78,13 +80,12 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.EformContentUnavailableException;
 import io.github.carlos_emr.carlos.utility.EformTextOverflowException;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Browser-backed eForm PDF renderer driven entirely from the JVM.
  *
  * <p>The separately confined chromedriver service launches a pinned headless Chromium (no Node.js runtime anywhere), navigates over
- * loopback to {@link EFormBrowserRenderPageServlet} using a render-scoped token from
+ * loopback to {@link EFormBrowserRenderPageController} using a render-scoped token from
  * {@link EFormRenderTokenService}, and prints the stabilized page to a native, text-layer PDF via
  * CDP {@code Page.printToPDF} (sizing each {@code @page} to the authored page geometry) for fax and
  * eDoc workflows.</p>
@@ -110,6 +111,26 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
 
     private static final Logger logger = MiscUtils.getLogger();
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
+    private final EFormDataDao eFormDataDao;
+    private final SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the Spring-managed browser PDF service with its required data and authorization collaborators.
+     *
+     * @param eFormDataDao EFormDataDao used to load saved eForm rows prior to rendering
+     * @param securityInfoManager SecurityInfoManager used to authorize eForm and measurement reads
+     */
+    @Autowired
+    public EFormBrowserPdfService(EFormDataDao eFormDataDao, SecurityInfoManager securityInfoManager) {
+        this.eFormDataDao = eFormDataDao;
+        this.securityInfoManager = securityInfoManager;
+    }
+
+    /** Package-private constructor for helper/test callers that only invoke driver or gate utilities. */
+    EFormBrowserPdfService() {
+        this(null, null);
+    }
 
     /** URI scheme constant reused by the scheme gates and default-port logic (SonarCloud S1192). */
     private static final String SCHEME_HTTPS = "https";
@@ -1121,16 +1142,19 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             Runnable waitingForSlot)
             throws PDFGenerationException {
         Objects.requireNonNull(reads);
-        EFormData eFormData = reads.run(() -> SpringUtils.getBean(EFormDataDao.class).find(fdid));
+        EFormDataDao resolvedEFormDataDao = Objects.requireNonNull(
+                eFormDataDao, "EFormBrowserPdfService requires EFormDataDao");
+        SecurityInfoManager resolvedSecurityInfoManager = Objects.requireNonNull(
+                securityInfoManager, "EFormBrowserPdfService requires SecurityInfoManager");
+        EFormData eFormData = reads.run(() -> resolvedEFormDataDao.find(fdid));
         if (eFormData == null) {
             throw new PDFGenerationException(
                     "EForm PDF generation failed because the eForm was not found.");
         }
         String demographicId = eFormData.getDemographicId() == null
                 ? null : String.valueOf(eFormData.getDemographicId());
-        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
         if (loggedInInfo == null
-                || !reads.run(() -> securityInfoManager.hasPrivilege(
+                || !reads.run(() -> resolvedSecurityInfoManager.hasPrivilege(
                         loggedInInfo, "_eform", SecurityInfoManager.READ, demographicId))) {
             throw new SecurityException("missing required sec object (_eform)");
         }
@@ -1139,7 +1163,7 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
         // the render browser carries no identity, so any data-access decision must be made by the
         // initiator and travel with the render. Measurement history reached through an eForm is still
         // measurement data — the route the renderer's adapter replaces enforces _measurement.
-        boolean measurementsPermitted = reads.run(() -> securityInfoManager.hasPrivilege(
+        boolean measurementsPermitted = reads.run(() -> resolvedSecurityInfoManager.hasPrivilege(
                 loggedInInfo, "_measurement", SecurityInfoManager.READ, demographicId));
         return renderSavedEformPdfAuthorized(
                 fdid, providerId, approval, measurementsPermitted, waitingForSlot);
@@ -2068,12 +2092,12 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
 
     /** Text loss cannot be approved, including when rendering a staged fax preview. */
     static void requirePrintableText(RenderBrowser driver) throws PDFGenerationException {
-        Object fits = driver.executeAsyncScript(TEXT_FITS_ASYNC_JS);
+        // Anything but true or false is no answer: the page did not run the check to its end.
+        if (!(driver.executeAsyncScript(TEXT_FITS_ASYNC_JS) instanceof Boolean fits)) {
+            throw new PDFGenerationException("The browser could not check the eForm text layout.");
+        }
         if (Boolean.FALSE.equals(fits)) {
             throw new EformTextOverflowException();
-        }
-        if (!Boolean.TRUE.equals(fits)) {
-            throw new PDFGenerationException("The browser could not check the eForm text layout.");
         }
     }
 
@@ -3130,12 +3154,8 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
     }
 
     private static HttpServletRequest currentRequestOrNull() {
-        try {
-            return ServletActionContext.getRequest();
-        } catch (RuntimeException e) {
-            // Renders triggered outside a Struts request thread fall back to configured base URL.
-            return null;
-        }
+        // Null for a render that no page asked for: that one derives its base URL without a request.
+        return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes page ? page.getRequest() : null;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -3149,7 +3169,7 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
         Objects.requireNonNull(renderToken, "render token must be issued before building the renderer URL");
         return "/EFormViewForPdfGenerationServlet?fdid=" + fdid
                 + "&browserRender=true"
-                + "&" + EFormBrowserRenderPageServlet.RENDER_TOKEN_PARAM + "="
+                + "&" + EFormRenderLoopbackSupport.RENDER_TOKEN_PARAM + "="
                 + URLEncoder.encode(renderToken.queryValue(), StandardCharsets.UTF_8);
     }
 

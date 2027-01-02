@@ -1,6 +1,6 @@
 ---
 name: "CARLOS Frontend"
-description: "Frontend development expert for CARLOS EMR. Handles JSP views with OWASP Encoder EL functions, Bootstrap 5.3, jQuery-to-vanilla-JS migration, Struts result mappings, medical form templates (Rourke, BCAR), e-forms, document processing, encounter window architecture, and CSRF token auto-injection."
+description: "Frontend development expert for CARLOS EMR. Handles JSP views with OWASP Encoder EL functions, Bootstrap 5.3, jQuery-to-vanilla-JS migration, page names and model values of Spring MVC controllers, medical form templates (Rourke, BCAR), e-forms, document processing, encounter window architecture, and CSRF token auto-injection."
 model: "Claude Opus 4.6"
 tools: ["*"]
 ---
@@ -23,7 +23,7 @@ tools: ["*"]
 **Regulatory**: HIPAA/PIPEDA compliance REQUIRED - PHI protection is CRITICAL
 
 **Tech Stack** (April 2026):
-- Java 25, Spring 7.0.6, Struts 7.1.1, Hibernate 7.2.7
+- Java 25, Spring 7.0.11 (web pages: Spring MVC), Hibernate 7.2.7
 - JSP/JSTL view layer with extensive medical form templates
 - Bootstrap 5.3.0 (loaded from CDN)
 - JavaScript/CSS/jQuery (progressively migrating to vanilla JS)
@@ -89,31 +89,34 @@ CSRF tokens are **automatically injected** by CSRFGuard 4.5. No manual handling 
 
 ```jsp
 <%-- CSRF token auto-injected by csrfguard.js -- no hidden input required --%>
-<form action="action.do" method="post">
+<form action="${pageContext.request.contextPath}/example/ExamplesSave" method="post">
     <!-- form fields -->
     <!-- CSRF-TOKEN hidden input added automatically by JavaScript -->
 </form>
 ```
 
 - `CsrfGuardScriptInjectionFilter` auto-injects the script tag into HTML responses
-- The `.do` extension is maintained for backward URL compatibility
+- Addresses have no extension. The few addresses with `.do` only answer eForms that were written for OSCAR 19
 - Full details: `docs/csrf-protection-architecture.md`
 
 ---
 
-## Struts Result Mappings
+## Pages and Controllers (Spring MVC)
 
-JSP views are mapped to 2Action results in modular struts-*.xml files:
+JSPs are below `src/main/webapp/WEB-INF/jsp/` and nowhere else, fragments included. A browser cannot ask for them. A controller answers an address, puts the values of the page into the `Model`, and returns what comes next:
 
-```xml
-<action name="viewTickler" class="io.github.carlos_emr.carlos.tickler.web.ViewTickler2Action">
-    <result name="success">/tickler/ticklerView.jsp</result>
-    <result name="error">/error.jsp</result>
-    <result name="close" type="redirect">/tickler/ticklerMain.jsp</result>
-</action>
-```
+| The controller returns | Answer |
+|------------------------|--------|
+| `"tickler/ticklerMain"` | The page `/WEB-INF/jsp/tickler/ticklerMain.jsp` |
+| `"redirect:/tickler/ViewTicklerMain"` | The browser goes to another address of CARLOS |
+| `"forward:/close.html"` | Another address or a static page answers inside the server |
 
-**Key result types**: plain (default JSP forward), `redirect`, `redirectAction`
+- **Values**: the page reads the `Model` with EL and encodes each value. It does not look up services or data.
+- **Links, forms and scripts** use the address with `${pageContext.request.contextPath}` in front, never the path of a JSP file.
+- **Messages of the controller**: `<carlos:messages value="${actionErrors}" cssClass="errorMessage"/>` with the taglib `<%@ taglib uri="carlos" prefix="carlos" %>`. The tag encodes them and draws nothing if there are none. `actionMessages` holds the other messages, `fieldErrors.title` those of the field `title`.
+- **Rights**: a tag in the JSP can hide a button, but does not protect the operation behind it. The controller declares the right.
+
+Guide: `docs/web-pages.md`
 
 ---
 
@@ -198,7 +201,7 @@ New JSPs should include a comment block after the copyright header:
 ## Encounter Window Architecture
 
 The encounter window is a core clinical interface. See `docs/encounter-window-architecture.md` for:
-- Left navbar components (inheritance-based 2Actions extending `EctDisplayAction`)
+- Left navbar components (controllers that extend `EctDisplayController`)
 - AJAX data loading patterns
 - Clinical note management
 - Measurement display integration
@@ -210,15 +213,13 @@ The encounter window is a core clinical interface. See `docs/encounter-window-ar
 ```text
 src/main/webapp/              -- Web resources root
   WEB-INF/
-    classes/struts.xml        -- Parent Struts config
-    classes/struts-*.xml      -- Domain-specific action mappings (17 files)
+    jsp/                      -- JSPs by module (tickler/, billing/, ...)
     web.xml                   -- Security filter chain
     Owasp.CsrfGuard.properties -- CSRF configuration
-  *.jsp                       -- Top-level JSPs
-  tickler/, billing/, ...     -- Module-specific JSPs
   css/, js/                   -- Static resources
 
 # Architecture Documentation
+docs/web-pages.md                      -- Pages, controllers, messages, links
 docs/encounter-window-architecture.md  -- Encounter window patterns
 docs/csrf-protection-architecture.md   -- CSRF protection details
 ```

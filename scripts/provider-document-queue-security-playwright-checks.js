@@ -38,15 +38,13 @@ async function workflow(s) {
     h.assert(sql.value('SELECT COUNT(*) FROM queue WHERE name=?', [name]) === '0', 'Owned queue remains');
   });
   const editor = await s.context.newPage();
-  async function openNew() {
-    await h.gotoApp(editor, config.baseUrl, '/setProviderStaleDate?method=viewDefaultDocQueue');
-    await editor.locator('a[onclick="showhide();"]').last().click();
-  }
+  const openWindow = () => h.gotoApp(editor, config.baseUrl, '/viewDefaultDocumentQueue');
+  const createForm = editor.locator('form[action$="/createDefaultDocumentQueue"]');
   let id;
   await s.step('a provider-created queue commits its security object and default with the same ID', async () => {
-    await openNew();
-    await editor.locator('[name="newDefaultDocQueueProperty.value"]').fill(name);
-    await clickAndAwaitReload(editor, editor.locator('input[type="submit"]'));
+    await openWindow();
+    await createForm.locator('[name="newDefaultDocQueueProperty.value"]').fill(name);
+    await clickAndAwaitReload(editor, createForm.locator('input[type="submit"]'));
     await expectValue(sql, 'SELECT COUNT(*) FROM queue q JOIN secObjectName s ON s.objectName=CONCAT(\'_queue.\',q.id) '
       + 'WHERE q.name=? AND s.description=? AND s.orgapplicable=0', '1', 'Queue security entry is missing', [name, name]);
     id = sql.value('SELECT id FROM queue WHERE name=?', [name]);
@@ -68,15 +66,15 @@ async function workflow(s) {
     h.assert(await cell.locator('b').count() === 0, 'Queue markup was interpreted as HTML');
   });
   await s.step('the existing-queue picker renders the stored name literally', async () => {
-    await h.gotoApp(editor, config.baseUrl, '/setProviderStaleDate?method=viewDefaultDocQueue');
-    const option = editor.locator(`#fromExisting option[value="${id}"]`);
+    await openWindow();
+    const option = editor.locator(`#existingQueue option[value="${id}"]`);
     h.assert((await option.textContent()).trim() === name, 'The queue picker changed the stored name');
   });
   await s.step('a blank name reports not saved and preserves the previous queue and default', async () => {
     const before = sql.value("SELECT COUNT(*) FROM queue WHERE name IS NULL OR TRIM(name)=''");
-    await openNew();
-    await editor.locator('[name="newDefaultDocQueueProperty.value"]').fill('   ');
-    await clickAndAwaitReload(editor, editor.locator('input[type="submit"]'));
+    await openWindow();
+    await createForm.locator('[name="newDefaultDocQueueProperty.value"]').fill('   ');
+    await clickAndAwaitReload(editor, createForm.locator('input[type="submit"]'));
     h.assert((await editor.locator('body').innerText()).includes('NOT been saved'), 'Blank queue was reported as saved');
     h.assert(sql.value("SELECT COUNT(*) FROM queue WHERE name IS NULL OR TRIM(name)=''") === before, 'A blank queue was persisted');
     h.assert(sql.value("SELECT value FROM property WHERE provider_no=? AND name='doc_default_queue'", [provider]) === id,

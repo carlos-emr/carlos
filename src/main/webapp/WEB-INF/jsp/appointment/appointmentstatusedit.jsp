@@ -31,35 +31,27 @@
 
     Features:
       Server- and browser-side validation, an exact-value colour picker, inline
-      action errors, and a CSRF-protected POST update with a cancel path.
+      errors of the save, and a CSRF-protected POST update with a cancel path.
 
     Parameters:
-      id - numeric appointment-status identifier loaded by the paired action.
+      id - numeric appointment-status identifier loaded by the controller.
 
     @since 2026-08-07
 --%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/struts-tags" prefix="s" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-%>
-<security:oscarSec roleName="<%=roleName$%>"
-                   objectName="_admin,_admin.userAdmin,_admin.schedule" rights="r" reverse="<%=true%>">
-    <%response.sendRedirect(request.getContextPath() + "/logoutPage");%>
-</security:oscarSec>
-
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
-    <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/appointment/appointmentstatusedit.js" defer="defer"/>
     <title><fmt:message key="admin.appt.status.mgr.title"/></title>
-    <link rel="stylesheet" type="text/css" media="all" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/extractedFromPages.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
 </head>
 <body>
 <table border=0 cellspacing=0 cellpadding=0 width="100%">
@@ -69,9 +61,8 @@
 </table>
 
 
-<form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/appointment/apptStatusSetting" method="post">
-    <s:actionerror/>
-    <input type="hidden" name="dispatch" value="update"/>
+<form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/appointment/apptStatusSettingSave" method="post" data-start="appointmentStatusEdit">
+    <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
     <input type="hidden" name="id" value="${carlos:forHtmlAttribute(id)}"/>
     <table role="presentation">
         <tr>
@@ -99,7 +90,7 @@
                        maxlength="7" pattern="#[0-9A-Fa-f]{6}" required/>
             </td>
         </tr>
-        <s:if test="legacyColor">
+        <c:if test="${legacyColor}">
             <tr>
                 <td></td>
                 <td>
@@ -107,33 +98,15 @@
                     <label for="replaceLegacyColor"><fmt:message key="admin.appt.status.mgr.label.replaceLegacyColor"/></label>
                 </td>
             </tr>
-        </s:if>
+        </c:if>
         <tr>
             <td colspan="2">
                 <input type="submit"
                        value="<fmt:message key="io.github.carlos_emr.carlos.appt.status.mgr.label.submit"/>"/>
-                <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/appointment/apptStatusSetting?dispatch=view"><fmt:message key="global.btnCancel"/></a>
+                <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/appointment/apptStatusSetting"><fmt:message key="global.btnCancel"/></a>
             </td>
         </tr>
     </table>
 </form>
-<script>
-    {
-        const color = document.getElementById('apptColor');
-        const swatch = document.getElementById('apptColorSwatch');
-        const replaceLegacy = document.getElementById('replaceLegacyColor');
-
-        // Only the text field is submitted. Opening the editor must preserve a legacy colour.
-        swatch.value = color.validity.valid ? color.value : '#ffffff';
-        color.addEventListener('input', () => {
-            if (color.validity.valid) swatch.value = color.value;
-            if (replaceLegacy) replaceLegacy.checked = true;
-        });
-        swatch.addEventListener('input', () => {
-            color.value = swatch.value;
-            if (replaceLegacy) replaceLegacy.checked = true;
-        });
-    }
-</script>
 </body>
 </html>

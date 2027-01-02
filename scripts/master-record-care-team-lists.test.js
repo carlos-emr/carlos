@@ -5,7 +5,7 @@
  *
  * The lists used to be written from the active providers of a role. A patient assigned to a
  * provider who had since been made inactive had no matching option, the blank option showed, and
- * the next save cleared the assignment. Each list is now written from the option list the action
+ * the next save cleared the assignment. Each list is now written from the option list the controller
  * builds (CareTeamProviderOptions), which always carries the assigned provider. These tests keep a
  * list from going back to the role lists; CareTeamProviderOptionsUnitTest pins what the option
  * lists hold.
@@ -24,9 +24,9 @@ const FORM = fs.readFileSync(
   path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'demographic', 'edit-form-clinical.jsp'), 'utf8');
 const ACTION = fs.readFileSync(
   path.join(ROOT, 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'demographic', 'pageUtil',
-    'DemographicEdit2Action.java'), 'utf8');
+    'DemographicEditController.java'), 'utf8');
 
-/** The field each list posts, and the request attribute its options come from. */
+/** The field each list posts, and the page value its options come from. */
 const LISTS = [
   ['provider_no', 'mrpOptions'],
   ['nurse', 'nurseOptions'],
@@ -49,19 +49,20 @@ for (const [field, options] of LISTS) {
   test(`shouldWriteTheListFromItsOptionList_forTheField ${field}`, () => {
     const markup = selectMarkup(field);
 
-    assert.match(markup, new RegExp(`for \\(CareTeamProviderOptions\\.Option option : ${options}\\)`));
-    assert.match(markup, /value="<%=SafeEncode\.forHtmlAttribute\(option\.providerNo\(\)\)%>"/);
-    assert.match(markup, /<%=option\.selected\(\) \? "selected" : ""%>/);
-    assert.match(markup, /<%=SafeEncode\.forHtmlContent\(option\.name\(\)\)%>/);
+    assert.match(markup, new RegExp(`<c:forEach items="\\$\\{requestScope\\.${options}\\}" var="option">`));
+    assert.match(markup, /value="\$\{carlos:forHtmlAttribute\(option\.providerNo\)\}"/);
+    assert.match(markup, /\$\{option\.selected \? 'selected' : ''\}/);
+    assert.match(markup, /<carlos:encode value="\$\{option\.name\}"\s*\/>/);
     // The mark that tells the user why this option stands apart from the others.
-    assert.match(markup, /option\.inactive\(\)[\s\S]*formStatusInactive/);
-    // A list written from a role list has no option for a provider who left that list.
+    assert.match(markup, /<c:if test="\$\{option\.inactive\}">[\s\S]*admin\.provider\.formStatusInactive[\s\S]*<\/c:if>/);
+    // Keep scriptlets and role-list loops out: a list written from a role list drops inactive assignees.
+    assert.doesNotMatch(markup, /<%/);
     assert.doesNotMatch(markup, /for \(Provider\b/);
   });
 
   test(`shouldPublishTheOptionList_forTheField ${field}`, () => {
-    assert.match(ACTION, new RegExp(`request\\.setAttribute\\("${options}",\\s*CareTeamProviderOptions\\.of\\(`));
-    assert.match(FORM, new RegExp(`${options} = \\(List<CareTeamProviderOptions\\.Option>\\) request\\.getAttribute\\("${options}"\\)`));
+    assert.match(ACTION, new RegExp(`model\\.addAttribute\\("${options}",\\s*CareTeamProviderOptions\\.of\\(`));
+    assert.match(FORM, new RegExp(`items="\\$\\{requestScope\\.${options}\\}"`));
   });
 }
 

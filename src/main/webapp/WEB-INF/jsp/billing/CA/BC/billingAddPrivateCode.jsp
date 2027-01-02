@@ -1,4 +1,3 @@
-<!DOCTYPE html>
 <%--
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
@@ -27,81 +26,47 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="billing.bc.fee.invalidPrice" var="invalidPriceMessage"/>
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.billing,_admin" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.billing");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<html>
-
-
-    <head>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <title>Add Private Billing Code</title>
-        <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-        <script type="text/javascript">
+    <title>Add Private Billing Code</title>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/billing/CA/BC/billingCodeAdmin.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/BC/billingAddCode.js" defer="defer"/>
+</head>
+<body>
+<h3>Add Private Billing Code</h3>
+<div class="container-fluid card card-body bg-body-tertiary">
+    <form name="BillingAddCodeForm" action="${pageContext.request.contextPath}/billing/CA/BC/billingAddPrivateCode" method="post" data-on-submit="billing.bc.fee.checkUnits" data-invalid-price-message="${carlos:forHtmlAttribute(invalidPriceMessage)}">
+        <c:if test="${not empty returnMessage}">
+            <div class="bc-fee-message"><carlos:encode value="${returnMessage}"/></div>
+        </c:if>
 
-            // The server refuses the same prices (BillingCodeData.isPrice).
-            function isPrice(text) {
-                var price = text.trim();
-                return price.length <= 8 && /^(\d+(\.\d{1,2})?|\.\d{1,2})$/.test(price);
-            }
+        Service Code: <br>
+        A-<input type="text" name="code" maxlength="9" class="bc-fee-code-input" value="${carlos:forHtmlAttribute(serviceCodeForm.code)}"/>
+        <div class="bc-fee-prefix-note"><small>Private Codes will be prefixed with 'A' by default</small></div>
 
-            function checkUnits() {
-                if (!isPrice(document.BillingAddCodeForm.value.value)) {
-                    alert('<carlos:encode value="${invalidPriceMessage}" context="javaScript"/>');
-                    document.BillingAddCodeForm.value.focus();
-                    return false;
-                }
-                return true;
-            }
-        </script>
-    </head>
+        Description:<br>
+        <input type="text" name="desc" id="desc" value="${carlos:forHtmlAttribute(serviceCodeForm.desc)}" /><br>
 
-    <body>
-    <h3>Add Private Billing Code</h3>
-    <div class="container-fluid card card-body bg-body-tertiary">
+        Price:<br>
+        <input type="text" name="value" id="value" value="${carlos:forHtmlAttribute(serviceCodeForm.value)}" /><br>
 
-        <form name="BillingAddCodeForm" action="${pageContext.request.contextPath}/billing/CA/BC/billingAddCode" method="post" onsubmit="return checkUnits();">
-            <%
-                if (request.getAttribute("returnMessage") != null) {
-            %>
-            <%=request.getAttribute("returnMessage")%>
-            <%}%>
-            <input type="hidden" name="whereTo" id="whereTo" value="private"/>
-
-            Service Code: <br>
-            A-<input type="text" name="code" maxlength="9" style="width:100px"/>
-            <div style="margin-top:-10px;margin-bottom:10px;"><small>Private Codes will be prefixed with 'A' by
-                default</small></div>
-
-            Description:<br>
-            <input type="text" name="desc" id="desc" /><br>
-
-            Price:<br>
-            <input type="text" name="value" id="value" /><br>
-
-            <input type="submit" name="submit" class="btn btn-primary" value="Add"/> <a href="<%= request.getContextPath() %>/billing/CA/BC/ViewBillingPrivateCodeAdjust" class="btn btn-secondary">Cancel</a>
-        </form>
-    </div>
-    </body>
+        <input type="submit" name="submit" class="btn btn-primary" value="Add"/>
+        <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/ViewBillingPrivateCodeAdjust" class="btn btn-secondary">Cancel</a>
+    </form>
+</div>
+</body>
 </html>

@@ -37,7 +37,7 @@
   That is intentional: it keeps "tracker" out of getUniveralFlowsheets() and the
   dx-trigger tables, so the Health Tracker never renders as just another entry in
   the encounter left-nav flowsheet list. Its single nav entry is contributed by
-  EctDisplayMeasurements2Action, gated on the health_tracker property.
+  EctDisplayMeasurementsController, gated on the health_tracker property.
 -->
 <flowsheet name="tracker" display_name="Health Tracker" ds_rules="tracker.drl" top_HTML="" warning_colour="#E00000" recommendation_colour="yellow">
     <indicator key="LOW" colour="#9999FF" />

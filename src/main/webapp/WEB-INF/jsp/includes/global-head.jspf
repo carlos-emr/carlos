@@ -42,17 +42,18 @@
 
     @since 2026-02-16
 --%>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/Oscar.js" integrity="sha384-sPEf4EgFA0Z7HeY1kJOyPva1DvdkHpGe6T6TI7EvxFLQt49p6s6cm/VJEGn7yGsy"></script>
 <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js" integrity="sha384-fN13EUrYXZkbgbPSDU5hWZG8zBI2EHSoHj5OJGWyMTO+MqbTug8sZw1T1UfHsWAq"></script>
 <script type="text/javascript" src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
 <script src="${pageContext.request.contextPath}/library/jquery/jquery-compat.js" integrity="sha384-UF6B4k1UGlk8lsiB98KivljFOtNXVgFk6TeGm+gid9FgfLrOANorfovo4HENmXoX"></script>
 <script type="text/javascript" src="${pageContext.request.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" integrity="sha384-S6UozSaJNgQ3D6xkw7/BaHA8K8HtFnBVZZTHl7/szX4B0hR+NL+oxT2aUWIHRvWY"></script>
-<link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css">
-<link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/library/jquery/jquery-ui-1.14.2.min.css">
-<link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/css/fontawesome-all.min.css">
-<link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/share/css/searchBox.css">
-<link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/share/css/global.css">
-<link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/share/css/transitions.css">
+<carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css" type="text/css"/>
+<carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css" type="text/css"/>
+<carlos:stylesheet href="/css/fontawesome-all.min.css" type="text/css"/>
+<carlos:stylesheet href="/share/css/searchBox.css" type="text/css"/>
+<carlos:stylesheet href="/share/css/global.css" type="text/css"/>
+<carlos:stylesheet href="/share/css/transitions.css" type="text/css"/>
 <script src="${pageContext.request.contextPath}/csrfguard"></script>
 <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/carlos-ajax.js" integrity="sha384-twtzqDsB5oe4pAW2xWZ6sZtAIHVfV7WaC2EFDwDQkLc/IGtEWZ72y2K0+oZyeIjA"></script>

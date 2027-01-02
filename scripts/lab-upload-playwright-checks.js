@@ -35,7 +35,7 @@
  *      to the server's key, the already-recorded file must answer
  *      uploadedPreviously -- before #3915 a duplicate answered an empty
  *      <outcome/>. That half is skipped (and says so) when CML_UPLOAD_KEY is
- *      unset, because the package ships no key and the action then refuses
+ *      unset, because the package ships no key and the server then refuses
  *      every request.
  *
  * Both CML posts carry the session's CSRF token as the CSRF-TOKEN header, the

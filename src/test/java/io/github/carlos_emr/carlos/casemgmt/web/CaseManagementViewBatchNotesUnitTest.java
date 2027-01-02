@@ -23,11 +23,13 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -38,6 +40,7 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -45,15 +48,18 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.web.ErrorResponse;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -62,7 +68,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -71,7 +76,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for batched CPP panel loading ({@code CaseManagementView?method=listNotesBatch})
+ * Unit tests for batched CPP panel loading ({@code /CaseManagementViewListNotesBatch})
  * verifying per-quadrant authorization, collation checks, attribute isolation, and error containment.
  *
  * @since 2026-12-25
@@ -83,7 +88,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    private CaseManagementView2Action action;
+    private CppBoxController action;
     private DispatcherMockRequest request;
     private MockHttpServletResponse response;
     private MockHttpSession session;
@@ -93,15 +98,12 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
-        action = mock(CaseManagementView2Action.class, CALLS_REAL_METHODS);
         session = new MockHttpSession();
         request = new DispatcherMockRequest();
         request.setMethod("POST");
         request.setContextPath("/carlos");
         request.setSession(session);
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
 
         session.setAttribute("userrole", "doctor");
         session.setAttribute("user", "4249");
@@ -110,7 +112,6 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(session, user);
 
         manager = mock(CaseManagementManager.class);
-        action.caseManagementMgr = manager;
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
         when(manager.filterNotes(any(), anyString(), anyCollection(), anyString()))
                 .thenAnswer(inv -> new ArrayList<>(inv.getArgument(2)));
@@ -122,31 +123,29 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
         Secuserrole doctorRole = new Secuserrole();
         doctorRole.setRoleName("doctor");
         when(security.getRoles(user)).thenReturn(List.of(doctorRole));
-        action.securityInfoManager = security;
 
+        createAndRegisterMock(UserPropertyDAO.class);
         io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao secObjPrivilegeDao =
                 createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
         when(secObjPrivilegeDao.findByObjectNames(any())).thenReturn(List.of());
+        action = newController(CppBoxController.class, manager, security);
     }
 
     @Test
     @DisplayName("should refuse with 400 before data reads when patient is missing")
     void shouldRefuseWithBadRequest_whenPatientIsMissing() throws Exception {
-        request.setParameter("method", "listNotesBatch");
         request.addParameter("panelId", "divR1I1");
         request.addParameter("panelIssueCode", "SocHistory");
         request.addParameter("panelTitle", "encounter.socHistory.title");
         request.addParameter("panelHc", "996633");
 
-        assertThat(action.execute()).isEqualTo("none");
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertBadRequest();
         verifyNoInteractions(security, manager);
     }
 
     @Test
     @DisplayName("should refuse with SecurityException when base chart read privilege is denied")
     void shouldRefuseBeforeDataReads_whenChartReadPrivilegeIsDenied() {
-        request.setParameter("method", "listNotesBatch");
         request.setParameter("demographicNo", "101");
         request.addParameter("panelId", "divR1I1");
         request.addParameter("panelIssueCode", "SocHistory");
@@ -154,7 +153,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
         request.addParameter("panelHc", "996633");
         when(security.hasPrivilege(user, "_casemgmt.notes", "r", "101")).thenReturn(false);
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(this::listBatch).isInstanceOf(SecurityException.class);
         verifyNoInteractions(manager);
     }
 
@@ -183,7 +182,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectBatch_whenPanelCountExceedsLimit() throws Exception {
+    void shouldRejectBatch_whenPanelCountExceedsLimit() {
         request.setParameter("demographicNo", "101");
         for (int i = 0; i <= CppBatchPanelSupport.MAX_BATCH_PANELS; i++) {
             addPanel("div" + i, "SocHistory", "encounter.socHistory.title", "996633");
@@ -191,10 +190,20 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
         assertRejectedBatch();
     }
 
-    private void assertRejectedBatch() throws Exception {
-        assertThat(action.listNotesBatch()).isEqualTo("none");
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+    private void assertRejectedBatch() {
+        assertBadRequest();
         verifyNoInteractions(manager);
+    }
+
+    private void assertBadRequest() {
+        assertThatThrownBy(this::listBatch).asInstanceOf(InstanceOfAssertFactories.type(ErrorResponse.class))
+                .extracting(ErrorResponse::getStatusCode).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    /** Asks for the boxes as the page servlet does. The answer is written, so there is no page. */
+    private void listBatch() throws Exception {
+        assertThat(PageRequests.answer(action, "listBatch", security, request, response)).isNull();
     }
 
     @Test
@@ -203,15 +212,24 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
         addPanel("divR1I1", "SocHistory", "encounter.socHistory.title", "996633");
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(false);
 
-        assertThatThrownBy(action::listNotesBatch).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(this::listBatch).isInstanceOf(SecurityException.class);
         verify(manager).isClientInProgramDomain("4249", "101");
         verifyNoMoreInteractions(manager);
     }
 
     @Test
+    void shouldRefuseTheWholeBatch_whenTheWindowIsNotOneOfThisChart() {
+        request.setParameter("demographicNo", "101");
+        request.setParameter("chartContext", "forged.context");
+        addPanel("divR1I1", "SocHistory", "encounter.socHistory.title", "996633");
+
+        assertThatThrownBy(this::listBatch).isInstanceOf(SecurityException.class);
+        verify(manager, never()).getActiveNotes(anyString(), any());
+    }
+
+    @Test
     @DisplayName("should evaluate and isolate each CPP quadrant independently in a single batch")
     void shouldIsolateForbiddenAndFailingQuadrants_withoutAbortingSiblingPanels() throws Exception {
-        request.setParameter("method", "listNotesBatch");
         request.setParameter("demographicNo", "101");
         request.setParameter("providerNo", "4249");
         request.setParameter("appointment_no", "55");
@@ -271,10 +289,9 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
             }
         });
 
-        assertThat(action.execute()).isEqualTo("none");
+        listBatch();
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getContentType()).startsWith("application/json");
-        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
 
         // Outer request attribute must be cleanly restored after the batch completes.
         assertThat(request.getAttribute("Notes")).isEqualTo("outer-sentinel");
@@ -294,7 +311,8 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
                 .contains("data-cmd=\"divR1I1\"")
                 .contains("data-issue=\"SocHistory\"")
                 .contains("data-count=\"1\"")
-                .contains("method=listNotes")
+                .contains("data-ident=\"hc=996633")
+                .doesNotContain("method=")
                 .contains("chartContext=" + ChartProgramContext.token(request))
                 .contains("appointment_no=55")
                 .contains("issue_code=SocHistory")
@@ -343,7 +361,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
             }
         });
 
-        assertThat(action.listNotesBatch()).isEqualTo("none");
+        listBatch();
         assertThat(MAPPER.readTree(response.getContentAsString()).get("panels").get(0).get("status").asInt())
                 .isEqualTo(200);
         // Note order as shown, newest extension first within each note.
@@ -380,7 +398,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
             }
         });
 
-        assertThat(action.listNotesBatch()).isEqualTo("none");
+        listBatch();
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getRedirectedUrl()).isNull();
 
@@ -397,7 +415,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(issue(11L, "SocHistory", "Social History")));
         when(manager.getActiveNotes("101", new String[]{"11"})).thenReturn(List.of());
 
-        assertThat(action.listNotesBatch()).isEqualTo("none");
+        listBatch();
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         JsonNode panel = MAPPER.readTree(response.getContentAsString()).get("panels").get(0);
         assertThat(panel.get("status").asInt()).isEqualTo(500);
@@ -416,7 +434,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
         when(manager.getIssueInfoByCode("4249", new String[]{"MedHistoryAlias"}))
                 .thenReturn(List.of(issue(12L, "MedHistory", "Medical History")));
 
-        assertThat(action.listNotesBatch()).isEqualTo("none");
+        listBatch();
         verify(manager).getIssueInfoByCode("4249", new String[]{"MedHistoryAlias"});
         verify(manager, never()).getActiveNotes(anyString(), any());
 

@@ -28,81 +28,60 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
 <head>
-        <%@ include file="record-policy.jspf" %>
+    <meta charset="UTF-8">
+    <%@ include file="record-policy.jspf" %>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-fN13EUrYXZkbgbPSDU5hWZG8zBI2EHSoHj5OJGWyMTO+MqbTug8sZw1T1UfHsWAq"></script>
-    <title>PATIENT DETAIL INFO</title>
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
-    <script src="${pageContext.request.contextPath}/js/demographic/card-fill.js" integrity="sha384-b0wzm49os7dTde61GKz5eT0Te5bZG3mjTd+O1N5gsMSlCNIZokHhnPTCHNfhGH4d"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <title><fmt:message key="demographic.demographicswipe.title"/></title>
+    <carlos:stylesheet href="/web.css"/>
+    <carlos:script src="/js/demographic/card-fill.js"/>
 </head>
 <body topmargin="0" data-record-load="setfocus" leftmargin="0" rightmargin="0">
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
     <tr bgcolor="#486ebd">
-        <th align=CENTER NOWRAP><font face="Helvetica" color="#FFFFFF">PATIENT'S
-            DETAIL RECORD</font></th>
+        <th align="CENTER" nowrap><font face="Helvetica" color="#FFFFFF"><fmt:message key="demographic.demographicswipe.heading"/></font></th>
     </tr>
 </table>
-<table BORDER="0" CELLPADDING="1" CELLSPACING="0" WIDTH="100%"
-       BGCOLOR="#C4D9E7">
-    <% String card = request.getParameter("card_no");
-        String hin = card.substring(8, card.indexOf("^"));
-        String lastname = card.substring(card.indexOf("^") + 1, card.indexOf("/")).toUpperCase();
-        String subcard = card.substring(card.indexOf("/") + 1);
-        String firstname = subcard.substring(0, subcard.indexOf("^")).toUpperCase();
-        String dobyear = subcard.substring(subcard.indexOf("^") + 9, subcard.indexOf("^") + 13);
-        String dobmonth = subcard.substring(subcard.indexOf("^") + 13, subcard.indexOf("^") + 15);
-        String dobdate = subcard.substring(subcard.indexOf("^") + 15, subcard.indexOf("^") + 17);
-        String vercode = subcard.substring(subcard.indexOf("^") + 17, subcard.indexOf("^") + 19);
-        vercode = vercode.toUpperCase();
-
-        int monthInt = Integer.parseInt(subcard.substring(subcard.indexOf("^") + 1, subcard.indexOf("^") + 3));
-        String endyear = (monthInt > 30 ? "19" : "20") + subcard.substring(subcard.indexOf("^") + 1, subcard.indexOf("^") + 3);
-        String endmonth = subcard.substring(subcard.indexOf("^") + 3, subcard.indexOf("^") + 5);
-        String enddate = dobdate;
-
-        monthInt = Integer.parseInt(subcard.substring(subcard.indexOf("^") + 24, subcard.indexOf("^") + 26));
-        String effyear = (monthInt > 30 ? "19" : "20") + subcard.substring(subcard.indexOf("^") + 24, subcard.indexOf("^") + 26);
-        String effmonth = subcard.substring(subcard.indexOf("^") + 26, subcard.indexOf("^") + 28);
-        String effdate = subcard.substring(subcard.indexOf("^") + 28, subcard.indexOf("^") + 30);
-
-        String sex = subcard.substring(subcard.indexOf("^") + 8, subcard.indexOf("^") + 9);
-        if (sex.compareTo("2") == 0) {
-            sex = "F";
-        } else {
-            sex = "M";
-        }
-
-    %>
-    <td>HIN: <carlos:encode value='<%= hin %>' context="html"/> FName: <carlos:encode value='<%= firstname %>' context="html"/> LName: <carlos:encode value='<%= lastname %>' context="html"/>
-        DOBYEAR: <carlos:encode value='<%= dobyear %>' context="html"/>-<carlos:encode value='<%= dobmonth %>' context="html"/>-<carlos:encode value='<%= dobdate %>' context="html"/> End Date: <carlos:encode value='<%= endyear %>' context="html"/>-<carlos:encode value='<%= endmonth %>' context="html"/>-<carlos:encode value='<%= enddate %>' context="html"/>
-        EFF Date: <carlos:encode value='<%= effyear %>' context="html"/>-<carlos:encode value='<%= effmonth %>' context="html"/>-<carlos:encode value='<%= effdate %>' context="html"/>
-    </td>
-    <script src="${pageContext.request.contextPath}/js/demographic/card-transfer.js" integrity="sha384-rkVnoWcoMs0srS+VlNSHnSyxCfW9Zm7cF3W9vlY4K2ydtY9TkxQTqStl5Bco2gi1"
-                data-lastname="<carlos:encode value='<%= lastname %>' context="htmlAttribute"/>"
-                data-firstname="<carlos:encode value='<%= firstname %>' context="htmlAttribute"/>"
-                data-hin="<carlos:encode value='<%= hin %>' context="htmlAttribute"/>"
-                data-dobyear="<carlos:encode value='<%= dobyear %>' context="htmlAttribute"/>"
-                data-dobmonth="<carlos:encode value='<%= dobmonth %>' context="htmlAttribute"/>"
-                data-dobdate="<carlos:encode value='<%= dobdate %>' context="htmlAttribute"/>"
-                data-vercode="<carlos:encode value='<%= vercode %>' context="htmlAttribute"/>"
-                data-sex="<carlos:encode value='<%= sex %>' context="htmlAttribute"/>"
-                data-effyear="<carlos:encode value='<%= effyear %>' context="htmlAttribute"/>"
-                data-effmonth="<carlos:encode value='<%= effmonth %>' context="htmlAttribute"/>"
-                data-effdate="<carlos:encode value='<%= effdate %>' context="htmlAttribute"/>"
-                data-endyear="<carlos:encode value='<%= endyear %>' context="htmlAttribute"/>"
-                data-endmonth="<carlos:encode value='<%= endmonth %>' context="htmlAttribute"/>"
-                data-enddate="<carlos:encode value='<%= enddate %>' context="htmlAttribute"/>"></script>
+<table border="0" cellpadding="1" cellspacing="0" width="100%" bgcolor="#C4D9E7">
+    <tr>
+        <td><fmt:message key="demographic.demographicswipe.hin"/> <carlos:encode value="${swipe.hin}" context="html"/>
+            <fmt:message key="demographic.demographicswipe.firstName"/> <carlos:encode value="${swipe.firstName}" context="html"/>
+            <fmt:message key="demographic.demographicswipe.lastName"/> <carlos:encode value="${swipe.lastName}" context="html"/>
+            <fmt:message key="demographic.demographiceditdemographic.formDOB"/>:
+            <carlos:encode value="${swipe.dobYear}" context="html"/>-<carlos:encode value="${swipe.dobMonth}" context="html"/>-<carlos:encode value="${swipe.dobDate}" context="html"/>
+            <fmt:message key="demographic.demographicswipe.renewDate"/>
+            <carlos:encode value="${swipe.endYear}" context="html"/>-<carlos:encode value="${swipe.endMonth}" context="html"/>-<carlos:encode value="${swipe.endDate}" context="html"/>
+            <fmt:message key="demographic.demographicswipe.effDate"/>
+            <carlos:encode value="${swipe.effYear}" context="html"/>-<carlos:encode value="${swipe.effMonth}" context="html"/>-<carlos:encode value="${swipe.effDate}" context="html"/>
+        </td>
+    </tr>
 </table>
+<carlos:script src="/js/demographic/card-transfer.js"
+               data-lastname="${swipe.lastName}"
+               data-firstname="${swipe.firstName}"
+               data-hin="${swipe.hin}"
+               data-dobyear="${swipe.dobYear}"
+               data-dobmonth="${swipe.dobMonth}"
+               data-dobdate="${swipe.dobDate}"
+               data-vercode="${swipe.verCode}"
+               data-sex="${swipe.sex}"
+               data-effyear="${swipe.effYear}"
+               data-effmonth="${swipe.effMonth}"
+               data-effdate="${swipe.effDate}"
+               data-endyear="${swipe.endYear}"
+               data-endmonth="${swipe.endMonth}"
+               data-enddate="${swipe.endDate}"/>
 
 <br>
 <br>
-<form><input type="button" name="Button" value="Cancel"
+<form><input type="button" name="Button" value="<fmt:message key='demographic.demographicswipe.cancel'/>"
              data-record-click="close"></form>
 </body>
 </html>

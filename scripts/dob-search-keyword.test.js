@@ -159,10 +159,12 @@ test('the DAO binds the parsed segments, not a raw split of the keyword', () => 
 // Execute the appointment form's real submit handler with a dropdown contract.
 // A legacy radio-button index check silently accepts malformed dates here.
 function appointmentSubmit(keyword, mode = 'search_dob', jsp = 'demographic/demographicsearch2apptresults.jsp') {
-  const source = fs.readFileSync(path.join(ROOT,
-    'src/main/webapp/WEB-INF/jsp', jsp), 'utf8');
+  const sourcePath = jsp.startsWith('admin/')
+    ? path.join(ROOT, 'src/main/webapp/js/admin/demographicmergerecord.js')
+    : path.join(ROOT, 'src/main/webapp/js/demographic/demographicsearch2apptresults.js');
+  const source = fs.readFileSync(sourcePath, 'utf8');
   const start = source.indexOf('function checkTypeIn() {');
-  const end = source.indexOf(jsp.startsWith('admin/') ? 'function confirmMerge()' : 'function searchInactive()', start);
+  const end = source.indexOf(jsp.startsWith('admin/') ? 'function confirmMerge()' : 'function addName(', start);
   assert.ok(start >= 0 && end > start);
   const alerts = [];
   const form = { keyword: { value: keyword }, search_mode: { value: mode } };
@@ -170,9 +172,12 @@ function appointmentSubmit(keyword, mode = 'search_dob', jsp = 'demographic/demo
   for (let i = 0; i < 7; i++) form.search_mode[i] = { selected: false, checked: jsp.startsWith('admin/') && i === 2 && mode === 'search_dob' };
   const context = {
     document: { titlesearch: form }, CarlosDobSearch: dob,
-    DOB_FORMAT_MESSAGE: 'localized DOB guidance', alert: message => alerts.push(message),
+    window: { CarlosDobSearch: dob },
+    config: { dobFormatMessage: 'localized DOB guidance' },
+    DOB_FORMAT_MESSAGE: 'localized DOB guidance', dobFormatMessage: 'localized DOB guidance',
+    alert: message => alerts.push(message),
   };
-  require('node:vm').runInNewContext(source.slice(start, end).replace(/<fmt:message[^>]+\/>/g, 'localized DOB guidance'), context);
+  require('node:vm').runInNewContext(source.slice(start, end), context);
   return { accepted: context.checkTypeIn(), alerts, form };
 }
 
@@ -238,17 +243,20 @@ test('merge-record search uses the shared DOB grammar and rejects malformed inpu
   }
 });
 
-for (const [jsp, formName] of [['addappointment.jsp', 'ADDAPPT'], ['editappointment.jsp', 'EDITAPPT']]) {
+for (const [jsp, scriptName, formName] of [
+  ['addappointment.jsp', 'addAppointment.js', 'ADDAPPT'],
+  ['editappointment.jsp', 'editAppointment.js', 'EDITAPPT']
+]) {
   test(`${jsp} hands DOB searches to the picker without logging terms`, () => {
-    const source = fs.readFileSync(path.join(ROOT, 'src/main/webapp/WEB-INF/jsp/appointment', jsp), 'utf8');
+    const source = fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/appointment', scriptName), 'utf8');
     const start = source.indexOf('function parseSearch() {');
-    const end = source.indexOf('\n            }', start) + '\n            }'.length;
+    const end = source.indexOf('\n    }', start) + '\n    }'.length;
     assert.ok(start >= 0 && end > start);
     function parse(typed, helper) {
-      const form = { keyword: { value: typed }, displaymode: { value: '' } };
+      const form = { keyword: { value: typed } };
       const searchMode = { value: '' };
       const logs = [], alerts = [];
-      const context = { window: {}, CarlosDobSearch: dob,
+      const context = { window: {}, CarlosDobSearch: dob, message: () => 'dob format',
         console: { log: (...args) => logs.push(args) }, alert: message => alerts.push(message),
         document: { forms: { [formName]: form }, getElementById: () => searchMode } };
       if (helper) context.window.carlosPhoneInput = context.carlosPhoneInput = helper;
@@ -287,7 +295,10 @@ for (const [jsp, formName] of [['addappointment.jsp', 'ADDAPPT'], ['editappointm
       assert.equal(result.mode, 'search_phone');
       assert.equal(result.keyword, typed);
     }
-    assert.match(source, /onclick="if \(!parseSearch\(\)\) return false;/);
+    const markup = fs.readFileSync(path.join(ROOT, 'src/main/webapp/WEB-INF/jsp/appointment', jsp), 'utf8');
+    const action = formName === 'ADDAPPT' ? 'appointment.parseSearch' : 'appointmentEdit.parseSearch';
+    assert.match(markup, new RegExp(`data-on-click="${action.replace('.', '\\.')}"`));
+    assert.match(source, new RegExp(`'${action.replace('.', '\\.')}':`));
   });
 }
 

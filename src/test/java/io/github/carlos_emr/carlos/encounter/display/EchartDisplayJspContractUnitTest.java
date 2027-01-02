@@ -61,8 +61,10 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
     private static final Path CASE_VIEW_JSP = WEBAPP.resolve("WEB-INF/jsp/casemgmt/newCaseManagementView.jsp");
     private static final Path CASE_VIEW_JS = WEBAPP.resolve("js/newCaseManagementView.js");
     private static final Path LEFT_NAV_JSP = WEBAPP.resolve("WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp");
-    private static final Path PROPERTY_ACTION = Path.of("src", "main", "java", "io", "github", "carlos_emr",
-            "carlos", "provider", "web", "ProviderPropertyAction.java");
+    private static final Path PREFERENCE_SERVICE = Path.of("src", "main", "java", "io", "github", "carlos_emr",
+            "carlos", "provider", "service", "ProviderPreferenceService.java");
+    private static final Path PREFERENCES_ASSEMBLER = Path.of("src", "main", "java", "io", "github", "carlos_emr",
+            "carlos", "provider", "web", "ProviderPreferenceViewModelAssembler.java");
     private static final List<String> LOCALES = List.of("en", "fr", "es", "pt_BR", "pl");
     private static final Pattern JSP_COMMENT = Pattern.compile("<%--.*?--%>", Pattern.DOTALL);
 
@@ -71,12 +73,15 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
     @DisplayName("should offer each setting on the Preferences page as a labelled Yes/No pair")
     void shouldOfferEachSetting_asLabelledYesNoPair(EchartDisplayPreference preference) throws IOException {
         String page = source(PREFERENCES_JSP);
+        String assembler = Files.readString(PREFERENCES_ASSEMBLER, StandardCharsets.UTF_8);
 
+        assertThat(assembler)
+                .contains("toggle(EchartDisplayPreference." + preference.name() + ", current");
         assertThat(page)
-                .contains("echartYesNo(EchartDisplayPreference." + preference.name() + ", echartPrefs")
-                .contains("<fmt:message key=\"" + preference.labelKey() + "\"/>")
-                .contains("id=\"" + preference.propertyName() + "-label\"")
-                .contains("aria-labelledby=\"" + preference.propertyName() + "-label\"");
+                .contains("<c:forEach var=\"toggle\" items=\"${page.options.echartToggles}\">")
+                .contains("<fmt:message key=\"${toggle.labelKey}\"/>")
+                .contains("id=\"${carlos:forHtmlAttribute(toggle.propertyName)}-label\"")
+                .contains("aria-labelledby=\"${carlos:forHtmlAttribute(toggle.propertyName)}-label\"");
     }
 
     @ParameterizedTest
@@ -94,32 +99,36 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
     @DisplayName("should render the radio pair with OSCAR 19's true/false values and ids")
     void shouldRenderRadioPair_withOscarValuesAndIds() throws IOException {
         String page = source(PREFERENCES_JSP);
+        String assembler = Files.readString(PREFERENCES_ASSEMBLER, StandardCharsets.UTF_8);
 
+        assertThat(assembler)
+                .contains("EchartDisplayPreferences echartPrefs = echartResolver.resolve(providerNo);");
         assertThat(page)
                 .contains("id=\"secEchart\"")
                 .contains("<fmt:message key=\"provider.providerpreference.section.echart\"/>")
-                .contains("EchartDisplayPreferences echartPrefs = SpringUtils.getBean(EchartDisplayPreferenceResolver.class).resolve(providerNo);")
-                .contains("\"-true\\\" name=\\\"\" + name + \"\\\" value=\\\"true\\\"\"")
-                .contains("\"-false\\\" name=\\\"\" + name + \"\\\" value=\\\"false\\\"\"")
-                .contains("SafeEncode.forHtmlContent(yes)")
-                .contains("SafeEncode.forHtmlContent(no)");
+                .contains("id=\"${carlos:forHtmlAttribute(toggle.propertyName)}-true\" name=\"${carlos:forHtmlAttribute(toggle.propertyName)}\" value=\"true\"")
+                .contains("id=\"${carlos:forHtmlAttribute(toggle.propertyName)}-false\" name=\"${carlos:forHtmlAttribute(toggle.propertyName)}\" value=\"false\"")
+                .contains("<carlos:encode value=\"${echartYesLabel}\"/>")
+                .contains("<carlos:encode value=\"${echartNoLabel}\"/>");
     }
 
     @Test
     @DisplayName("should save the section from the shared Save All path")
     void shouldSaveSection_fromSaveAllPath() throws IOException {
-        assertThat(Files.readString(PROPERTY_ACTION, StandardCharsets.UTF_8))
-                .contains("SpringUtils.getBean(EchartDisplayPreferencePersister.class).persist(providerNo, request::getParameter);");
+        assertThat(Files.readString(PREFERENCE_SERVICE, StandardCharsets.UTF_8))
+                .contains("chartSettings.persist(providerNo, chart::get);");
     }
 
     @Test
     @DisplayName("should build the header bar from the viewer's settings")
     void shouldBuildHeader_fromViewerSettings() throws IOException {
         String header = source(HEADER_JSP);
+        String layoutModel = Files.readString(Path.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/EncounterLayoutViewModel.java"), StandardCharsets.UTF_8);
 
+        assertThat(layoutModel)
+                .contains("preferenceResolver.resolve(viewerProviderNo)")
+                .contains("headerAssembler.assemble(viewerProviderNo, patient, prefs, bundleLocale)");
         assertThat(header)
-                .contains("SpringUtils.getBean(EchartDisplayPreferenceResolver.class)")
-                .contains(".assemble(viewerProviderNo, demographic, echartPrefs, browserLocale)")
                 .contains("<c:when test=\"${echartHeader.showDateOfBirth}\">")
                 .contains("<c:if test=\"${not empty echartHeader.hin}\">")
                 .contains("<c:if test=\"${not empty echartHeader.email}\">")
@@ -147,10 +156,12 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
     @DisplayName("should show the timer only when the provider's setting allows it")
     void shouldGateTimer_onProviderSetting() throws IOException {
         String notes = source(CHART_NOTES_JSP);
-        int gate = notes.indexOf("navEchartPrefs.showTimer()) { %>");
+        String notesModel = Files.readString(Path.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ChartNotesViewModel.java"), StandardCharsets.UTF_8);
+        assertThat(notesModel).contains("prefs.showTimer()");
+        int gate = notes.indexOf("<c:if test=\"${page.showTimer}\">");
         int timer = notes.indexOf("id=\"aTimer\"");
         int toggle = notes.indexOf("id=\"toggleTimer\"");
-        int close = notes.indexOf("<% } %>", toggle);
+        int close = notes.indexOf("</c:if>", toggle);
 
         assertThat(gate).as("timer gate").isPositive();
         assertThat(timer).isGreaterThan(gate);
@@ -162,7 +173,9 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
     @DisplayName("should render the Ocean placeholder only through the combined clinic and provider check")
     void shouldGateOcean_onClinicAndProvider() throws IOException {
         String view = source(CASE_VIEW_JSP);
-        int gate = view.indexOf("boolean echartShowOcean = caseManagementViewEchartResolver.isOceanShown(");
+        String layoutModel = Files.readString(Path.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/EncounterLayoutViewModel.java"), StandardCharsets.UTF_8);
+        assertThat(layoutModel).contains("boolean showOcean = preferenceResolver != null && preferenceResolver.isOceanShown(prefs);");
+        int gate = view.indexOf("<c:if test=\"${page.showOcean}\">");
         int placeholder = view.indexOf("<div id=\"ocean_placeholder\"");
 
         assertThat(gate).isPositive();
@@ -175,8 +188,10 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
     void shouldRequestDoctorPanels_behindTheirSettings() throws IOException {
         String script = source(CASE_VIEW_JS);
         String settings = source(WEBAPP.resolve("WEB-INF/jsp/casemgmt/caseManagementScript.jspf"));
-        assertThat(settings).contains(".resolve(loggedInInfo.getLoggedInProviderNo())",
-                "navEchartPrefs.showFamilyDoctor()", "navEchartPrefs.showReferringDoctor()");
+        String scriptPrefsModel = Files.readString(Path.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ChartScriptPreferences.java"), StandardCharsets.UTF_8);
+        assertThat(scriptPrefsModel).contains("preferences.showFamilyDoctor()", "preferences.showReferringDoctor()");
+        assertThat(settings).contains("data-show-family-doctor=\"${chartScriptPrefs.showFamilyDoctor ? 'true' : 'false'}\"",
+                "data-show-referring-doctor=\"${chartScriptPrefs.showReferringDoctor ? 'true' : 'false'}\"");
         int panels = script.indexOf("var echartDoctorPanels = []");
         int family = script.indexOf("if (chartSettings.showFamilyDoctor === \"true\")");
         int referring = script.indexOf("if (chartSettings.showReferringDoctor === \"true\")");
@@ -196,20 +211,22 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
         String nav = source(LEFT_NAV_JSP);
 
         assertThat(nav)
-                .contains("if (dao.isFiledInFolders()) {")
-                .contains("numDisplayed = displayFolders(dao, jscode, displayThreshold, reloadURL.toString(), request, out);")
-                .contains("aria-expanded=")
-                .contains("SafeEncode.forHtmlContent(name)");
+                .contains("<c:when test=\"${leftNavBar.filedInFolders()}\">")
+                .contains("<c:forEach var=\"folder\" items=\"${leftNavBar.folders()}\">")
+                .contains("aria-expanded=\"false\"")
+                .contains("<carlos:encode value=\"${folder.name()}\"/>");
     }
 
     @Test
     @DisplayName("should title the chart window and label the bar as OSCAR 19 did")
     void shouldMatchOscar19_inWindowTitleAndBarLabels() throws IOException {
         String layout = source(LAYOUT_JSP);
+        String layoutModel = Files.readString(Path.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/EncounterLayoutViewModel.java"), StandardCharsets.UTF_8);
         String header = source(HEADER_JSP);
 
+        assertThat(layoutModel).contains("DemographicNameAgeString.getInstance().getNameAgeString(loggedInInfo, patientNo)");
         assertThat(layout)
-                .contains("<title><fmt:message key=\"encounter.Index.windowTitle\"/> - <oscar:nameage demographicNo=\"${demographicNo}\"/></title>");
+                .contains("<title><fmt:message key=\"encounter.Index.windowTitle\"/> - <carlos:encode value=\"${page.windowPatientTitle}\"/></title>");
         assertThat(Pattern.compile("<title>").matcher(layout).results().count()).as("title elements").isEqualTo(1);
         assertThat(header)
                 .contains("<fmt:message key=\"encounter.Index.msgMRP\"/>")
@@ -230,33 +247,34 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should format notes and offer the formatting bar only behind OSCAR 19's opt-in")
     void shouldGateNoteFormatting_behindClinicAndProviderOptIn() throws IOException {
-        String preferences = source(PREFERENCES_JSP);
-        int gate = preferences.indexOf("<% if (NoteMarkdown.isClinicEnabled()) { %>");
-        int row = preferences.indexOf("echartYesNo(EchartDisplayPreference.FORMAT_NOTES");
+        String assembler = Files.readString(PREFERENCES_ASSEMBLER, StandardCharsets.UTF_8);
+        int gate = assembler.indexOf("if (NoteMarkdown.isClinicEnabled()) {");
+        int row = assembler.indexOf("toggle(EchartDisplayPreference.FORMAT_NOTES");
         assertThat(gate).as("the Format notes row is offered only when the clinic has formatting on").isPositive();
         assertThat(row).isGreaterThan(gate);
-        assertThat(preferences.indexOf("<% } %>", gate)).isGreaterThan(row);
+        assertThat(assembler.indexOf("}", gate)).isGreaterThan(row);
 
         String layout = source(LAYOUT_JSP);
-        int bar = layout.indexOf("<c:if test=\"${noteFormattingShown}\">");
-        assertThat(layout).contains(".isNoteFormattingShown(loggedInInfo.getLoggedInProviderNo())");
+        String layoutModel = Files.readString(Path.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/EncounterLayoutViewModel.java"), StandardCharsets.UTF_8);
+        int bar = layout.indexOf("<c:if test=\"${page.noteFormattingShown}\">");
+        assertThat(layoutModel).contains("preferenceResolver.isNoteFormattingShown(viewerProviderNo)");
         assertThat(bar).as("the formatting bar loads only for a provider with formatting on").isPositive();
         assertThat(layout.indexOf("data-bold=")).isGreaterThan(bar);
         assertThat(layout.indexOf("/js/noteFormatToolbar.js")).isGreaterThan(bar)
                 .isLessThan(layout.indexOf("</c:if>", bar));
 
-        String notes = source(WEBAPP.resolve("WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp"));
-        assertThat(notes)
-                .contains("boolean renderMarkdown = SpringUtils.getBean(EchartDisplayPreferenceResolver.class)\n"
-                        + "            .isNoteFormattingShown(loggedInInfo.getLoggedInProviderNo());")
-                .contains("boolean formattedNote = renderMarkdown && note.isTypedEncounterNote();");
-        assertThat(notes.indexOf("NoteMarkdown.toHtml(rawNote)"))
-                .isGreaterThan(notes.indexOf("if (fulltxt && formattedNote) {"));
+        String notesModel = Files.readString(Path.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ChartNotesAjaxViewModel.java"), StandardCharsets.UTF_8);
+        assertThat(notesModel)
+                .contains("displayPreferences.isNoteFormattingShown(loggedInInfo.getLoggedInProviderNo())")
+                .contains("boolean formattedNote = renderMarkdown && note.isTypedEncounterNote();")
+                .contains("NoteMarkupNode.fromMarkdown(rawNote)");
 
+        String expandedModel = Files.readString(Path.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/DisplayNoteViewModel.java"), StandardCharsets.UTF_8);
         String expanded = source(WEBAPP.resolve("WEB-INF/jsp/casemgmt/displayNote.jsp"));
-        assertThat(expanded.indexOf("NoteMarkdown.toHtml(rawNote)"))
-                .isGreaterThan(expanded.indexOf("} else if (formattedNote) {"));
-        assertThat(expanded).contains("shown = noteStr.replaceAll(\"\\n\", \"<br>\");");
+        assertThat(expandedModel).contains("NoteMarkupNode.fromMarkdown(safeText)");
+        assertThat(expanded)
+                .contains("<c:when test=\"${page.mode == 'formatted'}\"><div class=\"note-md\"><casemgmt:noteMarkup nodes=\"${page.nodes}\"/></div>")
+                .contains("${carlos:forHtmlContentWithBreaks(page.text)}");
     }
 
     private static String source(Path path) throws IOException {

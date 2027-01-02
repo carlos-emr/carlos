@@ -32,7 +32,7 @@ python3 scripts/check-war-container-apis.py /usr/share/carlos-emr/webapp/carlos
 Run the checker from the matching checkout. It inspects nested JARs too,
 rejects standalone and relocated serializer, Xalan and BCEL classes and
 checks the packaged JSTL library against the pinned copy. Check Tomcat's
-shared classpath separately. Confirm Struts starts and run the
+shared classpath separately. Confirm that a page of CARLOS opens and run the
 [deployed EL/JSTL checks](../../scripts/el-jstl-pages-playwright-checks.js).
 See the [deployment notes](../../third-party/jstl/README.md#deployment-and-rollback)
 before upgrading a site with custom JSPs or rolling back a release.

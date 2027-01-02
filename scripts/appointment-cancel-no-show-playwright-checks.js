@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * The edit popup's "No show" and "Cancel Appt" buttons. Both post the form to appointment/UpdateRecord
- * with buttoncancel set, a branch of AppointmentUpdateRecord2Action that changes only the status.
+ * The edit popup's "No show" and "Cancel Appt" buttons. They post the form to appointment/NoShowRecord and
+ * appointment/CancelRecord, which change only the status.
  * appointment-lifecycle cancels through the status select instead, so no check pressed either button.
  *
  * User path (throwaway login, its own day sheet): Schedule ▸ the appointment's own link ▸ edit popup
@@ -22,7 +22,7 @@ const ui = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { createUnbookedThrowaway, registerAppointmentCleanup } = require('./lib/gap-provider-fixture');
 
-// Every column the full-update branch rewrites from the form, which the buttoncancel branch must leave alone.
+// Every column that Update rewrites from the form, which the two buttons must leave alone.
 const KEPT = ['appointment_date', 'start_time', 'end_time', 'name', 'demographic_no', 'reason', 'notes', 'location', 'resources',
   'type', 'style', 'billing', 'remarks', 'urgency'];
 
@@ -161,8 +161,8 @@ async function workflow(s) {
     await s.step(`${action} on a billed appointment asks first; dismissing sends nothing`, async () => {
       const id = seeded[label];
       const edit = await openEdit(id, `edit-${label}`);
-      const actionField = edit.locator('[name="buttoncancel"]');
-      const previousAction = await actionField.inputValue();
+      const formAction = () => edit.locator('form[name="EDITAPPT"]').evaluate(form => form.action);
+      const previousAction = await formAction();
       const posts = [];
       edit.on('request', request => { if (request.method() === 'POST') posts.push(request.url()); });
       const dialogs = await h.withExpectedDialogs(edit, () => edit.locator(buttonId).click(), { accept: false });
@@ -172,7 +172,7 @@ async function workflow(s) {
         && billed.test(dialogs[0].text) && requestedAction.test(dialogs[0].text),
         `${action} on a billed appointment did not ask about the bill: ${JSON.stringify(dialogs)}`);
       h.assert(!edit.isClosed() && posts.length === 0, 'Dismissing the confirmation still sent the form');
-      h.assert(await actionField.inputValue() === previousAction, 'Dismissing the confirmation changed the pending action');
+      h.assert(await formAction() === previousAction, 'Dismissing the confirmation changed the pending action');
       h.assert(sql.value(`SELECT status FROM appointment WHERE appointment_no=${id}`) === 'B' && archived(id) === '',
         'Dismissing the confirmation changed the billed appointment');
       assertInvoiceUnchanged();

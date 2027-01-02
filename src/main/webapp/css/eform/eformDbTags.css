@@ -1,0 +1,106 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+body {
+    font: 69% "Lucida Grande", Verdana, Lucida, Helvetica, Arial, sans-serif;
+    background-color: White;
+    color: Black;
+    margin: 0;
+    padding: 0;
+}
+
+table {
+    font-size: 100%;
+}
+
+a {
+    color: #436976;
+    background-color: transparent;
+}
+
+img {
+    border: none;
+    vertical-align: middle;
+}
+
+p {
+    margin: 0 0 0.75em 0;
+    line-height: 1.5em;
+}
+
+p img {
+    border: none;
+    margin: 0;
+}
+
+hr {
+    border: 0;
+    height: 1px;
+    color: #8cacbb;
+    background-color: #8cacbb;
+    margin: 0.5em 0 1em 0;
+}
+
+h1, h2, h3, h4, h5, h6 {
+    color: Black;
+    font-family: "Lucida Grande", Verdana, Lucida, Helvetica, Arial, sans-serif;
+    margin: 0.75em 0 0.25em 0;
+}
+
+h1 a,
+h2 a,
+h3 a,
+h4 a,
+h5 a,
+h6 a {
+    color: Black !important;
+    text-decoration: none;
+}
+
+h1 {
+    font-size: 160%;
+}
+
+code, tt {
+    font-family: Monaco, "Courier New", Courier, monospace;
+    font-size: 120%;
+    color: Black;
+    background-color: #dee7ec;
+    padding: 0 0.1em;
+}
+
+pre {
+    font-family: Monaco, "Courier New", Courier, monospace;
+    font-size: 100%;
+    padding: 1em;
+    border: 1px solid #8cacbb;
+    color: Black;
+    background-color: #dee7ec;
+    overflow: auto;
+}
+
+table.listing,
+.stx table {
+    border-collapse: collapse;
+    border-spacing: 0;
+    border-left: 1px solid #8cacbb;
+    border-bottom: 1px solid #8cacbb;
+    font-size: 90%;
+    margin: 1em 0em 1em 0em;
+}
+
+table.listing th,
+.stx table th {
+    background: #dee7ec;
+    border-top: 1px solid #8cacbb;
+    border-bottom: 1px solid #8cacbb;
+    border-right: 1px solid #8cacbb;
+    font-weight: normal;
+    padding: 0.25em 0.5em;
+    text-transform: none;
+}
+
+.dbtags-hidden {
+    display: none;
+}

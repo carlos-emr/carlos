@@ -4,7 +4,6 @@ package io.github.carlos_emr.carlos.workflow;
 
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.Hashtable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,14 +17,6 @@ class RHWorkFlowUnitTest extends CarlosUnitTestBase {
     @CsvSource({"1,No Appt made", "2,Appt Booked", "3,Injection 28", "4,Requires Another Injection", "5,Missed Appt", "C,Closed", "unknown,None"})
     void shouldDescribeState_whenWorkflowRendered(String state, String label) {
         assertThat(new RHWorkFlow().getState(state)).isEqualTo(label);
-    }
-    @Test void shouldCreateInitialRhWorkflow_withOriginalPatientAndDueDate() {
-        Date due = new Date(2000);
-        try (MockedConstruction<WorkFlowState> construction = mockConstruction(WorkFlowState.class,
-                (mock, context) -> when(mock.addToWorkFlow("RH", "999998", "770001", due, "1")).thenReturn(77))) {
-            assertThat(new RHWorkFlow().addToWorkFlow("999998", "770001", due)).isEqualTo(77);
-            verify(construction.constructed().get(0)).addToWorkFlow("RH", "999998", "770001", due, "1");
-        }
     }
     @Test void shouldPreservePatientFilter_whenRetrievingActiveWorkflows() {
         ArrayList<?> expected = new ArrayList<>();

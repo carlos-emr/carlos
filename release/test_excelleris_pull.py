@@ -296,7 +296,7 @@ class InspectPullTest(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# LabUploadEnvelope: must open exactly the way LabUpload2Action opens it
+# LabUploadEnvelope: must open exactly the way LabUploadController opens it
 # ---------------------------------------------------------------------------
 
 
@@ -747,6 +747,8 @@ class ArchiveTest(TempEnv):
 
     def test_state_directory_owned_by_someone_else_is_refused(self):
         self.cfg.state_dir.mkdir(mode=0o750, exist_ok=True)
+        # A restrictive umask would make the directory 0700 before Archive sees it.
+        self.cfg.state_dir.chmod(0o750)
         with mock.patch.object(ep.os, "geteuid", return_value=os.geteuid() + 1):
             with self.assertRaisesRegex(ep.ConfigError, "owned by uid"):
                 ep.Archive(self.cfg)
@@ -2308,7 +2310,7 @@ class SessionlessOscar19Test(Oscar19SessionTest):
 class OutcomeBodyTest(unittest.TestCase):
     """What counts as an upload result. A 200 is success only with an empty
     body (sendError with use_http_response_code) or <outcome>uploaded</outcome>
-    (uploadComplete.jsp); the HTML page Struts renders when the multipart layer
+    (uploadComplete.jsp); the HTML page CARLOS draws when the multipart layer
     refuses the request also comes with HTTP 200 and must never be archived."""
 
     def body(self, outcome):
@@ -3319,7 +3321,7 @@ class UploadSizeLimitTest(_OrchestrationBase):
         self.assertEqual(len(list(self.cfg.failed_dir.glob("*.xml"))), 1)
 
     def test_limits_match_the_two_emrs(self):
-        self.assertEqual(ep.MULTIPART_MAX_BYTES["carlos"], 52428800)  # struts.multipart.maxSize
+        self.assertEqual(ep.MULTIPART_MAX_BYTES["carlos"], 52428800)  # MAX_BODY_BYTES in MultipartParts.java
         self.assertEqual(ep.MULTIPART_MAX_BYTES["oscar19"], 100 * 1024 * 1024)  # maxFileSize="100M"
         self.assertTrue(ep.fits_upload_limit("carlos", 52428800 - ep.MULTIPART_OVERHEAD_BYTES))
         self.assertFalse(ep.fits_upload_limit("carlos", 52428800 - ep.MULTIPART_OVERHEAD_BYTES + 1))

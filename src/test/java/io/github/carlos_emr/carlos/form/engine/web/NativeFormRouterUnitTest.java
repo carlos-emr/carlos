@@ -183,7 +183,14 @@ class NativeFormRouterUnitTest {
     @ParameterizedTest
     @CsvSource({"/form/fakebroken.jsp,demographic_no=12&formId=0,&formId=0", "/form/fakebroken,demographicNo=12,''", "/form/forwardname,form_link=fakebroken.jsp&demographic_no=12&formId=41,&formId=41",
             "/form/forwardshortcutname,formname=FAKE broken&demographic_no=12,&formId=latestOrNew", "/form/SetupForm,formName=FakeBroken&demographic_no=12,''",
-            "/form/SubmitForm,value(formName)=FakeBroken&demographic_no=12,''", "/form/formname,form_class=FakeBroken&demographic_no=12&formId=41,&formId=41",
+            "/form/SubmitForm,value(formName)=FakeBroken&demographic_no=12,''",
+            "/form/SubmitFormAndExit,value(formName)=FakeBroken&demographic_no=12,''",
+            "/form/formname,form_class=FakeBroken&demographic_no=12&formId=41,&formId=41",
+            "/form/SaveForm,form_class=FakeBroken&demographic_no=12&formId=41,&formId=41",
+            "/form/SaveFormAndClose,form_class=FakeBroken&demographic_no=12&formId=41,&formId=41",
+            "/form/SaveFormAndPrint,form_class=FakeBroken&demographic_no=12&formId=41,&formId=41",
+            "/form/AutosaveForm,form_class=FakeBroken&demographic_no=12&formId=41,&formId=41",
+            "/form/FormSaved,form_link=fakebroken.jsp&demographic_no=12&formId=41,&formId=41",
             "/form/formname,form_class=BrokenTable&demographic_no=12,''"})
     void shouldKeepEveryEntryOfAForm_whoseFilesAreDamaged(String path, String query, String rest) throws RequestRefused {
         HandlerProblem problem = damaged();

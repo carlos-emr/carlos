@@ -22,54 +22,27 @@
 --%>
 <%--
   Page role: Renders `homePage.jsp` for the reporting workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
-  for dynamic output rendered by the page.
+  All data and access flags are populated by ReportTemplateLibraryController.
 --%>
-<%
-    if (session.getAttribute("user") == null) {
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-        return;
-    }
-%>
-
-<%@ page import="java.util.*,io.github.carlos_emr.carlos.report.reportByTemplate.*,io.github.carlos_emr.carlos.managers.RBTGroupManager" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.RBTGroup" %>
-<%@ page import="io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager" %>
-<%@ page import="io.github.carlos_emr.carlos.report.reportByTemplate.ReportObject" %>
-
-
-
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-<%@ include file="rbtAuthoring.jspf" %>
-<%
-    boolean rbtCanRun = rbtUser != null && SpringUtils.getBean(SecurityInfoManager.class)
-            .hasPrivilegeReadOnly(rbtUser, "_report", SecurityInfoManager.READ, null);
-    if (!(rbtCanAuthor || rbtCanViewGroups || rbtCanRun)) {
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-        return;
-    }
-    boolean rbtEditorOnly = rbtCanAuthor && !rbtCanRun;
-%>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<c:set var="ctx" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${ctx}/images/favicon.ico"/>
         <title>Report by Template</title>
-
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-        <link href="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css" rel="stylesheet" type="text/css">
-        <script src="${pageContext.servletContext.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="${pageContext.servletContext.contextPath}/library/jquery/jquery-compat.js"></script>
-        <script src="${pageContext.servletContext.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-        <script src="${pageContext.servletContext.contextPath}/js/global.js"></script>
-
-        <link href="${pageContext.request.contextPath}/oscarReport/reportByTemplate/reportByTemplateLayout.css" rel="stylesheet">
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/oscarReport/reportByTemplate/reportByTemplateLayout.css"/>
+        <carlos:stylesheet href="/css/report/reportByTemplate.css"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+        <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/report/reportTemplateLibrary.js" defer="defer"/>
     </head>
 
     <body class="rbt-page">
@@ -88,204 +61,52 @@
             </ul>
         </div>
     </c:if>
-    <%
-        RBTGroupManager rbtGroupManager = SpringUtils.getBean(RBTGroupManager.class);
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        List<String> templateGroups = rbtCanViewGroups ? rbtGroupManager.getTemplateGroups(loggedInInfo) : List.of();
-        String value = "";
-    %>
     <div class="row">
         <form class="d-flex flex-wrap align-items-center gap-2">
             <div class="input-group">
                 <span class="input-group-text">Group</span>
-                <select name="templates" id="viewSelect">
+                <select name="templates" id="viewSelect" data-on-change="rbt.library.filter">
                     <option value="all">All Templates</option>
-
-                    <%
-                        for (int i = 0; i < templateGroups.size(); i++) {
-
-                            List<RBTGroup> templatesInGroup = rbtGroupManager.getGroup(loggedInInfo, (templateGroups.get(i)));
-                            value = "";
-                            for (int x = 0; x < templatesInGroup.size(); x++) {
-                                value = value + String.valueOf((templatesInGroup.get(x)).getTemplateId()) + ",";
-                            }
-                    %>
-
-                    <option value="<%=SafeEncode.forHtmlAttribute(value)%>"><%=SafeEncode.forHtmlContent(templateGroups.get(i))%>
-                    </option>
-                    <% }%>
+                    <c:forEach var="groupOption" items="${templateLibrary.groupOptions}">
+                        <option value="${carlos:forHtmlAttribute(groupOption.templateIdsCsv)}">${carlos:forHtmlContent(groupOption.groupName)}</option>
+                    </c:forEach>
                 </select>
             </div>
-            <input type="text" id="userSearch" placeholder="Search"/>
+            <input type="text" id="userSearch" placeholder="Search" data-on-keyup="rbt.library.search"/>
         </form>
     </div>
 
     <div class="row">
-
-        <table class="table table-sm table-striped table-hover" style="font-size:14px;" id="rbtTable">
+        <table class="table table-sm table-striped table-hover rbt-table" id="rbtTable">
             <thead>
             <tr>
-                <th onclick="sortTable(0)"><a class="contentLink">#</a></th>
-                <th onclick="sortTable(1)"><a class="contentLink">Template Name</a></th>
-                <th onclick="sortTable(2)"><a class="contentLink">Description</a></th>
+                <th><a href="#" class="contentLink" data-on-click="rbt.library.sort" data-sort-col="0">#</a></th>
+                <th><a href="#" class="contentLink" data-on-click="rbt.library.sort" data-sort-col="1">Template Name</a></th>
+                <th><a href="#" class="contentLink" data-on-click="rbt.library.sort" data-sort-col="2">Description</a></th>
             </tr>
             </thead>
 
             <tbody id="tableData">
-            <%
-                ArrayList templates = (new ReportManager()).getReportTemplatesNoParam();
-                String templateViewId = request.getParameter("templateviewid");
-                if (templateViewId == null) templateViewId = "";
-            %>
-            <%
-                for (int i = 0; i < templates.size(); i++) {
-                    ReportObject curReport = (ReportObject) templates.get(i);
-            %>
-            <tr id="t<%=i%>">
-                <td align="center"><%=String.valueOf(i + 1)%>
-                </td>
-                <td><a style="display:block;outline:none;"
-                       href="<carlos:encode value='<%= request.getContextPath() %>' context="htmlAttribute"/>/oscarReport/reportByTemplate/<%=rbtEditorOnly ? "ViewAddEditTemplate" : "ViewReportConfiguration"%>?templateid=<carlos:encode value='<%= curReport.getTemplateId() %>' context="uriComponent"/>"><carlos:encode value='<%= curReport.getTitle() %>'/>
-                </a></td>
-                <td><carlos:encode value='<%= curReport.getDescription() %>'/>
-                </td>
-                <td style="display:none;" id="<carlos:encode value='<%= curReport.getTemplateId() %>' context="htmlAttribute"/>"></td>
-            </tr>
-            <% } %>
-
-            <%if (templates.isEmpty()) {%>
-            <tr>
-                <td align="center">0</td>
-                <td>No Templates</td>
-                <td>No report templates are available.</td>
-            </tr>
-            <%}%>
+            <c:forEach var="curReport" items="${templateLibrary.templates}">
+                <tr id="t${carlos:forHtmlAttribute(curReport.rowIndex)}">
+                    <td align="center"><carlos:encode value="${curReport.rowNumber}" context="html"/></td>
+                    <td><a class="rbt-template-link"
+                           href="${ctx}/oscarReport/reportByTemplate/${rbtEditorOnly ? 'ViewAddEditTemplate' : 'ViewReportConfiguration'}?templateid=${carlos:forUriComponent(curReport.templateId)}"><carlos:encode value="${curReport.title}"/></a></td>
+                    <td><carlos:encode value="${curReport.description}"/></td>
+                    <td class="d-none" data-template-id="${carlos:forHtmlAttribute(curReport.templateId)}" id="${carlos:forHtmlAttribute(curReport.templateId)}"></td>
+                </tr>
+            </c:forEach>
+            <c:if test="${empty templateLibrary.templates}">
+                <tr>
+                    <td align="center">0</td>
+                    <td>No Templates</td>
+                    <td>No report templates are available.</td>
+                </tr>
+            </c:if>
             </tbody>
         </table>
     </div>
-
-    <script type="text/javascript">
-        //Table Display
-        document.getElementById('viewSelect').addEventListener('change', function () {
-            updateTableDisplay();
-        });
-
-        function updateTableDisplay() {
-            var select = document.getElementById("viewSelect");
-            var value = select.value;
-            value = value.substring(0, value.length - 1);
-            var array = value.split(',');
-            var table = document.getElementById("tableData");
-            var rows = table.rows;
-            var index = "";
-            var i, tid;
-
-            for (i = 0; i < (rows.length); i++) {
-                tid = rows[i].getElementsByTagName("TD")[3].id.toString();
-                index = rows[i].id.toString();
-                if ((array.includes(tid, 1)) || value == "al") {
-                    document.getElementById(index).style.display = 'table-row';
-                } else {
-                    document.getElementById(index).style.display = 'none';
-                }
-            }
-        }
-
-        function inGroup(element) {
-            var select = document.getElementById("viewSelect");
-            var value = select.value;
-            value = value.substring(0, value.length - 1);
-            var array = value.split(',');
-            var bool = false;
-            var tid;
-
-            if (value == "al") {
-                return true;
-            }
-
-            tid = element.getElementsByTagName("TD")[3].id.toString();
-            if (array.includes(tid)) {
-                bool = true;
-            }
-            return bool;
-        }
-
-        // Search - uses raw DOM element (jQuery .context removed in 3.x)
-        jQuery(document).ready(function () {
-            jQuery("#userSearch").on("keyup", function () {
-                var value = jQuery(this).val().toLowerCase();
-                jQuery("#tableData tr").filter(
-                    function () {
-                        jQuery(this).toggle(
-                            (jQuery(this).text().toLowerCase().indexOf(value) > -1) &&
-                            inGroup(this))
-                    });
-            });
-        });
-
-        // Sort by table columns
-        function sortTable(n) {
-            var table, rows, switching, i, x, y, shouldSwitch, dir, switchcount = 0;
-            table = document.getElementById("tableData");
-            switching = true;
-            dir = "asc";
-
-            while (switching) {
-                switching = false;
-                rows = table.rows;
-                for (i = 0; i < (rows.length - 1); i++) {
-                    shouldSwitch = false;
-                    x = rows[i].getElementsByTagName("TD")[n];
-                    y = rows[i + 1].getElementsByTagName("TD")[n];
-
-                    if (n == 1) {
-                        x = new DOMParser().parseFromString(x.innerHTML, "text/html").body.childNodes[0];
-                        y = new DOMParser().parseFromString(y.innerHTML, "text/html").body.childNodes[0];
-                    }
-
-                    if (dir == "asc") {
-                        /* If it is the first row then it is a number*/
-                        if (n == 0) {
-                            if (Number(x.innerHTML) > Number(y.innerHTML)) {
-                                shouldSwitch = true;
-                                break;
-                            }
-                        } else {
-                            if (x.innerHTML.toLowerCase() > y.innerHTML.toLowerCase()) {
-                                shouldSwitch = true;
-                                break;
-                            }
-                        }
-                    } else if (dir == "desc") {
-                        /* If it is the first row then it is a number*/
-                        if (n == 0) {
-                            if (Number(x.innerHTML) < Number(y.innerHTML)) {
-                                shouldSwitch = true;
-                                break;
-                            }
-                        } else {
-                            if (x.innerHTML.toLowerCase() < y.innerHTML.toLowerCase()) {
-                                shouldSwitch = true;
-                                break;
-                            }
-                        }
-                    }
-                }
-
-                if (shouldSwitch) {
-                    rows[i].parentNode.insertBefore(rows[i + 1], rows[i]);
-                    switching = true;
-                    switchcount++;
-                } else {
-                    if (switchcount == 0 && dir == "asc") {
-                        dir = "desc";
-                        switching = true;
-                    }
-                }
-            }
-        }
-    </script>
 
     </body>
 </html>

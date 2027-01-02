@@ -21,80 +21,23 @@
     https://github.com/carlos-emr/carlos
 --%>
 <%--
-  Purpose: Supports billingCodeUpdate in the Ontario billing workflow.
-  Expected request model data includes: codeUpdateModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
-  for dynamic output rendered by the page.
+  Purpose: The answer after the description of a service code was changed: leads back to the search.
 --%>
-<%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    // BillingCodeUpdate2Action enforces _billing w + POST and assembles the
-    // view model. The assembler does either:
-    //   - Confirm-mode: collects the code_* checkbox params into selected0/1/2
-    //   - Update-mode:  persists a single BillingService description edit
-    // Defensive fallback: if a caller forwards here without going through the
-    // action, render an empty model — never re-trigger the persist mutation.
-    %>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingCodeUpdate.js" defer="defer"/>
     <title>Billing Summary</title>
-    <script LANGUAGE="JavaScript">
-        <!--
-        function CodeAttach(File0, File1, File2) {
-            <c:choose>
-                <c:when test="${codeUpdateModel.hasNameF}">
-            // The assembler allows only legacy identifier paths or the exact
-            // indexed service-code field syntax used by the billing forms.
-            self.opener.${codeUpdateModel.nameFSafe} = File0;
-                </c:when>
-                <c:otherwise>
-            self.opener.document.serviceform.xml_other1.value = File0;
-            self.opener.document.serviceform.xml_other2.value = File1;
-            self.opener.document.serviceform.xml_other3.value = File2;
-                </c:otherwise>
-            </c:choose>
-            self.close();
-        }
-
-        -->
-    </script>
-
 </head>
 <body>
-<c:choose>
-    <c:when test="${codeUpdateModel.confirmMode}">
-        <c:choose>
-            <c:when test="${codeUpdateModel.noSelection}">
-<p>No input selected</p>
-<input type="button" name="back" value="back"
-       onClick="javascript:history.go(-1);return false;">
-            </c:when>
-            <c:otherwise>
-<script LANGUAGE="JavaScript">
-    <!--
-    CodeAttach('<carlos:encode value="${codeUpdateModel.selected0}" context="javaScriptBlock"/>', '<carlos:encode value="${codeUpdateModel.selected1}" context="javaScriptBlock"/>', '<carlos:encode value="${codeUpdateModel.selected2}" context="javaScriptBlock"/>');
-    -->
-
-</script>
-            </c:otherwise>
-        </c:choose>
-    </c:when>
-    <c:otherwise>
-<%-- The action already saved the description. Return to the search while preserving unsaved bill edits. --%>
-<p>
-<h1>Successful Addition of a billing Record.</h1>
-</p>
-<script LANGUAGE="JavaScript">
-    history.go(-1);
-</script>
-    </c:otherwise>
-</c:choose>
-
+<%-- Goes back instead of loading the search again: the bill behind it may have unsaved changes. --%>
+<p data-start="billing.codeUpdate"><fmt:message key="billing.bc.codeList.msgSaved"/></p>
 </body>
 </html>

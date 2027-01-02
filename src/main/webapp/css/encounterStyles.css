@@ -1075,7 +1075,9 @@ div.leftBox li a img[src*="clear.gif"] {
     text-decoration: none;
 }
 
-.topLinkhover {
+.topLinkhover,
+.topLinks:hover,
+.topLinks:focus-visible {
     color: blue;
     text-decoration: underline;
 }
@@ -1305,7 +1307,9 @@ p.passwd {
     text-decoration: none;
 }
 
-.linkhover {
+.linkhover,
+.links:hover,
+.links:focus-visible {
     color: black;
     text-decoration: underline;
 }

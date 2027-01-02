@@ -32,12 +32,12 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
+<c:if test="${not empty encounterBundleLocale}">
+    <fmt:setLocale value="${encounterBundleLocale}"/>
+</c:if>
 <fmt:setBundle basename="oscarResources"/>
 <%-- Encounter Header Bar: patient info, family doctor, search form --%>
 <div class="encounter-header d-flex align-items-center hidePrint">
@@ -47,44 +47,55 @@
             &nbsp;<fmt:message key="encounter.Index.msgEncounter"/>&nbsp;&nbsp;
             <carlos:encode value='${famDocName}' context="html"/>&nbsp;<carlos:encode value='${famDocSurname}' context="html"/>
         </span>
-        <a href="#"
-           onclick="popupPage(150,200,'calculatorWin','${carlos:forJavaScriptAttribute(ctx)}/encounter/ViewCalculators?demo=${carlos:forUriComponent(bean.demographicNo)}'); return false;"
-           title="<fmt:message key="encounter.Index.calculators"/>">
-            <img alt="<fmt:message key="encounter.Index.calculators"/>" src="${ctx}/encounter/graphics/calculator.gif">
+        <a href="${carlos:forHtmlAttribute(ctx)}/encounter/ViewCalculators?demo=${carlos:forUriComponent(bean.demographicNo)}"
+           data-on-click="encounter.open-popup"
+           data-popup-height="150"
+           data-popup-width="200"
+           data-window-name="calculatorWin"
+           title="<fmt:message key='encounter.Index.calculators'/>">
+            <img alt="<fmt:message key='encounter.Index.calculators'/>" src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/calculator.gif">
         </a>
     </div>
 
     <%-- Right side: Patient name, appointment history, search --%>
     <div class="d-flex align-items-center flex-grow-1" style="white-space: nowrap;">
-        <a href="#"
-           onclick="popupPage(700,1000,'Master${bean.demographicNo}','${ctx}/demographic/DemographicEdit?demographic_no=${bean.demographicNo}'); return false;"
-           title="<fmt:message key="provider.appointmentProviderAdminDay.msgMasterFile"/>"
+        <a href="${carlos:forHtmlAttribute(ctx)}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(bean.demographicNo)}"
+           data-on-click="encounter.open-popup"
+           data-popup-height="700"
+           data-popup-width="1000"
+           data-window-name="Master${carlos:forHtmlAttribute(bean.demographicNo)}"
+           title="<fmt:message key='provider.appointmentProviderAdminDay.msgMasterFile'/>"
            style="font-weight: bold;">
             <carlos:encode value='${bean.patientLastName}' context="html"/>, <carlos:encode value='${bean.patientFirstName}' context="html"/>
         </a>&nbsp;<carlos:encode value='${bean.patientSex}' context="html"/> <carlos:encode value='${bean.patientAge}' context="html"/>
 
-        <a href="javascript:popupPage(400,850,'ApptHist','${ctx}/demographic/DemographicApptHistory?demographic_no=${bean.demographicNo}&amp;orderby=appointment_date&amp;dboperation=appt_history&amp;limit1=0&amp;limit2=25')"
+        <a href="${carlos:forHtmlAttribute(ctx)}/demographic/DemographicApptHistory?demographic_no=${carlos:forUriComponent(bean.demographicNo)}&amp;orderby=appointment_date&amp;dboperation=appt_history&amp;limit1=0&amp;limit2=25"
+           data-on-click="encounter.open-popup"
+           data-popup-height="400"
+           data-popup-width="850"
+           data-window-name="ApptHist"
            title="Click to see appointment history">
-            <span style="margin-left: 20px;"><fmt:message key="encounter.headerBar.nextAppt"/> <oscar:nextAppt demographicNo="${bean.demographicNo}"/></span>
+            <span style="margin-left: 20px;"><fmt:message key="encounter.headerBar.nextAppt"/> <carlos:encode value="${nextApptText}"/></span>
         </a>
 
         &nbsp;&nbsp;&nbsp;
 
         <form style="display: inline;" name="ksearch">
-            <select name="channel">
+            <select name="channel" aria-label="<fmt:message key='encounter.Index.popupSearchPageWindow'/>">
                 <option value="http://resource.oscarmcmaster.org/oscarResource/OSCAR_search/OSCAR_search_results?title=">
                     <fmt:message key="encounter.Index.oscarSearch"/></option>
                 <option value="http://www.google.com/search?q="><fmt:message key="global.google"/></option>
-                <option value="http://www.ncbi.nlm.nih.gov/entrez/query.fcgi?SUBMIT=y&CDM=Search&DB=PubMed&term=">
+                <option value="http://www.ncbi.nlm.nih.gov/entrez/query.fcgi?SUBMIT=y&amp;CDM=Search&amp;DB=PubMed&amp;term=">
                     <fmt:message key="global.pubmed"/></option>
-                <option value="http://search.nlm.nih.gov/medlineplus/query?DISAMBIGUATION=true&FUNCTION=search&SERVER2=server2&SERVER1=server1&PARAMETER=">
+                <option value="http://search.nlm.nih.gov/medlineplus/query?DISAMBIGUATION=true&amp;FUNCTION=search&amp;SERVER2=server2&amp;SERVER1=server1&amp;PARAMETER=">
                     <fmt:message key="global.medlineplus"/></option>
-                <option value="http://www.bnf.org/bnf/bnf/current/noframes/search.htm?n=50&searchButton=Search&q=">
+                <option value="http://www.bnf.org/bnf/bnf/current/noframes/search.htm?n=50&amp;searchButton=Search&amp;q=">
                     <fmt:message key="global.BNF"/></option>
             </select>
-            <input type="text" name="keyword" value="" onkeypress="return grabEnter(event)"/>
+            <input type="text" name="keyword" value="" data-on-keypress="encounter.search-keypress"/>
             <input type="button" name="button" value="Search"
-                   onclick="popupPage(600,800,'<fmt:message key="encounter.Index.popupSearchPageWindow"/>',forms['ksearch'].channel.options[forms['ksearch'].channel.selectedIndex].value+urlencode(forms['ksearch'].keyword.value)); return false;">
+                   data-on-click="encounter.search-submit"
+                   data-window-name="<fmt:message key='encounter.Index.popupSearchPageWindow'/>"/>
         </form>
     </div>
 </div>

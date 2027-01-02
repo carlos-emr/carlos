@@ -104,6 +104,8 @@ async function workflow(s) {
   const { page: admin } = await clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel,#admin2').first(),
     { context, recorder, label: 'update-patient-provider', timeout: TIMEOUT });
   let frame;
+  // The page has one form for each position of a provider.
+  const form = name => frame.locator(`form[name="${name}"]`);
   async function openPage() {
     const link = admin.locator('#adminNav a[rel$="/admin/UpdateDemographicProvider"]').first();
     await revealAuditLink(admin, link, TIMEOUT);
@@ -113,14 +115,12 @@ async function workflow(s) {
     frame = await (await iframe.elementHandle()).contentFrame();
     h.assert(frame, 'The Update Patient Provider iframe did not load');
     await frame.waitForURL(/\/admin\/UpdateDemographicProvider/, { timeout: TIMEOUT, waitUntil: 'load' });
-    await frame.locator('select[name="oldcust5"]').waitFor();
+    await form('ADDMRP').locator('select[name="oldcust"]').waitFor();
   }
-  // Each section's controls sit in their own .card (the <form> is foster-parented out of its <table>).
-  const section = select => frame.locator('.card').filter({ has: frame.locator(`select[name="${select}"]`) });
-  async function reassign(oldName, newName, oldNo, newNo, fromLetter, toLetter) {
-    const card = section(oldName);
-    await card.locator(`select[name="${oldName}"]`).selectOption(oldNo);
-    await card.locator(`select[name="${newName}"]`).selectOption(newNo);
+  async function reassign(formName, oldNo, newNo, fromLetter, toLetter) {
+    const card = form(formName);
+    await card.locator('select[name="oldcust"]').selectOption(oldNo);
+    await card.locator('select[name="newcust"]').selectOption(newNo);
     await card.locator('select[name="last_name_from"]').selectOption(fromLetter);
     await card.locator('select[name="last_name_to"]').selectOption(toLetter);
     const navigated = admin.waitForEvent('framenavigated', { predicate: f => f === frame, timeout: TIMEOUT });
@@ -135,20 +135,20 @@ async function workflow(s) {
 
   await s.step('Update Patient Provider offers both owned providers in the MRP replace and With lists', async () => {
     await openPage();
-    for (const select of ['oldcust5', 'newcust5']) {
-      const labels = await frame.locator(`select[name="${select}"] option`).evaluateAll((options, wanted) =>
+    for (const select of ['oldcust', 'newcust']) {
+      const labels = await form('ADDMRP').locator(`select[name="${select}"] option`).evaluateAll((options, wanted) =>
         options.filter(option => wanted.includes(option.value)).map(option => `${option.value}=${option.textContent.trim()}`), [from, to]);
       h.assert(labels.length === 2 && labels.includes(`${from}=${marker}, From`) && labels.includes(`${to}=${marker}, To`),
         `The ${select} list does not offer both owned providers by name`);
     }
   });
   await s.step('a last-name range that excludes the owned patients reassigns none of them', async () => {
-    const count = await reassign('oldcust5', 'newcust5', from, to, 'A', 'E');
+    const count = await reassign('ADDMRP', from, to, 'A', 'E');
     h.assert(count === 0, `The A..E range reported ${count} record(s), expected 0`);
     h.assert(mrp().every(no => no === from), 'An owned patient outside the range was reassigned');
   });
   await s.step('the F..F range moves exactly the three owned patients to the new MRP and archives the old one', async () => {
-    const count = await reassign('oldcust5', 'newcust5', from, to, 'F', 'F');
+    const count = await reassign('ADDMRP', from, to, 'F', 'F');
     h.assert(count === 3, `The MRP update reported ${count} record(s), expected 3`);
     h.assert(mrp().every(no => no === to), 'Not every owned patient carries the new MRP');
     h.assert(sql.value(`SELECT COUNT(*) FROM demographic WHERE demographic_no IN (${ids()})
@@ -159,7 +159,7 @@ async function workflow(s) {
     h.assert(residents().every(no => no === from), 'The MRP update changed the resident extension');
   });
   await s.step('the Resident section rewrites only the owned resident extensions and archives their previous value', async () => {
-    const count = await reassign('oldcust2', 'newcust2', from, to, 'F', 'F');
+    const count = await reassign('ADDAPPT', from, to, 'F', 'F');
     h.assert(count === 2, `The resident update reported ${count} record(s), expected 2`);
     h.assert(JSON.stringify(residents()) === JSON.stringify([to, to]), 'The owned resident extensions were not reassigned');
     h.assert(mrp().every(no => no === to), 'The resident update changed the MRP');
@@ -167,24 +167,24 @@ async function workflow(s) {
       AND key_val='resident' AND value=${h.sqlString(from)}`) === '2', 'The previous resident value was not archived');
   });
   await s.step('Update in reverse restores the original MRP and no row outside the fixture changed', async () => {
-    const count = await reassign('oldcust5', 'newcust5', to, from, 'F', 'F');
+    const count = await reassign('ADDMRP', to, from, 'F', 'F');
     h.assert(count === 3, `The reverse MRP update reported ${count} record(s), expected 3`);
     h.assert(mrp().every(no => no === from), 'The reverse update did not restore the original MRP');
     h.assert(others() === othersBefore, 'A demographic or demographicExt row this run does not own changed');
   });
   await s.step('a GET carrying the MRP update parameters is refused without reassigning anyone', async () => {
-    const response = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/admin/UpdateDemographicProvider'), {
-      params: { update: 'UpdateMrp', oldcust5: from, newcust5: to, last_name_from: 'F', last_name_to: 'F' }, maxRedirects: 0 });
+    const response = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/admin/UpdateDemographicProviderMrp'), {
+      params: { oldcust: from, newcust: to, last_name_from: 'F', last_name_to: 'F' }, maxRedirects: 0 });
     const reassigned = mrp().filter(no => no === to).length;
     h.assert(response.status() === 405 && reassigned === 0,
       `GET answered HTTP ${response.status()} and reassigned ${reassigned} owned patient(s); expected 405 and none`);
   });
   await s.step('HEAD mutations and tokenless POSTs are refused before reassignment', async () => {
-    const endpoint = h.appUrl(config.baseUrl, '/admin/UpdateDemographicProvider');
-    const form = { update: 'UpdateMrp', oldcust5: from, newcust5: to, last_name_from: 'F', last_name_to: 'F' };
-    const head = await authenticatedProbe({context, config}, endpoint, {...({ params: form, maxRedirects: 0 }), method: 'HEAD'});
+    const endpoint = h.appUrl(config.baseUrl, '/admin/UpdateDemographicProviderMrp');
+    const fields = { oldcust: from, newcust: to, last_name_from: 'F', last_name_to: 'F' };
+    const head = await authenticatedProbe({context, config}, endpoint, {...({ params: fields, maxRedirects: 0 }), method: 'HEAD'});
     h.assert(head.status() === 405, `HEAD reassignment answered HTTP ${head.status()}`);
-    const post = await context.request.post(endpoint, { form, maxRedirects: 0 });
+    const post = await context.request.post(endpoint, { form: fields, maxRedirects: 0 });
     h.assert(post.status() === 403 && Object.hasOwn(post.headers(), 'x-permitted-cross-domain-policies'),
       'A tokenless reassignment POST was not refused by the application');
     h.assert(mrp().every(no => no === from), 'A refused request changed the owned MRP');
@@ -193,8 +193,8 @@ async function workflow(s) {
     const role = roleFixture.addRole({ _appointment: 'w', _admin: 'r', '_admin.misc': 'r', _demographic: 'u' });
     const restricted = await signIn(s, roleFixture.addLogin(role));
     const token = await sessionToken(restricted.page, config.baseUrl);
-    const response = await restricted.context.request.post(h.appUrl(config.baseUrl, '/admin/UpdateDemographicProvider'), {
-      form: { update: 'UpdateMrp', oldcust5: from, newcust5: to, last_name_from: 'F', last_name_to: 'F', 'CSRF-TOKEN': token },
+    const response = await restricted.context.request.post(h.appUrl(config.baseUrl, '/admin/UpdateDemographicProviderMrp'), {
+      form: { oldcust: from, newcust: to, last_name_from: 'F', last_name_to: 'F', 'CSRF-TOKEN': token },
       maxRedirects: 0,
     });
     h.assert(response.status() === 403 && Object.hasOwn(response.headers(), 'x-permitted-cross-domain-policies'),
@@ -204,9 +204,9 @@ async function workflow(s) {
   });
 
   await s.step('No Provider clears owned MRP and resident assignments through the existing forms', async () => {
-    h.assert(await reassign('oldcust5', 'newcust5', from, '', 'F', 'F') === 3, 'Clearing the MRP did not update three patients');
+    h.assert(await reassign('ADDMRP', from, '', 'F', 'F') === 3, 'Clearing the MRP did not update three patients');
     h.assert(mrp().every(no => no === ''), 'No Provider did not clear every owned MRP');
-    h.assert(await reassign('oldcust2', 'newcust2', to, '', 'F', 'F') === 2, 'Clearing residents did not update two extensions');
+    h.assert(await reassign('ADDAPPT', to, '', 'F', 'F') === 2, 'Clearing residents did not update two extensions');
     h.assert(residents().every(no => no === ''), 'No Provider did not clear every owned resident');
     h.assert(others() === othersBefore, 'Clearing an assignment changed a non-owned row');
   });

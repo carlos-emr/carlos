@@ -34,7 +34,7 @@ const { randomInt } = require('node:crypto');
 
 const TIMEOUT = 20000;
 const LINK = 'Search/Edit/Delete Security Records';
-// Logging in creates a ProviderPreference row (keyed providerNo, not provider_no) and the
+// Saving a preference creates a ProviderPreference row (keyed providerNo, not provider_no), and the
 // preferences popup can add its children; mirrors lib/throwaway-login-fixture.js.
 const PROVIDER_PREFERENCE_TABLES = ['ProviderPreferenceAppointmentScreenEForm', 'ProviderPreferenceAppointmentScreenForm',
   'ProviderPreferenceAppointmentScreenQuickLink', 'ProviderPreference'];
@@ -109,7 +109,7 @@ async function workflow(s) {
     sql.execute(`DELETE FROM log WHERE ${ownedLog}`);
     sql.execute(`DELETE FROM security WHERE provider_no=${no} AND user_name IN (${h.sqlString(userName)},${h.sqlString(renamed)})`);
     for (const table of PROVIDER_LINKED_TABLES) sql.execute(`DELETE FROM ${table} WHERE provider_no=${no}`);
-    // Logging in creates ProviderPreference (keyed providerNo) and may add its children.
+    // Saving a preference creates ProviderPreference (keyed providerNo) and may add its children.
     for (const table of PROVIDER_PREFERENCE_TABLES) sql.execute(`DELETE FROM ${table} WHERE providerNo=${no}`);
     sql.execute(`DELETE FROM provider WHERE provider_no=${no} AND last_name=${h.sqlString(s.marker)}`);
     h.assert(sql.value(`SELECT (SELECT COUNT(*) FROM security WHERE provider_no=${no})

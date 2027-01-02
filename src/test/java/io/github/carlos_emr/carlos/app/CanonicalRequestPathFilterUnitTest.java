@@ -41,7 +41,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Pins {@link CanonicalRequestPathFilter}: a raw request path whose meaning changes when the
- * container decodes or normalises it is refused before any filter or action sees it, so no check
+ * container decodes or normalises it is refused before any other filter or controller sees it, so no check
  * that still reads the raw URI can be steered past by an alias of a protected route.
  *
  * @since 2026-12-04

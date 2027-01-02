@@ -40,7 +40,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.mockito.MockedStatic;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
@@ -132,15 +131,17 @@ class DefaultHandlerUnitTest extends CarlosUnitTestBase {
 
         String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         List<String> routed = new ArrayList<>();
-        try (MockedStatic<MessageUploader> uploader = mockStatic(MessageUploader.class)) {
+        MessageUploader uploader = mock(MessageUploader.class);
+        try {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
-            uploader.when(() -> MessageUploader.routeReport(any(), anyString(), anyString(), anyString(), anyInt()))
+            org.mockito.Mockito.when(uploader.routeReport(any(), anyString(), anyString(), anyString(), anyInt()))
                     .thenAnswer(invocation -> {
                         routed.add(invocation.getArgument(3));
                         return "success";
                     });
 
-            String outcome = new DefaultHandler().parse(new LoggedInInfo(), "HL7", xmlFile.toString(), 42, "127.0.0.1");
+            String outcome = new DefaultHandler().parse(new LoggedInInfo(), "HL7", xmlFile.toString(), 42, "127.0.0.1",
+                    uploader, null, null);
 
             assertThat(outcome).isEqualTo("success");
             assertThat(routed).containsExactly(hl7One, hl7Two);

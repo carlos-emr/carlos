@@ -27,6 +27,9 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    Modifications by CARLOS Contributors, 2026.
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
 
 <%--
@@ -37,51 +40,37 @@
     search modes (name, phone, DOB, address, HIN, chart number, demographic number) and Ontario
     health card barcode scanning capabilities.
 
-    Features:
-    - Multi-mode patient search (name, phone, DOB, address, HIN, chart, demographic #)
-    - Ontario health card barcode scanner support (%b610054 format)
-    - Global keyboard listener for hands-free barcode scanning
-    - Real-time DOB formatting and validation (YYYY, YYYY-MM or YYYY-MM-DD; % wildcards as a
-      whole segment) via share/javascript/dobSearchKeyword.js
-    - Inactive/All patient search options
-    - Most Recent Patients quick access
-    - Out-of-domain search (with appropriate security)
-
-    Parameters:
-    - search_mode: Type of search (search_name, search_phone, search_dob, etc.)
-    - keyword: Search term entered by user
-    - fromMessenger: Boolean indicating if called from messenger context
-
     @since 2006-01-01 (original OSCAR implementation)
     @since 2026-02-09 (CARLOS enhancement: barcode scanner support)
     @since 2026-09-26 (CARLOS enhancement: partial and wildcard DOB search, issue #3956)
 --%>
 
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="java.lang.*" %>
-<%@page import="io.github.carlos_emr.CarlosProperties" %>
-<%
-    boolean fromMessenger = request.getParameter("fromMessenger") == null ? false : (request.getParameter("fromMessenger")).equalsIgnoreCase("true") ? true : false;
-    String roleName = session.getAttribute("userrole") + "," + session.getAttribute("user");
-%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setLocale value="<%= io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request) %>"/>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setLocale value="${pageContext.request.locale}"/>
 <fmt:setBundle basename="oscarResources"/>
 
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
-
 <c:if test="${not requestScope.carlosLinkedScripts}">
-    <script defer src="${pageContext.request.contextPath}/js/demographic/record-actions.js" integrity="sha384-Mr2o2Hdke8nRzZ7jbXmOhCly/9mDUuhu3W/dJVb3s8kwEkkkA7z9UXLxks1AM5b1"></script>
+    <script defer src="${pageContext.request.contextPath}/js/demographic/record-actions.js" integrity="sha384-1PjNi9Fp673muqjrDUUkFFqMiw0BHqMDK/wivwL31c8L6bMJNlN3O5OwDW1agUCv"></script>
 </c:if>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/dobSearchKeyword.js" integrity="sha384-e69J63H+lTdsPVKM+EiILwge+uz7TEJBbdiAKA40WUw3FN38nQPsnfU002l8TuJ6"></script>
 <fmt:message key="demographic.zdemographicfulltitlesearch.msgDobFormat" var="dobFormatMessage"/>
-<script src="${pageContext.request.contextPath}/js/demographic/record-search.js" integrity="sha384-pOqk6812M83W8y22IsXbOX353RDBH8R/Y0yHUxCApHlwo+aF+31e0pFUBOx8Urss"
+<script src="${pageContext.request.contextPath}/js/demographic/record-search.js" integrity="sha384-U8qwhv/bZ1sQtDS1/TjTRgHN0F/4LgHqk3z6ZSnRsrFwp5TunYh4P2iy2n6WGIc2"
                 data-dob-format-message="${carlos:forHtmlAttribute(dobFormatMessage)}"></script>
+
+<fmt:message key="demographic.zdemographicfulltitlesearch.msgSearch" var="searchLabel"/>
+<fmt:message key="demographic.zdemographicfulltitlesearch.tooltips.searchActive" var="searchActiveTitle"/>
+<fmt:message key="demographic.zdemographicfulltitlesearch.tooltips.searchInactive" var="searchInactiveTitle"/>
+<fmt:message key="demographic.search.Inactive" var="searchInactiveLabel"/>
+<fmt:message key="demographic.zdemographicfulltitlesearch.tooltips.searchAll" var="searchAllTitle"/>
+<fmt:message key="demographic.search.All" var="searchAllLabel"/>
+<fmt:message key="global.btnBack" var="btnBackLabel"/>
+<fmt:message key="demographic.demographicsearchresults.msgMostRecentPatients" var="mostRecentLabel"/>
+<fmt:message key="demographic.zdemographicfulltitlesearch.tooltips.searchOutOfDomain" var="outOfDomainTitle"/>
+<fmt:message key="demographic.search.OutOfDomain" var="outOfDomainLabel"/>
+
 <div class="searchBox">
     <!-- Styled Header with Search Icon -->
     <div class="RowTop header search-header">
@@ -94,100 +83,84 @@
             </h2>
         </div>
     </div>
-    <form method="post" name="titlesearch" action="<%=request.getContextPath()%>/demographic/DemographicSearch"
+    <form method="post" name="titlesearch" action="${pageContext.request.contextPath}/demographic/DemographicSearch"
           data-record-submit="check-type-in">
         <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
 
-        <% String searchMode = request.getParameter("search_mode");
-            String keyWord = request.getParameter("keyword");
-            if (searchMode == null || searchMode.equals("")) {
-                searchMode = CarlosProperties.getInstance().getProperty("default_search_mode", "search_name");
-            }
-            if (keyWord == null) {
-                keyWord = "";
-            }
-        %>
         <div class="input-group select-group">
             <label class="visually-hidden" for="search_mode"><fmt:message key="admin.search.formSearchCriteria"/></label>
             <select class="form-select" name="search_mode" id="search_mode" data-record-change="search-mode">
-                <option value="search_name" <%=searchMode.equals("search_name") ? "selected" : ""%>>
+                <option value="search_name" ${searchBar.searchMode eq 'search_name' ? 'selected' : ''}>
                     <fmt:message key="demographic.zdemographicfulltitlesearch.formName"/>
                 </option>
-                <option value="search_phone" <%=searchMode.equals("search_phone") ? "selected" : ""%>>
+                <option value="search_phone" ${searchBar.searchMode eq 'search_phone' ? 'selected' : ''}>
                     <fmt:message key="demographic.zdemographicfulltitlesearch.formPhone"/>
                 </option>
-                <option value="search_dob" <%=searchMode.equals("search_dob") ? "selected" : ""%>>
+                <option value="search_dob" ${searchBar.searchMode eq 'search_dob' ? 'selected' : ''}>
                     <fmt:message key="demographic.zdemographicfulltitlesearch.formDOB"/>
                 </option>
-                <option value="search_address" <%=searchMode.equals("search_address") ? "selected" : ""%>>
+                <option value="search_address" ${searchBar.searchMode eq 'search_address' ? 'selected' : ''}>
                     <fmt:message key="demographic.zdemographicfulltitlesearch.formAddr"/>
                 </option>
-                <option value="search_hin" <%=searchMode.equals("search_hin") ? "selected" : ""%>>
+                <option value="search_hin" ${searchBar.searchMode eq 'search_hin' ? 'selected' : ''}>
                     <fmt:message key="demographic.zdemographicfulltitlesearch.formHIN"/>
                 </option>
-                <option value="search_chart_no" <%=searchMode.equals("search_chart_no") ? "selected" : ""%>>
+                <option value="search_chart_no" ${searchBar.searchMode eq 'search_chart_no' ? 'selected' : ''}>
                     <fmt:message key="demographic.zdemographicfulltitlesearch.formChart"/>
                 </option>
-                <option value="search_demographic_no" <%=searchMode.equals("search_demographic_no") ? "selected" : ""%>>
+                <option value="search_demographic_no" ${searchBar.searchMode eq 'search_demographic_no' ? 'selected' : ''}>
                     <fmt:message key="demographic.zdemographicfulltitlesearch.formDemographicNo"/>
                 </option>
-                <oscar:oscarPropertiesCheck value="true" defaultVal="false" property="FIRST_NATIONS_MODULE">
-                    <option value="search_band_number" <%=searchMode.equals("search_band_number") ? "selected" : ""%> >
+                <c:if test="${searchBar.firstNationsModuleEnabled}">
+                    <option value="search_band_number" ${searchBar.searchMode eq 'search_band_number' ? 'selected' : ''}>
                         <fmt:message key="demographic.zdemographicfulltitlesearch.formBandNumber"/>
                     </option>
-                </oscar:oscarPropertiesCheck>
+                </c:if>
             </select>
 
             <input class="wideInput form-control" type="search"
-                   placeholder="<fmt:message key="demographic.zdemographicfulltitlesearch.msgSearch"/>"
-                   NAME="keyword" ID="keyword"
-                   aria-label="<fmt:message key="demographic.zdemographicfulltitlesearch.msgSearch"/>"
-                   VALUE="<carlos:encode value='<%= keyWord %>' context="htmlAttribute"/>" SIZE="17" MAXLENGTH="100"
+                   placeholder="${carlos:forHtmlAttribute(searchLabel)}"
+                   name="keyword" id="keyword"
+                   aria-label="${carlos:forHtmlAttribute(searchLabel)}"
+                   value="${carlos:forHtmlAttribute(searchBar.keyword)}" size="17" maxlength="100"
                    data-record-input="search-date"
-                   data-record-keyup="search-date">
+                   data-record-keyup="search-date"/>
 
-
-            <INPUT TYPE="hidden" NAME="orderby" VALUE="last_name, first_name">
-            <INPUT TYPE="hidden" NAME="dboperation" VALUE="search_titlename">
-            <INPUT TYPE="hidden" NAME="limit1" VALUE="0">
-            <INPUT TYPE="hidden" NAME="limit2" VALUE="10">
-            <INPUT TYPE="hidden" NAME="displaymode" VALUE="Search">
-            <INPUT TYPE="hidden" NAME="ptstatus" VALUE="active">
-            <INPUT TYPE="hidden" NAME="fromMessenger" VALUE="<%=fromMessenger%>">
-            <INPUT TYPE="hidden" NAME="outofdomain" VALUE="">
+            <input type="hidden" name="orderby" value="last_name, first_name"/>
+            <input type="hidden" name="limit1" value="0"/>
+            <input type="hidden" name="limit2" value="10"/>
+            <input type="hidden" name="ptstatus" value="active"/>
+            <input type="hidden" name="fromMessenger" value="${searchBar.fromMessenger ? 'true' : 'false'}"/>
+            <input type="hidden" name="outofdomain" value=""/>
             <div class="input-group">
-                <INPUT TYPE="SUBMIT" class="rightButton blueButton top btn btn-primary"
-                       VALUE="<fmt:message key="demographic.zdemographicfulltitlesearch.msgSearch"/>" SIZE="17"
-                       TITLE="<fmt:message key="demographic.zdemographicfulltitlesearch.tooltips.searchActive"/>">
+                <input type="submit" class="rightButton blueButton top btn btn-primary"
+                       value="${carlos:forHtmlAttribute(searchLabel)}" size="17"
+                       title="${carlos:forHtmlAttribute(searchActiveTitle)}"/>
 
+                <input type="button" class="btn btn-secondary" data-record-click="search-inactive"
+                       title="${carlos:forHtmlAttribute(searchInactiveTitle)}"
+                       value="${carlos:forHtmlAttribute(searchInactiveLabel)}"/>
 
-                <INPUT TYPE="button" class="btn btn-secondary" data-record-click="search-inactive"
-                       TITLE="<fmt:message key="demographic.zdemographicfulltitlesearch.tooltips.searchInactive"/>"
-                       VALUE="<fmt:message key="demographic.search.Inactive"/>">
+                <input type="button" class="btn btn-secondary" data-record-click="search-all"
+                       title="${carlos:forHtmlAttribute(searchAllTitle)}"
+                       value="${carlos:forHtmlAttribute(searchAllLabel)}"/>
 
-                <INPUT TYPE="button" class="btn btn-secondary" data-record-click="search-all"
-                       TITLE="<fmt:message key="demographic.zdemographicfulltitlesearch.tooltips.searchAll"/>"
-                       VALUE="<fmt:message key="demographic.search.All"/>">
-
-                <INPUT TYPE="button" class="btn btn-secondary search-back-btn"
+                <input type="button" class="btn btn-secondary search-back-btn"
                        data-record-click="return-to-opener"
-                       VALUE="<fmt:message key="global.btnBack"/>"
-                       TITLE="<fmt:message key="global.btnBack"/>">
+                       value="${carlos:forHtmlAttribute(btnBackLabel)}"
+                       title="${carlos:forHtmlAttribute(btnBackLabel)}"/>
 
-                <INPUT TYPE="button" class="btn btn-link"
+                <input type="button" class="btn btn-link"
                        data-record-click="reset-search"
-                       VALUE="<fmt:message key="demographic.demographicsearchresults.msgMostRecentPatients"/>"
-                       TITLE="<fmt:message key="demographic.demographicsearchresults.msgMostRecentPatients"/>">
+                       value="${carlos:forHtmlAttribute(mostRecentLabel)}"
+                       title="${carlos:forHtmlAttribute(mostRecentLabel)}"/>
             </div>
 
-            <security:oscarSec roleName="<%=roleName%>" objectName="_search.outofdomain" rights="r">
-                <INPUT TYPE="button" data-record-click="search-out-of-domain"
-                       TITLE="<fmt:message key="demographic.zdemographicfulltitlesearch.tooltips.searchOutOfDomain"/>"
-                       VALUE="<fmt:message key="demographic.search.OutOfDomain"/>">
-            </security:oscarSec>
-
-
+            <c:if test="${searchBar.canSearchOutOfDomain}">
+                <input type="button" data-record-click="search-out-of-domain"
+                       title="${carlos:forHtmlAttribute(outOfDomainTitle)}"
+                       value="${carlos:forHtmlAttribute(outOfDomainLabel)}"/>
+            </c:if>
         </div>
-
     </form>
 </div>

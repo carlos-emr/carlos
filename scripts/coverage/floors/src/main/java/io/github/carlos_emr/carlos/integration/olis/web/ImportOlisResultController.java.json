@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/ImportOlisResultController.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 91.74311926605505,
+    "instructions": 94.26356589147287,
+    "branches": 90.0,
+    "sourceBlob": "7fdb51ab1bd6a90e3341a08d6f4446fb5c584bd5"
+  },
+  "evidenceSha256": "53bc8bef23c7e760f3e49b784a8548b2b81b8800bcd8fe66fbbed51c41992026"
+}

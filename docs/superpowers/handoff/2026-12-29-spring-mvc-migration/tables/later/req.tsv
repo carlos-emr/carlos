@@ -1,0 +1,11 @@
+# Values read by single arguments instead of form classes. Entries REQ-n: differences/req.md
+rx/clearPending#close~twice @opsx|carlosrx/clearPending#close~twice @opsx	*	*	.	REQ-7	action=close sent twice: the first value counts and the window closes; before it was "close, close", no operation, and the search page came again
+rx/WriteScript|carlosrx/WriteScript|rx/writeScript|carlosrx/writeScript|rx/UpdateScript|carlosrx/UpdateScript|rx/search|carlosrx/search	*	log	s~(?<=pageUtil\.)RxWriteScriptController(?= Prescription drug instructions are missing or empty)~RxScriptForm~	move	the class that reads the instructions writes the line now
+encounter/AddService twice @bad	*	*	(?:serviceDesc='1(?:, 2)?'|Add Service)	REQ-7	a field sent twice: the first value counts, before it was "1, 2"
+encounter/oscarMeasurements/SelectMeasurementGroup#style~twice @opsx	*	body	.	REQ-7	the same
+carlosrx/deleteFavorite twice @bad|ereferral/printPacket twice @bad	*	*	. && ^status 400->404$	REQ-7	a number sent twice is not refused; there is no such record
+carlosrx/UpdateScript space @bad	*	*	. && ^status 400->405$	REQ-5	a blank in a field that this operation does not read
+rx/stash space @bad	*	*	. && ^status 400->302$	REQ-5	the same; without an entry of this number the handler leads to its error page
+admin/ereferral/requeueMessage x[[]] @names	*	*	. && ^status 400->303$	REQ-7	a field with another name (messageLogId[]) is not read; nothing is sent again
+billing/CA/ON/benefitScheduleUpload abc @bad	*	*	. && ^status 200->302$	REQ-5	GET leads to the form as for every other GET; before, the unreadable value was answered first
+billing/CA/ON/benefitScheduleUpload*|upload billing/CA/ON/benefitScheduleUpload *	*	*	(?:There was a problem uploading this SOB file|Upload Schedule Of Benefits|\+ERROR web\.ScheduleOfBenefitsUploadController Failed to preview) && ^new 200 POST$	REQ-6	the page says that the upload failed; before it came back without a word

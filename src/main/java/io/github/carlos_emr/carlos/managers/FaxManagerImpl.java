@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -610,7 +611,7 @@ public class FaxManagerImpl implements FaxManager {
         int failedRecipients = 0;
 
         for (String copytoRecipient : faxRecipients) {
-            // Null/blank entries (e.g. a sparse Struts index array) are shape failures too:
+            // Null/blank entries (e.g. a gap in the posted index numbers) are shape failures too:
             // silently skipping one is exactly the dropped-recipient bug the fail-fast below
             // exists to prevent.
             if (copytoRecipient == null || copytoRecipient.trim().isEmpty()) {
@@ -884,7 +885,7 @@ public class FaxManagerImpl implements FaxManager {
      * Persists a pre-built consultation fax batch and its audit logs atomically. {@code @Transactional}
      * so the per-recipient {@code faxJobDao.persist} + {@code logFaxJob} calls commit together: if any
      * recipient fails, the earlier recipients roll back rather than surviving as {@code WAITING} rows
-     * the {@code FaxSender} would transmit while the action shows the user an error page. Cover-page
+     * the {@code FaxSender} would transmit while the user is shown an error page. Cover-page
      * files created by the caller's build phase are filesystem side effects and are NOT rolled back
      * (same documented limitation as {@link #createAndSaveFaxJob}).
      */
@@ -991,7 +992,7 @@ public class FaxManagerImpl implements FaxManager {
     @Override
     public List<FaxConfig> getFaxConfigurationAccounts(LoggedInInfo loggedInInfo) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_fax", SecurityInfoManager.READ, null)) {
-            throw new RuntimeException("missing required sec object (_fax)");
+            throw new AccessDeniedException("missing required sec object (_fax)");
         }
 
         return faxConfigDao.findAll(0, null);

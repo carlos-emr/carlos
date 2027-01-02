@@ -27,8 +27,6 @@ import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.mockito.MockedStatic;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
@@ -94,7 +92,6 @@ class PrescriptionSignatureStampServiceUnitTest {
     private RxPrescriptionData.Prescription stashItem;
     @Mock
     private SystemPreferencesDao systemPreferencesDao;
-    private MockedStatic<SpringUtils> springUtilsMock;
     private boolean hadRxSignatureEnabled;
     private Object originalRxSignatureEnabled;
     private boolean hadRxFaxEnabled;
@@ -110,8 +107,6 @@ class PrescriptionSignatureStampServiceUnitTest {
         props.setProperty("rx_signature_enabled", "true");
         props.setProperty("rx_fax_enabled", "false");
 
-        springUtilsMock = org.mockito.Mockito.mockStatic(SpringUtils.class);
-        springUtilsMock.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(systemPreferencesDao);
         when(systemPreferencesDao.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures)).thenReturn(true);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
 
@@ -135,12 +130,11 @@ class PrescriptionSignatureStampServiceUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq("w"), anyString())).thenReturn(true);
 
         service = new PrescriptionSignatureStampService(digitalSignatureManager, prescriptionManager, prescriptionDao,
-                securityInfoManager);
+                securityInfoManager, systemPreferencesDao);
     }
 
     @AfterEach
     void tearDown() {
-        if (springUtilsMock != null) { springUtilsMock.close(); }
         restore("rx_signature_enabled", hadRxSignatureEnabled, originalRxSignatureEnabled);
         restore("rx_fax_enabled", hadRxFaxEnabled, originalRxFaxEnabled);
     }
@@ -288,16 +282,17 @@ class PrescriptionSignatureStampServiceUnitTest {
     @Test
     @DisplayName("should not stamp when the session has no facility")
     void shouldSkipStamp_whenNoFacilityInSession() {
-        springUtilsMock.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(null);
+        PrescriptionSignatureStampService withoutPreferences = new PrescriptionSignatureStampService(
+                digitalSignatureManager, prescriptionManager, prescriptionDao, securityInfoManager, null);
 
-        assertThat(service.applyStampToScript(loggedInInfo, bean, SCRIPT_ID)).isNull();
+        assertThat(withoutPreferences.applyStampToScript(loggedInInfo, bean, SCRIPT_ID)).isNull();
         verifyNoInteractions(digitalSignatureManager, prescriptionManager);
     }
 
     @Test
     @DisplayName("should not stamp when the caller lacks _rx write on the script's own patient")
     void shouldSkipStamp_whenCallerLacksWriteOnPersistedPatient() {
-        // The calling actions check only a GLOBAL _rx write right, so this is the only place the
+        // The callers check only a GLOBAL _rx write right, so this is the only place the
         // stamp is bound to the chart it actually writes to. The prescriber guard cannot cover it:
         // the row here was written by this very provider, who has since lost access to the patient.
         when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq("w"), eq(String.valueOf(DEMOGRAPHIC_NO))))

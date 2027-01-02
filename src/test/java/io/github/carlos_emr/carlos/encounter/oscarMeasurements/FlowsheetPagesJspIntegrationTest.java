@@ -22,8 +22,11 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 
+import io.github.carlos_emr.carlos.admin.service.ManagedFlowsheetLoader;
+import io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsController;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
@@ -55,6 +58,7 @@ import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBean;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurementsForm;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeLoader;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
@@ -71,6 +75,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.jsoup.select.Elements;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -80,7 +85,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.web.context.WebApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -128,6 +132,7 @@ class FlowsheetPagesJspIntegrationTest {
     private final Set<String> readOnly = new HashSet<>();
     private final FlowSheetUserCreated ownVersion = new FlowSheetUserCreated();
     private final CaseManagementManager chartRights = mock(CaseManagementManager.class);
+    private DemographicManager patients;
     private MeasurementTemplateFlowSheetConfig previousConfiguration;
     private JspRenderServer server;
 
@@ -163,6 +168,14 @@ class FlowsheetPagesJspIntegrationTest {
         var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         MeasurementTemplateFlowSheetConfig configuration = constructor.newInstance();
+        var importService = mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.class);
+        when(importService.importMeasurementsIsolatingFailures(org.mockito.ArgumentMatchers.anyList(), any(Boolean.class)))
+                .thenReturn(new io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.BatchImportResult(List.of(), false));
+        configuration.setFlowsheetDao(settings);
+        configuration.setFlowSheetUserCreatedDao(custom);
+        configuration.setMeasurementTypeImportService(importService);
+        configuration.setFlowsheetConfigPersistenceService(
+                new io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.FlowsheetConfigPersistenceService(settings, importService));
         configuration.setFlowSheets(List.of(Files.writeString(files.resolve("builtin.xml"),
                 "<flowsheet name='builtin' display_name='Built-in sheet' dxcode_triggers='icd9:250'/>").toFile(),
                 Files.writeString(files.resolve("tracker.xml"), "<flowsheet name='tracker' display_name='Health Tracker'/>").toFile()));
@@ -171,7 +184,7 @@ class FlowsheetPagesJspIntegrationTest {
         DxresearchDAO problems = mock(DxresearchDAO.class);
         when(problems.findResearchAndCodingSystemByDemographicAndCondingSystem("icd9", PATIENT)).thenReturn(
                 List.<Object[]>of(new Object[] {"2026-01-02", "2026-01-02", "FAKE diabetes", "250", 1, "A", PROVIDER}));
-        DemographicManager patients = mock(DemographicManager.class);
+        patients = mock(DemographicManager.class);
         Demographic patient = new Demographic();
         patient.setFirstName("FAKE");
         patient.setLastName("FAKE-Patient");
@@ -179,7 +192,9 @@ class FlowsheetPagesJspIntegrationTest {
 
         server = JspRenderServer.builder(files)
                 .jsp(FLOWSHEET, HEALTH_TRACKER, ADD_MEASUREMENT, MANAGE_FLOWSHEETS, OLDER_CHART_LINKS)
-                // It keeps the date DAO of its first use in a static field.
+                .controller(ManageFlowsheetsController.class,
+                        () -> new ManageFlowsheetsController(new ManagedFlowsheetLoader(), rights()))
+                // dxResearchBeanHandler fetches DxresearchDAO and PartialDateDao per init call.
                 .isolateClass(dxResearchBean.class).isolateClass(dxResearchBeanHandler.class)
                 .bean(PartialDateDao.class, mock(PartialDateDao.class))
                 .bean(SecurityInfoManager.class, rights())
@@ -195,6 +210,7 @@ class FlowsheetPagesJspIntegrationTest {
                 .bean(DemographicManager.class, patients)
                 .bean(CaseManagementManager.class, chartRights)
                 .bean(MeasurementGroupStyleDao.class, mock(MeasurementGroupStyleDao.class))
+                .bean(AllergyDao.class, mock(AllergyDao.class))
                 .bean(DrugDao.class, mock(DrugDao.class))
                 .bean(FavoriteDao.class, mock(FavoriteDao.class))
                 .bean(PrescriptionDao.class, mock(PrescriptionDao.class))
@@ -205,6 +221,7 @@ class FlowsheetPagesJspIntegrationTest {
                 .bean(ProviderDao.class, mock(ProviderDao.class))
                 .bean(ProviderDataDao.class, mock(ProviderDataDao.class))
                 .bean(ValidationsDao.class, validations)
+                .bean(MeasurementTypeLoader.class, new MeasurementTypeLoader(types, validations))
                 .start();
     }
 
@@ -219,11 +236,22 @@ class FlowsheetPagesJspIntegrationTest {
     }
 
     @Test
-    void shouldRejectMalformedVisit_whenOpeningTracker() throws Exception {
-        var response = server.request(HEALTH_TRACKER).parameter("demographic_no", PATIENT)
-                .parameter("template", "tracker").parameter("appointmentNo", "abc").render(this::logIn);
+    void shouldRejectMalformedVisit_whenOpeningTracker() {
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        request.setParameter("demographic_no", PATIENT);
+        request.setParameter("template", "tracker");
+        request.setParameter("appointmentNo", "abc");
+        LoggedInInfo user = mock(LoggedInInfo.class);
+        when(user.getLoggedInProviderNo()).thenReturn(PROVIDER);
 
-        assertThat(response.status()).isEqualTo(400);
+        var assembler = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosHealthTrackerViewModelAssembler(
+                rights(), types, validations, mock(DemographicManager.class),
+                new io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler(types, validations));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> assembler.assemble(request, user, null, null, java.util.Map.of()))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .extracting(e -> ((org.springframework.web.server.ResponseStatusException) e).getStatusCode().value())
+                .isEqualTo(400);
     }
 
     @Test
@@ -235,7 +263,10 @@ class FlowsheetPagesJspIntegrationTest {
         MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
         var page = server.request(HEALTH_TRACKER).parameter("demographic_no", PATIENT)
                 .parameter("template", "tracker").parameter("appointmentNo", "501")
-                .render(this::logIn).assertOk().document();
+                .render(request -> {
+                    logIn(request);
+                    request.setAttribute("page", assembleTracker(request));
+                }).assertOk().document();
 
         assertThat(page.expectFirst("#trackerForm input[name=appointmentNo]").val()).isEqualTo("501");
         assertThat(page.select("#tracker-bar a[href*=ViewHealthTracker]").eachAttr("href"))
@@ -292,9 +323,10 @@ class FlowsheetPagesJspIntegrationTest {
         submitted.setValue("comments-3", "FAKE height comment");
 
         var rendered = popup("BP", "WT", "GONE", "HT", "BMI").render(request -> {
-            logIn(request);
             request.setAttribute("actionErrors", List.of("FAKE error"));
             request.setAttribute("EctMeasurementsForm", submitted);
+            logIn(request);
+            request.setAttribute("page", assembleAddMeasurement(request));
         }).assertOk();
 
         var page = rendered.document();
@@ -309,9 +341,11 @@ class FlowsheetPagesJspIntegrationTest {
         assertThat(page.select("#inputValue-1").val()).isEqualTo("180");
         assertThat(page.select("#prevDate1").val()).isEqualTo("2026-01-02 10:30");
         assertThat(page.select("textarea[name=comments-1]").val()).isEqualTo("FAKE height comment");
-        assertThat(page.select("#prevDate3[onchange*=masterDateFill]")).hasSize(1);
-        assertThat(rendered.body()).contains("inputField: \"prevDate3\"").doesNotContain("prevDate4");
+        assertThat(page.select("#prevDate3[data-on-change=addMeasurement.masterDateFill]")).hasSize(1);
+        assertThat(page.expectFirst("body").attr("data-settings")).contains("\"calendarCount\":4");
+        assertThat(rendered.body()).doesNotContain("prevDate4");
         assertThat(page.select("#measurementForm #saveMeasurement")).hasSize(1);
+        assertThat(page.select("#measurementForm").attr("data-on-submit")).isEqualTo("addMeasurement.submit");
         assertThat(page.select("input[name=carlosFormSubmission]").val()).isNotBlank();
     }
 
@@ -322,12 +356,18 @@ class FlowsheetPagesJspIntegrationTest {
         when(types.findAll()).thenReturn(List.of(weight));
         when(validations.find(15)).thenThrow(new QueryTimeoutException("FAKE validation timeout"));
 
-        var page = popup("WT", "GONE").render(this::logIn).assertOk().document();
+        var page = popup("WT", "GONE").render(request -> {
+            logIn(request);
+            request.setAttribute("page", assembleAddMeasurement(request));
+        }).assertOk().document();
 
         assertThat(page.select("[role=alert]").text()).contains("WT", "temporarily unavailable");
         assertThat(page.select("#measurementForm, #saveMeasurement, #deleteButton, input[id^=prevDate]")).isEmpty();
 
-        var missing = popup("GONE").render(this::logIn).assertOk().document();
+        var missing = popup("GONE").render(request -> {
+            logIn(request);
+            request.setAttribute("page", assembleAddMeasurement(request));
+        }).assertOk().document();
         assertThat(missing.select("[role=alert]").text()).isNotBlank();
         assertThat(missing.select("#measurementForm")).isEmpty();
     }
@@ -343,7 +383,10 @@ class FlowsheetPagesJspIntegrationTest {
         reading.setComments("FAKE lab result");
         when(measurements.find(Integer.valueOf(17))).thenReturn(reading);
 
-        var page = popup("WT").parameter("id", "17").render(this::logIn).assertOk().document();
+        var page = popup("WT").parameter("id", "17").render(request -> {
+            logIn(request);
+            request.setAttribute("page", assembleAddMeasurement(request));
+        }).assertOk().document();
         assertThat(page.select("#inputValue-0").val()).isEqualTo("72.5");
         assertThat(page.select("textarea[name=comments-0]").val()).isEqualTo("FAKE lab result");
         assertThat(page.select("input[name=deleteCheckbox]").val()).isEqualTo("17");
@@ -365,17 +408,24 @@ class FlowsheetPagesJspIntegrationTest {
         reading.setProviderNo("0"); // Automatic lab readings need no matching provider row.
         when(measurements.find(Integer.valueOf(17))).thenReturn(reading);
 
-        var page = popup("WT").parameter("id", "17").render(this::logIn).assertOk().document();
+        var page = popup("WT").parameter("id", "17").render(request -> {
+            logIn(request);
+            request.setAttribute("page", assembleAddMeasurement(request));
+        }).assertOk().document();
 
         assertThat(page.select("#measurementForm").text()).contains("72.5", "FAKE saved comment");
-        assertThat(page.select("#measurementForm").attr("action")).endsWith("/DeleteData2");
+        assertThat(page.select("#measurementForm").attr("action")).endsWith("/DeleteData");
+        assertThat(page.select("#measurementForm[data-on-submit]")).isEmpty();
         assertThat(page.select("input[name=deleteCheckbox]").val()).isEqualTo("17");
         assertThat(page.select("input[name=demographicNo]").val()).isEqualTo(PATIENT);
         assertThat(page.select("#deleteButton")).hasSize(1);
         assertThat(page.select("#saveMeasurement, input[name^=inputValue-]")).isEmpty();
 
         reading.setDemographicId(102);
-        var mismatch = popup("WT").parameter("id", "17").render(this::logIn).assertOk().document();
+        var mismatch = popup("WT").parameter("id", "17").render(request -> {
+            logIn(request);
+            request.setAttribute("page", assembleAddMeasurement(request));
+        }).assertOk().document();
         assertThat(mismatch.select("#measurementForm")).isEmpty();
         assertThat(mismatch.text()).doesNotContain("72.5", "FAKE saved comment");
     }
@@ -400,11 +450,16 @@ class FlowsheetPagesJspIntegrationTest {
 
     @Test
     void shouldKeepDataEntryClosed_whenTheOpenedFlowsheetIsReadOnly() throws Exception {
-        assertThat(flowsheetPage("builtin")).contains("<title>FAKE own version").contains("popup(width,height,url,windowName)");
+        var writable = open(FLOWSHEET, "builtin").document();
+        assertThat(writable.title()).startsWith("FAKE own version");
+        assertThat(writable.expectFirst("[data-start=templateFlowsheet]").attr("data-settings"))
+                .contains("\"canWriteFlowsheet\":true");
 
         readOnly.add("builtin");
-        assertThat(flowsheetPage("builtin")).contains("<title>FAKE own version").contains("function fsPopup(")
-                .doesNotContain("popup(width,height,url,windowName)");
+        var locked = open(FLOWSHEET, "builtin").document();
+        assertThat(locked.title()).startsWith("FAKE own version");
+        assertThat(locked.expectFirst("[data-start=templateFlowsheet]").attr("data-settings"))
+                .contains("\"canWriteFlowsheet\":false");
     }
 
     @Test
@@ -440,10 +495,10 @@ class FlowsheetPagesJspIntegrationTest {
         when(settings.findSettingIds(any())).thenReturn(java.util.Map.of("builtin", 8));
         MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
 
-        var row = open(MANAGE_FLOWSHEETS, "").document().select("tbody tr:contains(FAKE upload)");
+        Elements row = rowOfTheAdministration("FAKE upload");
 
         assertThat(row).hasSize(1);
-        assertThat(row.select("a[onclick]").eachAttr("onclick")).containsExactly("submitFlowsheetAction('enable','builtin');");
+        assertThat(row.select("button[formaction=/carlos/admin/ManageFlowsheetsEnable]").eachAttr("value")).containsExactly("builtin");
         assertThat(row.select("td").eachText()).contains("Custom").doesNotContain("System");
     }
 
@@ -452,10 +507,10 @@ class FlowsheetPagesJspIntegrationTest {
         switchedOff.add("fprv");
         MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
 
-        var row = open(MANAGE_FLOWSHEETS, "").document().select("tbody tr:contains(FAKE own version)");
+        Elements row = rowOfTheAdministration("FAKE own version");
 
         assertThat(row).hasSize(1);
-        assertThat(row.select("a[onclick]").eachAttr("onclick")).containsExactly("submitFlowsheetAction('enable','fprv');");
+        assertThat(row.select("button[formaction=/carlos/admin/ManageFlowsheetsEnable]").eachAttr("value")).containsExactly("fprv");
         assertThat(row.select("a[href*=ViewEditFlowsheet]")).as("the clinic's editor cannot open it").isEmpty();
     }
 
@@ -472,7 +527,7 @@ class FlowsheetPagesJspIntegrationTest {
 
     private List<String> linkedInTheOlderChart() throws Exception {
         MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
-        return open(OLDER_CHART_LINKS, "").document().select("a[onclick*=ViewTemplateFlowSheet]").eachText();
+        return open(OLDER_CHART_LINKS, "").document().select("a[data-url*=ViewTemplateFlowSheet]").eachText();
     }
 
     private String flowsheetPage(String template) throws Exception {
@@ -493,18 +548,119 @@ class FlowsheetPagesJspIntegrationTest {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
     }
 
+    private Elements rowOfTheAdministration(String name) throws Exception {
+        return server.open("/admin/ManageFlowsheets").render(this::logIn).assertOk().document()
+                .select("tbody tr:contains(" + name + ")");
+    }
+
     private JspRenderServer.RenderedPage open(String page, String template) throws Exception {
         return server.request(page).parameter("demographic_no", PATIENT).parameter("template", template)
                 .render(request -> {
                     logIn(request);
-                    if (OLDER_CHART_LINKS.equals(page)) {
-                        // Its access tag asks the web application's own context.
-                        WebApplicationContext beans = mock(WebApplicationContext.class);
-                        when(beans.getBean(CaseManagementManager.class)).thenReturn(chartRights);
-                        request.getServletContext().setAttribute(
-                                WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, beans);
+                    if (HEALTH_TRACKER.equals(page)) {
+                        request.setAttribute("page", assembleTracker(request));
+                    } else if (FLOWSHEET.equals(page)) {
+                        request.setAttribute("page", assembleFlowsheet(request));
+                    } else if (OLDER_CHART_LINKS.equals(page)) {
+                        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+                        io.github.carlos_emr.carlos.casemgmt.web.ClassicChartViewModelAssembler assembler =
+                                new io.github.carlos_emr.carlos.casemgmt.web.ClassicChartViewModelAssembler(
+                                        rights(),
+                                        mock(io.github.carlos_emr.carlos.managers.SelectedRoleAccess.class),
+                                        io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                                                io.github.carlos_emr.carlos.managers.DemographicManager.class),
+                                        chartRights,
+                                        io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                                                io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao.class),
+                                        mock(io.github.carlos_emr.carlos.prevention.PreventionDS.class));
+                        io.github.carlos_emr.carlos.casemgmt.web.ClassicChartViewModel.NavigationData nav =
+                                assembler.buildNavigation(request, request.getSession(), user, PATIENT, "0", null);
+                        io.github.carlos_emr.carlos.casemgmt.web.ClassicChartViewModel.ClientHistoryData history =
+                                new io.github.carlos_emr.carlos.casemgmt.web.ClassicChartViewModel.ClientHistoryData(
+                                        "", "", "", "", "", "", "", "", "", "", "");
+                        request.setAttribute("page", new io.github.carlos_emr.carlos.casemgmt.web.ClassicChartViewModel(
+                                JspRenderServer.CONTEXT_PATH, PATIENT, PROVIDER, null, null, "Current Issues",
+                                List.of(), "", "", "", "", "", false, true, true, true, false, false,
+                                true, true, true, true, true, false, "summary", "", "", true, false,
+                                List.of(), List.of(), List.of(), history, List.of(), List.of(), List.of(),
+                                List.of(), List.of(), List.of(), List.of(), nav));
                     }
                 }).assertOk();
+    }
+
+    private io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosHealthTrackerViewModel assembleTracker(
+            HttpServletRequest request) {
+        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String temp = request.getParameter("template");
+        if (temp == null || temp.isBlank()) {
+            temp = "tracker";
+        }
+        String providerNo = user.getLoggedInProviderNo();
+        int patient = Integer.parseInt(request.getParameter("demographic_no"));
+        var customizations = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(FlowSheetCustomizationDao.class)
+                .getFlowSheetCustomizations(temp, providerNo, patient);
+        var templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
+        var mFlowsheet = templateConfig.getFlowSheet(
+                temp, providerNo, patient, customizations == null ? List.of() : customizations);
+        java.util.Map<String, MeasurementFlowSheet> systemFlowsheets = new java.util.LinkedHashMap<>();
+        var displayNames = templateConfig.getFlowsheetDisplayNames();
+        if (displayNames != null) {
+            for (String name : displayNames.keySet()) {
+                MeasurementFlowSheet candidate = templateConfig.getFlowSheet(name);
+                if (candidate != null) {
+                    systemFlowsheets.put(name, candidate);
+                }
+            }
+        }
+        return new io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosHealthTrackerViewModelAssembler(
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class),
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(MeasurementTypeDao.class),
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ValidationsDao.class),
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(DemographicManager.class),
+                new io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler(
+                        io.github.carlos_emr.carlos.utility.SpringUtils.getBean(MeasurementTypeDao.class),
+                        io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ValidationsDao.class)))
+                .assemble(request, user, mFlowsheet, templateConfig, systemFlowsheets);
+    }
+
+    private io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosTemplateFlowsheetViewModel assembleFlowsheet(
+            HttpServletRequest request) {
+        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String temp = request.getParameter("template");
+        String providerNo = user.getLoggedInProviderNo();
+        int patient = Integer.parseInt(request.getParameter("demographic_no"));
+        var customizations = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(FlowSheetCustomizationDao.class)
+                .getFlowSheetCustomizations(temp, providerNo, patient);
+        var mFlowsheet = MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(
+                temp, providerNo, patient, customizations == null ? List.of() : customizations);
+        return new io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosTemplateFlowsheetViewModelAssembler(
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class),
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(FlowSheetDrugDao.class),
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(FlowSheetDxDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.DrugReasonDao.class),
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(DrugDao.class),
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(DemographicManager.class),
+                new io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler(
+                        io.github.carlos_emr.carlos.utility.SpringUtils.getBean(MeasurementTypeDao.class),
+                        io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ValidationsDao.class)))
+                .assemble(request, user, mFlowsheet);
+    }
+
+    private io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosAddMeasurementDataViewModel assembleAddMeasurement(
+            HttpServletRequest request) {
+        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String templateName = request.getParameter("template");
+        MeasurementFlowSheet mFlowsheet = null;
+        if (templateName != null && !templateName.isBlank()) {
+            mFlowsheet = MeasurementTemplateFlowSheetConfig.getInstance()
+                    .getFlowSheet(templateName, user.getLoggedInProviderNo(), Integer.parseInt(PATIENT));
+        }
+        return new io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil
+                .CarlosAddMeasurementDataViewModelAssembler(patients,
+                        new io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler(
+                                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(MeasurementTypeDao.class),
+                                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ValidationsDao.class)))
+                .assemble(request, user, request.getLocale(), mFlowsheet);
     }
 
     private SecurityInfoManager rights() {

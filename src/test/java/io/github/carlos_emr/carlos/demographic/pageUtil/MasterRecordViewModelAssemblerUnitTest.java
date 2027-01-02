@@ -25,11 +25,14 @@ package io.github.carlos_emr.carlos.demographic.pageUtil;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -42,6 +45,7 @@ import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.demographic.cdsexport.assembler.CdsExportViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
@@ -60,8 +64,9 @@ class MasterRecordViewModelAssemblerUnitTest extends CarlosUnitTestBase {
     private final UserPropertyDAO properties = mock(UserPropertyDAO.class);
     private final DemographicMergedDao merges = mock(DemographicMergedDao.class);
     private final LoggedInInfo login = mock(LoggedInInfo.class);
+    private final CdsExportViewModelAssembler exports = mock(CdsExportViewModelAssembler.class);
     private final MasterRecordViewModelAssembler assembler = new MasterRecordViewModelAssembler(
-            new DemographicMergeResolver(merges), security, appointments, programs, properties);
+            new DemographicMergeResolver(merges), security, appointments, programs, properties, exports);
 
     private static DemographicMerged source(int id, int head) {
         var row = new DemographicMerged();
@@ -88,18 +93,48 @@ class MasterRecordViewModelAssemblerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldResolveNewActionPerRequest_whenSpringBuildsTheStrutsBean() {
+    void shouldBuildOnePageForAllRequests_fromItsCollaborators() {
         try (var beans = new AnnotationConfigApplicationContext()) {
             beans.registerBean(SecurityInfoManager.class, () -> security);
             beans.registerBean(AppointmentManager.class, () -> appointments);
             beans.registerBean(ProgramManager2.class, () -> programs);
             beans.registerBean(UserPropertyDAO.class, () -> properties);
             beans.registerBean(DemographicMergedDao.class, () -> merges);
-            beans.register(DemographicMergeResolver.class, MasterRecordViewModelAssembler.class, DemographicEdit2Action.class);
+            beans.registerBean(CdsExportViewModelAssembler.class, () -> exports);
+            beans.register(DemographicMergeResolver.class, MasterRecordViewModelAssembler.class, DemographicEditController.class);
+            Set<Class<?>> present = Set.of(SecurityInfoManager.class, ProgramManager2.class, UserPropertyDAO.class,
+                    MasterRecordViewModelAssembler.class);
+            for (Class<?> collaborator : DemographicEditController.class.getConstructors()[0].getParameterTypes()) {
+                if (!present.contains(collaborator)) {
+                    beans.getBeanFactory().registerSingleton(collaborator.getName(), mock(collaborator));
+                }
+            }
             beans.refresh();
-            assertThat(beans.getBean(DemographicEdit2Action.SPRING_BEAN_NAME))
-                    .isInstanceOf(DemographicEdit2Action.class).isNotSameAs(beans.getBean(DemographicEdit2Action.class));
+            assertThat(beans.getBean(DemographicEditController.class))
+                    .isInstanceOf(DemographicEditController.class).isSameAs(beans.getBean(DemographicEditController.class));
         }
+    }
+
+    @Test
+    void shouldNotReadClinicSettings_whenTheOperatorCannotExport() {
+        assertThat(render(1).cdsExportVisible()).isFalse();
+        when(security.hasPrivilege(login, "_demographic", "r", (String) null)).thenReturn(true);
+        assertThat(render(1).cdsExportVisible()).isFalse();
+        verifyNoInteractions(exports);
+    }
+
+    @Test
+    void shouldCheckExportAvailabilityOncePerRecord_whenTheOperatorHasExportRights() {
+        when(security.hasPrivilege(login, "_demographic", "r", (String) null)).thenReturn(true);
+        when(security.hasPrivilege(login, "_cds_export", "w", (String) null)).thenReturn(true);
+        when(exports.submissionEnabled()).thenReturn(true, false).thenThrow(new IllegalStateException("FAKE unavailable"));
+
+        assertThat(render(1).cdsExportVisible()).isTrue();
+        assertThat(render(1).cdsExportVisible()).isFalse();
+        var unavailable = render(1);
+        assertThat(unavailable.cdsExportVisible()).isFalse();
+        assertThat(unavailable.head()).isTrue();
+        verify(exports, times(3)).submissionEnabled();
     }
 
     @Test
@@ -195,6 +230,6 @@ class MasterRecordViewModelAssemblerUnitTest extends CarlosUnitTestBase {
     void shouldStopBeforeCalendarRead_whenMergeHasNoHead() {
         when(merges.findCurrentByDemographicNo(1)).thenReturn(List.of(source(1, 1)));
         assertThatThrownBy(() -> render(1)).isInstanceOf(MasterRecordViewModelAssembler.UnresolvedChartException.class);
-        verifyNoInteractions(appointments);
+        verifyNoInteractions(appointments, exports);
     }
 }

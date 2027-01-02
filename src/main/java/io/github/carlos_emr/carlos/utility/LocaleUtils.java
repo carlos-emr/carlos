@@ -42,6 +42,7 @@ import java.util.ResourceBundle;
 import java.util.TreeMap;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.jsp.jstl.core.Config;
 
 public final class LocaleUtils {
     private static Logger logger = MiscUtils.getLogger();
@@ -85,14 +86,14 @@ public final class LocaleUtils {
     }
 
     /**
-     * Resolves the locale a page should be rendered in from the browser's {@code Accept-Language}
-     * preferences: the first preference that has a bundle wins, otherwise English.
-     * The chart fragments also pass this locale to JSTL before loading their message bundle,
-     * so both rendering paths share the same fallback policy.
+     * Resolves the locale a page should be rendered in: the one the user has chosen, otherwise the
+     * first of the browser's {@code Accept-Language} preferences that has a bundle, otherwise English.
+     * The tags of JSTL come to the same one: the choice is kept in their setting
+     * {@link Config#FMT_LOCALE}, and {@code web.xml} names English as their fallback.
      *
      * <p>Java code that renders user-facing text must use this rather than the JVM default locale or
-     * {@code LocaleContextHolder}. CARLOS has no Spring {@code LocaleResolver} in the Struts/JSP
-     * request path, so those both report the <em>server's</em> locale — a French clinician on an
+     * {@code LocaleContextHolder}. The page servlet leaves the language of the thread alone,
+     * so those both report the <em>server's</em> locale — a French clinician on an
      * English-defaulted server would get the JSP text translated and the Java-built text not, in
      * the same header.</p>
      *
@@ -111,6 +112,9 @@ public final class LocaleUtils {
     public static Locale resolveBundleLocale(ServletRequest request) {
         String acceptLanguage = null;
         if (request instanceof HttpServletRequest httpRequest) {
+            if (chosenLanguage(httpRequest) instanceof Locale chosen) {
+                return logResolved(chosen);
+            }
             acceptLanguage = httpRequest.getHeader("Accept-Language");
             // Without a preference, getLocales() supplies the container's default locale.
             // Treat that as an absent browser preference, not a supported language choice.
@@ -121,14 +125,27 @@ public final class LocaleUtils {
         Enumeration<Locale> preferred = request == null ? null : request.getLocales();
         while (preferred != null && preferred.hasMoreElements()) {
             Locale candidate = preferred.nextElement();
-            try {
-                ResourceBundle.getBundle(BASE_NAME, candidate, NO_FALLBACK_CONTROL);
+            if (hasTexts(candidate)) {
                 return logResolved(candidate);
-            } catch (MissingResourceException _) {
-                // No bundle for this preference; try the browser's next choice.
             }
         }
         return logResolved(DEFAULT_LOCALE);
+    }
+
+    /** Whether CARLOS has texts in a language. */
+    public static boolean hasTexts(Locale language) {
+        try {
+            ResourceBundle.getBundle(BASE_NAME, language, NO_FALLBACK_CONTROL);
+            return true;
+        } catch (MissingResourceException _) {
+            return false;
+        }
+    }
+
+    /** What the user has chosen for this request or, before it, for the session. */
+    private static Object chosenLanguage(HttpServletRequest request) {
+        Object once = Config.get(request, Config.FMT_LOCALE);
+        return once != null ? once : Config.get(request.getSession(false), Config.FMT_LOCALE);
     }
 
     /** Records the negotiated locale without retaining request headers or paths. */

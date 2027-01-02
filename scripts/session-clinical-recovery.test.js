@@ -2,7 +2,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const {assertAuthenticationRefusal,consumeRefusalDiagnostics,assertVisibleRefusal,consumeAcknowledgedAborts}=require('./session-clinical-recovery-playwright-checks');
-const base='https://clinic.invalid/carlos',target=base+'/CaseManagementEntry';
+const base='https://clinic.invalid/carlos',target=base+'/CaseManagementEntrySaveDraft';
 const record=(change={})=>({kind:'note',state:'acknowledged',status:401,body:Buffer.from('Authentication required'),headers:{'x-permitted-cross-domain-policies':'none'},request:{url:()=>target,method:()=> 'POST'},...change});
 for(const status of [401,403])test('captured actual authentication refusal is accepted: '+status,()=>assertAuthenticationRefusal(record({status}),base,['private pending text']));
 test('local login redirects and an actual login form cannot be confused with an empty save acknowledgement',()=>{

@@ -22,6 +22,9 @@ RETIRED = (
     "jakarta/ws/rs/",
     "javax/ws/rs/",
     "com/fasterxml/jackson/jakarta/rs/",
+    "org/apache/struts2/",
+    "ognl/",
+    "freemarker/",
     "com/ctc/wstx/",
 )
 MAIL_TRANSPORT = "io.github.carlos_emr.carlos.email.helpers.CarlosSmtpTransport"
@@ -94,7 +97,7 @@ def check(war_path):
         if name not in missing and (name in STAX_CLASSES or name in STAX_SERVICES):
             raise ValueError(f"Duplicate StAX provider in {origin}: {name}")
         if name.endswith(".class") and name.startswith(RETIRED):
-            raise ValueError(f"{origin} includes retired service classes: {name}")
+            raise ValueError(f"{origin} includes retired classes: {name}")
         missing.discard(name)
 
     with ZipFile(war_path) as war:
@@ -107,9 +110,10 @@ def check(war_path):
                 library = Path(entry).name
                 if WOODSTOX.match(library) or re.match(
                         r"(?:jakarta\.mail-api|angus-mail|geronimo-mail_2\.1_(?:provider|mail)|"
-                        r"jaxws-rt|cxf|wsdl4j|ha-api|jersey|hk2|(?:jakarta|javax)\.ws\.rs|jackson-jakarta-rs)(?:-|[.])",
+                        r"jaxws-rt|cxf|wsdl4j|ha-api|jersey|hk2|(?:jakarta|javax)\.ws\.rs|jackson-jakarta-rs"
+                        r"|struts2|ognl|freemarker)(?:-|[.])",
                         library):
-                    raise ValueError(f"Retired service library: {entry}")
+                    raise ValueError(f"Retired library: {entry}")
                 with ZipFile(BytesIO(war.read(item))) as jar:
                     for member in jar.infolist():
                         reject_contract(entry, jar, member)
@@ -123,4 +127,4 @@ if __name__ == "__main__":
     parser.add_argument("war", type=Path)
     check(parser.parse_args().war)
     print("Verified Spring MVC, Aalto, StAX2 and exclusion of Ontario contracts and EBS test fixtures. "
-          "No Metro, CXF, wsdl4j, ha-api, Jersey, HK2, JAX-RS or Woodstox in the WAR.")
+          "No Metro, CXF, wsdl4j, ha-api, Jersey, HK2, JAX-RS, Struts or Woodstox in the WAR.")

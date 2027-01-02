@@ -323,7 +323,7 @@ class PreventionBlockLoaderUnitTest {
     @DisplayName("should read hidden types once per block and refresh them on the next load")
     void shouldRefreshHiddenTypes_whenTheClinicChangesItsSetting() {
         PreventionManager manager = mock(PreventionManager.class);
-        when(manager.getCustomPreventionItems()).thenReturn("Flu ,  HPV", "Td");
+        when(manager.getHiddenItems()).thenReturn(Set.of("Flu", "HPV"), Set.of("Td"));
         var legacy = new PreventionBlockLoader.LegacyPreventionReads(
                 mock(DemographicManager.class), mock(PreventionDS.class), manager);
 
@@ -331,13 +331,13 @@ class PreventionBlockLoaderUnitTest {
         assertThat(first.test("Flu")).isTrue();
         assertThat(first.test("HPV")).isTrue();
         assertThat(first.test("Td")).isFalse();
-        org.mockito.Mockito.verify(manager).getCustomPreventionItems();
+        org.mockito.Mockito.verify(manager).getHiddenItems();
 
         var next = legacy.hiddenTypes();
         assertThat(next.test("Flu")).isFalse();
         assertThat(next.test("Td")).isTrue();
         assertThat(first.test("Flu")).isTrue();
-        org.mockito.Mockito.verify(manager, org.mockito.Mockito.times(2)).getCustomPreventionItems();
+        org.mockito.Mockito.verify(manager, org.mockito.Mockito.times(2)).getHiddenItems();
     }
 
     @Test
@@ -347,22 +347,5 @@ class PreventionBlockLoaderUnitTest {
         assertThat(PreventionBlockLoader.recordState(accepted, null)).isEqualTo(State.UP_TO_DATE);
         assertThat(PreventionBlockLoader.recordState(accepted, Map.of("result", "complete")))
                 .isEqualTo(State.UP_TO_DATE);
-    }
-
-    @Test
-    @DisplayName("should split the hidden prevention setting as hideItem does, at commas with the spaces around them dropped")
-    void shouldSplitHiddenNames_asHideItemSplitsThem() {
-        // The values String.split("\\s*,\\s*") gives for each, without the empty entries.
-        assertThat(PreventionBlockLoader.hiddenPreventionNames("Flu,HPV")).containsExactlyInAnyOrder("Flu", "HPV");
-        assertThat(PreventionBlockLoader.hiddenPreventionNames("Flu ,\t HPV\r\n,  Td"))
-                .containsExactlyInAnyOrder("Flu", "HPV", "Td");
-        // Spaces inside a name stay, and so do those before the first name and after the last.
-        assertThat(PreventionBlockLoader.hiddenPreventionNames(" Flu shot , HPV-9 "))
-                .containsExactlyInAnyOrder(" Flu shot", "HPV-9 ");
-        assertThat(PreventionBlockLoader.hiddenPreventionNames("Flu, ,,HPV,")).containsExactlyInAnyOrder("Flu", "HPV");
-        // A non-breaking space is not \s, so it is part of the name.
-        assertThat(PreventionBlockLoader.hiddenPreventionNames("Flu\u00A0, HPV")).containsExactlyInAnyOrder("Flu\u00A0", "HPV");
-        assertThat(PreventionBlockLoader.hiddenPreventionNames("")).isEmpty();
-        assertThat(PreventionBlockLoader.hiddenPreventionNames(null)).isEmpty();
     }
 }

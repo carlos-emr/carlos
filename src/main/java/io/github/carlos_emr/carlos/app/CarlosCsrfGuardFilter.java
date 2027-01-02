@@ -22,7 +22,10 @@
 package io.github.carlos_emr.carlos.app;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.upload.MultipartBoundary;
 import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
 import org.owasp.csrfguard.CsrfGuard;
 import org.owasp.csrfguard.CsrfValidator;
 import org.owasp.csrfguard.http.InterceptRedirectResponse;
@@ -41,6 +44,7 @@ import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
+import java.util.Enumeration;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
@@ -61,7 +65,7 @@ import java.util.Set;
  * for CSRF token extraction, and again by downstream servlets for normal request processing.</p>
  *
  * <p>Finding a token in a multipart body means buffering the body in heap and scanning it, and
- * this filter runs before {@code LoginFilter} and {@code StrutsPrepareFilter}. An unauthenticated
+ * this filter runs before {@code LoginFilter} and the page servlet. An unauthenticated
  * mutating ({@code POST}/{@code PUT}/{@code DELETE}/{@code PATCH}) multipart request on any
  * non-{@code /ws/*} route — including CSRF-exempt routes such as {@code /logout} or {@code /login} —
  * is therefore refused (403) before a byte of its body is read or spooled to disk. For protected
@@ -72,7 +76,7 @@ import java.util.Set;
  * unwrapped.</p>
  *
  * <p>The shipped configuration exempts {@code /oneId/login} from CSRFGuard because
- * {@code OneIdLogin2Action} validates a signed, stateless launch token. If a deployment
+ * {@code OneIdLoginController} validates a signed, stateless launch token. If a deployment
  * still applies session-based validation there, the filter can redirect a same-origin
  * submission without a session back to the login page on validation failure.</p>
  *
@@ -141,9 +145,15 @@ public class CarlosCsrfGuardFilter implements Filter {
             return;
         }
 
+        if (statesSeveralContentTypes(httpRequest)) {
+            LOGGER.warn("Refusing a {} request with several Content-Type headers", LogSafe.sanitize(httpRequest.getMethod()));
+            httpResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
+
         // Refuse unauthenticated mutating multipart requests on all non-/ws/* routes before any
-        // byte is read or StrutsPrepareFilter spools multipart parts to disk. Only protected
-        // authenticated multipart requests are wrapped with MultiReadHttpServletRequest.
+        // byte is read. Only protected authenticated multipart requests are wrapped with
+        // MultiReadHttpServletRequest here; the page servlet wraps the others when it runs a page.
         if (isMultipartContent(httpRequest)) {
             boolean protectedRequest = isProtectedRequest(httpRequest);
             if ((protectedRequest || (isMultipartBodyMethod(httpRequest) && !isWebServicePath(httpRequest)))
@@ -154,15 +164,13 @@ public class CarlosCsrfGuardFilter implements Filter {
                 return;
             }
             if (protectedRequest) {
-                if (!MultiReadHttpServletRequest.hasValidBoundary(requestContentType(httpRequest))) {
-                    LOGGER.warn("Refusing multipart {} request whose boundary is missing or not a valid "
-                            + "RFC 2046 boundary", httpRequest.getMethod());
+                if (MultipartBoundary.of(requestContentType(httpRequest)).isEmpty()) {
+                    LOGGER.warn("Refusing multipart {} request whose boundary is missing, ambiguous or not a "
+                            + "valid RFC 2046 boundary", httpRequest.getMethod());
                     httpResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
                     return;
                 }
                 // Reject oversized requests before buffering the entire body into memory.
-                // When Content-Length is absent (-1), this check is bypassed; cacheInputStream()
-                // enforces the limit during streaming as a second line of defense.
                 long contentLength = httpRequest.getContentLengthLong();
                 if (contentLength > MultiReadHttpServletRequest.MAX_BODY_SIZE) {
                     LOGGER.warn("Rejecting oversized multipart request ({} bytes) for {} method",
@@ -170,14 +178,7 @@ public class CarlosCsrfGuardFilter implements Filter {
                     httpResponse.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
                     return;
                 }
-                try {
-                    httpRequest = new MultiReadHttpServletRequest(httpRequest);
-                } catch (Exception e) {
-                    LOGGER.error("Failed to wrap multipart request for {} method — rejecting with 400",
-                            httpRequest.getMethod(), e);
-                    httpResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                    return;
-                }
+                httpRequest = new MultiReadHttpServletRequest(httpRequest);
             }
         }
 
@@ -205,6 +206,19 @@ public class CarlosCsrfGuardFilter implements Filter {
                 httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return;
             }
+            if (httpRequest instanceof MultiReadHttpServletRequest form) {
+                if (valid && form.getContentLengthLong() < 0) {
+                    // No length was announced, so only the body itself shows whether it is too large. A valid
+                    // token in a header has not needed it yet.
+                    form.texts();
+                }
+                if (form.isTooLarge()) {
+                    LOGGER.warn("Rejecting oversized multipart request without a declared length for {} method",
+                            httpRequest.getMethod());
+                    httpResponse.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+                    return;
+                }
+            }
             if (!valid) {
                 LOGGER.warn("CSRF validation failed for {} method — request blocked",
                         httpRequest.getMethod());
@@ -215,6 +229,13 @@ public class CarlosCsrfGuardFilter implements Filter {
                         httpResponse.setStatus(HttpServletResponse.SC_SEE_OTHER);
                         httpResponse.setHeader("Location",
                                 ContainerRequestPath.localPath(httpRequest, EXPIRED_ONE_ID_LOGIN_PAGE));
+                    } else if (httpRequest instanceof MultiReadHttpServletRequest form
+                            && form.refusalIfRead().isPresent()) {
+                        // Nothing of a form that breaks a rule is used, so its token was not found
+                        // either. "Forbidden" would tell the user nothing about that. A token in a header
+                        // was judged without the form, which is not received for the answer.
+                        RefusalNotice.send(httpRequest, httpResponse, HttpServletResponse.SC_BAD_REQUEST,
+                                "upload.refused.form", "The form was not accepted");
                     } else {
                         httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
                     }
@@ -281,10 +302,10 @@ public class CarlosCsrfGuardFilter implements Filter {
      * Presents the request to CSRFGuard's validator under the path the container will run.
      *
      * <p>CSRFGuard matches its unprotected-page patterns against {@code getRequestURI()}, the raw
-     * URI as sent. Tomcat and Struts run the decoded, normalised servlet path instead:
-     * {@code /carlos/ws/..;/tickler/addTickler} runs {@code addTickler} while its raw URI matches
-     * {@code /ws/*}, and since Struts 7.5 {@code POST /carlos/tickler/addTickler;.ico} also runs
-     * {@code addTickler} (7.4 refused it) while its raw URI matches the {@code *.ico} exemption. Judging the container path
+     * URI as sent. Tomcat and the page servlet use the decoded, normalised servlet path instead:
+     * {@code /carlos/ws/..;/tickler/addTickler} runs the page {@code /tickler/addTickler} while its
+     * raw URI matches {@code /ws/*}, and the raw URI of {@code POST /carlos/tickler/addTickler;.ico}
+     * matches the {@code *.ico} exemption. Judging the container path
      * ({@link ContainerRequestPath}) makes the exemptions apply only to what they name. Only the
      * validation sees this view; token generation and the chain keep the real request.
      *
@@ -328,15 +349,15 @@ public class CarlosCsrfGuardFilter implements Filter {
 
     /**
      * Reports whether the request belongs to a logged-in session, by the rule {@code LoginFilter}
-     * applies: a session whose {@code user} attribute is present and, when text, not blank.
-     * Never creates a session.
+     * applies: a session whose sign-in is finished and whose {@code user} attribute is present and,
+     * when text, not blank. Never creates a session.
      *
      * @param request the current request
      * @return {@code true} only for a session with a usable {@code user} attribute
      */
     private static boolean hasAuthenticatedSession(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
-        if (session == null) {
+        if (session == null || Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_PRIMARY_COMPLETION))) {
             return false;
         }
         Object user = session.getAttribute("user");
@@ -375,6 +396,16 @@ public class CarlosCsrfGuardFilter implements Filter {
 
     private static boolean isWebServicePath(HttpServletRequest request) {
         return ContainerRequestPath.of(request).startsWith("/ws/");
+    }
+
+    /** The container goes by the first one, and a program in front of it perhaps by another. */
+    private static boolean statesSeveralContentTypes(HttpServletRequest request) {
+        Enumeration<String> stated = request.getHeaders("Content-Type");
+        if (stated == null || !stated.hasMoreElements()) {
+            return false;
+        }
+        stated.nextElement();
+        return stated.hasMoreElements();
     }
 
     /**

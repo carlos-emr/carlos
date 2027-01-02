@@ -52,6 +52,8 @@ class ChartNotesPatientIsolationUnitTest {
 
     private static final Path CHART_NOTES_JSP = Path.of(System.getProperty("basedir", ""))
             .toAbsolutePath().resolve("src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotes.jsp");
+    private static final Path CHART_NOTES_MODEL = Path.of(System.getProperty("basedir", ""))
+            .toAbsolutePath().resolve("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ChartNotesViewModel.java");
     private static final Pattern JSP_COMMENT = Pattern.compile("<%--.*?--%>", Pattern.DOTALL);
     private static final Pattern JAVA_LINE_COMMENT = Pattern.compile("(?m)^\\s*//.*$");
 
@@ -59,6 +61,11 @@ class ChartNotesPatientIsolationUnitTest {
     private static String source() throws IOException {
         String jsp = Files.readString(CHART_NOTES_JSP, StandardCharsets.UTF_8);
         return JAVA_LINE_COMMENT.matcher(JSP_COMMENT.matcher(jsp).replaceAll("")).replaceAll("");
+    }
+
+    private static String modelSource() throws IOException {
+        String java = Files.readString(CHART_NOTES_MODEL, StandardCharsets.UTF_8);
+        return JAVA_LINE_COMMENT.matcher(java).replaceAll("");
     }
 
     @Test
@@ -76,35 +83,39 @@ class ChartNotesPatientIsolationUnitTest {
         String browseButton = source.substring(start, end + 1);
 
         assertThat(browseButton)
-                .contains("data-patient=\"${carlos:forHtmlAttribute(chartPatientNo)}\"")
+                .contains("data-patient=\"${carlos:forHtmlAttribute(page.demographicNo)}\"")
                 .doesNotContain("bean.");
-        assertThat(source)
-                .contains("chartPatientNo = EncounterPatientContext.requireDemographicNo(request);")
-                .contains("pageContext.setAttribute(\"chartPatientNo\", chartPatientNo);");
+        assertThat(modelSource())
+                .contains("int patientNo = Integer.parseInt(chartPatientNo);")
+                .contains("chartPatientNo,");
     }
 
     @Test
     @DisplayName("should take entry metadata only from this chart's own patient")
     void shouldUsePatientMetadata_whenAnotherChartIsOpen() throws IOException {
         String source = source();
+        String model = modelSource();
 
-        assertThat(source)
+        assertThat(model)
                 .contains("EncounterPatientContext.entryOrLoggedIn(request, loggedInInfo, chartPatientNo)")
                 .doesNotContain("session.getAttribute(\"EctSessionBean\")")
                 .contains("String provNo = EncounterPatientContext.entryProvider(request, loggedInInfo, chartPatientNo);")
                 .doesNotContain("provNo = ownChartBean")
-                .contains("if (bean.source == null) {")
-                .doesNotContain("bean.demographicNo%>");
+                .contains("bean == null || bean.source == null");
+        assertThat(source)
+                .contains("<c:if test=\"${page.showBillButton}\">")
+                .doesNotContain("bean.demographicNo");
     }
+
     @Test
     @DisplayName("should use the canonical patient for session keys and form fields")
     void shouldUseCanonicalPatient_whenAliasIsAccepted() throws IOException {
-        String source = source();
-        assertThat(source).contains("String demographicNo = chartPatientNo;")
+        String model = modelSource();
+        assertThat(model)
+                .contains("ChartProgramContext.formKey(request, chartPatientNo)")
                 .doesNotContain("request.getParameter(\"demographicNo\")");
-        assertThat(source).contains("String demoNo = chartPatientNo;");
-        assertThat(source.indexOf("EncounterPatientContext.requireDemographicNo(request)"))
-                .isLessThan(source.indexOf("Integer.parseInt(demoNo)"));
+        assertThat(source())
+                .contains("name=\"demographicNo\" value=\"${carlos:forHtmlAttribute(page.demographicNo)}\"");
     }
 
 }

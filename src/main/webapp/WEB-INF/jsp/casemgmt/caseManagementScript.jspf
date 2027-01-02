@@ -5,19 +5,13 @@
     Both the full chart and standalone notes load the same static script. Keep the
     provider's display settings and the page's translations on this element only.
 --%>
-<%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    EchartDisplayPreferences navEchartPrefs = SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
-            .resolve(loggedInInfo.getLoggedInProviderNo());
-    pageContext.setAttribute("showFamilyDoctor", navEchartPrefs.showFamilyDoctor());
-    pageContext.setAttribute("showReferringDoctor", navEchartPrefs.showReferringDoctor());
-%>
 <fmt:message key="encounter.sessionEndedNotSaved.msg" var="sessionEndedNotSavedText"/>
 <fmt:message key="encounter.cppDateError.msg" var="cppDateErrorText"/>
 <fmt:message key="encounter.noteFieldsLoadError.msg" var="noteFieldsLoadErrorText"/>
+<fmt:message key="encounter.issuesChangedError.msg" var="issuesChangedErrorText"/>
 <fmt:message key="encounter.groupNote.replaceCopies.msg" var="groupNoteReplaceText"/>
 <fmt:message key="encounter.facilitySelectionPendingNotSaved.msg" var="facilitySelectionPendingNotSavedText"/>
 <fmt:message key="web.record.details.saving" var="noteSavingLabel"/>
@@ -32,12 +26,13 @@
 <fmt:message key="encounter.hiddenDraftWarning.msg" var="hiddenDraftWarningLabel"/>
 <fmt:message key="oscarEncounter.measurements.confirmDraft" var="measurementUnconfirmedLabel"/>
 <fmt:message key="encounter.Index.btnRetryLoadNotes" var="measurementRetryLabel"/>
-<script src="${carlos:forHtmlAttribute(ctx)}/js/newCaseManagementView.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-rI2h9bbajKUKUCYRjRd73523t6wMZqNP/GZQ2TVWhcOxqWyHM3U8N8E1nvD6UxUk"
-        data-show-family-doctor="${showFamilyDoctor}"
-        data-show-referring-doctor="${showReferringDoctor}"
+<script src="${pageContext.request.contextPath}/js/newCaseManagementView.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-lIfuK//tuzQy3eflDGL3xrB9Wv6LSfzNnbn0cNx+zee/i8Dj+6bYPJKP8siV6mix"
+        data-show-family-doctor="${chartScriptPrefs.showFamilyDoctor ? 'true' : 'false'}"
+        data-show-referring-doctor="${chartScriptPrefs.showReferringDoctor ? 'true' : 'false'}"
         data-session-ended-not-saved-text="${carlos:forHtmlAttribute(sessionEndedNotSavedText)}"
         data-cpp-date-error-text="${carlos:forHtmlAttribute(cppDateErrorText)}"
         data-note-fields-load-error-text="${carlos:forHtmlAttribute(noteFieldsLoadErrorText)}"
+        data-issues-changed-error-text="${carlos:forHtmlAttribute(issuesChangedErrorText)}"
         data-group-note-replace-text="${carlos:forHtmlAttribute(groupNoteReplaceText)}"
         data-facility-selection-pending-not-saved-text="${carlos:forHtmlAttribute(facilitySelectionPendingNotSavedText)}"
         data-note-saving-label="${carlos:forHtmlAttribute(noteSavingLabel)}"

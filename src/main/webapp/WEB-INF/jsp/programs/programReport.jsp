@@ -29,19 +29,8 @@
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<fmt:setBundle basename="oscarResources"/>
-<c:set var="roleName$" value="${sessionScope.userrole},${sessionScope.user}"/>
-<c:set var="canViewProgramReport" value="${false}"/>
-<security:oscarSec roleName="${roleName$}" objectName="_program" rights="r"><c:set var="canViewProgramReport" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="${roleName$}" objectName="_admin" rights="r"><c:set var="canViewProgramReport" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="${roleName$}" objectName="_admin.programs" rights="r"><c:set var="canViewProgramReport" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="${roleName$}" objectName="_admin.reporting" rights="r"><c:set var="canViewProgramReport" value="${true}"/></security:oscarSec>
-<c:if test="${not canViewProgramReport}">
-    <c:redirect url="/securityError?type=_program"/>
-</c:if>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
@@ -49,7 +38,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title>Program Activity &amp; Waitlist Report</title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="bg-light">
 <div class="container-fluid py-3">
@@ -59,7 +48,7 @@
             <small class="text-muted">Aggregate referral, waitlist, enrollment, completion, and wait-time statistics (small cells &lt;5 suppressed on confidential programs).</small>
         </div>
         <a class="btn btn-outline-success btn-sm"
-           href="${pageContext.request.contextPath}/programs/ProgramReport?method=exportCsv&amp;startDate=${carlos:forUriComponent(startDate)}&amp;endDate=${carlos:forUriComponent(endDate)}&amp;programId=${carlos:forUriComponent(selectedProgramId)}">
+           href="${pageContext.request.contextPath}/programs/ProgramReportExportCsv?startDate=${carlos:forUriComponent(startDate)}&amp;endDate=${carlos:forUriComponent(endDate)}&amp;programId=${carlos:forUriComponent(selectedProgramId)}">
             Export CSV
         </a>
     </div>
@@ -99,16 +88,16 @@
             <table class="table table-striped table-hover align-middle mb-0">
                 <thead class="table-light">
                 <tr>
-                    <th>Program</th>
-                    <th class="text-end">Referrals</th>
-                    <th class="text-end">Waitlisted</th>
-                    <th class="text-end">On Hold</th>
-                    <th class="text-end">Enrolled</th>
-                    <th class="text-end">Completed</th>
-                    <th class="text-end">Declined</th>
-                    <th class="text-end">Withdrawn</th>
-                    <th class="text-end">Avg Wait (d)</th>
-                    <th class="text-end">Median Wait (d)</th>
+                    <th scope="col">Program</th>
+                    <th scope="col" class="text-end">Referrals</th>
+                    <th scope="col" class="text-end">Waitlisted</th>
+                    <th scope="col" class="text-end">On Hold</th>
+                    <th scope="col" class="text-end">Enrolled</th>
+                    <th scope="col" class="text-end">Completed</th>
+                    <th scope="col" class="text-end">Declined</th>
+                    <th scope="col" class="text-end">Withdrawn</th>
+                    <th scope="col" class="text-end">Avg Wait (d)</th>
+                    <th scope="col" class="text-end">Median Wait (d)</th>
                 </tr>
                 </thead>
                 <tbody>

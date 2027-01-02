@@ -158,7 +158,7 @@ public class LabManagerImpl implements LabManager {
             File tempPDF = PathValidationUtils.createSecureTempFile(PathValidationUtils.validateGeneratedFileName(fileName), ".pdf");
             try (FileOutputStream fileOutputStream = new FileOutputStream(PathValidationUtils.resolveTrustedPath(tempPDF));
                  ByteArrayOutputStream byteOutputStream = new ByteArrayOutputStream();) {
-                LabPDFCreator labPDFCreator = new LabPDFCreator(fileOutputStream, String.valueOf(segmentId), null);
+                LabPDFCreator labPDFCreator = new LabPDFCreator(fileOutputStream, String.valueOf(segmentId), null, hl7TextMessageDao);
                 labPDFCreator.printPdf();
                 labPDFCreator.addEmbeddedDocuments(tempPDF, byteOutputStream);
                 path = nioFileManager.saveTempFile("temporaryPDF" + new Date().getTime(), byteOutputStream);

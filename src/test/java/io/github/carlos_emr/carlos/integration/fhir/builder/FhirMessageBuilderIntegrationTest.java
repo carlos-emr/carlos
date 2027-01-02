@@ -32,15 +32,12 @@ import java.util.List;
 
 import org.hl7.fhir.dstu3.model.Bundle;
 import org.hl7.fhir.dstu3.model.Bundle.BundleEntryComponent;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 import io.github.carlos_emr.carlos.commn.model.Clinic;
@@ -59,10 +56,8 @@ import io.github.carlos_emr.carlos.integration.fhir.resources.Settings;
 import io.github.carlos_emr.carlos.integration.fhir.resources.constants.FhirDestination;
 import io.github.carlos_emr.carlos.integration.fhir.resources.constants.Region;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 
 /**
  * Integration tests for {@link FhirBundleBuilder}, verifying DHIR-formatted FHIR
@@ -71,11 +66,6 @@ import static org.mockito.ArgumentMatchers.any;
  * <p>Migrated from legacy JUnit 4 {@code FhirMessageBuilderTest}. The original
  * BIS-formatted message test was already commented out due to SenderFactory
  * static initialization issues.</p>
- *
- * <p>Uses a class-level MockedStatic for SpringUtils because {@link SenderFactory}
- * calls {@code SpringUtils.getBean(ClinicDAO.class)} in a static field initializer.
- * The mock must be active before the class is loaded and persist for all tests
- * (static initializers only run once per classloader).</p>
  *
  * @see FhirBundleBuilder
  * @see OscarFhirConfigurationManager
@@ -86,8 +76,6 @@ import static org.mockito.ArgumentMatchers.any;
 @DisplayName("FHIR Message Builder Integration Tests")
 class FhirMessageBuilderIntegrationTest {
 
-    private static MockedStatic<SpringUtils> springUtilsMock;
-
     private Clinic clinic;
     private Provider provider;
     private Provider nurse;
@@ -95,22 +83,11 @@ class FhirMessageBuilderIntegrationTest {
     private Demographic demographic;
     private Prevention prevention;
     private Prevention prevention2;
+    private ClinicDAO mockClinicDao;
 
-    @BeforeAll
-    static void setUpSpringUtilsMock() {
-        springUtilsMock = Mockito.mockStatic(SpringUtils.class);
-        ClinicDAO mockClinicDao = Mockito.mock(ClinicDAO.class);
-        springUtilsMock.when(() -> SpringUtils.getBean(any(Class.class)))
-            .thenReturn(null);
-        springUtilsMock.when(() -> SpringUtils.getBean(ClinicDAO.class))
-            .thenReturn(mockClinicDao);
-    }
-
-    @AfterAll
-    static void tearDownSpringUtilsMock() {
-        if (springUtilsMock != null) {
-            springUtilsMock.close();
-        }
+    @BeforeEach
+    void setUpClinicDao() {
+        mockClinicDao = Mockito.mock(ClinicDAO.class);
     }
 
     @BeforeEach
@@ -231,7 +208,7 @@ class FhirMessageBuilderIntegrationTest {
             Settings settings = new Settings(FhirDestination.DHIR, Region.ON);
             settings.setIncludeSenderEndpoint(Boolean.FALSE);
 
-            OscarFhirConfigurationManager configurationManager = new OscarFhirConfigurationManager(loggedInInfo, settings);
+            OscarFhirConfigurationManager configurationManager = new OscarFhirConfigurationManager(loggedInInfo, settings, mockClinicDao);
 
             Patient patient = new Patient(demographic, configurationManager);
             patient.setFocusResource(Boolean.TRUE);

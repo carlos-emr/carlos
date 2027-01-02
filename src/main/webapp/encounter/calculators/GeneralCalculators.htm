@@ -28,14 +28,10 @@
 <head>
     <meta charset="UTF-8">
     <title>General Conversions</title>
+    <script defer src="../../js/encounter/carlosCalculatorRedirect.js" integrity="sha384-ZEIDEwd3sS12al78pjCENuC8Jco/bLcrABn3021/NmHO7oVkk6DZEBxjf1fpjdCZ"></script>
 </head>
 <body>
     <!-- Preserve legacy bookmarks without maintaining a second calculator implementation. -->
-    <p><a id="calculatorLink" href="ViewGeneralCalculators">Open General Conversions</a></p>
-    <script>
-        var link = document.getElementById('calculatorLink');
-        link.href = 'ViewGeneralCalculators' + window.location.hash;
-        window.location.replace(link.href);
-    </script>
+    <p><a id="calculatorLink" href="ViewGeneralCalculators" data-target="ViewGeneralCalculators" data-include-search="false">Open General Conversions</a></p>
 </body>
 </html>

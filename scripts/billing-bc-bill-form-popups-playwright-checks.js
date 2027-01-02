@@ -8,7 +8,7 @@
  * User path: Schedule (today's day sheet) ▸ B on the owned appointment (the BC bill form, in its own window) ▸
  * billing physician ▸ the dx reference list (billing/CA/BC/ViewDxReference, loaded into the form) ▸ Referral 1 and 2
  * searches (billing/CA/BC/ViewBillingReferCodeSearch popup; with several matches, tick one and Confirm, posting to
- * ViewBillingReferCodeUpdate) ▸ fee code ▸ Continue ▸ Save Bill. Master record ▸ Invoice List (Bill Status) ▸ Bill
+ * BillingReferCodeConfirm) ▸ fee code ▸ Continue ▸ Save Bill. Master record ▸ Invoice List (Bill Status) ▸ Bill
  * Patient ▸ the private invoice (receipt) ▸ bill-to Search (billing/CA/BC/ViewOnSearch3rdBillAddr popup) ▸ an
  * address; and in the same popup Add/Edit Address (billing/CA/BC/OnAddEdit3rdAddr) ▸ a new name ▸ Search ▸ Save.
  * Asserted:
@@ -176,12 +176,12 @@ async function workflow(s) {
     const since = recorder.requestFailures.length;
     const popup = await referralSearch(form, 'xml_refer2', marker);
     await settle(popup, 'the referral search');
-    const listed = await popup.locator('input[type="checkbox"][name^="code_"]').evaluateAll(boxes => boxes.map(b => b.name.slice(5)));
+    const listed = await popup.locator('input[type="checkbox"][name="selected"]').evaluateAll(boxes => boxes.map(b => b.value));
     h.assert(listed.length === 2 && listed.includes(owned.alpha) && listed.includes(owned.beta),
       `The two-match referral search listed ${JSON.stringify(listed)}, not ${owned.alpha} and ${owned.beta}`);
-    await popup.locator(`input[name="code_${owned.beta}"]`).check();
+    await popup.locator(`input[name="selected"][value="${owned.beta}"]`).check();
     const closed = popup.waitForEvent('close', { timeout: TIMEOUT });
-    await popup.locator('input[type="submit"][name="update"][value="Confirm"]').click();
+    await popup.locator('input[type="submit"][value="Confirm"]').click();
     await closed;
     h.excuseAbandonedScriptLoads(recorder, since, REFERRAL_SEARCH);
     const value = await form.locator('input[name="xml_refer2"]').inputValue();
@@ -206,7 +206,7 @@ async function workflow(s) {
     const [saved] = await Promise.all([
       form.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/billing/CA/BC/SaveBilling'),
         { timeout: TIMEOUT }),
-      form.locator('input[type="submit"][name="submit"][value="Save Bill"]').click(),
+      form.locator('input[type="submit"][value="Save Bill"]').click(),
     ]);
     h.assert(saved.status() < 400, `Save Bill answered HTTP ${saved.status()}`);
     await closed;
@@ -241,7 +241,7 @@ async function workflow(s) {
   await s.step(STEP.billTo, async () => {
     const statusPage = await bc.openBillStatus(s, ui);
     await bc.reportBillStatus(statusPage, ui, { status: 'P' });
-    receipt = await s.popup(statusPage, statusPage.locator(`a[href*="billingView?billing_no=${privateBill.billingNo}&receipt=yes"]`), 'bc-receipt');
+    receipt = await s.popup(statusPage, statusPage.locator(`a[href*="billingViewReceipt?billing_no=${privateBill.billingNo}"]`), 'bc-receipt');
     await settle(receipt, 'the receipt');
     const popup = await billToSearch(owned.address.company);
     const row = resultRow(popup, owned.address.company);
@@ -273,7 +273,7 @@ async function workflow(s) {
       { timeout: TIMEOUT, label: 'Add/Edit Address' });
     await settle(search, 'Add/Edit Address');
     await search.locator('input[type="text"][name="company_name"]').fill(added.company);
-    await ui.clickAndAwaitReload(search, search.locator('input[type="submit"][name="submit"][value="Search"]').first(),
+    await ui.clickAndAwaitReload(search, search.locator('input[type="submit"][value="Search"]').first(),
       { timeout: TIMEOUT, label: 'the Add/Edit Address name search' });
     await settle(search, 'Add/Edit Address after the name search');
     h.assert(/It is a NEW name\. You can add it\./.test(await search.locator('body').innerText()),
@@ -284,9 +284,9 @@ async function workflow(s) {
     }
     // Save asks "Are you sure you want to save?" before it posts.
     const saved = search.waitForResponse(r => r.request().method() === 'POST'
-      && new URL(r.url()).pathname.endsWith('/billing/CA/BC/OnAddEdit3rdAddr'), { timeout: TIMEOUT });
+      && new URL(r.url()).pathname.endsWith('/billing/CA/BC/OnAddEdit3rdAddrAdd'), { timeout: TIMEOUT });
     const dialogs = await h.withExpectedDialogs(search,
-      () => search.locator('[type="submit"][name="submit"][onclick*="onSave"]').click());
+      () => search.locator('[type="submit"][onclick*="onSave"]').click());
     h.assert((await saved).status() === 200, 'Save did not post the new address');
     await settle(search, 'Add/Edit Address after Save');
     h.assert((await search.locator('body').innerText()).includes(`${added.company} is added.`), `Save did not report ${added.company} added`);

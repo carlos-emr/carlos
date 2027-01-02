@@ -77,6 +77,10 @@ class EncounterChartHeaderI18nUnitTest {
             MODULE_ROOT.resolve("src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp");
     private static final Path LAYOUT_JS =
             MODULE_ROOT.resolve("src/main/webapp/js/newEncounterLayout.js");
+    private static final Path ENCOUNTER_LAYOUT_VM =
+            MODULE_ROOT.resolve("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/EncounterLayoutViewModel.java");
+    private static final Path CHART_NOTES_VM =
+            MODULE_ROOT.resolve("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ChartNotesViewModel.java");
 
     private static final Pattern HTML_COMMENT = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
     private static final Pattern JSP_COMMENT = Pattern.compile("<%--.*?--%>", Pattern.DOTALL);
@@ -207,8 +211,8 @@ class EncounterChartHeaderI18nUnitTest {
                 // A fixed size clipped the English hint at 16 and would clip a longer translation;
                 // the width follows whichever placeholder the browser's language resolves to.
                 .contains("<%@ taglib uri=\"jakarta.tags.functions\" prefix=\"fn\" %>")
-                .contains("size=\"${fn:length(templateNamePlaceholder) gt 14 ? "
-                        + "fn:length(templateNamePlaceholder) + 2 : 16}\"")
+                .contains("size=\"${carlos:forHtmlAttribute(fn:length(templateNamePlaceholder) gt 14 ? "
+                        + "fn:length(templateNamePlaceholder) + 2 : 16)}\"")
                 .doesNotContain("size=\"24\" type=\"text\"");
     }
 
@@ -216,21 +220,29 @@ class EncounterChartHeaderI18nUnitTest {
     @DisplayName("should hand the browser locale to the Java-rendered identity block")
     void shouldHandBrowserLocale_toJavaRenderedIdentityBlock() throws IOException {
         String header = stripComments(read(HEADER_JSP));
+        String layoutVm = read(ENCOUNTER_LAYOUT_VM);
 
         // The identity block's one locale-sensitive value is the age, formatted by
         // EchartHeaderViewModelAssembler. If that is not given the negotiated locale it silently
         // falls back to the server's, which is the "header is not i18n even though the page is"
         // symptom in the report.
-        assertThat(header)
+        assertThat(layoutVm)
                 .contains("LocaleUtils.resolveBundleLocale(request)")
-                .contains(".assemble(viewerProviderNo, demographic, echartPrefs, browserLocale)")
+                .contains("headerAssembler.assemble(viewerProviderNo, patient, prefs, bundleLocale)")
+                .doesNotContain("request.getLocale()")
+                .doesNotContain("LocaleContextHolder");
+        assertThat(header)
+                .contains("<fmt:setLocale value=\"${page.bundleLocale}\"/>")
                 .doesNotContain("request.getLocale()")
                 .doesNotContain("LocaleContextHolder");
         assertThat(read(MODULE_ROOT.resolve("src/main/java/io/github/carlos_emr/carlos/encounter/display/"
                 + "EchartHeaderViewModelAssembler.java")))
                 .contains("demographic.getAgeAsOf(new Date(), locale)");
+        assertThat(read(MODULE_ROOT.resolve("src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/"
+                + "MasterRecordReadViewModelAssembler.java")))
+                .contains("demographic.getRosterStatusDisplay(locale)")
+                .doesNotContain("request.getLocale()");
         assertThat(stripComments(read(MODULE_ROOT.resolve("src/main/webapp/WEB-INF/jsp/demographic/edit-view.jsp"))))
-                .contains("getRosterStatusDisplay(LocaleUtils.resolveBundleLocale(request))")
                 .doesNotContain("getRosterStatusDisplay(request.getLocale())");
     }
 
@@ -241,34 +253,43 @@ class EncounterChartHeaderI18nUnitTest {
         // screenshot: nothing on the page said which language the server had negotiated. The
         // chart page and the header container now carry it as their lang attribute, from the
         // same resolver every other chart fragment uses, so page and header can never disagree.
+        String layoutVm = read(ENCOUNTER_LAYOUT_VM);
+        assertThat(layoutVm)
+                .contains("Locale bundleLocale = LocaleUtils.resolveBundleLocale(request);")
+                .contains("String languageTag = bundleLocale.toLanguageTag();");
+
         String layout = stripComments(read(LAYOUT_JSP));
         assertThat(layout)
-                .contains("<html lang=\"<%= SafeEncode.forHtmlAttribute("
-                        + "LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>\">")
+                .contains("<html lang=\"${carlos:forHtmlAttribute(page.languageTag)}\">")
                 .doesNotContain("<html>");
-        int locale = layout.indexOf("<fmt:setLocale value=\"<%= LocaleUtils.resolveBundleLocale(request) %>\"/>");
+        int locale = layout.indexOf("<fmt:setLocale value=\"${page.bundleLocale}\"/>");
         int bundle = layout.indexOf("<fmt:setBundle");
         assertThat(locale).as("the chart page negotiates its own JSTL locale").isGreaterThanOrEqualTo(0);
         assertThat(bundle).as("bundle must load after the locale in the chart page").isGreaterThan(locale);
 
         String header = stripComments(read(HEADER_JSP));
         assertThat(header)
-                .contains("pageContext.setAttribute(\"negotiatedLanguageTag\", browserLocale.toLanguageTag());")
-                .contains("<div id=\"header-top-row\" lang=\"${carlos:forHtmlAttribute(negotiatedLanguageTag)}\"");
+                .contains("<div id=\"header-top-row\" lang=\"${carlos:forHtmlAttribute(page.header.languageTag)}\"");
     }
 
     @Test
     @DisplayName("should set the negotiated JSTL locale before loading each translated fragment's bundle")
     void shouldShareLocale_betweenJavaAndJstl() throws IOException {
-        for (Path jsp : List.of(HEADER_JSP, CHART_NOTES_JSP, LAYOUT_JSP,
-                MODULE_ROOT.resolve("src/main/webapp/WEB-INF/jsp/demographic/edit-view.jsp"),
-                MODULE_ROOT.resolve("src/main/webapp/WEB-INF/jsp/encounter/includes/encounter-header-bar.jspf"))) {
+        assertThat(read(ENCOUNTER_LAYOUT_VM)).contains("LocaleUtils.resolveBundleLocale(request)");
+        assertThat(read(CHART_NOTES_VM)).contains("LocaleUtils.resolveBundleLocale(request)");
+        for (Path jsp : List.of(HEADER_JSP, CHART_NOTES_JSP, LAYOUT_JSP)) {
             String source = stripComments(read(jsp));
-            int locale = source.indexOf("<fmt:setLocale value=\"<%= LocaleUtils.resolveBundleLocale(request) %>\"/>");
+            int locale = source.indexOf("<fmt:setLocale value=\"${page.bundleLocale}\"/>");
             int bundle = source.indexOf("<fmt:setBundle");
             assertThat(locale).as("negotiated locale in %s", jsp).isGreaterThanOrEqualTo(0);
             assertThat(bundle).as("bundle must load after the locale in %s", jsp).isGreaterThan(locale);
         }
+        Path headerBar = MODULE_ROOT.resolve("src/main/webapp/WEB-INF/jsp/encounter/includes/encounter-header-bar.jspf");
+        String headerBarSource = stripComments(read(headerBar));
+        int barLocale = headerBarSource.indexOf("<fmt:setLocale value=\"${encounterBundleLocale}\"/>");
+        int barBundle = headerBarSource.indexOf("<fmt:setBundle");
+        assertThat(barLocale).as("negotiated locale in %s", headerBar).isGreaterThanOrEqualTo(0);
+        assertThat(barBundle).as("bundle must load after the locale in %s", headerBar).isGreaterThan(barLocale);
     }
 
     private static List<String> fmtMessageKeys(Path jsp) throws IOException {

@@ -1,5 +1,5 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
-/* global DOMPurify, jQuery, inboxContextPath, filter, filterView, fetchInboxhubData, bootstrap */
+/* global carlosPage, jQuery, inboxContextPath, filter, filterView, fetchInboxhubData, bootstrap */
 'use strict';
 
 // The sidebar follows the last submitted search, never the edits being typed in its form.
@@ -9,6 +9,9 @@ globalThis.inboxhubPatients = (function () {
     let page = 1;
     let dirty = true;
     let current = null;
+    // The answer keeps these besides text and links, see carlosPage.clean.
+    const KEPT = ['button', 'data-patient-page', 'data-patient', 'data-type', 'data-step',
+        'data-bs-toggle', 'data-bs-target', 'data-bs-parent'];
     const element = id => document.getElementById(id);
     const categories = () => element('inboxPatientCategories');
 
@@ -43,7 +46,7 @@ globalThis.inboxhubPatients = (function () {
         element('patientPageError').hidden = true;
         element('patientPageSpinner').hidden = false;
         const request = jQuery.ajax({
-            url: inboxContextPath + '/web/inboxhub/Inboxhub?method=displayInboxPatients',
+            url: inboxContextPath + '/web/inboxhub/InboxhubPatients',
             method: 'POST',
             dataType: 'html',
             data: search + '&patientPage=' + page
@@ -51,10 +54,11 @@ globalThis.inboxhubPatients = (function () {
         current = request;
         request.done(html => {
             if (current !== request) return;
-            const fragment = DOMPurify.sanitize(html, {RETURN_DOM_FRAGMENT: true});
-            const next = fragment.querySelector('#inboxPatientCategories');
+            const answer = document.createElement('template');
+            answer.innerHTML = carlosPage.clean(html, KEPT);
+            const next = answer.content.querySelector('#inboxPatientCategories');
             // An expired session or a privilege denial can also return HTTP 200.
-            if (!next || next.dataset.patientPage !== String(page)) return;
+            if (next?.dataset.patientPage !== String(page)) return;
             const previous = categories();
             const expanded = previous.querySelector('#collapseUnmatched.show');
             disposeCollapses(previous);
@@ -77,18 +81,18 @@ globalThis.inboxhubPatients = (function () {
         dirty = true;
         disposeCollapses(categories());
         categories().replaceChildren();
-        categories().removeAttribute('data-patient-page');
+        delete categories().dataset.patientPage;
         open();
     }
 
     function sync(serialized) {
         const parameters = new URLSearchParams(serialized);
-        parameters.delete('query.viewMode');
+        parameters.delete('viewMode');
         const updated = parameters.toString();
         if (search === undefined) {
             search = updated;
             // The form already rendered the unmatched counts.
-            dirty = parameters.get('query.unmatched') !== 'true';
+            dirty = parameters.get('unmatched') !== 'true';
             element('inboxhubPatientSidebar').addEventListener('click', onClick);
             element('inboxSearchForm').addEventListener('submit', event => {
                 if (!event.defaultPrevented) close();

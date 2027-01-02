@@ -7,7 +7,7 @@ These checks pass on debs built from that branch (`dpkg-buildpackage` in Ubuntu 
 | Check | Fix |
 |---|---|
 | el-jstl-pages | `addEditProfessionalContact.jsp` compares `phoneContactType eq '3'`, so a non-numeric type no longer throws. The check also reads the keyword from `data-keyword`; #7212 moved it there from an inline script string. |
-| session-state-two-window-isolation | `MsgDisplayDemographicMessages2Action` answers 404 for a missing or malformed `demographic_no` and logs it at WARN. |
+| session-state-two-window-isolation | `MsgDisplayDemographicMessagesController` answers 404 for a missing or malformed `demographic_no` and logs it at WARN. |
 | classic-note-editor-billing-link | The classic editor's "add billing" row is gated on `_billing` read. The 18 other `caisirole:SecurityAccess` blocks are #7448. |
 | billing-on-reports-inr-eoy | `BillingMohReportHtmlComposer` transforms ES/OU reports on the server, with the DOCTYPE refused and secure processing on. A file saved with a byte order mark is still read. The browser script is gone. The check's INR-edit step now excuses its self-closing popup's abandoned `logoutBroadcast.js` load. |
 | boundary-messaging-text | When a message is sent, the compose page escapes each entity-shaped `&` outside code (`messengerMarkdown.js`), so the viewer shows `&amp;` as typed. The viewer itself transforms nothing, so an eForm's HTML-encoded message body is still shown decoded; the check now pins that case too. |
@@ -16,7 +16,7 @@ These checks pass on debs built from that branch (`dpkg-buildpackage` in Ubuntu 
 How it was run:
 - One run passed all 14 checks with no residue: the six above plus `messenger`, `messenger-demographic-link`, `messenger-attachments`, `messenger-reply-conversation`, `messenger-reply-all-forward`, `contact-external-professional`, `contact-editor` and `echart-note-editor`.
 - `--profile on-billing-single-click` passed, and it restored `carlos.properties` afterwards.
-- The server-log audit passed. The `addEditProfessionalContact.jsp` ELException and the `MsgDisplayDemographicMessages2Action` ERROR no longer appear.
+- The server-log audit passed. The `addEditProfessionalContact.jsp` ELException and the `MsgDisplayDemographicMessagesController` ERROR no longer appear.
 
 Not fixed here: `billing-on-7154-claims` A11 failed in 2 of 3 runs on the unchanged f335a459 install. The error was a generic browser error, not an assertion. It passed in every run on the branch build.
 
@@ -30,7 +30,7 @@ Not fixed here: `billing-on-7154-claims` A11 failed in 2 of 3 runs on the unchan
 
 The server-log audit found three unexplained signatures:
 - `addEditProfessionalContact.jsp` ELException
-- `MsgDisplayDemographicMessages2Action:163`
+- `MsgDisplayDemographicMessagesController:163`
 - `BillingOnReviewDiagPersister:121`. This one is the intended "addToPatientDx refused" log from `billing-on-7154-setup` step F4, so it needs a baseline entry, not a fix.
 
 Where my run differs from the issue:
@@ -46,7 +46,7 @@ Where my run differs from the issue:
 | Check | Cause | Introduced | Fix |
 |---|---|---|---|
 | el-jstl-pages | `addEditProfessionalContact.jsp:225` evaluates `phoneContactType eq 3`, and `phoneContactType` is the raw request parameter (line 118). A non-numeric value makes EL throw `ELException` and the page answers HTTP 500. | 07fca47e14a #7174 (2026-12-12) | Compare `eq '3'`, or validate the type on the server and answer a 4xx |
-| session-state-two-window-isolation | A request without `demographic_no` hits `return "error"` (`MsgDisplayDemographicMessages2Action.java:162-164`). The struts `error` result goes to `errorpage.jsp`, which answers HTTP 500. Before #7271, `canReadChart` returned 404 for this request. | 19ba7a2f01c #7271 (2026-12-14) | `sendError(404); return NONE;` |
+| session-state-two-window-isolation | A request without `demographic_no` hits `return "error"` (`MsgDisplayDemographicMessagesController.java:162-164`). The struts `error` result goes to `errorpage.jsp`, which answers HTTP 500. Before #7271, `canReadChart` returned 404 for this request. | 19ba7a2f01c #7271 (2026-12-14) | `sendError(404); return NONE;` |
 | classic-note-editor-billing-link | The "add billing" button (`CaseManagementEntry.jsp:541-553`) sits inside `caisirole:SecurityAccess`. With programs forced off, `getAccessRight` returns `List.of()` (`CaseManagementManagerImpl.java:1021`), so **nobody sees the button**. | 18acd0d6528 #7199 (2026-12-12) | Gate the button on a normal `_billing` privilege, or retire the button and its check |
 | billing-on-reports-inr-eoy | `js/billing-moh-report.js:19` builds the ES/OU MOH report with `new XSLTProcessor()`. In the packaged Chromium 161.0.8214.0, `typeof XSLTProcessor === 'undefined'` (I checked this in the container), so the page always shows the error. It probably breaks current Chrome and Edge too; that is an inference. | Surfaced when the Chromium pin moved 154 to 161 (df757244fc4 #7194). The code is older (4d5e97c55ec #4221). | Transform on the server with JAXP (secure processing, no DTD) and send HTML |
 | boundary-messaging-text | Typed `&amp;` displays as `&`. `ViewMessage.jsp:724-729` passes the stored markdown to the Toast UI viewer, which decodes the entity. Known as finding 359. **The manifest has no `expectedFailure` pin**, so strict mode counts it as a plain failure. | 2d9fdddfdb #354 | Escape entity-like `&` as `\&` when saving or before display; pin it meanwhile |

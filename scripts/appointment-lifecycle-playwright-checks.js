@@ -23,7 +23,7 @@
  * and echart-new-patient-notes books from a day-sheet slot, so the booking half
  * is already covered twice. Nothing drove `appointment/UpdateRecord`,
  * `appointment/DeleteRecord`, or the day sheet's own status-letter link
- * (`dboperation=updateapptstatus`) before this check — a regression in any of
+ * (`provider/AddStatus`) before this check — a regression in any of
  * them reaches an operator first, because the schedule keeps rendering.
  *
  * EVERY SURFACE IS REACHED BY CLICKING, never by a hand-built URL. The slot link
@@ -32,7 +32,7 @@
  * usual: the add and edit popups behave differently when opened cold, and the cold
  * shape is the one that already works.
  *
- * DELETE IS ARCHIVE-THEN-REMOVE. AppointmentDeleteRecord2Action writes an
+ * DELETE IS ARCHIVE-THEN-REMOVE. AppointmentChangeController writes an
  * `appointmentArchive` row before removing the `appointment` row, so both halves
  * are asserted. A delete that silently stopped archiving looks identical to a
  * working one, and the archive is the only record a clinic keeps of a booking
@@ -63,6 +63,7 @@
 const legacyHarness=require('./lib/legacy-check');
 const { chromium } = require('playwright');
 const { shouldIgnoreHttpsErrors, assertStrictPage, wireStrictPage, withExpectedDialogs } = require('./lib/playwright-harness');
+const { markOpener } = require('./lib/playwright-ui');
 const { appointmentMonitorCleanup, finishAppointmentCleanup } = require('./lib/appointment-page-monitor-cleanup');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -216,7 +217,7 @@ async function waitFor(probe, description, timeoutMs = 30000) {
  * (Re)navigates the day sheet to the target date.
  *
  * displaymode/dboperation/viewall are not optional: providercontrol answers a
- * request carrying only year/month/day with HTTP 200 and an EMPTY document, so
+ * request carrying only year/month/day with 404, so
  * the full day-search parameter set the post-login landing page uses is what
  * actually renders a schedule. The retry covers the three wordings Playwright
  * uses for the same race — the day sheet navigating itself, either from a
@@ -312,7 +313,7 @@ async function openBookingForm(context, daySheet, {slotIndex = 0} = {}) {
 
   // The patient is chosen through the popup's own keyword search, the way the
   // front desk does it: the search posts the whole half-filled appointment form
-  // to DemographicSearch and the results page posts it back, so a field this
+  // to DemographicSearchChoosePatient and the results page posts it back, so a field this
   // round trip drops is a booking field an operator silently loses.
   await popup.locator('#keyword').fill(surname);
   await Promise.all([
@@ -421,7 +422,7 @@ async function checkAppointmentLabels(context, daySheet, appointmentNo) {
   });
   const [labels] = await Promise.all([
     context.waitForEvent('page', { timeout: 45000 }),
-    edit.locator('a[onclick*="ViewDemographicLabelPrintSetting"]').click(),
+    edit.locator('a[data-on-click="appointmentEdit.labelPrint"], a[onclick*="ViewDemographicLabelPrintSetting"]').click(),
   ]);
   wireStrictPage(labels, 'appointment-labels', recorder, { baseline: [] });
   await labels.waitForURL(url => String(url) !== 'about:blank', {
@@ -599,7 +600,7 @@ async function editAppointment(context, daySheet, appointmentNo) {
  * Advances the status from the day sheet's status letter.
  *
  * This is the one status path with no form behind it: the letter is a link that
- * self-navigates the schedule with dboperation=updateapptstatus, so it breaks
+ * posts to provider/AddStatus and reloads the schedule, so it breaks
  * independently of the edit popup's status field.
  */
 async function rotateStatus(daySheet, appointmentNo, statusBefore) {
@@ -611,10 +612,10 @@ async function rotateStatus(daySheet, appointmentNo, statusBefore) {
   assert(await statusLink.count() > 0,
     `the day sheet rendered no a.apptStatus rotation link for appointment ${appointmentNo};`
     + ` the status letter is the only no-form status path and it is gone (status before: ${statusBefore})`);
-  await Promise.all([
-    daySheet.waitForLoadState('domcontentloaded', { timeout: 45000 }),
-    statusLink.click(),
-  ]);
+  // The day sheet is loaded already, so a load state is no sign of the reload: only a new document loses the mark.
+  const { marker } = await markOpener(daySheet);
+  await statusLink.click();
+  await daySheet.waitForFunction(name => window[name] === undefined, marker, { timeout: 45000 }); // nosemgrep: javascript.playwright.security.audit.playwright-evaluate-arg-injection.playwright-evaluate-arg-injection -- the mark is a constant of the helper
   await daySheet.waitForLoadState('networkidle', { timeout: 45000 }).catch(() => {});
   await assertNotErrorPage(daySheet, 'day sheet after status rotation');
   await daySheet.waitForLoadState('load', { timeout: 20000 }).catch(() => {});
@@ -630,7 +631,7 @@ async function cancelAppointment(context, daySheet, appointmentNo) {
   // The status field has two shapes and a deployment property decides which:
   // editappointment.jsp builds the <select> unless ENABLE_EDIT_APPT_STATUS is set to a
   // non-active value such as "no" (absent means enabled),
-  // and otherwise presents status as free text that AppointmentUpdateRecord2Action
+  // and otherwise presents status as free text that AppointmentChangeController
   // persists verbatim. Both are driven so the check works either way.
   const statusSelect = popup.locator('select[name="status"]');
   const statusText = popup.locator('input[type="text"][name="status"]');
@@ -695,7 +696,7 @@ async function dismissBilledCancel(context, daySheet, appointmentNo, statusBefor
   let after;
   try {
     assert(stampedAppointments().map((row) => row.status).join() === 'B', 'the appointment was not marked billed');
-    outcome = await clickDismissed(context, daySheet, appointmentNo, '#cancelButton', /\/appointment\/(UpdateRecord|DeleteRecord)$/);
+    outcome = await clickDismissed(context, daySheet, appointmentNo, '#cancelButton', /\/appointment\/(UpdateRecord|CancelRecord|NoShowRecord|DeleteRecord)$/);
     after = stampedAppointments();
   } finally {
     sql(`UPDATE appointment SET status='${escapeSql(statusBefore)}' WHERE appointment_no=${id} AND reason LIKE '${like}'`);

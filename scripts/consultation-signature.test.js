@@ -71,17 +71,37 @@ test('explicit signed fixtures cannot pass when the PDF contains only an unrelat
   assert.doesNotThrow(() => assertSignaturePdf({images: [{width: 20, height: 8}, {width: 173, height: 53}]}, state, 'explicit'));
 });
 
-/** Execute the JSP's actual signature handlers against a small image/controls DOM. */
+/** Execute the consultation form's actual signature handlers against a small image/controls DOM. */
 function signatureControls(signatureImg, newSignature, retryManualSignature = false) {
-  const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/encounter/carlosConsultationFormRequest.js'), 'utf8');
+  const listeners = {};
+  const signatureImgTag = {
+    naturalWidth: 500,
+    naturalHeight: 100,
+    addEventListener(type, handler) { listeners[type] = handler; },
+    removeEventListener(type, handler) { if (listeners[type] === handler) delete listeners[type]; },
+    fire(type) { if (listeners[type]) listeners[type](); },
+  };
   const elements = {
     signatureImg: {value: signatureImg}, newSignature: {value: newSignature},
-    signatureProviderNo: {value: '800001'}, signatureImgTag: {naturalWidth: 500, naturalHeight: 100},
+    signatureProviderNo: {value: '800001'}, signatureImgTag,
     signatureFrame: {style: {}}, signatureShow: {style: {}},
   };
-  const context = vm.createContext({document: {getElementById: id => elements[id]}, counter: 0,
-    isSignatureSaved: false, encodeURIComponent});
-  for (const name of ['isStoredSignatureId', 'hasPendingManualSignature', 'updateSignatureProvider', 'showSignatureImage']) {
+  const settings = {
+    retryManualSignature,
+    signaturePreviewUrl: '/carlos/imageRenderingServlet?source=signature_preview&signatureRequestId=8000011792450000000',
+    storedSignatureBaseUrl: '/carlos/imageRenderingServlet?source=signature_stored&digitalSignatureId=',
+    providerSignatureBaseUrl: '/carlos/provider/providerSignatureImage?providerNo=',
+  };
+  const context = vm.createContext({
+    document: {getElementById: id => elements[id]},
+    counter: 0,
+    signatureLoadHandler: null,
+    signatureErrorHandler: null,
+    settings,
+    encodeURIComponent,
+  });
+  for (const name of ['setSignatureListeners', 'isStoredSignatureId', 'hasPendingManualSignature', 'updateSignatureProvider', 'showSignatureImage']) {
     const start = source.indexOf(`function ${name}(`);
     assert.ok(start > 0, `Missing ${name}`);
     let depth = 0;
@@ -91,14 +111,7 @@ function signatureControls(signatureImg, newSignature, retryManualSignature = fa
       if (source[end] === '}') depth--;
       end++;
     } while (depth > 0 && end < source.length);
-    const code = source.slice(start, end).replace(/<%=[\s\S]*?%>/g, expression => {
-      if (expression.includes('imageUrl')) return '/carlos/imageRenderingServlet?source=signature_preview&signatureRequestId=8000011792450000000';
-      if (expression.includes('storedImgUrl')) return '/carlos/imageRenderingServlet?source=signature_stored&digitalSignatureId=';
-      if (expression.includes('request.getContextPath()')) return '/carlos';
-      if (expression.includes('retryManualSignature')) return String(retryManualSignature);
-      throw new Error(`Unexpected JSP expression in ${name}`);
-    });
-    vm.runInContext(code, context);
+    vm.runInContext(source.slice(start, end), context);
   }
   return {elements, context};
 }
@@ -107,29 +120,27 @@ test('a pending drawing loads its preview and survives provider initialization i
   const {elements, context} = signatureControls('8000011792450000000', 'true');
   context.showSignatureImage();
   assert.match(elements.signatureImgTag.src, /source=signature_preview.*8000011792450000000/);
-  elements.signatureImgTag.onload();
+  elements.signatureImgTag.fire('load');
   assert.equal(elements.newSignature.value, 'true');
   assert.equal(elements.signatureShow.style.display, 'block');
   assert.equal(elements.signatureFrame.style.display, 'none');
-  assert.equal(context.isSignatureSaved, true);
   context.updateSignatureProvider('800002');
   assert.match(elements.signatureImgTag.src, /source=signature_preview/);
   assert.equal(elements.signatureImg.value, '8000011792450000000');
   assert.equal(elements.newSignature.value, 'true');
 });
 
-test('an uncaptured retry or failed preview keeps the manual pad available and is not marked signed', () => {
+test('an uncaptured retry or failed preview keeps the manual pad available', () => {
   for (const missing of ['placeholder', 'error']) {
     const {elements, context} = signatureControls('8000011792450000000', 'true');
     context.showSignatureImage();
     if (missing === 'placeholder') {
       elements.signatureImgTag.naturalWidth = elements.signatureImgTag.naturalHeight = 1;
-      elements.signatureImgTag.onload();
-    } else elements.signatureImgTag.onerror();
+      elements.signatureImgTag.fire('load');
+    } else elements.signatureImgTag.fire('error');
     assert.equal(elements.newSignature.value, 'true');
     assert.equal(elements.signatureFrame.style.display, 'block');
     assert.equal(elements.signatureShow.style.display, 'none');
-    assert.equal(context.isSignatureSaved, false);
   }
 });
 
@@ -140,7 +151,6 @@ test('an unsigned manual retry keeps the pad without requesting a missing previe
   assert.equal(elements.newSignature.value, 'true');
   assert.equal(elements.signatureFrame.style.display, 'block');
   assert.equal(elements.signatureShow.style.display, 'none');
-  assert.equal(context.isSignatureSaved, false);
 });
 
 test('stored signatures and provider stamps retain their respective preview sources', () => {
@@ -148,7 +158,7 @@ test('stored signatures and provider stamps retain their respective preview sour
     const {elements, context} = signatureControls(id, 'false');
     context.showSignatureImage();
     assert.ok(elements.signatureImgTag.src.includes(source));
-    elements.signatureImgTag.onload();
+    elements.signatureImgTag.fire('load');
     assert.equal(elements.newSignature.value, 'false');
     assert.equal(elements.signatureShow.style.display, 'block');
     assert.equal(elements.signatureFrame.style.display, 'none');

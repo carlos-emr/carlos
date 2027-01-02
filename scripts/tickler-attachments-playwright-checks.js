@@ -42,7 +42,7 @@
  *      detaches it, and the routing is restored.
  *   5. Crafted requests: another patient's document, a lab id under a source that does not
  *      route it, and a document id submitted as a DOC-sourced lab are refused by the edit
- *      action and the stored rows are unchanged; a GET to the edit action is 405; the picker
+ *      action and the stored rows are unchanged; a GET to the address that saves the edit is 405; the picker
  *      endpoint is 400 on a non-numeric demographic and 403/redirect-free otherwise.
  *
  * The check SKIPS (exit 2) when the patient has no document, lab, or eForm to attach,
@@ -192,7 +192,7 @@ async function openEdit(context, recorder, ticklerNo, label) {
 
 async function postEditForm(page, fields, acceptLanguage) {
   // A classic form POST through the browser session, with the CSRF token CSRFGuard injected
-  // into the page's real form, so what is exercised is the action's own gate, not CSRF.
+  // into the page's real form, so what is exercised is the controller's own check, not CSRF.
   return page.evaluate(async ({ ctx, fields, acceptLanguage }) => {
     const token = document.querySelector('input[name="CSRF-TOKEN"]');
     const body = new URLSearchParams(fields);
@@ -464,7 +464,7 @@ legacyHarness.runLegacyCheck('tickler-attachments',async({cancellation})=>{
     cancellation?.throwIfCancelled();
     // A picker whose load fails must not replace the selection: open it with the endpoint
     // blocked, close the empty dialog, and check that nothing was dropped or marked submitted.
-    const pickerRoute = '**/previewDocs?method=fetchTicklerDocuments*';
+    const pickerRoute = '**/chooseTicklerAttachments?*';
     await editPage.route(pickerRoute, (route) => route.abort());
     cancellation?.throwIfCancelled();
     const delegatesBefore = await editPage.locator('.delegateAttachment').count();
@@ -538,11 +538,11 @@ legacyHarness.runLegacyCheck('tickler-attachments',async({cancellation})=>{
     const serviceDate = db.value(`SELECT DATE(service_date) FROM tickler WHERE tickler_no=${Number(ticklerNo)}`);
     if (otherPatientDocument) {
       const refused = await postEditForm(guardPage, {
-        method: 'editTickler', ticklerNo, status: 'A', priority: 'High', assignedToProviders: providerNo,
+        ticklerNo, status: 'A', priority: 'High', assignedToProviders: providerNo,
         xml_appointment_date: serviceDate, attachmentsSubmitted: '1', docNo: otherPatientDocument,
       });
     cancellation?.throwIfCancelled();
-      assert(!/tickler-edit-ok/.test(refused.text), 'edit action accepted another patient\'s document');
+      assert(!/tickler-edit-ok/.test(refused.text), 'the edit accepted another patient\'s document');
       assert(refused.status === 400, `foreign document refusal returned HTTP ${refused.status}, expected 400`);
       assert(/id="tickler-edit-attachments-refused"/.test(refused.text), 'foreign document refusal omitted the user-facing message');
       assert(!liveRows(ticklerNo).some((row) => row.doctype === 'D'), 'another patient\'s document was attached');
@@ -559,12 +559,12 @@ legacyHarness.runLegacyCheck('tickler-attachments',async({cancellation})=>{
       FROM tickler WHERE tickler_no=${Number(ticklerNo)}`));
     const beforeRejectedEdit = editState();
     const wrongSourceRefused = await postEditForm(guardPage, {
-      method: 'editTickler', ticklerNo, status: 'A', priority: 'Low', assignedToProviders: providerNo,
+      ticklerNo, status: 'A', priority: 'Low', assignedToProviders: providerNo,
       newMessage: `${stamp} rejected comment must roll back`,
       xml_appointment_date: serviceDate, attachmentsSubmitted: '1', labNo: `${wrongSource}:${storedLab.documentNo}`,
     });
     cancellation?.throwIfCancelled();
-    assert(!/tickler-edit-ok/.test(wrongSourceRefused.text), 'edit action accepted a lab id under the wrong source');
+    assert(!/tickler-edit-ok/.test(wrongSourceRefused.text), 'the edit accepted a lab id under the wrong source');
     assert(wrongSourceRefused.status === 400, `wrong-source lab refusal returned HTTP ${wrongSourceRefused.status}, expected 400`);
     assert(editState() === beforeRejectedEdit, 'rejected attachment edit saved fields, history or comment');
     assert(liveRows(ticklerNo).some((row) => row.doctype === 'L' && row.labType === storedLab.labType && row.documentNo === storedLab.documentNo),
@@ -574,11 +574,11 @@ legacyHarness.runLegacyCheck('tickler-attachments',async({cancellation})=>{
     // The document was detached in step 2; any document row, deleted or live, supplies an id.
     const storedDocument = attachmentRows(ticklerNo).find((row) => row.doctype === 'D');
     const docSourceRefused = await postEditForm(guardPage, {
-      method: 'editTickler', ticklerNo, status: 'A', priority: 'High', assignedToProviders: providerNo,
+      ticklerNo, status: 'A', priority: 'High', assignedToProviders: providerNo,
       xml_appointment_date: serviceDate, attachmentsSubmitted: '1', labNo: `DOC:${storedDocument.documentNo}`,
     });
     cancellation?.throwIfCancelled();
-    assert(!/tickler-edit-ok/.test(docSourceRefused.text), 'edit action accepted a document id submitted as a DOC lab');
+    assert(!/tickler-edit-ok/.test(docSourceRefused.text), 'the edit accepted a document id submitted as a DOC lab');
     assert(docSourceRefused.status === 400, `malformed lab refusal returned HTTP ${docSourceRefused.status}, expected 400`);
     assert(!liveRows(ticklerNo).some((row) => row.doctype === 'L' && row.labType === 'DOC'),
       `a DOC-sourced lab row was stored: ${JSON.stringify(attachmentRows(ticklerNo))}`);
@@ -588,7 +588,7 @@ legacyHarness.runLegacyCheck('tickler-attachments',async({cancellation})=>{
       ['de-DE,fr-CA;q=0.9', 'fr-CA', 'Un ou plusieurs'],
     ]) {
       const localizedRefusal = await postEditForm(guardPage, {
-        method: 'editTickler', ticklerNo, status: 'A', priority: 'High', assignedToProviders: providerNo,
+        ticklerNo, status: 'A', priority: 'High', assignedToProviders: providerNo,
         xml_appointment_date: serviceDate, attachmentsSubmitted: '1', labNo: `DOC:${storedDocument.documentNo}`,
       }, language);
       assert(localizedRefusal.status === 400, `localized refusal returned HTTP ${localizedRefusal.status}`);
@@ -650,15 +650,15 @@ legacyHarness.runLegacyCheck('tickler-attachments',async({cancellation})=>{
     await guardPage.close();
     const verbPage = await openEdit(context, recorder, ticklerNo, 'tickler-verb-guard');
     const getStatus = await verbPage.evaluate(async (ctx) => {
-      const response = await fetch(`${ctx}/tickler/EditTickler?method=editTickler&ticklerNo=1`, { credentials: 'same-origin' });
+      const response = await fetch(`${ctx}/tickler/EditTickler?ticklerNo=1`, { credentials: 'same-origin' });
       return response.status;
     }, config.baseUrl.pathname);
     cancellation?.throwIfCancelled();
-    assert(getStatus === 405, `GET to the edit action returned ${getStatus}, expected 405`);
-    const badPicker = await verbPage.request.get(`${config.baseUrl.href}/previewDocs?method=fetchTicklerDocuments&demographicNo=abc`);
+    assert(getStatus === 405, `GET to the address that saves the edit returned ${getStatus}, expected 405`);
+    const badPicker = await verbPage.request.get(`${config.baseUrl.href}/chooseTicklerAttachments?demographicNo=abc`);
     cancellation?.throwIfCancelled();
     assert(badPicker.status() === 400, `picker endpoint returned ${badPicker.status()} for a non-numeric demographic, expected 400`);
-    const picker = await verbPage.request.get(`${config.baseUrl.href}/previewDocs?method=fetchTicklerDocuments&demographicNo=${encodeURIComponent(demographicNo)}`);
+    const picker = await verbPage.request.get(`${config.baseUrl.href}/chooseTicklerAttachments?demographicNo=${encodeURIComponent(demographicNo)}`);
     cancellation?.throwIfCancelled();
     assert(picker.status() === 200 && /attachDocumentsForm/.test(await picker.text()), 'picker endpoint did not render the picker for the patient');
     cancellation?.throwIfCancelled();
@@ -691,7 +691,7 @@ legacyHarness.runLegacyCheck('tickler-attachments',async({cancellation})=>{
         `ListTicklers still carries a lab re-filed to another patient: ${JSON.stringify(movedRow && movedRow.links)}`);
       assert(liveRows(ticklerNo).some((row) => row.doctype === 'L'), 'reading the tickler changed its stored rows');
       const staleSave = await postEditForm(movedPage, {
-        method: 'editTickler', ticklerNo, status: 'A', priority: 'High', assignedToProviders: providerNo,
+        ticklerNo, status: 'A', priority: 'High', assignedToProviders: providerNo,
         xml_appointment_date: serviceDate, attachmentsSubmitted: '1', labNo: `${movedLab.labType}:${movedLab.documentNo}`,
       });
     cancellation?.throwIfCancelled();

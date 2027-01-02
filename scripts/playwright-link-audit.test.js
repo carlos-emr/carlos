@@ -18,7 +18,7 @@ test('the same item rendered in two permission branches is opened once', () => {
   const items = [
     { text: 'System Messages', href: '/SystemMessage', route: '' },
     { text: 'System Messages', href: '/SystemMessage', route: '' },
-    { text: 'Issue Editor', href: '/issueAdmin?method=list', route: '' },
+    { text: 'Issue Editor', href: '/issueAdmin', route: '' },
   ];
   assert.equal(dedupe(items).length, 2);
 });
@@ -65,7 +65,6 @@ test('the error-page pattern matches what CARLOS actually renders, and not prose
     'CARLOS has encountered an unexpected error',
     'HTTP Status 500 - Internal Server Error',
     'Exception Report',
-    'There is no Action mapped for namespace [/] and action name [patientlistbyappt]',
     'Whitelabel Error Page',
   ]) {
     assert.ok(ERROR_PAGE_RE.test(body), `should be treated as an error page: ${body}`);

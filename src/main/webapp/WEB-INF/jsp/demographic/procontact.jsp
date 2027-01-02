@@ -33,34 +33,29 @@
 Purpose: Render a new professional-contact association row in the contact editor.
 Features: Provider/contact selection, role, consent, active status and notes.
 Parameters: id identifies the form row; the hidden association ID starts at zero
-            until Contact2Action.saveManage persists the new association.
+            until the window is saved.
 @since 2026.08 new-association ID contract
 --%>
 
-<%@ include file="/taglibs.jsp" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="demographic.procontact.title.consentToContact" var="procontactConsentTitle"/>
 <fmt:message key="demographic.procontact.title.active" var="procontactActiveTitle"/>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.DemographicContact" %>
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
+<carlos:stylesheet href="/css/carlosPage.css"/>
+<carlos:script src="/js/carlosPage.js"/>
+<carlos:script src="/js/demographic/procontact.js"/>
 
-<%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String id = request.getParameter("id");
-    ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
-    request.setAttribute("providers", providerDao.getActiveProviders());
-%>
+<div id="procontact_${carlos:forHtmlAttribute(page.id)}">
+    <input type="hidden" name="procontact_${carlos:forHtmlAttribute(page.id)}.id" id="procontact_${carlos:forHtmlAttribute(page.id)}.id" value="0"/>
 
-<div id="procontact_${carlos:forHtmlAttribute(param.id)}">
-    <input type="hidden" name="procontact_${carlos:forHtmlAttribute(param.id)}.id" id="procontact_${carlos:forHtmlAttribute(param.id)}.id" value="0"/>
-
-    <a href="#" onclick="deleteProContact(<carlos:encode value='<%= id %>' context="javaScriptAttribute"/>);">[<fmt:message key="global.btnDelete"/>]</a>
+    <button type="button" class="link-button" data-on-click="procontact.delete" data-row-id="${carlos:forHtmlAttribute(page.id)}">[<fmt:message key="global.btnDelete"/>]</button>
 
     &nbsp;
 
-    <select name="procontact_${carlos:forHtmlAttribute(param.id)}.role" id="procontact_${carlos:forHtmlAttribute(param.id)}.role">
+    <select name="procontact_${carlos:forHtmlAttribute(page.id)}.role" id="procontact_${carlos:forHtmlAttribute(page.id)}.role">
         <option value="Referring Doctor"><fmt:message key="demographic.procontact.role.referringDoctor"/></option>
         <option value="Family Doctor"><fmt:message key="demographic.procontact.role.familyDoctor"/></option>
         <option value="Specialist"><fmt:message key="demographic.procontact.role.specialist"/></option>
@@ -69,8 +64,8 @@ Parameters: id identifies the form row; the hidden association ID starts at zero
 
     &nbsp;
 
-    <select name="procontact_${carlos:forHtmlAttribute(param.id)}.consentToContact" id="procontact_${carlos:forHtmlAttribute(param.id)}.consentToContact"
-            title="${procontactConsentTitle}">
+    <select name="procontact_${carlos:forHtmlAttribute(page.id)}.consentToContact" id="procontact_${carlos:forHtmlAttribute(page.id)}.consentToContact"
+            title="${carlos:forHtmlAttribute(procontactConsentTitle)}">
         <option value="1"><fmt:message key="demographic.procontact.consent"/></option>
         <option value="0"><fmt:message key="demographic.procontact.noConsent"/></option>
         <option value="">Unknown</option>
@@ -78,7 +73,8 @@ Parameters: id identifies the form row; the hidden association ID starts at zero
 
     &nbsp;
 
-    <select name="procontact_${carlos:forHtmlAttribute(param.id)}.active" id="procontact_${carlos:forHtmlAttribute(param.id)}.active" title="${procontactActiveTitle}">
+    <select name="procontact_${carlos:forHtmlAttribute(page.id)}.active" id="procontact_${carlos:forHtmlAttribute(page.id)}.active"
+            title="${carlos:forHtmlAttribute(procontactActiveTitle)}">
         <option value="1"><fmt:message key="demographic.procontact.active"/></option>
         <option value="0"><fmt:message key="demographic.procontact.inactive"/></option>
     </select>
@@ -87,19 +83,20 @@ Parameters: id identifies the form row; the hidden association ID starts at zero
 
     <!--  they can be an internal (Demographic) or external (Contact) contact -->
 
-    <select name="procontact_${carlos:forHtmlAttribute(param.id)}.type" id="procontact_${carlos:forHtmlAttribute(param.id)}.type">
-        <option value="<%=DemographicContact.TYPE_PROVIDER%>"><fmt:message key="demographic.procontact.internal"/></option>
-        <%if (CarlosProperties.getInstance().getProperty("NEW_CONTACTS_UI_EXTERNAL_CONTACT", "true").equals("true")) { %>
-        <option value="<%=DemographicContact.TYPE_CONTACT%>"><fmt:message key="demographic.procontact.external"/></option>
-        <% } %>
-        <option value="<%=DemographicContact.TYPE_PROFESSIONALSPECIALIST%>"
-        "><fmt:message key="demographic.procontact.professionalSpecialist"/></option>
+    <select name="procontact_${carlos:forHtmlAttribute(page.id)}.type" id="procontact_${carlos:forHtmlAttribute(page.id)}.type">
+        <option value="${carlos:forHtmlAttribute(page.providerType)}"><fmt:message key="demographic.procontact.internal"/></option>
+        <c:if test="${page.externalContactEnabled}">
+            <option value="${carlos:forHtmlAttribute(page.contactType)}"><fmt:message key="demographic.procontact.external"/></option>
+        </c:if>
+        <option value="${carlos:forHtmlAttribute(page.specialistType)}"><fmt:message key="demographic.procontact.professionalSpecialist"/></option>
     </select>
 
     &nbsp;
 
-    <input type="hidden" name="procontact_${carlos:forHtmlAttribute(param.id)}.contactId" value="0"/>
-    <input type="text" name="procontact_${carlos:forHtmlAttribute(param.id)}.contactName" id="procontact_${carlos:forHtmlAttribute(param.id)}.contactName" size="20"
+    <input type="hidden" name="procontact_${carlos:forHtmlAttribute(page.id)}.contactId" value="0"/>
+    <input type="text" name="procontact_${carlos:forHtmlAttribute(page.id)}.contactName" id="procontact_${carlos:forHtmlAttribute(page.id)}.contactName" size="20"
            readonly="readonly"/>
-    <a href="#" onclick="doProfessionalSearch('<carlos:encode value='<%= id %>' context="javaScriptAttribute"/>');return false;"><carlos:encode value='<%= request.getParameter("search") != null ? request.getParameter("search") : "" %>' context="html"/></a><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
+    <c:if test="${not empty page.searchLabel}">
+        <button type="button" class="link-button" data-on-click="procontact.search" data-row-id="${carlos:forHtmlAttribute(page.id)}"><carlos:encode value="${page.searchLabel}"/></button>
+    </c:if>
 </div>

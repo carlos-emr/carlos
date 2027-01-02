@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
 import java.util.ResourceBundle;
 import java.util.TimeZone;
@@ -221,6 +222,35 @@ class OscarResourcesBundleParseTest {
                 assertThat(bundle.getProperty(key))
                         .as("oscarResources_%s.properties should define %s", locale, key)
                         .isNotBlank();
+            }
+        }
+    }
+
+    /**
+     * The last definition of a key wins without a word. The last one of these held a wrong text, often that of another
+     * key, and other branches still have both, so that a merge can bring it back.
+     */
+    @Test
+    @DisplayName("should define the keys once whose second definition was wrong")
+    void shouldDefineKeyOnce_forRepairedTexts() throws Exception {
+        Map<String, List<String>> repaired = Map.of(
+                "fr", List.of("encounter.unsavedNoteWarning.msg", "encounter.unsavedNote.msg",
+                        "encounter.pastObservationDateError.msg", "encounter.printDate.msg", "encounter.printDateOrder.msg",
+                        "encounter.problemStatusExample.msg", "encounter.sortAll.title", "demographic.search.placeholder",
+                        "demographic.demographicsearchresults.btnLastPage",
+                        "demographic.demographicsearch2apptresults.btnPrevPage"),
+                "es", List.of("encounter.formAlpha.msgRelationship", "encounter.formAlpha.formPrenatalEducation",
+                        "oscarMDS.segmentDisplay.btnAcknowledge"),
+                "pt_BR", List.of("RxPreview.PractNo", "inboxmanager.document.changeView"),
+                "pl", List.of("Error.numCols.below.zero", "Error.numRows.below.zero",
+                        "encounter.formAlpha.msgRelationship", "encounter.formAlpha.formPrenatalEducation",
+                        "demographic.demographicaddrecordhtm.msgSIN", "demographic.demographiceditdemographic.msgSIN",
+                        "oscarReport.oscarReportscpbDemo.msgHIN"));
+        for (var bundle : repaired.entrySet()) {
+            List<String> lines = Files.readAllLines(RESOURCE_DIR.resolve("oscarResources_" + bundle.getKey() + ".properties"));
+            for (String key : bundle.getValue()) {
+                assertThat(lines.stream().filter(line -> line.split("[=: ]", 2)[0].equals(key)))
+                        .as("%s in oscarResources_%s.properties", key, bundle.getKey()).hasSize(1);
             }
         }
     }

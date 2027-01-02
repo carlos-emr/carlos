@@ -23,7 +23,9 @@
 'use strict';
 const h = require('./playwright-harness');
 const { csrfTokenPresent } = require('./playwright-ui');
+const { pauseLockRenewal } = require('./chart-lock-cleanup');
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
+const { noteAddress } = require('./chart-note-addresses');
 
 const q = h.sqlString;
 const key = value => {
@@ -122,9 +124,10 @@ async function checkIssueDeleteAuthorization(s, { fixture, patient, program, app
         h.assert(destination.searchParams.get('demographicNo') === patient && token,
           'Restricted chart entry did not issue its own patient context');
       } finally { await entry.dispose(); }
-      const endpoint = h.appUrl(config.baseUrl, '/CaseManagementEntry');
-      const editor = await context.request.post(endpoint, {
-        form: { method: 'edit', noteId, forceNote: 'true', ajax: 'true', from: 'casemgmt',
+      const endpoint = h.appUrl(config.baseUrl, noteAddress('issueDelete'));
+      let caseIssueId;
+      const editor = await context.request.post(h.appUrl(config.baseUrl, noteAddress('edit')), {
+        form: { noteId, forceNote: 'true', ajax: 'true', from: 'casemgmt',
           demographicNo: patient, chartContext: token, 'CSRF-TOKEN': csrf },
         headers: { 'CSRF-TOKEN': csrf }, failOnStatusCode: false, maxRedirects: 0,
       });
@@ -135,11 +138,14 @@ async function checkIssueDeleteAuthorization(s, { fixture, patient, program, app
           .map(match => match[0]).filter(tag => tag.includes(`data-issue-id="${issueId}"`));
         h.assert(body.includes(`id="summary${noteId}"`) && ownedInputs.length === 1,
           'The authorized read did not bind the owned note and linked issue');
+        // The page's own Delete names the diagnosis too, so only the missing right can refuse this one.
+        caseIssueId = `${issueId}:${/data-catalog-issue-id="(\d+)"/.exec(ownedInputs[0])[1]}`;
       } finally { await editor.dispose(); }
       const baseline = readPatientState(sql, patient);
+      await pauseLockRenewal(s.context.pages());
       const locks = JSON.stringify(sql.rows(`SELECT * FROM casemgmt_note_lock WHERE demographic_no=${patient} ORDER BY id`));
       const refused = await context.request.post(endpoint, {
-        form: { method: 'issueDelete', caseIssueId: issueId, demographicNo: patient, chartContext: token,
+        form: { caseIssueId, demographicNo: patient, chartContext: token,
           observation_date: '14-Oct-2026 10:00', 'CSRF-TOKEN': csrf },
         headers: { 'CSRF-TOKEN': csrf }, failOnStatusCode: false, maxRedirects: 0,
       });

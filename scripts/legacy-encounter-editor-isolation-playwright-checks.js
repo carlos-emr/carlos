@@ -11,12 +11,12 @@
  * The legacy editor (encounter/Index2.jsp) renders only with the CAISI module (caisi=on in
  * carlos.properties) and only for an IncomingEncounter request carrying casetoEncounter. Nothing in
  * the application links there; once open, the editor re-renders itself after each save through its
- * own casetoEncounter field. Its save (EctSaveEncounter2Action, /encounter/SaveEncounter2) used to
+ * own casetoEncounter field. Its save (EctSaveEncounterController, /encounter/SaveEncounter2) used to
  * take the patient, the entry metadata and the revision the editor was opened from out of the
  * login-wide EctSessionBean and the session's eChartID, which IncomingEncounter rewrites for
  * whichever chart was entered last in any window. With A's and B's editors open in one login,
  * saving A's editor appended A's text to B's chart and signed B's appointment, and Print printed B.
- * The save action itself is reachable in every configuration; echart-two-patient-isolation drives
+ * The address it saves at is reachable in every configuration; echart-two-patient-isolation drives
  * it directly. This check drives the editor a clinician actually sees.
  *
  * CURRENT ENTRYPOINT: reports SKIP before database/browser setup because the mandatory modern
@@ -40,7 +40,7 @@
  * on a BC install, Sign, Save & Bill opens a bill of A's own visit; a double-clicked Save posts the
  * editor once, writes one revision and shows the editor again. Every step compares the other
  * patient's complete clinical rows before and after. On release/2026.08 the editor posted to an
- * address that does not exist (it saved nothing); with that fixed but the old save action, each Save
+ * address that does not exist (it saved nothing); with that fixed but the save unchanged, each Save
  * writes the other chart, Verify & Sign and Split Chart fail, and on a BC install Sign, Save & Bill
  * writes the other chart and opens no bill. Exit writes nothing with either action.
  *

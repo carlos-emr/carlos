@@ -67,7 +67,7 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
- * The printout read from preventions stored the way {@code AddPrevention2Action} stores them: the
+ * The printout read from preventions stored the way {@code PreventionRecordController} stores them: the
  * keys {@link PreventionPrintLoader} reads must be the ones {@link PreventionData} writes and lists,
  * or a print would silently drop a lot number or comment.
  */
@@ -215,7 +215,7 @@ class PreventionPrintLoaderIntegrationTest extends CarlosTestBase {
                 type, refused, "", "0", extensions, null, null);
     }
 
-    /** Extension rows shaped the way AddPrevention2Action passes them: one map per key. */
+    /** Extension rows shaped the way PreventionRecordController passes them: one map per key. */
     private static ArrayList<Map<String, String>> ext(String... keyValues) {
         ArrayList<Map<String, String>> list = new ArrayList<>();
         for (int i = 0; i < keyValues.length; i += 2) {

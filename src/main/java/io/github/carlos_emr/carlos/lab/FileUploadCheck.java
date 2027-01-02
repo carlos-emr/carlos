@@ -53,7 +53,6 @@ import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -93,8 +92,7 @@ public final class FileUploadCheck {
         return CONTENT_LOCKS[Math.floorMod(contentKey.hashCode(), CONTENT_LOCKS.length)];
     }
 
-    private static boolean hasFileBeenUploaded(String md5sum) {
-        FileUploadCheckDao dao = SpringUtils.getBean(FileUploadCheckDao.class);
+    private static boolean hasFileBeenUploaded(String md5sum, FileUploadCheckDao dao) {
         List<io.github.carlos_emr.carlos.commn.model.FileUploadCheck> checks = dao.findByMd5Sum(md5sum);
         return !checks.isEmpty();
     }
@@ -107,11 +105,12 @@ public final class FileUploadCheck {
      * "new" (which would store a second copy).</p>
      *
      * @param is the file content; read to the end but not closed
+     * @param dao FileUploadCheckDao checksum DAO
      * @return {@code true} only when a checksum row exists for the content
      * @throws IOException if the content cannot be read; a database failure propagates too
      */
-    public static boolean isFileRecorded(InputStream is) throws IOException {
-        return hasFileBeenUploaded(contentKey(is));
+    public static boolean isFileRecorded(InputStream is, FileUploadCheckDao dao) throws IOException {
+        return hasFileBeenUploaded(contentKey(is), dao);
     }
 
     /**
@@ -127,15 +126,17 @@ public final class FileUploadCheck {
      * Finds the earliest recorded upload of a file's content.
      *
      * @param is the file content; read to the end but not closed
+     * @param dao FileUploadCheckDao checksum DAO
+     * @param messageDao Hl7TextMessageDao message DAO used to look up the stored lab type
      * @return the upload, or empty when the content is not recorded
      * @throws IOException if the content cannot be read; a database failure propagates too
      */
-    public static Optional<FirstUpload> findFirstUpload(InputStream is) throws IOException {
-        return SpringUtils.getBean(FileUploadCheckDao.class).findByMd5Sum(contentKey(is)).stream()
+    public static Optional<FirstUpload> findFirstUpload(InputStream is, FileUploadCheckDao dao,
+                                                        Hl7TextMessageDao messageDao) throws IOException {
+        return dao.findByMd5Sum(contentKey(is)).stream()
                 .min(Comparator.comparing(io.github.carlos_emr.carlos.commn.model.FileUploadCheck::getId))
                 .map(first -> {
-                    List<Hl7TextMessage> reports = SpringUtils.getBean(Hl7TextMessageDao.class)
-                            .findByFileUploadCheckId(first.getId());
+                    List<Hl7TextMessage> reports = messageDao.findByFileUploadCheckId(first.getId());
                     return new FirstUpload(first.getDateTime(), reports.isEmpty() ? null : reports.get(0).getType());
                 });
     }
@@ -150,16 +151,18 @@ public final class FileUploadCheck {
      * @param name the file name to record
      * @param is the file content; read to the end but not closed
      * @param provider the uploading provider number
+     * @param dao FileUploadCheckDao checksum DAO
      * @return the new checksum row's id
      * @throws IOException if the content cannot be read; a database failure propagates too
      */
-    public static int recordFile(String name, InputStream is, String provider) throws IOException {
+    public static int recordFile(String name, InputStream is, String provider, FileUploadCheckDao dao)
+            throws IOException {
         io.github.carlos_emr.carlos.commn.model.FileUploadCheck f = new io.github.carlos_emr.carlos.commn.model.FileUploadCheck();
         f.setProviderNo(provider);
         f.setFilename(name);
         f.setMd5sum(contentKey(is));
         f.setDateTime(new Date());
-        SpringUtils.getBean(FileUploadCheckDao.class).persist(f);
+        dao.persist(f);
         return f.getId();
     }
 
@@ -227,6 +230,8 @@ public final class FileUploadCheck {
      * @param name the file name to record with the checksum
      * @param content opens the upload's content
      * @param provider the uploading provider number
+     * @param dao FileUploadCheckDao checksum DAO
+     * @param transactionManager PlatformTransactionManager transaction manager owning the upload transaction
      * @param store writes what the upload produces, through DAOs that join the transaction
      * @return what happened to the upload
      * @throws LookupFailedException if the duplicate lookup fails; nothing was recorded or stored
@@ -234,7 +239,9 @@ public final class FileUploadCheck {
      *         except that if the commit itself failed, its outcome is unknown: the checksum and the
      *         store step's writes committed together or not at all
      */
-    public static StoreOutcome storeIfNew(String name, ContentSource content, String provider, ContentStore store)
+    public static StoreOutcome storeIfNew(String name, ContentSource content, String provider,
+                                          FileUploadCheckDao dao, PlatformTransactionManager transactionManager,
+                                          ContentStore store)
             throws Exception {
         ReentrantLock lock;
         try (InputStream in = content.open()) {
@@ -244,7 +251,7 @@ public final class FileUploadCheck {
         }
         lock.lock();
         try {
-            TransactionTemplate transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+            TransactionTemplate transaction = new TransactionTemplate(transactionManager);
             transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
             // Own the commit boundary even when invoked by a transactional service. Otherwise
             // REQUIRED releases the content lock before the caller commits its checksum.
@@ -253,7 +260,7 @@ public final class FileUploadCheck {
                 return LabMeasurementFilingService.executeWithFiling(transaction, status -> {
                     boolean recorded;
                     try (InputStream in = content.open()) {
-                        recorded = isFileRecorded(in);
+                        recorded = isFileRecorded(in, dao);
                     } catch (IOException | RuntimeException lookupFailure) {
                         throw new LookupFailedException(lookupFailure);
                     }
@@ -263,7 +270,7 @@ public final class FileUploadCheck {
                     try {
                         int checksumId;
                         try (InputStream in = content.open()) {
-                            checksumId = recordFile(name, in, provider);
+                            checksumId = recordFile(name, in, provider, dao);
                         }
                         if (store.store(checksumId)) {
                             return StoreOutcome.STORED;
@@ -308,21 +315,25 @@ public final class FileUploadCheck {
      * @param savedDir the directory {@code saved} must lie in before it is ever deleted
      * @param name the file name to record with the checksum
      * @param provider the uploading provider number
+     * @param dao FileUploadCheckDao checksum DAO
+     * @param transactionManager PlatformTransactionManager transaction manager owning the upload transaction
      * @param store writes what the upload produces, through DAOs that join the transaction
      * @return what happened to the upload, as {@link #storeIfNew} reports it
      * @throws LookupFailedException if the duplicate lookup fails; the saved file was removed
      * @throws Exception whatever {@link #storeIfNew} threw
      */
     public static StoreOutcome storeSavedFileIfNew(File saved, File savedDir, String name, String provider,
-            ContentStore store) throws Exception {
+            FileUploadCheckDao dao, PlatformTransactionManager transactionManager, ContentStore store)
+            throws Exception {
         AtomicBoolean storeRan = new AtomicBoolean();
         try {
-            return storeIfNew(name, () -> Files.newInputStream(saved.toPath()), provider, checksumId -> {
-                storeRan.set(true);
-                // Registered before the store step runs, so a step that throws is covered too.
-                discardOnRollback(saved, savedDir);
-                return store.store(checksumId);
-            });
+            return storeIfNew(name, () -> Files.newInputStream(saved.toPath()), provider, dao, transactionManager,
+                    checksumId -> {
+                        storeRan.set(true);
+                        // Registered before the store step runs, so a step that throws is covered too.
+                        discardOnRollback(saved, savedDir);
+                        return store.store(checksumId);
+                    });
         } finally {
             // A duplicate, a failed lookup or a transaction that never started: the store step did
             // not run, so nothing was recorded or stored and nothing references the file. Once it
@@ -401,9 +412,8 @@ public final class FileUploadCheck {
         return ContentDigests.md5Hex(is);
     }
 
-    public static Map<String, String> getFileInfo(Integer id) {
+    public static Map<String, String> getFileInfo(Integer id, FileUploadCheckDao dao) {
         Map<String, String> fileInfo = new HashMap<String, String>();
-        FileUploadCheckDao dao = SpringUtils.getBean(FileUploadCheckDao.class);
         io.github.carlos_emr.carlos.commn.model.FileUploadCheck c = dao.find(id);
         if (c != null) {
             toMap(fileInfo, c);
@@ -418,9 +428,8 @@ public final class FileUploadCheck {
         fileInfo.put("dateTime", ConversionUtils.toTimestampString(c.getDateTime()));
     }
 
-    public static Hashtable<String, String> getFileInfo(String md5sum) {
+    public static Hashtable<String, String> getFileInfo(String md5sum, FileUploadCheckDao dao) {
         Hashtable<String, String> fileInfo = new Hashtable<String, String>();
-        FileUploadCheckDao dao = SpringUtils.getBean(FileUploadCheckDao.class);
         List<io.github.carlos_emr.carlos.commn.model.FileUploadCheck> checks = dao.findByMd5Sum(md5sum);
 
         if (!checks.isEmpty()) {

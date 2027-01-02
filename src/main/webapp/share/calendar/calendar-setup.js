@@ -571,6 +571,18 @@ Calendar._doSetup = function (params) {
     if (!params.multiple && /^\d{4}-\d{2}-\d{2}$/.test(initialValue || "")) {
         fpOpts.defaultDate = flatpickr.parseDate(initialValue, "Y-m-d");
     }
+    /* carlosPage registers delegated handlers via data-on-change, data-on-open, etc.
+     * Flatpickr copies element.dataset straight into its config and calls .bind() on
+     * any hook name it finds, so default unset hook keys to [] before starting. */
+    var fpHookKeys = [
+        "onChange", "onClose", "onDayCreate", "onDestroy", "onKeyDown", "onMonthChange",
+        "onOpen", "onParseConfig", "onPreCalendarPosition", "onReady", "onValueUpdate", "onYearChange"
+    ];
+    for (var hi = 0; hi < fpHookKeys.length; hi++) {
+        if (!Object.prototype.hasOwnProperty.call(fpOpts, fpHookKeys[hi])) {
+            fpOpts[fpHookKeys[hi]] = [];
+        }
+    }
     // Flatpickr copies its hooks when it starts, so this one looks up its work when it runs.
     var keepTypedText = null;
     closeHooks.unshift(function () { if (keepTypedText) keepTypedText(); });

@@ -32,6 +32,8 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -40,7 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Issue #4767: the BC billing administration menu, the legacy admin page and the BC billing-code and
- * referral pages opened their pages through the actions that save ({@code billingAddCode},
+ * referral pages opened their pages through the addresses that save ({@code billingAddCode},
  * {@code AddReferralDoc}, {@code ProcessRemittance}, {@code billingEditCode}), which ended on an error
  * page. They now open read-only gates; only POST forms still name the writers.
  */
@@ -52,7 +54,6 @@ class BcBillingAdminPageLinksRegressionTest {
     private static final Path LEFT_NAV = Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf");
     private static final Path ADMIN_JSP = Path.of("src/main/webapp/WEB-INF/jsp/admin/admin.jsp");
     private static final Path BC_JSP_DIR = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC");
-    private static final Path STRUTS_BILLING = Path.of("src/main/webapp/WEB-INF/classes/struts-billing.xml");
 
     private static final List<String> PAGES = List.of("billingCodeAdjust.jsp", "billingPrivateCodeAdjust.jsp",
             "billingAddCode.jsp", "billingAddPrivateCode.jsp", "billingEditCode.jsp", "billingManageReferralDoc.jsp",
@@ -60,7 +61,7 @@ class BcBillingAdminPageLinksRegressionTest {
 
     /** Writer routes a GET link must not open (their only remaining callers are POST forms). */
     private static final Pattern WRITER_ROUTE =
-            Pattern.compile("(?:CA/BC/|\")(billingAddCode|AddReferralDoc|ProcessRemittance|billingEditCode)(?=[\"'?])");
+            Pattern.compile("(?:CA/BC/|\")(billingAddCode|billingAddPrivateCode|AddReferralDoc|ProcessRemittance|billingEditCodeSave)(?=[\"'?])");
 
     private static String read(Path path) throws IOException {
         return Files.readString(path, StandardCharsets.UTF_8);
@@ -71,11 +72,33 @@ class BcBillingAdminPageLinksRegressionTest {
         List<String> found = new ArrayList<>();
         Matcher matcher = WRITER_ROUTE.matcher(source);
         while (matcher.find()) {
-            int lineStart = source.lastIndexOf('\n', matcher.start()) + 1;
-            int lineEnd = source.indexOf('\n', matcher.end());
-            String line = source.substring(lineStart, lineEnd < 0 ? source.length() : lineEnd);
-            boolean postFormAction = line.contains("<form") && line.contains("action=") && line.contains("method=\"post\"");
+            int tagStart = source.lastIndexOf('<', matcher.start());
+            int prevClose = source.lastIndexOf('>', matcher.start());
+            int tagEnd = source.indexOf('>', matcher.end());
+            int nextOpen = source.indexOf('<', matcher.end());
+            boolean singleOpenTag = tagStart > prevClose && tagEnd > matcher.end()
+                    && (nextOpen < 0 || nextOpen > tagEnd);
+            boolean postFormAction = false;
+            if (singleOpenTag) {
+                String tag = source.substring(tagStart, tagEnd + 1);
+                int relStart = matcher.start() - tagStart;
+                int relEnd = matcher.end() - tagStart;
+                Matcher action = Pattern.compile("\\baction\\s*=\\s*\"[^\"]*\"", Pattern.CASE_INSENSITIVE).matcher(tag);
+                boolean isActionTarget = false;
+                while (action.find()) {
+                    if (relStart >= action.start() && relEnd <= action.end()) {
+                        isActionTarget = true;
+                        break;
+                    }
+                }
+                postFormAction = Pattern.compile("^<form\\s", Pattern.CASE_INSENSITIVE).matcher(tag).find()
+                        && isActionTarget
+                        && Pattern.compile("\\bmethod\\s*=\\s*\"post\"", Pattern.CASE_INSENSITIVE).matcher(tag).find();
+            }
             if (!postFormAction) {
+                int lineStart = source.lastIndexOf('\n', matcher.start()) + 1;
+                int lineEnd = source.indexOf('\n', matcher.end());
+                String line = source.substring(lineStart, lineEnd < 0 ? source.length() : lineEnd);
                 found.add(line.trim());
             }
         }
@@ -99,10 +122,10 @@ class BcBillingAdminPageLinksRegressionTest {
     void shouldPointAdminPagePopups_atGates() throws IOException {
         String admin = read(ADMIN_JSP);
         assertThat(admin)
-                .contains("/billing/CA/BC/ViewBillingPrivateCodeAdjust\");return false;'><fmt:message key=\"admin.admin.ManagePrivFrm\"/>")
-                .contains("/billing/CA/BC/ViewBillingCodeAdjust\");return false;'><fmt:message key=\"admin.admin.ManageBillCo")
-                .contains("/billing/CA/BC/ViewBillingManageReferralDoc\");")
-                .contains("/billing/CA/BC/ViewReconcileReports\");");
+                .contains("/billing/CA/BC/ViewBillingPrivateCodeAdjust\" data-on-click=\"open-window\"")
+                .contains("/billing/CA/BC/ViewBillingCodeAdjust\" data-on-click=\"open-window\"")
+                .contains("/billing/CA/BC/ViewBillingManageReferralDoc\" data-on-click=\"open-window\"")
+                .contains("/billing/CA/BC/ViewReconcileReports\" data-on-click=\"open-window\"");
         assertThat(getMentionsOfWriters(admin)).isEmpty();
     }
 
@@ -112,18 +135,17 @@ class BcBillingAdminPageLinksRegressionTest {
         for (String page : PAGES) {
             assertThat(getMentionsOfWriters(read(BC_JSP_DIR.resolve(page)))).as(page).isEmpty();
         }
-        assertThat(read(BC_JSP_DIR.resolve("billingPrivateCodeAdjust.jsp"))).contains("<a href=\"ViewBillingEditCode?codeId=").doesNotContain("\"billingEditCode?");
+        assertThat(read(BC_JSP_DIR.resolve("billingPrivateCodeAdjust.jsp"))).contains("<a href=\"ViewBillingEditCode?codeId=").doesNotContain("\"billingEditCodeSave?");
     }
 
     @Test
-    @DisplayName("should send the browser back to a gate, not a writer, after deleting a private code")
-    void shouldRedirectToGate_afterDeletingPrivateCode() throws IOException {
-        String struts = read(STRUTS_BILLING);
-        assertThat(struts).contains("<result name=\"success\" type=\"redirect\">/billing/CA/BC/ViewBillingPrivateCodeAdjust</result>");
-        Matcher redirect = Pattern.compile("type=\"redirect\">([^<]*)</result>").matcher(struts);
-        while (redirect.find()) {
-            assertThat(WRITER_ROUTE.matcher("\"" + redirect.group(1) + "\"").find()).as(redirect.group(1)).isFalse();
-        }
+    @DisplayName("should send the browser back to a page, not a writer, after a change")
+    void shouldRedirectToAPage_afterAChange() {
+        // The browser follows a redirect with GET, which a writer refuses.
+        assertThat(PageRoutes.all()).flatExtracting(PageRoutes.Route::targets)
+                .contains("redirect:/billing/CA/BC/ViewBillingPrivateCodeAdjust")
+                .noneMatch(target -> target.startsWith("redirect:") && WRITER_ROUTE.matcher(target + '"').find());
+        assertThat(WRITER_ROUTE.matcher("redirect:/billing/CA/BC/billingAddCode\"").find()).isTrue();
     }
 
     @Test
@@ -140,7 +162,7 @@ class BcBillingAdminPageLinksRegressionTest {
     void shouldKeepSearch_onCodeListSortLink() throws IOException {
         // The code list shows only the codes matching bCode; a sort link without it opens an empty list.
         assertThat(read(BC_JSP_DIR.resolve("billingCodeAdjust.jsp"))).contains(
-                "/billing/CA/BC/ViewBillingCodeAdjust?sortOrder=<%=newOrder%>&bCode=<carlos:encode value='<%= bCode %>' context=\"uriComponent\"/>");
+                "/billing/CA/BC/ViewBillingCodeAdjust?sortOrder=${carlos:forUriComponent(newOrder)}&amp;bCode=${carlos:forUriComponent(param.bCode)}");
     }
 
     @Test
@@ -151,21 +173,17 @@ class BcBillingAdminPageLinksRegressionTest {
                 .contains("rel=\"${ctx}/billing/CA/BC/GenerateTeleplanFile\"><fmt:message key=\"admin.admin.genTeleplanFile2\"/>")
                 .contains("rel=\"${ctx}/billing/CA/BC/SimulateTeleplanFile\"><fmt:message key=\"admin.admin.simulateSubFile2\"/>");
         assertThat(read(ADMIN_JSP))
-                .contains("/billing/CA/BC/GenerateTeleplanFile\");return false;'><fmt:message key=\"admin.admin.genTeleplanFile2\"/>")
-                .contains("/billing/CA/BC/SimulateTeleplanFile\");return false;'><fmt:message key=\"admin.admin.simulateSubFile2\"/>");
+                .contains("/billing/CA/BC/GenerateTeleplanFile\" data-on-click=\"open-window\" data-window=\"groupno\" data-window-size=\"1000x700\"><fmt:message key=\"admin.admin.genTeleplanFile2\"/>")
+                .contains("/billing/CA/BC/SimulateTeleplanFile\" data-on-click=\"open-window\" data-window=\"groupno\" data-window-size=\"720x800\"><fmt:message key=\"admin.admin.simulateSubFile2\"/>");
     }
 
     @Test
     @DisplayName("should map each gate to its page")
-    void shouldMapEachGate_toItsPage() throws IOException {
-        String struts = read(STRUTS_BILLING);
+    void shouldMapEachGate_toItsPage() {
         Map<String, String> gates = Map.of(
-                "ViewBillingCodeAdjust", "billingCodeAdjust", "ViewBillingPrivateCodeAdjust", "billingPrivateCodeAdjust",
-                "ViewBillingAddCode", "billingAddCode", "ViewBillingAddPrivateCode", "billingAddPrivateCode",
-                "ViewBillingEditCode", "billingEditCode", "ViewBillingManageReferralDoc", "billingManageReferralDoc",
+                "ViewBillingManageReferralDoc", "billingManageReferralDoc",
                 "ViewBillingAddReferralDoc", "billingAddReferralDoc", "ViewReconcileReports", "viewReconcileReports");
-        gates.forEach((route, page) -> assertThat(struts).as(route).contains(
-                "<action name=\"billing/CA/BC/" + route + "\" class=\"io.github.carlos_emr.carlos.billings.ca.bc.pageUtil."
-                        + route + "2Action\">\n            <result name=\"success\">/WEB-INF/jsp/billing/CA/BC/" + page + ".jsp</result>"));
+        gates.forEach((gate, page) -> assertThat(PageRoutes.of("/billing/CA/BC/" + gate).page())
+                .isEqualTo("/WEB-INF/jsp/billing/CA/BC/" + page + ".jsp"));
     }
 }

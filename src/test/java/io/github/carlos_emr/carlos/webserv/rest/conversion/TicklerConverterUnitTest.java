@@ -42,6 +42,9 @@ import static org.mockito.Mockito.when;
 @DisplayName("TicklerConverter attachment link authorization")
 class TicklerConverterUnitTest extends CarlosUnitTestBase {
 
+    private ProviderDao providerDao;
+    private DemographicDao demographicDao;
+    private ProgramDao programDao;
     private TicklerDocsDao ticklerDocsDao;
     private SecurityInfoManager securityInfoManager;
     private TicklerAttachmentService attachmentService;
@@ -50,14 +53,15 @@ class TicklerConverterUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void registerCollaborators() {
-        ProviderDao providerDao = mock(ProviderDao.class);
-        DemographicDao demographicDao = mock(DemographicDao.class);
+        providerDao = mock(ProviderDao.class);
+        demographicDao = mock(DemographicDao.class);
+        programDao = mock(ProgramDao.class);
         ticklerDocsDao = mock(TicklerDocsDao.class);
         securityInfoManager = mock(SecurityInfoManager.class);
         registerMock(ProviderDao.class, providerDao);
         registerMock(DemographicDao.class, demographicDao);
         registerMock(TicklerDocsDao.class, ticklerDocsDao);
-        registerMock(ProgramDao.class, mock(ProgramDao.class));
+        registerMock(ProgramDao.class, programDao);
         registerMock(SecurityInfoManager.class, securityInfoManager);
         attachmentService = mock(TicklerAttachmentService.class);
         registerMock(TicklerAttachmentService.class, attachmentService);
@@ -87,7 +91,7 @@ class TicklerConverterUnitTest extends CarlosUnitTestBase {
     @DisplayName("should serialise every attachment the caller may read")
     void shouldIncludeLinks_whenTypesReadable() throws Exception {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), anyString(), eq(SecurityInfoManager.READ), eq("1001"))).thenReturn(true);
-        TicklerConverter converter = new TicklerConverter();
+        TicklerConverter converter = newConverter();
         converter.setIncludeLinks(true);
 
         List<TicklerLinkTo1> links = converter.getAsTransferObject(loggedInInfo, tickler).getTicklerLinks();
@@ -102,7 +106,7 @@ class TicklerConverterUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.READ, "1001")).thenReturn(true);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.READ, "1001")).thenReturn(false);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.READ, "1001")).thenReturn(true);
-        TicklerConverter converter = new TicklerConverter();
+        TicklerConverter converter = newConverter();
         converter.setIncludeLinks(true);
 
         List<TicklerLinkTo1> links = converter.getAsTransferObject(loggedInInfo, tickler).getTicklerLinks();
@@ -117,7 +121,7 @@ class TicklerConverterUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.READ, "1001")).thenReturn(false);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.READ, "1001")).thenReturn(true);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.READ, "1001")).thenReturn(true);
-        TicklerConverter converter = new TicklerConverter();
+        TicklerConverter converter = newConverter();
         converter.setIncludeLinks(true);
 
         List<TicklerLinkTo1> links = converter.getAsTransferObject(loggedInInfo, tickler).getTicklerLinks();
@@ -131,7 +135,7 @@ class TicklerConverterUnitTest extends CarlosUnitTestBase {
     void shouldOmitLink_whenItemNoLongerThePatients() throws Exception {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), anyString(), eq(SecurityInfoManager.READ), eq("1001"))).thenReturn(true);
         when(attachmentService.belongsToPatient(loggedInInfo, DocumentType.DOC, 11, null, 1001)).thenReturn(false);
-        TicklerConverter converter = new TicklerConverter();
+        TicklerConverter converter = newConverter();
         converter.setIncludeLinks(true);
 
         List<TicklerLinkTo1> links = converter.getAsTransferObject(loggedInInfo, tickler).getTicklerLinks();
@@ -142,12 +146,17 @@ class TicklerConverterUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should not consult attachment rights when links are not requested")
     void shouldSkipLinks_whenNotIncluded() throws Exception {
-        TicklerConverter converter = new TicklerConverter();
+        TicklerConverter converter = newConverter();
 
         List<TicklerLinkTo1> links = converter.getAsTransferObject(loggedInInfo, tickler).getTicklerLinks();
 
         assertThat(links).isEmpty();
         org.mockito.Mockito.verify(securityInfoManager, org.mockito.Mockito.never())
                 .hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), anyString());
+    }
+
+    private TicklerConverter newConverter() {
+        return new TicklerConverter(providerDao, demographicDao, ticklerDocsDao,
+                programDao, attachmentService, securityInfoManager);
     }
 }

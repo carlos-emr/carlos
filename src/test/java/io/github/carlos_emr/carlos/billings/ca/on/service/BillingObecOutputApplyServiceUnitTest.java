@@ -59,11 +59,10 @@ import static org.mockito.Mockito.when;
  * so a future refactor doesn't reintroduce them as crashes that abort
  * the whole batch.
  *
- * <p>Spring's {@code @Transactional} rollback is AOP-driven and not
- * exercisable on a plain {@code new …()} instance — that boundary is
- * covered by the action-level integration test for
- * {@code BillingDocumentErrorReportUpload2Action}. Here we only verify
- * the in-loop branching that the service unit-owns.</p>
+ * <p>The rollback of {@code @Transactional} does not show here, because a
+ * plain {@code new …()} instance has no transaction proxy.
+ * {@code DemographicUpdateDaoTransactionIntegrationTest} runs the service
+ * with one. Here we only verify the branches inside the loop.</p>
  *
  * @since 2026-04-30
  */

@@ -27,162 +27,80 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    Modifications by CARLOS Contributors, 2026.
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
-
-
-<%@ page
-         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
+<!DOCTYPE html>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message key="global.btnPrint" var="printLabel"/>
+<fmt:message key="global.btnBack" var="backLabel"/>
 
-
-<html>
-    <head>
+<html lang="${pageContext.request.locale.language}">
+<head>
+    <carlos:scriptPolicy/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title><fmt:message key="demographic.demographicprintdemographic.title"/></title>
-        <style>
-            .print-controls { position: fixed; top: 8px; right: 8px; z-index: 3; }
-            .print-controls input { display: block; margin-bottom: 4px; }
-            @media print {
-                .print-controls { display: none; }
-                body { background: white; }
-            }
-        </style>
-        <script language="JavaScript">
-            <!--
-
-
-            //-->
-        </script>
-    </head>
-    <body bgcolor="ivory" onLoad="setfocus()" topmargin="0" leftmargin="0"
-          rightmargin="0">
-    <%
-        int left = Integer.parseInt(request.getParameter("left"));
-        int top = Integer.parseInt(request.getParameter("top"));
-        int height = Integer.parseInt(request.getParameter("height"));
-        int gap = Integer.parseInt(request.getParameter("gap"));
-        int b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0;
-        if (request.getParameter("label1checkbox") != null && request.getParameter("label1checkbox").compareTo("checked") == 0)
-            b1 = Integer.parseInt(request.getParameter("label1no"));
-        if (request.getParameter("label2checkbox") != null && request.getParameter("label2checkbox").compareTo("checked") == 0)
-            b2 = Integer.parseInt(request.getParameter("label2no"));
-        if (request.getParameter("label3checkbox") != null && request.getParameter("label3checkbox").compareTo("checked") == 0)
-            b3 = Integer.parseInt(request.getParameter("label3no"));
-        if (request.getParameter("label4checkbox") != null && request.getParameter("label4checkbox").compareTo("checked") == 0)
-            b4 = Integer.parseInt(request.getParameter("label4no"));
-        if (request.getParameter("label5checkbox") != null && request.getParameter("label5checkbox").compareTo("checked") == 0)
-            b5 = Integer.parseInt(request.getParameter("label5no"));
-
-        for (int i = 0; i < b1; i++) {
-    %>
+    <title><fmt:message key="demographic.demographicprintdemographic.title"/></title>
+    <carlos:stylesheet href="/css/demographic/demographicprintdemographic.css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+</head>
+<body class="print-label-sheet">
+<c:forEach items="${page.blocks}" var="block">
     <div class="label-block"
-         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+i*(height+gap)%>px; width:400px; height:100px;">
-        <table width="100%" border="0" cellspacing="0" cellpadding="0">
+         style="left:${carlos:forCssString(block.leftPx)}px;top:${carlos:forCssString(block.topPx)}px;">
+        <table role="presentation">
             <tr>
-                <td><font face="Courier New, Courier, mono" size="2"><b><carlos:encode value='<%= StringUtils.noNull(request.getParameter("last_name")) %>' context="html"/>
-                    ,&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("first_name")) %>' context="html"/>
-                </b><br>
-                    &nbsp;&nbsp;&nbsp;&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("hin")) %>' context="html"/><br>
-                    &nbsp;&nbsp;&nbsp;&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("dob")) %>' context="html"/>&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("sex")) %>' context="html"/><br>
-                    <br>
-                    <b><carlos:encode value='<%= StringUtils.noNull(request.getParameter("last_name")) %>' context="html"/>,&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("first_name")) %>' context="html"/>
-                    </b><br>
-                    &nbsp;&nbsp;&nbsp;&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("hin")) %>' context="html"/><br>
-                    &nbsp;&nbsp;&nbsp;&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("dob")) %>' context="html"/>&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("sex")) %>' context="html"/><br>
-                </font></td>
+                <td>
+                    <c:choose>
+                        <c:when test="${block.kind eq 1}">
+                            <b><carlos:encode value="${page.lastName}"/>,&nbsp;<carlos:encode value="${page.firstName}"/></b><br/>
+                            &nbsp;&nbsp;&nbsp;&nbsp;<carlos:encode value="${page.hin}"/><br/>
+                            &nbsp;&nbsp;&nbsp;&nbsp;<carlos:encode value="${page.dob}"/>&nbsp;<carlos:encode value="${page.sex}"/><br/>
+                            <br/>
+                            <b><carlos:encode value="${page.lastName}"/>,&nbsp;<carlos:encode value="${page.firstName}"/></b><br/>
+                            &nbsp;&nbsp;&nbsp;&nbsp;<carlos:encode value="${page.hin}"/><br/>
+                            &nbsp;&nbsp;&nbsp;&nbsp;<carlos:encode value="${page.dob}"/>&nbsp;<carlos:encode value="${page.sex}"/><br/>
+                        </c:when>
+                        <c:when test="${block.kind eq 2}">
+                            <b><carlos:encode value="${page.lastName}"/>,&nbsp;<carlos:encode value="${page.firstName}"/>&nbsp;<carlos:encode value="${page.chartNo}"/></b><br/>
+                            <carlos:encode value="${page.address}"/><br/>
+                            <carlos:encode value="${page.city}"/>,&nbsp;<carlos:encode value="${page.province}"/>,&nbsp;<carlos:encode value="${page.postal}"/><br/>
+                            <fmt:message key="demographic.demographiclabelprintsetting.msgHome"/>:&nbsp;<carlos:encode value="${page.phone}"/><br/>
+                            <carlos:encode value="${page.dob}"/>&nbsp;<carlos:encode value="${page.sex}"/><br/>
+                            <carlos:encode value="${page.hin}"/><br/>
+                            <fmt:message key="demographic.demographiclabelprintsetting.msgBus"/>:<carlos:encode value="${page.phone2}"/>&nbsp;
+                            <fmt:message key="demographic.demographiclabelprintsetting.msgDr"/>&nbsp;<carlos:encode value="${page.providerName}"/><br/>
+                        </c:when>
+                        <c:when test="${block.kind eq 3}">
+                            <carlos:encode value="${page.lastName}"/>,&nbsp;<carlos:encode value="${page.firstName}"/><br/>
+                            <carlos:encode value="${page.address}"/><br/>
+                            <carlos:encode value="${page.city}"/>,&nbsp;<carlos:encode value="${page.province}"/>,&nbsp;<carlos:encode value="${page.postal}"/><br/>
+                        </c:when>
+                        <c:when test="${block.kind eq 4}">
+                            <carlos:encode value="${page.firstName}"/>&nbsp;<carlos:encode value="${page.lastName}"/><br/>
+                            <carlos:encode value="${page.address}"/><br/>
+                            <carlos:encode value="${page.city}"/>,&nbsp;<carlos:encode value="${page.province}"/>,&nbsp;<carlos:encode value="${page.postal}"/><br/>
+                        </c:when>
+                        <c:when test="${block.kind eq 5}">
+                            <carlos:encode value="${page.chartNo}"/>&nbsp;&nbsp;<carlos:encode value="${page.lastName}"/>,&nbsp;<carlos:encode value="${page.firstName}"/><br/>
+                            <carlos:encode value="${page.address}"/><br/>
+                            <carlos:encode value="${page.city}"/>,&nbsp;<carlos:encode value="${page.province}"/>,&nbsp;<carlos:encode value="${page.postal}"/><br/>
+                            <carlos:encode value="${page.dob}"/>&nbsp;&nbsp;<carlos:encode value="${page.age}"/>&nbsp;<carlos:encode value="${page.sex}"/>&nbsp;<carlos:encode value="${page.hin}"/><br/>
+                            <carlos:encode value="${page.phone}"/>&nbsp;&nbsp;<carlos:encode value="${page.phone2}"/><br/>
+                        </c:when>
+                    </c:choose>
+                </td>
             </tr>
         </table>
     </div>
-
-    <%
-        }
-        for (int i = 0; i < b2; i++) {
-    %>
-
-    <div class="label-block"
-         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+b1*(height+gap)+i*(height+gap)%>px; width:400px; height:100px;">
-        <table width="100%" border="0" cellspacing="0" cellpadding="0">
-            <tr>
-                <td><font face="Courier New, Courier, mono" size="2"><b><carlos:encode value='<%= StringUtils.noNull(request.getParameter("last_name")) %>' context="html"/>
-                    ,&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("first_name")) %>' context="html"/>&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("chart_no")) %>' context="html"/>
-                </b><br><carlos:encode value='<%= StringUtils.noNull(request.getParameter("address")) %>' context="html"/><br><carlos:encode value='<%= StringUtils.noNull(request.getParameter("city")) %>' context="html"/>
-                    ,&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("province")) %>' context="html"/>,&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("postal")) %>' context="html"/><br>
-                    <fmt:message key="demographic.demographiclabelprintsetting.msgHome"/>:&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("phone")) %>' context="html"/>
-                    <br><carlos:encode value='<%= StringUtils.noNull(request.getParameter("dob")) %>' context="html"/>&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("sex")) %>' context="html"/>
-                    <br><carlos:encode value='<%= StringUtils.noNull(request.getParameter("hin")) %>' context="html"/><br>
-                    <fmt:message key="demographic.demographiclabelprintsetting.msgBus"/>:<carlos:encode value='<%= StringUtils.noNull(request.getParameter("phone2")) %>' context="html"/>&nbsp;<fmt:message key="demographic.demographiclabelprintsetting.msgDr"/>&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("providername")) %>' context="html"/>
-                    <br>
-                </font></td>
-            </tr>
-        </table>
-    </div>
-    <%
-        }
-        for (int i = 0; i < b3; i++) {
-    %>
-
-    <div class="label-block"
-         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+(b1+b2)*(height+gap)+i*(height+gap)%>px; width:400px; height:100px;">
-        <table width="100%" border="0" cellspacing="0" cellpadding="0">
-            <tr>
-                <td><font face="Courier New, Courier, mono" size="2"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("last_name")) %>' context="html"/>
-                    ,&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("first_name")) %>' context="html"/><br><carlos:encode value='<%= StringUtils.noNull(request.getParameter("address")) %>' context="html"/>
-                    <br><carlos:encode value='<%= StringUtils.noNull(request.getParameter("city")) %>' context="html"/>,&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("province")) %>' context="html"/>
-                    ,&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("postal")) %>' context="html"/><br>
-                </font></td>
-            </tr>
-        </table>
-    </div>
-    <%
-        }
-        for (int i = 0; i < b4; i++) {
-    %>
-
-    <div class="label-block"
-         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+(b1+b2+b3)*(height+gap)+i*(height+gap)%>px; width:400px; height:100px;">
-        <table width="100%" border="0" cellspacing="0" cellpadding="0">
-            <tr>
-                <td><font face="Courier New, Courier, mono"
-                          size="2"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("first_name")) %>' context="html"/>&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("last_name")) %>' context="html"/>
-                    <br><carlos:encode value='<%= StringUtils.noNull(request.getParameter("address")) %>' context="html"/><br><carlos:encode value='<%= StringUtils.noNull(request.getParameter("city")) %>' context="html"/>
-                    ,&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("province")) %>' context="html"/>,&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("postal")) %>' context="html"/><br>
-                </font></td>
-            </tr>
-        </table>
-    </div>
-    <%
-        }
-        for (int i = 0; i < b5; i++) {
-    %>
-    <div class="label-block"
-         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+(b1+b2+b3+b4)*(height+gap)+i*(height+gap)%>px; width:400px; height:100px;">
-        <table width="100%" border="0" cellspacing="0" cellpadding="0">
-            <tr>
-                <td><font face="Courier New, Courier, mono"
-                          size="2"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("chart_no")) %>' context="html"/>&nbsp;&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("last_name")) %>' context="html"/>
-                    ,&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("first_name")) %>' context="html"/><br><carlos:encode value='<%= StringUtils.noNull(request.getParameter("address")) %>' context="html"/>
-                    <br><carlos:encode value='<%= StringUtils.noNull(request.getParameter("city")) %>' context="html"/>,&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("province")) %>' context="html"/>
-                    ,&nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("postal")) %>' context="html"/><br>
-                    <carlos:encode value='<%= StringUtils.noNull(request.getParameter("dob")) %>' context="html"/>&nbsp;&nbsp; <carlos:encode value='<%= StringUtils.noNull(request.getParameter("age")) %>' context="html"/>&nbsp;
-                    <carlos:encode value='<%= StringUtils.noNull(request.getParameter("sex")) %>' context="html"/> &nbsp;<carlos:encode value='<%= StringUtils.noNull(request.getParameter("hin")) %>' context="html"/><br>
-                    <carlos:encode value='<%= StringUtils.noNull(request.getParameter("phone")) %>' context="html"/>&nbsp;&nbsp; <carlos:encode value='<%= StringUtils.noNull(request.getParameter("phone2")) %>' context="html"/><br>
-                </font></td>
-            </tr>
-        </table>
-    </div>
-    <%
-        }
-    %>
-    <div class="print-controls">
-        <input type="button" value="<fmt:message key='global.btnPrint'/>" onClick="window.print();">
-        <input type="button" value="<fmt:message key='global.btnBack'/>"
-               onClick="history.go(-1);return false;">
-    </div>
-
-    </body>
+</c:forEach>
+<div class="print-controls">
+    <input type="button" value="${carlos:forHtmlAttribute(printLabel)}" data-on-click="print-page"/>
+    <input type="button" value="${carlos:forHtmlAttribute(backLabel)}" data-on-click="go-back"/>
+</div>
+</body>
 </html>

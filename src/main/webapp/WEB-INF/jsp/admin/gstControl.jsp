@@ -23,7 +23,7 @@
 <%--
   Page role: Renders `gstControl.jsp` for the administration area.
   Expected request model data includes: gstControlModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <!DOCTYPE html>
@@ -31,20 +31,21 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 
 <html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="admin.admin.manageGSTControl"/></title>
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     </head>
     <body>
 
     <h3><fmt:message key="admin.admin.manageGSTControl"/></h3>
 
-    <c:if test="${not empty actionErrors}">
+    <c:if test="${not empty fieldErrors}">
         <div class="alert alert-danger" role="alert" id="gstControlErrors">
-            <c:forEach var="error" items="${actionErrors}">
+            <c:forEach var="error" items="${fieldErrors.gstPercent}">
                 <p class="mb-0"><carlos:encode value="${error}" context="html"/></p>
             </c:forEach>
         </div>

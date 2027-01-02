@@ -36,236 +36,29 @@
 	- added advanced billing options.
  --%>
 
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_billing" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_billing");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-<%@page import="java.util.*" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>CARLOS Quick Billing</title>
-
-
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(oscar_context_path)}/css/bcbilling.css" type="text/css"
-          media="screen"/>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(oscar_context_path)}/css/quickBillingBC.css" type="text/css"
-          media="screen"/>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(oscar_context_path)}/library/jquery/jquery-ui-1.14.2.min.css"
-          type="text/css"/>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(oscar_context_path)}/library/flatpickr/flatpickr.min.css"
-          type="text/css"/>
-
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(oscar_context_path)}/css/jquery.ui.autocomplete.css"
-          type="text/css"/>
-    <style type="text/css">.ui-autocomplete-loading {
-        background: white url('images/ui-anim_basic_16x16.gif') right center no-repeat;
-    }
-    </style>
-    <script type="text/javascript" src="${carlos:forHtmlAttribute(oscar_context_path)}/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="${carlos:forHtmlAttribute(oscar_context_path)}/library/jquery/jquery-compat.js"></script>
-    <script type="text/javascript"
-            src="${carlos:forHtmlAttribute(oscar_context_path)}/library/jquery/jquery-ui-1.14.2.min.js"></script>
-    <script type="text/javascript"
-            src="${carlos:forHtmlAttribute(oscar_context_path)}/library/flatpickr/flatpickr.min.js"></script>
-
-    <script type="text/javascript">
-
-        $(document).ready(function () {
-
-            // prepare the document elements when the DOM is ready.
-            // cool moving stuff...
-            if (!${carlos:forJavaScript(quickBillingBC.isHeaderSet)}) {
-                $("#apeture").hide();
-                $("#toolBar").hide();
-                $("#inputList").hide();
-            }
-
-            if (${carlos:forJavaScript(quickBillingBC.isHeaderSet)}) {
-                // lock out the header.
-                $("#providers").attr("disabled", "disabled");
-                $("#visitLocation").attr("disabled", "disabled");
-                $("#visitDate").attr("disabled", "disabled");
-
-                //set focus back to patient name after each entry.
-                $("#ptName").focus();
-            }
-
-            if (${carlos:forJavaScript(not empty requestScope.saved)}) {
-                $("#saved").slideDown("fast");
-            }
-
-            // date picker function. Don't want it to run
-            // until other elements are chosen.
-            flatpickr('#visitDate', {
-                dateFormat: "d-m-Y",
-                allowInput: true,
-                onOpen: function (selectedDates, dateStr, instance) {
-                    if ($("#providers :selected").val() == "empty") {
-                        instance.close();
-                        alert("Select Billing Physician");
-                        $("#providers").focus();
-                    } else if ($("#visitLocation :selected").val() == "empty") {
-                        instance.close();
-                        alert("Select Service Location");
-                        $("#visitLocation").focus();
-                    }
-                },
-                onClose: function () {
-                    $("#apeture").slideDown("fast");
-
-                    if ($("#saved").is(":visible")) {
-                        $("#saved").slideUp("fast");
-                    }
-
-                    $("#ptName").focus();
-                }
-            });
-
-            // serialize for insertion into JSON
-            $.fn.serializeObject = function () {
-                var o = {};
-                var a = this.serializeArray();
-                $.each(a, function () {
-                    if (o[this.name] !== undefined) {
-                        if (!o[this.name].push) {
-                            o[this.name] = [o[this.name]];
-                        }
-                        o[this.name].push(this.value || '');
-                    } else {
-                        o[this.name] = this.value || '';
-                    }
-                });
-                return o;
-            };
-
-
-            // for adding patient to billing list. Also does error checking.
-            $("#addDemo").click(
-                function () {
-
-                    if (($("#ptNumber").val() == "") || ($("#ptNumber").val() == null)) {
-
-                        alert("Patient not in database.");
-                        $("#ptName").focus();
-                        return;
-
-                    } else if (($("#billingCode").val() == "") || ($("#billingCode").val() == null)) {
-
-                        alert("Billing Code missing.");
-                        $("#billingCode").focus();
-                        return;
-
-                    } else if (($("#dxCode1").val() == "") || ($("#dxCode1").val() == null)) {
-
-                        alert("DX code missing");
-                        $("#dxCode1").focus();
-                        return;
-
-                    } else if (
-                        ($("#halfBilling").val() == "") ||
-                        ($("#halfBilling").val() == null) ||
-                        ($("#halfBilling").val() <= 0) ||
-                        ($("#halfBilling").val() >= 3)
-                    ) {
-
-                        alert("Check unit value for accuracy.");
-                        $("#halfBilling").focus();
-                        return;
-
-                    } else {
-
-                        // The line goes in the form body: a browser keeps the address of every page,
-                        // also of a POST, in its history, and the line names the patient. The field is
-                        // disabled while the form is read, so a line left in it by Back is not included.
-                        var line = $("#quickBillingData").prop("disabled", true);
-                        line.val(JSON.stringify($(document.quickBillingForm).serializeObject())).prop("disabled", false);
-
-                        $("#quickBillingForm").attr("action", "${carlos:forJavaScript(oscar_context_path)}/quickBillingBC");
-                        $("#quickBillingForm").submit();
-
-                    }
-
-                });
-
-            // for incremental patient search
-            $("#ptName").autocomplete({
-                source: function (request, response) {
-                    $.ajax({
-                        url: "${carlos:forJavaScript(oscar_context_path)}/demographic/SearchDemographic",
-                        method: "POST",
-                        data: { query: request.term },
-                        dataType: "json",
-                        success: function (data) {
-                            response($.map(data.results, function (item) {
-                                if (item.status == "AC") {
-                                    return {
-                                        label: item.formattedName + " : " + item.fomattedDob,
-                                        value: item.formattedName,
-                                        id: item.demographicNo
-                                    }
-                                } else {
-                                    return;
-                                }
-                            }))
-                        }
-                    })
-                },
-                minLength: 2,
-                select: function (event, ui) {
-
-                    ui.item.id ?
-                        $("#ptNumber").val(ui.item.id)
-                        :
-                        alert("No demographic number!")
-                    ;
-
-                },
-                open: function () {
-                    $(this).removeClass("ui-corner-all").addClass("ui-corner-top");
-                },
-                close: function () {
-                    $(this).removeClass("ui-corner-top").addClass("ui-corner-all");
-                }
-
-            });
-
-        }); // end document ready
-
-
-        // removes an entry from the add invoice list.
-        function removeBill(bill) {
-
-            var path = "${carlos:forJavaScript(oscar_context_path)}/quickBillingBC";
-            var data = "?remove=" + bill;
-
-            // The action reads a posted line first; one left in the form by Back must not be added again.
-            $("#quickBillingData").prop("disabled", true);
-            $("#quickBillingForm").attr("action", path + data);
-            $("#quickBillingForm").submit();
-
-        }
-
-    </script>
-
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:stylesheet href="/css/bcbilling.css"/>
+    <carlos:stylesheet href="/css/quickBillingBC.css"/>
+    <carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css"/>
+    <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css"/>
+    <carlos:stylesheet href="/css/jquery.ui.autocomplete.css"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-ui-1.14.2.min.js" defer="defer"/>
+    <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
+    <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/quickBillingBC.js" defer="defer"/>
 </head>
 <body id="quickBilling">
 
@@ -273,236 +66,120 @@
     <h1>BC MSP Quick Billing</h1>
 </div>
 
-<form action="${carlos:forHtmlAttribute(oscar_context_path)}/saveQuickBillingBC"
-      id="quickBillingForm"
-      name="quickBillingForm"
-      method="POST"
-      class="bgLightLilac">
-    <input type="hidden" id="quickBillingData" name="data" disabled="disabled"/>
-
-    <div id="saved" style="display:none;" role="status">
-        <c:choose>
-            <c:when test="${requestScope.saveFailed}">
-                <fmt:message key="billing.bc.quickBilling.msgSaveFailed" var="saveFailedMessage"/>
-                ${carlos:forHtml(saveFailedMessage)}
-                <c:if test="${not empty requestScope.unsavedBills}">
-                    <fmt:message key="billing.bc.quickBilling.msgNotSaved" var="notSavedMessage">
-                        <fmt:param value="${requestScope.unsavedBills}"/>
-                    </fmt:message>
-                    ${carlos:forHtml(notSavedMessage)}
-                </c:if>
-            </c:when>
-            <c:otherwise>${carlos:forHtml(requestScope.saved)} Invoice(s) Saved</c:otherwise>
-        </c:choose>
+<c:if test="${not empty page.saved}">
+    <div id="saved" role="status"><carlos:encode value="${page.saved}"/> Invoice(s) Saved</div>
+</c:if>
+<c:if test="${not empty page.problems}">
+    <div id="problems" class="errorStyle" role="alert">
+        <c:forEach items="${page.problems}" var="problem"><p><carlos:encode value="${problem}"/></p></c:forEach>
     </div>
+</c:if>
 
-    <c:if test="${requestScope.patientNotFound}">
-        <fmt:message key="billing.bc.quickBilling.msgPatientNotFound" var="patientNotFoundMessage"/>
-        <div id="patientNotFound" role="alert">${carlos:forHtml(patientNotFoundMessage)}</div>
-    </c:if>
-    <c:if test="${not empty requestScope.codeWithoutPrice}">
-        <fmt:message key="oscar.billing.CA.BC.billingBC.error.codeWithoutPrice" var="codeWithoutPriceMessage">
-            <fmt:param value="${requestScope.codeWithoutPrice}"/>
-        </fmt:message>
-        <div id="codeWithoutPrice" role="alert">${carlos:forHtml(codeWithoutPriceMessage)}</div>
-    </c:if>
-
+<fmt:message key="billing.bc.quickBilling.msgChoosePatient" var="choosePatient"/>
+<fmt:message key="billing.bc.quickBilling.msgSearchFailed" var="searchFailed"/>
+<form action="${pageContext.request.contextPath}/quickBillingBCAddBill" id="quickBillingForm" method="post" class="bgLightLilac"
+      data-start="quickBilling" data-on-submit="quickBilling.sendOnce"
+      data-search-address="${pageContext.request.contextPath}/demographic/SearchDemographic"
+      data-choose-patient="${carlos:forHtmlAttribute(choosePatient)}" data-search-failed="${carlos:forHtmlAttribute(searchFailed)}">
     <div id="header" class="bgLilac">
         <ul>
             <li>
-                <fmt:message key="billing.provider.billProvider"/>
-
-                <select id="providers" name="provider">
-                    <option value="empty">- Select Provider -</option>
-                    <c:forEach var="provider" items="${ quickBillingBC.providerList }">
-
-                        <c:if test="${not empty provider.ohipNo}">
-
-                            <option value="${carlos:forHtmlAttribute(provider.id)}"
-                                    id="${carlos:forHtmlAttribute(provider.id)}"
-                                    <c:if test="${provider.id eq quickBillingBC.billingProviderNo}">
-                                        selected="selected"
-                                    </c:if> >
-
-                                ${carlos:forHtml(provider.firstName)}
-                                ${carlos:forHtml(provider.lastName)}
-                            </option>
-
-                        </c:if>
+                <label for="providers"><fmt:message key="billing.provider.billProvider"/></label>
+                <select id="providers" name="provider" required ${page.locked ? 'disabled' : ''}>
+                    <option value="">- Select Provider -</option>
+                    <c:forEach items="${page.providers}" var="choice">
+                        <option value="${carlos:forHtmlAttribute(choice.value)}" ${choice.value eq page.provider ? 'selected' : ''}><carlos:encode value="${choice.name}"/></option>
                     </c:forEach>
                 </select>
             </li>
-
-            <li>Service Location
-                <select id="visitLocation" name="visitLocation">
-                    <option value="empty">- Service Location -</option>
-
-                    <c:forEach var="visitType" items="${ quickBillingBC.billingVisitTypes }" varStatus="loop">
-
-                        <option value="${carlos:forHtmlAttribute(visitType.visitType)}"
-                                id="${carlos:forHtmlAttribute(visitType.visitType)}"
-                                <c:if test="${quickBillingBC.visitLocation eq visitType.visitType}">
-                                    selected="selected"
-                                </c:if> >
-
-                            ${carlos:forHtml(visitType.displayName)}
-
-                        </option>
-
-                    </c:forEach>
-
-                </select>
-            </li>
-
             <li>
-                Visit Date
-                <input type="text"
-                       id="visitDate"
-                       name="visitDate"
-                       size="10"
-                       maxlength="10"
-                       value="${carlos:forHtmlAttribute(quickBillingBC.serviceDate)}"/>
+                <label for="visitLocation">Service Location</label>
+                <select id="visitLocation" name="visitLocation" required ${page.locked ? 'disabled' : ''}>
+                    <option value="">- Service Location -</option>
+                    <c:forEach items="${page.locations}" var="choice">
+                        <option value="${carlos:forHtmlAttribute(choice.value)}" ${choice.value eq page.location ? 'selected' : ''}><carlos:encode value="${choice.name}"/></option>
+                    </c:forEach>
+                </select>
+            </li>
+            <li>
+                <label for="visitDate">Visit Date</label>
+                <input type="text" id="visitDate" name="visitDate" size="10" maxlength="10" required ${page.locked ? 'disabled' : ''}
+                       value="${carlos:forHtmlAttribute(page.date)}"/>
             </li>
         </ul>
     </div>
 
-    <div id="apeture">
+    <div id="apeture" ${page.locked or not empty page.typed ? '' : 'hidden'}>
         <div id="ptInput">
             <ul>
-
                 <li>
-                    Pt. Name (last, first)
-                    <input id="ptName" name="ptName" type="text" size="30" maxlength="60"/>
-                    <input type="hidden" id="ptNumber" name="ptNumber"/>
+                    <label for="ptName">Pt. Name (last, first)</label>
+                    <input type="text" id="ptName" name="ptName" size="30" maxlength="60" autocomplete="off" required
+                           value="${carlos:forHtmlAttribute(page.typed.ptName)}"/>
+                    <input type="hidden" id="ptNumber" name="ptNumber" value="${carlos:forHtmlAttribute(page.typed.ptNumber)}"/>
+                    <output id="searchProblem"></output>
                 </li>
-
-                <li>Billing Code
-                    <input type="text" id="billingCode" name="billingCode" size="5" maxlength="6"/>
+                <li>
+                    <label for="billingCode">Billing Code</label>
+                    <input type="text" id="billingCode" name="billingCode" size="5" maxlength="6" required pattern=".*\S.*"
+                           value="${carlos:forHtmlAttribute(page.typed.billingCode)}"/>
                 </li>
-
-                <li>Unit <input type="text" id="halfBilling" name="halfBilling" value="1.0" size="3" maxlength="3"/>
+                <li>
+                    <label for="halfBilling">Unit</label>
+                    <input type="text" id="halfBilling" name="halfBilling" size="3" maxlength="3" required
+                           pattern="[12](\.\d?)?|0?\.(\d?[1-9]|[1-9]0)" title="0.1 - 2.9"
+                           value="${empty page.typed ? '1.0' : carlos:forHtmlAttribute(page.typed.halfBilling)}"/>
                 </li>
-
-                <li>DX Code <input type="text" id="dxCode1" name="dxCode1" size="4" maxlength="6"/></li>
-
-                <li><input type="button" id="addDemo" name="addDemo" value="add"/></li>
-
+                <li>
+                    <label for="dxCode1">DX Code</label>
+                    <input type="text" id="dxCode1" name="dxCode1" size="4" maxlength="6" required pattern=".*\S.*"
+                           value="${carlos:forHtmlAttribute(page.typed.dxCode1)}"/>
+                </li>
+                <li><button type="submit" id="addDemo">add</button></li>
             </ul>
-
         </div>
 
-        <div id="inputList">
-            <table>
-                <tr>
-                    <th colspan="5">
-
-                        <span id="tableDate">${carlos:forHtml(quickBillingBC.serviceDate)}</span>
-                        <span id="tableName">${carlos:forHtml(quickBillingBC.billingProvider)}</span>
-
-                    </th>
-                </tr>
-
-                <tr class="bgLilac">
-                    <th>HIN</th>
-                    <th>Pt.Name</th>
-                    <th>Service</th>
-                    <th>Total</th>
-                    <th></th>
-                </tr>
-
-                <c:forEach var="billData" items="${quickBillingBC.billingData}" varStatus="loop">
-
-                    <c:set value="noErrorStyle" var="classStyle"/>
-
-                    <%--
-                        Check each value for errors
-                        Errors are still displayed for review. The styling is changed to
-                        indicate a possible error.
-                    --%>
-
-                    <c:choose>
-                        <c:when test="${empty billData.patientPHN}">
-                            <c:set value="HIN not found!" var="hin" scope="page"/>
-                            <c:set var="classStyle" value="errorStyle"/>
-                        </c:when>
-                        <c:otherwise>
-                            <c:set value="${billData.patientPHN}" var="hin" scope="page"/>
-                            <c:set var="classStyle" value="noErrorStyle"/>
-                        </c:otherwise>
-                    </c:choose>
-
+        <c:if test="${page.locked}">
+            <div id="inputList">
+                <table>
                     <tr>
-                        <td class="${carlos:forHtmlAttribute(classStyle)}">
-                            ${carlos:forHtml(pageScope.hin)}
-                        </td>
-                        <td>
-                            ${carlos:forHtml(billData.patientLastName)},
-                            ${carlos:forHtml(billData.patientFirstName)}
-                        </td>
-
-                        <c:forEach var="billItem" items="${billData.billItem}">
-
-                            <c:choose>
-                                <c:when test="${empty billItem.description}">
-                                    <c:set value="Billing Code Not Found" var="servicecode" scope="page"/>
-                                    <c:set var="classStyle" value="errorStyle"/>
-                                </c:when>
-                                <c:otherwise>
-                                    <c:set value="${billItem.description}" var="servicecode" scope="page"/>
-                                    <c:set var="classStyle" value="noErrorStyle"/>
-                                </c:otherwise>
-                            </c:choose>
-
-                            <td class="${carlos:forHtmlAttribute(classStyle)}">
-
-                                ${carlos:forHtml(billItem.serviceCode)}:
-                                ${carlos:forHtml(pageScope.servicecode)}
-
-                            </td>
-
-                        </c:forEach>
-
-                        <c:choose>
-                            <c:when test="${billData.grandtotal <= '0.00'}">
-                                <c:set var="classStyle" value="errorStyle"/>
-                            </c:when>
-                            <c:otherwise>
-                                <c:set var="classStyle" value="noErrorStyle"/>
-                            </c:otherwise>
-                        </c:choose>
-
-                        <td class="${carlos:forHtmlAttribute(classStyle)}">
-
-                            <fmt:formatNumber type="currency"
-                                              groupingUsed="true"
-                                              minFractionDigits="2"
-                                              currencySymbol="$"
-                                              value="${billData.grandtotal}"/>
-
-                        </td>
-
-                        <td>
-
-                            <a id="removeBill"
-                               onclick="javascript:removeBill('${carlos:forJavaScript(loop.index)}')">
-                                remove
-                            </a>
-
-                        </td>
-                        <td>
-                            ${carlos:forHtml(billItem.status)}
-                        </td>
+                        <th colspan="5" scope="colgroup">
+                            <span id="tableDate"><carlos:encode value="${page.date}"/></span>
+                            <span id="tableName"><carlos:encode value="${page.providerName}"/></span>
+                        </th>
                     </tr>
-
-                </c:forEach>
-            </table>
+                    <tr class="bgLilac">
+                        <th scope="col">HIN</th>
+                        <th scope="col">Pt.Name</th>
+                        <th scope="col">Service</th>
+                        <th scope="col">Total</th>
+                        <td></td>
+                    </tr>
+                    <%-- What looks like a mistake is marked, and the bill can still be sent. --%>
+                    <c:forEach items="${page.bills}" var="bill">
+                        <tr>
+                            <td class="${empty bill.healthNumber ? 'errorStyle' : 'noErrorStyle'}"><carlos:encode value="${empty bill.healthNumber ? 'HIN not found!' : bill.healthNumber}"/></td>
+                            <td><carlos:encode value="${bill.patient}"/></td>
+                            <c:forEach items="${bill.services}" var="service">
+                                <td class="${empty service.description ? 'errorStyle' : 'noErrorStyle'}"><carlos:encode value="${service.code}"/>:
+                                    <carlos:encode value="${empty service.description ? 'Billing Code Not Found' : service.description}"/></td>
+                            </c:forEach>
+                            <td class="${bill.worthless ? 'errorStyle' : 'noErrorStyle'}"><fmt:formatNumber type="currency" currencySymbol="$" minFractionDigits="2" value="${bill.total}"/></td>
+                            <td><button type="submit" form="removeBill" name="bill" value="${carlos:forHtmlAttribute(bill.number)}" class="link-button">remove</button></td>
+                        </tr>
+                    </c:forEach>
+                </table>
+            </div>
+        </c:if>
+    </div>
+    <c:if test="${page.locked}">
+        <div id="toolBar" class="bgLilac">
+            <button type="submit" form="saveBills" id="submitList">Submit</button>
+            <button type="button" id="cancelTrans" data-on-click="close-window">Cancel</button>
         </div>
-    </div>
-    <div id="toolBar" class="bgLilac">
-        <%-- Disabled on the first click so a double click sends one save; the server also saves each bill once. --%>
-        <input type="button" id="submitList" name="submitList" value="Submit" onclick="this.disabled = true; this.form.submit();"/>
-        <input type="button" id="cancelTrans" name="cancelTrans" value="Cancel" onclick="javascript:window.close();"/>
-    </div>
+    </c:if>
 </form>
+<form id="removeBill" action="${pageContext.request.contextPath}/quickBillingBCRemoveBill" method="post"></form>
+<form id="saveBills" action="${pageContext.request.contextPath}/saveQuickBillingBC" method="post" data-on-submit="quickBilling.sendOnce"></form>
 </body>
 </html>

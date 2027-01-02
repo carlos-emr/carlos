@@ -22,79 +22,29 @@
 --%>
 <%--
   Purpose: Supports endYearStatement in the Ontario billing workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<!DOCTYPE html>
 <%@ page language="java" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri='jakarta.tags.core' prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="admin.admin.endYearStatement"/></title>
 
-    <script src="${pageContext.request.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js"></script>
+    <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+    <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/endYearStatement.js" defer="defer"/>
 
-    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-    <link href="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.css" rel="stylesheet" type="text/css">
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/fontawesome-all.min.css">
-
-    <script type="text/javascript">
-        function popupPage(vheight, vwidth, varpage) { //open a new popup window
-            var page = String(varpage).trim();
-            // Security: block dangerous URI schemes to prevent XSS via window.location assignment
-            if (/^(?:javascript|data|vbscript)\s*:/i.test(page)) { console.error('popupPage: blocked dangerous protocol'); return; }
-            windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0";//360,680
-            window.location = page;
-        }
-
-        function demographicSearch() {
-            var search_param = document.getElementById('nameForlooksOnly').value;
-            var url = '${pageContext.request.contextPath}/demographic/ViewDemographicSearch2ReportResults';
-            url += '?originalpage=' + encodeURIComponent('${pageContext.request.contextPath}/billing/CA/ON/endYearStatement/demosearch');
-            url += '&search_mode=search_name';
-            url += '&orderby=last_name, first_name';
-            url += '&limit1=0&limit2=5';
-            url += '&keyword=' + encodeURIComponent(search_param);
-            popupPage(700, 1000, url, 'master');
-            return false;
-        }
-
-        function refresh() {
-            var u = self.location.href;
-            if (u.lastIndexOf("view=1") > 0) {
-                self.location.href = u.substring(0, u.lastIndexOf("view=1")) + "view=0" + u.substring(u.lastIndexOf("view=1") + 6);
-            } else {
-                history.go(0);
-            }
-        }
-
-        function calToday(field) {
-            var calDate = new Date();
-            varMonth = calDate.getMonth() + 1;
-            varMonth = varMonth > 9 ? varMonth : ("0" + varMonth);
-            varDate = calDate.getDate() > 9 ? calDate.getDate() : ("0" + calDate.getDate());
-            field.value = calDate.getFullYear() + '-' + (varMonth) + '-' + varDate;
-        }
-
-        function validateFields() {
-            if (document.getElementById('nameForlooksOnly').value == '') {
-                alert('Please select a valid patient for this report.');
-                return false;
-            }
-            return true;
-
-        }
-
-        //-->
-
-
-    </script>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css" type="text/css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
 
     <style>
         .card-body {
@@ -120,7 +70,7 @@
                 <div class="input-group">
                     <input class="form-control" id="nameForlooksOnly" type="text"
                            value="${carlos:forHtmlAttribute(not empty patientNameDisplay ? patientNameDisplay : (not empty requestScope.summary.patientName ? requestScope.summary.patientName : ''))}">
-                    <button class="btn btn-primary" type="button" value="Search" onclick="demographicSearch()"><i
+                    <button class="btn btn-primary" type="button" value="Search" data-on-click="billing.endYearStatement.searchPatient"><i
                             class="fa-solid fa-magnifying-glass"></i></button>
                 </div>
             </div>
@@ -163,7 +113,7 @@
 
             <div class="col-md-10">
                 <input class="btn btn-secondary" type="submit" value="Create Statement"
-                       onclick="return validateFields();">
+                       data-on-click="billing.endYearStatement.validate">
 
                 <input class="btn btn-secondary" type="submit" value="Print PDF"
                        formaction="${pageContext.request.contextPath}/billing/CA/ON/endYearStatement/pdf"
@@ -177,11 +127,7 @@
         <div style="color:red">
             <c:if test="${not empty actionErrors}">
                 <div class="action-errors">
-                    <ul>
-                        <c:forEach var="err" items="${actionErrors}">
-                            <li><carlos:encode value='${err}' context='html'/></li>
-                        </c:forEach>
-                    </ul>
+                    <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
                 </div>
             </c:if>
         </div>
@@ -266,10 +212,8 @@
 
 
 </div><!--container-->
+<div id="endYearStatementConfig" hidden
+     data-start="billing.endYearStatement"
+     data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"></div>
 </body>
-<script type="text/javascript">
-    flatpickr("#fromDateParam", {dateFormat: "Y-m-d", allowInput: true});
-    flatpickr("#toDateParam", {dateFormat: "Y-m-d", allowInput: true});
-
-</script>
 </html>

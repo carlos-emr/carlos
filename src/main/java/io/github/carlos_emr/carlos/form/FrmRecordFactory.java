@@ -33,152 +33,123 @@ package io.github.carlos_emr.carlos.form;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
+import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.Set;
+import java.util.TreeSet;
 
+/**
+ * Factory for the active legacy {@link FrmRecord} implementations.
+ *
+ * <p>Only the three retained built-in clinical forms are instantiated directly through an explicit
+ * {@code switch} without reflection. Retired form class suffixes remain listed in
+ * {@link #RETIRED_FORM_CLASSES} so save endpoints can distinguish retired forms from unknown
+ * names and return a clear explanation.</p>
+ *
+ * @since 2002-01-01
+ */
 public class FrmRecordFactory {
 
     /**
-     * Whitelist of permitted form class name suffixes (the segment between "Frm" and "Record").
-     *
-     * <p>Only names present in this set may be instantiated via reflection. Any user-supplied
-     * {@code form_class} value that is not on this list is rejected before {@code Class.forName()}
-     * is ever called, preventing unsafe reflective class instantiation (CWE-470).</p>
-     *
-     * <p>When a new {@code Frm*Record} class is added to the codebase, its name suffix must
-     * also be added here. Growth 0-36, the {@link RehabStudyForms} questionnaires, and the
-     * fifteen retired {@link ClinicalForms} records keep their names here although no
-     * {@code Frm*Record} class backs them any more.</p>
+     * Whitelist of active form class name suffixes (the segment between "Frm" and "Record").
      */
-    public static final Set<String> ALLOWED_FORM_CLASSES;
+    public static final Set<String> ALLOWED_FORM_CLASSES = Set.of(
+            "CounsellorAssessment",
+            "DischargeSummary",
+            "ReceptionAssessment"
+    );
 
-    static {
-        Set<String> allowed = new HashSet<>();
-        allowed.add("2MinWalk");
-        allowed.add("AdfV2");
-        allowed.add("Alpha");
-        allowed.add("Annual");
-        allowed.add("AnnualV2");
-        allowed.add("BCAR");
-        allowed.add("BCAR2007");
-        allowed.add("BCAR2012");
-        allowed.add("BCAR2020");
-        allowed.add("BCBirthSumMo2008");
-        allowed.add("BCBrithSumMo");
-        allowed.add("BCClientChartChecklist");
-        allowed.add("BCHP");
-        allowed.add("BCINR");
-        allowed.add("BCNewBorn");
-        allowed.add("BCNewBorn2008");
-        allowed.add("CESD");
-        allowed.add("Caregiver");
-        allowed.add("Consultant");
-        allowed.add("CostQuestionnaire");
-        allowed.add("Counseling");
-        allowed.add("CounsellorAssessment");
-        allowed.add("DischargeSummary");
-        allowed.add("Falls");
-        allowed.add("GripStrength");
-        allowed.add("Growth0_36");
-        allowed.add("GrowthChart");
-        allowed.add("HomeFalls");
-        allowed.add("ImmunAllergy");
-        allowed.add("IntakeInfo");
-        allowed.add("InternetAccess");
-        allowed.add("Invoice");
-        allowed.add("LabReq");
-        allowed.add("LabReq07");
-        allowed.add("LabReq10");
-        allowed.add("LateLifeFDIDisability");
-        allowed.add("LateLifeFDIFunction");
-        allowed.add("MMSE");
-        allowed.add("MentalHealth");
-        allowed.add("MentalHealthForm1");
-        allowed.add("MentalHealthForm14");
-        allowed.add("MentalHealthForm42");
-        allowed.add("PalliativeCare");
-        allowed.add("PeriMenopausal");
-        allowed.add("PositionHazard");
-        allowed.add("ReceptionAssessment");
-        allowed.add("RhImmuneGlobulin");
-        allowed.add("SF36");
-        allowed.add("SF36Caregiver");
-        allowed.add("SatisfactionScale");
-        allowed.add("SelfAdministered");
-        allowed.add("SelfAssessment");
-        allowed.add("SelfEfficacy");
-        allowed.add("SelfManagement");
-        allowed.add("TreatmentPref");
-        allowed.add("chf");
-        ALLOWED_FORM_CLASSES = Collections.unmodifiableSet(allowed);
+    /**
+     * Retired legacy form class name suffixes retained so stale save submissions receive an
+     * explanation via {@code RemovedForms} instead of a bare 400 error.
+     */
+    public static final Set<String> RETIRED_FORM_CLASSES =
+            Collections.unmodifiableSortedSet(new TreeSet<>(Arrays.asList(
+                    "2MinWalk",
+                    "AdfV2",
+                    "Alpha",
+                    "Annual",
+                    "AnnualV2",
+                    "BCAR",
+                    "BCAR2007",
+                    "BCAR2012",
+                    "BCAR2020",
+                    "BCBirthSumMo2008",
+                    "BCBrithSumMo",
+                    "BCClientChartChecklist",
+                    "BCHP",
+                    "BCINR",
+                    "BCNewBorn",
+                    "BCNewBorn2008",
+                    "CESD",
+                    "Caregiver",
+                    "Consultant",
+                    "CostQuestionnaire",
+                    "Counseling",
+                    "Falls",
+                    "GripStrength",
+                    "Growth0_36",
+                    "GrowthChart",
+                    "HomeFalls",
+                    "ImmunAllergy",
+                    "IntakeInfo",
+                    "InternetAccess",
+                    "Invoice",
+                    "LabReq",
+                    "LabReq07",
+                    "LabReq10",
+                    "LateLifeFDIDisability",
+                    "LateLifeFDIFunction",
+                    "MMSE",
+                    "MentalHealth",
+                    "MentalHealthForm1",
+                    "MentalHealthForm14",
+                    "MentalHealthForm42",
+                    "PalliativeCare",
+                    "PeriMenopausal",
+                    "PositionHazard",
+                    "RhImmuneGlobulin",
+                    "SF36",
+                    "SF36Caregiver",
+                    "SatisfactionScale",
+                    "SelfAdministered",
+                    "SelfAssessment",
+                    "SelfEfficacy",
+                    "SelfManagement",
+                    "TreatmentPref",
+                    "chf"
+            )));
+
+    /**
+     * Returns whether {@code which} identifies a retired legacy form class suffix.
+     *
+     * @param which String candidate form class suffix; may be {@code null}
+     * @return boolean {@code true} if {@code which} is in {@link #RETIRED_FORM_CLASSES}
+     */
+    public static boolean isRetired(String which) {
+        return which != null && RETIRED_FORM_CLASSES.contains(which);
     }
 
     /**
      * Instantiates the {@link FrmRecord} subclass identified by {@code which}.
      *
      * <p>{@code which} must be a member of {@link #ALLOWED_FORM_CLASSES}; any other value
-     * (including {@code null}) is rejected and {@code null} is returned. This prevents
-     * user-controlled input from being used for arbitrary reflective class instantiation.</p>
+     * (including {@code null} and retired names) is rejected and {@code null} is returned.</p>
      *
-     * @param which the form class name suffix (the part between "Frm" and "Record")
-     * @return the instantiated {@link FrmRecord}, or {@code null} if {@code which} is not
-     *         on the whitelist or if instantiation fails
+     * @param which String the form class name suffix (the part between "Frm" and "Record")
+     * @return FrmRecord the instantiated record, or {@code null} if {@code which} is not active
      */
-    @SuppressWarnings({"rawtypes", "deprecation"})
+    @SuppressWarnings("rawtypes")
     public FrmRecord factory(String which) {
-
         if (which == null || !ALLOWED_FORM_CLASSES.contains(which)) {
             MiscUtils.getLogger().warn("Rejected disallowed form class name: {}", LogSafe.sanitize(which));
             return null;
         }
-
-        if ("Growth0_36".equals(which)) {
-            return new Growth0To36Form();
-        }
-
-        // The 2004 rehabilitation-study questionnaires keep their form_class names; their
-        // Frm*Record classes were replaced by one JPA-backed router entry (issue #5693).
-        var rehabStudyForm = RehabStudyForms.forFormClass(which);
-        if (rehabStudyForm.isPresent()) {
-            return new RehabStudyForm(rehabStudyForm.get());
-        }
-
-        // Migrated single-table clinical forms route directly to their JPA-backed entries
-        // without reflection (issue #5693).
-        var clinicalForm = ClinicalForms.forFormClass(which);
-        if (clinicalForm.isPresent()) {
-            return instantiateClinicalForm(clinicalForm.get());
-        }
-
-        // Build the full class name from the whitelisted form name.
-        String fullName = "io.github.carlos_emr.carlos.form.Frm" + which + "Record";
-        FrmRecord myClass = null;
-
-        try {
-            Class classDefinition = Class.forName(fullName);
-            myClass = (FrmRecord) classDefinition.newInstance();
-        } catch (InstantiationException e) {
-            MiscUtils.getLogger().debug("debug", e);
-        } catch (IllegalAccessException e) {
-            MiscUtils.getLogger().debug("debug", e);
-        } catch (ClassNotFoundException e) {
-            MiscUtils.getLogger().debug("debug", e);
-        }
-
-        return myClass;
-    }
-
-    private static FrmRecord instantiateClinicalForm(ClinicalFormType<?> type) {
-        return switch (type.formClass()) {
-            case "chf" -> new FrmchfRecord();
-            case "Consultant" -> new FrmConsultantRecord();
+        return switch (which) {
+            case "CounsellorAssessment" -> new FrmCounsellorAssessmentRecord();
             case "DischargeSummary" -> new FrmDischargeSummaryRecord();
-            case "MentalHealth" -> new FrmMentalHealthRecord();
-            case "MentalHealthForm1" -> new FrmMentalHealthForm1Record();
-            case "MentalHealthForm14" -> new FrmMentalHealthForm14Record();
-            case "MentalHealthForm42" -> new FrmMentalHealthForm42Record();
-            default -> new ClinicalForm(type);
+            case "ReceptionAssessment" -> new ClinicalForm(ClinicalForms.RECEPTION_ASSESSMENT);
+            default -> null;
         };
     }
 }

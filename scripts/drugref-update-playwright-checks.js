@@ -28,7 +28,7 @@
  * reloaded by hand. Nothing in the suite drove this page. This check pins:
  *
  *   1. The page reaches DrugRef: the verify probe answers a real date/version.
- *   2. The status relay (method=status) answers JSON with a `state`, so the
+ *   2. The status relay (/rx/drugrefUpdateStatus) answers JSON with a `state`, so the
  *      page can tell "running" from "died". UNAVAILABLE is accepted only when
  *      DRUGREF_UPDATE_REQUIRE_STATUS is not "true" (a DrugRef build older than
  *      getUpdateStatus); the packaged deployment must answer a real state.
@@ -113,12 +113,13 @@ assert(Number.isInteger(timeoutSec) && timeoutSec > 0 && timeoutSec <= 86400, `D
 
 // Context-relative: BASE_URL carries the webapp context (/carlos), and the page's own
 // calls are made against it.
-const ENDPOINT = `${config.baseUrl.pathname.replace(/\/$/, '')}/rx/updateDrugrefDB`;
+const RX_PATH = `${config.baseUrl.pathname.replace(/\/$/, '')}/rx`;
+const VERSION = `${RX_PATH}/drugrefVersion`;
+const STATUS = `${RX_PATH}/drugrefUpdateStatus`;
+const START = `${RX_PATH}/startDrugrefUpdate`;
 
-function postedMethod(response) {
-  const body = response.request().postData() || '';
-  const match = /(?:^|&)method=([^&]*)/.exec(body);
-  return match ? decodeURIComponent(match[1]) : '';
+function answers(response, address) {
+  return new URL(response.url()).pathname === address;
 }
 
 async function checkMissingChart(context, recorder) {
@@ -150,7 +151,8 @@ async function prescribingPatient(page, baseUrl) {
   const results = page.locator('#patientResults');
   assert(await results.isVisible(), 'Patient Search results table is missing');
   if (!await results.locator('td.demoIdSearch').count()) return null;
-  const row = results.locator('tr:has(button.rxBtn)').first();
+  // During package upgrades Patient Search on beta10 still renders Rx as a link.
+  const row = results.locator('tr:has(button.rxBtn, a.rxBtn)').first();
   assert(await row.count(), 'Patient Search returned charts without prescribing access');
   const id = (await row.locator('td.demoIdSearch').innerText()).trim();
   assert(/^[1-9]\d*$/.test(id), 'Patient Search returned an invalid demographic number');
@@ -174,7 +176,7 @@ async function searchDrugs(context, config, recorder, demographicNo, term, label
     const searchBox = rxPage.locator('#searchString');
     await searchBox.waitFor({ state: 'visible', timeout: 20000 });
     const [searchResponse] = await Promise.all([
-      rxPage.waitForResponse((r) => r.url().includes('/rx/searchDrug') && r.request().method() === 'POST', { timeout: 60000 }),
+      rxPage.waitForResponse((r) => r.url().includes('/rx/searchDrugSuggestions') && r.request().method() === 'POST', { timeout: 60000 }),
       searchBox.pressSequentially(term, { delay: 120 }),
     ]);
     assert(searchResponse.ok(), `${label}: search returned HTTP ${searchResponse.status()}`);
@@ -186,24 +188,11 @@ async function searchDrugs(context, config, recorder, demographicNo, term, label
 }
 
 async function callStatus(page) {
-  // Same call the page makes, through the page's own session and CSRF token.
-  return page.evaluate(async (endpoint) => {
-    const token = (document.querySelector('input[name="CSRF-TOKEN"]') || {}).value || '';
-    const body = new URLSearchParams();
-    body.append('method', 'status');
-    body.append('CSRF-TOKEN', token);
-    const r = await fetch(endpoint, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'CSRF-TOKEN': token,
-        'X-Requested-With': 'XMLHttpRequest',
-      },
-      body: body.toString(),
-    });
+  // Same call the page makes, through the page's own session.
+  return page.evaluate(async (address) => {
+    const r = await fetch(address, { cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
     return { status: r.status, contentType: r.headers.get('content-type') || '', text: await r.text() };
-  }, ENDPOINT);
+  }, STATUS);
 }
 
 async function checkRollbackFailureDisplay(context, recorder) {
@@ -214,30 +203,23 @@ async function checkRollbackFailureDisplay(context, recorder) {
   let interceptedStatus = 0;
   let attemptedUpdates = 0;
   try {
-    // Intercept only this page's exact relay. Verify remains a live read, and
-    // the mutation is blocked even if a future page regression tries to start it.
-    await page.route(
-      (url) => url.origin === config.baseUrl.origin && url.pathname === ENDPOINT,
-      async (route) => {
-        const method = new URLSearchParams(route.request().postData() || '').get('method');
-        if (method === 'updateDB') {
-          attemptedUpdates += 1;
-          await route.abort('blockedbyclient');
-        } else if (method === 'status') {
-          interceptedStatus += 1;
-          await route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({
-              state: 'FAILED', step: 'importing DPD data', message,
-              startedAt: '', finishedAt: '', lastUpdate: '',
-            }),
-          });
-        } else {
-          await route.continue();
-        }
-      },
-    );
+    // The version remains a live read. The start of an update is blocked even if
+    // a future page regression tries it.
+    await page.route((url) => url.origin === config.baseUrl.origin && url.pathname === START, async (route) => {
+      attemptedUpdates += 1;
+      await route.abort('blockedbyclient');
+    });
+    await page.route((url) => url.origin === config.baseUrl.origin && url.pathname === STATUS, async (route) => {
+      interceptedStatus += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          state: 'FAILED', step: 'importing DPD data', message,
+          startedAt: '', finishedAt: '', lastUpdate: '',
+        }),
+      });
+    });
     await gotoApp(page, config.baseUrl, '/admin/ViewUpdateDrugref');
     await assertNotErrorPage(page, 'DrugRef rollback failure page');
     await page.waitForFunction(
@@ -267,38 +249,48 @@ async function checkUncertainUpdateResponse(context) {
     let attempts = 0;
     try {
       await page.route(
-        url => url.origin === config.baseUrl.origin && url.pathname === ENDPOINT,
+        url => url.origin === config.baseUrl.origin && [VERSION, STATUS, START].includes(url.pathname),
         async route => {
-          const method = new URLSearchParams(route.request().postData() || '').get('method');
-          if (method === 'updateDB') {
+          const address = new URL(route.request().url()).pathname;
+          if (address === START) {
             attempts++;
             if (failure === 'transport') return route.abort('connectionreset');
             return route.fulfill({ status: 200, contentType: 'application/json', body: '{"result":null}' });
           }
-          const reply = method === 'status' ? { state } : {
+          const reply = address === STATUS ? { state } : {
             lastUpdate: state === 'RUNNING' ? 'updating' : '2026-09-10',
             version: 'test-fixture', drugDatabase: 'DPD',
           };
           return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(reply) });
         },
       );
+      const result = page.locator('#updateResult');
+      await page.clock.install();
       await gotoApp(page, config.baseUrl, '/admin/ViewUpdateDrugref');
       await page.locator('#updatedb').waitFor({ state: 'visible', timeout: 20000 });
+      await result.filter({ hasText: 'Update completed' }).waitFor({ state: 'visible', timeout: 20000 });
       await page.locator('#updatedb').click();
-      await page.waitForFunction(() => window.updateRequestUncertain === true);
-      await page.evaluate(async () => {
-        clearTimeout(pollTimer);
-        updateDB(); // Direct invocation must not bypass the uncertain lock.
-        startUpdate();
-        await pollStatus();
-      });
+      await result.filter({ hasText: 'DrugRef did not confirm the request' }).waitFor({ state: 'visible', timeout: 20000 });
+      assert(attempts === 1, 'uncertain DrugRef request permitted a duplicate trigger');
+      assert(!(await page.locator('#updatedb').isVisible()), 'uncertain response left the trigger visible');
+      // Direct DOM click while hidden must not bypass the uncertain lock.
+      await page.evaluate(() => document.getElementById('updatedb').click());
+      assert((await result.innerText()).includes('DrugRef did not confirm the request'),
+        'direct click bypassed the uncertain lock');
+      assert(attempts === 1, 'direct click bypassed the uncertain lock');
+      await page.clock.fastForward(15_100);
+      await result.filter({ hasText: 'outcome is still unknown' }).waitFor({ state: 'visible', timeout: 20000 });
       assert(attempts === 1, 'uncertain DrugRef request permitted a duplicate trigger');
       assert(!(await page.locator('#updatedb').isVisible()), 'stale success re-enabled the uncertain trigger');
       state = 'RUNNING';
-      await page.evaluate(() => pollStatus());
+      await page.clock.fastForward(15_100);
+      await result.filter({ hasText: 'An update is running. This page is following it' })
+        .waitFor({ state: 'visible', timeout: 20000 });
       assert(!(await page.locator('#updatedb').isVisible()), 'running rebuild re-enabled the trigger');
+      assert(attempts === 1, 'running rebuild permitted a duplicate trigger');
       state = 'FAILED';
-      await page.evaluate(() => pollStatus());
+      await page.clock.fastForward(15_100);
+      await result.filter({ hasText: 'FAILED' }).waitFor({ state: 'visible', timeout: 20000 });
       assert(await page.locator('#updatedb').isVisible(), 'confirmed terminal outcome did not restore the trigger');
       assert(attempts === 1, 'status reconciliation unexpectedly started another rebuild');
       console.log(`STEP 2c uncertain ${failure}: PASS (one intercepted POST, status-confirmed recovery)`);
@@ -345,7 +337,7 @@ legacyHarness.runLegacyCheck('drugref-update',async({cancellation})=>{
     // probe from its own DOMContentLoaded, which can complete before a waiter attached to
     // the popup afterwards exists — a 30s timeout on a page that worked.
     const verifyResponsePromise = context.waitForEvent('response', {
-      predicate: (r) => r.url().includes(ENDPOINT) && postedMethod(r) === 'verify',
+      predicate: (r) => answers(r, VERSION),
       timeout: 30000,
     });
     // Keep the original promise for the assertion below, while observing a
@@ -455,14 +447,14 @@ legacyHarness.runLegacyCheck('drugref-update',async({cancellation})=>{
       phase = 'update';
       // Step 3: click, and follow the run to its end.
       const [startResponse] = await Promise.all([
-        popup.waitForResponse((r) => r.url().includes(ENDPOINT) && postedMethod(r) === 'updateDB', { timeout: 60000 }),
+        popup.waitForResponse((r) => answers(r, START), { timeout: 60000 }),
         popup.locator('#updatedb').click(),
       ]);
-      assert(startResponse.status() === 200, `updateDB answered HTTP ${startResponse.status()}`);
+      assert(startResponse.status() === 200, `the start answered HTTP ${startResponse.status()}`);
       const start = await startResponse.json();
       assert(
         start.result === 'running' || start.result === 'updating',
-        `updateDB answered ${JSON.stringify(start)}: the trigger did not reach DrugRef`,
+        `the start answered ${JSON.stringify(start)}: the trigger did not reach DrugRef`,
       );
       await popup.locator('#updateResult').waitFor({ state: 'visible', timeout: 20000 });
       const startText = (await popup.locator('#updateResult').innerText()).trim();
@@ -480,19 +472,7 @@ legacyHarness.runLegacyCheck('drugref-update',async({cancellation})=>{
           sawRunning = true;
         } else if (last.state === 'UNAVAILABLE') {
           // Older DrugRef: only the verify probe knows. Poll it instead.
-          const v = await popup.evaluate(async (endpoint) => {
-            const token = (document.querySelector('input[name="CSRF-TOKEN"]') || {}).value || '';
-            const body = new URLSearchParams();
-            body.append('method', 'verify');
-            body.append('CSRF-TOKEN', token);
-            const r = await fetch(endpoint, {
-              method: 'POST',
-              credentials: 'same-origin',
-              headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
-              body: body.toString(),
-            });
-            return r.json();
-          }, ENDPOINT);
+          const v = await popup.evaluate(async (address) => (await fetch(address, { cache: 'no-store' })).json(), VERSION);
           if (v.lastUpdate !== 'updating') {
             break;
           }

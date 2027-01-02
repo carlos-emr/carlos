@@ -21,212 +21,74 @@
     https://github.com/carlos-emr/carlos
 --%>
 <%--
-  Page role: Renders `clients.jsp` for the administration area.
-  Keep request setup in the paired action and use CARLOS encoding helpers
-  for dynamic output rendered by the page.
+  Page role: Renders REST (OAuth) client and access token administration for CARLOS EMR.
+  Keep request setup in ApiClientController and use CARLOS encoding helpers for dynamic output.
 --%>
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
-"http://www.w3.org/TR/html4/loose.dtd">
-<%-- This JSP is the first page you see when you enter 'report by template' --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>"
-                   objectName="_admin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-
-<html>
-    <head>
+<fmt:message key="admin.api.clients.deleteTitle" var="apiClientsDeleteTitleMsg"/>
+<fmt:message key="admin.api.clients.revokeTitle" var="apiClientsRevokeTitleMsg"/>
+<fmt:message key="admin.api.clients.addClient" var="apiClientsAddClientMsg"/>
+<fmt:message key="admin.api.clients.cancel" var="apiClientsCancelMsg"/>
+<fmt:message key="admin.api.clients.addNew" var="apiClientsAddNewMsg"/>
+<fmt:message key="admin.api.clients.createClient" var="apiClientsCreateClientMsg"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+"http://www.w3.org/TR/html4/loose.dtd">
+<html lang="${pageContext.response.locale.language}">
+<head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title><fmt:message key="admin.api.clients.title"/></title>
-        <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-        <link href="<%=request.getContextPath() %>/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css" rel="stylesheet" type="text/css">
-        <link rel="stylesheet" href="<%=request.getContextPath() %>/css/fontawesome-all.min.css">
-        <link rel="stylesheet" href="<%=request.getContextPath()%>/library/jquery/jquery-ui-1.14.2.min.css">
+    <title><fmt:message key="admin.api.clients.title"/></title>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-ui-1.14.2.min.js" defer="defer"/>
+    <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery.validate-1.21.0.min.js" defer="defer"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js" defer="defer"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js" defer="defer"/>
+    <carlos:script src="/share/javascript/Oscar.js" defer="defer"/>
+    <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/admin/apiClients.js" defer="defer"/>
+</head>
 
-        <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-        <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.js"></script>
-        <script type="text/javascript" src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-        <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery.validate-1.21.0.min.js"></script>
-        <script type="text/javascript" src="<%=request.getContextPath() %>/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
-        <script type="text/javascript" src="<%=request.getContextPath() %>/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
-        <script type="text/javascript" language="JavaScript"
-                src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
+<body vlink="#0000FF" class="BodyStyle">
+<div id="apiClientsPage"
+     data-start="admin.apiClients"
+     data-list-clients-url="${pageContext.request.contextPath}/admin/api/clientManageList"
+     data-list-tokens-url="${pageContext.request.contextPath}/admin/api/clientManageListTokens"
+     data-revoke-token-url="${pageContext.request.contextPath}/admin/api/clientManageRevokeToken"
+     data-delete-client-url="${pageContext.request.contextPath}/admin/api/clientManageDelete"
+     data-add-client-url="${pageContext.request.contextPath}/admin/api/clientManageAdd"
+     data-delete-icon-url="${pageContext.request.contextPath}/images/Delete16.gif"
+     data-delete-title="${carlos:forHtmlAttribute(apiClientsDeleteTitleMsg)}"
+     data-revoke-title="${carlos:forHtmlAttribute(apiClientsRevokeTitleMsg)}"
+     data-add-client-label="${carlos:forHtmlAttribute(apiClientsAddClientMsg)}"
+     data-cancel-label="${carlos:forHtmlAttribute(apiClientsCancelMsg)}">
 
-        <fmt:message key="admin.api.clients.revokeTitle" var="apiClientsRevokeTitleMsg"/>
-        <script>
-            const apiClientsDeleteTitle = "<fmt:message key='admin.api.clients.deleteTitle'/>";
-            const apiClientsRevokeTitle = "<carlos:encode value='${apiClientsRevokeTitleMsg}' context='javaScript'/>";
-            const apiClientsAddClient = "<fmt:message key='admin.api.clients.addClient'/>";
-            const apiClientsCancel = "<fmt:message key='admin.api.clients.cancel'/>";
-
-            function addNewClient() {
-                $('#new-form').dialog('open');
-            }
-
-            function listClients() {
-                $("#clientTable tbody").find("tr").remove();
-                jQuery.getJSON("<%= request.getContextPath() %>/admin/api/clientManage", {method: "list"},
-                    function (data, textStatus) {
-                        for (var x = 0; x < data.length; x++) {
-                            var id = data[x].id;
-                            var name = data[x].name;
-                            var key = data[x].key;
-                            var uri = data[x].uri;
-                            var lifetime = data[x].lifetime;
-                            var $row = $('<tr>');
-                            $row.append($('<td>').text(name));
-                            $row.append($('<td>').text(key));
-                            $row.append($('<td>').text(uri));
-                            $row.append($('<td>').text(lifetime));
-                            var $delLink = $('<a>').attr('href', 'javascript:void(0);')
-                                .on('click', (function(delId) { return function() { deleteClient(delId); }; })(id))
-                                .append($('<img>').attr({border: '0', title: apiClientsDeleteTitle, src: '<%= request.getContextPath() %>/images/Delete16.gif'}));
-                            $row.append($('<td>').append($delLink));
-                            $('#clientTable > tbody:last').append($row);
-                        }
-                    });
-            }
-
-            function listTokens() {
-                $("#tokenTable tbody").find("tr").remove();
-
-                jQuery.getJSON("<%= request.getContextPath() %>/admin/api/clientManage", {method: "listTokens"},
-                    function (data, textStatus) {
-
-
-                        for (var x = 0; x < data.length; x++) {
-                            var clientId = data[x].clientId;
-                            var dateCreated = data[x].dateCreated;
-                            var id = data[x].id;
-                            var issued = data[x].issued;
-                            var lifetime = data[x].lifetime;
-                            var persistent = data[x].persistent;
-                            var providerNo = data[x].providerNo;
-
-                            var $trow = $('<tr>');
-                            $trow.append($('<td>').text(id));
-                            $trow.append($('<td>').text(lifetime));
-                            $trow.append($('<td>').text(issued));
-                            $trow.append($('<td>').text(providerNo));
-                            var $revokeLink = $('<a>').attr('href', 'javascript:void(0);')
-                                .on('click', (function(revokeId) { return function() { revokeToken(revokeId); }; })(id))
-                                .append($('<img>').attr({border: '0', title: apiClientsRevokeTitle, src: '${carlos:forJavaScript(pageContext.request.contextPath)}/images/Delete16.gif'}));
-                            $trow.append($('<td>').append($revokeLink));
-                            $('#tokenTable > tbody:last').append($trow);
-                        }
-                    });
-            }
-
-
-            function revokeToken(id) {
-                jQuery.post("${carlos:forJavaScript(pageContext.request.contextPath)}/admin/api/clientManage", {
-                        method: "revokeToken",
-                        id: id
-                    },
-                    function (xml) {
-                        if (xml.success)
-                            listTokens();
-                        else
-                            alert(xml.error);
-                    }, "json");
-            }
-
-
-            function deleteClient(id) {
-                jQuery.post("<%= request.getContextPath() %>/admin/api/clientManage", {
-                        method: "delete",
-                        id: id
-                    },
-                    function (xml) {
-                        if (xml.success) {
-                            listClients();
-                            listTokens();
-                        } else {
-                            alert(xml.error);
-                        }
-                    }, "json");
-            }
-
-            $(document).ready(function () {
-                listClients();
-                listTokens();
-
-                $("#new-form").dialog({
-                    autoOpen: false,
-                    height: 400,
-                    width: 450,
-                    modal: true,
-                    buttons: {
-                        [apiClientsAddClient]: function () {
-                            $(this).dialog("close");
-                            var name = $("#clientName").val();
-                            var uri = $("#clientURI").val();
-                            var lifetime = $("#lifetime").val();
-                            jQuery.post("<%= request.getContextPath() %>/admin/api/clientManage",
-                                {
-                                    method: "add",
-                                    name: name,
-                                    uri: uri,
-                                    lifetime: lifetime
-                                },
-                                function (xml) {
-                                    if (xml.success) {
-                                        $("#clientName").val('');
-                                        $("#clientURI").val('');
-                                        $("#lifetime").val('');
-                                        listClients();
-                                    } else {
-                                        alert(xml.error);
-                                    }
-                                }, "json");
-
-                        },
-                        [apiClientsCancel]: function () {
-                            $(this).dialog("close");
-                        }
-                    },
-                    close: function () {
-
-                    }
-                });
-
-            });
-        </script>
-    </head>
-
-    <body vlink="#0000FF" class="BodyStyle">
     <h4><fmt:message key="admin.api.clients.heading"/></h4>
     <table id="clientTable" name="clientTable" class="table table-bordered table-striped table-hover table-sm">
         <thead>
         <tr>
             <th><fmt:message key="admin.api.clients.table.name"/></th>
             <th><fmt:message key="admin.api.clients.table.clientKey"/></th>
-            <th><fmt:message key="admin.api.clients.table.uri"/></td>
-            <th><fmt:message key="admin.api.clients.table.tokenTtl"/></td>
+            <th><fmt:message key="admin.api.clients.table.uri"/></th>
+            <th><fmt:message key="admin.api.clients.table.tokenTtl"/></th>
             <th><fmt:message key="admin.api.clients.table.actions"/></th>
         </tr>
         </thead>
         <tbody></tbody>
     </table>
-    <input type="button" class="btn btn-primary" value="<fmt:message key='admin.api.clients.addNew'/>" onClick="addNewClient()"/>
+    <input type="button" class="btn btn-primary"
+           value="${carlos:forHtmlAttribute(apiClientsAddNewMsg)}"
+           data-on-click="admin.apiClients.openDialog"/>
     <hr/>
     <h4><fmt:message key="admin.api.clients.tokensHeading"/></h4>
     <table id="tokenTable" name="tokenTable" class="table table-bordered table-striped table-hover table-sm">
@@ -235,7 +97,7 @@
             <th><fmt:message key="admin.api.clients.table.id"/></th>
             <th><fmt:message key="admin.api.clients.table.ttlSeconds"/></th>
             <th><fmt:message key="admin.api.clients.table.issued"/></th>
-            <th><fmt:message key="admin.api.clients.table.provider"/></td>
+            <th><fmt:message key="admin.api.clients.table.provider"/></th>
             <th><fmt:message key="admin.api.clients.table.actions"/></th>
         </tr>
         </thead>
@@ -243,25 +105,25 @@
     </table>
 
     <hr/>
-    <%-- The endpoints are shown on the origin the browser used, filled in below. Tomcat's own view of the
+    <%-- The endpoints are shown on the origin the browser used, filled in by apiClients.js. Tomcat's own view of the
          scheme, host and port is the front door's, which behind a port-forward is not the address an
          administrator or a client uses. --%>
     <table class="table table-bordered table-striped table-hover table-sm">
         <tr>
             <td><fmt:message key="admin.api.clients.tempCredentialRequest"/></td>
-            <td data-carlos-browser-origin><carlos:encode value='${pageContext.request.contextPath}/ws/oauth/initiate'/></td>
+            <td data-carlos-browser-origin><carlos:encode value="${pageContext.request.contextPath}/ws/oauth/initiate"/></td>
         </tr>
         <tr>
             <td><fmt:message key="admin.api.clients.resourceOwnerAuthorizationUri"/></td>
-            <td data-carlos-browser-origin><carlos:encode value='${pageContext.request.contextPath}/ws/oauth/authorize'/></td>
+            <td data-carlos-browser-origin><carlos:encode value="${pageContext.request.contextPath}/ws/oauth/authorize"/></td>
         </tr>
         <tr>
             <td><fmt:message key="admin.api.clients.tokenRequestUri"/></td>
-            <td data-carlos-browser-origin><carlos:encode value='${pageContext.request.contextPath}/ws/oauth/token'/></td>
+            <td data-carlos-browser-origin><carlos:encode value="${pageContext.request.contextPath}/ws/oauth/token"/></td>
         </tr>
     </table>
 
-    <div id="new-form" title="<fmt:message key='admin.api.clients.createClient'/>">
+    <div id="new-form" title="${carlos:forHtmlAttribute(apiClientsCreateClientMsg)}">
         <p class="validateTips"></p>
         <form>
             <fieldset>
@@ -286,10 +148,6 @@
             </fieldset>
         </form>
     </div>
-    <script>
-        document.querySelectorAll('[data-carlos-browser-origin]').forEach(function (cell) {
-            cell.textContent = window.location.origin + cell.textContent.trim();
-        });
-    </script>
-    </body>
+</div>
+</body>
 </html>

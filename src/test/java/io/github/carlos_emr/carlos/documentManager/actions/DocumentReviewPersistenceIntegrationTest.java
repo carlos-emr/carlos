@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -70,8 +69,10 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
- * Document review attestation through the real {@link AddEditDocument2Action}, real DAOs and real
+ * Document review attestation through the real {@link AddEditDocumentController}, real DAOs and real
  * JPA row locks (issue #6081). Only the HTTP identity, access decisions and audit sink are mocked.
  *
  * <p>The edit page cannot know whether the review it shows is still current, so these cases post
@@ -131,7 +132,7 @@ class DocumentReviewPersistenceIntegrationTest extends CarlosTestBase {
         // The page was rendered while FIRST's review existed, so it posts an additional review.
         String result = review(documentNo, SECOND, false, true, documents);
 
-        assertThat(result).isEqualTo("successEdit");
+        assertThat(result).isEqualTo("forward:/documentManager/closeWindow.html");
         transaction().executeWithoutResult(status -> {
             Document stored = documents.find(documentNo);
             assertThat(stored.getReviewer()).isEqualTo(SECOND);
@@ -148,7 +149,7 @@ class DocumentReviewPersistenceIntegrationTest extends CarlosTestBase {
         // The page was rendered before FIRST reviewed it, so it posts a first review.
         String result = review(documentNo, SECOND, true, false, documents);
 
-        assertThat(result).isEqualTo("successEdit");
+        assertThat(result).isEqualTo("forward:/documentManager/closeWindow.html");
         transaction().executeWithoutResult(status -> {
             Document stored = documents.find(documentNo);
             assertThat(stored.getReviewer()).isEqualTo(FIRST);
@@ -162,8 +163,8 @@ class DocumentReviewPersistenceIntegrationTest extends CarlosTestBase {
     @DisplayName("should store each provider once when the same provider clicks Reviewed twice")
     void shouldStoreOneReview_whenTheSameProviderPostsTwice() {
         documentNo = fixture(null, null);
-        assertThat(review(documentNo, FIRST, true, false, documents)).isEqualTo("successEdit");
-        assertThat(review(documentNo, FIRST, true, false, documents)).isEqualTo("successEdit");
+        assertThat(review(documentNo, FIRST, true, false, documents)).isEqualTo("forward:/documentManager/closeWindow.html");
+        assertThat(review(documentNo, FIRST, true, false, documents)).isEqualTo("forward:/documentManager/closeWindow.html");
 
         transaction().executeWithoutResult(status -> {
             assertThat(documents.find(documentNo).getReviewer()).isEqualTo(FIRST);
@@ -197,8 +198,8 @@ class DocumentReviewPersistenceIntegrationTest extends CarlosTestBase {
             // The second native save waits behind the source lease and locked save, never deciding from a stale read.
             assertThatThrownBy(() -> second.get(150, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
             releaseFirst.countDown();
-            assertThat(first.get(10, TimeUnit.SECONDS)).isEqualTo("successEdit");
-            assertThat(second.get(10, TimeUnit.SECONDS)).isEqualTo("successEdit");
+            assertThat(first.get(10, TimeUnit.SECONDS)).isEqualTo("forward:/documentManager/closeWindow.html");
+            assertThat(second.get(10, TimeUnit.SECONDS)).isEqualTo("forward:/documentManager/closeWindow.html");
 
             transaction().executeWithoutResult(status -> {
                 assertThat(documents.find(id).getReviewer()).isEqualTo(FIRST);
@@ -232,7 +233,7 @@ class DocumentReviewPersistenceIntegrationTest extends CarlosTestBase {
 
         String result = review(id, SECOND, true, false, vanishing, request);
 
-        assertThat(result).isEqualTo("failEdit");
+        assertThat(result).isEqualTo("documentManager/editDocument");
         assertThat(request[0].getAttribute("docerrors")).isEqualTo(
                 new java.util.Hashtable<>(Map.of("documentmissing", "dms.error.documentMissing")));
         transaction().executeWithoutResult(status -> {
@@ -293,7 +294,6 @@ class DocumentReviewPersistenceIntegrationTest extends CarlosTestBase {
         when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-             MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
              MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
             spring.when(() -> SpringUtils.getBean(any(Class.class))).thenAnswer(call -> {
                 Class<?> type = call.getArgument(0);
@@ -303,25 +303,34 @@ class DocumentReviewPersistenceIntegrationTest extends CarlosTestBase {
                     return new io.github.carlos_emr.carlos.documentManager.DocumentReviewService(documentBean,
                         extraReviewers, links, security, transactionManager);
                 }
+                if (type == io.github.carlos_emr.carlos.documentManager.DocumentReportViewModelAssembler.class
+                        || type == io.github.carlos_emr.carlos.documentManager.EditDocumentViewModelAssembler.class) {
+                    return mock(type);
+                }
                 return applicationContext.getBean(type);
             });
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new org.springframework.mock.web.MockHttpServletResponse());
-            AddEditDocument2Action action = new AddEditDocument2Action();
-            action.setMode(String.valueOf(id));
-            action.setFunction("demographic");
-            action.setFunctionId(String.valueOf(PATIENT));
-            action.setDocDesc("Synthetic review document");
-            action.setDocType("Lab");
-            action.setResponsibleId(FIRST);
-            action.setAppointmentNo("0");
-            action.setReviewDoc(reviewDoc);
-            action.setExtraReviewDoc(extraReviewDoc);
+            AddEditDocumentController action = newController(AddEditDocumentController.class);
+            AddEditDocumentForm form = new AddEditDocumentForm();
+            form.setDocumentNo(String.valueOf(id));
+            form.setFunction("demographic");
+            form.setFunctionId(String.valueOf(PATIENT));
+            form.setDocDesc("Synthetic review document");
+            form.setDocType("Lab");
+            form.setResponsibleId(FIRST);
+            form.setAppointmentNo("0");
+            form.setReviewDoc(reviewDoc);
+            form.setExtraReviewDoc(extraReviewDoc);
             // What a stale page or a forged post carries; never stored.
-            action.setReviewerId("999995");
-            action.setExtraReviewerId("999994");
-            String result = action.execute2();
-            if ("successEdit".equals(result)) {
+            form.setReviewerId("999995");
+            form.setExtraReviewerId("999994");
+            String result;
+            try {
+                result = action.updateDocument(null, null, form, request,
+                        new org.springframework.mock.web.MockHttpServletResponse());
+            } catch (java.io.IOException failure) {
+                throw new java.io.UncheckedIOException(failure);
+            }
+            if ("forward:/documentManager/closeWindow.html".equals(result)) {
                 audit.verify(() -> LogAction.addLogStrict(eq(info), eq(LogConst.UPDATE), eq(LogConst.CON_DOCUMENT),
                         eq(String.valueOf(id)), eq(String.valueOf(PATIENT)), eq("")));
             } else {

@@ -28,175 +28,90 @@ import static org.mockito.Mockito.mock;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
-import javax.xml.stream.XMLInputFactory;
-import javax.xml.stream.XMLStreamConstants;
-import javax.xml.stream.XMLStreamException;
-import org.apache.struts2.spring.SpringObjectFactory;
-import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
-import org.springframework.core.annotation.AnnotatedElementUtils;
-import java.util.Comparator;
-import java.util.stream.Stream;
+import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.mock.web.MockServletContext;
+import org.springframework.stereotype.Controller;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * Unit coverage for CDS transfer action constructor injection wiring.
+ * Unit coverage for the constructor injection of the CDS page classes and for the objects that the page servlet gets.
  *
  * @since 2026-06-01
  */
-@DisplayName("CDS transfer action constructor injection")
+@DisplayName("CDS page class constructor injection")
 @Tag("unit")
 @Tag("web")
 @Tag("demographic")
 class CdsTransferConstructorInjectionUnitTest extends CarlosWebTestBase {
 
-    private static final Path DEMOGRAPHIC_SOURCE_DIR =
-            Path.of("src/main/java/io/github/carlos_emr/carlos/demographic");
-    private static final String DEMOGRAPHIC_PACKAGE = "io.github.carlos_emr.carlos.demographic";
-    private static final Path STRUTS_CONFIG_DIR = Path.of("src/main/webapp/WEB-INF/classes");
-    private static final Set<String> STRUTS_ACTION_CLASSES = configuredActionClasses();
-
     @ParameterizedTest(name = "{0}")
-    @MethodSource("constructorInjectedActions")
-    @DisplayName("should instantiate actions with constructor dependencies")
-    void shouldInstantiate_withConstructorDependencies(Class<?> actionClass) throws Exception {
-        Constructor<?> constructor = injectionConstructor(actionClass);
+    @MethodSource("pageClasses")
+    @DisplayName("should instantiate page classes with constructor dependencies")
+    void shouldInstantiate_withConstructorDependencies(Class<?> pageClass) throws Exception {
+        Constructor<?> constructor = injectionConstructor(pageClass);
         Object[] dependencies = Arrays.stream(constructor.getParameterTypes())
                 .map(CdsTransferConstructorInjectionUnitTest::testDependency)
                 .toArray();
 
-        Object action = constructor.newInstance(dependencies);
+        Object page = constructor.newInstance(dependencies);
 
-        assertThat(action).isInstanceOf(actionClass);
+        assertThat(page).isInstanceOf(pageClass);
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("constructorInjectedActions")
-    @DisplayName("should instantiate through the configured Struts Spring factory")
-    void shouldBuildThroughConfiguredStrutsFactory_forEachConstructorInjectedAction(Class<?> actionClass) throws Exception {
-        Component component = AnnotatedElementUtils.findMergedAnnotation(actionClass, Component.class);
-        if (component != null && !component.value().isBlank() && STRUTS_ACTION_CLASSES.contains(component.value())) {
-            // The real Struts 7.4 factory resolves an explicitly named bean before
-            // falling back to class construction. Spring owns these constructors.
-            assertThat(STRUTS_ACTION_CLASSES).doesNotContain(actionClass.getName());
-            Scope scope = AnnotatedElementUtils.findMergedAnnotation(actionClass, Scope.class);
-            assertThat(scope).as("%s must have request-independent action instances", actionClass.getName()).isNotNull();
-            assertThat(scope.value()).isEqualTo("prototype");
-            try (var context = new AnnotationConfigApplicationContext()) {
-                for (Class<?> dependency : injectionConstructor(actionClass).getParameterTypes()) {
-                    if (!dependency.isPrimitive()) {
-                        context.getBeanFactory().registerResolvableDependency(dependency, testDependency(dependency));
-                    }
-                }
-                context.register(actionClass);
-                context.refresh();
-                assertThat(context.isPrototype(component.value())).isTrue();
-                var factory = new SpringObjectFactory();
-                factory.setApplicationContext(context);
-                assertThat(factory.getAutowireStrategy()).isEqualTo(AutowireCapableBeanFactory.AUTOWIRE_BY_NAME);
-                Object first = factory.buildBean(component.value(), Map.of(), true);
-                Object second = factory.buildBean(component.value(), Map.of(), true);
-                assertThat(first).isInstanceOf(actionClass).isNotSameAs(second);
-                assertThat(second).isInstanceOf(actionClass);
+    @MethodSource("pageClasses")
+    @DisplayName("should answer two requests with two objects of a @PageController or with the one object of a @Controller")
+    void shouldAnswerTwoRequests_withTheObjectsOfItsForm(Class<?> pageClass) {
+        assertThat(PageRoutes.of(pageClass)).as("addresses of %s", pageClass.getName()).isNotEmpty();
+        try (var root = new GenericApplicationContext()) {
+            List<Object> dependencies = new ArrayList<>();
+            for (Class<?> type : injectionConstructor(pageClass).getParameterTypes()) {
+                dependencies.add(testDependency(type));
+                root.getBeanFactory().registerSingleton(type.getName(), dependencies.getLast());
             }
-            return;
-        }
-        // Legacy actions referenced by class name still take the default name-
-        // autowire path. Keep the original public no-arg requirement for them.
-        assertThat(hasPublicNoArgConstructor(actionClass))
-                .as("%s must keep a public no-arg constructor when Struts constructs it by class name", actionClass.getName())
-                .isTrue();
-    }
+            root.refresh();
+            try (var pages = PageServletFixture.createContext(new MockServletContext(), root, List.of(pageClass))) {
+                Object first = pages.getBean(pageClass);
+                Object second = pages.getBean(pageClass);
 
-    /** Follow only the actual included application configuration; comments cannot invent mappings. */
-    private static Set<String> configuredActionClasses() {
-        var factory = XMLInputFactory.newDefaultFactory();
-        factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
-        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-        factory.setXMLResolver((publicId, systemId, baseUri, namespace) -> {
-            throw new XMLStreamException("External Struts configuration resources are forbidden in this test");
-        });
-        Path root = STRUTS_CONFIG_DIR.toAbsolutePath().normalize();
-        var pending = new ArrayDeque<Path>();
-        var visited = new HashSet<Path>();
-        var classes = new HashSet<String>();
-        pending.add(root.resolve("struts.xml"));
-        try {
-            while (!pending.isEmpty()) {
-                Path file = pending.removeFirst();
-                if (!visited.add(file)) {
-                    continue;
+                var forTheSecondRequest = assertThat(second).as("the object for a second request to %s", pageClass.getName());
+                if (AnnotatedElementUtils.hasAnnotation(pageClass, Controller.class)) {
+                    forTheSecondRequest.isSameAs(first);
+                } else {
+                    forTheSecondRequest.isNotSameAs(first);
                 }
-                if (!file.startsWith(root) || visited.size() > 100) {
-                    throw new IllegalStateException("Unexpected Struts configuration include scope");
-                }
-                try (var input = Files.newInputStream(file)) {
-                    var xml = factory.createXMLStreamReader(input, StandardCharsets.UTF_8.name());
-                    try {
-                        while (xml.hasNext()) {
-                            if (xml.next() != XMLStreamConstants.START_ELEMENT) {
-                                continue;
-                            }
-                            if (xml.getLocalName().equals("include")) {
-                                String include = xml.getAttributeValue(null, "file");
-                                if (include == null) {
-                                    throw new IllegalStateException("Struts include has no file");
-                                }
-                                pending.add(root.resolve(include).normalize());
-                            } else if (xml.getLocalName().equals("action")) {
-                                String action = xml.getAttributeValue(null, "class");
-                                if (action != null) {
-                                    classes.add(action);
-                                }
-                            }
-                        }
-                    } finally {
-                        xml.close();
-                    }
-                }
+                assertThat(valuesOfFields(first)).containsAll(dependencies);
+                assertThat(valuesOfFields(second)).containsAll(dependencies);
             }
-            if (classes.isEmpty()) {
-                throw new IllegalStateException("No configured Struts actions were found");
-            }
-            return Set.copyOf(classes);
-        } catch (IOException | XMLStreamException failure) {
-            throw new IllegalStateException("Cannot verify the actual included Struts action mappings", failure);
         }
     }
 
-    private static boolean hasPublicNoArgConstructor(Class<?> actionClass) {
-        return Arrays.stream(actionClass.getConstructors())
-                .anyMatch(constructor -> constructor.getParameterCount() == 0);
+    private static List<Object> valuesOfFields(Object page) {
+        return Arrays.stream(page.getClass().getDeclaredFields())
+                .filter(field -> !Modifier.isStatic(field.getModifiers()))
+                .map(field -> ReflectionTestUtils.getField(page, field.getName()))
+                .toList();
     }
 
-    /**
-     * Returns the dependency-injection entry point: the public constructor with the most
-     * parameters. Legacy class-mapped actions retain their delegating no-arg constructor.
-     * Explicitly named prototype beans use Spring's constructor injection through the
-     * actual Struts factory, without changing its global autowire strategy.
-     */
-    private static Constructor<?> injectionConstructor(Class<?> actionClass) {
-        Constructor<?> injection = Arrays.stream(actionClass.getConstructors())
-                .max(Comparator.comparingInt(Constructor::getParameterCount))
-                .orElseThrow();
+    /** The dependency-injection entry point: the only public constructor, which Spring calls. */
+    private static Constructor<?> injectionConstructor(Class<?> pageClass) {
+        assertThat(pageClass.getConstructors()).as("public constructors of %s", pageClass.getName()).hasSize(1);
+        Constructor<?> injection = pageClass.getConstructors()[0];
         assertThat(injection.getParameterCount())
-                .as("%s should expose a constructor-injection entry point with dependencies", actionClass.getName())
+                .as("%s should expose a constructor-injection entry point with dependencies", pageClass.getName())
                 .isPositive();
         return injection;
     }
@@ -217,31 +132,7 @@ class CdsTransferConstructorInjectionUnitTest extends CarlosWebTestBase {
         return mock(dependencyType);
     }
 
-    private static Stream<Class<?>> constructorInjectedActions() throws IOException {
-        try (Stream<Path> sourceFiles = CdsTransferActionTestSources.actions()) {
-            return sourceFiles
-                    .map(CdsTransferConstructorInjectionUnitTest::sourcePathToClass)
-                    .filter(CdsTransferConstructorInjectionUnitTest::isConcreteClass)
-                    .sorted(Comparator.comparing(Class::getName))
-                    .toList()
-                    .stream();
-        }
-    }
-
-    private static Class<?> sourcePathToClass(Path path) {
-        String relativeClassName = DEMOGRAPHIC_SOURCE_DIR.relativize(path).toString()
-                .replace('/', '.')
-                .replace('\\', '.')
-                .replaceAll("\\.java$", "");
-        try {
-            return Class.forName(DEMOGRAPHIC_PACKAGE + "." + relativeClassName);
-        } catch (ClassNotFoundException e) {
-            throw new IllegalStateException("Unable to load action class for " + path, e);
-        }
-    }
-
-    private static boolean isConcreteClass(Class<?> actionClass) {
-        int modifiers = actionClass.getModifiers();
-        return !actionClass.isInterface() && !Modifier.isAbstract(modifiers);
+    private static List<Class<?>> pageClasses() throws IOException {
+        return CdsTransferPageClasses.all();
     }
 }

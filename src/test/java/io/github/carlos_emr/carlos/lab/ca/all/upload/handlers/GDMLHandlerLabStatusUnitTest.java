@@ -71,10 +71,10 @@ class GDMLHandlerLabStatusUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should recheck exactly the labs the Dynacare file stored")
-    void shouldRecheckStoredLabsOnly_forDynacareUpload() {
+    void shouldRecheckStoredLabsOnly_forDynacareUpload() throws Exception {
+        MessageUploader uploader = mock(MessageUploader.class);
         try (MockedStatic<Utilities> utilities = mockStatic(Utilities.class);
              MockedStatic<Factory> factory = mockStatic(Factory.class);
-             MockedStatic<MessageUploader> uploader = mockStatic(MessageUploader.class);
              MockedStatic<HL7Handler> recheck = mockStatic(HL7Handler.class)) {
             utilities.when(() -> Utilities.separateMessages(FILE)).thenReturn(new ArrayList<>(List.of("first", "second")));
             storeAs(uploader, "first", 17);
@@ -84,19 +84,19 @@ class GDMLHandlerLabStatusUnitTest extends CarlosUnitTestBase {
             factory.when(() -> Factory.getHandler(anyString())).thenReturn(parsed);
 
             GDMLHandler handler = new GDMLHandler();
-            String result = handler.parse(null, SERVICE, FILE, FILE_ID, "127.0.0.1");
+            String result = handler.parse(null, SERVICE, FILE, FILE_ID, "127.0.0.1", uploader, null, null);
 
             assertThat(result).isEqualTo("success");
             assertThat(handler.getLastLabNo()).isEqualTo(23);
             recheck.verify(() -> HL7Handler.updateLabStatus(Set.of(17, 23), true), times(1));
             verify(labIndex, never()).findAll();
-            uploader.verify(() -> MessageUploader.clean(anyInt()), never());
+            verify(uploader, never()).clean(anyInt());
         }
     }
 
     @Test
     @DisplayName("should mark the stored lab abnormal when one of its results is abnormal")
-    void shouldMarkStoredLabAbnormal_whenItHasAnAbnormalResult() {
+    void shouldMarkStoredLabAbnormal_whenItHasAnAbnormalResult() throws Exception {
         Hl7TextMessageDao messages = mock(Hl7TextMessageDao.class);
         registerMock(Hl7TextMessageDao.class, messages);
         Hl7TextMessage stored = new Hl7TextMessage();
@@ -114,20 +114,20 @@ class GDMLHandlerLabStatusUnitTest extends CarlosUnitTestBase {
         when(parsed.getOBXCount(0)).thenReturn(2);
         when(parsed.isOBXAbnormal(0, 1)).thenReturn(true);
 
+        MessageUploader uploader = mock(MessageUploader.class);
         try (MockedStatic<Utilities> utilities = mockStatic(Utilities.class);
-             MockedStatic<Factory> factory = mockStatic(Factory.class);
-             MockedStatic<MessageUploader> uploader = mockStatic(MessageUploader.class)) {
+             MockedStatic<Factory> factory = mockStatic(Factory.class)) {
             utilities.when(() -> Utilities.separateMessages(FILE)).thenReturn(new ArrayList<>(List.of("first")));
             storeAs(uploader, "first", 17);
             factory.when(() -> Factory.getHandler("17")).thenReturn(parsed);
             factory.when(() -> Factory.getHandler(stored)).thenReturn(parsed);
 
-            String result = new GDMLHandler().parse(null, SERVICE, FILE, FILE_ID, "127.0.0.1");
+            String result = new GDMLHandler().parse(null, SERVICE, FILE, FILE_ID, "127.0.0.1", uploader, null, null);
 
             assertThat(result).isEqualTo("success");
             verify(labIndex).updateResultStatusLowPriority(17, "A");
             factory.verify(() -> Factory.getHandler("1"), never());
-            uploader.verify(() -> MessageUploader.clean(anyInt()), never());
+            verify(uploader, never()).clean(anyInt());
         }
     }
 
@@ -148,8 +148,8 @@ class GDMLHandlerLabStatusUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    private static void storeAs(MockedStatic<MessageUploader> uploader, String message, int labNumber) {
-        uploader.when(() -> MessageUploader.routeReport(any(), eq(SERVICE), eq("GDML"), eq(message), eq(FILE_ID),
+    private static void storeAs(MessageUploader uploader, String message, int labNumber) throws Exception {
+        when(uploader.routeReport(any(), eq(SERVICE), eq("GDML"), eq(message), eq(FILE_ID),
                 any(RouteReportResults.class))).thenAnswer(call -> {
                     RouteReportResults routed = call.getArgument(5);
                     routed.segmentId = labNumber;

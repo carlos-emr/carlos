@@ -30,9 +30,27 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
     static void initializeXmlSecurity() { org.apache.xml.security.Init.init(); }
 
     private MockedConstruction<LoginCheckLogin> lockouts;
+    private ProviderDao providers;
+    private io.github.carlos_emr.carlos.security.AccountLivenessResolver liveness;
+    private SecurityManager passwords;
+    private SoapTokenService tokens;
+
+    private OscarUsernameTokenValidator newValidator(SecurityDao accounts) {
+        var validator = new OscarUsernameTokenValidator();
+        injectDependency(validator, "securityDao", accounts);
+        injectDependency(validator, "providerDao", providers);
+        injectDependency(validator, "securityManager", passwords);
+        injectDependency(validator, "accountLivenessResolver", liveness);
+        injectDependency(validator, "soapTokenService", tokens);
+        return validator;
+    }
 
     @BeforeEach
     void isolateLockout() {
+        providers = null;
+        liveness = null;
+        passwords = null;
+        tokens = null;
         // The real lockout is application-wide state; these tests only need to see what is recorded.
         lockouts = mockConstruction(LoginCheckLogin.class);
     }
@@ -51,8 +69,7 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest();
         var data = new RequestData();
         data.setMsgContext(new SoapRequestContext(request, new MockHttpServletResponse()));
-        var validator = new OscarUsernameTokenValidator();
-        injectDependency(validator, "securityDao", accounts);
+        var validator = newValidator(accounts);
         assertThatThrownBy(() -> validator.verifyPlaintextPassword(token, data))
                 .isInstanceOf(WSSecurityException.class);
         assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request)).isNull();
@@ -62,9 +79,10 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldCountAWrongPassword_underTheAccountUserName() {
         registerActiveProvider();
-        var passwords = mock(SecurityManager.class);
+        passwords = mock(SecurityManager.class);
         registerMock(SecurityManager.class, passwords);
-        registerMock(SoapTokenService.class, mock(SoapTokenService.class));
+        tokens = mock(SoapTokenService.class);
+        registerMock(SoapTokenService.class, tokens);
         var accounts = mock(SecurityDao.class);
         var account = new Security();
         account.setId(41);
@@ -86,9 +104,9 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSpendTheDecoyCheck_whenTheSecurityIdIsUnknown() {
         registerActiveProvider();
-        var passwords = mock(SecurityManager.class);
+        passwords = mock(SecurityManager.class);
         registerMock(SecurityManager.class, passwords);
-        var tokens = mock(SoapTokenService.class);
+        tokens = mock(SoapTokenService.class);
         registerMock(SoapTokenService.class, tokens);
 
         var request = validate(mock(SecurityDao.class), "99", "FAKE-wrong-password");
@@ -100,13 +118,13 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
     }
 
     private ProviderDao registerActiveProvider() {
-        var providers = mock(ProviderDao.class);
+        providers = mock(ProviderDao.class);
         var provider = new Provider();
         provider.setProviderNo("41");
         provider.setStatus("1");
         when(providers.getProvider("41")).thenReturn(provider);
         registerMock(ProviderDao.class, providers);
-        var liveness = mock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class);
+        liveness = mock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class);
         when(liveness.isLoginLive(41)).thenReturn(true);
         registerMock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class, liveness);
         return providers;
@@ -115,8 +133,10 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReleaseTheAddressReservationAfterEachSuccessfulPassword() throws Exception {
         registerActiveProvider();
-        var passwords = mock(SecurityManager.class);
+        passwords = mock(SecurityManager.class);
         registerMock(SecurityManager.class, passwords);
+        tokens = mock(SoapTokenService.class);
+        registerMock(SoapTokenService.class, tokens);
         var accounts = mock(SecurityDao.class);
         var account = new Security();
         account.setId(41);
@@ -128,8 +148,7 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
         var token = mock(UsernameToken.class);
         when(token.getName()).thenReturn("41");
         when(token.getPassword()).thenReturn("FAKE-accepted");
-        var validator = new OscarUsernameTokenValidator();
-        injectDependency(validator, "securityDao", accounts);
+        var validator = newValidator(accounts);
         for (int i = 0; i < 31; i++) {
             var data = new RequestData();
             var request = new MockHttpServletRequest();
@@ -142,9 +161,9 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldAuthenticatePersistedTokens_throughTheWsSecurityValidatorBoundary() throws Exception {
         registerActiveProvider();
-        var passwords = mock(SecurityManager.class);
+        passwords = mock(SecurityManager.class);
         registerMock(SecurityManager.class, passwords);
-        var tokens = mock(SoapTokenService.class);
+        tokens = mock(SoapTokenService.class);
         registerMock(SoapTokenService.class, tokens);
         var accounts = mock(SecurityDao.class);
         var account = new Security();
@@ -167,8 +186,7 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest();
         var data = new RequestData();
         data.setMsgContext(new SoapRequestContext(request, new MockHttpServletResponse()));
-        var validator = new OscarUsernameTokenValidator();
-        injectDependency(validator, "securityDao", accounts);
+        var validator = newValidator(accounts);
         validator.verifyPlaintextPassword(token, data);
         assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request).getLoggedInSecurity()).isSameAs(account);
         verifyNoInteractions(passwords);
@@ -216,9 +234,9 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldAllowNonceAtMaximumLength_whenAuthenticating() throws Exception {
         registerActiveProvider();
-        var passwords = mock(SecurityManager.class);
+        passwords = mock(SecurityManager.class);
         registerMock(SecurityManager.class, passwords);
-        var tokens = mock(SoapTokenService.class);
+        tokens = mock(SoapTokenService.class);
         registerMock(SoapTokenService.class, tokens);
         var accounts = mock(SecurityDao.class);
         var account = new Security();
@@ -235,8 +253,7 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest();
         var data = new RequestData();
         data.setMsgContext(new SoapRequestContext(request, new MockHttpServletResponse()));
-        var validator = new OscarUsernameTokenValidator();
-        injectDependency(validator, "securityDao", accounts);
+        var validator = newValidator(accounts);
 
         validator.verifyPlaintextPassword(token, data);
 

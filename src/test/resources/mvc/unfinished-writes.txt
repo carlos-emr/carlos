@@ -1,0 +1,6 @@
+# What page controllers still store without a service that covers it with one transaction. The list can only get shorter:
+# ControllerWritesUnitTest fails for a new line and for one that is repaired. How to repair a line and how to take
+# it off the list: docs/web-pages.md, "Writes".
+#   no transaction: <class.method> <what it calls that stores something>
+#   several transactions: <method of a service whose writes a failure can tear apart>
+#   no proxy: <class.method> <transactional method of the same object, whose transaction does not begin>

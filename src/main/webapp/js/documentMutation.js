@@ -3,6 +3,30 @@
     'use strict';
     if (root.CarlosDocumentMutation) return;
 
+    var script = typeof document !== 'undefined' ? document.currentScript : null;
+    if (script && script.dataset && script.dataset.context !== undefined) {
+        var d = script.dataset;
+        root.CarlosDocumentMetadataContext = d.context;
+        if (d.maxLength) {
+            root.CarlosDocumentDescriptionMaxLength = Number(d.maxLength);
+        }
+        root.CarlosDocumentMutationMessages = {
+            sourceChanged: d.sourceChanged || '',
+            sourceUnavailable: d.sourceUnavailable || '',
+            queueRejected: d.queueRejected || '',
+            queueUncertain: d.queueUncertain || '',
+            pending: d.pending || '',
+            waiting: d.waiting || '',
+            cancel: d.cancel || '',
+            cancelled: d.cancelled || '',
+            rejected: d.rejected || '',
+            uncertain: d.uncertain || '',
+            saved: d.saved || '',
+            descriptionTooLong: d.descriptionTooLong || '',
+            observationDateInvalid: d.observationDateInvalid || ''
+        };
+    }
+
     // One immutable POST at a time. A timeout/network error is never evidence
     // that a clinical mutation was unaccepted, so only the explicit contract retries.
     function create(options) {

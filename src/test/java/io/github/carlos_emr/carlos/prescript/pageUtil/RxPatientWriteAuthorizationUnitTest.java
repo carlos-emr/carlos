@@ -21,13 +21,20 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.service.DrugReasonService;
+import io.github.carlos_emr.carlos.prescript.service.RxSavedDrugService;
+import io.github.carlos_emr.carlos.prescript.web.DrugReasonController;
+import io.github.carlos_emr.carlos.prescript.web.PatientSelectionController;
+import io.github.carlos_emr.carlos.prescript.web.PrintedPrescriptionController;
+import io.github.carlos_emr.carlos.prescript.web.SavedPrescriptionController;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ServletActionContext;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +52,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -59,6 +67,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Every Rx write authorises the specific patient it changes (#3908).
@@ -83,7 +93,6 @@ class RxPatientWriteAuthorizationUnitTest {
 
     private MockedStatic<SpringUtils> springUtilsMock;
     private MockedStatic<LogAction> logActionMock;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private final Map<Class<?>, Object> dependencies = new HashMap<>();
 
@@ -91,6 +100,7 @@ class RxPatientWriteAuthorizationUnitTest {
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private RxSessionBean bean;
+    private MockHttpServletResponse response;
 
     @BeforeEach
     void setUp() {
@@ -115,10 +125,7 @@ class RxPatientWriteAuthorizationUnitTest {
         request = new MockHttpServletRequest();
         request.setMethod("POST");
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        response = new MockHttpServletResponse();
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -137,30 +144,23 @@ class RxPatientWriteAuthorizationUnitTest {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
         logActionMock.close();
         springUtilsMock.close();
     }
 
     static Stream<Arguments> writePaths() {
         List<String> paths = List.of(
-                "clearPending",
-                "deleteRx.Delete2", "deleteRx.clearStash", "deleteRx.clearReRxDrugList", "deleteRx.Discontinue",
-                "stash.deletePrescribe",
-                "addFavorite.execute", "addFavorite.addFav2",
-                "addFavorite.savedDrug", "addFavorite.savedDrugAjax",
-                "useFavorite.execute", "useFavorite.useFav2",
+                "page.clearCards", "page.deleteCard", "page.addDrug", "page.addCustomDrug", "page.addNote",
+                "page.add", "page.remove", "page.parseInstructions", "page.updateQuantity",
+                "page.updateSpecialInstruction", "page.updateProperty", "page.saveCustomName",
+                "page.changeToCustomDrug", "page.saveCards", "page.updateLongTermStatus",
+                "page.deleteDrug", "page.discontinueDrug", "page.clearShownCards",
+                "addFavorite.card", "addFavorite.savedDrug", "favorite.stage", "favorite.stageInCarlosRx",
                 "chooseDrug",
-                "writeScript.updateAndPrint", "writeScript.updateSaveAllDrugs", "writeScript.updateLongTermStatus",
-                "writeScript.updateReRxDrug", "writeScript.saveCustomName", "writeScript.newCustomNote",
-                "writeScript.newCustomDrug", "writeScript.normalDrugSetCustom", "writeScript.createNewRx",
-                "writeScript.updateDrug", "writeScript.updateSpecialInstruction", "writeScript.updateProperty",
-                "writeScript.previewLegacyQuantity",
-                "rePrescribe.represcribe", "rePrescribe.represcribe2", "rePrescribe.represcribeMultiple",
-                "rePrescribe.saveReRxDrugIdToStash", "rePrescribe.repcbAllLongTerm",
-                "rePrescribe.saveDigitalSignature", "rePrescribe.reprint", "rePrescribe.reprint2",
-                "viewScript.save",
-                "addAllergy", "deleteAllergy", "showAllergy.reorder",
+                "rePrescribe.addSelected", "rePrescribe.addSelectedInCarlosRx", "rePrescribe.addDrug",
+                "rePrescribe.addAllLongTerm", "rePrescribe.addAllLongTermInCarlosRx",
+                "saved.sign", "saved.reprint", "printed.showWithStamp", "printed.showWithStampInCarlosRx",
+                "addAllergy", "inactivateAllergy", "reactivateAllergy",
                 "reason.addDrugReason", "reason.archiveReason");
         return paths.stream().flatMap(path -> Stream.of(
                 Arguments.of(path, "patient privilege"),
@@ -168,10 +168,11 @@ class RxPatientWriteAuthorizationUnitTest {
                 Arguments.of(path, "record access")));
     }
 
+    private static final List<String> UPDATES = List.of("page.deleteDrug", "page.discontinueDrug", "page.clearShownCards");
+
     /** The patient-level privilege each write path needs: delete paths need update, the rest write. */
     private static String requiredPrivilege(String path) {
-        return path.startsWith("deleteRx.") || "deleteAllergy".equals(path) || "showAllergy.reorder".equals(path)
-                ? "u" : "w";
+        return UPDATES.contains(path) || path.endsWith("activateAllergy") ? "u" : "w";
     }
 
     static Stream<String> writePathNames() {
@@ -210,7 +211,7 @@ class RxPatientWriteAuthorizationUnitTest {
             when(securityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(false);
         }
         String securityObject = path.contains("llergy") ? "_allergy" : "_rx";
-        boolean savedDrugFavourite = path.startsWith("addFavorite.savedDrug");
+        boolean savedDrugFavourite = "addFavorite.savedDrug".equals(path);
         if (savedDrugFavourite) {
             // The favourite path loads the drug to learn its patient before authorising that patient.
             io.github.carlos_emr.carlos.commn.model.Drug drug = new io.github.carlos_emr.carlos.commn.model.Drug();
@@ -228,10 +229,8 @@ class RxPatientWriteAuthorizationUnitTest {
             if (savedDrugFavourite && dependency.getKey().equals(io.github.carlos_emr.carlos.commn.dao.DrugDao.class)) {
                 continue;
             }
-            if ("reason.archiveReason".equals(path)
-                    && dependency.getKey().equals(io.github.carlos_emr.carlos.commn.dao.DrugReasonDao.class)) {
-                io.github.carlos_emr.carlos.commn.dao.DrugReasonDao reasons =
-                        (io.github.carlos_emr.carlos.commn.dao.DrugReasonDao) dependency.getValue();
+            if ("reason.archiveReason".equals(path) && dependency.getKey().equals(DrugReasonService.class)) {
+                DrugReasonService reasons = (DrugReasonService) dependency.getValue();
                 verify(reasons).find(3);
                 verifyNoMoreInteractions(reasons);
                 continue;
@@ -239,68 +238,6 @@ class RxPatientWriteAuthorizationUnitTest {
             verifyNoInteractions(dependency.getValue());
         }
         logActionMock.verifyNoInteractions();
-    }
-
-    @org.junit.jupiter.params.ParameterizedTest(name = "{0} method={1}")
-    @org.junit.jupiter.params.provider.CsvSource({"GET,addDrugReason", "GET,archiveReason",
-            "HEAD,addDrugReason", "HEAD,archiveReason"})
-    @DisplayName("should refuse a drug-reason write that is not a POST before touching anything")
-    void shouldRejectReasonWrite_whenMethodIsNotPost(String httpMethod, String method) throws Exception {
-        // CSRFGuard does not check GET, so a link or image tag must not file or archive a reason.
-        request.setMethod(httpMethod);
-        request.setParameter("method", method);
-        request.setParameter("drugId", "5");
-        request.setParameter("reasonId", "3");
-        request.setParameter("jsonDxSearch", "250");
-        MockHttpServletResponse response = (MockHttpServletResponse) ServletActionContext.getResponse();
-
-        String result = new RxReason2Action().execute();
-
-        assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        verifyNoInteractions(securityInfoManager);
-        for (Object dependency : dependencies.values()) {
-            verifyNoInteractions(dependency);
-        }
-        logActionMock.verifyNoInteractions();
-    }
-
-    @org.junit.jupiter.api.Test
-    @DisplayName("should open the drug-reason popup by GET with patient-level read only")
-    void shouldRenderReasonPopup_whenGetNamesReadablePatient() throws Exception {
-        // SearchDrug3 opens the popup with a GET; viewing needs _rx read, not write.
-        request.setMethod("GET");
-        request.setParameter("drugId", "5");
-        io.github.carlos_emr.carlos.commn.model.Drug drug = new io.github.carlos_emr.carlos.commn.model.Drug();
-        drug.setDemographicId(DEMOGRAPHIC_NO);
-        when(dependency(io.github.carlos_emr.carlos.commn.dao.DrugDao.class).find(5)).thenReturn(drug);
-        when(securityInfoManager.hasPrivilege(any(), anyString(), org.mockito.ArgumentMatchers.eq("w"), anyInt()))
-                .thenReturn(false);
-
-        String result = new RxReason2Action().execute();
-
-        assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.SUCCESS);
-        assertThat(request.getAttribute("drugId")).isEqualTo(5);
-        assertThat(request.getAttribute("demoNo")).isEqualTo(DEMOGRAPHIC_NO);
-        logActionMock.verifyNoInteractions();
-    }
-
-    @org.junit.jupiter.api.Test
-    @DisplayName("should refuse the drug-reason popup for a patient the caller may not read")
-    void shouldRefuseReasonPopup_whenPatientReadDenied() {
-        request.setMethod("GET");
-        request.setParameter("drugId", "5");
-        when(securityInfoManager.hasPrivilege(any(), anyString(), org.mockito.ArgumentMatchers.eq("r"), anyInt()))
-                .thenReturn(false);
-
-        RxReason2Action action = new RxReason2Action();
-        assertThatThrownBy(action::execute)
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_rx)");
-        for (Object dependency : dependencies.values()) {
-            verifyNoInteractions(dependency);
-        }
     }
 
     @org.junit.jupiter.params.ParameterizedTest(name = "{0} denied")
@@ -321,8 +258,8 @@ class RxPatientWriteAuthorizationUnitTest {
                     .thenReturn(false);
         }
 
-        RxChoosePatient2Action action = new RxChoosePatient2Action();
-        assertThatThrownBy(action::execute)
+        PatientSelectionController controller = newController(PatientSelectionController.class);
+        assertThatThrownBy(() -> controller.open(loggedInInfo, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
 
@@ -339,58 +276,28 @@ class RxPatientWriteAuthorizationUnitTest {
 
     static Stream<Arguments> postOnlyWrites() {
         List<String> writes = List.of(
-                "rePrescribe.represcribe", "rePrescribe.represcribe2", "rePrescribe.saveReRxDrugIdToStash",
-                "rePrescribe.repcbAllLongTerm", "rePrescribe.represcribeMultiple",
-                "deleteRx.execute", "deleteRx.Delete2", "deleteRx.Discontinue", "deleteRx.clearStash",
-                "deleteRx.clearReRxDrugList",
-                "pharmacy.delete", "pharmacy.unlink", "pharmacy.setPreferred", "pharmacy.add", "pharmacy.save",
-                "pharmacy.pharmacyAction");
+                "rePrescribe.addSelected", "rePrescribe.addDrug", "rePrescribe.addAllLongTerm",
+                "page.deleteDrug", "page.discontinueDrug", "page.clearShownCards");
         return writes.stream().flatMap(write -> Stream.of(Arguments.of("GET", write), Arguments.of("HEAD", write)));
     }
 
     @ParameterizedTest(name = "{0} {1}")
     @MethodSource("postOnlyWrites")
-    @DisplayName("should refuse a staging, drug or pharmacy write that is not a POST before touching anything")
-    void shouldRejectStagingOrPharmacyWrite_whenMethodIsNotPost(String httpMethod, String write) throws Exception {
+    @DisplayName("should refuse a staging or drug write that is not a POST before touching anything")
+    void shouldRejectStagingOrDrugWrite_whenMethodIsNotPost(String httpMethod, String write) throws Exception {
         // CSRFGuard does not check GET: a link or image tag must not stage, archive, clear or relink.
         request.setMethod(httpMethod);
         request.setParameter("drugId", "5");
         request.setParameter("drugIds", "5");
         request.setParameter("deleteRxId", "prefix_77");
         request.setParameter("demoNo", String.valueOf(DEMOGRAPHIC_NO));
-        request.setParameter("pharmacyId", "3");
-        MockHttpServletResponse response = (MockHttpServletResponse) ServletActionContext.getResponse();
 
-        String result = switch (write) {
-            case "rePrescribe.represcribe" -> {
-                RxRePrescribe2Action action = new RxRePrescribe2Action();
-                action.setDrugList("5");
-                yield action.represcribe();
-            }
-            case "rePrescribe.represcribe2" -> new RxRePrescribe2Action().represcribe2();
-            case "rePrescribe.saveReRxDrugIdToStash" -> new RxRePrescribe2Action().saveReRxDrugIdToStash();
-            case "rePrescribe.repcbAllLongTerm" -> new RxRePrescribe2Action().repcbAllLongTerm();
-            case "rePrescribe.represcribeMultiple" -> new RxRePrescribe2Action().represcribeMultiple();
-            case "deleteRx.execute" -> {
-                RxDeleteRx2Action action = new RxDeleteRx2Action();
-                action.setDrugList("77");
-                yield action.execute();
-            }
-            case "deleteRx.Delete2" -> new RxDeleteRx2Action().Delete2();
-            case "deleteRx.Discontinue" -> new RxDeleteRx2Action().Discontinue();
-            case "deleteRx.clearStash" -> new RxDeleteRx2Action().clearStash();
-            case "deleteRx.clearReRxDrugList" -> new RxDeleteRx2Action().clearReRxDrugList();
-            case "pharmacy.pharmacyAction" -> {
-                request.setParameter("pharmacyAction", "Delete");
-                yield new RxManagePharmacy2Action().execute();
-            }
-            default -> {
-                request.setParameter("method", write.substring("pharmacy.".length()));
-                yield new RxManagePharmacy2Action().execute();
-            }
-        };
+        String operation = write.substring(write.indexOf('.') + 1);
+        String result = write.startsWith("rePrescribe.")
+                ? PageRequests.answer(newController(RxRePrescribeController.class), operation, securityInfoManager, request, response)
+                : new PrescribingPage().send(operation, request, response);
 
-        assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(result).isNull();
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         assertThat(bean.getStashSize()).isEqualTo(2);
@@ -403,25 +310,15 @@ class RxPatientWriteAuthorizationUnitTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"represcribe2", "saveReRxDrugIdToStash",
-            "repcbAllLongTerm", "represcribeMultiple"})
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"addSelected", "addDrug", "addAllLongTerm"})
     @DisplayName("should answer an AJAX staging call that names no open patient with 409, not a redirect")
-    void shouldReturnConflict_whenAjaxStagingNamesNoOpenPatient(String method) throws Exception {
+    void shouldReturnConflict_whenAjaxStagingNamesNoOpenPatient(String operation) throws Exception {
         // fetch/CarlosAjax follow a redirect to the 200 error page and would report success.
         request.removeParameter("demographicNo");
         request.setParameter("drugId", "5");
         request.setParameter("demoNo", String.valueOf(DEMOGRAPHIC_NO));
-        MockHttpServletResponse response = (MockHttpServletResponse) ServletActionContext.getResponse();
-        RxRePrescribe2Action action = new RxRePrescribe2Action();
 
-        String result = switch (method) {
-            case "represcribe2" -> action.represcribe2();
-            case "saveReRxDrugIdToStash" -> action.saveReRxDrugIdToStash();
-            case "repcbAllLongTerm" -> action.repcbAllLongTerm();
-            default -> action.represcribeMultiple();
-        };
-
-        assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(PageRequests.call(newController(RxRePrescribeController.class), operation, request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getRedirectedUrl()).isNull();
         assertThat(bean.getStashSize()).isEqualTo(2);
@@ -438,8 +335,7 @@ class RxPatientWriteAuthorizationUnitTest {
         request.getSession().setAttribute("user", PROVIDER_NO);
         denyPatient(denied, otherPatient, "_allergy");
 
-        RxShowAllergy2Action action = new RxShowAllergy2Action();
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> newController(RxAllergyController.class).showAllergies(loggedInInfo, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_allergy)");
 
@@ -452,16 +348,12 @@ class RxPatientWriteAuthorizationUnitTest {
     @ParameterizedTest(name = "{0} denied")
     @org.junit.jupiter.params.provider.ValueSource(strings = {"patient read", "record access"})
     @DisplayName("should refuse the allergy check for a patient the caller may not read")
-    void shouldRefuseAllergyData_whenPatientReadDenied(String denied) {
+    void shouldRefuseAllergyCheck_whenPatientReadDenied(String denied) {
         int otherPatient = 2002;
-        request.setMethod("GET");
-        request.setParameter("method", "allergyData");
-        request.setParameter("demographicNo", String.valueOf(otherPatient));
-        request.setParameter("atcCode", "J01CA04");
         denyPatient(denied, otherPatient, "_allergy");
 
-        RxShowAllergy2Action action = new RxShowAllergy2Action();
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> newController(RxAllergyController.class)
+                .checkDrugAllergies(otherPatient, "J01CA04", null, loggedInInfo, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_allergy)");
         for (Object dependency : dependencies.values()) {
@@ -494,10 +386,9 @@ class RxPatientWriteAuthorizationUnitTest {
     }
 
     static Stream<Arguments> readPaths() {
-        List<String> reads = List.of("viewScript.preview",
-                "writeScript.listPreviousInstructions", "writeScript.getInstructionsAutocomplete",
-                "writeScript.checkNoStashItem", "writeScript.iterateStash", "writeScript.edit",
-                "stash.setStashIndex", "stash.edit");
+        List<String> reads = List.of("printed.show", "printed.showInCarlosRx", "printed.showPreview", "printed.showPreviewInCarlosRx",
+                "page.listPreviousInstructions", "page.suggestInstructions",
+                "page.showCards", "page.showPrescribingPage");
         return reads.stream().flatMap(read -> Stream.of(
                 Arguments.of(read, "patient read"), Arguments.of(read, "record access")));
     }
@@ -510,34 +401,19 @@ class RxPatientWriteAuthorizationUnitTest {
         // global _rx check; the patient is now authorised first (#3908).
         denyPatient(denied, DEMOGRAPHIC_NO, "_rx");
         request.setParameter("randomId", String.valueOf(bean.getStashItem(0).getRandomId()));
-        request.setParameter("scriptNo", "1234");
+        request.setParameter("scriptId", "1234");
         request.setParameter("term", "take");
         io.github.carlos_emr.carlos.commn.model.Drug drug = new io.github.carlos_emr.carlos.commn.model.Drug();
         drug.setDemographicId(DEMOGRAPHIC_NO);
         when(dependency(io.github.carlos_emr.carlos.commn.dao.DrugDao.class).find(5)).thenReturn(drug);
 
-        ThrowingCallable read = switch (path) {
-            case "viewScript.preview" -> () -> {
-                request.setMethod("GET");
-                new RxViewScript2Action(mock(io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService.class)).execute();
-            };
-            case "writeScript.listPreviousInstructions" -> () -> new RxWriteScript2Action().listPreviousInstructions();
-            case "writeScript.getInstructionsAutocomplete" -> () -> new RxWriteScript2Action().getInstructionsAutocomplete();
-            case "writeScript.checkNoStashItem" -> () -> new RxWriteScript2Action().checkNoStashItem();
-            case "writeScript.iterateStash" -> () -> new RxWriteScript2Action().iterateStash();
-            case "writeScript.edit" -> () -> {
-                RxWriteScript2Action action = new RxWriteScript2Action();
-                action.setAction("edit");
-                action.execute();
-            };
-            case "stash.setStashIndex" -> () -> new RxStash2Action().setStashIndex();
-            case "stash.edit" -> () -> {
-                RxStash2Action action = new RxStash2Action();
-                action.setAction("edit");
-                action.execute();
-            };
-            default -> throw new IllegalArgumentException("unknown read path " + path);
-        };
+        String handler = path.substring(path.indexOf('.') + 1);
+        if (path.startsWith("printed.") || "page.showPrescribingPage".equals(path)) {
+            request.setMethod("GET");
+        }
+        ThrowingCallable read = path.startsWith("printed.")
+                ? () -> PageRequests.call(newController(PrintedPrescriptionController.class), handler, request, response)
+                : () -> new PrescribingPage().send(handler, request, response);
 
         assertThatThrownBy(read)
                 .isInstanceOf(SecurityException.class)
@@ -570,154 +446,82 @@ class RxPatientWriteAuthorizationUnitTest {
     private ThrowingCallable call(String path) {
         long cardKey = bean.getStashItem(0).getRandomId();
         switch (path) {
-            case "clearPending":
-                return () -> {
-                    RxClearPending2Action action = new RxClearPending2Action();
-                    action.setAction("");
-                    action.execute();
-                };
-            case "deleteRx.Delete2":
-                request.setParameter("deleteRxId", "prefix_77");
-                return () -> new RxDeleteRx2Action().Delete2();
-            case "deleteRx.clearStash":
-                return () -> new RxDeleteRx2Action().clearStash();
-            case "deleteRx.clearReRxDrugList":
-                return () -> new RxDeleteRx2Action().clearReRxDrugList();
-            case "deleteRx.Discontinue":
-                request.setParameter("drugId", "77");
-                request.setParameter("reason", "other");
-                return () -> new RxDeleteRx2Action().Discontinue();
-            case "stash.deletePrescribe":
-                request.setParameter("randomId", String.valueOf(cardKey));
-                request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
-                return () -> new RxStash2Action().deletePrescribe();
-            case "addFavorite.execute":
-                return () -> {
-                    RxAddFavorite2Action action = new RxAddFavorite2Action();
+            case "addFavorite.card", "addFavorite.savedDrug":
+                if ("addFavorite.card".equals(path)) {
                     request.setParameter("randomId", String.valueOf(cardKey));
-                    action.setFavoriteName("fav");
-                    action.execute();
-                };
-            case "addFavorite.addFav2":
-                request.setParameter("randomId", String.valueOf(cardKey));
+                } else {
+                    request.setParameter("drugId", "5");
+                }
                 request.setParameter("favoriteName", "fav");
-                return () -> new RxAddFavorite2Action().addFav2();
-            case "addFavorite.savedDrug":
-                return () -> {
-                    RxAddFavorite2Action action = new RxAddFavorite2Action();
-                    action.setDrugId("5");
-                    action.setFavoriteName("fav");
-                    action.execute();
-                };
-            case "addFavorite.savedDrugAjax":
-                request.setParameter("parameterValue", "addFav2");
-                request.setParameter("drugId", "5");
-                request.setParameter("favoriteName", "fav");
-                return () -> new RxAddFavorite2Action().execute();
-            case "useFavorite.execute":
-                request.setParameter("favoriteId", "3");
-                return () -> new RxUseFavorite2Action().execute();
-            case "useFavorite.useFav2":
+                return () -> PageRequests.call(newController(RxAddFavoriteController.class), "add", request, response);
+            case "favorite.stage", "favorite.stageInCarlosRx":
                 request.setParameter("favoriteId", "3");
                 request.setParameter("randomId", "4242");
-                return () -> new RxUseFavorite2Action().useFav2();
+                return () -> PageRequests.call(newController(RxUseFavoriteController.class),
+                        path.substring("favorite.".length()), request, response);
             case "chooseDrug":
-                return () -> new RxChooseDrug2Action().execute();
-            case "writeScript.updateAndPrint":
-                return () -> {
-                    RxWriteScript2Action action = new RxWriteScript2Action();
-                    action.setAction("updateAndPrint");
-                    action.execute();
-                };
-            case "rePrescribe.represcribe":
-                return () -> {
-                    RxRePrescribe2Action action = new RxRePrescribe2Action();
-                    action.setDrugList("5");
-                    action.represcribe();
-                };
-            case "rePrescribe.represcribe2", "rePrescribe.saveReRxDrugIdToStash":
+                return () -> PageRequests.call(newController(RxStashController.class), "addChosenDrug", request, response);
+            case "rePrescribe.addSelected", "rePrescribe.addSelectedInCarlosRx", "rePrescribe.addDrug",
+                    "rePrescribe.addAllLongTerm", "rePrescribe.addAllLongTermInCarlosRx":
                 request.setParameter("drugId", "5");
-                return path.endsWith("2")
-                        ? () -> new RxRePrescribe2Action().represcribe2()
-                        : () -> new RxRePrescribe2Action().saveReRxDrugIdToStash();
-            case "rePrescribe.represcribeMultiple":
                 request.setParameter("drugIds", "5");
-                return () -> new RxRePrescribe2Action().represcribeMultiple();
-            case "rePrescribe.repcbAllLongTerm":
-                return () -> new RxRePrescribe2Action().repcbAllLongTerm();
-            case "rePrescribe.saveDigitalSignature":
+                request.setParameter("demoNo", String.valueOf(DEMOGRAPHIC_NO));
+                return () -> PageRequests.call(newController(RxRePrescribeController.class),
+                        path.substring("rePrescribe.".length()), request, response);
+            case "saved.sign", "saved.reprint":
                 request.setParameter("scriptId", "1234");
+                request.setParameter("scriptNo", "1234");
                 request.setParameter("digitalSignatureId", "77");
-                return () -> new RxRePrescribe2Action().saveDigitalSignature();
-            case "rePrescribe.reprint":
-                return () -> {
-                    RxRePrescribe2Action action = new RxRePrescribe2Action();
-                    action.setDrugList("5");
-                    action.reprint();
-                };
-            case "rePrescribe.reprint2":
-                request.setParameter("scriptNo", "5");
-                return () -> new RxRePrescribe2Action().reprint2();
-            case "viewScript.save":
-                return () -> new RxViewScript2Action(mock(io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService.class))
-                        .execute();
+                return () -> PageRequests.call(newController(SavedPrescriptionController.class), path.substring("saved.".length()),
+                        request, response);
+            case "printed.showWithStamp", "printed.showWithStampInCarlosRx":
+                request.setParameter("scriptId", "1234");
+                return () -> PageRequests.call(newController(PrintedPrescriptionController.class), path.substring("printed.".length()),
+                        request, response);
             case "addAllergy":
-                request.setParameter("formDemographicNo", String.valueOf(DEMOGRAPHIC_NO));
-                request.setParameter("ID", "1");
-                request.setParameter("name", "Penicillin");
-                request.setParameter("type", "8");
-                return () -> new RxAddAllergy2Action().execute();
-            case "deleteAllergy":
-                request.setParameter("ID", "9");
-                request.setParameter("action", "delete");
-                return () -> new RxDeleteAllergy2Action().execute();
-            case "showAllergy.reorder":
-                request.setParameter("method", "reorder");
-                request.setParameter("direction", "up");
-                request.setParameter("allergyId", "5");
-                return () -> new RxShowAllergy2Action().reorder();
+                return () -> newController(RxAllergyController.class).addAllergy("1", 8,
+                        Forms.of(RxAllergyForm.class, Map.of("formDemographicNo", DEMOGRAPHIC_NO, "name", "Penicillin")),
+                        loggedInInfo, request, response);
+            case "inactivateAllergy":
+                return () -> newController(RxAllergyController.class).inactivateAllergy(9, loggedInInfo, request);
+            case "reactivateAllergy":
+                return () -> newController(RxAllergyController.class).reactivateAllergy(9, loggedInInfo, request);
             case "reason.addDrugReason":
-                io.github.carlos_emr.carlos.commn.model.Drug drug = new io.github.carlos_emr.carlos.commn.model.Drug();
-                drug.setDemographicId(DEMOGRAPHIC_NO);
-                when(dependency(io.github.carlos_emr.carlos.commn.dao.DrugDao.class).find(5)).thenReturn(drug);
+                when(dependency(RxSavedDrugService.class).patientOf(5)).thenReturn(Optional.of(DEMOGRAPHIC_NO));
                 request.setParameter("drugId", "5");
                 request.setParameter("codingSystem", "icd9");
                 request.setParameter("jsonDxSearch", "250");
-                request.setParameter("method", "addDrugReason");
-                return () -> new RxReason2Action().execute();
+                return () -> PageRequests.call(newController(DrugReasonController.class), "add", request, response);
             case "reason.archiveReason":
                 // Archiving must read the reason to learn its patient; only that read may happen.
                 io.github.carlos_emr.carlos.commn.model.DrugReason reason = new io.github.carlos_emr.carlos.commn.model.DrugReason();
                 reason.setDemographicNo(DEMOGRAPHIC_NO);
-                when(dependency(io.github.carlos_emr.carlos.commn.dao.DrugReasonDao.class).find(3)).thenReturn(reason);
+                when(dependency(DrugReasonService.class).find(3)).thenReturn(Optional.of(reason));
                 request.setParameter("reasonId", "3");
                 request.setParameter("archiveReason", "entered in error");
-                request.setParameter("method", "archiveReason");
-                return () -> new RxReason2Action().execute();
+                return () -> PageRequests.call(newController(DrugReasonController.class), "archive", request, response);
             default:
-                return writeScript(path.substring("writeScript.".length()), cardKey);
+                return onPrescribingPage(path.substring("page.".length()), cardKey);
         }
     }
 
-    private ThrowingCallable writeScript(String dispatch, long cardKey) {
-        request.setParameter("parameterValue", dispatch);
+    private ThrowingCallable onPrescribingPage(String operation, long cardKey) {
         request.setParameter("randomId", String.valueOf(cardKey));
         request.setParameter("ltDrugId", "77");
+        request.setParameter("deleteRxId", "prefix_77");
+        request.setParameter("reason", "other");
         request.setParameter("isLongTerm", "true");
         request.setParameter("reRxDrugId", "55");
-        // Use each real card request so the test reaches its patient-level check.
-        // An unrelated action would be refused as a stale form before dispatch.
-        if ("updateReRxDrug".equals(dispatch)) {
-            request.setParameter("action", "removeFromReRxDrugIdList");
-        } else if ("updateDrug".equals(dispatch)) {
-            request.setParameter("action", "parseInstructions");
-        }
+        request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
+        request.setParameter("draftRevision_" + cardKey, bean.getStashItem(0).getDraftRevision());
+        // What the form of the retired full-page editor sends.
+        request.setParameter("action", "updateAndPrint");
         request.setParameter("customName", "custom");
         request.setParameter("name", "custom");
         request.setParameter("drugId", "5");
         request.setParameter("specialInstruction", "take with food");
         request.setParameter("elementId", "repeats_" + cardKey);
         request.setParameter("propertyValue", "1");
-        return () -> new RxWriteScript2Action().execute();
+        return () -> new PrescribingPage().send(operation, request, response);
     }
 }

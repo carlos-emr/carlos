@@ -103,9 +103,9 @@ public class TeleplanBatchSendService {
 
     /**
      * How long after it started an upload not marked ended is taken to have ended. A Send marks its upload ended
-     * when the outcome is unknown, and the action does when settling it failed; a record left unmarked means CARLOS
-     * stopped during the upload or could not settle it. The two exchange deadlines (login and upload) together
-     * are well inside this window. Until then even Send again is refused.
+     * when the outcome is unknown. The caller does the same if settlement fails. A missing end marker
+     * can mean that CARLOS stopped during the upload or could not settle it. The login and upload
+     * deadlines together fit inside this window. Even an explicit retry must wait until it expires.
      */
     public static final Duration ENDED_AFTER = Duration.ofMinutes(15);
 

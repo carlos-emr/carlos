@@ -17,20 +17,21 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.util.ReflectionTestUtils;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.casemgmt.web.ChartNoteHistoryPages.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
- * Exercises {@code CaseManagementEntry?method=issuehistory}: a provider whose role or provider
+ * Exercises {@code /CaseManagementEntryIssueHistory}: a provider whose role or provider
  * number carries a patient-specific record lock must not see that patient's issue-linked notes,
  * name or issue titles, while an unlocked patient's issue history renders exactly as before.
  */
 @Tag("unit")
 @Tag("security")
 class CaseManagementIssueHistoryAccessUnitTest extends CarlosUnitTestBase {
-    private CaseManagementEntry2Action action;
+    private ChartNoteHistoryController action;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private CaseManagementManager manager;
@@ -39,27 +40,21 @@ class CaseManagementIssueHistoryAccessUnitTest extends CarlosUnitTestBase {
     private CaseManagementNote note;
 
     @BeforeEach
-    void prepare() {
-        action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
-        request = new MockHttpServletRequest("GET", "/CaseManagementEntry");
+    void prepare() throws Exception {
+        request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
         request.getSession().setAttribute("userrole", "doctor");
-        request.setParameter("method", "issuehistory");
         request.setParameter("demographicNo", "101");
         request.setParameter("issueIds", "31");
         user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("4249");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         manager = mock(CaseManagementManager.class);
-        action.caseManagementMgr = manager;
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
         when(manager.filterNotes(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.anyCollection(), org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(call -> new java.util.ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
         security = mock(SecurityInfoManager.class);
-        ReflectionTestUtils.setField(action, "securityInfoManager", security);
         when(security.hasPrivilege(eq(user), anyString(), eq("r"), eq("101"))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
 
@@ -78,11 +73,22 @@ class CaseManagementIssueHistoryAccessUnitTest extends CarlosUnitTestBase {
         when(manager.getIssueHistory("31", "101")).thenReturn(List.of(note));
         when(manager.getMostRecentNote("fake-uuid-1")).thenReturn(latest);
         when(manager.getIssue("31")).thenReturn(issue);
+        allowTheAddress(security);
+        action = newController(ChartNoteHistoryController.class, manager, security);
     }
 
-    private void assertRefused() {
-        assertThat(action.issuehistory()).isEqualTo("none");
-        assertThat(response.getStatus()).isEqualTo(403);
+    private String open(String address) throws Exception {
+        response = ChartNoteHistoryPages.open(address, request, security, action);
+        return response.getForwardedUrl();
+    }
+
+    private void assertRefused() throws Exception {
+        assertRefused(403);
+    }
+
+    private void assertRefused(int status) throws Exception {
+        assertThat(open(ISSUE_HISTORY)).isNull();
+        assertThat(response.getStatus()).isEqualTo(status);
         assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(request.getAttribute("history")).isNull();
         assertThat(request.getAttribute("current")).isNull();
@@ -91,8 +97,8 @@ class CaseManagementIssueHistoryAccessUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRenderIssueHistory_whenPatientIsUnlocked() {
-        assertThat(action.issuehistory()).isEqualTo("showHistory");
+    void shouldRenderIssueHistory_whenPatientIsUnlocked() throws Exception {
+        assertThat(open(ISSUE_HISTORY)).isEqualTo(VERSIONS_PAGE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(request.getAttribute("history")).isEqualTo(List.of(note));
@@ -106,7 +112,7 @@ class CaseManagementIssueHistoryAccessUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseIssueHistory_whenPatientRecordIsLocked() {
+    void shouldRefuseIssueHistory_whenPatientRecordIsLocked() throws Exception {
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(false);
 
         assertRefused();
@@ -115,7 +121,7 @@ class CaseManagementIssueHistoryAccessUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"_demographic", "_casemgmt.notes"})
-    void shouldRefuseIssueHistory_whenPatientReadPrivilegeIsDenied(String object) {
+    void shouldRefuseIssueHistory_whenPatientReadPrivilegeIsDenied(String object) throws Exception {
         when(security.hasPrivilege(user, object, "r", "101")).thenReturn(false);
 
         assertRefused();
@@ -123,7 +129,7 @@ class CaseManagementIssueHistoryAccessUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseIssueHistory_whenPatientIsOutsideDomainAndHasNoReferral() {
+    void shouldRefuseIssueHistory_whenPatientIsOutsideDomainAndHasNoReferral() throws Exception {
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(false);
 
         assertRefused();
@@ -134,41 +140,54 @@ class CaseManagementIssueHistoryAccessUnitTest extends CarlosUnitTestBase {
 
 
     @Test
-    void shouldRefuseIssueHistory_whenSessionHasNoLoggedInProvider() {
+    void shouldRefuseIssueHistory_whenSessionHasNoLoggedInProvider() throws Exception {
         request.getSession().removeAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY");
 
-        assertRefused();
+        assertThat(open(ISSUE_HISTORY)).isEqualTo(REFUSAL_PAGE);
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(request.getAttribute("history")).isNull();
+        assertThat(request.getAttribute("demoName")).isNull();
         verifyNoInteractions(manager, security);
     }
 
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {" ", "0", "-1", "undefined", "2147483648", "999999999999999999999"})
-    void shouldRefuseIssueHistory_whenPatientIdentifierIsInvalid(String id) {
+    void shouldRefuseIssueHistory_whenPatientIdentifierIsInvalid(String id) throws Exception {
         if (id == null) request.removeParameter("demographicNo");
         else request.setParameter("demographicNo", id);
 
-        assertRefused();
+        assertRefused(400);
         verifyNoInteractions(manager);
         verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
 
     @Test
-    void shouldCheckCanonicalPatient_whenIdentifierHasLeadingZeros() {
+    void shouldCheckCanonicalPatient_whenIdentifierHasLeadingZeros() throws Exception {
         request.setParameter("demographicNo", "000101");
 
-        assertThat(action.issuehistory()).isEqualTo("showHistory");
+        assertThat(open(ISSUE_HISTORY)).isEqualTo(VERSIONS_PAGE);
         verify(security).hasPrivilege(user, "_demographic", "r", "101");
         verify(security).isAllowedAccessToPatientRecord(user, 101);
         verify(manager).getIssueHistory("31", "101");
     }
 
     @Test
-    void shouldRefuseLeadingZeroIdentifier_whenCanonicalPatientIsLocked() {
+    void shouldRefuseLeadingZeroIdentifier_whenCanonicalPatientIsLocked() throws Exception {
         request.setParameter("demographicNo", "000101");
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(false);
 
         assertRefused();
         verifyNoInteractions(manager);
+    }
+
+    @Test
+    void shouldLeaveAnIssueOutOfTheHeading_whenItNoLongerExists() throws Exception {
+        request.setParameter("issueIds", "31,32");
+        when(manager.getIssueHistory("31,32", "101")).thenReturn(List.of(note));
+
+        assertThat(open(ISSUE_HISTORY)).isEqualTo(VERSIONS_PAGE);
+
+        assertThat(request.getAttribute("title")).isEqualTo("FAKE-ISSUE-TITLE History");
     }
 }

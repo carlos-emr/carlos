@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgCreateMessageController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 241,
+    "lines": 98.76,
+    "instructions": 98.72,
+    "branches": 92.9,
+    "sourceBlob": "c2ed60d9fcdee12eca3355f2f1fe402905a1497b"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

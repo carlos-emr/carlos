@@ -75,6 +75,12 @@ public class EpisodeDaoImpl extends AbstractDaoImpl<Episode> implements EpisodeD
         return CdsExportPatientTableReadSupport.chunk(entityManager, CdsExportPatientTableReadSupport.Plan.EPISODES, patient, rowId, column, offset, length);
     }
 
+    @Override
+    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public Episode findForUpdate(int id) {
+        return entityManager.find(Episode.class, id, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+    }
+
     public List<Episode> findAll(Integer demographicNo) {
         Query query = entityManager.createQuery("SELECT e FROM Episode e WHERE e.demographicNo=?1 ORDER BY e.startDate DESC");
         query.setParameter(1, demographicNo);

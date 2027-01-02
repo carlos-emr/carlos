@@ -50,7 +50,9 @@ import java.util.Objects;
 
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.lab.ForwardingRules;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -60,9 +62,19 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
  */
 public class ProviderLabRouting {
 
-    private ProviderLabRoutingDao providerLabRoutingDao = SpringUtils.getBean(ProviderLabRoutingDao.class);
+    private final ProviderLabRoutingDao providerLabRoutingDao;
+    private final PlatformTransactionManager transactionManager;
 
-    public ProviderLabRouting() {
+    /**
+     * Creates a router backed by the supplied DAO and transaction manager.
+     *
+     * @param providerLabRoutingDao ProviderLabRoutingDao routing DAO
+     * @param transactionManager PlatformTransactionManager transaction manager used for locked routing updates
+     */
+    public ProviderLabRouting(ProviderLabRoutingDao providerLabRoutingDao,
+                              PlatformTransactionManager transactionManager) {
+        this.providerLabRoutingDao = providerLabRoutingDao;
+        this.transactionManager = transactionManager;
     }
 
     public void route(String labId, String provider_no, Connection conn, String labType) throws SQLException {
@@ -99,11 +111,10 @@ public class ProviderLabRouting {
      * @param labType exact routing type
      */
     public void routeMagic(int labId, String provider_no, String labType) {
-        var transaction = new org.springframework.transaction.support.TransactionTemplate(
-                SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+        var transaction = new TransactionTemplate(transactionManager);
         // Keep the report lock through commit, but see rows committed by its previous owner
         // under MariaDB 11.8's default innodb_snapshot_isolation=ON.
-        transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         transaction.executeWithoutResult(status -> {
             providerLabRoutingDao.lockRoutingReport(labId);
             routeInTransaction(labId, provider_no, labType);
@@ -166,9 +177,8 @@ public class ProviderLabRouting {
      * @return whether the direct MRP routing was created
      */
     public boolean reconcileMrpRouting(int labId, String labType, Integer demographicNo, String providerNo) {
-        var transaction = new org.springframework.transaction.support.TransactionTemplate(
-                SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
-        transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        var transaction = new TransactionTemplate(transactionManager);
+        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         return Boolean.TRUE.equals(transaction.execute(status -> {
             providerLabRoutingDao.lockRoutingReport(labId);
             Set<String> desired = new LinkedHashSet<>();
@@ -207,9 +217,15 @@ public class ProviderLabRouting {
         }
     }
 
-    public static Hashtable<String, Object> getInfo(String lab_no) {
+    /**
+     * Looks up routing metadata for a lab number using the supplied DAO.
+     *
+     * @param lab_no String numeric lab identifier
+     * @param dao ProviderLabRoutingDao routing DAO
+     * @return Hashtable&lt;String, Object&gt; routing fields, or empty when no row exists
+     */
+    public static Hashtable<String, Object> getInfo(String lab_no, ProviderLabRoutingDao dao) {
         Hashtable<String, Object> info = new Hashtable<String, Object>();
-        ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
         ProviderLabRoutingModel r = dao.findByLabNo(ConversionUtils.fromIntString(lab_no));
         if (r != null) {
             info.put("lab_no", lab_no);

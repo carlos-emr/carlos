@@ -37,8 +37,6 @@ import java.util.List;
  *
  * <p>Populated by
  * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.GenerateRaDescriptionViewModelAssembler#assemble}
- * (invoked from
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewGenRaDesc2Action})
  * and exposed to the JSP as request attribute {@code raDescModel}.</p>
  *
  * <p>Eliminates the 3 inline {@code SpringUtils.getBean} lookups the JSP
@@ -49,6 +47,8 @@ import java.util.List;
  * @since 2026-04-26
  */
 public final class GenerateRaDescriptionViewModel {
+
+    private static final String ZERO = "0.000";
 
     private final String raNo;
     private final String chequeTotal;
@@ -76,7 +76,7 @@ public final class GenerateRaDescriptionViewModel {
         }
 
         static BalanceForwardRow zero() {
-            return new BalanceForwardRow("0.000", "0.000", "0.000", "0.000");
+            return new BalanceForwardRow(ZERO, ZERO, ZERO, ZERO);
         }
     }
 

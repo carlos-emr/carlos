@@ -51,6 +51,21 @@ class AppointmentQuickLinksUnitTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"https://example.invalid/test?x=2", "http://localhost:8080/", "/provider/new", "../forms",
+            "${contextPath}/patient?id=${demographicId}"})
+    void shouldAllowALink_toAWebOrLocalDestination(String url) {
+        assertThat(AppointmentQuickLinks.allowed(url)).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  ", "//example.invalid", "\\\\server", "file:/tmp/report", "data:text/plain,x",
+            "javascript:void(0)", "https://user@example.invalid", "http:/missing", "http://example.invalid/\n",
+            "https://example.invalid:70000"})
+    void shouldRefuseALink_toAnythingElse(String url) {
+        assertThat(AppointmentQuickLinks.allowed(url)).isFalse();
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"example.org", "localhost.example.org", "192.168.1.20.example.org", "172.32.0.1",
             "169.255.0.1", "[2001:db8::1]", "[2001:db8::1%25FAKE]", "2130706433", "0x08080808", "010.0.0.1"})
     void shouldRequireHttps_forExternalHealthNumberAndVersionLinks(String host) {

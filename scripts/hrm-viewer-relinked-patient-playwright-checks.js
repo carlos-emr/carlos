@@ -107,7 +107,7 @@ async function workflow(s) {
     await search(inbox);
     const row = inbox.locator(`tr[data-lab-type="HRM"][data-segment-id="${reportId}"]`);
     await row.first().waitFor({ state: 'visible', timeout: TIMEOUT });
-    viewer = await clickOpensPopup(inbox, row.locator('a[onclick*="reportWindow"]').first(),
+    viewer = await clickOpensPopup(inbox, row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(),
       { context, recorder, label: `${NAME}-viewer`, timeout: TIMEOUT });
     await viewer.locator(`#hrmdoc_${reportId}`).waitFor({ state: 'attached', timeout: TIMEOUT });
     h.assert(await viewer.locator(`[id="demofind${reportId}hrm"]`).inputValue() === patient,

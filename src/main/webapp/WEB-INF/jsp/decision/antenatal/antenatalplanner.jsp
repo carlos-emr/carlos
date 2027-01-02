@@ -28,185 +28,183 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    The planner of care during a pregnancy: the risks on the left, and beside them the checklist with a date for each
+    week, counted from the expected day of birth in the antenatal record. The plan that was saved last is ticked.
 
-<%
-    if (session.getAttribute("user") == null) {
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-        return;
-    }
-    String demographic_no = request.getParameter("demographic_no") != null ? request.getParameter("demographic_no") : ("null");
-    String form_no = request.getParameter("formId") != null ? request.getParameter("formId") : ("0");
-    String query_name = request.getParameter("query_name") != null ? request.getParameter("query_name") : ("");
-    String curUser_no = (String) session.getAttribute("user");
-
-%>
-<%@ page import="java.util.*, java.sql.*, io.github.carlos_emr.*, java.lang.*" %>
-<%@ page import="io.github.carlos_emr.carlos.decision.PlannerSelections" %>
-<jsp:useBean id="risks" class="io.github.carlos_emr.carlos.decision.DesAntenatalPlannerRisks_99_12" scope="page"/>
-<jsp:useBean id="checklist" class="io.github.carlos_emr.carlos.decision.DesAntenatalPlannerChecklist_99_12" scope="page"/>
-<%@ include file="/WEB-INF/jsp/admin/dbconnection.jsp" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.decision.AntenatalConfigLocation" %>
-<%@ page import="io.github.carlos_emr.carlos.decision.AntenatalPlanner" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.AntenatalReportDao" %>
-<%@ page import="io.github.carlos_emr.carlos.decision.AntenatalPlannerCheckedFields" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Desaprisk" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DesapriskDao" %>
-<%@ page import="io.github.carlos_emr.SxmlMisc" %>
-
+    page  AntenatalPlannerViewModel assembled by AntenatalPlannerController
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    DesapriskDao desapriskDao = SpringUtils.getBean(DesapriskDao.class);
-%>
-
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>Antenatal Planner</title>
-    <script type="text/javascript" language="Javascript">
-        function onExit() {
-            if (confirm("Are you sure you wish to exit without saving your changes?") == true) {
-                window.close();
-            }
-            return (false);
-        }
-
-        function popupPage(vheight, vwidth, varpage) { //open a new popup window
-            var page = "" + varpage;
-            windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,top=5,left=5";//360,680
-            var popup = window.open(page, "editxml", windowprops);
-        }
-    </script>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/decision/plannerActions.js" defer="defer"/>
+    <carlos:script src="/js/decision/antenatalplanner.js" defer="defer"/>
 </head>
-<body bgproperties="fixed" topmargin="0" leftmargin="1" rightmargin="1">
-<form name="planner" method="post" action="<%= request.getContextPath() %>/decision/antenatal/antenatalplanner?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&formId=<carlos:encode value='<%= form_no %>' context="uriComponent"/>">
-    <%
-        //save risk&checklist data if required
-        if (request.getParameter("submit") != null && (request.getParameter("submit").equals(" Save ") || request.getParameter("submit").equals("Save and Exit"))) {
-            String risk_content = "", checklist_content = "";
-            risk_content = SxmlMisc.createXmlDataString(request, "risk_");
-            checklist_content = SxmlMisc.createXmlDataString(request, "checklist_");
-            Desaprisk darp = new Desaprisk();
-            darp.setDesapriskDate(new java.util.Date());
-            darp.setDesapriskTime(new java.util.Date());
-            darp.setProviderNo(curUser_no);
-            darp.setRiskContent(risk_content);
-            darp.setChecklistContent(checklist_content);
-            darp.setDemographicNo(Integer.parseInt(demographic_no));
-            darp.setFormNo(Integer.parseInt(form_no));
-            desapriskDao.persist(darp);
-        }
-
-        //save & exit if required
-        if (request.getParameter("submit") != null && request.getParameter("submit").equals("Save and Exit")) {
-            out.print("<script type='text/javascript' language='Javascript'>window.close();</script>");
-            return;
-        }
-
-        AntenatalReportDao.PlannerRow plannerRow = AntenatalPlanner.find(SpringUtils.getBean(AntenatalReportDao.class),
-                Integer.parseInt(form_no), Integer.parseInt(demographic_no));
-        String finalEDB = AntenatalPlanner.deliveryDate(plannerRow);
-        String riskFileLocation = AntenatalConfigLocation.readableResourceLocation(
-                AntenatalConfigLocation.RISK_FILE_NAME,
-                application.getResource(
-                        "/decision/antenatal/" + AntenatalConfigLocation.RISK_FILE_NAME));
-
-        //get the risk data from table desaprisk for other risk factors
-        Desaprisk darp = desapriskDao.search(Integer.parseInt(form_no), Integer.parseInt(demographic_no));
-        Properties riskDataBean = new Properties();
-        String checkedFieldsJson = "[]";
-
-        if (darp != null) {
-            String risk_content = darp.getRiskContent();
-            String checklist_content = darp.getChecklistContent();
-            checkedFieldsJson = AntenatalPlannerCheckedFields.toJsonArray(risk_content, checklist_content);
-
-            riskDataBean = PlannerSelections.savedRisks(risks.getRiskName(riskFileLocation), risk_content);
-        }
-    %>
-    <div id="checked_fields" data-checked-fields="<carlos:encode value='<%= checkedFieldsJson %>' context="htmlAttribute"/>" hidden></div>
-    <table bgcolor='silver' width='100%'>
+<body style="margin: 0 1px;">
+<form name="planner" method="post" action="${pageContext.request.contextPath}/decision/antenatal/antenatalplannerSave">
+    <input type="hidden" name="demographic_no" value="${carlos:forHtmlAttribute(page.demographicNo)}"/>
+    <input type="hidden" name="formId" value="${carlos:forHtmlAttribute(page.formId)}"/>
+    <div id="checked_fields" data-checked-fields="${carlos:forHtmlAttribute(page.checkedFieldsJson)}" hidden></div>
+    <table role="presentation" style="background-color: silver; width: 100%;">
         <tr>
-            <td align="left">
-                <input type="submit" name="submit" value=" Save "/>
-                <input type="submit" name="submit" value="Save and Exit"/>
-                <input type="button" value="  Exit  " onclick="javascript:return onExit();"/>
-                <input type="button" name="action" value="Print"
-                       onclick="popupPage(700,800,'<%= request.getContextPath() %>/decision/antenatal/antenatalplannerprint?demographic_no=<carlos:encode value='<%= SafeEncode.forUriComponent(demographic_no) %>' context="javaScriptAttribute"/>&formId=<carlos:encode value='<%= SafeEncode.forUriComponent(form_no) %>' context="javaScriptAttribute"/>');return false;"/>
+            <td style="text-align: left;">
+                <input type="submit" value=" Save "/>
+                <input type="submit" value="Save and Exit" formaction="${pageContext.request.contextPath}/decision/antenatal/antenatalplannerSaveAndExit"/>
+                <input type="button" value="  Exit  " data-on-click="decision.confirm-exit" data-confirm-text="Are you sure you wish to exit without saving your changes?"/>
+                <input type="button" value="Print" data-on-click="decision.open-popup" data-popup-url="${pageContext.request.contextPath}/decision/antenatal/antenatalplannerprint?demographic_no=${carlos:forUriComponent(page.demographicNo)}&amp;formId=${carlos:forUriComponent(page.formId)}" data-window="editxml" data-window-size="800x700"/>
             </td>
-            <td align="right">
-                <a href=# onClick="popupPage(600,930,'<%= request.getContextPath() %>/decision/antenatal/obarriskedit_99_12');return false;">Edit OB Risks</a> |
-                <a href=# onClick="popupPage(600,930,'<%= request.getContextPath() %>/decision/antenatal/obarchecklistedit_99_12');return false;">Edit CheckList</a>
+            <td style="text-align: right;">
+                <a href="${pageContext.request.contextPath}/decision/antenatal/obarriskedit_99_12" data-on-click="open-window" data-window="editxml" data-window-size="930x600">Edit OB Risks</a> |
+                <a href="${pageContext.request.contextPath}/decision/antenatal/obarchecklistedit_99_12" data-on-click="open-window" data-window="editxml" data-window-size="930x600">Edit CheckList</a>
             </td>
         </tr>
     </table>
-
-    <table bgcolor='silver' width='100%'>
+    <table role="presentation" style="background-color: silver; width: 100%;">
         <tr>
-            <td width="10%" valign='top'>
-                <%
-                    out.println(risks.doStuff(riskFileLocation));
-                %>
+            <td style="width: 10%; vertical-align: top;">
+                <c:choose>
+                    <c:when test="${not empty page.risksError}">
+                        <carlos:encode value="${page.risksError}"/>
+                    </c:when>
+                    <c:otherwise>
+                        <table role="presentation" style="width: 100%; border: 0; border-collapse: collapse; background-color: ivory;">
+                            <c:forEach items="${page.riskRows}" var="row">
+                                <c:choose>
+                                    <c:when test="${row.kind eq 'SECTION_TITLE'}">
+                                        <tr>
+                                            <td colspan="2" style="background-color: #009966; color: #FFFFFF; text-align: center; font-size: x-small;">
+                                                <carlos:encode value="${row.label}"/>
+                                            </td>
+                                        </tr>
+                                    </c:when>
+                                    <c:when test="${row.kind eq 'SUBSECTION_TITLE'}">
+                                        <tr>
+                                            <td colspan="2" style="background-color: #CCFFCC; text-align: center; font-size: x-small;">
+                                                <carlos:encode value="${row.label}"/>
+                                            </td>
+                                        </tr>
+                                    </c:when>
+                                    <c:when test="${row.kind eq 'HEADING'}">
+                                        <tr>
+                                            <td colspan="2" style="text-align: center; font-size: xx-small; font-weight: bold;">
+                                                <carlos:encode value="${row.label}"/>
+                                            </td>
+                                        </tr>
+                                    </c:when>
+                                    <c:when test="${row.kind eq 'RISK'}">
+                                        <tr style="background-color: ivory;">
+                                            <td style="width: 10%; font-size: xx-small;">
+                                                <input type="checkbox" name="${carlos:forHtmlAttribute(row.fieldName)}" value="checked" id="${carlos:forHtmlAttribute(row.fieldName)}"/>
+                                            </td>
+                                            <td style="font-size: xx-small;">
+                                                <c:choose>
+                                                    <c:when test="${not empty row.href}">
+                                                        <a href="${carlos:forHtmlAttribute(row.href)}" data-on-click="open-window" data-window="editxml" data-window-size="500x400"><carlos:encode value="${row.label}"/></a>
+                                                    </c:when>
+                                                    <c:otherwise>
+                                                        <carlos:encode value="${row.label}"/>
+                                                    </c:otherwise>
+                                                </c:choose>
+                                            </td>
+                                        </tr>
+                                    </c:when>
+                                    <c:when test="${row.kind eq 'ENTRY'}">
+                                        <tr style="background-color: ivory;">
+                                            <td style="font-size: xx-small;">
+                                                <c:choose>
+                                                    <c:when test="${not empty row.href}">
+                                                        <a href="${carlos:forHtmlAttribute(row.href)}" data-on-click="open-window" data-window="editxml" data-window-size="500x400"><carlos:encode value="${row.label}"/></a>
+                                                    </c:when>
+                                                    <c:otherwise>
+                                                        <carlos:encode value="${row.label}"/>
+                                                    </c:otherwise>
+                                                </c:choose>
+                                            </td>
+                                            <td>
+                                                <input type="text" size="6" name="${carlos:forHtmlAttribute(row.fieldName)}" id="${carlos:forHtmlAttribute(row.fieldName)}"/>
+                                            </td>
+                                        </tr>
+                                    </c:when>
+                                </c:choose>
+                            </c:forEach>
+                        </table>
+                    </c:otherwise>
+                </c:choose>
             </td>
-            <td>
-                    <%
-    AntenatalPlanner.apply(plannerRow, riskDataBean);
-    if (finalEDB == null) {
-        out.println("************No EDB, no check list!**************");
-    } else {
-        riskDataBean.setProperty("finalEDB", finalEDB);
-        String checklistName = "desantenatalplannerchecklist_99_12.xml";
-        String checklistLocation = AntenatalConfigLocation.readableResourceLocation(checklistName,
-                application.getResource("/decision/antenatal/" + checklistName));
-        out.println(checklist.doStuff(checklistLocation, riskDataBean));
-    }
-%>
+            <td style="vertical-align: top;">
+                <c:choose>
+                    <c:when test="${not page.hasEdb}">
+                        ************No EDB, no check list!**************
+                    </c:when>
+                    <c:when test="${not empty page.checklistError}">
+                        <carlos:encode value="${page.checklistError}"/>
+                    </c:when>
+                    <c:otherwise>
+                        <table style="width: 100%; border: 0; border-collapse: collapse; background-color: #009966;">
+                            <tr>
+                                <th scope="col" style="width: 5%; background-color: ivory; color: black; text-align: center;">Done</th>
+                                <th scope="col" style="width: 5%; background-color: ivory; color: black; text-align: center;">N/A</th>
+                                <th scope="col" style="color: white; text-align: center;">Antenatal Checklist</th>
+                            </tr>
+                        </table>
+                        <table role="presentation" style="width: 100%; border: 0; border-collapse: collapse; background-color: ivory;">
+                            <c:forEach items="${page.checklistWeeks}" var="week">
+                                <c:if test="${not empty week.heading}">
+                                    <tr style="background-color: #CCFFCC;">
+                                        <td style="width: 5%;"></td>
+                                        <td style="width: 5%;"></td>
+                                        <td><carlos:encode value="${week.heading}"/></td>
+                                    </tr>
+                                </c:if>
+                                <c:forEach items="${week.items}" var="item">
+                                    <tr>
+                                        <c:choose>
+                                            <c:when test="${item.hasCheckboxes}">
+                                                <td style="width: 5%; text-align: center;">
+                                                    <input type="checkbox" name="${carlos:forHtmlAttribute(item.doneFieldName)}" value="checked" id="${carlos:forHtmlAttribute(item.doneFieldName)}"/>
+                                                </td>
+                                                <td style="width: 5%; text-align: center;">
+                                                    <input type="checkbox" name="${carlos:forHtmlAttribute(item.naFieldName)}" value="checked" id="${carlos:forHtmlAttribute(item.naFieldName)}"/>
+                                                </td>
+                                            </c:when>
+                                            <c:otherwise>
+                                                <td style="width: 5%;"></td>
+                                                <td style="width: 5%;"></td>
+                                            </c:otherwise>
+                                        </c:choose>
+                                        <td>
+                                            <c:if test="${item.riskHighlighted}"><b></c:if><c:forEach items="${item.segments}" var="seg"><c:choose><c:when test="${not empty seg.href}"><a href="${carlos:forHtmlAttribute(seg.href)}" data-on-click="open-window" data-window="editxml" data-window-size="500x400"><c:if test="${not empty seg.style}"><span style="${carlos:forHtmlAttribute(seg.style)}"></c:if><c:if test="${seg.bold}"><b></c:if><c:if test="${seg.italic}"><i></c:if><carlos:encode value="${seg.text}"/><c:if test="${seg.italic}"></i></c:if><c:if test="${seg.bold}"></b></c:if><c:if test="${not empty seg.style}"></span></c:if></a></c:when><c:otherwise><c:if test="${not empty seg.style}"><span style="${carlos:forHtmlAttribute(seg.style)}"></c:if><c:if test="${seg.bold}"><b></c:if><c:if test="${seg.italic}"><i></c:if><carlos:encode value="${seg.text}"/><c:if test="${seg.italic}"></i></c:if><c:if test="${seg.bold}"></b></c:if><c:if test="${not empty seg.style}"></span></c:if></c:otherwise></c:choose></c:forEach><c:if test="${item.riskHighlighted}"></b></c:if>
+                                        </td>
+                                    </tr>
+                                </c:forEach>
+                            </c:forEach>
+                        </table>
+                    </c:otherwise>
+                </c:choose>
+            </td>
         </tr>
     </table>
-    <table bgcolor='silver' width='100%'>
+    <table role="presentation" style="background-color: silver; width: 100%;">
         <tr>
-            <td align="left">
-                <input type="submit" name="submit" value=" Save "/>
-                <input type="submit" name="submit" value="Save and Exit"/>
-                <input type="button" value="  Exit  " onclick="javascript:return onExit();"/>
-                <input type="button" name="action" value="Print"
-                       onclick="popupPage(700,800,'<%= request.getContextPath() %>/decision/antenatal/antenatalplannerprint?demographic_no=<carlos:encode value='<%= SafeEncode.forUriComponent(demographic_no) %>' context="javaScriptAttribute"/>&formId=<carlos:encode value='<%= SafeEncode.forUriComponent(form_no) %>' context="javaScriptAttribute"/>');return false;"/>
+            <td style="text-align: left;">
+                <input type="submit" value=" Save "/>
+                <input type="submit" value="Save and Exit" formaction="${pageContext.request.contextPath}/decision/antenatal/antenatalplannerSaveAndExit"/>
+                <input type="button" value="  Exit  " data-on-click="decision.confirm-exit" data-confirm-text="Are you sure you wish to exit without saving your changes?"/>
+                <input type="button" value="Print" data-on-click="decision.open-popup" data-popup-url="${pageContext.request.contextPath}/decision/antenatal/antenatalplannerprint?demographic_no=${carlos:forUriComponent(page.demographicNo)}&amp;formId=${carlos:forUriComponent(page.formId)}" data-window="editxml" data-window-size="800x700"/>
             </td>
-            <td align="right">
-                <a href=# onClick="popupPage(600,930,'<%= request.getContextPath() %>/decision/antenatal/obarriskedit_99_12');return false;">Edit OB Risks</a> |
-                <a href=# onClick="popupPage(600,930,'<%= request.getContextPath() %>/decision/antenatal/obarchecklistedit_99_12');return false;">Edit CheckList</a>
+            <td style="text-align: right;">
+                <a href="${pageContext.request.contextPath}/decision/antenatal/obarriskedit_99_12" data-on-click="open-window" data-window="editxml" data-window-size="930x600">Edit OB Risks</a> |
+                <a href="${pageContext.request.contextPath}/decision/antenatal/obarchecklistedit_99_12" data-on-click="open-window" data-window="editxml" data-window-size="930x600">Edit CheckList</a>
             </td>
         </tr>
     </table>
-
 </form>
-<script type="text/javascript">
-    (function () {
-        var dataEl = document.getElementById("checked_fields");
-        if (!dataEl || !dataEl.dataset.checkedFields) {
-            return;
-        }
-        var ids;
-        try {
-            ids = JSON.parse(dataEl.dataset.checkedFields);
-        } catch (e) {
-            return;
-        }
-        if (!Array.isArray(ids)) {
-            return;
-        }
-        for (var i = 0; i < ids.length; i++) {
-            if (typeof ids[i] !== "string") {
-                continue;
-            }
-            var ele = document.getElementById(ids[i]);
-            if (ele && ele.type === "checkbox") {
-                ele.checked = true;
-            }
-        }
-    })();
-</script>
 </body>
 </html>

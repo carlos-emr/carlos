@@ -43,14 +43,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ConsultationFormRequestCppAutoImportRegressionTest {
     private static final String BASEDIR_PROPERTY = "basedir";
     private static final Path JSP_ROOT = resolveProjectPath(Path.of("src/main/webapp/WEB-INF/jsp"));
+    private static final Path JS_ROOT = resolveProjectPath(Path.of("src/main/webapp/js"));
+    private static final Path JAVA_ROOT = resolveProjectPath(Path.of("src/main/java"));
     private static final Path RESOURCES_ROOT = resolveProjectPath(Path.of("src/main/resources"));
+    private static final String ASSEMBLER_PATH =
+            "io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/CarlosConsultationFormRequestViewModelAssembler.java";
+    private static final String REQUEST_JS_PATH = "encounter/carlosConsultationFormRequest.js";
 
     @Test
     @DisplayName("should gate every CPP auto-import section with independent properties")
     void shouldGateEveryCppAutoImportSection_withIndependentProperties() throws Exception {
-        String jsp = readJsp("encounter/oscarConsultationRequest/ConsultationFormRequest.jsp");
+        String assembler = Files.readString(JAVA_ROOT.resolve(ASSEMBLER_PATH));
 
-        assertThat(jsp)
+        assertThat(assembler)
                 .contains("CONSULTATION_AUTO_INCLUDE_PAST_MEDICAL_HISTORY")
                 .contains("CONSULTATION_AUTO_INCLUDE_SOCIAL_HISTORY")
                 .contains("CONSULTATION_AUTO_INCLUDE_FAMILY_HISTORY")
@@ -61,11 +66,11 @@ class ConsultationFormRequestCppAutoImportRegressionTest {
                 .contains("props.getProperty(\"CONSULTATION_AUTO_INCLUDE_FAMILY_HISTORY\", \"false\")")
                 .contains("props.getProperty(\"CONSULTATION_AUTO_INCLUDE_ONGOING_CONCERNS\", \"false\")")
                 .contains("props.getProperty(\"CONSULTATION_AUTO_INCLUDE_REMINDERS\", \"false\")")
-                .contains("issueType: \"MedHistory\", label: \"Past Medical History\"")
-                .contains("issueType: \"SocHistory\", label: \"Social History\"")
-                .contains("issueType: \"FamHistory\", label: \"Family History\"")
-                .contains("issueType: \"Concerns\", label: \"Ongoing Concerns\"")
-                .contains("issueType: \"Reminders\", label: \"Reminders\"");
+                .contains("new AutoImportSection(\"MedHistory\", \"Past Medical History\")")
+                .contains("new AutoImportSection(\"SocHistory\", \"Social History\")")
+                .contains("new AutoImportSection(\"FamHistory\", \"Family History\")")
+                .contains("new AutoImportSection(\"Concerns\", \"Ongoing Concerns\")")
+                .contains("new AutoImportSection(\"Reminders\", \"Reminders\")");
     }
 
     @Test
@@ -84,33 +89,45 @@ class ConsultationFormRequestCppAutoImportRegressionTest {
     @Test
     @DisplayName("should auto-import CPP sections only on initial new request render")
     void shouldAutoImportCppSections_onlyOnInitialNewRequestRender() throws Exception {
-        String jsp = readJsp("encounter/oscarConsultationRequest/ConsultationFormRequest.jsp");
+        String assembler = Files.readString(JAVA_ROOT.resolve(ASSEMBLER_PATH));
+        String js = Files.readString(JS_ROOT.resolve(REQUEST_JS_PATH));
 
-        assertThat(jsp)
-                .contains("requestId == null && demo != null && request.getAttribute(\"validateError\") == null")
-                .contains("autoImportClinicalHistory(<carlos:encode value='<%= demo %>' context=\"javaScript\"/>);");
+        assertThat(assembler)
+                .contains("if (canWriteConsult && effectiveRequestId == null && demo != null && request.getAttribute(\"validateError\") == null)")
+                .contains("autoImportSections = collectAutoImportSections(props);");
+        assertThat(js)
+                .contains("function autoImportClinicalHistory()")
+                .contains("if (settings.readOnlyConsult) return;")
+                .contains("const sections = settings.autoImportSections || [];")
+                .contains("if (clinicalField && clinicalField.value.trim().length > 0) return;")
+                .contains("autoImportClinicalHistory();");
     }
 
     @Test
     @DisplayName("should format auto-imported CPP sections with editable labels")
     void shouldFormatAutoImportedCppSections_withEditableLabels() throws Exception {
-        String jsp = readJsp("encounter/oscarConsultationRequest/ConsultationFormRequest.jsp");
+        String js = Files.readString(JS_ROOT.resolve(REQUEST_JS_PATH));
 
-        assertThat(jsp)
+        assertThat(js)
                 .contains("function appendAutoImportedClinicalSection(target, label, note)")
-                .contains("var section = \"**\" + label + \":** \" + note.trim();")
-                .contains("appendAutoImportedClinicalSection(target, section.label, data.note);");
+                .contains("const section = '**' + label + ':** ' + note.trim();")
+                .contains("appendAutoImportedClinicalSection('#clinicalInformation', section.label, payload.note);");
     }
 
     @Test
     @DisplayName("should prefill other medications from current modern CPP notes")
     void shouldPrefillOtherMedications_fromCurrentModernCppNotes() throws Exception {
+        String assembler = Files.readString(JAVA_ROOT.resolve(ASSEMBLER_PATH));
         String jsp = readJsp("encounter/oscarConsultationRequest/ConsultationFormRequest.jsp");
+
+        assertThat(assembler)
+                .contains("new CppTextLoader(caseManagementManager, securityInfoManager)")
+                .contains(".load(request, user, demo, CaseManagementManager.IssueType.OMEDS)")
+                .contains("cppUnavailable = true;")
+                .contains("request.setAttribute(\"consultationCppUnavailable\", Boolean.TRUE);")
+                .doesNotContain("EctInfo.getFamilyHistory()", "new EctInformation(");
         assertThat(jsp)
-                .contains("new CppTextLoader(SpringUtils.getBean(CaseManagementManager.class), securityInfoManager)")
-                .contains(".load(request, loggedInInfo, demo, CaseManagementManager.IssueType.OMEDS)")
-                .contains("request.setAttribute(\"consultationCppUnavailable\", Boolean.TRUE)")
-                .contains("${requestScope.consultationCppUnavailable}")
+                .contains("<c:if test=\"${page.consultationCppUnavailable}\">")
                 .contains("encounter.oscarConsultationRequest.cppPrefillUnavailable")
                 .doesNotContain("EctInfo.getFamilyHistory()", "new EctInformation(");
     }

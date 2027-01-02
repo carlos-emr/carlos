@@ -60,7 +60,7 @@ does not supply it; the existing WAR packaging check also requires the API and i
   a field LOINC values never carried (it showed an empty lab panel). Series values, daily
   replacement semantics, separate blood-pressure series, reference bounds, secondary axes and
   medication intervals (one row per DIN, named by its first prescription) are represented
-  explicitly.
+  explicitly. The `inclRef`, `labRef` and `rxincl` charts, which no page linked to, are no longer offered.
 * Chart rendering now needs the already-running local browser service, like eForm PDF rendering.
   Charts and eForm PDFs share the two-browser limit; a chart request queues for a slot for the
   renderer's slot wait (up to sixteen waiting at once) before reporting the renderer busy, and the

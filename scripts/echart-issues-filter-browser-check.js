@@ -22,7 +22,7 @@ const noteControls = `<div class="sig" id="sig0"><div id="noteIssues">
 // Serve the production CPP markup as fixture HTML so its labels still exercise the browser parser.
 const renderIssues = new Function('noteIssues', 'getCPP',
   block('    function escapeNoteText(', '    function completeChangeToView(') +
-  block('        var noteIssueUl =', '        var noteInfo =') + '; return noteIssueUl;');
+  block('    function historyItemIssues(', '    /** Offers a place in the list') + '; return historyItemIssues(noteIssues).html;');
 const cppIssues = renderIssues('12;A;Safety & support;13;B;Patient "quoted" issue;14;C;Third issue', () => '');
 const html = `<!doctype html><html><body>
 <form name="caseManagementEntryForm" method="post">
@@ -52,7 +52,7 @@ const html = `<!doctype html><html><body>
     let issueResponse = validIssueResponse;
     await page.route('http://echart.test/**', async route => {
       const url = new URL(route.request().url());
-      if (url.pathname === '/CaseManagementEntry') {
+      if (url.pathname === '/CaseManagementEntryIssueList') {
         queries.push(url.searchParams.get('term'));
         await route.fulfill(issueResponse);
       } else await route.fulfill({ contentType: 'text/html', body: html });
@@ -99,7 +99,7 @@ const html = `<!doctype html><html><body>
     assert.equal(await page.locator('#issueAutocomplete').inputValue(), issueName);
     assert.equal(await page.locator('#frmIssueNotes input[name="issue_id"]').count(), 0);
     await page.locator('#asgnIssues').click();
-    assert.deepEqual(await page.evaluate(() => assignments), [{method:'makeIssue',div:'sig0',id:'12'}]);
+    assert.deepEqual(await page.evaluate(() => assignments), [{method:'issueAssign',div:'sig0',id:'12'}]);
     await pick('#issueAutocompleteCPP');
     await pick('#issueAutocompleteCPP');
     const choice = page.locator('#frmIssueNotes input[name="issue_id"]');

@@ -11,9 +11,9 @@ const vm = require('node:vm');
 const { launchTestChromium } = require('./lib/test-chromium');
 
 function openResolve(status = 'FAILED') {
-  const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/manageEmails.jsp'), 'utf8');
-  const start = source.indexOf('        function resolve(emailLogId) {');
-  const end = source.indexOf('        function resend(emailLogId)', start);
+  const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/admin/manageEmails.js'), 'utf8');
+  const start = source.indexOf('    function resolve(emailLogId) {');
+  const end = source.indexOf('    function resend(emailLogId)', start);
   assert.ok(start >= 0 && end > start, 'The production resolve function is unavailable');
   const tag = status.toLowerCase();
   const state = {status, removed: false, noteRemoved: false, alerts: [], busy: false, confirmed: true, classes: {
@@ -22,7 +22,6 @@ function openResolve(status = 'FAILED') {
   }};
   let request;
   const $ = selector => ({
-    attr(name) { assert.equal(selector, '#emailSearchForm'); assert.equal(name, 'action'); return '/carlos/admin/ManageEmails'; },
     removeClass(value) {
       const names = value.split(' ');
       state.classes[selector] = state.classes[selector].filter(name => !names.includes(name)); return this;
@@ -38,7 +37,8 @@ function openResolve(status = 'FAILED') {
   const context = vm.createContext({$, confirm: () => state.confirmed,
     ShowSpin: () => { state.busy = true; }, HideSpin: () => { state.busy = false; },
     alert: message => state.alerts.push(message), manageEmailsResolveConfirm: 'Confirm',
-    manageEmailsResolved: 'RESOLVED', manageEmailsServerError: 'Resolution failed'});
+    manageEmailsResolved: 'RESOLVED', manageEmailsServerError: 'Resolution failed',
+    resolveUrl: '/carlos/admin/ManageEmailsResolve'});
   vm.runInContext(source.slice(start, end), context);
   return {state, click: () => vm.runInContext('resolve(7003)', context),
     request: () => request,
@@ -77,7 +77,8 @@ test('Resolve updates the card only after the requested row is acknowledged', ()
   const page = openResolve();
   page.click();
   assert.equal(page.request().method, 'POST');
-  assert.equal(page.request().data, 'method=setResolved&logId=7003');
+  assert.match(page.request().url, /\/admin\/ManageEmailsResolve$/);
+  assert.equal(page.request().data.logId, 7003);
   page.receive({resolvedLogId: '7003'});
   assert.equal(page.state.status, 'RESOLVED');
   assert.equal(page.state.removed, true);
@@ -120,10 +121,11 @@ test('cancelling Resolve sends no request and leaves the card intact', () => {
 
 test('Reset forgets the patient of the last search', async () => {
   const webapp = path.join(__dirname, '../src/main/webapp');
-  const source = fs.readFileSync(path.join(webapp, 'WEB-INF/jsp/admin/manageEmails.jsp'), 'utf8');
-  const start = source.indexOf('        function resetForm() {');
-  const reset = source.slice(start, source.indexOf('    </script>', start));
-  const patient = source.match(/<input[^>]*id="demographic_no"[^>]*>/);
+  const jsp = fs.readFileSync(path.join(webapp, 'WEB-INF/jsp/admin/manageEmails.jsp'), 'utf8');
+  const js = fs.readFileSync(path.join(webapp, 'js/admin/manageEmails.js'), 'utf8');
+  const start = js.indexOf('    function resetForm() {');
+  const reset = js.slice(start, js.indexOf('    // Called by', start));
+  const patient = jsp.match(/<input[^>]*id="demographic_no"[^>]*>/);
   assert.ok(start >= 0 && patient, 'The production reset function or patient field is unavailable');
   const browser = await launchTestChromium();
   try {
@@ -147,10 +149,11 @@ test('Reset forgets the patient of the last search', async () => {
 });
 
 test('Resend posts the selected log and CSRF token to the composer in another tab', async () => {
-  const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/manageEmails.jsp'), 'utf8');
-  const start = source.indexOf('        function resend(emailLogId)');
-  const end = source.indexOf('        function resetForm()', start);
-  const form = source.match(/<form id="resendEmailForm"[\s\S]*?<\/form>/);
+  const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/manageEmails.jsp'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/admin/manageEmails.js'), 'utf8');
+  const start = js.indexOf('    function resend(emailLogId)');
+  const end = js.indexOf('    function resetForm()', start);
+  const form = jsp.match(/<form id="resendEmailForm"[\s\S]*?<\/form>/);
   assert.ok(start >= 0 && end > start && form, 'Missing the resend form or handler');
   const browser = await launchTestChromium();
   try {
@@ -158,11 +161,13 @@ test('Resend posts the selected log and CSRF token to the composer in another ta
     const url = 'https://example.invalid/carlos/admin/ManageEmails';
     await page.context().route(url, route => route.fulfill({contentType: 'text/html',
       body: form[0].replace('${ctx}', '/carlos')}));
+    const composer = 'https://example.invalid/carlos/admin/ManageEmailsResend';
+    await page.context().route(composer, route => route.fulfill({contentType: 'text/html', body: '<title>FAKE</title>'}));
     await page.goto(url);
-    await page.addScriptTag({content: source.slice(start, end)});
+    await page.addScriptTag({content: js.slice(start, end)});
     const [popup, request] = await Promise.all([
       page.context().waitForEvent('page', {timeout: 15000}),
-      page.context().waitForEvent('request', {predicate: req => req.url() === url, timeout: 10000}),
+      page.context().waitForEvent('request', {predicate: req => req.url() === composer, timeout: 10000}),
       page.evaluate(() => {
         // Simulate the token injected by CSRFGuard into the page's forms.
         document.getElementById('resendEmailForm').insertAdjacentHTML('beforeend',
@@ -172,7 +177,7 @@ test('Resend posts the selected log and CSRF token to the composer in another ta
     ]);
     assert.equal(request.method(), 'POST');
     assert.deepEqual(Object.fromEntries(new URLSearchParams(request.postData())), {
-      method: 'resendEmail', logId: '7003', 'CSRF-TOKEN': 'synthetic',
+      logId: '7003', 'CSRF-TOKEN': 'synthetic',
     });
     assert.notEqual(popup, page);
   } finally {

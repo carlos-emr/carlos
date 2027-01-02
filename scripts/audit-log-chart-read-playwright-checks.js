@@ -6,7 +6,7 @@
  * User path: Schedule > Search > Master Record; Master Record > E-Chart; E-Chart > type a note > Save
  * > the note's "rev" link (Note Revision History popup); E-Chart > the Print icon (#imgPrintEncounter)
  * > "Print All Notes" > Print (the browser downloads the chart PDF); Note Search > a note's History icon
- * (CaseManagementEntry method=history, the older revision view that Note Search and the Case Management
+ * (/CaseManagementEntryHistory, the older revision view that Note Search and the Case Management
  * view open as a popup).
  *
  * Asserts the `log` table after each action, scoped to the owned patient: opening the Master Record
@@ -30,9 +30,9 @@ const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { auditProbe, phiLeaks, incomplete, label } = require('./lib/audit-log-helpers');
 const { watchChartPrintDownload } = require('./lib/chart-print-download');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
-const isEntry = method => r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
-  && new URLSearchParams(r.request().postData() || '').get('method') === method;
+const isEntry = method => r => isNotePost(r.request(), method);
 
 async function workflow(s) {
   const { sql, marker, patient, provider } = s;
@@ -97,7 +97,7 @@ async function workflow(s) {
     await history.close();
     await probe.settle(2500);
     const reads = probe.since(before, `action='read' AND content='CME note'`);
-    expect(reads.length === 1, `Reading a note's revision history from the E-Chart rev link (CaseManagementEntry method=notehistory) wrote ${reads.length} read/CME note rows, expected 1`);
+    expect(reads.length === 1, `Reading a note's revision history from the E-Chart rev link (/CaseManagementEntryNoteHistory) wrote ${reads.length} read/CME note rows, expected 1`);
     if (reads.length) {
       expect(reads[0].demographic === String(patient), 'The read/CME note row (note history) carries no demographic_no, so the read cannot be found from the patient');
       expect(reads[0].contentId === String(noteId), 'The read/CME note row does not name the note read');
@@ -111,7 +111,7 @@ async function workflow(s) {
     await chart.locator('#imgPrintEncounter').click();
     await chart.locator('#printOps').waitFor({ state: 'visible' });
     await chart.locator('#printopAll').check();
-    const downloaded = watchChartPrintDownload(chart.context(), h.appUrl(s.config.baseUrl, '/CaseManagementEntry'));
+    const downloaded = watchChartPrintDownload(chart.context(), h.appUrl(s.config.baseUrl, '/CaseManagementEntryPrint'));
     try {
       await chart.locator('#printOp').click();
       const file = await downloaded.promise;
@@ -147,11 +147,11 @@ async function workflow(s) {
   // Note Search and the Case Management view open this URL from a note's History icon (search.jsp,
   // CaseManagementView.jsp); it is the older of the two revision views, and the one that audits.
   let historyRows = [];
-  await s.step('the Note Search history view (CaseManagementEntry method=history) opens for the saved note and writes a read/CME note audit row', async () => {
+  await s.step('the Note Search history view (/CaseManagementEntryHistory) opens for the saved note and writes a read/CME note audit row', async () => {
     h.assert(noteId, 'The note saved by the revision-history step is missing');
     const before = probe.mark();
     const page = await s.context.newPage();
-    await page.goto(h.appUrl(s.config.baseUrl, `/CaseManagementEntry?method=history&from=casemgmt&noteId=${noteId}`
+    await page.goto(h.appUrl(s.config.baseUrl, `/CaseManagementEntryHistory?from=casemgmt&noteId=${noteId}`
       + `&demographicNo=${patient}&providerNo=${provider}`), { waitUntil: 'domcontentloaded' });
     await page.locator('b', { hasText: 'Archived Note Update History' }).waitFor();
     await page.locator('textarea[name="caseNote_history"]').waitFor();
@@ -168,7 +168,7 @@ async function workflow(s) {
   await s.step('the read/CME note row of the Note Search history view names the patient (demographic_no)', async () => {
     h.assert(historyRows.length === 1, 'The history view audit row was not collected');
     h.assert(historyRows[0].demographic === String(patient),
-      'The read/CME note row written by CaseManagementEntry method=history carries no demographic_no, so the read cannot be found from the patient');
+      'The read/CME note row written by /CaseManagementEntryHistory carries no demographic_no, so the read cannot be found from the patient');
   });
 
   await s.step('every expectation of the read path held', async () => {

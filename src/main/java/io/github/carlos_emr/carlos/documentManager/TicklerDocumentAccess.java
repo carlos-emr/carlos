@@ -6,9 +6,12 @@ package io.github.carlos_emr.carlos.documentManager;
 
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.documentManager.annotation.DocumentPatientLink;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.stereotype.Service;
@@ -32,12 +35,19 @@ public class TicklerDocumentAccess {
     private final SecurityInfoManager securityInfoManager;
     private final CtlDocumentDao ctlDocumentDao;
     private final DocumentDao documentDao;
+    private final PatientLabRoutingDao patientLabRoutingDao;
+    private final QueueDocumentLinkDao queueDocumentLinkDao;
+    private final ProgramManager2 programManager2;
 
     public TicklerDocumentAccess(SecurityInfoManager securityInfoManager, CtlDocumentDao ctlDocumentDao,
-                                 DocumentDao documentDao) {
+                                 DocumentDao documentDao, PatientLabRoutingDao patientLabRoutingDao,
+                                 QueueDocumentLinkDao queueDocumentLinkDao, ProgramManager2 programManager2) {
         this.securityInfoManager = securityInfoManager;
         this.ctlDocumentDao = ctlDocumentDao;
         this.documentDao = documentDao;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+        this.queueDocumentLinkDao = queueDocumentLinkDao;
+        this.programManager2 = programManager2;
     }
 
     /**
@@ -46,7 +56,8 @@ public class TicklerDocumentAccess {
      */
     public void requireRead(LoggedInInfo loggedInInfo, int documentNo) {
         // Patient/program/queue first, so no document metadata is consulted for a denied caller.
-        DocumentPatientLink.requireAccess(loggedInInfo, documentNo, securityInfoManager, ctlDocumentDao);
+        DocumentPatientLink.requireAccess(loggedInInfo, documentNo, securityInfoManager, ctlDocumentDao,
+                patientLabRoutingDao, documentDao, queueDocumentLinkDao, programManager2);
         Document document = documentDao.find(documentNo);
         if (document == null || document.getStatus() == 'D') {
             throw new SecurityException("Document is not available");

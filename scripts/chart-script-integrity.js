@@ -11,10 +11,6 @@ const web = 'src/main/webapp/';
 const views = [
   'docs/chartspace/chartspace-mockup.html',
   ...[
-    'admin/configureFax.jsp',
-    'admin/faxStatusResults.jspf',
-    'admin/manageFaxes.jsp',
-    'admin/echartDisplaySettings.jsp',
     'casemgmt/caseManagementScript.jspf',
     'casemgmt/ChartNotes.jsp',
     'casemgmt/ChartNotesAjax.jsp',

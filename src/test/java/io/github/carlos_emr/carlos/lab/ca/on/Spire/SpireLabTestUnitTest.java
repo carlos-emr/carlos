@@ -29,14 +29,23 @@ import static org.mockito.Mockito.when;
 @Tag("security")
 class SpireLabTestUnitTest extends CarlosUnitTestBase {
 
+    private static SpireLabTest newSpireLabTest(PatientLabRoutingDao patientLabRoutingDao,
+                                                LabTestResultsDao labTestResultsDao) {
+        return new SpireLabTest(
+                patientLabRoutingDao != null ? patientLabRoutingDao : mock(PatientLabRoutingDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.LabReportInformationDao.class),
+                labTestResultsDao != null ? labTestResultsDao : mock(LabTestResultsDao.class));
+    }
+
     @Test
     @DisplayName("should sanitize demographic number in populate-demo debug log")
     void shouldSanitizeDemographicNo_inPopulateDemoDebugLog() {
         PatientLabRoutingDao patientLabRoutingDao = mock(PatientLabRoutingDao.class);
-        registerMock(PatientLabRoutingDao.class, patientLabRoutingDao);
         when(patientLabRoutingDao.findByLabNoAndLabType(789, "CML")).thenReturn(List.of());
 
-        SpireLabTest spireLabTest = new SpireLabTest();
+        SpireLabTest spireLabTest = newSpireLabTest(patientLabRoutingDao, null);
         spireLabTest.demographicNo = "123\r\nforged";
 
         try (LogCapture capture = LogCapture.forLogger(SpireLabTest.class)) {
@@ -50,10 +59,9 @@ class SpireLabTestUnitTest extends CarlosUnitTestBase {
     @DisplayName("should skip demographic debug log when debug is disabled")
     void shouldSkipDemoDebugLog_whenDebugIsDisabled() {
         PatientLabRoutingDao patientLabRoutingDao = mock(PatientLabRoutingDao.class);
-        registerMock(PatientLabRoutingDao.class, patientLabRoutingDao);
         when(patientLabRoutingDao.findByLabNoAndLabType(789, "CML")).thenReturn(List.of());
 
-        SpireLabTest spireLabTest = new SpireLabTest();
+        SpireLabTest spireLabTest = newSpireLabTest(patientLabRoutingDao, null);
         spireLabTest.demographicNo = "123\r\nforged";
 
         try (LogCapture capture = LogCapture.forLogger(SpireLabTest.class);
@@ -68,10 +76,9 @@ class SpireLabTestUnitTest extends CarlosUnitTestBase {
     @DisplayName("should sanitize lab id and not log SQL in lab-result debug log")
     void shouldSanitizeLabId_withoutSqlInLabResultDebugLog() {
         LabTestResultsDao labTestResultsDao = mock(LabTestResultsDao.class);
-        registerMock(LabTestResultsDao.class, labTestResultsDao);
         when(labTestResultsDao.findByLabPatientPhysicialInfoId(456)).thenReturn(List.of());
 
-        SpireLabTest spireLabTest = new SpireLabTest();
+        SpireLabTest spireLabTest = newSpireLabTest(null, labTestResultsDao);
 
         try (LogCapture capture = LogCapture.forLogger(SpireLabTest.class)) {
             ReflectionTestUtils.invokeMethod(spireLabTest, "populateLabResultData", "456");
@@ -86,10 +93,9 @@ class SpireLabTestUnitTest extends CarlosUnitTestBase {
     @DisplayName("should skip lab-result debug log when debug is disabled")
     void shouldSkipLabResultDebugLog_whenDebugIsDisabled() {
         LabTestResultsDao labTestResultsDao = mock(LabTestResultsDao.class);
-        registerMock(LabTestResultsDao.class, labTestResultsDao);
         when(labTestResultsDao.findByLabPatientPhysicialInfoId(456)).thenReturn(List.of());
 
-        SpireLabTest spireLabTest = new SpireLabTest();
+        SpireLabTest spireLabTest = newSpireLabTest(null, labTestResultsDao);
 
         try (LogCapture capture = LogCapture.forLogger(SpireLabTest.class);
                 LoggerLevelOverride ignored = LoggerLevelOverride.disableDebug(SpireLabTest.class)) {

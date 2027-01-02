@@ -32,12 +32,12 @@
  * either never opened or opened empty. All three shapes are pinned here,
  * because they are different failures wearing the same symptom:
  *
- *   1. The POST behind the asterisk (WriteScript?parameterValue=
- *      listPreviousInstructions) must answer 2xx. The modal is opened from the
+ *   1. The POST behind the asterisk (rx/writeScriptListPreviousInstructions)
+ *      must answer 2xx. The modal is opened from the
  *      request's onSuccess callback ONLY (SearchDrug3.jsp), so any 4xx/5xx
  *      means no window appears at all and the click looks inert. This is what
  *      an unresolvable stash item used to do: getPreviousInstructions(null)
- *      threw an NPE straight out of the action.
+ *      threw an NPE straight out of the controller.
  *   2. The iframe the modal loads (rx/ViewDisplayMedHistory) must RENDER
  *      something. displayMedHistory.jsp wraps its whole body in a
  *      try/catch that logs and swallows, so a null prescription used to
@@ -96,7 +96,7 @@ const demographicNo = process.env.RX_MED_HISTORY_DEMOGRAPHIC_NO
   || '1';
 assert(/^\d+$/.test(demographicNo), `RX_MED_HISTORY_DEMOGRAPHIC_NO must be numeric, got ${demographicNo}`);
 
-const LIST_PREVIOUS_INSTRUCTIONS = 'parameterValue=listPreviousInstructions';
+const LIST_PREVIOUS_INSTRUCTIONS = '/rx/writeScriptListPreviousInstructions';
 
 /** The modal iframe's document, once the window has been opened. */
 function modalFrame(page) {
@@ -484,7 +484,7 @@ legacyHarness.runLegacyCheck('rx-med-history',async({cancellation})=>{
     // --- 3. the hardened unresolvable path ---------------------------------
     // A randomId the session stash does not know (a stale modal, a second tab
     // whose prescription was removed, a hand-edited request) used to throw an
-    // NPE out of the action — 500, no modal, "nada". It must now answer 2xx and
+    // NPE out of the controller — 500, no modal, "nada". It must now answer 2xx and
     // the iframe must SAY the history is unavailable rather than render blank.
     const strayId = String(Number(randomId) + 7654321);
     const [strayResponse] = await Promise.all([

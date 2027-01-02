@@ -1,17 +1,14 @@
 # Report persistence boundaries
 
-Report configuration and fixed business reads belong to typed DAOs. The legacy
-`RptReportConfigData`, `RptReportFilter`, `RptReportItem`, and
-`RptTableFieldNameCaption` beans retain the arrays, vectors, and properties expected
-by existing JSPs; their persistence reads return entities or typed projections,
-never open JDBC resources. Configuration ordering includes the identifier as a
+Report configuration and fixed business reads belong to typed DAOs, whose reads return
+entities or typed projections, never open JDBC resources. `ReportFieldService` names the
+tables that a report can use and their fields with captions. `ConfiguredReportService` runs a
+configured report for the page and for the file, all queries of one run in one database session. Configuration ordering includes the identifier as a
 stable tie breaker. Nullable order numbers retain SQL ordering and expose the legacy zero value;
 nullable filter report IDs and report status remain readable without rewriting stored NULLs.
 SQL NULL strings keep the legacy trimmed empty-string behavior.
-CSV export dispatches to the registered servlet by name, preserving the existing
-report permission gate after the result JSP's relocation below `WEB-INF`.
-Attachment names stay local to each request, and buffered response write/close failures propagate
-instead of being swallowed.
+The page and the file have an address each with the same report right. The file is complete before the
+first header is written, and a failure while it is sent propagates instead of being swallowed.
 
 `ReportConfigurationService` owns append/order allocation, duplicate deletion,
 reordering/removal, and caption updates. Its transaction is REQUIRED; the report
@@ -59,8 +56,7 @@ exception: `ReportRun` waits for the report's next turn first, and their deadlin
 Once a session is acquired, connection cancellation covers
 statement setup, execution and streaming reads; a rounded-up JDBC `setQueryTimeout` is a fallback.
 Closing an unread streaming cursor aborts it before asynchronous resource release so cleanup does
-not drain an unbounded result. The fixed antenatal birth-summary DAO also enforces the 100,000-ID
-ceiling with an overflow row and a query timeout. No report SQL or patient values are added to audit logs.
+not drain an unbounded result. No report SQL or patient values are added to audit logs.
 
 Configured form/clinical query failures and budget breaches propagate instead of becoming successful
 empty exports. Clinical denominator/numerator failures abort the report rather than reporting a zero
@@ -76,8 +72,7 @@ empty-caption fallback for database failures.
 ## Configured report limits
 
 The limits of `ConfiguredReportQuery` (form reports and their CSV download, the
-demographic/antenatal CSV export, Clinical Reports numerators and denominators, and
-the antenatal birth-summary cohort) are `carlos.properties` settings. They are read
+demographic/antenatal CSV export, and Clinical Reports numerators and denominators) are `carlos.properties` settings. They are read
 each time a query runs, so an operator's edit takes effect at the next restart.
 The rules are those of the Report by Template settings (`ReportLimitSetting`): a
 whole number from 1 to the maximum; a missing or blank setting keeps the default;
@@ -88,7 +83,7 @@ value switches a limit off. Query by Example keeps its own fixed limits.
 | Limit | Default | Setting (maximum) |
 | --- | ---: | --- |
 | Rows one report or export may return | 10,000 | `configured_report.max_rows` (100,000) |
-| Patients or records one internal selection may hold (clinical denominators, form-report sub-queries, the birth-summary cohort) | 100,000 | `configured_report.max_identifier_rows` (1,000,000) |
+| Patients or records one internal selection may hold (clinical denominators, form-report sub-queries) | 100,000 | `configured_report.max_identifier_rows` (1,000,000) |
 | Deadline of each query, including the first query's wait for a connection | 30 seconds | `configured_report.timeout_seconds` (300) |
 | Characters of text one query may return | 5,242,880 | `configured_report.max_output_chars` (52,428,800) |
 | Form-report CSV download, UTF-8 | 5 MiB | `configured_report.max_csv_mb` (50) |
@@ -143,7 +138,7 @@ the fixed query contract: changing its query to a fixed typed selection would
 silently change the report. A present override that is unreadable or not a regular
 file now fails explicitly, as do override compilation/query/export failures;
 there is no automatic fallback after an override fails. Its SQL is never executed
-through the clinical EntityManager. `printLabDaySheet2Action` owns no JDBC resources.
+through the clinical EntityManager. `PrintLabDaySheetController` owns no JDBC resources.
 Other configured-report boundaries and Query by Example's restricted account are
 unchanged.
 

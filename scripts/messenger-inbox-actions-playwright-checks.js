@@ -21,7 +21,7 @@
  * from the chart, the patient link, and that OPENING a message marks it read. It
  * stops there. The row-selection toolbar — the buttons a provider uses to work
  * through an inbox rather than read one message — was untouched: none of
- * btnRead, btnUnread, btnDelete (archive) or btnUnarchive was driven, and neither
+ * the read, unread, archive and unarchive buttons was driven, and neither
  * was the archived box the archive moves messages into.
  *
  * WHY THAT IS WORTH ITS OWN CHECK. A bulk action is selection-driven, so its
@@ -218,7 +218,7 @@ async function waitFor(probe, description, timeoutMs = 30000) {
 async function ensureMessengerContact(context) {
   const page = await context.newPage();
   wirePage(page, 'messenger-admin', recorder);
-  await gotoApp(page, config.baseUrl, '/messenger?method=fetch');
+  await gotoApp(page, config.baseUrl, '/messenger');
   await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
   await assertNotErrorPage(page, 'messenger group admin');
   const box = page.locator(`#local-contacts input[type="checkbox"][value^="${providerNo}-"]`).first();
@@ -226,7 +226,7 @@ async function ensureMessengerContact(context) {
   if (!(await box.isChecked())) {
     const [addResponse] = await Promise.all([
       page.waitForResponse((response) => response.request().method() === 'POST'
-        && /\/messenger\?method=add&member=/.test(response.url()), { timeout: 30000 }),
+        && /\/messenger\/AddMember\?/.test(response.url()), { timeout: 30000 }),
       box.check(),
     ]);
     assert(addResponse.status() < 400, `messenger contact add returned HTTP ${addResponse.status()}`);
@@ -321,34 +321,34 @@ async function sendSelfMessage(inbox, subjectText = subject, body = bodyText) {
  * the action applied to the row the check selected rather than to the whole box,
  * which is the way a bulk action fails.
  */
-async function runBulkAction(page, boxType, messageId, buttonName, expectedStatus, controlId = null) {
+async function runBulkAction(page, boxType, messageId, operation, expectedStatus, controlId = null) {
   const controlBefore = controlId === null ? null : recipientStatus(controlId);
   await openBox(page, boxType);
   const checkbox = messageCheckbox(page, messageId);
   await checkbox.waitFor({ state: 'visible', timeout: 30000 });
   await checkbox.check();
 
-  const button = page.locator(`button[name="${buttonName}"]`).first();
-  assert(await button.count() > 0, `box ${boxType} rendered no ${buttonName} control`);
+  const button = page.locator(`button[formaction*="/messenger/${operation}?"]`).first();
+  assert(await button.count() > 0, `box ${boxType} rendered no ${operation} control`);
 
   const [response] = await Promise.all([
     page.waitForResponse((r) => r.request().method() === 'POST'
-      && /\/messenger\//.test(new URL(r.url()).pathname), { timeout: 45000 }),
-    clickAndAwaitReload(page, button, { timeout: 45000, label: buttonName }),
+      && new URL(r.url()).pathname.endsWith(`/messenger/${operation}`), { timeout: 45000 }),
+    clickAndAwaitReload(page, button, { timeout: 45000, label: operation }),
   ]);
-  assert(response.status() < 400, `${buttonName} returned HTTP ${response.status()}`);
+  assert(response.status() < 400, `${operation} returned HTTP ${response.status()}`);
   const posted = new URLSearchParams(response.request().postData() || '');
   assert(posted.getAll('messageNo').includes(String(messageId)),
-    `${buttonName} POST did not carry the selected message ${messageId}`);
-  await assertNotErrorPage(page, `box ${boxType} after ${buttonName}`);
+    `${operation} POST did not carry the selected message ${messageId}`);
+  await assertNotErrorPage(page, `box ${boxType} after ${operation}`);
 
   await waitFor(() => (recipientStatus(messageId) === expectedStatus ? true : null),
-    `${buttonName} to move message ${messageId} to status ${expectedStatus}`);
+    `${operation} to move message ${messageId} to status ${expectedStatus}`);
 
   if (controlId !== null) {
     const controlAfter = recipientStatus(controlId);
     assert(controlAfter === controlBefore,
-      `${buttonName} also moved the unselected control message ${controlId}`
+      `${operation} also moved the unselected control message ${controlId}`
       + ` from ${controlBefore} to ${controlAfter}; the action applied beyond the selected row`);
   }
 }
@@ -431,11 +431,11 @@ legacyHarness.runLegacyCheck('messenger-inbox-actions',async({cancellation})=>{
     cancellation?.throwIfCancelled();
     pass(`control message ${controlId} seeded in the same box to scope every bulk action`);
 
-    await runBulkAction(inbox, BOX_INBOX, messageId, 'btnRead', STATUS_READ, controlId);
+    await runBulkAction(inbox, BOX_INBOX, messageId, 'MarkMessagesRead', STATUS_READ, controlId);
     cancellation?.throwIfCancelled();
     pass('mark-read applies to the selected message only');
 
-    await runBulkAction(inbox, BOX_INBOX, messageId, 'btnUnread', STATUS_NEW, controlId);
+    await runBulkAction(inbox, BOX_INBOX, messageId, 'MarkMessagesUnread', STATUS_NEW, controlId);
     cancellation?.throwIfCancelled();
     pass('mark-unread returns the selected message to unread');
 
@@ -443,7 +443,7 @@ legacyHarness.runLegacyCheck('messenger-inbox-actions',async({cancellation})=>{
     cancellation?.throwIfCancelled();
     pass('inbox search narrows to the message by subject and a fresh load shows the filter cleared');
 
-    await runBulkAction(inbox, BOX_INBOX, messageId, 'btnDelete', STATUS_DELETED, controlId);
+    await runBulkAction(inbox, BOX_INBOX, messageId, 'ArchiveMessages', STATUS_DELETED, controlId);
     cancellation?.throwIfCancelled();
     pass('archive moves the selected message to the archived status');
 
@@ -456,7 +456,7 @@ legacyHarness.runLegacyCheck('messenger-inbox-actions',async({cancellation})=>{
     cancellation?.throwIfCancelled();
     pass('the unselected control message stayed out of the archived box');
 
-    await runBulkAction(inbox, BOX_ARCHIVED, messageId, 'btnUnarchive', STATUS_READ, controlId);
+    await runBulkAction(inbox, BOX_ARCHIVED, messageId, 'ReDisplayMessages', STATUS_READ, controlId);
     cancellation?.throwIfCancelled();
     pass('unarchive restores the message to a readable status');
 

@@ -37,7 +37,7 @@ import org.apache.logging.log4j.Logger;
  * by the operator's correction queue. {@code updateBillingStatus} is the
  * one write operation, used during interactive settlement.
  *
- * <p>Web security is enforced at the action layer before invocation.</p>
+ * <p>This service does not check rights: it trusts the controller to have done so.</p>
  */
 @org.springframework.stereotype.Service
 @org.springframework.transaction.annotation.Transactional(readOnly = true)

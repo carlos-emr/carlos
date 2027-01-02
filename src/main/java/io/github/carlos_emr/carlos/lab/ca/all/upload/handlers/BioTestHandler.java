@@ -38,6 +38,7 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
+import io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.RouteReportResults;
@@ -48,7 +49,15 @@ public class BioTestHandler implements MessageHandler {
     Logger logger = MiscUtils.getLogger();
 
 
+    @Override
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
+        throw new IllegalStateException("MessageUploader and RepeatedLabReport must be supplied");
+    }
+
+    @Override
+    public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr,
+                        MessageUploader messageUploader, RepeatedLabReport repeatedLabReport,
+                        PhsStarHandlerFactory phsStarHandlerFactory) {
 
         int i = 0;
         // The labs this file stored. A skipped duplicate stores none.
@@ -59,19 +68,19 @@ public class BioTestHandler implements MessageHandler {
             for (i = 0; i < messages.size(); i++) {
 
                 String msg = messages.get(i);
-                if (RepeatedLabReport.isStored(loggedInInfo, "BIOTEST", msg)) {
+                if (repeatedLabReport.isStored(loggedInInfo, "BIOTEST", msg)) {
                     // A duplicate is skipped, not the rest of the file (#7002): the messages
                     // after it are other results and still have to be filed.
                     continue;
                 }
 
                 routeResults = new RouteReportResults();
-                MessageUploader.routeReport(loggedInInfo, serviceName, "BIOTEST", msg, fileId, routeResults);
+                messageUploader.routeReport(loggedInInfo, serviceName, "BIOTEST", msg, fileId, routeResults);
 
                 io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler msgHandler = Factory.getHandler(String.valueOf(routeResults.segmentId));
 
                 if (msgHandler == null) {
-                    MessageUploader.clean(fileId);
+                    messageUploader.clean(fileId);
                     logger.error("Saved lab but could not parse base64 value");
                     return null;
                 }
@@ -89,7 +98,7 @@ public class BioTestHandler implements MessageHandler {
             HL7Handler.updateLabStatus(routed);
             logger.info("Parsed OK");
         } catch (Exception e) {
-            MessageUploader.clean(fileId);
+            messageUploader.clean(fileId);
             logger.error("Could not upload message: {}", LogSafe.exceptionTrace(e));
             return null;
         }

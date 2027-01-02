@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral;
 
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -59,7 +60,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Renders the Ontario eReferral pages as Tomcat's Jasper compiles them, with the request
- * attributes their actions set.
+ * attributes their controllers set.
  *
  * @since 2026-12-24
  */
@@ -223,7 +224,7 @@ class EReferralPagesJspIntegrationTest {
                 "FAKE-DOE, JANE", "FAKE-DOE, JANET <b>", text(locale, "ereferral.correction.noValue"), "FAKE answer",
                 "ServiceRequest.occurrenceDateTime");
         assertThat(card.selectFirst("form").attr("method")).isEqualTo("post");
-        assertThat(card.selectFirst("form").attr("action")).isEqualTo("/carlos/ereferral/reconcileCorrection");
+        assertThat(card.selectFirst("form").attr("action")).isEqualTo("/carlos/ereferral/decideOnCorrection");
         assertThat(card.selectFirst("input[name=correctionReceived]").val()).isEqualTo("2027-01-04T14:30:00.125");
         assertThat(card.selectFirst("input[name=contentApplied]").val()).as("not known for an older referral").isEmpty();
         assertThat(card.select("button[name=decision]").eachAttr("value")).containsExactly("accept", "keep");
@@ -384,13 +385,19 @@ class EReferralPagesJspIntegrationTest {
     @Test
     @DisplayName("should lead from the consultation list to the queue on an Ontario install")
     void shouldLinkQueue_fromConsultationList() throws Exception {
+        String assembler = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/"
+                        + "CarlosConsultationListViewModelAssembler.java"));
         String page = Files.readString(CONSULTATION_LIST);
 
-        int ontario = page.indexOf("<% if (CarlosProperties.getInstance().isOntarioBillingRegion()) { %>");
-        int link = page.indexOf("/ereferral/viewWorkqueue\"");
+        assertThat(assembler)
+                .contains("CarlosProperties.getInstance().isOntarioBillingRegion()")
+                .contains("contextPath + \"/ereferral/viewWorkqueue\"");
+        int ontario = page.indexOf("<c:if test=\"${page.ontarioBillingRegion}\">");
+        int link = page.indexOf("href=\"${carlos:forHtmlAttribute(page.ereferralWorkqueueUrl)}\"");
         assertThat(ontario).isPositive();
         assertThat(link).isGreaterThan(ontario);
-        assertThat(page.substring(ontario, link)).doesNotContain("<% } %>");
+        assertThat(page.substring(ontario, link)).doesNotContain("</c:if>");
     }
 
     @ParameterizedTest(name = "{0}")

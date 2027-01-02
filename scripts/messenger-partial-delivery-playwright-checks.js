@@ -104,7 +104,7 @@ async function workflow(s) {
   contactOwned = true;
   sql.execute(`INSERT INTO groupMembers_tbl(groupID,provider_No,facilityId) VALUES(0,${q(colleagueNo)},0)`);
 
-  // Written the way MsgMessageData.sendMessage2 writes a local message.
+  // Written the way MessageDeliveryService writes a local message.
   const messageId = sql.value(`INSERT INTO messagetbl(thedate,theime,themessage,thesubject,sentby,sentto,sentbyNo,sentByLocation,type)
     VALUES(CURDATE(),CURTIME(),${q(`${marker} please reply`)},${q(subject)},'FAKE-PW sender','FAKE-PW recipient',
       ${q(SENDER)},${location},0); SELECT LAST_INSERT_ID()`);
@@ -123,7 +123,7 @@ async function workflow(s) {
     await settle(inbox);
     await clickAndLoad(inbox, inbox.locator(`a[href*="/messenger/ViewMessage?messageID=${messageId}&"]`).first(), '/messenger/ViewMessage');
     await inbox.locator('#msgSubject').waitFor();
-    await clickAndLoad(inbox, inbox.locator('button[name="reply"]'), '/messenger/HandleMessages');
+    await clickAndLoad(inbox, inbox.locator('button[formaction$="/messenger/ReplyToSender"]'), '/messenger/ReplyToSender');
     await inbox.locator('#subject').waitFor();
     const ticked = (await inbox.locator('input[name="provider"][id^="0-"]:checked').evaluateAll(boxes => boxes.map(box => box.value)))
       .map(value => value.split('-')[0]);

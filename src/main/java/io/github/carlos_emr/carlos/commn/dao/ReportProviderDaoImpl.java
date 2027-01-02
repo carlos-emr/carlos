@@ -61,6 +61,12 @@ public class ReportProviderDaoImpl extends AbstractDaoImpl<ReportProvider> imple
     }
 
     @Override
+    public int removeByAction(String action) {
+        return entityManager.createQuery("delete from ReportProvider p where p.action = :action")
+                .setParameter("action", action).executeUpdate();
+    }
+
+    @Override
     public List<ReportProvider> findByProviderNoTeamAndAction(String providerNo, String team, String action) {
         String sql = "select x from ReportProvider x where x.providerNo=?1 and x.team=?2 and x.action=?3";
         Query query = entityManager.createQuery(sql);

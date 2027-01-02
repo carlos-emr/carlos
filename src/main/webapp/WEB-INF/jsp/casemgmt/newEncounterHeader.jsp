@@ -60,76 +60,14 @@
 --%>
 
 
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
-<fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-<%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-
-<%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartHeaderViewModel" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartHeaderViewModelAssembler" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext" %>
-
-<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
-<%@ page import="java.util.Locale" %>
-
-<%
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-    // Identify the chart this window requested. Another window may have opened a different
-    // patient since, and the session bean follows that window, not this one.
-    String demoNo;
-    try {
-        demoNo = EncounterPatientContext.requireDemographicNo(request);
-    } catch (IllegalArgumentException invalidPatient) {
-        response.sendRedirect(request.getContextPath() + "/casemgmt/ViewError");
-        return;
-    }
-
-    DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-    // getDemographic enforces the caller's patient-level _demographic read privilege.
-    Demographic demographic = demographicManager.getDemographicWithExt(loggedInInfo, Integer.valueOf(demoNo));
-    if (demographic == null) {
-        response.sendRedirect(request.getContextPath() + "/casemgmt/ViewError");
-        return;
-    }
-
-    // this is accessed in the newEncounterLayout after this header is included.
-    String privateConsentEnabledProperty = CarlosProperties.getInstance().getProperty("privateConsentEnabled");
-    boolean privateConsentEnabled = privateConsentEnabledProperty != null && privateConsentEnabledProperty.equals("true");
-    String popupPatientSex = demographic.getSex() == null ? "" : demographic.getSex();
-    String popupPatientAge = String.valueOf(demographic.getAge());
-    pageContext.setAttribute("popupPatientSex", popupPatientSex);
-    pageContext.setAttribute("popupPatientAge", popupPatientAge);
-    pageContext.setAttribute("popupDemographicNo", demoNo);
-
-    // Same resolution the <fmt:message> tags below perform, so the Java-formatted age and the
-    // JSP-rendered labels can never end up in two different languages.
-    Locale browserLocale = LocaleUtils.resolveBundleLocale(request);
-    // Published on the header container as its lang attribute: correct HTML for a fragment whose
-    // language is negotiated per request, and the one place a field report can show which
-    // language the SERVER chose for that very render (a screenshot of the text alone cannot).
-    pageContext.setAttribute("negotiatedLanguageTag", browserLocale.toLanguageTag());
-
-    // The viewer's eChart display settings decide which optional items the bar carries.
-    String viewerProviderNo = loggedInInfo.getLoggedInProviderNo();
-    EchartDisplayPreferences echartPrefs = SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
-            .resolve(viewerProviderNo);
-    EchartHeaderViewModel echartHeader = SpringUtils.getBean(EchartHeaderViewModelAssembler.class)
-            .assemble(viewerProviderNo, demographic, echartPrefs, browserLocale);
-    pageContext.setAttribute("echartHeader", echartHeader);
-%>
-
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setLocale value="${page.bundleLocale}"/>
+<fmt:setBundle basename="oscarResources"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
+<c:set var="echartHeader" value="${page.header.view}"/>
 
 <fmt:message key="global.copiedToClipboard" var="copiedToClipboardMsg"/>
 <fmt:message key="encounter.header.clickToCopy" var="clickToCopyMsg"/>
@@ -143,7 +81,7 @@
      links in OSCAR's blue, darkened to 4.5:1 contrast. The colours come from EchartHeaderViewModelAssembler,
      which only ever returns validated #RRGGBB values (a provider colour that is anything else falls
      back to OSCAR's default). --%>
-<div id="header-top-row" lang="${carlos:forHtmlAttribute(negotiatedLanguageTag)}" class="echart-header-bar"
+<div id="header-top-row" lang="${carlos:forHtmlAttribute(page.header.languageTag)}" class="echart-header-bar"
      data-copied="${carlos:forHtmlAttribute(copiedToClipboardMsg)}"
      style="background-color: ${carlos:forHtmlAttribute(echartHeader.headerBackground)}; color: ${carlos:forHtmlAttribute(echartHeader.headerText)}; --echart-header-link: ${carlos:forHtmlAttribute(echartHeader.headerLink)};">
    <div id="left-column">
@@ -157,7 +95,7 @@
       <span class="echart-header-details">
       <fmt:message key="provider.appointmentProviderAdminDay.msgMasterFile" var="masterRecordTitle"/>
       <a id="patient-full-name" class="echart-header-item echart-header-name"
-         href="${carlos:forHtmlAttribute(ctx)}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(popupDemographicNo)}"
+         href="${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(page.header.demographicNo)}"
          target="_blank" title="${carlos:forHtmlAttribute(masterRecordTitle)}"><carlos:encode value="${echartHeader.patientName}"/></a>
       <span id="patient-sex" class="echart-header-item"><carlos:encode value="${echartHeader.sex}"/><c:if
             test="${not empty echartHeader.gender}"><span id="patient-gender"> / <carlos:encode value="${echartHeader.gender}"/></span></c:if><c:if
@@ -180,10 +118,6 @@
                  data-copy="${carlos:forHtmlAttribute(echartHeader.hin)}"><span class="label"><fmt:message key="demographic.patient.context.hin"/></span><carlos:encode value="${echartHeader.hin}"/><c:if
                  test="${not empty echartHeader.hinVersion}">&nbsp;<carlos:encode value="${echartHeader.hinVersion}"/></c:if></button>
       </c:if>
-      <%-- One number, or every number the patient marked preferred; the tooltip names the other
-           number when there is one (see EchartHeaderViewModelAssembler#selectPhones). With the
-           provider's "click-to-dial" setting on, each number is a tel: link (issue #852) instead of
-           a copy button; the id, icon and tooltip stay the same. --%>
       <c:forEach var="phone" items="${echartHeader.phones}">
          <c:choose>
             <c:when test="${phone.kind == 'CELL'}"><c:set var="phoneId" value="patient-cell-phone"/><c:set var="phoneIcon" value="fa-mobile-screen-button"/><c:set var="phoneLabel" value="${cellPhoneLabel}"/></c:when>
@@ -212,7 +146,6 @@
       </c:forEach>
       <c:if test="${not empty echartHeader.email}">
          <c:choose>
-            <%-- A patient who consented to email for care gets a mailto link, as in OSCAR 19. --%>
             <c:when test="${echartHeader.emailConsented}">
                <a id="patient-email-link" class="echart-header-item"
                   href="${carlos:forHtmlAttribute(echartHeader.mailtoHref())}"><carlos:encode value="${echartHeader.email}"/></a>
@@ -224,38 +157,19 @@
             </c:otherwise>
          </c:choose>
       </c:if>
-      <%-- "Next Appt: <date>", the date left blank when nothing is booked, exactly as OSCAR 19 showed it. --%>
       <fmt:message key="encounter.Header.nextApptMsg" var="appointmentHistoryTitle"/>
       <a id="patient-next-appointment" class="echart-header-item echart-header-next-appt"
-         href="${carlos:forHtmlAttribute(ctx)}/demographic/DemographicApptHistory?demographic_no=${carlos:forUriComponent(popupDemographicNo)}&amp;orderby=appointment_date&amp;dboperation=appt_history&amp;limit1=0&amp;limit2=25"
+         href="${pageContext.request.contextPath}/demographic/DemographicApptHistory?demographic_no=${carlos:forUriComponent(page.header.demographicNo)}&amp;orderby=appointment_date&amp;dboperation=appt_history&amp;limit1=0&amp;limit2=25"
          title="${carlos:forHtmlAttribute(appointmentHistoryTitle)}" target="_blank"><span class="label"><fmt:message
          key="encounter.Header.nextAppt"/></span><carlos:encode value="${echartHeader.nextAppointment}"/></a>
-      <%-- The Calculators link that sat here moved to a drop-down beside the notes' Filter button
-           (ChartNotes.jsp), listing the calculators the clinic has switched on. --%>
-      <% if (CarlosProperties.getInstance().hasProperty("ONTARIO_MD_INCOMINGREQUESTOR")) {%>
-      <span class="echart-header-item echart-header-link">
-        <button type="button" id="chartOmdButton" style="background: none; border: 0; padding: 0; font: inherit; color: var(--echart-header-link, #0000ee); text-decoration: underline; cursor: pointer;" data-popup-url="${carlos:forHtmlAttribute(ctx)}/common/omdDiseaseList?sex=${carlos:forUriComponent(popupPatientSex)}&amp;age=${carlos:forUriComponent(popupPatientAge)}"><fmt:message key="encounter.Header.OntMD"/></button>
-      </span>
-      <%}%>
-      <span class="echart-header-item echart-header-link"><%=getEChartLinks() %></span>
+      <c:if test="${page.header.showOntarioMd}">
+         <span class="echart-header-item echart-header-link">
+           <button type="button" id="chartOmdButton" style="background: none; border: 0; padding: 0; font: inherit; color: var(--echart-header-link, #0000ee); text-decoration: underline; cursor: pointer;" data-popup-url="${pageContext.request.contextPath}/common/omdDiseaseList?sex=${carlos:forUriComponent(page.header.patientSex)}&amp;age=${carlos:forUriComponent(page.header.patientAge)}"><fmt:message key="encounter.Header.OntMD"/></button>
+         </span>
+      </c:if>
+      <span class="echart-header-item echart-header-link"><c:if test="${not empty page.header.extraLink}"><a target="_blank" rel="noopener" href="${carlos:forHtmlAttribute(page.header.extraLink.url)}"><carlos:encode value="${page.header.extraLink.label}"/></a></c:if></span>
       </span>
    </div>
 </div>
 
-<script src="${carlos:forHtmlAttribute(ctx)}/js/encounterHeader.js" integrity="sha384-EbGEyTnhJirc0GwnSg9C9VnWwxgkITl9x6VGcyzoT6rwEjHXZtveiVChZbxBr1Zl"></script>
-
-<%!
-    String getEChartLinks() {
-        String str = CarlosProperties.getInstance().getProperty("ECHART_LINK");
-        if (str == null) {
-            return "";
-        }
-        try {
-            String[] httpLink = str.split("\\|");
-            return "<a target=\"_blank\" href=\"" + httpLink[1] + "\">" + httpLink[0] + "</a>";
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("ECHART_LINK is not in the correct format. title|url :" + str, e);
-        }
-        return "";
-    }
-%>
+<script src="${pageContext.request.contextPath}/js/encounterHeader.js" integrity="sha384-EbGEyTnhJirc0GwnSg9C9VnWwxgkITl9x6VGcyzoT6rwEjHXZtveiVChZbxBr1Zl"></script>

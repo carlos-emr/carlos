@@ -3,6 +3,7 @@
 const h = require('./playwright-harness');
 const { csrfToken } = require('./front-door-checks');
 const { assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
+const { noteAddress } = require('./chart-note-addresses');
 const q = h.sqlString;
 
 function sessionsForCookie(value) {
@@ -87,7 +88,6 @@ async function checkNativeNoteLocks(s, { fixture, patients, notes, readLogin, sn
   h.assert(fixture.lockPatient(doctor, lockedPatient, ['_demographic']).length === 1,
     'Native lock record exclusion was not installed');
   const contexts = [];
-  const endpoint = h.appUrl(config.baseUrl, '/CaseManagementEntry');
   const state = () => patients.map(patient => snapshot(sql, patient));
   const unchanged = (before, label) => patients.forEach((patient, index) =>
     assertPatientStateUnchanged(before[index], snapshot(sql, patient), label));
@@ -108,15 +108,16 @@ async function checkNativeNoteLocks(s, { fixture, patients, notes, readLogin, sn
     context.on('page', page => h.wireStrictPage(page, label, recorder, { baseline: [] }));
     actor.page = await h.login(context, { ...config, testUser: account.username }, recorder, { baseline: [], label });
     actor.csrf = await csrfToken(actor.page, config.baseUrl);
-    const cookies = (await context.cookies(endpoint)).filter(cookie => cookie.name === 'JSESSIONID');
+    const cookies = (await context.cookies(h.appUrl(config.baseUrl, noteAddress('takeNoteLock')))).filter(cookie => cookie.name === 'JSESSIONID');
     h.assert(cookies.length === 1, 'Native lock login does not have exactly one session cookie');
     actor.sessions = sessionsForCookie(cookies[0].value);
     return actor;
   };
-  const request = async (actor, method, patient, note, expected, verb = 'POST') => {
-    const parameters = { method, demographicNo: String(patient) };
+  const request = async (actor, operation, patient, note, expected, verb = 'POST') => {
+    const endpoint = h.appUrl(config.baseUrl, noteAddress(operation));
+    const parameters = { demographicNo: String(patient) };
     if (verb === 'POST') parameters['CSRF-TOKEN'] = actor.csrf;
-    if (verb === 'POST' && method !== 'releaseNoteLock' && note !== null) {
+    if (verb === 'POST' && operation !== 'releaseNoteLock' && note !== null) {
       actor.releaseTargets.set(`${patient}:${note}`, { patient, note });
     }
     if (note !== null) parameters.noteId = String(note);
@@ -128,8 +129,8 @@ async function checkNativeNoteLocks(s, { fixture, patients, notes, readLogin, sn
     try {
       const body = await response.text();
       h.assert(response.status() === expected && Object.hasOwn(response.headers(), h.APPLICATION_HEADER)
-        && !h.isWafPage(response.status(), body), `${method} did not return application HTTP ${expected}`);
-      if (expected !== 200) h.assert(!body.includes(s.marker), `${method} refusal disclosed owned clinical text`);
+        && !h.isWafPage(response.status(), body), `${operation} did not return application HTTP ${expected}`);
+      if (expected !== 200) h.assert(!body.includes(s.marker), `${operation} refusal disclosed owned clinical text`);
       return body;
     } finally { await response.dispose(); }
   };
@@ -141,27 +142,27 @@ async function checkNativeNoteLocks(s, { fixture, patients, notes, readLogin, sn
     const owner = await login({ username: config.testUser, providerNo: provider }, 'native-lock-other-provider');
     const reader = await login(readLogin, 'native-lock-read-only');
     await s.step('native lock acquisition and recovery require patient record and note-write access', async () => {
-      for (const method of ['isNoteEdited', 'updateNoteLock']) {
+      for (const operation of ['takeNoteLock', 'moveNoteLock']) {
         const before = state();
-        await request(first, method, lockedPatient, lockedNote, 403);
-        unchanged(before, `${method} excluded record`);
-        await request(reader, method, openPatient, openNote, 403);
-        unchanged(before, `${method} read-only module grants`);
+        await request(first, operation, lockedPatient, lockedNote, 403);
+        unchanged(before, `${operation} excluded record`);
+        await request(reader, operation, openPatient, openNote, 403);
+        unchanged(before, `${operation} read-only module grants`);
       }
     });
     await s.step('native lock takeover preserves another provider and recovers the same provider across browser sessions', async () => {
-      const body = await request(first, 'isNoteEdited', openPatient, 0, 200);
+      const body = await request(first, 'takeNoteLock', openPatient, 0, 200);
       h.assert(JSON.parse(body).isNoteEdited === 'unlocked', 'The first browser did not acquire its new editor lock');
       const own = assertOwnedLock(rows(openPatient, 0, doctor.providerNo), {
         patient: openPatient, note: 0, provider: doctor.providerNo, sessions: first.sessions });
-      const ownerBody = await request(owner, 'isNoteEdited', openPatient, openNote, 200);
+      const ownerBody = await request(owner, 'takeNoteLock', openPatient, openNote, 200);
       h.assert(JSON.parse(ownerBody).isNoteEdited === 'unlocked', 'The separate provider did not acquire its own note lock');
       const foreign = assertOwnedLock(rows(openPatient, openNote, provider), {
         patient: openPatient, note: openNote, provider, sessions: owner.sessions });
       const beforeRefusal = state();
-      await request(first, 'updateNoteLock', openPatient, openNote, 403);
+      await request(first, 'moveNoteLock', openPatient, openNote, 403);
       unchanged(beforeRefusal, 'foreign-provider takeover refusal');
-      await request(first, 'updateNoteLock', openPatient, null, 200);
+      await request(first, 'moveNoteLock', openPatient, null, 200);
       // The classic chart's no-noteId recovery from the browser that already holds the lock keeps that
       // lock where it is; it only restarts the lease, so lock_acquired may reach the current second.
       for (const [index, patient] of patients.entries()) {
@@ -174,7 +175,7 @@ async function checkNativeNoteLocks(s, { fixture, patients, notes, readLogin, sn
           'classic no-noteId recovery changed another patient lock');
       }
       const beforeTakeover = state();
-      await request(second, 'updateNoteLock', openPatient, 0, 200);
+      await request(second, 'moveNoteLock', openPatient, 0, 200);
       const recovered = assertOwnedLock(rows(openPatient, 0, doctor.providerNo), {
         patient: openPatient, note: 0, provider: doctor.providerNo, sessions: second.sessions });
       h.assert(recovered[0] === own[0] && recovered[4] !== own[4], 'Recovery replaced the lock row or kept the old browser session');
@@ -191,9 +192,9 @@ async function checkNativeNoteLocks(s, { fixture, patients, notes, readLogin, sn
           'Same-provider recovery changed another patient lock');
       }
       const beforeGet = state();
-      for (const method of ['isNoteEdited', 'updateNoteLock']) {
-        await request(second, method, openPatient, 0, 405, 'GET');
-        unchanged(beforeGet, `${method} GET refusal`);
+      for (const operation of ['takeNoteLock', 'moveNoteLock']) {
+        await request(second, operation, openPatient, 0, 405, 'GET');
+        unchanged(beforeGet, `${operation} GET refusal`);
       }
     });
   } catch (error) {

@@ -22,33 +22,25 @@
     ticklerEditStaleRefused.jsp - Refused stale Edit Tickler response.
 
     Purpose:
-    Render the "staleRefused" result inside ticklerEdit.jsp's hidden iframe. The
-    edit form carries the version of the tickler it was rendered from
-    (TicklerEditVersion). When another user completed, deleted, reassigned or
-    commented on the task after the popup was opened, EditTickler2Action writes
-    nothing and sets HTTP 409 before dispatching this result.
+    Render the "staleRefused" result inside ticklerEdit.jsp's hidden iframe.
+    EditTicklerController sets HTTP 409 and populates page (TicklerRefusalViewModel).
 
     Features:
     Provides an encoded, localized message and the refusal sentinel
     (#tickler-edit-stale) recognized by the parent editor, which shows the
     message and keeps what was typed on screen so it can be copied.
 
-    Parameters:
-    None. The message comes from the resource bundle; submitted values stay in
-    the parent form and are not rendered in this response.
-
     @since 2026-11-12
 --%>
-<%@ page contentType="text/html; charset=UTF-8" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<% pageContext.setAttribute("refusalLocale", LocaleUtils.resolveBundleLocale(request)); %>
-<fmt:setLocale value="${refusalLocale}"/>
+<carlos:scriptPolicy/>
+<fmt:setLocale value="${page.locale}"/>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="tickler.ticklerEdit.stale.error" var="staleError"/>
 <!DOCTYPE html>
-<html lang="${carlos:forHtmlAttribute(refusalLocale.toLanguageTag())}">
+<html lang="${carlos:forHtmlAttribute(page.languageTag)}">
 <head><title></title></head>
 <body>
 <p id="tickler-edit-stale"><carlos:encode value="${staleError}"/></p>

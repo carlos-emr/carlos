@@ -44,13 +44,13 @@ import org.commonmark.parser.Parser;
 import org.commonmark.renderer.html.HtmlRenderer;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.dao.UserDSMessagePrefsDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.UserDSMessagePrefs;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.RxDsMessageTo1;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -60,11 +60,30 @@ import io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningLevelResol
 
 public class DrugrefUtil {
     private static final Logger logger = MiscUtils.getLogger();
-    UserPropertyDAO propDAO = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
-    UserDSMessagePrefsDao dsmessageDao = (UserDSMessagePrefsDao) SpringUtils.getBean(UserDSMessagePrefsDao.class);
+    private final UserPropertyDAO propDAO;
+    private final UserDSMessagePrefsDao dsmessageDao;
+    private final DemographicDao demographicDao;
+    private final DemographicExtDao demographicExtDao;
+    private final SystemPreferencesDao systemPreferencesDao;
 
-    DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
-    DemographicExtDao demographicExtDao = SpringUtils.getBean(DemographicExtDao.class);
+    /**
+     * Creates a new {@link DrugrefUtil} using the supplied DAOs.
+     *
+     * @param propDAO UserPropertyDAO reads provider preferences
+     * @param dsmessageDao UserDSMessagePrefsDao reads hidden decision-support warning preferences
+     * @param demographicDao DemographicDao reads patient records
+     * @param demographicExtDao DemographicExtDao reads patient interaction warning settings
+     * @param systemPreferencesDao SystemPreferencesDao reads clinic interaction warning defaults
+     */
+    public DrugrefUtil(UserPropertyDAO propDAO, UserDSMessagePrefsDao dsmessageDao,
+                       DemographicDao demographicDao, DemographicExtDao demographicExtDao,
+                       SystemPreferencesDao systemPreferencesDao) {
+        this.propDAO = propDAO;
+        this.dsmessageDao = dsmessageDao;
+        this.demographicDao = demographicDao;
+        this.demographicExtDao = demographicExtDao;
+        this.systemPreferencesDao = systemPreferencesDao;
+    }
 
 
     public String getEvidence(ResourceBundle mr, String str) {
@@ -304,7 +323,7 @@ public class DrugrefUtil {
      * @return the level, 0 (not specified) to 4 (none)
      */
     public int getWarningLevel(LoggedInInfo loggedInInfo, Integer demographicNo) {
-        return new RxInteractionWarningLevelResolver(propDAO, demographicExtDao)
+        return new RxInteractionWarningLevelResolver(propDAO, demographicExtDao, systemPreferencesDao)
                 .resolve(loggedInInfo, demographicNo == null ? 0 : demographicNo);
     }
 

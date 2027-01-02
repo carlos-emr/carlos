@@ -6,15 +6,15 @@
  *
  * User path: Rx for A ▸ Allergies for B in another window ▸ type a product in A's drug search box ▸
  * pick it from the suggestions ▸ Save Only; then the same on A's prescribing page (rx/prescribing)
- * after B's allergies were shown again. Each pick must be staged for A (its createNewRx request
+ * after B's allergies were shown again. Each pick must be staged for A (its writeScriptNewDrug request
  * names A) and saved to A's medications, with nothing for B.
  *
  * Why: the drug page named its patient in the pick request through the EL name demographicNo. On
- * routes whose action has no such property (rx/prescribing, and the stash-delete, delete and
- * clear-pending results, which the page now reaches only by AJAX) that resolved from the session,
+ * routes that set no such value (rx/prescribing, and the stash-delete, delete and clear-pending
+ * answers, which the page reaches only by AJAX) that resolved from the session,
  * where the allergies, waiting-list and registry pages wrote the patient they showed, so the drug
  * was staged and saved for that other patient. The page's own entry (rx/choosePatient) carried
- * the patient as an action property and is the regression half of this check.
+ * the patient as a form field and is the regression half of this check.
  *
  * Needs carlos-emr-drugref (the suggestions come from DrugRef); without it the check reports SKIP.
  * RX_PICK_DRUG_TERM / RX_PICK_DRUG_NAME select the product (default LIPITOR 20 / LIPITOR 20MG).
@@ -103,8 +103,7 @@ async function workflow(s) {
     }
     drugrefAnswered = true;
     const [staged] = await Promise.all([
-      rx.waitForResponse(r => h.pathOnly(r.url()).endsWith('/rx/WriteScript') && r.request().method() === 'POST'
-        && new URLSearchParams(r.request().postData() || '').get('parameterValue') === 'createNewRx', { timeout: TIMEOUT }),
+      rx.waitForResponse(r => h.pathOnly(r.url()).endsWith('/rx/writeScriptNewDrug') && r.request().method() === 'POST', { timeout: TIMEOUT }),
       suggestion.click(),
     ]);
     h.assert(staged.ok(), `Staging the picked drug answered HTTP ${staged.status()}`);
@@ -119,7 +118,7 @@ async function workflow(s) {
     // click locally while any card is blocked, so no POST can follow it.
     await rx.locator('#drugForm [data-calculation-blocked]').first().waitFor({ state: 'detached', timeout: TIMEOUT });
     const saved = rx.waitForResponse(response => response.request().method() === 'POST'
-      && /\/rx\/WriteScript\?[^#]*parameterValue=updateSaveAllDrugs/.test(response.url()), { timeout: TIMEOUT });
+      && /\/rx\/writeScriptSaveAllDrugs(?:\?|$)/.test(response.url()), { timeout: TIMEOUT });
     await rx.locator('#saveOnlyButton').click();
     h.assert((await saved).status() < 400, 'Save Only failed');
     await expectValue(sql, `SELECT COUNT(*) FROM drugs WHERE demographic_no=${A} AND BN=${q(DRUG_NAME)}`, expected, message);
@@ -141,7 +140,7 @@ async function workflow(s) {
   });
 
   await s.step('the prescribing page, rendered after B\'s allergies were shown, stages its pick for A', async () => {
-    // rx/prescribing renders the same page from an action that has no patient property, so the
+    // rx/prescribing renders the same page from a controller that takes no patient, so the
     // page's EL name demographicNo fell back to the session, where the allergies page had put B.
     // No page links to the route any more (rx-legacy-null-fields drives it the same way).
     await h.gotoApp(allergies, config.baseUrl, `/rx/showAllergy?demographicNo=${B}`);

@@ -22,84 +22,85 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.app.mvc.PageDispatcherServlet;
+import io.github.carlos_emr.carlos.app.mvc.ShippedServlets;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Pins the image extensions the form pages serve out of the webapp against
- * {@code struts.action.excludePattern}.
+ * Pins the files the form pages load out of the webapp against the servlet mappings of
+ * {@code web.xml}.
  *
- * <p>An extension missing from that alternation is not a 404 from the container: Struts claims
- * the request, finds no action of that name and answers 404 itself, even though the file is
- * packaged and deployed. {@code bmp} was absent once, so the only bmp of the forms had never
- * loaded — a failure indistinguishable from the broken relative paths #3727 is about, and one that
- * only shows up against a running server. The pictures of the forms now travel with their packages;
- * the rule is about the extensions, so the names here are examples.
+ * <p>A file extension missing there is a 404: the page servlet gets the request and knows no page
+ * of that name, even though the file is packaged and deployed. {@code bmp} was absent once, so the
+ * only bmp of the forms had never loaded — a failure indistinguishable from the broken relative
+ * paths #3727 is about, and one that only shows up against a running server. The pictures of the
+ * forms now travel with their packages; the rule is about the extensions, so the names here are
+ * examples.
  */
 @DisplayName("Form static asset routing Tests")
 @Tag("unit")
 @Tag("form")
 class FormStaticAssetRoutingUnitTest {
 
-    private static final Path STRUTS_XML = Path.of("src/main/webapp/WEB-INF/classes/struts.xml");
-    private static final Path WEBAPP = Path.of("src/main/webapp");
-    private static final Pattern EXCLUDE_CONSTANT = Pattern.compile(
-            "<constant name=\"struts\\.action\\.excludePattern\" value=\"([^\"]+)\"\\s*/>");
+    @TempDir
+    private static Path directory;
+    private static ShippedServlets servlets;
 
-    private static Pattern excludePattern() throws IOException {
-        Matcher matcher = EXCLUDE_CONSTANT.matcher(Files.readString(STRUTS_XML, StandardCharsets.UTF_8));
-        assertThat(matcher.find()).as("struts.xml declares struts.action.excludePattern").isTrue();
-        return Pattern.compile(matcher.group(1));
+    @BeforeAll
+    static void start() throws Exception {
+        servlets = ShippedServlets.start(directory);
+    }
+
+    @AfterAll
+    static void stop() throws Exception {
+        servlets.close();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
             "/form/pictures/example.bmp",
-            "/carlos/form/pictures/example.bmp",
             "/form/pictures/example.gif",
             "/form/pictures/nested/example.png",
             "/form/pictures/nested/example.jpg",
-            // bmp and jpeg are the two extensions this change adds; without a case each,
-            // dropping one back out of the alternation would leave the suite green.
+            // bmp and jpeg were the two missing extensions; without a case each, dropping one
+            // again would leave the suite green.
             "/form/pictures/nested/example.jpeg",
             "/form/print.css",
-            "/form/formScripts.js",
+            "/form/form-completion.js",
     })
-    @DisplayName("should let a form asset bypass Struts and reach the container")
-    void shouldBypassStruts_forFormAssetRequest(String path) throws IOException {
-        assertThat(excludePattern().matcher(path).matches())
-                .as("%s must be served as a static resource, not resolved as an action", path)
-                .isTrue();
+    @DisplayName("should let the file servlet answer for a form asset")
+    void shouldServeFile_forFormAssetRequest(String path) throws Exception {
+        assertThat(servlets.answering(path))
+                .as("%s must be served as a static resource, not resolved as a page", path)
+                .isEqualTo(ShippedServlets.FILES);
     }
 
     @Test
-    @DisplayName("should still route an extensionless form action through Struts")
-    void shouldRouteThroughStruts_forExtensionlessFormAction() throws IOException {
-        // The guard on the guard: widening the alternation must not start excluding the
-        // routes the forms are actually reached by.
-        assertThat(excludePattern().matcher("/form/formmmse").matches()).isFalse();
-        assertThat(excludePattern().matcher("/form/formlabreq07").matches()).isFalse();
+    @DisplayName("should still let the page servlet answer for an extensionless form address")
+    void shouldAnswerWithPage_forExtensionlessFormAddress() throws Exception {
+        // The guard on the guard: more file mappings must not take over the addresses the forms
+        // are actually reached by.
+        assertThat(servlets.answering("/form/formmmse")).isEqualTo(PageDispatcherServlet.NAME);
+        assertThat(servlets.answering("/form/formlabreq07")).isEqualTo(PageDispatcherServlet.NAME);
     }
 
-    /**
-     * Struts 7.5 compares the pattern with the path the container decoded, so these are the names a request can have
-     * there. The last ones are raw addresses: should Struts ever compare those again, the new part still refuses them.
-     */
+    /** The notes of the Rourke editions travel with their packages, so no PDF beside the forms is served as a file. */
     @ParameterizedTest
     @ValueSource(strings = {
             "/form/Rourke2006_Notes.pdf",
+            "/form/Rourke2006_Notes.pdf;jsessionid=FAKE",
+            "/form/Rourke2006_Notes%2Epdf",
             "/form/Rourke2020_Ontario_English_Notes.pdf",
             "/form/Rourke2006_Notes",
             "/form/Rourke2006_NotesXpdf",
@@ -116,14 +117,22 @@ class FormStaticAssetRoutingUnitTest {
             "/documentManager/form/Rourke2006_Notes.pdf",
             "/form/other.pdf/../x",
             "/form/Rourke2006_Notes.pdf/../formrourke2006p1",
-            "/form/Rourke2006_Notes.pdf;jsessionid=FAKE",
+    })
+    @DisplayName("should let the page servlet answer for every PDF address")
+    void shouldNotServeFile_forAnyPdfAddress(String path) throws Exception {
+        assertThat(servlets.answering(path))
+                .as("%s must stay with the pages", path)
+                .isEqualTo(PageDispatcherServlet.NAME);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/WEB-INF/Rourke2006_Notes.pdf",
             "/form/..;/WEB-INF/Rourke2006_Notes.pdf",
             "/form/%2e%2e/WEB-INF/Rourke2006_Notes.pdf",
     })
-    @DisplayName("should keep every PDF address under the forms with Struts")
-    void shouldRouteThroughStruts_forAnyOtherPdfAddress(String path) throws IOException {
-        assertThat(excludePattern().matcher(path).matches())
-                .as("%s must stay with Struts", path)
-                .isFalse();
+    @DisplayName("should let the container refuse an address that leads into WEB-INF")
+    void shouldRefuseAddress_whenItLeadsIntoWebInf(String address) throws Exception {
+        assertThat(servlets.answering(address)).isEqualTo("404");
     }
 }

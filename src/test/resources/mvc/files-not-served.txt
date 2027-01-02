@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: 2026 CARLOS Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Files of the web application that no servlet sends to a browser: licences, notes and data that only the
+# server reads. WebXmlServletMappingUnitTest compares this list with web.xml.
+/GPL-pt_BR.txt
+/agpl-3.0.txt
+/decision/annualreview/desannualreviewplannerrisk.xml
+/decision/annualreview/desannualreviewplannerriskbak.xml
+/decision/annualreview/desannualreviewplannerriskchecklist.xml
+/decision/annualreview/desannualreviewplannerriskchecklistbak.xml
+/decision/antenatal/desantenatalplannerchecklist_99_12.xml
+/decision/antenatal/desantenatalplannerrisks_99_12.xml
+/form/VTForm.xml
+/gpl-3.0.txt
+/gpl.txt
+/js/LICENSE-tablesorter.txt
+/lgpl.txt
+/library/chartjs/README.md
+/library/eforms/dejavufonts/AUTHORS
+/library/eforms/dejavufonts/LICENSE
+/library/eforms/pdf/LICENSE-generator.txt
+/library/eforms/pdf/README.md
+/library/eforms/pdf/vendor/LICENSE-PDFjs
+/library/eforms/pdf/vendor/LICENSE-Tesseract.md
+/library/eforms/pdf/vendor/LICENSE-core
+/library/eforms/pdf/vendor/standard_fonts/LICENSE_FOXIT
+/library/eforms/pdf/vendor/standard_fonts/LICENSE_LIBERATION
+/library/eforms/pdf/vendor/tesseract.min.js.LICENSE.txt
+/library/eforms/pdf/vendor/wasm/LICENSE_JBIG2
+/library/eforms/pdf/vendor/wasm/LICENSE_OPENJPEG
+/library/eforms/pdf/vendor/wasm/LICENSE_PDFJS_JBIG2
+/library/eforms/pdf/vendor/wasm/LICENSE_PDFJS_OPENJPEG
+/library/eforms/pdf/vendor/wasm/LICENSE_PDFJS_QCMS
+/library/eforms/pdf/vendor/wasm/LICENSE_QCMS
+/library/eforms/pdf/vendor/worker.min.js.LICENSE.txt
+/library/flatpickr/LICENSE.md
+/library/fullcalendar/7.2.0/LICENSE-fullcalendar-scheduler.md
+/library/fullcalendar/7.2.0/LICENSE-fullcalendar.md
+/library/fullcalendar/7.2.0/LICENSE-preact
+/library/fullcalendar/7.2.0/README.md
+/maintenance.xml
+/maintenance_html.xsl
+/provider/obarchecklist_99_12.xml
+/provider/obarrisks_99_12.xml
+/robots.txt

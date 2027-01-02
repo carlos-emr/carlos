@@ -34,9 +34,7 @@ import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -84,19 +82,19 @@ class FileUploadCheckUnitTest extends CarlosUnitTestBase {
         when(dao.findByMd5Sum(DigestUtils.md5Hex(CONTENT)))
                 .thenReturn(List.of(new io.github.carlos_emr.carlos.commn.model.FileUploadCheck()));
 
-        assertThat(FileUploadCheck.isFileRecorded(new ByteArrayInputStream(CONTENT))).isTrue();
+        assertThat(FileUploadCheck.isFileRecorded(new ByteArrayInputStream(CONTENT), dao)).isTrue();
     }
 
     @Test
     void shouldReportNotRecorded_whenNoChecksumRowExists() throws Exception {
         when(dao.findByMd5Sum(anyString())).thenReturn(List.of());
 
-        assertThat(FileUploadCheck.isFileRecorded(new ByteArrayInputStream(CONTENT))).isFalse();
+        assertThat(FileUploadCheck.isFileRecorded(new ByteArrayInputStream(CONTENT), dao)).isFalse();
     }
 
     @Test
     void shouldPersistChecksumRow_whenRecordingFile() throws Exception {
-        assertThat(FileUploadCheck.recordFile("lab.hl7", new ByteArrayInputStream(CONTENT), "999998")).isEqualTo(41);
+        assertThat(FileUploadCheck.recordFile("lab.hl7", new ByteArrayInputStream(CONTENT), "999998", dao)).isEqualTo(41);
 
         var row = ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.FileUploadCheck.class);
         verify(dao).persist(row.capture());
@@ -111,7 +109,7 @@ class FileUploadCheckUnitTest extends CarlosUnitTestBase {
         doThrow(new IllegalStateException("database unavailable")).when(dao).persist(any());
 
         // The failure reaches the caller's transaction so it rolls back.
-        assertThatThrownBy(() -> FileUploadCheck.recordFile("lab.hl7", new ByteArrayInputStream(CONTENT), "999998"))
+        assertThatThrownBy(() -> FileUploadCheck.recordFile("lab.hl7", new ByteArrayInputStream(CONTENT), "999998", dao))
                 .isInstanceOf(IllegalStateException.class);
     }
 
@@ -120,7 +118,7 @@ class FileUploadCheckUnitTest extends CarlosUnitTestBase {
         when(dao.findByMd5Sum(anyString())).thenThrow(new IllegalStateException("database unavailable"));
 
         // A database fault must look neither like "not recorded" nor like "already uploaded" (#4086).
-        assertThatThrownBy(() -> FileUploadCheck.isFileRecorded(new ByteArrayInputStream(CONTENT)))
+        assertThatThrownBy(() -> FileUploadCheck.isFileRecorded(new ByteArrayInputStream(CONTENT), dao))
                 .isInstanceOf(IllegalStateException.class);
     }
 
@@ -129,7 +127,7 @@ class FileUploadCheckUnitTest extends CarlosUnitTestBase {
         when(dao.findByMd5Sum(anyString())).thenReturn(List.of());
 
         FileUploadCheck.StoreOutcome outcome = FileUploadCheck.storeIfNew("lab.hl7",
-                () -> new ByteArrayInputStream(CONTENT), "999998", checksumId -> {
+                () -> new ByteArrayInputStream(CONTENT), "999998", dao, transactions, checksumId -> {
                     // The store step runs under this content's lock, inside the transaction that
                     // holds the uncommitted checksum row, and is told that row's id.
                     assertThat(FileUploadCheck.contentLock(DigestUtils.md5Hex(CONTENT)).isHeldByCurrentThread()).isTrue();
@@ -152,7 +150,7 @@ class FileUploadCheckUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(new io.github.carlos_emr.carlos.commn.model.FileUploadCheck()));
 
         FileUploadCheck.StoreOutcome outcome = FileUploadCheck.storeIfNew("lab.hl7",
-                () -> new ByteArrayInputStream(CONTENT), "999998", checksumId -> {
+                () -> new ByteArrayInputStream(CONTENT), "999998", dao, transactions, checksumId -> {
                     throw new AssertionError("a recorded duplicate must not be stored again");
                 });
 
@@ -166,7 +164,7 @@ class FileUploadCheckUnitTest extends CarlosUnitTestBase {
         when(dao.findByMd5Sum(anyString())).thenReturn(List.of());
 
         FileUploadCheck.StoreOutcome outcome = FileUploadCheck.storeIfNew("lab.hl7",
-                () -> new ByteArrayInputStream(CONTENT), "999998", checksumId -> false);
+                () -> new ByteArrayInputStream(CONTENT), "999998", dao, transactions, checksumId -> false);
 
         // The checksum was written in the transaction that rolled back, so a retry is not refused.
         assertThat(outcome).isEqualTo(FileUploadCheck.StoreOutcome.REJECTED);
@@ -180,7 +178,7 @@ class FileUploadCheckUnitTest extends CarlosUnitTestBase {
         java.io.IOException failure = new java.io.IOException("unparseable lab");
 
         assertThatThrownBy(() -> FileUploadCheck.storeIfNew("lab.hl7",
-                () -> new ByteArrayInputStream(CONTENT), "999998", checksumId -> {
+                () -> new ByteArrayInputStream(CONTENT), "999998", dao, transactions, checksumId -> {
                     throw failure;
                 })).isSameAs(failure);
         assertThat(transactions.rollbacks).isEqualTo(1);
@@ -192,7 +190,7 @@ class FileUploadCheckUnitTest extends CarlosUnitTestBase {
         when(dao.findByMd5Sum(anyString())).thenThrow(new IllegalStateException("database unavailable"));
 
         assertThatThrownBy(() -> FileUploadCheck.storeIfNew("lab.hl7",
-                () -> new ByteArrayInputStream(CONTENT), "999998", checksumId -> true))
+                () -> new ByteArrayInputStream(CONTENT), "999998", dao, transactions, checksumId -> true))
                 .isInstanceOf(FileUploadCheck.LookupFailedException.class)
                 .hasCauseInstanceOf(IllegalStateException.class);
         assertThat(transactions.begun).isEqualTo(1);
@@ -205,7 +203,7 @@ class FileUploadCheckUnitTest extends CarlosUnitTestBase {
         transactions.failBegin = true;
 
         assertThatThrownBy(() -> FileUploadCheck.storeIfNew("lab.hl7",
-                () -> new ByteArrayInputStream(CONTENT), "999998", checksumId -> true))
+                () -> new ByteArrayInputStream(CONTENT), "999998", dao, transactions, checksumId -> true))
                 .isInstanceOf(org.springframework.transaction.CannotCreateTransactionException.class);
         verify(dao, never()).persist(any());
     }
@@ -216,11 +214,11 @@ class FileUploadCheckUnitTest extends CarlosUnitTestBase {
         byte[] other = contentOnAnotherStripe();
 
         FileUploadCheck.StoreOutcome outcome = FileUploadCheck.storeIfNew("slow.hl7",
-                () -> new ByteArrayInputStream(CONTENT), "999998", checksumId -> {
+                () -> new ByteArrayInputStream(CONTENT), "999998", dao, transactions, checksumId -> {
                     // A slow store holds only its own content's lock: another feed's upload of
                     // different bytes completes meanwhile instead of queueing behind it.
                     CompletableFuture<FileUploadCheck.StoreOutcome> unrelated = onWorker(() -> FileUploadCheck.storeIfNew(
-                            "other.hl7", () -> new ByteArrayInputStream(other), "999998", id -> true));
+                            "other.hl7", () -> new ByteArrayInputStream(other), "999998", dao, transactions, id -> true));
                     assertThat(unrelated.get(10, TimeUnit.SECONDS)).isEqualTo(FileUploadCheck.StoreOutcome.STORED);
                     return true;
                 });
@@ -235,7 +233,7 @@ class FileUploadCheckUnitTest extends CarlosUnitTestBase {
         outer.executeWithoutResult(outerStatus -> {
             try {
                 FileUploadCheck.StoreOutcome outcome = FileUploadCheck.storeIfNew("lab.hl7",
-                        () -> new ByteArrayInputStream(CONTENT), "999998", checksumId -> {
+                        () -> new ByteArrayInputStream(CONTENT), "999998", dao, transactions, checksumId -> {
                             // A REQUIRED parser DAO joins the upload, rather than starting a third transaction.
                             new TransactionTemplate(transactions).executeWithoutResult(joined ->
                                     assertThat(joined.isNewTransaction()).isFalse());
@@ -258,7 +256,7 @@ class FileUploadCheckUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRollBackUpload_whenJoinedParserMarksRollbackOnly() {
         assertThatThrownBy(() -> FileUploadCheck.storeIfNew("lab.hl7",
-                () -> new ByteArrayInputStream(CONTENT), "999998", checksumId -> {
+                () -> new ByteArrayInputStream(CONTENT), "999998", dao, transactions, checksumId -> {
                     new TransactionTemplate(transactions).executeWithoutResult(joined -> joined.setRollbackOnly());
                     return true;
                 })).isInstanceOf(org.springframework.transaction.UnexpectedRollbackException.class);
@@ -276,7 +274,8 @@ class FileUploadCheckUnitTest extends CarlosUnitTestBase {
                 new java.util.concurrent.atomic.AtomicReference<>();
         var lock = FileUploadCheck.contentLock(DigestUtils.md5Hex(CONTENT));
         try {
-            FileUploadCheck.storeIfNew("lab.hl7", () -> new ByteArrayInputStream(CONTENT), "999998", checksumId -> {
+            FileUploadCheck.storeIfNew("lab.hl7", () -> new ByteArrayInputStream(CONTENT), "999998",
+                    dao, transactions, checksumId -> {
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                     @Override
                     public void afterCommit() {
@@ -287,7 +286,7 @@ class FileUploadCheckUnitTest extends CarlosUnitTestBase {
                 retry.set(onWorker(() -> {
                     worker.set(Thread.currentThread());
                     return FileUploadCheck.storeIfNew("again.hl7", () -> new ByteArrayInputStream(CONTENT), "999998",
-                            id -> {
+                            dao, transactions, id -> {
                                 throw new AssertionError("content stored while its first upload was in flight");
                             });
                 }));
@@ -310,13 +309,10 @@ class FileUploadCheckUnitTest extends CarlosUnitTestBase {
         verify(dao, org.mockito.Mockito.times(1)).persist(any());
     }
 
-    // Mockito's static SpringUtils mock is per thread, so the worker registers the same beans.
     private <T> CompletableFuture<T> onWorker(java.util.concurrent.Callable<T> work) {
         CompletableFuture<T> result = new CompletableFuture<>();
         Thread worker = new Thread(() -> {
-            try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
-                spring.when(() -> SpringUtils.getBean(FileUploadCheckDao.class)).thenReturn(dao);
-                spring.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
+            try {
                 result.complete(work.call());
             } catch (Throwable failure) {
                 result.completeExceptionally(failure);

@@ -8,7 +8,7 @@
  * patient's most responsible provider's Inbox. It used to route to whatever provider number the
  * patient record held. A record with no MRP, or with a number that names no provider (imported or
  * typed data), got a routing row that nobody's Inbox reads, and the page reported success: the
- * clinician believed the document was delivered. The action now refuses both with HTTP 409 before
+ * clinician believed the document was delivered. The server refuses both with HTTP 409 before
  * anything is routed, and the page shows its "Failed to send MRP" marker (#6990). No other check
  * pressed the box.
  *

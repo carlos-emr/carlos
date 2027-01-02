@@ -63,7 +63,7 @@ async function workflow(s) {
     selectedProvider = providers.includes(s.provider) ? s.provider : providers[0];
     if (!selectedProvider) throw new h.SkipCheck('The waiting-list group offers no appointment provider');
     await row.locator('[name="selectedProvider"]').selectOption(selectedProvider);
-    flip = await s.popup(f.manager, row.locator('a[onclick*="popupPage("]'), 'waiting-list-flip-view');
+    flip = await s.popup(f.manager, row.locator('a[data-on-click="waitinglist.makeAppointment"]'), 'waiting-list-flip-view');
     h.assert(new URL(flip.url()).searchParams.get('demographic_no') === s.patient, 'Flip View opened another patient');
     h.assert(new URL(flip.url()).searchParams.get('provider_no') === selectedProvider, 'Flip View opened another provider');
     await flip.locator('[onclick^="t("]').first().waitFor();

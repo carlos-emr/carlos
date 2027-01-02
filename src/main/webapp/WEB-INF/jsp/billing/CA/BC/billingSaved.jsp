@@ -1,5 +1,3 @@
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
 <%--
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
@@ -30,33 +28,21 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%
-    if (session.getAttribute("user") == null)
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-%>
-<html>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title></title>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-    <script LANGUAGE="JavaScript">
-
-        function start() {
-            this.focus();
-        }
-
-        function closeit() {
-        }
-
-    </script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/BC/billingSaved.js" defer="defer"/>
 </head>
 
-<body onload="start()">
-
-<script LANGUAGE="JavaScript">
-    self.close();
-    self.opener.refresh();
-</script>
-
+<body data-start="billing.bc.saved">
 </body>
 </html>

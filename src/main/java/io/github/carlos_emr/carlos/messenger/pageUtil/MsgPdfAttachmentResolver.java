@@ -29,6 +29,9 @@ import java.util.ResourceBundle;
 
 import io.github.carlos_emr.carlos.commn.dao.EChartDao;
 import io.github.carlos_emr.carlos.commn.model.EChart;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.springframework.stereotype.Service;
 
 /**
  * Resolves the chart items a clinician can attach to a Messenger message as PDFs into the
@@ -54,6 +57,7 @@ import io.github.carlos_emr.carlos.commn.model.EChart;
  *
  * @since 2026-10-01
  */
+@Service
 public class MsgPdfAttachmentResolver {
 
     /** Message bundle holding the chooser's labels. */
@@ -96,7 +100,7 @@ public class MsgPdfAttachmentResolver {
         }
 
         /**
-         * @return {@code true} for the item the action prints as a PDF itself
+         * @return {@code true} for the item the controller prints as a PDF itself
          *         ({@link MsgEncounterPdfComposer}), rather than including a route and converting
          *         its HTML
          */
@@ -177,6 +181,30 @@ public class MsgPdfAttachmentResolver {
             default:
                 return Optional.empty();
         }
+    }
+
+    /**
+     * Whether the user may read one chart item for one patient: read on each of the item's security
+     * objects, both globally and for this patient. The chooser page uses the same rule to decide
+     * which rows it offers (and whether it may even look up the encounter), so it never shows an
+     * item, or metadata about one, that {@link MsgAttachPDFController} would refuse.
+     *
+     * @param securityInfoManager the privilege service
+     * @param loggedInInfo the acting user
+     * @param item the chart item
+     * @param demographicNo the patient
+     * @return {@code true} when both the global and the patient-specific read check pass
+     */
+    public static boolean canReadItem(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo,
+                                      Item item, int demographicNo) {
+        return item.securityObjects().stream()
+                .allMatch(object -> canRead(securityInfoManager, loggedInInfo, object, demographicNo));
+    }
+
+    static boolean canRead(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo,
+                           String object, int demographicNo) {
+        return securityInfoManager.hasPrivilege(loggedInInfo, object, SecurityInfoManager.READ, null)
+                && securityInfoManager.hasPrivilege(loggedInInfo, object, SecurityInfoManager.READ, demographicNo);
     }
 
     // Historical rows remain printable, but an empty row must not become a header-only PDF.

@@ -124,7 +124,12 @@ test('the injected lab row uses delegated carlos-tooltip attributes and renders 
 
 test('the row loading indicator names an image included in the web application', () => {
   const jsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/lab/CumulativeLabValues.jsp'), 'utf8');
-  const asset = jsp.match(/img\.setAttribute\('src', '\$\{carlos:forJavaScript\(pageContext\.request\.contextPath\)\}([^']+)'\)/)[1];
+  assert.match(jsp, /<carlos:script src="\/js\/lab\/cumulativeLabValues\.js"/);
+  const script = fs.readFileSync(path.join(web, 'js/lab/cumulativeLabValues.js'), 'utf8');
+  assert.match(script, /spinner\.src\s*=\s*settings\.spinnerUrl/);
+  const assembler = fs.readFileSync(path.join(__dirname,
+    '../src/main/java/io/github/carlos_emr/carlos/lab/pageUtil/CumulativeLabValuesViewModelAssembler.java'), 'utf8');
+  const asset = assembler.match(/ctx\s*\+\s*"(\/images\/[^"]+)"/)[1];
   assert.ok(fs.statSync(path.join(web, asset)).isFile(), `Missing row loading image: ${asset}`);
 });
 
@@ -144,5 +149,9 @@ test('legacy boxover and nifty references are removed and lab tooltip payloads a
   walk(path.join(web, 'WEB-INF/jsp'));
   assert.deepEqual(offenders, []);
   const lab = fs.readFileSync(path.join(web, 'WEB-INF/jsp/lab/DisplayLabValue.jsp'), 'utf8');
-  assert.equal((lab.match(/SafeEncode\.forHtmlAttribute\(/g) || []).length, 4);
+  const tooltipAttrs = [...lab.matchAll(/data-carlos-tooltip-(?:header|body)="([^"]*)"/g)].map(m => m[1]);
+  assert.equal(tooltipAttrs.length, 3);
+  for (const attr of tooltipAttrs) {
+    assert.match(attr, /^\$\{carlos:forHtmlAttribute\([^)]+\)\}$/, `Unencoded tooltip attribute: ${attr}`);
+  }
 });

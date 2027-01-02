@@ -23,7 +23,6 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.jasper.servlet.JasperInitializer;
-import org.apache.struts2.ActionContext;
 import org.apache.tomcat.util.descriptor.web.ErrorPage;
 import org.apache.tomcat.util.descriptor.web.FilterDef;
 import org.apache.tomcat.util.descriptor.web.FilterMap;
@@ -62,7 +61,8 @@ class MsgAttachmentRefusalIntegrationTest {
     static void startTomcat() throws Exception {
         Path source = Path.of("src/main/webapp");
         Path web = Files.createDirectory(directory.resolve("web"));
-        for (String file : List.of("WEB-INF/carlos-tag.tld", ERROR_PAGE.substring(1))) {
+        for (String file : List.of("WEB-INF/carlos-tag.tld", ERROR_PAGE.substring(1),
+                "library/bootstrap/5.3.8/css/bootstrap.min.css")) {
             copy(source.resolve(file), web.resolve(file));
         }
         Path jstl = Path.of(jakarta.servlet.jsp.jstl.core.Config.class.getProtectionDomain()
@@ -109,6 +109,7 @@ class MsgAttachmentRefusalIntegrationTest {
         context.addFilterMap(brandingMapping);
         Tomcat.addServlet(context, "attachment", new AttachmentServlet());
         context.addServletMapping("/messenger/Doc2PDF", "attachment");
+        context.addServletMapping("/messenger/PreviewChartItem", "attachment");
         context.addServletMapping("/ordinary-bad-request", "attachment");
         tomcat.start();
     }
@@ -125,7 +126,7 @@ class MsgAttachmentRefusalIntegrationTest {
     @ValueSource(booleans = {false, true})
     @Execution(ExecutionMode.SAME_THREAD)
     void shouldShowActionableNotice_forAStaleAttachmentSelection(boolean preview) throws Exception {
-        String route = "/messenger/Doc2PDF?isPreview=" + preview;
+        String route = preview ? "/messenger/PreviewChartItem" : "/messenger/Doc2PDF";
         ATTACHMENT_KEPT.set(false);
         var response = post(route, "en");
         assertThat(response.statusCode()).isEqualTo(400);
@@ -167,7 +168,7 @@ class MsgAttachmentRefusalIntegrationTest {
         private final SecurityInfoManager security = mock(SecurityInfoManager.class);
         private final DemographicManager demographicManager = mock(DemographicManager.class);
         private final MsgPdfAttachmentResolver resolver = new MsgPdfAttachmentResolver(mock(EChartDao.class));
-        private final MsgAttachPDF2Action.PdfConverter converter = mock(MsgAttachPDF2Action.PdfConverter.class);
+        private final MsgAttachPdfConfiguration.PdfConverter converter = mock(MsgAttachPdfConfiguration.PdfConverter.class);
 
         private AttachmentServlet() {
             when(security.hasPrivilege(actor, "_msg", "w", null)).thenReturn(true);
@@ -186,24 +187,15 @@ class MsgAttachmentRefusalIntegrationTest {
             var session = request.getSession();
             LoggedInInfo.setLoggedInInfoIntoSession(session, actor);
             MsgAttachmentStaging.stagePdfs(session, key, PATIENT, EARLIER_ATTACHMENT);
-            ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
-            try {
-                var action = new MsgAttachPDF2Action(security, demographicManager, resolver,
-                        (req, res, route) -> { throw new AssertionError("A stale attachment reached rendering"); },
-                        converter,
-                        (req, info, patient, limit) -> { throw new AssertionError("A stale attachment reached chart printing"); },
-                        (info, patient, preview) -> { throw new AssertionError("A stale attachment wrote a disclosure audit"); });
-                action.setDemographic_no(Integer.toString(PATIENT));
-                action.setAttachmentKey(key);
-                if (Boolean.parseBoolean(request.getParameter("isPreview"))) {
-                    action.setIsPreview(true);
-                    action.setPreviewItem("encounter");
-                } else {
-                    action.setItem(new String[]{"encounter"});
-                }
-                action.execute();
-            } finally {
-                ActionContext.clear();
+            var action = new MsgAttachPDFController(security, demographicManager, resolver,
+                    (req, res, route) -> { throw new AssertionError("A stale attachment reached rendering"); },
+                    converter,
+                    (req, info, patient, limit) -> { throw new AssertionError("A stale attachment reached chart printing"); },
+                    (info, patient, preview) -> { throw new AssertionError("A stale attachment wrote a disclosure audit"); });
+            if ("/messenger/PreviewChartItem".equals(request.getServletPath())) {
+                action.preview(PATIENT, "encounter", request, response, actor);
+            } else {
+                action.attach(new MsgAttachPDFForm(PATIENT, key, List.of("encounter")), request, response, actor);
             }
             ATTACHMENT_KEPT.set(EARLIER_ATTACHMENT.equals(MsgAttachmentStaging.peek(session, key).pdfAttachment()));
         }

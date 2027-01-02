@@ -21,21 +21,21 @@
     https://github.com/carlos-emr/carlos
 --%>
 <%--
-  Purpose: Supports billingON3rdViewPayment in the Ontario billing workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
-  for dynamic output rendered by the page.
+  One payment of a third-party invoice and how it is divided among the services.
+  Model: payment (BillingOnThirdPartyPaymentDetailsViewModel).
 --%>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>View payment details</title>
+    <style>
+        th[scope=row] { font-weight: normal; text-align: right; }
+    </style>
 </head>
 <body>
 
@@ -53,55 +53,51 @@
         <th>Refund Credit / Overpayment</th>
         <th>Refund / Write off</th>
     </tr>
-    <c:if test="${not empty itemDataList}">
-        <c:forEach var="itemData" items="${itemDataList}" varStatus="idx">
-            <tr align="center">
-                <td>${carlos:forHtml(itemData.patientName)}</td>
-                <td>${carlos:forHtml(itemData.claimHeaderId)}</td>
-                <td>${carlos:forHtml(itemData.serviceCode)}</td>
-                <td>${carlos:forHtml(itemData.paid)}</td>
-                <td>${carlos:forHtml(itemData.discount)}</td>
-                <td>${carlos:forHtml(itemData.credit)}</td>
-                <td>${carlos:forHtml(itemData.refund)}</td>
-            </tr>
-        </c:forEach>
-    </c:if>
+    <c:forEach var="item" items="${payment.items}">
+        <tr align="center">
+            <td>${carlos:forHtml(item.patientName)}</td>
+            <td>${carlos:forHtml(item.invoiceNo)}</td>
+            <td>${carlos:forHtml(item.serviceCode)}</td>
+            <td>${carlos:forHtml(item.amounts.paid)}</td>
+            <td>${carlos:forHtml(item.amounts.discount)}</td>
+            <td>${carlos:forHtml(item.amounts.credit)}</td>
+            <td>${carlos:forHtml(item.amounts.refund)}</td>
+        </tr>
+    </c:forEach>
     </tbody>
 </table>
 <hr/>
-<c:if test="${not empty billPayment}">
-    <table width="100%" border="0">
-        <tr align="right">
-            <td width="86%">Date:</td>
-            <td><carlos:encode value="${billPayment.paymentDateFormatted}" context="html"/>
-            </td>
-        </tr>
-        <tr align="right">
-            <td width="86%">Payment type:</td>
-            <td><carlos:encode value="${paymentTypeName}" context="html"/>
-            </td>
-        </tr>
-        <tr align="right">
-            <td width="86%">Payment:</td>
-            <td><carlos:encode value="${paymentAmountPaid}" context="html"/>
-            </td>
-        </tr>
-        <tr align="right">
-            <td width="86%">Discount:</td>
-            <td><carlos:encode value="${paymentAmountDiscount}" context="html"/>
-            </td>
-        </tr>
-        <tr align="right">
-            <td width="86%">Refund Credit / Overpayment:</td>
-            <td><carlos:encode value="${paymentAmountCredit}" context="html"/>
-            </td>
-        </tr>
-        <tr align="right">
-            <td width="86%">Refund / Write off:</td>
-            <td><carlos:encode value="${paymentAmountRefund}" context="html"/>
-            </td>
-        </tr>
-    </table>
-</c:if>
+<table width="100%" border="0">
+    <tr align="right">
+        <th scope="row" width="86%">Date:</th>
+        <td><carlos:encode value="${payment.paymentDate}" context="html"/>
+        </td>
+    </tr>
+    <tr align="right">
+        <th scope="row" width="86%">Payment type:</th>
+        <td><carlos:encode value="${payment.paymentType}" context="html"/>
+        </td>
+    </tr>
+    <tr align="right">
+        <th scope="row" width="86%">Payment:</th>
+        <td><carlos:encode value="${payment.total.paid}" context="html"/>
+        </td>
+    </tr>
+    <tr align="right">
+        <th scope="row" width="86%">Discount:</th>
+        <td><carlos:encode value="${payment.total.discount}" context="html"/>
+        </td>
+    </tr>
+    <tr align="right">
+        <th scope="row" width="86%">Refund Credit / Overpayment:</th>
+        <td><carlos:encode value="${payment.total.credit}" context="html"/>
+        </td>
+    </tr>
+    <tr align="right">
+        <th scope="row" width="86%">Refund / Write off:</th>
+        <td><carlos:encode value="${payment.total.refund}" context="html"/>
+        </td>
+    </tr>
+</table>
 </body>
 </html>

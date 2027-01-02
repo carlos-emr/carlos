@@ -4,8 +4,11 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
-const source = jsp.slice(jsp.indexOf('function checkIfInactive('), jsp.indexOf('function Discontinue('));
+const js = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/rx/searchDrug.js'), 'utf8');
+const start = js.indexOf('function checkIfInactive(');
+const end = js.indexOf('function discontinue(', start);
+assert.ok(start >= 0 && end > start, 'checkIfInactive not found in js/rx/searchDrug.js');
+const source = js.slice(start, end);
 function check(response, failure = false) {
   const target = { textContent: 'old warning', setAttribute() {} };
   let sent;
@@ -17,6 +20,7 @@ function check(response, failure = false) {
       else options.onSuccess({responseText: response});
     },
   }};
+  context.window = context;
   vm.runInNewContext(source, context);
   context.checkIfInactive('row&1', '02245547');
   return {target, sent};
@@ -37,9 +41,9 @@ for (const [name, body] of Object.entries({empty: '', legacyEmpty: '{}', malform
 test('HTTP failure does not clear the warning', () => {
   assert.match(check('', true).target.textContent, /could not be checked/);
 });
-test('request values are encoded individually', () => {
+test('the product is asked for by its number', () => {
   const {sent} = check('{"checked":true,"inactiveDate":null}');
-  assert.equal(new URLSearchParams(sent.options.postBody).get('id'), 'row&1');
+  assert.equal(sent.url, '/carlos/rx/searchDrugInactiveDate');
   assert.equal(new URLSearchParams(sent.options.postBody).get('din'), '02245547');
 });
 

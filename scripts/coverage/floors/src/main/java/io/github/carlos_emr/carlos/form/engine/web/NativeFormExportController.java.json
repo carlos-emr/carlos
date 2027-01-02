@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormExportController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "4fafcca35bdeee6913f283af293a737a874da319"
+  },
+  "evidenceSha256": "d813e007c46598625dd24e5486d65b3a3a6196fabe785af14342805e87d4b994"
+}

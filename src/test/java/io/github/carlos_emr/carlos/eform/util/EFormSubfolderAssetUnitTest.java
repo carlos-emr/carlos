@@ -10,13 +10,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.eform.actions.DisplayImage2Action;
+import io.github.carlos_emr.carlos.eform.actions.DisplayImageController;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -25,7 +24,6 @@ import jakarta.servlet.http.Cookie;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import org.apache.struts2.ServletActionContext;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +39,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /** An imported eForm may keep its files in folders of its own below the eForm image folder. */
 @Tag("unit")
@@ -316,15 +316,12 @@ class EFormSubfolderAssetUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = signedIn(new MockHttpServletRequest("GET", "/carlos/eform/displayImage"));
         request.setParameter("imagefile", name);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        try (var context = mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
-            assertThat(new DisplayImage2Action().execute()).isEqualTo("none");
-        }
+        assertThat(newController(DisplayImageController.class)
+                .show(request, response, LoggedInInfo.getLoggedInInfoFromSession(request))).isNull();
         return response;
     }
 
-    private static MockHttpServletResponse print(String name) throws Exception {
+    private MockHttpServletResponse print(String name) throws Exception {
         return respond(signedIn(printRequest(name)));
     }
 
@@ -335,9 +332,9 @@ class EFormSubfolderAssetUnitTest extends CarlosUnitTestBase {
         return request;
     }
 
-    private static MockHttpServletResponse respond(MockHttpServletRequest request) throws Exception {
+    private MockHttpServletResponse respond(MockHttpServletRequest request) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
-        new EFormRenderAssetServlet().doGet(request, response);
+        new EFormRenderAssetController(security).renderAsset(request, response);
         return response;
     }
 

@@ -14,6 +14,11 @@ package io.github.carlos_emr.carlos.schedule.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -441,6 +446,56 @@ class ScheduleDateOverrideServiceIntegrationTest extends CarlosTestBase {
         assertThat(statuses).containsExactly("D", "A", "A");
         submitted.setParameter("templateSelection", laterForm);
         assertThat(ScheduleCalendarCache.templateForApply(submitted, PROVIDER).start()).isEqualTo("2031-06-01");
+    }
+
+    @Test
+    void shouldRetireThePeriodAndAllItsDates_whenThePeriodIsDeleted() {
+        RSchedule deleted = header("FAKE deleted");
+        RSchedule later = header("FAKE later");
+        later.setsDate(FOLLOWING);
+        later.seteDate(FOLLOWING);
+        ScheduleDate kept = ruleDay("Later period");
+        kept.setDate(FOLLOWING);
+        ScheduleDate last = ruleDay("Last day");
+        last.setDate(FORMER_END);
+        transaction().executeWithoutResult(status -> {
+            rScheduleDao.persist(deleted);
+            rScheduleDao.persist(later);
+            for (ScheduleDate day : List.of(ruleDay("Rule"), override("Set by hand"), last, kept)) {
+                scheduleDateDao.persist(day);
+            }
+        });
+
+        templates(rScheduleDao).deletePeriod(PROVIDER, DATE);
+
+        assertThat(statusOf(deleted)).isEqualTo("D");
+        assertThat(statusOf(later)).isEqualTo("A");
+        List<ScheduleDate> days = transaction().execute(
+                status -> scheduleDateDao.findByProviderAndDateRange(PROVIDER, DATE, FOLLOWING));
+        assertThat(days)
+                .extracting(ScheduleDate::getReason, ScheduleDate::getStatus).containsExactlyInAnyOrder(
+                        tuple("Rule", 'D'), tuple("Set by hand", 'D'), tuple("Last day", 'D'), tuple("Later period", 'A'));
+    }
+
+    @Test
+    void shouldKeepThePeriod_whenADateCannotBeRetired() {
+        RSchedule period = header("FAKE kept");
+        transaction().executeWithoutResult(status -> {
+            rScheduleDao.persist(period);
+            scheduleDateDao.persist(ruleDay("Rule"));
+        });
+        ScheduleDateDao failing = mock(ScheduleDateDao.class, delegatesTo(scheduleDateDao));
+        doThrow(new IllegalStateException("synthetic failure")).when(failing).merge(any());
+        var templates = transactional(new ScheduleTemplateService(rScheduleDao, service(failing)), ScheduleTemplateService.class);
+
+        assertThatThrownBy(() -> templates.deletePeriod(PROVIDER, DATE)).hasMessage("synthetic failure");
+
+        assertThat(statusOf(period)).isEqualTo("A");
+        assertThat(active()).hasSize(1);
+    }
+
+    private String statusOf(RSchedule period) {
+        return transaction().execute(status -> rScheduleDao.find(period.getId())).getStatus();
     }
 
     private static RscheduleBean editorRule(RSchedule rule) {

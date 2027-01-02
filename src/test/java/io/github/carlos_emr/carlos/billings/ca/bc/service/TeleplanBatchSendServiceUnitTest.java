@@ -364,7 +364,7 @@ class TeleplanBatchSendServiceUnitTest {
         assertThat(service.sendOnce(7, attempt, replying("SUCCESS", null)).outcome())
                 .isEqualTo(Outcome.UPLOAD_IN_PROGRESS);
 
-        // The action marks it ended, as it does when settling an upload failed: then only Send again uploads.
+        // The controller marks it ended, as it does when settling an upload failed: then only Send again uploads.
         service.settleFailedSend(7, attempt, true);
         assertThat(service.unconfirmedSends().get(7).ended()).isTrue();
         assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome())

@@ -1,8 +1,9 @@
 # HRM mutation deployment and validation
 
-The HRM viewer and `/hospitalReportManager/Modify` are one versioned application contract.
-Deploy the WAR's Java classes, JSPs and JavaScript together. The endpoint accepts POST and
-returns `application/json` with `success`, `message`, and, for sign-off, `clearedCount`.
+The HRM viewer and the addresses `/hospitalReportManager/Modify…` (`HrmReportModifyController`, one address for
+each change) are one versioned application contract.
+Deploy the WAR's Java classes, JSPs and JavaScript together. They accept POST and
+return `application/json` with `success`, `message`, and, for sign-off, `clearedCount`.
 The latter counts committed routing-row transitions. Inboxhub counts distinct HRM documents,
 so a positive transition removes one HRM from its badge even when duplicate routing rows exist.
 Revoking reloads authoritative totals and carries the category selection, active type badge,
@@ -21,8 +22,8 @@ decision is written, and every HRM route asks it before a report row, file or pa
 |---|---|
 | `hospitalReportManager/Display` (and `displayHRMReport.jsp` itself, which the inbox includes) | 403 security page; inside the inbox, one line of text in place of the report |
 | `hospitalReportManager/ViewDocList`, `PrintHRMReport`, `HRMDownloadFile` | 403 security page; a print request naming several reports is refused whole |
-| `hospitalReportManager/Modify` | 403 with the endpoint's JSON failure body; nothing is written. This includes `removeDemographic`, which would otherwise unlink the patient and leave the report readable |
-| `hospitalReportManager/hrm` (the report list) and `saveCategory` | The row is left out of the page (the totals still count it); the category is not changed |
+| `hospitalReportManager/Modify…` | 403 with a JSON failure body; nothing is written. This includes `ModifyRemoveDemographic`, which would otherwise unlink the patient and leave the report readable |
+| `hospitalReportManager/hrm` (the report list) and `hrmSaveCategory` | The row is left out of the page (the totals still count it); the category is not changed |
 | `HRMUtil.listHRMDocuments` (attachment pickers), `listHRMDocumentsWithUnreadable` (chart HRM panels, `ViewDocList`), `getHRMDocumentById`, `renderHRM`, `HRMPDFCreator` | An empty list, or `SecurityException` |
 | `HRMResultsData` (the provider inbox feed) | The row is left out. The inbox never required `_hrm` to list a routed report, so here only the lock and `_demographic` read are applied |
 
@@ -114,11 +115,11 @@ state; blindly retrying could add a duplicate comment.
 - `HRMModifyTransactionIntegrationTest` checks committed duplicate routing transitions, rollback
   after flushed database writes, subclass selection and patient-link replacement.
 - `HrmReportAuditIntegrationTest` checks the audit row of each change against a database.
-- `HRMReportAccessUnitTest` and the per-route tests beside it (`HRMDisplayReport2ActionUnitTest`,
-  `ViewHRMDocList2ActionUnitTest`, `HRMDownloadFile2ActionPatientAccessUnitTest`,
-  `PrintHRMReport2ActionUnitTest`, `HRM2ActionUnitTest`, `HRMModifyDocument2ActionUnitTest`,
-  `HRMUtilPatientAccessUnitTest`, `HRMPDFCreatorPatientAccessUnitTest`, `HRMResultsDataUnitTest`)
-  check the permitted, locked and no-patient cases. `scripts/hrm-report-print-download-playwright-checks.js`
+- The tests of the pages (`HrmReportControllerUnitTest`, `HrmReportPrintServiceUnitTest`,
+  `HrmBinaryDownloadControllerUnitTest`,
+  `HrmInboxListAndCategoryControllerUnitTest`) and `HRMPDFCreatorPatientAccessUnitTest` check the
+  permitted, locked and no-patient cases, and `HrmReportMutationServiceUnitTest` checks the changes
+  of a report. `scripts/hrm-report-print-download-playwright-checks.js`
   checks the list, print and download refusals on an installed package.
 - `node scripts/hrm-report-actions.test.js` and `node scripts/inbox-acknowledge-in-place.test.js`
   check response handling, failure behavior, count reconciliation and revocation.

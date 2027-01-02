@@ -57,9 +57,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><fmt:message key="loginApplication.title"/></title>
 
-    <c:set var="ctx" value="${ pageContext.request.contextPath }" scope="page"/>
-    <link rel="stylesheet" href="${ctx}/library/bootstrap/5.3.8/css/bootstrap.min.css" type="text/css"/>
-    <script type="text/javascript" src="${ctx}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css" type="text/css"/>
+    <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
     <%-- After Bootstrap, so the sign-in flow's shared frame wins over Bootstrap's reboot. --%>
     <%@ include file="/WEB-INF/jspf/login-shell-head.jspf" %>
 

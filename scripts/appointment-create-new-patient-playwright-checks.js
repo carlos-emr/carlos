@@ -13,7 +13,7 @@
  * or the patient's name goes into a URL on the way.
  *
  * User path: Schedule ▸ a free slot (appointment/addappointment, popup) ▸ Name: a name with no match ▸
- * Search (demographic/DemographicSearch) ▸ Create new patient (POST demographic/
+ * Search (demographic/DemographicSearchChoosePatient) ▸ Create new patient (POST demographic/
  * ViewDemographicAddARecordHtm) ▸ the add-patient form ▸ Add Record ▸ back on the add-appointment
  * form for the slot, the new patient chosen.
  *
@@ -61,7 +61,7 @@ async function workflow(s) {
 
     await appt.locator('#keyword').fill(searchName);
     await Promise.all([
-      appt.waitForURL(url => url.pathname.endsWith('/demographic/DemographicSearch'), { timeout: TIMEOUT }),
+      appt.waitForURL(url => url.pathname.endsWith('/demographic/DemographicSearchChoosePatient'), { timeout: TIMEOUT }),
       appt.locator('#searchBtn').click(),
     ]);
     const create = appt.locator('form[action$="/demographic/ViewDemographicAddARecordHtm"] button[type="submit"]').first();

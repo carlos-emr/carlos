@@ -59,8 +59,11 @@ import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayNonNote;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
@@ -114,6 +117,12 @@ public class DefaultNoteService implements NoteService {
 
     @Autowired
     private CaseManagementIssueNotesDao cmeIssueNotesDao;
+
+    @Autowired
+    private ProviderDao providerDao;
+
+    @Autowired
+    private SystemPreferencesDao systemPreferencesDao;
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
@@ -345,7 +354,7 @@ public class DefaultNoteService implements NoteService {
                     notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, takeNote(noteId, localNotesById),
                             pageIssues.getOrDefault(noteId, List.of())));
                 } else if (entry.getType().equals("eform")) {
-                    notesToDisplay.add(new NoteDisplayNonNote(findEform((String) entry.getId(), eForms)));
+                    notesToDisplay.add(new NoteDisplayNonNote(findEform((String) entry.getId(), eForms), providerDao));
                 } else if (entry.getType().equals("encounter_form") || entry.getType().equals(FORM_GAP)) {
                     notesToDisplay
                             .add(new NoteDisplayNonNote(findPatientForm((String[]) entry.getId(), allPatientForms)));
@@ -476,15 +485,8 @@ public class DefaultNoteService implements NoteService {
         if (loggedInInfo == null) {
             return new ArrayList<GroupNoteLink>();
         }
-        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs = null;
-        try {
-            prefs = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                    io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
-        } catch (RuntimeException ignored) {
-            return new ArrayList<GroupNoteLink>();
-        }
-        if (prefs == null || !prefs.isReadBooleanPreference(
-                io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)) {
+        if (systemPreferencesDao == null || !systemPreferencesDao.isReadBooleanPreference(
+                SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)) {
             return new ArrayList<GroupNoteLink>();
         }
 

@@ -7,10 +7,10 @@
 //   3. All lists both;
 //   4. the row's Reactivate makes the allergy active again: one active copy with the same allergen and
 //      reaction, the other allergy untouched, nothing refused, and the Active view lists it.
-// Step 4 runs last and follows whichever Reactivate the row offers: the activate link (rx/deleteAllergy2
-// action=activate) when the page renders it, otherwise the amendment dialogue. On develop the page
-// offers only the dialogue, which posts the inactive allergy as allergyToArchive, and the stale-
-// amendment guard of #4410 (RxAddAllergy2Action) answers 409 because that allergy is archived.
+// Step 4 runs last and follows whichever Reactivate the row offers: the link to rx/reactivateAllergy
+// when the page renders it, otherwise the amendment dialogue. The dialogue posts the inactive allergy
+// as allergyToArchive, and the stale-amendment guard of #4410 (RxAllergyService) answers 409 because
+// that allergy is archived.
 // allergy-custom-lifecycle covers Inactivate; allergy-stale-amend-refused covers the 409 for a form
 // that went stale. Neither uses the views or Reactivate.
 // Fixtures: the owned FAKE- patient and two allergies seeded by SQL, one active and one inactive.
@@ -82,11 +82,11 @@ async function workflow(s) {
     const activeCopies = `SELECT COUNT(*) FROM allergies WHERE demographic_no=${patient} AND archived=0
       AND DESCRIPTION=${sqlString(inactiveName)} AND reaction=${sqlString(inactiveReaction)}`;
     let response;
-    if ((await reactivate.getAttribute('id') || '').includes('action=activate')) {
-      // The activate link confirms, posts rx/deleteAllergy2 and reloads the list.
+    if ((await reactivate.getAttribute('data-url') || '').endsWith('/rx/reactivateAllergy')) {
+      // The link confirms, posts rx/reactivateAllergy and reloads the list.
       const dialogs = await withExpectedDialogs(page, async () => {
         [response] = await Promise.all([
-          page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/rx/deleteAllergy2')),
+          page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/rx/reactivateAllergy')),
           reactivate.click(),
         ]);
       }, { accept: true });
@@ -97,7 +97,7 @@ async function workflow(s) {
       await form.waitFor({ state: 'visible' });
       assert(await form.locator('#reactionDescription').inputValue() === inactiveReaction, 'Reactivate did not open the allergy\'s reaction');
       [response] = await Promise.all([
-        page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/rx/addAllergy2')),
+        page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/rx/addAllergy')),
         form.locator('input[type="submit"]').click(),
       ]);
     }

@@ -85,7 +85,13 @@ class MessageUploaderProviderLookupIntegrationTest extends CarlosTestBase {
         var method = MessageUploader.class.getDeclaredMethod("providerRouteReport", String.class, ArrayList.class,
                 String.class, String.class, String.class, Integer.class, boolean.class, String.class);
         method.setAccessible(true);
-        method.invoke(null, Integer.toString(REPORT), new ArrayList<>(List.of(IDENTIFIER)),
+        var uploader = new MessageUploader(null, routes, null, null, null, null, null, null, null, null,
+                applicationContext.getBean(io.github.carlos_emr.carlos.lab.service.MrpRoutingService.class),
+                null,
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao.class),
+                applicationContext.getBean(org.springframework.transaction.PlatformTransactionManager.class),
+                null);
+        method.invoke(uploader, Integer.toString(REPORT), new ArrayList<>(List.of(IDENTIFIER)),
                 null, source, column, null, false, null);
         em.flush();
         em.clear();

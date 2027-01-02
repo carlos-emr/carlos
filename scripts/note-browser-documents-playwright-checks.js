@@ -7,7 +7,7 @@
  *   document list > Delete (NoteBrowserDocumentDelete) > View status Deleted > Undelete
  *   (NoteBrowserDocumentUndelete) > Published > Refile to the default queue
  *   (NoteBrowserDocumentRefile); the note's "rev" link > Note Revision History popup
- *   (CaseManagementEntry method=notehistory, rendering showHistory.jsp).
+ *   (/CaseManagementEntryNoteHistory, rendering showHistory.jsp).
  * Asserts: each save inserts an immutable casemgmt_note revision and keeps earlier text;
  * the browser lists both owned PDFs and the note, previews the note, and its Print produces a
  * PDF whose text carries the latest revision; Delete/Undelete flip document.status D/A and the
@@ -32,9 +32,9 @@ const {
   requirePoppler, pdfText, sha, directory, ownedPdfDocuments, refiledPdfName, seedOwnedPdfDocuments,
   removeOwnedPdfDocuments, assertOwnedPdfDocumentsRemoved,
 } = require('./lib/stored-pdf-documents');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
-const isEntry = method => r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
-  && new URLSearchParams(r.request().postData() || '').get('method') === method;
+const isEntry = method => r => isNotePost(r.request(), method);
 
 async function workflow(s) {
   const { sql, marker, patient, provider } = s;
@@ -47,7 +47,6 @@ async function workflow(s) {
   const texts = [1, 2, 3].map(n => `${marker} note revision ${n}`);
   texts[0] += "\n<em>literal & text</em>";
   let storedHistory;
-  let appointmentNo;
 
   s.cleanup(() => {
     removeOwnedPdfDocuments(owned);
@@ -57,16 +56,6 @@ async function workflow(s) {
       DELETE FROM casemgmt_note_link WHERE note_id IN (${notes});
       DELETE FROM casemgmt_note WHERE demographic_no=${patient};
       DELETE FROM eChart WHERE demographicNo=${patient}`);
-    if (appointmentNo) {
-      h.assert(/^[1-9]\d*$/.test(appointmentNo)
-        && sql.value(`SELECT COUNT(*) FROM appointment WHERE appointment_no=${appointmentNo}
-          AND demographic_no=${patient} AND notes=${h.sqlString(marker)}`) === '1',
-      'Appointment ownership changed before cleanup');
-      sql.execute(`DELETE FROM appointmentArchive WHERE appointment_no=${appointmentNo};
-        DELETE FROM appointment WHERE appointment_no=${appointmentNo} AND demographic_no=${patient} AND notes=${h.sqlString(marker)}`);
-      h.assert(sql.value(`SELECT COUNT(*) FROM appointment WHERE appointment_no=${appointmentNo}`) === '0',
-        'The owned appointment was not removed');
-    }
     fs.rmSync(scratch, { recursive: true, force: true });
     h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}`) === '0', 'Owned note rows were not removed');
     assertOwnedPdfDocumentsRemoved(owned);
@@ -128,7 +117,7 @@ async function workflow(s) {
   await s.step('The rev link opens the Note Revision History with the current revision', async () => {
     const rev = chart.locator('#encMainDiv a[data-note-action="history"]').first();
     history = await s.popup(chart, rev, 'note-history');
-    h.assert(new URL(history.url()).searchParams.get('method') === 'notehistory'
+    h.assert(new URL(history.url()).pathname.endsWith('/CaseManagementEntryNoteHistory')
       && new URL(history.url()).searchParams.get('noteId') === noteId
       && new URL(history.url()).searchParams.get('demographicNo') === patient, 'The rev link opened the history of another note or patient');
     await history.locator('h3', { hasText: 'Note Revision History' }).waitFor();
@@ -146,7 +135,7 @@ async function workflow(s) {
     h.assert(await browser.locator(`#encounterlist option[value="${noteId}"]`).count() === 1, 'The owned note is missing from the encounter list');
     // The page's whole script must parse: OnLoad, the list handlers and every button live in it.
     h.assertStrictPage(s.recorder);
-    // OnLoad selects the first encounter and shows it through CaseManagementEntry displayNotes.
+    // OnLoad selects the first encounter and shows it through CaseManagementEntryDisplayNotes.
     const preview = browser.frameLocator('#docdisp iframe');
     await preview.locator('body', { hasText: texts[2] }).waitFor();
   });
@@ -247,8 +236,7 @@ async function workflow(s) {
     const [printRequest] = await Promise.all([
       s.context.waitForEvent('request', { predicate: request => {
         const url = new URL(request.url());
-        return request.isNavigationRequest() && url.pathname.endsWith('/CaseManagementEntry')
-          && url.searchParams.get('method') === 'print';
+        return request.isNavigationRequest() && url.pathname.endsWith('/CaseManagementEntryPrint');
       }, timeout: 30000 }),
       browser.locator('#imgPrintEncounter').click(),
     ]);
@@ -410,35 +398,7 @@ async function workflow(s) {
     h.assert(await editor.inputValue() === draft, 'The refused save discarded the unsaved draft');
     h.assert(JSON.stringify(sql.rows(`SELECT note_id,note FROM casemgmt_note WHERE demographic_no=${patient} ORDER BY note_id`))
       === JSON.stringify(before), 'The refused stale save changed a revision');
-    consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/CaseManagementEntry$/ });
-  });
-
-  await s.step('a stale JSON sign-and-exit request leaves its appointment and note revisions unchanged', async () => {
-    // This endpoint also serves API clients; probe its rejection contract using the live session/CSRF token.
-    appointmentNo = sql.value(`INSERT INTO appointment
-      (provider_no,appointment_date,start_time,end_time,name,demographic_no,program_id,notes,
-       reason,location,resources,type,style,billing,status,createdatetime,updatedatetime,creator,remarks,urgency)
-      SELECT ${h.sqlString(provider)},CURDATE(),'11:30:00','11:44:00',CONCAT(last_name,',',first_name),
-        ${patient},0,${h.sqlString(marker)},${h.sqlString(marker)},'','','','','','t',NOW(),NOW(),${h.sqlString(provider)},'',''
-      FROM demographic WHERE demographic_no=${patient}; SELECT LAST_INSERT_ID()`);
-    h.assert(/^[1-9]\d*$/.test(appointmentNo), 'The owned appointment fixture was not created');
-    const before = sql.rows(`SELECT note_id,note,signed,signing_provider_no,appointmentNo
-      FROM casemgmt_note WHERE demographic_no=${patient} ORDER BY note_id`);
-    const token = await ui.csrfTokenPresent(chart);
-    const response = await s.context.request.post(h.appUrl(s.config.baseUrl, '/CaseManagementEntry'), {
-      form: { method: 'issueNoteSaveJson', demographic_no: patient, noteId, appointment_no: appointmentNo,
-        value: `${marker} rejected JSON signature`, sign: 'true', signAndExit: 'true', 'CSRF-TOKEN': token },
-      headers: { 'CSRF-TOKEN': token }, maxRedirects: 0, failOnStatusCode: false,
-    });
-    try { h.assert(response.status() === 409, `The stale JSON save answered HTTP ${response.status()}`); }
-    finally { await response.dispose(); }
-    h.assert(sql.value(`SELECT status FROM appointment WHERE appointment_no=${appointmentNo}`) === 't',
-      'The rejected JSON save changed the appointment status');
-    h.assert(sql.value(`SELECT COUNT(*) FROM appointmentArchive WHERE appointment_no=${appointmentNo}`) === '0',
-      'The rejected JSON save archived an appointment change');
-    h.assert(JSON.stringify(sql.rows(`SELECT note_id,note,signed,signing_provider_no,appointmentNo
-      FROM casemgmt_note WHERE demographic_no=${patient} ORDER BY note_id`)) === JSON.stringify(before),
-    'The rejected JSON save changed a note revision');
+    consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/CaseManagementEntrySave$/ });
   });
 
   await s.step('stale full-form Save presents an encoded recovery copy without changing saved revisions', async () => {
@@ -480,7 +440,7 @@ async function workflow(s) {
         === JSON.stringify(before), 'The refused full-form save changed a saved revision');
       h.assert(s.recorder.badResponses.slice(mark.responses).every(entry => entry.url === response.url()),
         'The recovery step recorded an unrelated failure');
-      consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/CaseManagementEntry$/ });
+      consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/CaseManagementEntrySave$/ });
     } finally {
       await form.evaluate((element, target) => {
         if (target === null) element.removeAttribute('target');
@@ -507,7 +467,7 @@ async function workflow(s) {
     h.assert(await chart.evaluate(() => !window.draftExecuted), 'Draft text executed as script in the recovery page');
     h.assert(JSON.stringify(sql.rows(`SELECT note_id,note FROM casemgmt_note WHERE demographic_no=${patient} ORDER BY note_id`))
       === JSON.stringify(before), 'The refused signed save changed a revision');
-    consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/CaseManagementEntry$/ });
+    consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/CaseManagementEntrySaveAndExit$/ });
   });
 }
 

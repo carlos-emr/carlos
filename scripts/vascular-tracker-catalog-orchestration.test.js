@@ -241,7 +241,7 @@ async function isolationScenario({ initialized = false, foreignReference = false
   const history = {
     locator: selector => locator({
       evaluateAll: async () => ['1001'], innerText: async () => 'PatientAlpha 61.2',
-      async click() { assert.equal(selector, 'input[onclick*="GraphMeasurements"]'); },
+      async click() { assert.equal(selector, 'input[data-popup-url*="GraphMeasurements"]'); },
     }),
     async close() {},
   };

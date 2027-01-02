@@ -144,6 +144,19 @@ test('explicit refusal redirect option accepts the exact application noRights ro
   assert.equal(response.status(),302);assert.equal(calls[0][1].maxRedirects,0);
 });
 
+test('a write may lead only to the page that its caller names',async()=>{
+  const {session}=fixture([cookie],302);
+  const deletion=location=>{
+    session.context.request.fetch=async(url,options)=>url.endsWith('/csrfguard')
+      ?{status:()=>200,text:async()=>'var masterTokenValue="synthetic";',dispose:async()=>{}}
+      :withHeartbeat(async()=>{assert.equal(Object.hasOwn(options,'redirectTo'),false);return {status:()=>302,headers:()=>({location})};})(url,options);
+    return authenticatedProbe(session,'/carlos/paymentDelete',{method:'POST',allowPost:true,mutatingPost:true,redirectTo:'/payments'});
+  };
+  assert.equal((await deletion('/carlos/payments?billingNo=42')).status(),302);
+  for(const location of ['/carlos/login','/carlos/securityError','/carlos/payments/other','https://other.invalid/carlos/payments'])
+    await assert.rejects(deletion(location),/redirected/);
+});
+
 test('a retained cookie cannot turn a malformed or logged-out heartbeat into authenticated evidence',async()=>{
   for(const result of [{status:302,body:{valid:true}},{status:200,body:{valid:false}},{status:200,body:{}},{status:200,body:{valid:'true'}}]) {
     const {session}=fixture();let disposed=false,count=0;

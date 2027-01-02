@@ -47,13 +47,13 @@ import org.springframework.stereotype.Service;
  * record that consultations already get.</p>
  *
  * <p>Guards, in order: the PERSISTED prescription row must exist, be unsigned, carry a patient,
- * the caller must hold {@code _rx} write on THAT patient (the calling actions check only a global
+ * the caller must hold {@code _rx} write on THAT patient (the calling pages check only a global
  * {@code _rx} right), and the row must have been written by the logged-in provider (the session bean's provider is not consulted:
  * it is always the logged-in user, so it proves nothing about who wrote the row); then
  * {@code rx_signature_enabled} (or {@code rx_fax_enabled}) must be on; the session facility must
  * allow digital signatures; and the provider must have a stamp on file (enforced again inside
  * {@link DigitalSignatureManager#saveStampSignature}). Reprints never reach this:
- * {@code RxViewScript2Action} skips stamping while the session is in reprint mode, and a reprint
+ * {@code PrintedPrescriptionController} stamps only the script that "Save And Print" has just stored, and a reprint
  * renders the signature stored when the script was first printed.</p>
  *
  * <p>The applied stamp is a default, not a lock: the signature pad stays available on the page and
@@ -74,6 +74,7 @@ public class PrescriptionSignatureStampService {
     private final PrescriptionManager prescriptionManager;
     private final io.github.carlos_emr.carlos.commn.dao.PrescriptionDao prescriptionDao;
     private final SecurityInfoManager securityInfoManager;
+    private final io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao systemPreferencesDao;
 
     /**
      * @param digitalSignatureManager stores the stamp image and yields the signature id that is
@@ -81,18 +82,21 @@ public class PrescriptionSignatureStampService {
      * @param prescriptionManager     performs the signature link on the persisted prescription
      * @param prescriptionDao         reads the persisted prescription so the stamp can be bound to
      *                                the prescriber who actually wrote it, not to the caller
-     * @param securityInfoManager      authorizes the caller against the persisted prescription's own
-     *                                 patient; the calling actions only hold a global {@code _rx}
-     *                                 check, which says nothing about this chart
+     * @param securityInfoManager     authorizes the caller against the persisted prescription's own
+     *                                patient; the calling pages only hold a global {@code _rx}
+     *                                check, which says nothing about this chart
+     * @param systemPreferencesDao    checks whether clinic-wide digital signatures are enabled
      */
     public PrescriptionSignatureStampService(DigitalSignatureManager digitalSignatureManager,
                                              PrescriptionManager prescriptionManager,
                                              io.github.carlos_emr.carlos.commn.dao.PrescriptionDao prescriptionDao,
-                                             SecurityInfoManager securityInfoManager) {
+                                             SecurityInfoManager securityInfoManager,
+                                             io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao systemPreferencesDao) {
         this.digitalSignatureManager = digitalSignatureManager;
         this.prescriptionManager = prescriptionManager;
         this.prescriptionDao = prescriptionDao;
         this.securityInfoManager = securityInfoManager;
+        this.systemPreferencesDao = systemPreferencesDao;
     }
 
     /**
@@ -133,14 +137,14 @@ public class PrescriptionSignatureStampService {
             return null;
         }
         // Bind the stored signature to the PERSISTED prescription's patient, not the session bean's
-        // demographic. FrmCustomedPDFServlet only renders a stored signature whose demographicId
+        // demographic. The printed prescription only shows a stored signature whose demographicId
         // equals the prescription's, so a stale or default-0 bean would otherwise persist a signature
         // the fax/print path then correctly withholds — silently breaking fax for a signed script.
         Integer patientId = persisted.getDemographicId();
         if (patientId == null) {
             return null;
         }
-        // Patient-scoped authorization. The callers (RxViewScript2Action, RxWriteScript2Action) hold
+        // Patient-scoped authorization. The caller (PrintedPrescriptionController) holds
         // only a GLOBAL _rx write check (null target), which proves nothing about this chart, and
         // scriptId is request-supplied. The prescriber guard below narrows this to the caller's own
         // scripts, but a clinician who keeps global _rx write after losing access to a particular
@@ -164,7 +168,7 @@ public class PrescriptionSignatureStampService {
             return null;
         }
         // The prescriber is the PERSISTED row's provider_no, never the session bean's. The bean's
-        // provider is always the logged-in user (RxChoosePatient2Action), so comparing against it
+        // provider is always the logged-in user (PatientSelectionController), so comparing against it
         // would be a tautology, and a re-prescribed stash item carries the ORIGINAL script number
         // (RxPrescriptionData.newPrescription copies script_no) — without this check provider B
         // could bind B's stamp onto a script that provider A wrote.
@@ -208,9 +212,7 @@ public class PrescriptionSignatureStampService {
         }
 
         try {
-            io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
-                    io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
-            if (prefs == null || !prefs.isReadBooleanPreference(
+            if (systemPreferencesDao == null || !systemPreferencesDao.isReadBooleanPreference(
                     io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures)) {
                 MiscUtils.getLogger().debug("Rx stamp not applied: clinic digital signatures unavailable");
                 return null;

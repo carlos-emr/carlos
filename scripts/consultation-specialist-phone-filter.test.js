@@ -5,11 +5,11 @@ const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
 
-const jsp = fs.readFileSync(path.join(__dirname,
-  '../src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp'), 'utf8');
-const start = jsp.indexOf('function initSpecialistAutocomplete');
-const source = jsp.slice(jsp.indexOf('function(request, response)', start),
-  jsp.indexOf(',\n                select:', start));
+const specialistsJs = fs.readFileSync(path.join(__dirname,
+  '../src/main/webapp/js/encounter/carlosConsultationFormSpecialists.js'), 'utf8');
+const start = specialistsJs.indexOf('function initSpecialistAutocomplete');
+const source = specialistsJs.slice(specialistsJs.indexOf('function (request, response)', start),
+  specialistsJs.indexOf(',\n            select:', start));
 const search = vm.runInNewContext('(' + source + ')', {
   allSpecialistsData: [
     {phone: '604-555-0123', fax: '604-555-0124', name: 'Example', serviceIds: [1]},

@@ -5,6 +5,8 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -18,6 +20,8 @@ import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceReso
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.SelectedRoleAccess;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -38,7 +42,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.context.WebApplicationContext;
 
 /**
- * Renders the text of a draft that can no longer be saved, as {@code CaseManagementEntry2Action.edit()}
+ * Renders the text of a draft that can no longer be saved, as {@code CaseManagementEntryController.edit()}
  * hands it to the chart's note panel and to the classic note editor.
  *
  * @since 2026-12-24
@@ -53,23 +57,27 @@ class OutdatedDraftNoticeJspIntegrationTest {
     private static final String PAGE = "6f0c7e1a-1111-4222-8333-00000000000a";
     private static final String DRAFT = "FAKE typed text\n</textarea><b id=injected>FAKE</b> & co";
 
+    private static final DemographicManager DEMOGRAPHICS = mock(DemographicManager.class);
+    private static final ProgramManager2 PROGRAMS = mock(ProgramManager2.class);
+    private static final EchartDisplayPreferenceResolver PREFERENCES = mock(EchartDisplayPreferenceResolver.class);
+    private static final SystemPreferencesDao SYSTEM_PREFERENCES = mock(SystemPreferencesDao.class);
+    private static final EchartCalculatorResolver CALCULATORS = new EchartCalculatorResolver(SYSTEM_PREFERENCES);
+
     @TempDir
     static Path directory;
     private static JspRenderServer server;
 
     @BeforeAll
     static void startServer() throws Exception {
-        EchartDisplayPreferenceResolver preferences = mock(EchartDisplayPreferenceResolver.class);
-        when(preferences.resolve(PROVIDER)).thenReturn(EchartDisplayPreferences.defaults());
+        when(PREFERENCES.resolve(PROVIDER)).thenReturn(EchartDisplayPreferences.defaults());
         server = JspRenderServer.builder(directory)
                 .jsp(CLASSIC_EDITOR, CHART_NOTES)
                 .grantRole("doctor", "x")
-                .bean(DemographicManager.class, mock(DemographicManager.class))
-                .bean(ProgramManager2.class, mock(ProgramManager2.class))
-                .bean(EchartDisplayPreferenceResolver.class, preferences)
+                .bean(DemographicManager.class, DEMOGRAPHICS)
+                .bean(ProgramManager2.class, PROGRAMS)
+                .bean(EchartDisplayPreferenceResolver.class, PREFERENCES)
                 .bean(CdsSourceFieldPresenceResolver.class, mock(CdsSourceFieldPresenceResolver.class))
-                .bean(EchartCalculatorResolver.class,
-                        new EchartCalculatorResolver(mock(SystemPreferencesDao.class)))
+                .bean(EchartCalculatorResolver.class, CALCULATORS)
                 .start();
     }
 
@@ -130,12 +138,11 @@ class OutdatedDraftNoticeJspIntegrationTest {
     void shouldPostTheTokenOfThisPatientsForm_inEveryNoteEditor(String page) throws Exception {
         AtomicReference<HttpSession> session = new AtomicReference<>();
         Document html = server.request(page)
-                .parameter("method", "edit")
                 .parameter("from", "casemgmt")
                 .parameter("demographicNo", PATIENT)
                 .parameter("providerNo", PROVIDER)
                 .render(request -> {
-                    openChart(request, false);
+                    openChart(request, page, false);
                     session.set(request.getSession());
                 })
                 .assertOk()
@@ -164,17 +171,16 @@ class OutdatedDraftNoticeJspIntegrationTest {
 
     private static Document render(String page, boolean outdatedDraft) throws Exception {
         return server.request(page)
-                .parameter("method", "edit")
                 .parameter("from", "casemgmt")
                 .parameter("demographicNo", PATIENT)
                 .parameter("providerNo", PROVIDER)
-                .render(request -> openChart(request, outdatedDraft))
+                .render(request -> openChart(request, page, outdatedDraft))
                 .assertOk()
                 .document();
     }
 
-    /** The session and request state CaseManagementEntry2Action.edit() leaves for both pages. */
-    private static void openChart(HttpServletRequest request, boolean outdatedDraft) {
+    /** The session and request state CaseManagementEntryController.edit() leaves for both pages. */
+    private static void openChart(HttpServletRequest request, String page, boolean outdatedDraft) {
         HttpSession session = request.getSession();
         session.setAttribute("userrole", "doctor");
         session.setAttribute("user", PROVIDER);
@@ -197,5 +203,16 @@ class OutdatedDraftNoticeJspIntegrationTest {
         WebApplicationContext web = mock(WebApplicationContext.class);
         when(web.getBean(CaseManagementManager.class)).thenReturn(mock(CaseManagementManager.class));
         request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, web);
+        if (CLASSIC_EDITOR.equals(page)) {
+            SelectedRoleAccess selectedRoles = mock(SelectedRoleAccess.class);
+            when(selectedRoles.allows(any(), eq("doctor"), any(), eq("_casemgmt.notes"),
+                    eq(SecurityInfoManager.UPDATE))).thenReturn(true);
+            request.setAttribute("page", CaseManagementEntryViewModel.assemble(request, login, selectedRoles, null));
+        } else {
+            ChartNotesPatient patient = new ChartNotesPatient(Integer.parseInt(PATIENT), null, null);
+            request.setAttribute("page", ChartNotesViewModel.assemble(
+                    request, login, PATIENT, patient,
+                    DEMOGRAPHICS, PROGRAMS, CALCULATORS, PREFERENCES, SYSTEM_PREFERENCES));
+        }
     }
 }

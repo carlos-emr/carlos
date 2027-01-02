@@ -63,10 +63,15 @@ class HRMPDFCreatorPagesUnitTest extends CarlosUnitTestBase {
 
     private final HRMReport report = mock(HRMReport.class);
 
+    private SecurityInfoManager security;
+    private HRMDocumentToDemographicDao links;
+
     @BeforeEach
     void describeReport() {
-        registerMock(SecurityInfoManager.class, mock(SecurityInfoManager.class));
-        registerMock(HRMDocumentToDemographicDao.class, mock(HRMDocumentToDemographicDao.class));
+        security = mock(SecurityInfoManager.class);
+        links = mock(HRMDocumentToDemographicDao.class);
+        registerMock(SecurityInfoManager.class, security);
+        registerMock(HRMDocumentToDemographicDao.class, links);
         when(report.getLegalName()).thenReturn("FAKE-Nguyễn, FAKE-Łukasz");
         when(report.getDateOfBirthAsString()).thenReturn("1980-02-03");
         when(report.getHCN()).thenReturn("1234567890");
@@ -187,7 +192,8 @@ class HRMPDFCreatorPagesUnitTest extends CarlosUnitTestBase {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try (var parser = mockStatic(HRMReportParser.class)) {
             parser.when(() -> HRMReportParser.parseReport(user, "FAKE-pages.xml")).thenReturn(report);
-            new HRMPDFCreator(output, 7127, user).printPdf();
+            new HRMPDFCreator(output, 7127, user,
+                    new HRMPDFCreator.Collaborators(security, links, dao, null)).printPdf();
         }
         List<String> pages = new ArrayList<>();
         try (var pdf = Loader.loadPDF(output.toByteArray())) {

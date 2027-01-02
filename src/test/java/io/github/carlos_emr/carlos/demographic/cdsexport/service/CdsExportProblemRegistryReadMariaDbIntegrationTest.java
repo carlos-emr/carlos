@@ -127,6 +127,12 @@ class CdsExportProblemRegistryReadMariaDbIntegrationTest {
                 () ->
                         new JpaTransactionManager(
                                 context.getBean(jakarta.persistence.EntityManagerFactory.class)));
+        context.registerBean(DemographicDao.class, () -> mock(DemographicDao.class));
+        context.registerBean(Icd9Dao.class, () -> mock(Icd9Dao.class));
+        context.registerBean(Icd10Dao.class, () -> mock(Icd10Dao.class));
+        context.registerBean(IchppccodeDao.class, () -> mock(IchppccodeDao.class));
+        context.registerBean(DiagnosticCodeDao.class, () -> mock(DiagnosticCodeDao.class));
+        context.registerBean(SnomedCoreDao.class, () -> mock(SnomedCoreDao.class));
         context.register(DxresearchDAOImpl.class, EpisodeDaoImpl.class, PartialDateDaoImpl.class);
         context.refresh();
         registry = context.getBean(DxresearchDAO.class);

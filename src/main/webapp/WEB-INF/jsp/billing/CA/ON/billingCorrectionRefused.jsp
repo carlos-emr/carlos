@@ -2,15 +2,15 @@
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
 
-    The "correctionRefused" result of billing/CA/ON/UpdateBillingONCorrection:
+    The answer of BillingCorrectionController to a correction that is refused:
     the page a biller reads when BillingCorrectionService refused a bill
     correction (BillingCorrectionRefusedException) for a reason they can act
     on, for example a settle that would leave more paid than the corrected
-    total. The action has already set HTTP 409 and Cache-Control: no-store,
+    total. The controller has already set HTTP 409 and Cache-Control: no-store,
     and the service's transaction rolled the whole correction back: nothing in
     the submission was saved.
 
-    Request attributes (set by UpdateBillingOnCorrection2Action):
+    Request attributes (set by BillingCorrectionController):
       correctionRefusalKey       bundle key of the reason
                                  (billing.billingCorrection.refused.*)
       correctionRefusalArgument  the reason's {0}: a service code, or null.
@@ -28,23 +28,24 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
 <head>
     <meta charset="UTF-8">
     <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/bootstrap/5.3.8/css/bootstrap.min.css">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
     <title><fmt:message key="billing.billingCorrection.refused.title"/></title>
 </head>
 <body class="p-4">
 <h1 class="h4"><fmt:message key="billing.billingCorrection.refused.title"/></h1>
 <%-- The reason keys go through MessageFormat (a fmt:param is always given), so their
-     translations write an apostrophe as U+2019. The argument is HTML-encoded (carlos:encode,
-     null-safe) before it is substituted: fmt:message itself prints the message unescaped. The
-     param takes it as body content, not value="...", which the encoder lint reads as an
-     attribute context. --%>
-<div class="alert alert-warning" role="alert" id="billing-correction-refused"><fmt:message key="${correctionRefusalKey}"><fmt:param><carlos:encode value="${correctionRefusalArgument}"/></fmt:param></fmt:message></div>
-<button type="button" class="btn btn-secondary" onclick="history.back()">
+     translations write an apostrophe as U+2019. Exporting var and encoding with
+     carlos:encode escapes both the message template and the argument once (null-safe). --%>
+<fmt:message key="${correctionRefusalKey}" var="refusedMsg"><fmt:param value="${empty correctionRefusalArgument ? '' : correctionRefusalArgument}"/></fmt:message>
+<div class="alert alert-warning" role="alert" id="billing-correction-refused"><carlos:encode value="${refusedMsg}"/></div>
+<button type="button" class="btn btn-secondary" data-on-click="go-back">
     <fmt:message key="billing.billingCorrection.refused.back"/>
 </button>
 <a class="btn btn-primary" id="billing-correction-reopen"

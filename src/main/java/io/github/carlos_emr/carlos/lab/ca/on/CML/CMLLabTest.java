@@ -135,7 +135,9 @@ public class CMLLabTest {
     public void populateLab(String labid) {
         labID = labid;
 
-        var chain = new io.github.carlos_emr.carlos.mds.data.MDSResultsData().getCmlVersionChain(labid);
+        var chain = io.github.carlos_emr.carlos.mds.data.MDSResultsData
+                .forCmlVersionChain(SpringUtils.getBean(LabPatientPhysicianInfoDao.class))
+                .getCmlVersionChain(labid);
         this.multiLabId = chain.ids();
         this.versionChainReliable = chain.reliable();
 

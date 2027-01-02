@@ -24,11 +24,11 @@ package io.github.carlos_emr.carlos.security;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -59,7 +59,6 @@ import static org.mockito.Mockito.when;
 class CarlosMethodSecurityTest extends CarlosUnitTestBase {
 
     private AutoCloseable mocks;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock private SecurityInfoManager securityInfoManager;
@@ -71,7 +70,6 @@ class CarlosMethodSecurityTest extends CarlosUnitTestBase {
     void setUp() {
         mocks = MockitoAnnotations.openMocks(this);
         methodSecurity = new CarlosMethodSecurity(securityInfoManager);
-        servletActionContextMock = mockStatic(ServletActionContext.class);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
     }
 
@@ -80,9 +78,7 @@ class CarlosMethodSecurityTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
+        PageRequests.clear();
         if (mocks != null) {
             mocks.close();
         }
@@ -96,15 +92,12 @@ class CarlosMethodSecurityTest extends CarlosUnitTestBase {
         assertThat(methodSecurity.hasPrivilege("_admin", null)).isFalse();
         assertThat(methodSecurity.hasPrivilege("_admin", " ")).isFalse();
         verifyNoInteractions(securityInfoManager);
-        servletActionContextMock.verifyNoInteractions();
         loggedInInfoMock.verifyNoInteractions();
     }
 
     @Test
-    @DisplayName("should return false when no Struts request exists")
-    void shouldReturnFalse_whenNoStrutsRequestExists() {
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(null);
-
+    @DisplayName("should return false when no page request is being answered")
+    void shouldReturnFalse_whenNoPageRequestExists() {
         boolean allowed = methodSecurity.hasPrivilege("_admin", "w");
 
         assertThat(allowed).isFalse();
@@ -115,7 +108,7 @@ class CarlosMethodSecurityTest extends CarlosUnitTestBase {
     @DisplayName("should return false when session has no LoggedInInfo")
     void shouldReturnFalse_whenSessionHasNoLoggedInInfo() {
         HttpServletRequest request = mock(HttpServletRequest.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        PageRequests.open(request, null);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
 
         boolean allowed = methodSecurity.hasPrivilege("_admin", "w");
@@ -128,7 +121,7 @@ class CarlosMethodSecurityTest extends CarlosUnitTestBase {
     @DisplayName("should delegate to SecurityInfoManager when session context exists")
     void shouldDelegate_whenSessionContextExists() {
         HttpServletRequest request = mock(HttpServletRequest.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        PageRequests.open(request, null);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
         when(securityInfoManager.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(true);
 
@@ -139,29 +132,23 @@ class CarlosMethodSecurityTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should return true when admin write privilege exists")
-    void shouldReturnTrue_whenAdminWritePrivilegeExists() {
-        HttpServletRequest request = mock(HttpServletRequest.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
+    @DisplayName("should return true when the first of two objects is granted")
+    void shouldReturnTrue_whenTheFirstObjectIsGranted() {
         when(securityInfoManager.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(true);
 
-        boolean allowed = methodSecurity.hasAdminWrite();
+        boolean allowed = methodSecurity.hasPrivilege(loggedInInfo, "_admin,_admin.userAdmin", "w");
 
         assertThat(allowed).isTrue();
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_admin", "w", null);
     }
 
     @Test
-    @DisplayName("should return true when user-admin write privilege exists")
-    void shouldReturnTrue_whenUserAdminWritePrivilegeExists() {
-        HttpServletRequest request = mock(HttpServletRequest.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
+    @DisplayName("should return true when only the second of two objects is granted")
+    void shouldReturnTrue_whenOnlyTheSecondObjectIsGranted() {
         when(securityInfoManager.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(false);
         when(securityInfoManager.hasPrivilege(any(), eq("_admin.userAdmin"), eq("w"), isNull())).thenReturn(true);
 
-        boolean allowed = methodSecurity.hasAdminWrite();
+        boolean allowed = methodSecurity.hasPrivilege(loggedInInfo, "_admin,_admin.userAdmin", "w");
 
         assertThat(allowed).isTrue();
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_admin", "w", null);
@@ -169,15 +156,12 @@ class CarlosMethodSecurityTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should return false when admin write privileges are denied")
-    void shouldReturnFalse_whenAdminWritePrivilegesAreDenied() {
-        HttpServletRequest request = mock(HttpServletRequest.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
+    @DisplayName("should return false when neither of two objects is granted")
+    void shouldReturnFalse_whenNoObjectIsGranted() {
         when(securityInfoManager.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(false);
         when(securityInfoManager.hasPrivilege(any(), eq("_admin.userAdmin"), eq("w"), isNull())).thenReturn(false);
 
-        boolean allowed = methodSecurity.hasAdminWrite();
+        boolean allowed = methodSecurity.hasPrivilege(loggedInInfo, "_admin,_admin.userAdmin", "w");
 
         assertThat(allowed).isFalse();
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_admin", "w", null);

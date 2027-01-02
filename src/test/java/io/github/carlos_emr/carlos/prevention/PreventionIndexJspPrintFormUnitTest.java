@@ -46,11 +46,18 @@ import org.junit.jupiter.api.Test;
 class PreventionIndexJspPrintFormUnitTest {
 
     private static final Path INDEX_JSP = Path.of("src/main/webapp/WEB-INF/jsp/prevention/index.jsp");
+    private static final Path INDEX_JS = Path.of("src/main/webapp/js/prevention/index.js");
+    private static final Path INDEX_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/prevention/web/PreventionIndexViewModelAssembler.java");
     private static String jsp;
+    private static String js;
+    private static String assembler;
 
     @BeforeAll
     static void readPage() throws Exception {
         jsp = Files.readString(INDEX_JSP);
+        js = Files.readString(INDEX_JS);
+        assembler = Files.readString(INDEX_ASSEMBLER);
     }
 
     @Test
@@ -69,28 +76,28 @@ class PreventionIndexJspPrintFormUnitTest {
     @Test
     @DisplayName("should value every print box by its prevention type name")
     void shouldValuePrintBoxes_byTypeName() {
-        Matcher boxes = Pattern.compile("name=\"printHP\"\\s+value=\"(.*?)\" checked").matcher(jsp);
+        Matcher boxes = Pattern.compile("name=\"printHP\"\\s+value=\"(.*?)\" checked=\"checked\"").matcher(jsp);
         int count = 0;
         while (boxes.find()) {
             count++;
-            String variable = count == 3 ? "prevType" : "prevName";
-            assertThat(boxes.group(1)).isEqualTo("<carlos:encode value='<%= " + variable + " %>' context=\"htmlAttribute\"/>");
+            assertThat(boxes.group(1)).isEqualTo("${carlos:forHtmlAttribute(section.prevName)}");
         }
         assertThat(count).isEqualTo(3);
-        assertThat(jsp).contains("onchange=\"syncPrintSelection(this)\"", "box.value === source.value",
-                "box.checked = source.checked");
+        assertThat(jsp).contains("data-on-change=\"prevention.syncPrintSelection\"");
+        assertThat(js).contains("box.value === source.value", "box.checked = source.checked");
     }
 
     @Test
     @DisplayName("should flag uncertain history in the visible, hidden and classic lists and skip empty review sets")
     void shouldFlagUncertainHistoryInAllLists() {
-        assertThat(jsp).contains("prevention.cvc.reviewHeading", "pageData.getPreventionData(key).isEmpty()");
+        assertThat(jsp).contains("prevention.cvc.reviewHeading");
+        assertThat(assembler).contains("pageData.getPreventionData(key).isEmpty()");
         String[] sections = jsp.split("class=\"preventionSection\"");
         assertThat(sections).hasSize(4);
         for (int i = 1; i < sections.length; i++) {
             String section = sections[i];
             assertThat(section.substring(0, section.indexOf("class=\"headPrevention\"")))
-                    .contains("h.get(\"catalogueUncertain\")", "<fmt:message key=\"prevention.cvc.catalogueUncertain\"/>");
+                    .contains("section.catalogueUncertain", "<fmt:message key=\"prevention.cvc.catalogueUncertain\"/>");
         }
     }
 
@@ -100,58 +107,56 @@ class PreventionIndexJspPrintFormUnitTest {
         // Each search box is labelled, so its Enter handling is reachable by assistive technology too.
         assertThat(jsp).contains("<label for=\"lotNumberToAdd2\" class=\"visually-hidden\">",
                 "<label for=\"immunization\" class=\"visually-hidden\">");
-        assertThat(jsp).contains("<form name=\"printFrm\" method=\"post\" onsubmit=\"return false;\"");
-        assertThat(jsp.split("if \\(e\\.key === 'Enter'\\) \\{", -1)).hasSize(3);
+        assertThat(jsp).contains("<form name=\"printFrm\" method=\"post\" data-on-submit=\"prevention.preventSubmit\"");
+        assertThat(js.split("if \\(e\\.key === 'Enter'\\) \\{", -1)).hasSize(3);
         // An IME's Enter confirms composition and must not pick a suggestion either.
-        assertThat(jsp.split("if \\(e\\.isComposing \\|\\| e\\.keyCode === 229\\) return;", -1)).hasSize(3);
-        assertThat(jsp).doesNotContain("e.key === 'Enter' && activeIdx >= 0");
+        assertThat(js.split("if \\(e\\.isComposing \\|\\| e\\.keyCode === 229\\) return;", -1)).hasSize(3);
+        assertThat(js).doesNotContain("e.key === 'Enter' && activeIdx >= 0");
     }
 
     @Test
     @DisplayName("should check the selection before either print button sends the form")
     void shouldCheckSelection_beforeEitherPrint() {
-        assertThat(jsp)
-                .contains("function printImmOnly() {\n                submitPrint(true);\n            }")
+        assertThat(js)
+                .contains("function printImmOnly() {\n        submitPrint(true);\n    }")
                 .contains("submitPrint(false);")
                 .containsOnlyOnce("form.submit();")
                 .doesNotContain("document.printFrm.submit()");
-        int guard = jsp.indexOf("function submitPrint(immunizationsOnly) {");
-        assertThat(jsp.indexOf("if (!onPrint()) {", guard)).isBetween(guard, jsp.indexOf("form.submit();"));
+        int guard = js.indexOf("function submitPrint(immunizationsOnly) {");
+        assertThat(js.indexOf("if (!onPrint()) {", guard)).isBetween(guard, js.indexOf("form.submit();"));
     }
 
     @Test
     @DisplayName("should show the print error banner whether or not there are recommendations")
     void shouldShowPrintError_outsideRecommendations() {
-        int banner = jsp.indexOf("<% if (printError) { %>");
+        int banner = jsp.indexOf("<c:if test=\"${page.printError}\">");
         assertThat(banner).isPositive()
-                .isLessThan(jsp.indexOf("if (warnings.size() > 0 || recomendations.size() > 0 || dsProblems)"));
+                .isLessThan(jsp.indexOf("<c:if test=\"${page.hasRecommendations}\">"));
         assertThat(jsp).containsOnlyOnce("An error occurred while trying to print");
     }
 
     @Test
     @DisplayName("should say that nothing was printed because preventions could not be read")
     void shouldShowUnreadablePrintReason_insideThePrintErrorBanner() {
-        int banner = jsp.indexOf("<% if (printError) { %>");
+        int banner = jsp.indexOf("<c:if test=\"${page.printError}\">");
         int reason = jsp.indexOf("<fmt:message key=\"prevention.unreadable.print\"/>");
         assertThat(reason).isGreaterThan(banner)
                 .isLessThan(jsp.indexOf("An error occurred while trying to print"));
-        assertThat(jsp).contains("boolean printUnreadable = request.getAttribute(\"printUnreadable\") != null;");
+        assertThat(jsp).contains("<c:when test=\"${page.printUnreadable}\">");
     }
 
     @Test
     @DisplayName("should read every listed type before writing any and show one message in place of the lists")
     void shouldShowOneUnreadableMessageInPlaceOfTheLists_whenATypeCannotBeRead() {
-        // The check runs in the page's opening scriptlet, before any markup is written.
-        int check = jsp.indexOf("boolean preventionsUnreadable = !pageData.canReadAll(listedPreventionTypes);");
-        assertThat(check).isPositive().isLessThan(jsp.indexOf("<body"));
-        // One branch shows the message; the per-type lists are only in the other branches.
+        int check = assembler.indexOf("boolean preventionsUnreadable = !pageData.canReadAll(listedPreventionTypes);");
+        assertThat(check).isPositive().isLessThan(assembler.indexOf("if (!preventionsUnreadable && !classicPreventionView)"));
+        assertThat(assembler.indexOf("pageData.getPreventionData(prevName)"))
+                .isGreaterThan(assembler.indexOf("if (!preventionsUnreadable && !classicPreventionView)"));
+        assertThat(assembler.indexOf("pageData.getPreventionData(prevType)"))
+                .isGreaterThan(assembler.indexOf("else if (!preventionsUnreadable && configSets != null)"));
+        int branch = jsp.indexOf("<c:when test=\"${page.preventionsUnreadable}\">");
         int message = jsp.indexOf("<fmt:message key=\"prevention.unreadable.message\"/>");
-        int branch = jsp.lastIndexOf("if (preventionsUnreadable) {");
-        assertThat(branch).isGreaterThan(jsp.indexOf("<body")).isLessThan(message);
-        assertThat(message).isLessThan(jsp.indexOf("} else if (!classicPreventionView) {"));
-        assertThat(jsp.indexOf("pageData.getPreventionData(prevName)"))
-                .isGreaterThan(jsp.indexOf("} else if (!classicPreventionView) {"));
-        assertThat(jsp.indexOf("pageData.getPreventionData(prevType)"))
-                .isGreaterThan(jsp.indexOf("} else if (!classicPreventionView) {"));
+        assertThat(branch).isPositive().isLessThan(message);
+        assertThat(message).isLessThan(jsp.indexOf("<c:when test=\"${not page.classicView}\">"));
     }
 }

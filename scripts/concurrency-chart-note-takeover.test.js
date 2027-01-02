@@ -18,9 +18,9 @@ async function run({ status = 409, extraResponse, extraConsole, revision = false
   const textB = `${marker} note typed in the window that took the lock`;
   let staleSaved = false;
   let bSaved = false;
-  const url = 'http://127.0.0.1:8080/carlos/CaseManagementEntry';
+  const url = 'http://127.0.0.1:8080/carlos/CaseManagementEntrySave';
   const response = (code, destination = url) => ({ status: () => code, url: () => destination,
-    request: () => ({ method: () => 'POST', postData: () => 'method=save' }) });
+    request: () => ({ method: () => 'POST', url: () => destination, postData: () => 'caseNote_note=text' }) });
   const bad = { status: 409, method: 'POST', url, resourceType: 'xhr' };
   const resourceError = { text: 'Failed to load resource: the server responded with a status of 409 ()', location: { url } };
   const chart = stale => {
@@ -74,6 +74,7 @@ async function run({ status = 409, extraResponse, extraConsole, revision = false
           async accept() {} }, {});
         return {};
       } };
+      if (id === './lib/chart-note-addresses') return require(id);
       if (id === './echart-navbar-modules-playwright-checks') return {
         async openChart() { return bChart; }, async waitForNavbars() {},
       };
@@ -125,7 +126,7 @@ for (const status of [200, 403, 500]) {
 }
 
 test('a second 409 is not consumed', async () => {
-  await assert.rejects(run({ extraResponse: { status: 409, method: 'POST', url: 'http://127.0.0.1:8080/carlos/CaseManagementEntry' } }), /exactly one/);
+  await assert.rejects(run({ extraResponse: { status: 409, method: 'POST', url: 'http://127.0.0.1:8080/carlos/CaseManagementEntrySave' } }), /exactly one/);
 });
 
 test('an unrelated HTTP failure is not consumed', async () => {
@@ -133,16 +134,16 @@ test('an unrelated HTTP failure is not consumed', async () => {
 });
 
 test('a save response from another origin is rejected', async () => {
-  await assert.rejects(run({ responseUrl: 'https://other.invalid/carlos/CaseManagementEntry' }), /left the configured application endpoint/);
+  await assert.rejects(run({ responseUrl: 'https://other.invalid/carlos/CaseManagementEntrySave' }), /left the configured application endpoint/);
 });
 
 test('an extra failure from another origin is not consumed', async () => {
-  await assert.rejects(run({ extraResponse: { status: 409, method: 'POST', url: 'https://other.invalid/carlos/CaseManagementEntry' } }), /outside the configured application endpoint/);
+  await assert.rejects(run({ extraResponse: { status: 409, method: 'POST', url: 'https://other.invalid/carlos/CaseManagementEntrySave' } }), /outside the configured application endpoint/);
 });
 
 test('an extra matching resource console error is still fatal', async () => {
   await assert.rejects(run({ extraConsole: { text: 'Failed to load resource: the server responded with a status of 409 ()',
-    location: { url: 'http://127.0.0.1:8080/carlos/CaseManagementEntry' } } }), /more than one matching resource-console error/);
+    location: { url: 'http://127.0.0.1:8080/carlos/CaseManagementEntrySave' } } }), /more than one matching resource-console error/);
 });
 
 test('an unrelated resource console error is still fatal', async () => {

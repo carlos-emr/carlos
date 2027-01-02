@@ -1,0 +1,71 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+html {
+    overscroll-behavior: none;
+}
+
+:root *:not(h2, .h2) {
+    font-family: Arial, "Helvetica Neue", Helvetica, sans-serif !important;
+    font-size: 12px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+:root a {
+    color: blue;
+}
+
+#heading h2 {
+    display: inline-block;
+}
+
+#heading span {
+    margin-left: 50px;
+}
+
+div.menu-columns {
+    display: flex;
+    gap: 10px;
+}
+
+div.left-column {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    flex-basis: max-content;
+    text-wrap: nowrap;
+}
+
+.eform-manage-link {
+    color: #835921;
+}
+
+.eform-delete-link {
+    color: red;
+}
+
+.eform-inline-form {
+    display: inline;
+}
+
+.eform-deleted-icon {
+    color: red;
+}
+
+.eform-table-header-deep {
+    background-color: #CCCCFF;
+}
+
+.eform-row-alt {
+    background-color: #F2F2F2;
+}
+
+.eform-row-plain {
+    background-color: white;
+}
+
+.eform-top-status-right {
+    text-align: right;
+}

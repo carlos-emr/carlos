@@ -14,7 +14,7 @@ const ORIGIN = 'http://localhost';
 const UPLOAD = '33333333-3333-4333-8333-333333333333';
 const DIGEST = 'a'.repeat(64);
 const CHUNK_URL = ORIGIN + '/carlos/form/cdsUpload?operation=chunk&uploadId=' + UPLOAD
-  + '&offset=0&bytes=3&sha256=' + DIGEST + '&apiVersion=2';
+  + '&offset=0&bytes=3&sha256=' + DIGEST + '&apiVersion=3';
 const RECEIPT = {ok: true, upload: {id: UPLOAD, receivedBytes: 3}};
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
@@ -63,11 +63,11 @@ function xhrClass(created, sent) {
     abort() { this.aborted = true; this.readyState = 4; this.onreadystatechange?.(); this.onabort?.(); }
     getResponseHeader(name) { return this.replyHeaders?.[name.toLowerCase()] ?? null; }
     sending(loaded) { this.upload.onprogress?.({loaded, lengthComputable: true}); }
-    reply(status, value, {type = 'application/json', version = '2', url, bytes} = {}) {
+    reply(status, value, {type = 'application/json', version = '3', url, bytes} = {}) {
       this.status = status; this.responseURL = url ?? new URL(this.url, ORIGIN).href;
       this.replyHeaders = {'content-type': type, ...(version === null ? {} : {'x-carlos-cds-api-version': version})};
       this.readyState = 2; this.onreadystatechange?.();
-      const body = bytes ?? Buffer.from(JSON.stringify({apiVersion: 2, ...value}));
+      const body = bytes ?? Buffer.from(JSON.stringify({apiVersion: 3, ...value}));
       this.readyState = 3; this.onprogress?.({loaded: body.length});
       if (this.aborted) return;
       this.response = body.buffer.slice(body.byteOffset, body.byteOffset + body.length);
@@ -164,7 +164,7 @@ test('a JSON refusal keeps its status and code, and any other reply is a lost re
     [{url: ORIGIN + '/carlos/errorpage'}, 'IMPORT_RESPONSE_UNAVAILABLE_HTTP_200'],
     [{type: 'text/html'}, 'IMPORT_RESPONSE_UNAVAILABLE_HTTP_200'],
     [{version: null}, 'IMPORT_CLIENT_REFRESH_REQUIRED'],
-    [{version: '1'}, 'IMPORT_CLIENT_REFRESH_REQUIRED'],
+    [{version: '2'}, 'IMPORT_CLIENT_REFRESH_REQUIRED'],
     [{bytes: Buffer.from('{"ok":true}')}, 'IMPORT_CLIENT_REFRESH_REQUIRED'],
     [{bytes: Buffer.alloc(2 * 1024 * 1024 + 1, 32)}, 'IMPORT_RESPONSE_CAPACITY_EXCEEDED']
   ];
@@ -222,8 +222,8 @@ function page(dataset, {files, answer, sent} = {}) {
     querySelector: () => ({value: 'synthetic-token'}),
     addEventListener(type, listener) { if (type === 'DOMContentLoaded') this.ready = listener; }
   };
-  const reply = (value, status) => new Response(JSON.stringify({apiVersion: 2, ...value}),
-    {status, headers: {'content-type': 'application/json', 'X-CARLOS-CDS-API-Version': '2'}});
+  const reply = (value, status) => new Response(JSON.stringify({apiVersion: 3, ...value}),
+    {status, headers: {'content-type': 'application/json', 'X-CARLOS-CDS-API-Version': '3'}});
   const sandbox = vm.createContext({document, URL, URLSearchParams, AbortController, TextDecoder, WritableStream,
     crypto: globalThis.crypto, XMLHttpRequest: xhrClass(xhrs, sent),
     location: {origin: ORIGIN, href: ORIGIN + '/carlos/form/importUpload'},
@@ -237,7 +237,7 @@ function page(dataset, {files, answer, sent} = {}) {
         init?.signal?.addEventListener('abort', () => reject(new Error('AbortError')));
         requests.push(row);
         if (answer?.(row)) return;
-        if (url.pathname.endsWith('/cdsImportStatus')) row.respond({ok: true, rows: []});
+        if (/\/(cdsImportStatus|cdsUploadList)$/.test(url.pathname)) row.respond({ok: true, rows: []});
       });
     }});
   vm.runInContext(SOURCE, sandbox); document.ready();
@@ -246,8 +246,12 @@ function page(dataset, {files, answer, sent} = {}) {
   node('cdsSource').selectedOptions = [{dataset: {namespace: 'urn:synthetic', profile: 'synthetic-profile'}}];
   node('providerNo').value = '999998';
   return {node, time, xhrs, file, requests,
-    uploads: () => requests.filter(row => row.url.pathname.endsWith('/cdsUpload'))};
+    uploads: () => requests.filter(row => UPLOAD_STEP.test(row.url.pathname))};
 }
+
+// The steps of an upload that are ordinary requests; its pieces are sent by XMLHttpRequest.
+const UPLOAD_STEP = /\/cdsUpload(Begin|Finish|Abandon)$/;
+const uploadStep = row => UPLOAD_STEP.exec(row.url.pathname)?.[1];
 
 const receipt = receivedBytes => ({id: UPLOAD, fileName: 'synthetic.xml', expectedBytes: 4, receivedBytes,
   chunkBytes: 65536, committedChunks: receivedBytes ? 1 : 0, state: 'OPEN'});
@@ -256,7 +260,7 @@ test('the page waits the server window for a chunk and sends a stalled chunk aga
   const p = page({chunkStallMillis: '5000'});
   p.node('cdsImportForm').fire('submit');
   await until(() => p.uploads().length === 1, 'the upload was not begun');
-  assert.equal(p.uploads()[0].init.body.get('operation'), 'begin');
+  assert.equal(p.uploads()[0].url.pathname, '/carlos/form/cdsUploadBegin');
   p.uploads()[0].respond({ok: true, upload: receipt(0)});
   await until(() => p.xhrs.length === 1, 'the first chunk was not sent');
   const [first] = p.xhrs;
@@ -281,7 +285,7 @@ test('the page waits the server window for a chunk and sends a stalled chunk aga
   assert.equal(second.body, first.body);
   second.reply(200, {ok: true, upload: receipt(4)});
   await until(() => p.uploads().length === 2, 'the received upload was not finished');
-  assert.equal(p.uploads()[1].init.body.get('operation'), 'finish');
+  assert.equal(p.uploads()[1].url.pathname, '/carlos/form/cdsUploadFinish');
 });
 
 test('a page without the server chunk window asks for a reload before beginning any upload', async () => {
@@ -313,9 +317,9 @@ test('any number of selected files is uploaded and submitted, one file after ano
         row.respond({ok: true, accepted: true, job: {id: id('11111111', n), state: 'ACCEPTED'}}, 202);
         return true;
       }
-      if (!row.url.pathname.endsWith('/cdsUpload')) return false;
-      const operation = row.init.body.get('operation');
-      if (operation === 'begin') {
+      const step = uploadStep(row);
+      if (!step) return false;
+      if (step === 'Begin') {
         const n = files.findIndex(file => file.name === row.init.body.get('fileName'));
         order.push('begin ' + n);
         row.respond({ok: true, upload: upload(n, 'OPEN', 0)});
@@ -355,8 +359,9 @@ test('twenty-five files are each begun and submitted while every earlier upload 
         row.respond({ok: true, accepted: true, job: {id: id('44444444', n), state: 'ACCEPTED'}}, 202);
         return true;
       }
-      if (!row.url.pathname.endsWith('/cdsUpload')) return false;
-      if (row.init.body.get('operation') === 'begin') {
+      const step = uploadStep(row);
+      if (!step) return false;
+      if (step === 'Begin') {
         const n = files.findIndex(file => file.name === row.init.body.get('fileName'));
         reserved++; mostReserved = Math.max(mostReserved, reserved);
         row.respond({ok: true, upload: upload(n, 'OPEN', 0)});
@@ -381,9 +386,9 @@ test('a submission whose reply begins after forty seconds is still accepted, not
     sent: xhr => xhr.reply(200, {ok: true, upload: receipt(4)}),
     answer: row => {
       if (row.url.pathname.endsWith('/cdsImportSubmit')) { submit = row; return true; }
-      if (!row.url.pathname.endsWith('/cdsUpload')) return false;
-      const operation = row.init.body.get('operation');
-      row.respond({ok: true, upload: operation === 'begin' ? receipt(0) : {...receipt(4), state: 'COMPLETE'}});
+      const step = uploadStep(row);
+      if (!step) return false;
+      row.respond({ok: true, upload: step === 'Begin' ? receipt(0) : {...receipt(4), state: 'COMPLETE'}});
       return true;
     }
   });
@@ -406,9 +411,9 @@ test('a submission whose outcome is unknown is reported unconfirmed, never sent 
         row.respondRaw(new Response('<html>Gateway Time-out</html>', {status: 504, headers: {'content-type': 'text/html'}}));
         return true;
       }
-      if (!row.url.pathname.endsWith('/cdsUpload')) return false;
-      const operation = row.init.body.get('operation');
-      row.respond({ok: true, upload: operation === 'begin' ? receipt(0) : {...receipt(4), state: 'COMPLETE'}});
+      const step = uploadStep(row);
+      if (!step) return false;
+      row.respond({ok: true, upload: step === 'Begin' ? receipt(0) : {...receipt(4), state: 'COMPLETE'}});
       return true;
     }
   });
@@ -416,7 +421,6 @@ test('a submission whose outcome is unknown is reported unconfirmed, never sent 
   await until(() => /could not be confirmed/.test(p.node('cdsNotice').textContent), 'no unconfirmed notice was shown');
   assert.match(p.node('cdsNotice').textContent, /^The submission of synthetic\.xml could not be confirmed \(IMPORT_RESPONSE_UNAVAILABLE_HTTP_504\)/);
   assert.equal(p.requests.filter(row => row.url.pathname.endsWith('/cdsImportSubmit')).length, 1, 'never sent again');
-  assert.equal(p.uploads().filter(row => row.init.body.get('operation') === 'begin').length, 1, 'the next file waits');
-  await until(() => p.requests.some(row => row.url.pathname.endsWith('/cdsImportStatus')
-    && row.url.searchParams.get('section') === 'uploads'), 'the upload list was not read again');
+  assert.equal(p.uploads().filter(row => uploadStep(row) === 'Begin').length, 1, 'the next file waits');
+  await until(() => p.requests.some(row => row.url.pathname.endsWith('/cdsUploadList')), 'the upload list was not read again');
 });

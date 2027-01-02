@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import jakarta.servlet.http.HttpServletResponse;
@@ -24,30 +25,28 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The action authorizes first; this service loads detached rows, applies patient lockout
+ * The controller authorizes first; this service loads detached rows, applies patient lockout
  * and site/team access privacy filtering (source #6628), and renders the fixed template.
  */
 @Service
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 public class FixedDaySheetReportService {
     private final FixedJasperReportDao reports;
+    private final SecurityInfoManager securityInfoManager;
     private final ReportCohortAccessResolver cohortAccessResolver;
 
     @Autowired
-    public FixedDaySheetReportService(FixedJasperReportDao reports) {
-        this(reports, null);
-    }
-
-    FixedDaySheetReportService(FixedJasperReportDao reports, ReportCohortAccessResolver cohortAccessResolver) {
+    public FixedDaySheetReportService(FixedJasperReportDao reports, SecurityInfoManager securityInfoManager,
+                                      ReportCohortAccessResolver cohortAccessResolver) {
         this.reports = reports;
-        this.cohortAccessResolver = cohortAccessResolver;
+        this.securityInfoManager = securityInfoManager;
+        this.cohortAccessResolver = Objects.requireNonNull(cohortAccessResolver, "ReportCohortAccessResolver is required");
     }
 
     /** The single allowlist for bundled template names and their trusted resource paths. */
@@ -146,7 +145,7 @@ public class FixedDaySheetReportService {
     }
 
     private ReportCohortAccessResolver resolver() {
-        return cohortAccessResolver != null ? cohortAccessResolver : ReportCohortAccessResolver.fromSpring();
+        return cohortAccessResolver;
     }
 
     private boolean isCallerRestricted(LoggedInInfo loggedInInfo) {
@@ -154,9 +153,8 @@ public class FixedDaySheetReportService {
         if (accessResolver.resolveAllowedProviderNos(loggedInInfo).isPresent()) {
             return true;
         }
-        SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
-        return !security.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)
-                || !PatientReadAccess.deniedPatients(security, loggedInInfo, "_demographic", SecurityInfoManager.READ).isEmpty();
+        return !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)
+                || !PatientReadAccess.deniedPatients(securityInfoManager, loggedInInfo, "_demographic", SecurityInfoManager.READ).isEmpty();
     }
 
     private List<FixedJasperReportDao.DaySheetRow> filterDaySheetRows(
@@ -217,7 +215,7 @@ public class FixedDaySheetReportService {
         return row.location() != null && !row.location().isBlank();
     }
 
-    /** A blank or malformed bundled-report date; the action maps this to HTTP 400. */
+    /** A blank or malformed bundled-report date; the controller maps this to HTTP 400. */
     public static final class InvalidDateException extends IllegalArgumentException {
         private static final long serialVersionUID = 1L;
         private InvalidDateException() { super("Invalid day sheet date"); }

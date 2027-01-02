@@ -32,14 +32,16 @@ import java.util.List;
 import java.util.Set;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -67,8 +69,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * Responsible Provider (MRP) as well, when the clinic has turned Provider Linking Rules on.
  *
  * <p>Called from the three places a report meets a patient: HL7 upload
- * ({@code MessageUploader}), manual lab-to-patient matching ({@code PatientMatch2Action}) and
- * manual HRM-to-patient matching ({@code HRMModifyDocument2Action.assignDemographic}). With the
+ * ({@code MessageUploader}), manual lab-to-patient matching ({@code LabPatientController}) and
+ * manual HRM-to-patient matching ({@code HrmReportModifyController.assignDemographic}). With the
  * switch off no new rule-based access is added; obsolete automatic access is still revoked on
  * a corrected patient match. The legacy no-orderer upload fallback remains available.</p>
  *
@@ -107,17 +109,42 @@ public class MrpRoutingService {
     private final ProviderDao providerDao;
     private final HrmProviderRoutingService hrmProviderRoutingService;
     private final PlatformTransactionManager transactions;
+    private final ProviderLabRoutingDao providerLabRoutingDao;
+    private final PatientLabRoutingDao patientLabRoutingDao;
+    private final DemographicMergedDao demographicMergedDao;
+    private final MeasurementDao measurementDao;
+    private final Hl7TextMessageDao hl7TextMessageDao;
+    private final Hl7TextInfoDao hl7TextInfoDao;
+    private final LabAssignmentReviewService labAssignmentReviewService;
+    private final LabMeasurementFilingService labMeasurementFilingService;
 
+    @Autowired
     public MrpRoutingService(ProviderLinkingRulesService providerLinkingRulesService,
                              DemographicDao demographicDao,
                              ProviderDao providerDao,
                              HrmProviderRoutingService hrmProviderRoutingService,
-                             PlatformTransactionManager transactions) {
+                             PlatformTransactionManager transactions,
+                             ProviderLabRoutingDao providerLabRoutingDao,
+                             PatientLabRoutingDao patientLabRoutingDao,
+                             DemographicMergedDao demographicMergedDao,
+                             MeasurementDao measurementDao,
+                             Hl7TextMessageDao hl7TextMessageDao,
+                             Hl7TextInfoDao hl7TextInfoDao,
+                             LabAssignmentReviewService labAssignmentReviewService,
+                             LabMeasurementFilingService labMeasurementFilingService) {
         this.providerLinkingRulesService = providerLinkingRulesService;
         this.demographicDao = demographicDao;
         this.providerDao = providerDao;
         this.hrmProviderRoutingService = hrmProviderRoutingService;
         this.transactions = transactions;
+        this.providerLabRoutingDao = providerLabRoutingDao;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+        this.demographicMergedDao = demographicMergedDao;
+        this.measurementDao = measurementDao;
+        this.hl7TextMessageDao = hl7TextMessageDao;
+        this.hl7TextInfoDao = hl7TextInfoDao;
+        this.labAssignmentReviewService = labAssignmentReviewService;
+        this.labMeasurementFilingService = labMeasurementFilingService;
     }
 
     /**
@@ -152,15 +179,14 @@ public class MrpRoutingService {
         if (StringUtils.isBlank(labNo) || StringUtils.isBlank(labType)
                 || DOCUMENT_LAB_TYPE.equals(labType) || HRM_TYPE.equals(labType)) return false;
         List<Integer> versions = matchingLabIds(labNo, labType);
-        ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
-        versions.stream().sorted().forEach(dao::lockRoutingReport);
+        versions.stream().sorted().forEach(providerLabRoutingDao::lockRoutingReport);
         return reconcileLabVersions(versions, labType, demographicNo, actorProviderNo);
     }
 
     private boolean reconcileLabVersions(List<Integer> versions, String labType, Integer demographicNo, String actorProviderNo) {
         String mrp = providerLinkingRulesService.isEnabled() ? resolveRoutableMrp(demographicNo) : null;
         boolean created = false;
-        ProviderLabRouting router = new ProviderLabRouting();
+        ProviderLabRouting router = new ProviderLabRouting(providerLabRoutingDao, transactions);
         for (int version : versions) {
             if (router.reconcileMrpRouting(version, labType, demographicNo, mrp)) {
                 audit(actorProviderNo, labType, Integer.toString(version), mrp, demographicNo);
@@ -183,29 +209,25 @@ public class MrpRoutingService {
                                         LoggedInInfo actor) {
         int report = Integer.parseInt(labNo);
         executeMatch(labType, status -> {
-            requireReport(report, labType);
+            labAssignmentReviewService.requireReport(report, labType);
             if (destination <= 0) {
                 throw new IllegalArgumentException("Patient does not exist");
             }
-            var review = SpringUtils.getBean(LabAssignmentReviewService.class);
-            var locks = SpringUtils.getBean(ProviderLabRoutingDao.class);
             boolean initialGroup = expectedRevision != null && expectedRevision.startsWith("versions-");
-            var stored = "HL7".equals(labType) ? SpringUtils
-                    .getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class).find(report) : null;
+            var stored = "HL7".equals(labType) ? hl7TextMessageDao.find(report) : null;
             boolean dynacare = stored != null && "GDML".equals(stored.getType());
-            var filing = dynacare ? SpringUtils.getBean(LabMeasurementFilingService.class) : null;
-            var lockedDynacare = dynacare ? filing.lockDynacareMove(SpringUtils
-                    .getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class).findLabId(report)) : null;
+            var filing = dynacare ? labMeasurementFilingService : null;
+            var lockedDynacare = dynacare ? filing.lockDynacareMove(hl7TextInfoDao.findLabId(report)) : null;
             // Keep the source's clinical order for filing. Always acquire report locks in numeric order.
             var versions = initialGroup || "HL7".equals(labType) ? matchingLabIds(labNo, labType) : List.of(report);
-            versions.stream().sorted().forEach(locks::lockRoutingReport);
+            versions.stream().sorted().forEach(providerLabRoutingDao::lockRoutingReport);
             var sources = initialGroup
-                    ? review.requireUnassignedVersions(versions, report, labType, expectedRevision, destination, actor)
-                    : List.of(review.requireCurrent(report, labType, expectedRevision, destination, actor));
+                    ? labAssignmentReviewService.requireUnassignedVersions(versions, report, labType, expectedRevision, destination, actor)
+                    : List.of(labAssignmentReviewService.requireCurrent(report, labType, expectedRevision, destination, actor));
             // Match and chart merge serialize on the same demographic row. A retained merge
             // child is no longer a destination; a deceased or inactive patient can still receive a result.
             if (!demographicDao.lockForMerge(destination)
-                    || !SpringUtils.getBean(DemographicMergedDao.class).findCurrentByDemographicNo(destination).isEmpty()) {
+                    || !demographicMergedDao.findCurrentByDemographicNo(destination).isEmpty()) {
                 throw new IllegalArgumentException("The selected patient chart is no longer available");
             }
             var selected = sources.stream().map(LabAssignmentReviewService.Report::number).toList();
@@ -226,16 +248,14 @@ public class MrpRoutingService {
     }
 
     /** Reconfirming an existing match can complete a pending correction already owned by this chart. */
-    private static void filePendingCorrectionOnSameChart(List<Integer> versions, String selected, Integer patient) {
-        var routes = SpringUtils.getBean(PatientLabRoutingDao.class);
+    private void filePendingCorrectionOnSameChart(List<Integer> versions, String selected, Integer patient) {
         String[] chartVersions = versions.stream().filter(version -> {
-            var owners = routes.findByLabNoAndLabTypeForUpdate(version, PatientLabRoutingDao.HL7);
+            var owners = patientLabRoutingDao.findByLabNoAndLabTypeForUpdate(version, PatientLabRoutingDao.HL7);
             return !owners.isEmpty() && owners.stream().allMatch(row -> patient.equals(row.getDemographicNo()));
         }).map(String::valueOf).toArray(String[]::new);
         String current = Hl7textResultsData.currentMeasurementVersion(chartVersions);
         if (current.equals(selected)) return; // saveLockedMatch already reconciled the selected report.
-        var measurements = SpringUtils.getBean(MeasurementDao.class);
-        if (measurements.findByValue("lab_no", current).stream().noneMatch(row -> patient.equals(row.getDemographicId()))) {
+        if (measurementDao.findByValue("lab_no", current).stream().noneMatch(row -> patient.equals(row.getDemographicId()))) {
             Hl7textResultsData.populateMeasurementsTable(current, patient.toString());
         }
     }
@@ -274,8 +294,7 @@ public class MrpRoutingService {
             throw new IllegalArgumentException("Patient does not exist");
         }
         List<Integer> versions = matchingLabIds(labNo, labType);
-        ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
-        versions.stream().sorted().forEach(dao::lockRoutingReport);
+        versions.stream().sorted().forEach(providerLabRoutingDao::lockRoutingReport);
         saveLockedMatch(versions, labType, demographicNo, actorProviderNo, true);
         CommittedAudit.write(() -> LogAction.addLog(actorProviderNo, "match patient", "labPatientRouting",
                 labType + ":" + labNo, null, demographicNo.toString(), "patient and provider routing updated"));
@@ -297,26 +316,14 @@ public class MrpRoutingService {
             throw new IllegalArgumentException("Lab identifier and type are required");
         }
         int reportId = Integer.parseInt(labNo);
-        requireReport(reportId, labType);
+        labAssignmentReviewService.requireReport(reportId, labType);
         String chain = new CommonLabResultData().getMatchingLabsForMutation(labNo, labType);
         if (StringUtils.isBlank(chain)) throw new IllegalStateException("Lab version lookup returned no report");
         List<Integer> versions = Arrays.stream(chain.split(","))
                 .map(String::trim).map(Integer::valueOf).distinct().toList();
         if (!versions.contains(reportId)) throw new IllegalStateException("Lab version chain does not include the selected report");
-        for (int version : versions) requireReport(version, labType);
+        for (int version : versions) labAssignmentReviewService.requireReport(version, labType);
         return versions;
-    }
-
-    static void requireReport(int reportId, String labType) {
-        if (reportId <= 0 || StringUtils.isBlank(labType)) throw new IllegalArgumentException("Invalid lab identifier or type");
-        boolean exists = switch (labType) {
-            case "HL7" -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class).find(reportId) != null;
-            case "MDS" -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class).find(reportId) != null;
-            case "CML" -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao.class).find(reportId) != null;
-            case "BCP" -> SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MessageDao.class).find(reportId) != null;
-            default -> throw new IllegalArgumentException("Unsupported lab source");
-        };
-        if (!exists) throw new IllegalArgumentException("Lab report does not exist");
     }
 
     /** Uses the persisted patient match for upload provenance; never invents independent access. */
@@ -326,7 +333,8 @@ public class MrpRoutingService {
         Integer patient = uploadedPatient(reportId);
         if (patient == null) return false;
         String mrp = providerLinkingRulesService.isEnabled() ? resolveRoutableMrp(patient) : null;
-        boolean created = new ProviderLabRouting().reconcileMrpRouting(reportId, "HL7", patient, mrp);
+        boolean created = new ProviderLabRouting(providerLabRoutingDao, transactions)
+                .reconcileMrpRouting(reportId, "HL7", patient, mrp);
         if (created) audit(actorProviderNo, "HL7", labNo, mrp, patient);
         return created;
     }
@@ -344,7 +352,8 @@ public class MrpRoutingService {
         Integer patient = uploadedPatient(reportId);
         String mrp = resolveRoutableMrp(patient);
         if (mrp == null) return false;
-        if (new ProviderLabRouting().reconcileMrpRouting(reportId, "HL7", patient, mrp)) {
+        if (new ProviderLabRouting(providerLabRoutingDao, transactions)
+                .reconcileMrpRouting(reportId, "HL7", patient, mrp)) {
             CommittedAudit.write(() -> LogAction.addLog(actorProviderNo, AUDIT_ACTION, "labPatientFallback",
                     "HL7:" + labNo, null, patient.toString(), "mrp=" + mrp));
         }
@@ -352,8 +361,8 @@ public class MrpRoutingService {
     }
 
     private Integer uploadedPatient(int reportId) {
-        SpringUtils.getBean(ProviderLabRoutingDao.class).lockRoutingReport(reportId);
-        List<PatientLabRouting> matches = SpringUtils.getBean(PatientLabRoutingDao.class)
+        providerLabRoutingDao.lockRoutingReport(reportId);
+        List<PatientLabRouting> matches = patientLabRoutingDao
                 .findByLabNoAndLabType(reportId, "HL7");
         List<Integer> patients = matches.stream().map(PatientLabRouting::getDemographicNo).distinct().toList();
         return patients.size() == 1 ? patients.get(0) : null;

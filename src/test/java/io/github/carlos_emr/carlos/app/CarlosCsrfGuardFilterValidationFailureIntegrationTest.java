@@ -70,7 +70,7 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
             new CarlosCsrfGuardFilter().doFilter(request, response, (req, res) -> reached.set(true));
 
             assertThat(validators.constructed()).as("the request was validated").hasSize(1);
-            assertThat(reached).as("the action ran").isFalse();
+            assertThat(reached).as("the page ran").isFalse();
             assertThat(response.getStatus()).isEqualTo(403);
         }
     }

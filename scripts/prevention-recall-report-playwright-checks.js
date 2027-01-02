@@ -33,7 +33,7 @@
  * screening type against a real as-of date — and that a patient who IS due comes
  * back in the results.
  *
- * WHY A FIXTURE IS NEEDED AT ALL: PreventionReport2Action returns the empty form
+ * WHY A FIXTURE IS NEEDED AT ALL: PreventionReportController returns the empty form
  * unchanged unless patientSet parses to a positive id (hasValidPatientSet), so a
  * check that only picks a screening type and a date never runs the query it is
  * meant to cover — the page comes back looking identical whether the report works
@@ -167,11 +167,9 @@ function seedFixture() {
     + ' report has nothing it must report as due; seed one before running this check');
   fixtureDemographicNo = demo;
 
-  // `selects` is not optional decoration: RptDemographicQueryBuilder returns an empty
+  // `selects` is not optional decoration: DemographicReportLoader returns an empty
   // result when the saved query names no columns, so the report would run and list
-  // nobody. The shape is the one RptDemographicQuery2Saver writes, with no whitespace
-  // between the elements because RptDemographicQueryLoader casts every child node to
-  // an Element.
+  // nobody. The shape is the one DemographicReportFavouriteService writes.
   const selectsXml = '<root><item value="demographic_no"/></root>';
   // Armed BEFORE the insert, not after the id lookup: the row can exist while the
   // lookup that assigns fixtureQueryId throws, and keying cleanup on that id alone
@@ -262,7 +260,7 @@ async function openPreventionReport(context, reportIndex) {
  */
 async function runReport(report) {
   // patientSet is what decides whether the report RUNS at all: without a positive id
-  // PreventionReport2Action returns the untouched form, so the fixture query has to be
+  // PreventionReportController returns the untouched form, so the fixture query has to be
   // selected here or nothing below is exercised.
   const patientSetSelect = report.locator('select#patientSet');
   await patientSetSelect.waitFor({ state: 'visible', timeout: 30000 });
@@ -313,7 +311,7 @@ async function runReport(report) {
  */
 async function assertFixtureIsReportedDue(report) {
   const row = report.locator('#preventionTable tbody tr')
-    .filter({ has: report.locator(`a[onclick*="demographic_no=${fixtureDemographicNo}"]`) })
+    .filter({ has: report.locator(`a[href*="demographic_no=${fixtureDemographicNo}"], a[onclick*="demographic_no=${fixtureDemographicNo}"]`) })
     .first();
   // The demographic number stays in the locator and the SQL, never in the output.
   // CLAUDE.md treats demographic_no as a PHI-correlating identifier and specifically

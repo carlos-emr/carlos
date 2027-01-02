@@ -1,4 +1,3 @@
-<!DOCTYPE html>
 <%--
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
@@ -29,136 +28,54 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="java.util.*, java.io.*, java.net.*, org.apache.commons.io.FileUtils, io.github.carlos_emr.CarlosProperties, io.github.carlos_emr.carlos.util.FileSortByDate" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="jakarta.tags.core"   prefix="c"   %>
-<%@ taglib uri="jakarta.tags.fmt"    prefix="fmt" %>
+<%--
+    Lists the files in the directory "backup_path" with a link to download each, or says why there are none.
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%
-    // 1) Null-safe session check
-    String userRoleAttr = (String) session.getAttribute("userrole");
-    String userNameAttr = (String) session.getAttribute("user");
-    if (userRoleAttr == null || userNameAttr == null) {
-        // no session info → bounce to login
-        response.sendRedirect(request.getContextPath() + "/login.jsp");
-        return;
-    }
-    String roleName$ = userRoleAttr + "," + userNameAttr;
-    boolean authed = true;
-%>
-<security:oscarSec
-    roleName="<%= roleName$ %>"
-    objectName="_admin,_admin.backup"
-    rights="r"
-    reverse="true">
-  <%
-    authed = false;
-    response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.backup");
-  %>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%
-    // Load backup_path
-    Properties oscarVars = CarlosProperties.getInstance();
-    ResourceBundle backupBundle = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
-    String backuppath = oscarVars.getProperty("backup_path");
-
-    File dir = new File(backuppath);
-    boolean exists = dir.exists();
-%>
-
-<c:set var="calendarLangKey">
-  <fmt:message key="global.javascript.calendar"/>
-</c:set>
-<c:url value="/share/calendar/lang/${calendarLangKey}" var="calendarLangUrl"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
   <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="admin.adminbackupdownload.title"/></title>
-    <link href="<%= request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet"/>
-    <link href="<%= request.getContextPath() %>/css/fontawesome-all.min.css" rel="stylesheet"/>
-    <script type="text/javascript"
-            src="${pageContext.request.contextPath}${calendarLangUrl}">
-    </script>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
   </head>
   <body>
     <h3>
       <fmt:message key="admin.admin.btnAdminBackupDownload"/>
     </h3>
-
-    <% if (exists) { %>
-      <div class="card card-body bg-body-tertiary">
-        <table class="table table-striped table-sm">
-          <thead>
-            <tr><th><fmt:message key="admin.adminbackupdownload.header.fileName"/></th><th><fmt:message key="admin.adminbackupdownload.header.size"/></th></tr>
-          </thead>
-          <tbody>
-          <%
-              // missing or empty path → forward to error
-              if (backuppath == null || backuppath.isEmpty()) {
-                  request.setAttribute("errorMessage",
-                    backupBundle.getString("admin.adminbackupdownload.msgMissingPath"));
-                  request.getRequestDispatcher("/WEB-INF/jsp/error/errorpage.jsp")
-                         .forward(request, response);
-                  return;
-              }
-
-              File[] contents = dir.listFiles();
-              if (contents == null || contents.length == 0) {
-                  throw new Exception(
-                    backupBundle.getString("admin.adminbackupdownload.msgNoFilesPrefix") + " " + backuppath +
-                    backupBundle.getString("admin.adminbackupdownload.msgNoFilesSuffix")
-                  );
-              }
-              Arrays.sort(contents, new FileSortByDate());
-
-              for (File f : contents) {
-                  String name = f.getName();
-                  if (f.isDirectory() ||
-                      name.equals("BackupClient.class") ||
-                      name.startsWith(".")) {
-                      continue;
-                  }
-
-                  // 2) XSS-safe name
-                  String safeName = SafeEncode.forHtml(name);
-
-                  String encoded = URLEncoder.encode(name, "UTF-8");
-                  long bytes = f.length();
-                  String displaySize = FileUtils.byteCountToDisplaySize(bytes);
-
-                  out.println(
-                    "<tr>" +
-                      "<td><a href=\"" + request.getContextPath() +
-                        "/servlet/BackupDownload?filename=" + encoded + "\">" +
-                        safeName +
-                      "</a></td>" +
-                      "<td align=\"right\" title=\"" + bytes + " bytes\">" +
-                        displaySize +
-                      "</td>" +
-                    "</tr>"
-                  );
-              }
-          %>
-          </tbody>
-        </table>
-      </div>
-    <% } else { %>
-      <div class="alert alert-danger">
-        <strong><fmt:message key="admin.adminbackupdownload.msgWarning"/></strong>
-        <fmt:message key="admin.adminbackupdownload.msgNoBackupDir"/>
-      </div>
-    <% } %>
+    <c:choose>
+      <c:when test="${backups.problem() eq null}">
+        <div class="card card-body bg-body-tertiary">
+          <table class="table table-striped table-sm">
+            <thead>
+              <tr><th><fmt:message key="admin.adminbackupdownload.header.fileName"/></th><th><fmt:message key="admin.adminbackupdownload.header.size"/></th></tr>
+            </thead>
+            <tbody>
+              <c:forEach var="file" items="${backups.files()}">
+                <tr>
+                  <td><a href="${pageContext.request.contextPath}/servlet/BackupDownload?filename=${carlos:forUriComponent(file.name())}"><carlos:encode value="${file.name()}"/></a></td>
+                  <td align="right" title="${carlos:forHtmlAttribute(file.bytes())} bytes"><carlos:encode value="${file.size()}"/></td>
+                </tr>
+              </c:forEach>
+            </tbody>
+          </table>
+        </div>
+      </c:when>
+      <c:otherwise>
+        <div class="alert alert-danger">
+          <strong><fmt:message key="admin.adminbackupdownload.msgWarning"/></strong>
+          <c:choose>
+            <c:when test="${backups.problem() eq 'NOT_CONFIGURED'}"><fmt:message key="admin.adminbackupdownload.msgMissingPath"/></c:when>
+            <c:when test="${backups.problem() eq 'NO_DIRECTORY'}"><fmt:message key="admin.adminbackupdownload.msgNoBackupDir"/></c:when>
+            <c:otherwise><fmt:message key="admin.adminbackupdownload.msgNoFilesPrefix"/> <carlos:encode value="${backups.directory()}"/><fmt:message key="admin.adminbackupdownload.msgNoFilesSuffix"/></c:otherwise>
+          </c:choose>
+        </div>
+      </c:otherwise>
+    </c:choose>
   </body>
 </html>

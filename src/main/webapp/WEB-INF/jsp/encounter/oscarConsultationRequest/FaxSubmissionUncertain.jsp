@@ -2,7 +2,7 @@
 <%--
     Consultation fax outcome page for submissions whose queue state cannot be confirmed.
     Displays localized guidance without a retry control or automatic navigation, since
-    resubmission could duplicate a fax. The action supplies demographicId as a request
+    resubmission could duplicate a fax. The controller supplies demographicId as a request
     attribute for the encoded return-to-consultations link; no mutation parameters are read.
     @since 2026.08
 --%>
@@ -14,6 +14,7 @@
 <c:url var="consultationListUrl" value="/encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests">
     <c:param name="de" value="${demographicId}"/>
 </c:url>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="<carlos:encode value='${pageContext.request.locale.toLanguageTag()}' context="htmlAttribute"/>">
 <head>

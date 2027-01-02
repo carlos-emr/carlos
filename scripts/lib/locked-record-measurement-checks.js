@@ -82,8 +82,6 @@ async function checkLockedRecordMeasurements(s, { fixture }) {
     ['/encounter/oscarMeasurements/SetupHistoryIndex', {}, 'html'],
     ['/encounter/oscarMeasurements/SetupDisplayHistory', { type: 'WT' }, 'html'],
     ['/encounter/GraphMeasurements', { type: 'WT' }, 'image/png'],
-    ['/servlet/io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.ScatterPlotChartServlet',
-      { type: 'WT', mInstrc: 'in kg' }, 'image/jpeg'],
     ['/encounter/displayMeasurements', { cmd: 'measurements' }, 'navbar'],
   ];
   await s.step('measurement read and navbar routes enforce record access despite module rights', async () => {
@@ -141,40 +139,40 @@ async function checkLockedRecordMeasurements(s, { fixture }) {
       }
     } finally { await reader.context.close(); }
   });
-  await s.step('both measurement writer aliases refuse a restricted record without writes and allow the unlocked control', async () => {
-    for (const [path, value] of [['/encounter/Measurements', '79.625'], ['/encounter/Measurements2', '79.875']]) {
-      const reader = await signIn(s, login);
-      try {
-        const token = await csrfToken(reader.page, config.baseUrl);
-        const form = patient => ({ demographicNo: patient, numType: '1', 'inputType-0': 'WT',
-          'inputTypeDisplayName-0': 'Weight', 'inputValue-0': value, 'inputMInstrc-0': 'in kg',
-          'comments-0': owner, 'date-0': '2026-10-15', ajax: 'true', skipCreateNote: 'true', 'CSRF-TOKEN': token });
-        const before = patients.map(patient => snapshot(sql, patient));
-        const allowed = await reader.context.request.post(h.appUrl(config.baseUrl, path), {
-          form: form(openPatient), maxRedirects: 0,
-        });
-        try { h.assert(allowed.status() === 200 && Object.hasOwn(allowed.headers(), h.APPLICATION_HEADER),
-          `${path}: the unlocked measurement write was not accepted by the application`); }
-        finally { await allowed.dispose(); }
-        h.assert(sql.value(`SELECT COUNT(*) FROM measurements WHERE demographicNo=${openPatient}
-          AND providerNo=${q(login.providerNo)} AND dataField=${q(value)} AND comments=${q(owner)}`) === '1',
-        `${path}: the unlocked write did not persist its exact owned reading`);
-        const afterAllowed = patients.map(patient => snapshot(sql, patient));
-        assertPatientStateUnchanged(before[0], afterAllowed[0], `${path} unlocked write bystander`);
-        h.assert(afterAllowed[1].measurements.length === before[1].measurements.length + 1,
-          `${path}: the unlocked write inserted an unexpected number of readings`);
-        assertPatientStateUnchanged({ ...before[1], measurements: [] }, { ...afterAllowed[1], measurements: [] },
-          `${path} unlocked write nonmeasurement state`);
-        const denied = await reader.context.request.post(h.appUrl(config.baseUrl, path), {
-          form: form(lockedPatient), maxRedirects: 0,
-        });
-        try { h.assert(denied.status() === 403 && Object.hasOwn(denied.headers(), h.APPLICATION_HEADER)
-          && !(await denied.text()).includes(owner), `${path}: the restricted write was not refused cleanly`); }
-        finally { await denied.dispose(); }
-        patients.forEach((patient, index) => assertPatientStateUnchanged(afterAllowed[index], snapshot(sql, patient),
-          `${path} refused write`));
-      } finally { await reader.context.close(); }
-    }
+  await s.step('the measurement form refuses a restricted record without writes and allows the unlocked control', async () => {
+    const path = '/encounter/Measurements';
+    const value = '79.625';
+    const reader = await signIn(s, login);
+    try {
+      const token = await csrfToken(reader.page, config.baseUrl);
+      const form = patient => ({ demographicNo: patient, numType: '1', 'inputType-0': 'WT',
+        'inputTypeDisplayName-0': 'Weight', 'inputValue-0': value, 'inputMInstrc-0': 'in kg',
+        'comments-0': owner, 'date-0': '2026-10-15', ajax: 'true', skipCreateNote: 'true', 'CSRF-TOKEN': token });
+      const before = patients.map(patient => snapshot(sql, patient));
+      const allowed = await reader.context.request.post(h.appUrl(config.baseUrl, path), {
+        form: form(openPatient), maxRedirects: 0,
+      });
+      try { h.assert(allowed.status() === 200 && Object.hasOwn(allowed.headers(), h.APPLICATION_HEADER),
+        `${path}: the unlocked measurement write was not accepted by the application`); }
+      finally { await allowed.dispose(); }
+      h.assert(sql.value(`SELECT COUNT(*) FROM measurements WHERE demographicNo=${openPatient}
+        AND providerNo=${q(login.providerNo)} AND dataField=${q(value)} AND comments=${q(owner)}`) === '1',
+      `${path}: the unlocked write did not persist its exact owned reading`);
+      const afterAllowed = patients.map(patient => snapshot(sql, patient));
+      assertPatientStateUnchanged(before[0], afterAllowed[0], `${path} unlocked write bystander`);
+      h.assert(afterAllowed[1].measurements.length === before[1].measurements.length + 1,
+        `${path}: the unlocked write inserted an unexpected number of readings`);
+      assertPatientStateUnchanged({ ...before[1], measurements: [] }, { ...afterAllowed[1], measurements: [] },
+        `${path} unlocked write nonmeasurement state`);
+      const denied = await reader.context.request.post(h.appUrl(config.baseUrl, path), {
+        form: form(lockedPatient), maxRedirects: 0,
+      });
+      try { h.assert(denied.status() === 403 && Object.hasOwn(denied.headers(), h.APPLICATION_HEADER)
+        && !(await denied.text()).includes(owner), `${path}: the restricted write was not refused cleanly`); }
+      finally { await denied.dispose(); }
+      patients.forEach((patient, index) => assertPatientStateUnchanged(afterAllowed[index], snapshot(sql, patient),
+        `${path} refused write`));
+    } finally { await reader.context.close(); }
   });
   await s.step('the measurement module login is independently refused the locked master record', async () => {
     const reader = await signIn(s, login);

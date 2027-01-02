@@ -113,6 +113,9 @@
 		<property name="jpaVendorAdapter">
 			<bean class="org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter" />
 		</property>
+		<!-- Only the form objects of the pages have rules. Hibernate would look for some on every entity
+		     and in return leave out its own check for a missing value before a write. -->
+		<property name="validationMode" value="NONE" />
 		<property name="jpaProperties">
 			<props>
 				<prop key="hibernate.dialect">${hibernate.dialect}</prop>
@@ -172,7 +175,10 @@
 	<context:component-scan base-package="io.github.carlos_emr.carlos.billing.CA.ON.dao" />
 	<context:component-scan base-package="io.github.carlos_emr.carlos.billing.CA.BC.dao" />
 	<context:component-scan base-package="io.github.carlos_emr.carlos.billing.CA.dao" />
-	<context:component-scan base-package="io.github.carlos_emr.carlos.billings.ca.bc.privateBilling" />
+	<!-- The page controllers belong to the context of the page servlet. -->
+	<context:component-scan base-package="io.github.carlos_emr.carlos.billings.ca.bc.privateBilling">
+		<context:exclude-filter type="annotation" expression="org.springframework.stereotype.Controller"/>
+	</context:component-scan>
 	<context:component-scan base-package="io.github.carlos_emr.carlos.PMmodule.dao" />
 
 </beans>

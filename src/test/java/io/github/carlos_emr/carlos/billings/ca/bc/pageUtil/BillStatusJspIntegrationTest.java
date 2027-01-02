@@ -8,6 +8,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
+import io.github.carlos_emr.carlos.billings.ca.bc.adjust.AdjustBillController;
+import io.github.carlos_emr.carlos.billings.ca.bc.adjust.BillStatusViewModelAssembler;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
@@ -15,11 +18,14 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportProviderDao;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -31,20 +37,25 @@ import org.junit.jupiter.api.io.TempDir;
 @Tag("billing")
 class BillStatusJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/billing/CA/BC/billStatus.jsp";
+    private static final String BATCH_NOTICE = "None of the selected bills were saved. Correct the problem and try again.";
 
     @TempDir
     static Path directory;
     private static final BillingDao BILLS = mock(BillingDao.class);
+    private static final ReportProviderDao REPORT_PROVIDERS = mock(ReportProviderDao.class);
+    private static BillStatusViewModelAssembler assembler;
     private static JspRenderServer server;
 
     @BeforeAll
     static void startServer() throws Exception {
+        assembler = new BillStatusViewModelAssembler(REPORT_PROVIDERS,
+                mock(BillingPatientNameLoader.class), mock(SecurityInfoManager.class));
         server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "r")
                 .bean(BillingmasterDAO.class, mock(BillingmasterDAO.class))
                 .bean(BillingDao.class, BILLS)
                 .bean(BillRecipientsDao.class, mock(BillRecipientsDao.class))
                 .bean(BillingHistoryDao.class, mock(BillingHistoryDao.class))
-                .bean(ReportProviderDao.class, mock(ReportProviderDao.class))
+                .bean(ReportProviderDao.class, REPORT_PROVIDERS)
                 .bean(TeleplanC12Dao.class, mock(TeleplanC12Dao.class))
                 .bean(TeleplanS00Dao.class, mock(TeleplanS00Dao.class))
                 .start();
@@ -59,13 +70,25 @@ class BillStatusJspIntegrationTest {
 
     @Test
     void shouldNameTheBillsThatWereNotSaved_withTheReason() throws Exception {
-        String batch = "None of the selected bills were saved. Correct the problem and try again. ";
         assertThat(alerts(Map.of("9554601", "billing.billingCorrection.alert.validServiceDate"))).containsExactly(
-                batch + "Not saved: invoice 9554601. Enter the billing date as year, month and day, for example 20260131.");
+                BATCH_NOTICE + " Not saved: invoice 9554601. Enter the billing date as year, month and day, for example 20260131.");
         assertThat(alerts(Map.of("9554602", "error.refusal.healthNumberMissing"))).singleElement().asString()
-                .startsWith(batch + "Not saved: invoice 9554602. The chart names another province");
+                .startsWith(BATCH_NOTICE + " Not saved: invoice 9554602. The chart names another province");
         assertThat(alerts(Map.of("9554603", "billing.billingCorrection.alert.wcbForm"))).singleElement().asString()
-                .startsWith(batch + "Not saved: invoice 9554603. A WorkSafeBC claim needs one WCB form for this patient");
+                .startsWith(BATCH_NOTICE + " Not saved: invoice 9554603. A WorkSafeBC claim needs one WCB form for this patient");
+    }
+
+    /** Each button has an address of its own, and the claims are sent in the body. */
+    @Test
+    void shouldSendTheTickedClaims_toTheAddressOfTheButton() throws Exception {
+        Document page = notSubmitted();
+
+        Element form = page.selectFirst("form:has(#settleButton)");
+        assertThat(form.attr("method")).isEqualToIgnoringCase("post");
+        assertThat(form.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/billing/CA/BC/reprocessBillResubmitSelected");
+        assertThat(form.select("#settleButton").attr("formaction"))
+                .isEqualTo(JspRenderServer.CONTEXT_PATH + "/billing/CA/BC/reprocessBillSettleSelected");
+        assertThat(page.select("[name=submitOperation]")).isEmpty();
     }
 
     @Test
@@ -114,10 +137,25 @@ class BillStatusJspIntegrationTest {
         assertThat(notSubmitted().select("#resultsTable tbody").text()).isEqualTo("No bills");
     }
 
+    @Test
+    void shouldShowTheAmountsInDollars_whateverTheLanguageOfTheServerIs() throws Exception {
+        when(BILLS.findByManyThings(eq("O"), any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyBoolean(),
+                anyBoolean())).thenReturn(List.<Object[]>of(row(9554705, "O")), List.of());
+        Locale server = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.FRENCH);
+
+            assertThat(notSubmitted().select("#resultsTable tbody td:eq(10)").text()).isEqualTo("$12.50");
+        } finally {
+            Locale.setDefault(server);
+        }
+    }
+
     private static Document notSubmitted() throws Exception {
         return server.request(PAGE).parameter("billTypes", "O").render(request -> {
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");
+            request.setAttribute("billStatus", assembler.assemble(request, null));
         }).assertOk().document();
     }
 
@@ -131,7 +169,8 @@ class BillStatusJspIntegrationTest {
         return server.request(PAGE).render(request -> {
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");
-            request.setAttribute(BillingReProcessBill2Action.NOT_SAVED, notSaved);
+            request.setAttribute(AdjustBillController.NOT_SAVED, notSaved);
+            request.setAttribute("billStatus", assembler.assemble(request, null));
         }).assertOk().document().select("[role=alert]").eachText();
     }
 }

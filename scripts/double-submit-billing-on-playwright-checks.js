@@ -95,7 +95,7 @@ async function workflow(s) {
       await h.gotoApp(s.schedule, s.config.baseUrl, `/provider/providercontrol?${dayQuery}`);
       await s.schedule.waitForLoadState('networkidle', { timeout: 45000 }).catch(() => {});
       await assertScheduleContext(s, scheduleContext);
-      const bill = s.schedule.locator(`a[onclick*="/billing?billRegion"][onclick*="appointment_no=${apptNo}&"]`).first();
+      const bill = s.schedule.locator(`a[onclick*="/billing?billRegion"][onclick*="appointment_no=${apptNo}&"], a[data-url*="/billing?billRegion"][data-url*="appointment_no=${apptNo}&"]`).first();
       await bill.waitFor({ state: 'attached', timeout: 20000 });
       const page = await s.popup(s.schedule, bill, 'bill-form');
       await page.waitForLoadState('domcontentloaded', { timeout: 30000 });

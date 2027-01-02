@@ -70,7 +70,12 @@ test('every pinned script and stylesheet of the application matches its shipped 
       assert.ok(address, page + ' pins an element without an address');
       const file = address[1].replace(/^(?:\$\{[^}]*\}|<%=.*?%>)+/, '').split('?')[0];
       if (/^(?:https?:)?\/\//.test(file)) continue;
-      const shipped = file.startsWith('/') ? path.join(web, file) : path.resolve(web, path.dirname(page), file);
+      const direct = file.startsWith('/') ? path.join(web, file) : path.resolve(web, path.dirname(page), file);
+      const normalizedPage = page.split(path.sep).join('/');
+      // Pages under WEB-INF/jsp/ are forwarded without that prefix, so relative assets may resolve from the served path.
+      const shipped = !file.startsWith('/') && !fs.existsSync(direct) && normalizedPage.startsWith('WEB-INF/jsp/')
+        ? path.resolve(web, path.dirname(normalizedPage.replace(/^WEB-INF\/jsp\//, '')), file)
+        : direct;
       assert.ok(fs.existsSync(shipped), page + ' pins ' + file + ', which is not shipped');
       const actual = createHash(algorithm).update(fs.readFileSync(shipped)).digest('base64');
       assert.equal(expected, actual, page + ' has an old integrity value for ' + file + ': the browser would refuse it');

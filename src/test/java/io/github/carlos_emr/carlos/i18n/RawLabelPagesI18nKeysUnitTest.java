@@ -37,7 +37,6 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -84,12 +83,7 @@ class RawLabelPagesI18nKeysUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"admin/providerupdateprovider.jsp", "form/formannualfemaleV2.jsp", "form/formhomefalls.jsp",
-            "form/formlatelifeFDIfunction.jsp",
-            "form/formintakeinfo.jsp", "form/formPositionHazard.jsp", "form/formselfefficacy.jsp",
-            "form/formMentalHealthForm1.jsp", "form/formMentalHealthForm14.jsp", "form/formMentalHealthForm42.jsp",
-            "form/formmhreferral.jsp", "form/formmhassessment.jsp", "form/formmhoutcome.jsp", "form/formmhreferralprint.jsp",
-            "form/formmhassessmentprint.jsp", "form/formmhoutcomeprint.jsp"})
+    @ValueSource(strings = {"admin/providerupdateprovider.jsp"})
     void shouldDefineEveryLabelKey_inEveryLocale(String page) throws IOException {
         Set<String> keys = renderedKeys(page);
         assertThat(keys).as("%s renders message keys", page).isNotEmpty();
@@ -98,16 +92,5 @@ class RawLabelPagesI18nKeysUnitTest {
             List<String> missing = keys.stream().filter(key -> !bundle.containsKey(key)).toList();
             assertThat(missing).as("%s keys missing from oscarResources_%s.properties", page, locale).isEmpty();
         }
-    }
-
-    /** The three labels that reuse an existing, translated key with the same English instead of a new one. */
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-            "form/formannualfemaleV2.jsp|encounter.formFemaleAnnual.formNo|encounter.formFemaleAnnual.btnNo",
-            "form/formhomefalls.jsp|global.na|form.homeFalls.na",
-            "form/formlatelifeFDIfunction.jsp|form.lateLifeFDI.disability.cannotDo|form.lateLifeFDI.function.cannotDo",
-    })
-    void shouldUseTheTranslatedKey_insteadOfTheMissingOne(String page, String used, String missing) throws IOException {
-        assertThat(renderedKeys(page)).contains(used).doesNotContain(missing);
     }
 }

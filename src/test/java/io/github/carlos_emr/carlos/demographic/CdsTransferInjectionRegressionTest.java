@@ -24,7 +24,9 @@ package io.github.carlos_emr.carlos.demographic;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import java.io.IOException;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -37,20 +39,21 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.context.annotation.Scope;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.stereotype.Controller;
 
 /**
- * Regression coverage for CDS transfer action dependency injection conventions.
+ * Regression coverage for the dependency injection of the CDS page classes and for the form of each: a
+ * {@code @PageController} gives every request an object of its own, the one object of a {@code @Controller} answers all.
  *
  * @since 2026-05-31
  */
-@DisplayName("CDS transfer action injection regression tests")
+@DisplayName("CDS page class injection regression tests")
 @Tag("unit")
 @Tag("demographic")
 class CdsTransferInjectionRegressionTest {
-
-    private static final Path DEMOGRAPHIC_SOURCE_DIR =
-            Path.of("src/main/java/io/github/carlos_emr/carlos/demographic");
-    private static final Path STRUTS_CONFIG = Path.of("src/main/webapp/WEB-INF/classes/struts.xml");
 
     /**
      * Matches a field declaration initialized from {@code SpringUtils.getBean(...)}.
@@ -77,9 +80,9 @@ class CdsTransferInjectionRegressionTest {
 
     @Test
     @DisplayName("should use constructor injection instead of SpringUtils field shims")
-    void shouldUseConstructorInjection_whenDemographic2ActionsNeedSpringBeans() throws IOException {
+    void shouldUseConstructorInjection_whenDemographicControllersNeedSpringBeans() throws IOException {
         List<String> violations;
-        try (Stream<Path> sourceFiles = CdsTransferActionTestSources.actions()) {
+        try (Stream<Path> sourceFiles = CdsTransferPageClasses.sources()) {
             violations =
                     sourceFiles
                             .flatMap(CdsTransferInjectionRegressionTest::fieldGetBeanViolations)
@@ -88,41 +91,79 @@ class CdsTransferInjectionRegressionTest {
 
         assertThat(violations)
                 .as(
-                        "all CDS importer/exporter actions should receive Spring beans through"
+                        "all CDS importer/exporter page classes should receive Spring beans through"
                                 + " constructors")
                 .isEmpty();
     }
 
     @Test
-    @DisplayName(
-            "should use the Spring object factory without the startup-breaking constructor autowire"
-                    + " strategy")
-    void shouldUseSpringObjectFactory_withoutGlobalConstructorAutowire() throws IOException {
-        String strutsConfig = Files.readString(STRUTS_CONFIG, StandardCharsets.UTF_8);
+    @DisplayName("should hold every CDS page class to the rules of the form that it declares")
+    void shouldFollowTheRulesOfItsForm_inEveryPageClass() throws IOException {
+        assertThat(CdsTransferPageClasses.all().stream().flatMap(CdsTransferInjectionRegressionTest::brokenRules)).isEmpty();
+    }
 
-        // The Spring object factory is required so actions are Spring-managed.
-        assertThat(strutsConfig)
-                .contains("<constant name=\"struts.objectFactory\" value=\"spring\"/>");
+    @Test
+    @DisplayName("should name every rule that a page class of either form breaks")
+    void shouldNameEveryBrokenRule_forAPageClassOfEitherForm() {
+        assertThat(brokenRules(PerRequest.class)).isEmpty();
+        assertThat(brokenRules(PerRequestButShared.class)).containsExactly(
+                "PerRequestButShared has 2 constructors",
+                "PerRequestButShared is a @PageController but no prototype");
+        assertThat(brokenRules(Shared.class)).isEmpty();
+        assertThat(brokenRules(SharedWithState.class)).containsExactly(
+                "SharedWithState has 2 constructors",
+                "SharedWithState is a @Controller with a scope of its own",
+                "SharedWithState.patient can change",
+                "Base.message can change");
+        assertThat(brokenRules(OfNoForm.class)).containsExactly("OfNoForm is neither a @PageController nor a @Controller");
+        assertThat(brokenRules(OfBothForms.class)).containsExactly("OfBothForms is a @PageController and a @Controller");
+    }
 
-        // Setting the global autowire strategy to "constructor" makes Struts attempt
-        // AUTOWIRE_CONSTRUCTOR on already-instantiated framework objects (interceptors,
-        // results, validators), which Spring rejects ("AUTOWIRE_CONSTRUCTOR not supported
-        // for existing bean instance") and the whole webapp fails to start. Actions are
-        // instead built through named prototype beans, or legacy no-arg constructors
-        // delegating through SpringUtils. Neither requires changing this global strategy.
-        assertThat(strutsConfig)
-                .as("global constructor autowire strategy breaks webapp startup")
-                .doesNotContain("struts.objectFactory.spring.autoWire");
+    /**
+     * What in a page class breaks the rules of its form. An object of a {@code @PageController} keeps the values of a request in
+     * its fields, so each request needs an object of its own. Several requests use the one object of a {@code @Controller} at the
+     * same moment, so nothing in it may change.
+     */
+    private static Stream<String> brokenRules(Class<?> pageClass) {
+        String name = pageClass.getSimpleName();
+        boolean shared = AnnotatedElementUtils.hasAnnotation(pageClass, Controller.class);
+        if (shared == AnnotatedElementUtils.hasAnnotation(pageClass, PageController.class)) {
+            return Stream.of(name + (shared ? " is a @PageController and a @Controller" : " is neither a @PageController nor a @Controller"));
+        }
+        List<String> broken = new ArrayList<>();
+        int constructors = pageClass.getDeclaredConstructors().length;
+        if (constructors != 1) {
+            broken.add(name + " has " + constructors + " constructors");
+        }
+        Scope scope = AnnotatedElementUtils.findMergedAnnotation(pageClass, Scope.class);
+        if (!shared && (scope == null || !ConfigurableBeanFactory.SCOPE_PROTOTYPE.equals(scope.value()))) {
+            broken.add(name + " is a @PageController but no prototype");
+        }
+        if (shared && scope != null) {
+            broken.add(name + " is a @Controller with a scope of its own");
+        }
+        if (shared) {
+            fieldsThatCanChange(pageClass).forEach(field -> broken.add(field + " can change"));
+        }
+        return broken.stream();
+    }
+
+    /** The fields that are not final, those of the base classes included. */
+    private static Stream<String> fieldsThatCanChange(Class<?> pageClass) {
+        return Stream.<Class<?>>iterate(pageClass, type -> type != Object.class, Class::getSuperclass)
+                .flatMap(type -> Stream.of(type.getDeclaredFields()))
+                .filter(field -> !field.isSynthetic() && !Modifier.isFinal(field.getModifiers()))
+                .map(field -> field.getDeclaringClass().getSimpleName() + "." + field.getName());
     }
 
     @Test
     @DisplayName("should detect SpringUtils field shims with nonstandard indentation")
     void shouldDetectFieldShim_whenIndentationVaries(@TempDir Path tempDir) throws IOException {
-        Path sourceFile = tempDir.resolve("TabIndented2Action.java");
+        Path sourceFile = tempDir.resolve("TabIndentedController.java");
         Files.writeString(
                 sourceFile,
                 """
-                class TabIndented2Action {
+                class TabIndentedController {
                 \tprivate final transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
                 }
                 """,
@@ -134,11 +175,11 @@ class CdsTransferInjectionRegressionTest {
     @Test
     @DisplayName("should ignore SpringUtils method-local lookups")
     void shouldIgnoreLocalLookup_whenInsideMethod(@TempDir Path tempDir) throws IOException {
-        Path sourceFile = tempDir.resolve("LocalLookup2Action.java");
+        Path sourceFile = tempDir.resolve("LocalLookupController.java");
         Files.writeString(
                 sourceFile,
                 """
-                class LocalLookup2Action {
+                class LocalLookupController {
                     void execute() {
                         SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
                     }
@@ -152,11 +193,11 @@ class CdsTransferInjectionRegressionTest {
     @Test
     @DisplayName("should detect SpringUtils field shims split across lines")
     void shouldDetectFieldShim_whenDeclarationSpansLines(@TempDir Path tempDir) throws IOException {
-        Path sourceFile = tempDir.resolve("WrappedDeclaration2Action.java");
+        Path sourceFile = tempDir.resolve("WrappedDeclarationController.java");
         Files.writeString(
                 sourceFile,
                 """
-                class WrappedDeclaration2Action {
+                class WrappedDeclarationController {
                     @SuppressFBWarnings(value = "X", justification = "wraps (parens) and a ; too")
                     private final transient SecurityInfoManager securityInfoManager =
                             SpringUtils.getBean(SecurityInfoManager.class);
@@ -170,11 +211,11 @@ class CdsTransferInjectionRegressionTest {
     @Test
     @DisplayName("should ignore SpringUtils lookups inside comments")
     void shouldIgnoreFieldShim_whenOnlyInAComment(@TempDir Path tempDir) throws IOException {
-        Path sourceFile = tempDir.resolve("CommentedOut2Action.java");
+        Path sourceFile = tempDir.resolve("CommentedOutController.java");
         Files.writeString(
                 sourceFile,
                 """
-                class CommentedOut2Action {
+                class CommentedOutController {
                     // private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
                     /* private SecurityInfoManager other = SpringUtils.getBean(SecurityInfoManager.class); */
                 }
@@ -343,4 +384,54 @@ class CdsTransferInjectionRegressionTest {
         }
         return count;
     }
+
+    /** Keeps the values of one request, which its form allows. */
+    @PageController
+    private static class PerRequest {
+        String patient;
+    }
+
+    @PageController
+    @Scope(ConfigurableBeanFactory.SCOPE_SINGLETON)
+    private static class PerRequestButShared {
+        final String patient;
+
+        PerRequestButShared() {
+            this("FAKE-1");
+        }
+
+        PerRequestButShared(String patient) {
+            this.patient = patient;
+        }
+    }
+
+    @Controller
+    private static class Shared {
+        final String title = "FAKE title";
+    }
+
+    private abstract static class Base {
+        String message;
+    }
+
+    @Controller
+    @Scope(ConfigurableBeanFactory.SCOPE_SINGLETON)
+    private static class SharedWithState extends Base {
+        final String title;
+        String patient;
+
+        SharedWithState() {
+            this("FAKE title");
+        }
+
+        SharedWithState(String title) {
+            this.title = title;
+        }
+    }
+
+    private static class OfNoForm {}
+
+    @PageController
+    @Controller
+    private static class OfBothForms {}
 }

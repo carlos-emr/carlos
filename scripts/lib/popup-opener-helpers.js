@@ -4,10 +4,10 @@
  *
  * WHY THESE EXIST. A popup can call its opener only while both remain in one
  * browsing-context group. CrossOriginOpenerPolicyFilter supplies same-origin on
- * every response, including static files, forwards, redirects and errors. The
- * old Struts result interceptor omitted those responses; a policy mismatch cut
- * window.opener, causing callbacks to throw or silently skip their update.
- * These checks preserve that contract across the whole navigation chain.
+ * every response, including static files, forwards, redirects and errors. One
+ * response with another policy cuts window.opener, and callbacks then throw or
+ * silently skip their update. These checks preserve that contract across the
+ * whole navigation chain.
  *
  * documentChain() records every top-level document response per page (status,
  * path, COOP value) so a failing pick can say WHICH hop lost the opener, and

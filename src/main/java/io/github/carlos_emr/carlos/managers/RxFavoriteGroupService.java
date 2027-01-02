@@ -45,6 +45,18 @@ public class RxFavoriteGroupService {
         return new View(List.copyOf(groups), List.copyOf(favorites));
     }
 
+    /**
+     * Makes one change for a submitted form. The one-time token of the form learns within the transaction that
+     * something is stored, so that it stays valid if everything is rolled back.
+     *
+     * @param storageStarted runs before anything is written
+     * @param change         calls one of the methods below
+     */
+    public void store(Runnable storageStarted, Runnable change) {
+        storageStarted.run();
+        change.run();
+    }
+
     public void create(String provider, String name) {
         requireProvider(provider);
         // Serialize group creation for this provider, including creation of the first group.

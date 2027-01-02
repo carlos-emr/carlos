@@ -8,7 +8,7 @@
  * an immunization > the add form (AddPreventionData.jsp) > Save.
  *
  * Each rendering of the form carries its own one-time submission token (carlosPreventionSubmission),
- * and AddPrevention2Action answers a repeat of the same rendering from the first save's outcome.
+ * and PreventionRecordController answers a repeat of the same rendering from the first save's outcome.
  * Asserted:
  *   1. The form renders a token. A double click on Save stores exactly one prevention, and the popup
  *      ends on the close page as a single click does.
@@ -49,10 +49,9 @@ async function fillEditor(editor, date, comment) {
 async function formBody(editor) {
   return editor.evaluate((name) => {
     const form = document.querySelector(`form input[name="${name}"]`).form;
-    const save = form.querySelector('input[type="submit"][name="action"]');
+    const save = form.querySelector('#savePrevention');
     const data = new FormData(form, save);
-    // form.action would be the Save button: it is an input named "action", which shadows the property.
-    return { action: new URL(form.getAttribute('action'), document.baseURI).href, body: new URLSearchParams(data).toString() };
+    return { action: form.action, body: new URLSearchParams(data).toString() };
   }, TOKEN);
 }
 
@@ -90,7 +89,7 @@ async function workflow(s) {
     });
     const closed = editor.waitForEvent('close', { timeout: 30000 });
     try {
-      await editor.locator('input[type="submit"][name="action"]').first().dblclick({ noWaitAfter: true, timeout: 8000 });
+      await editor.locator('#savePrevention').dblclick({ noWaitAfter: true, timeout: 8000 });
     } catch (error) {
       // Only the popup closing or navigating under the second click is expected; anything else fails.
       if (!/closed|detached|destroyed|navigat|Target page/i.test(error.message)) throw error;
@@ -109,7 +108,7 @@ async function workflow(s) {
     const token = await editor.locator(`input[name="${TOKEN}"]`).inputValue();
     h.assert(token && token !== firstToken, 'The reopened form reused the earlier submission token');
     await fillEditor(editor, '2026-02-04', `${marker}-again`);
-    await editor.locator('input[type="submit"][name="action"]').first().click({ noWaitAfter: true });
+    await editor.locator('#savePrevention').click({ noWaitAfter: true });
     const count = await settledCount(sql, onDate('2026-02-04'), { min: 1 });
     h.assert(count === 1, `The intentional second add stored ${count} preventions`);
     h.assert(Number(sql.value(owned)) === 2, 'The chart does not carry both intended preventions');

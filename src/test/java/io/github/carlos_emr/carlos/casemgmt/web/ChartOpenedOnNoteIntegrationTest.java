@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -12,9 +13,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -34,9 +33,16 @@ import io.github.carlos_emr.carlos.commn.dao.CaseManagementTmpSaveDao;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.demographic.NamedPatientAccess;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.SelectedRoleAccess;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -44,8 +50,8 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -78,7 +84,7 @@ import org.springframework.web.util.UriComponentsBuilder;
  */
 @DisplayName("Chart opened, or loaded again, at an address that names a note")
 class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrationTest {
-    private static final String FORWARD = "/WEB-INF/jsp/casemgmt/forward.jsp";
+    private static final String FORWARD = "/casemgmt/ViewForward";
     private static final String PROVIDER = "999998";
     private static final String COLLEAGUE = "888888";
     private static final String PATIENT = "1001";
@@ -105,21 +111,30 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
     private SecurityInfoManager security;
     private LoggedInInfo login;
     private CarlosProperties properties;
-    private Map<String, Object> forms;
     private String program;
     private MockedStatic<CarlosProperties> configuration;
-    private MockedStatic<RoleCache> roles;
-    private MockedStatic<ProgramAccessCache> access;
+    private RoleCache roles;
+    private ProgramAccessCache access;
 
     /** The parameters of the chart's address, as the redirect after "Print &amp; Add to encounter note" writes them. */
     @BeforeAll
     static void readTheChartAddress() throws Exception {
-        try (JspRenderServer server = JspRenderServer.builder(directory).jsp(FORWARD).start()) {
-            JspRenderServer.RenderedPage page = server.request(FORWARD)
+        SecurityInfoManager chartSecurity = mock(SecurityInfoManager.class);
+        when(chartSecurity.hasPrivilege(any(), eq("_eChart"), eq(SecurityInfoManager.READ), any())).thenReturn(true);
+        when(chartSecurity.isAllowedAccessToPatientRecord(any(), eq(Integer.parseInt(PATIENT)))).thenReturn(true);
+        try (JspRenderServer server = JspRenderServer.builder(directory)
+                .controller(ChartWindowController.class, () -> new ChartWindowController(
+                        new NamedPatientAccess(chartSecurity), chartSecurity, mock(NoteBrowserViewModelAssembler.class),
+                        mock(SelectedRoleAccess.class), mock(DemographicManager.class), mock(ProgramManager2.class),
+                        mock(EchartCalculatorResolver.class), mock(EchartDisplayPreferenceResolver.class),
+                        mock(SystemPreferencesDao.class), mock(GroupNoteCopies.class)))
+                .grantRole("doctor", "x", chartSecurity)
+                .start()) {
+            JspRenderServer.RenderedPage page = server.open(FORWARD)
                     .parameter("demographicNo", PATIENT)
                     .parameter("providerNo", PROVIDER)
                     .parameter("noteId", NAMED)
-                    .render(forwarded -> { });
+                    .render(forwarded -> forwarded.getSession().setAttribute("userrole", "doctor"));
             assertThat(page.status()).as(page.toString()).isEqualTo(302);
             address = UriComponentsBuilder.fromUri(URI.create(page.header("Location").orElseThrow())).build().getQueryParams();
         }
@@ -135,7 +150,7 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
         member.setProgramId(Long.valueOf(PROGRAM));
         ProgramProviderDAO memberships = mock(ProgramProviderDAO.class);
         when(memberships.getProgramProviderByProviderProgramId(PROVIDER, Long.valueOf(PROGRAM))).thenReturn(List.of(member));
-        manager = new CaseManagementManagerImpl();
+        manager = org.mockito.Mockito.spy(new CaseManagementManagerImpl());
         manager.setCaseManagementNoteDAO(caseManagementNoteDAO);
         manager.setCaseManagementTmpSaveDao(drafts);
         manager.setProgramProviderDao(memberships);
@@ -143,19 +158,21 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
         manager.setAdmissionManager(mock(AdmissionManager.class));
         ReflectionTestUtils.setField(manager, "casemgmtNoteLockDao", locks);
 
-        properties = spy(CarlosProperties.getInstance());
+        properties = org.mockito.Mockito.spy(CarlosProperties.getInstance());
         doReturn(false).when(properties).isFacilityFilteringEnabled();
         doReturn(true).when(properties).isPropertyActive("encounter.empty_new_note");
         configuration = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS);
         configuration.when(CarlosProperties::getInstance).thenReturn(properties);
-        roles = mockStatic(RoleCache.class);
-        roles.when(() -> RoleCache.getRole(Long.parseLong(READABLE_ROLE))).thenReturn(role(801L, "FAKE readable"));
-        roles.when(() -> RoleCache.getRole(Long.parseLong(HIDDEN_ROLE))).thenReturn(role(802L, "FAKE hidden"));
+        roles = mock(RoleCache.class);
+        when(roles.getRole(Long.parseLong(READABLE_ROLE))).thenReturn(role(801L, "FAKE readable"));
+        when(roles.getRole(Long.parseLong(HIDDEN_ROLE))).thenReturn(role(802L, "FAKE hidden"));
         ProgramAccess allowed = new ProgramAccess();
         allowed.setAllRoles(true);
-        access = mockStatic(ProgramAccessCache.class);
-        access.when(() -> ProgramAccessCache.getAccessMap(Long.valueOf(PROGRAM)))
+        access = mock(ProgramAccessCache.class);
+        when(access.getAccessMap(Long.valueOf(PROGRAM)))
                 .thenReturn(Map.of("read fake readable notes", allowed));
+        manager.setRoleCache(roles);
+        manager.setProgramAccessCache(access);
 
         login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
@@ -166,14 +183,11 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
         session.setAttribute("user", PROVIDER);
         session.setAttribute("userrole", "doctor");
         LoggedInInfo.setLoggedInInfoIntoSession(session, login);
-        forms = new HashMap<>();
         useProgram(PROGRAM);
     }
 
     @AfterEach
     void restoreTheConfiguration() {
-        if (access != null) access.close();
-        if (roles != null) roles.close();
         if (configuration != null) configuration.close();
     }
 
@@ -352,10 +366,11 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
         storeDraft(null, "FAKE words");
         String noteId = "missing".equals(named) ? "2147483000" : refused.getId().toString();
 
-        assertThat(edit(chartRequest(noteId))).isEqualTo("none");
+        assertThat(edit(chartRequest(noteId))).isNull();
 
         assertThat(response.getStatus()).isEqualTo(status);
-        assertThat(forms).isEmpty();
+        assertThat(Collections.list(session.getAttributeNames()))
+                .noneMatch(name -> name.startsWith("caseManagementEntryForm"));
     }
 
     /** What the open chart sends for a note chosen in it names that very version, whatever is newer or unsaved. */
@@ -367,7 +382,7 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
         MockHttpServletRequest chosen = request(older.getId().toString());
         chosen.setParameter("forceNote", "true");
 
-        assertThat(edit(chosen)).isEqualTo("view");
+        assertThat(edit(chosen)).isEqualTo("casemgmt/CaseManagementEntry");
 
         assertOpened(openedEditor(), older);
         assertNoDraft();
@@ -407,13 +422,12 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
         assertThat(request.getAttribute("outdatedDraftText")).isNull();
     }
 
-    /** The request encounterLayout.js posts when the page is loaded: the parameters of its address, and what to do. */
+    /** The request encounterLayout.js posts when the page is loaded: the parameters of its address, and the note. */
     private MockHttpServletRequest chartRequest(String noteId) {
         MockHttpServletRequest chart = request(noteId);
         address.forEach((name, values) -> {
             if (values.getFirst() != null) chart.setParameter(name, values.toArray(String[]::new));
         });
-        chart.setParameter("method", "edit");
         chart.setParameter("noteId", noteId);
         return chart;
     }
@@ -438,31 +452,24 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
     }
 
     private CaseManagementEntryFormBean openChartOn(CaseManagementNote named) throws Exception {
-        assertThat(edit(chartRequest(named.getId().toString()))).isEqualTo("list");
+        assertThat(edit(chartRequest(named.getId().toString()))).isEqualTo("forward:/CaseManagementView");
         return openedEditor();
     }
 
     private CaseManagementEntryFormBean openedEditor() {
-        return (CaseManagementEntryFormBean) forms.get(ChartProgramContext.formKey(request, PATIENT));
+        return (CaseManagementEntryFormBean) session.getAttribute(ChartProgramContext.formKey(request, PATIENT));
     }
 
     private String edit(MockHttpServletRequest chart) throws Exception {
         request = chart;
         response = new MockHttpServletResponse();
-        CaseManagementEntry2Action action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
-        action.request = request;
-        action.response = response;
-        action.caseManagementMgr = manager;
-        action.withSession(forms);
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", locks);
-        ReflectionTestUtils.setField(action, "securityInfoManager", security);
-        doReturn("FAKE-Last, FAKE-First").when(action).getDemoName(anyString());
-        doReturn("40").when(action).getDemoAge(anyString());
-        doReturn("1986-01-01").when(action).getDemoDOB(anyString());
-        // The issue list of the page is built by the other action; the note and its text are not.
-        try (var _ = mockConstruction(CaseManagementView2Action.class)) {
-            return action.edit();
-        }
+        // The issue list of the page has tests of its own; the note and its text are not built there.
+        doReturn("FAKE-Last, FAKE-First").when(manager).getDemoName(anyString());
+        doReturn("40").when(manager).getDemoAge(anyString());
+        doReturn("1986-01-01").when(manager).getDemoDOB(anyString());
+        CaseManagementEntryController action = newController(CaseManagementEntryController.class, manager, locks, security,
+                mock(CaseManagementIssueListLoader.class));
+        return action.edit(request, response);
     }
 
     private void useProgram(String program) {

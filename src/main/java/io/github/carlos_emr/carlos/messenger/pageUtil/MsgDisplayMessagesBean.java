@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.commn.model.MessageList;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.commn.model.OscarCommLocations;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.messenger.data.MsgDisplayMessage;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -86,7 +85,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *             modern service-oriented architecture.
  * @version 1.0
  * @since 2003
- * @see MsgDisplayMessages2Action
+ * @see MessageListController
  * @see MessageListDao
  * @see MessageTblDao
  */
@@ -230,9 +229,8 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      *
      * @return String the current location ID
      */
-    public String getCurrentLocationId() {
+    public String getCurrentLocationId(OscarCommLocationsDao oscarCommLocationsDao) {
         if ("0".equals(currentLocationId)) {
-            OscarCommLocationsDao oscarCommLocationsDao = SpringUtils.getBean(OscarCommLocationsDao.class);
             List<OscarCommLocations> oscarCommLocations = oscarCommLocationsDao.findByCurrent1(1);
             Integer oscarCommLocationsID = null;
 
@@ -262,11 +260,15 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      * <p>Calls getMessageIDs() and getInfo() to populate all vectors
      * with message headers for the current provider.</p>
      *
+     * @param oscarCommLocationsDao OscarCommLocationsDao used to resolve the current clinic location
+     * @param messageListDao        MessageListDao used to query message list entries
+     * @param messageTblDao         MessageTblDao used to load message headers
      * @return Vector<String> containing the message IDs for display
      */
-    public Vector<String> getMessageid() {
-        getMessageIDs();
-        getInfo();
+    public Vector<String> getMessageid(OscarCommLocationsDao oscarCommLocationsDao,
+            MessageListDao messageListDao, MessageTblDao messageTblDao) {
+        getMessageIDs(oscarCommLocationsDao, messageListDao);
+        getInfo(messageTblDao);
 
         return this.messageid;
     }
@@ -276,12 +278,17 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      * 
      * <p>Retrieves deleted messages and establishes the deleted inbox view.</p>
      * 
+     * @param oscarCommLocationsDao OscarCommLocationsDao used to resolve the current clinic location
+     * @param messageListDao        MessageListDao used to query deleted message list entries
+     * @param messageTblDao         MessageTblDao used to load message headers
+     * @param formsDao              FormsDao used to execute the deleted inbox query
      * @return Vector<String> containing deleted message IDs
      */
-    public Vector<String> getDelMessageid() {
-        getDeletedMessageIDs();
-        getInfo();
-        estDeletedInbox();
+    public Vector<String> getDelMessageid(OscarCommLocationsDao oscarCommLocationsDao,
+            MessageListDao messageListDao, MessageTblDao messageTblDao, FormsDao formsDao) {
+        getDeletedMessageIDs(oscarCommLocationsDao, messageListDao);
+        getInfo(messageTblDao);
+        estDeletedInbox(oscarCommLocationsDao, formsDao);
         return this.messageid;
     }
 
@@ -290,11 +297,15 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      * 
      * <p>Retrieves sent messages and establishes the sent items view.</p>
      * 
+     * @param oscarCommLocationsDao OscarCommLocationsDao used to resolve the current clinic location
+     * @param messageTblDao         MessageTblDao used to query sent messages
+     * @param formsDao              FormsDao used to execute the sent items query
      * @return Vector<String> containing sent message IDs
      */
-    public Vector<String> getSentMessageid() {
-        getSentMessageIDs();
-        estSentItemsInbox();
+    public Vector<String> getSentMessageid(OscarCommLocationsDao oscarCommLocationsDao,
+            MessageTblDao messageTblDao, FormsDao formsDao) {
+        getSentMessageIDs(oscarCommLocationsDao, messageTblDao);
+        estSentItemsInbox(oscarCommLocationsDao, formsDao);
         return this.messageid;
     }
 
@@ -313,12 +324,16 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      * <p>Lazily initializes the vectors if not already populated by calling
      * getMessageIDs() and getInfo().</p>
      *
+     * @param oscarCommLocationsDao OscarCommLocationsDao used to resolve the current clinic location
+     * @param messageListDao        MessageListDao used to query message list entries
+     * @param messageTblDao         MessageTblDao used to load message headers
      * @return Vector<String> containing status strings ("read", "new", or "del")
      */
-    public Vector<String> getStatus() {
+    public Vector<String> getStatus(OscarCommLocationsDao oscarCommLocationsDao,
+            MessageListDao messageListDao, MessageTblDao messageTblDao) {
         if (status == null) {
-            getMessageIDs();
-            getInfo();
+            getMessageIDs(oscarCommLocationsDao, messageListDao);
+            getInfo(messageTblDao);
         }
         return this.status;
     }
@@ -337,12 +352,16 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      * 
      * <p>Lazily initializes the vectors if not already populated.</p>
      *
+     * @param oscarCommLocationsDao OscarCommLocationsDao used to resolve the current clinic location
+     * @param messageListDao        MessageListDao used to query message list entries
+     * @param messageTblDao         MessageTblDao used to load message headers
      * @return Vector<String> containing formatted date strings
      */
-    public Vector<String> getDate() {
+    public Vector<String> getDate(OscarCommLocationsDao oscarCommLocationsDao,
+            MessageListDao messageListDao, MessageTblDao messageTblDao) {
         if (date == null) {
-            getMessageIDs();
-            getInfo();
+            getMessageIDs(oscarCommLocationsDao, messageListDao);
+            getInfo(messageTblDao);
         }
         return this.date;
     }
@@ -361,12 +380,16 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      * 
      * <p>Lazily initializes the vectors if not already populated.</p>
      *
+     * @param oscarCommLocationsDao OscarCommLocationsDao used to resolve the current clinic location
+     * @param messageListDao        MessageListDao used to query message list entries
+     * @param messageTblDao         MessageTblDao used to load message headers
      * @return Vector<String> containing sender names
      */
-    public Vector<String> getSentby() {
+    public Vector<String> getSentby(OscarCommLocationsDao oscarCommLocationsDao,
+            MessageListDao messageListDao, MessageTblDao messageTblDao) {
         if (sentby == null) {
-            getMessageIDs();
-            getInfo();
+            getMessageIDs(oscarCommLocationsDao, messageListDao);
+            getInfo(messageTblDao);
         }
         return this.sentby;
     }
@@ -385,12 +408,16 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      * 
      * <p>Lazily initializes the vectors if not already populated.</p>
      *
+     * @param oscarCommLocationsDao OscarCommLocationsDao used to resolve the current clinic location
+     * @param messageListDao        MessageListDao used to query message list entries
+     * @param messageTblDao         MessageTblDao used to load message headers
      * @return Vector<String> containing message subjects
      */
-    public Vector<String> getSubject() {
+    public Vector<String> getSubject(OscarCommLocationsDao oscarCommLocationsDao,
+            MessageListDao messageListDao, MessageTblDao messageTblDao) {
         if (subject == null) {
-            getMessageIDs();
-            getInfo();
+            getMessageIDs(oscarCommLocationsDao, messageListDao);
+            getInfo(messageTblDao);
         }
         return this.subject;
     }
@@ -424,7 +451,7 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      * <p>The method filters out deleted messages and only retrieves messages
      * for the current location ID.</p>
      */
-    void getMessageIDs() {
+    void getMessageIDs(OscarCommLocationsDao oscarCommLocationsDao, MessageListDao dao) {
         String providerNo = this.getProviderNo();
 
         messageid = new Vector<String>();
@@ -432,8 +459,7 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
         messagePosition = new Vector<String>();
         int index = 0;
 
-        MessageListDao dao = SpringUtils.getBean(MessageListDao.class);
-        for (MessageList ml : dao.findByProviderNoAndLocationNo(providerNo, ConversionUtils.fromIntString(getCurrentLocationId()))) {
+        for (MessageList ml : dao.findByProviderNoAndLocationNo(providerNo, ConversionUtils.fromIntString(getCurrentLocationId(oscarCommLocationsDao)))) {
             messagePosition.add(Integer.toString(index));
             messageid.add("" + ml.getMessage());
             status.add(ml.getStatus());
@@ -462,7 +488,7 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      */
     public String getOrderBy(String order) {
         String orderBy = null;
-        if (order == null) {
+        if (order == null || order.isEmpty()) {
             orderBy = " m.messageid desc";
         } else {
             String desc = "";
@@ -480,9 +506,10 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
 
             orderBy = orderTable.get(order);
             if (orderBy == null) {
-                orderBy = "message";
+                orderBy = " m.messageid desc";
+            } else {
+                orderBy += desc + ", m.messageid desc";
             }
-            orderBy += desc + ", m.messageid desc";
         }
         MiscUtils.getLogger().debug("order " + order + " orderby " + orderBy);
         return orderBy;
@@ -495,7 +522,7 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      * type. Parsing the text {@code "null"} threw inside the row loop, and the list stopped at that
      * message, so every later message in the Inbox, Deleted and patient lists was hidden (#6934,
      * {@code BUG-D14-08}). A message without a readable type is listed as an ordinary message,
-     * the same value the message view gives it ({@code MsgViewMessage2Action}).
+     * the same value the message view gives it ({@code MsgDisplayMessage.of}).
      *
      * @param raw the column value as the native query returned it, possibly {@code null}
      * @return the message type, or {@code 0} when the row has none
@@ -531,13 +558,16 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      * Supports pagination with 25 messages per page and custom ordering.
      * Also applies any active search filters.</p>
      * 
-     * @param orderby String the field to order results by
-     * @param page int the page number (1-based)
+     * @param oscarCommLocationsDao OscarCommLocationsDao used to resolve the current clinic location
+     * @param formsDao              FormsDao used to execute the inbox query
+     * @param orderby               String the field to order results by
+     * @param page                  int the page number (1-based)
      * @return Vector<MsgDisplayMessage> collection of messages for display
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public Vector<MsgDisplayMessage> estInbox(String orderby, int page) {
+    public Vector<MsgDisplayMessage> estInbox(OscarCommLocationsDao oscarCommLocationsDao,
+            FormsDao dao, String orderby, int page) {
         String providerNo = this.getProviderNo();
         Vector<MsgDisplayMessage> msg = new Vector<MsgDisplayMessage>();
 
@@ -564,7 +594,7 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
             // Build parameters map
             Map<String, Object> params = new HashMap<>();
             params.put("providerNo", providerNo);
-            params.put("remoteLocation", getCurrentLocationId());
+            params.put("remoteLocation", getCurrentLocationId(oscarCommLocationsDao));
             params.put("offset", fromRecordNum);
             params.put("limit", recordsToDisplay);
 
@@ -573,7 +603,6 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
                 params.put("filterParam", "%" + filter + "%");
             }
 
-            FormsDao dao = SpringUtils.getBean(FormsDao.class);
             for (Object[] o : dao.runParameterizedNativeQuery(sql, params)) {
                 String demographic_no = String.valueOf(o[1]);
                 String message = String.valueOf(o[2]);
@@ -625,10 +654,11 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      * <p>Convenience method that calls estDemographicInbox with null ordering
      * and demographic number.</p>
      * 
+     * @param formsDao FormsDao used to execute the demographic inbox query
      * @return Vector<MsgDisplayMessage> collection of messages
      */
-    public Vector<MsgDisplayMessage> estDemographicInbox() {
-        return estDemographicInbox(null, null);
+    public Vector<MsgDisplayMessage> estDemographicInbox(FormsDao formsDao) {
+        return estDemographicInbox(formsDao, null, null);
     }
 
     /**
@@ -637,11 +667,12 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      * <p>Retrieves all messages linked to a specific patient demographic.
      * Used to display messages associated with a patient's medical record.</p>
      * 
-     * @param orderby String the field to order results by
+     * @param dao            FormsDao used to execute the demographic inbox query
+     * @param orderby        String the field to order results by
      * @param demographic_no String the patient's demographic number
      * @return Vector<MsgDisplayMessage> collection of messages for the demographic
      */
-    public Vector<MsgDisplayMessage> estDemographicInbox(String orderby, String demographic_no) {
+    public Vector<MsgDisplayMessage> estDemographicInbox(FormsDao dao, String orderby, String demographic_no) {
         Vector<MsgDisplayMessage> msg = new Vector<MsgDisplayMessage>();
         int index = 0;
 
@@ -665,7 +696,6 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
                 params.put("filterParam", "%" + filter + "%");
             }
 
-            FormsDao dao = SpringUtils.getBean(FormsDao.class);
             List<Object[]> os = dao.runParameterizedNativeQuery(sql, params);
             for (Object[] o : os) {
                 String demo_no = String.valueOf(o[1]);
@@ -721,15 +751,37 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
     }
 
     /**
+     * The number of the message at a place in the list that {@link #estDemographicInbox(FormsDao, String, String)} makes.
+     *
+     * @param dao            FormsDao used to execute the lookup query
+     * @param orderby        String the field the list is ordered by
+     * @param demographic_no String the patient whose messages are listed
+     * @param position       int the place, counted from 0
+     * @return Integer the message, or {@code null} if the list ends before this place
+     */
+    public Integer findInDemographicInbox(FormsDao dao, String orderby, String demographic_no, int position) {
+        String sql = "select map.messageID is null as isnull, m.messageid "
+                + "from messagetbl m, msgDemoMap map where map.demographic_no = :demographicNo "
+                + "and m.messageid = map.messageID order by "
+                + getOrderBy(demographicInboxOrder(orderby)) + " limit :position, 1";
+        List<Object[]> found = dao.runParameterizedNativeQuery(sql,
+                Map.<String, Object>of("demographicNo", demographic_no, "position", position));
+        return found.isEmpty() ? null : ((Number) found.get(0)[1]).intValue();
+    }
+
+    /**
      * Establishes the deleted inbox view with default parameters.
      * 
      * <p>Convenience method that calls estDeletedInbox with default ordering
      * and first page.</p>
      * 
+     * @param oscarCommLocationsDao OscarCommLocationsDao used to resolve the current clinic location
+     * @param formsDao              FormsDao used to execute the deleted inbox query
      * @return Vector<MsgDisplayMessage> collection of deleted messages
      */
-    public Vector<MsgDisplayMessage> estDeletedInbox() {
-        return estDeletedInbox(null, 1);
+    public Vector<MsgDisplayMessage> estDeletedInbox(OscarCommLocationsDao oscarCommLocationsDao,
+            FormsDao formsDao) {
+        return estDeletedInbox(oscarCommLocationsDao, formsDao, null, 1);
     }
 
     /**
@@ -738,14 +790,16 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      * <p>Counts messages for the current provider and location,
      * applying any active filters.</p>
      * 
-     * @param type int the message type to count
+     * @param oscarCommLocationsDao OscarCommLocationsDao used to resolve the current clinic location
+     * @param messageListDao        MessageListDao used to count matching messages
+     * @param type                  int the message type to count
      * @return int the total number of messages
      */
-    public int getTotalMessages(int type) {
+    public int getTotalMessages(OscarCommLocationsDao oscarCommLocationsDao,
+            MessageListDao messageListDao, int type) {
         String providerNo = this.getProviderNo();
-        MessageListDao messageListDao = SpringUtils.getBean(MessageListDao.class);
 
-        int total = messageListDao.messagesTotal(type, providerNo, Integer.parseInt(getCurrentLocationId()), filter);
+        int total = messageListDao.messagesTotal(type, providerNo, Integer.parseInt(getCurrentLocationId(oscarCommLocationsDao)), filter);
 
         return total;
     }
@@ -757,11 +811,14 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      * filters for messages with 'del' status. Supports pagination with
      * 25 messages per page.</p>
      * 
-     * @param orderby String the field to order results by
-     * @param page int the page number (1-based)
+     * @param oscarCommLocationsDao OscarCommLocationsDao used to resolve the current clinic location
+     * @param dao                   FormsDao used to execute the deleted inbox query
+     * @param orderby               String the field to order results by
+     * @param page                  int the page number (1-based)
      * @return Vector<MsgDisplayMessage> collection of deleted messages
      */
-    public Vector<MsgDisplayMessage> estDeletedInbox(String orderby, int page) {
+    public Vector<MsgDisplayMessage> estDeletedInbox(OscarCommLocationsDao oscarCommLocationsDao,
+            FormsDao dao, String orderby, int page) {
 
         String providerNo = this.getProviderNo();
         Vector<MsgDisplayMessage> msg = new Vector<MsgDisplayMessage>();
@@ -790,7 +847,7 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
             // Build parameters map
             Map<String, Object> params = new HashMap<>();
             params.put("providerNo", providerNo);
-            params.put("remoteLocation", getCurrentLocationId());
+            params.put("remoteLocation", getCurrentLocationId(oscarCommLocationsDao));
             params.put("offset", fromRecordNum);
             params.put("limit", recordsToDisplay);
 
@@ -799,7 +856,6 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
                 params.put("filterParam", "%" + filter + "%");
             }
 
-            FormsDao dao = SpringUtils.getBean(FormsDao.class);
             for (Object[] o : dao.runParameterizedNativeQuery(sql, params)) {
                 String demographic_no = String.valueOf(o[1]);
                 String message = String.valueOf(o[2]);
@@ -854,13 +910,12 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      * <p>Similar to getMessageIDs() but filters for messages with 'del' status.
      * Populates the messageid, status, and messagePosition vectors.</p>
      */
-    void getDeletedMessageIDs() {
+    void getDeletedMessageIDs(OscarCommLocationsDao oscarCommLocationsDao, MessageListDao dao) {
         String providerNo = this.getProviderNo();
         messageid = new Vector<String>();
         status = new Vector<String>();
         try {
-            MessageListDao dao = SpringUtils.getBean(MessageListDao.class);
-            for (MessageList ml : dao.findByProviderNoAndLocationNo(providerNo, ConversionUtils.fromIntString(getCurrentLocationId()))) {
+            for (MessageList ml : dao.findByProviderNoAndLocationNo(providerNo, ConversionUtils.fromIntString(getCurrentLocationId(oscarCommLocationsDao)))) {
                 messageid.add("" + ml.getMessage());
                 status.add("deleted");
             }
@@ -880,7 +935,7 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      * provider. Populates the messageid, status, and messagePosition vectors
      * with sent messages.</p>
      */
-    void getSentMessageIDs() {
+    void getSentMessageIDs(OscarCommLocationsDao oscarCommLocationsDao, MessageTblDao dao) {
         String providerNo = this.getProviderNo();
 
         messageid = new Vector<String>();
@@ -890,9 +945,7 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
         ime = new Vector<String>();
         subject = new Vector<String>();
 
-        MessageTblDao dao = SpringUtils.getBean(MessageTblDao.class);
-
-        for (MessageTbl m : dao.findByProviderAndSendBy(providerNo, ConversionUtils.fromIntString(getCurrentLocationId()))) {
+        for (MessageTbl m : dao.findByProviderAndSendBy(providerNo, ConversionUtils.fromIntString(getCurrentLocationId(oscarCommLocationsDao)))) {
             messageid.add("" + m.getId());
             status.add("sent");
             sentby.add(m.getSentBy());
@@ -905,10 +958,13 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
     /**
      * Establishes sent items view with default parameters.
      * 
+     * @param oscarCommLocationsDao OscarCommLocationsDao used to resolve the current clinic location
+     * @param formsDao              FormsDao used to execute the sent items query
      * @return Vector<MsgDisplayMessage> collection of sent messages
      */
-    public Vector<MsgDisplayMessage> estSentItemsInbox() {
-        return estSentItemsInbox(null, 1);
+    public Vector<MsgDisplayMessage> estSentItemsInbox(OscarCommLocationsDao oscarCommLocationsDao,
+            FormsDao formsDao) {
+        return estSentItemsInbox(oscarCommLocationsDao, formsDao, null, 1);
     }
 
     /**
@@ -917,11 +973,14 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      * <p>Retrieves messages sent by the current provider. Supports pagination
      * with 25 messages per page and custom ordering.</p>
      * 
-     * @param orderby String the field to order results by  
-     * @param page int the page number (1-based)
+     * @param oscarCommLocationsDao OscarCommLocationsDao used to resolve the current clinic location
+     * @param dao                   FormsDao used to execute the sent items query
+     * @param orderby               String the field to order results by  
+     * @param page                  int the page number (1-based)
      * @return Vector<MsgDisplayMessage> collection of sent messages
      */
-    public Vector<MsgDisplayMessage> estSentItemsInbox(String orderby, int page) {
+    public Vector<MsgDisplayMessage> estSentItemsInbox(OscarCommLocationsDao oscarCommLocationsDao,
+            FormsDao dao, String orderby, int page) {
 
         String providerNo = this.getProviderNo();
         Vector<MsgDisplayMessage> msg = new Vector<MsgDisplayMessage>();
@@ -947,7 +1006,7 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
             // Build parameters map
             java.util.Map<String, Object> params = new java.util.HashMap<>();
             params.put("providerNo", providerNo);
-            params.put("sentByLocation", getCurrentLocationId());
+            params.put("sentByLocation", getCurrentLocationId(oscarCommLocationsDao));
             params.put("offset", fromRecordNum);
             params.put("limit", recordsToDisplay);
 
@@ -956,7 +1015,6 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
                 params.put("filterParam", "%" + filter + "%");
             }
 
-            FormsDao dao = SpringUtils.getBean(FormsDao.class);
             for (Object[] o : dao.runParameterizedNativeQuery(sql, params)) {
                 String demographic_no = String.valueOf(o[1]);
                 String status = String.valueOf(o[2]);
@@ -1016,7 +1074,7 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      * <p>This method is typically called after getMessageIDs() to fill in the
      * message details for display.</p>
      */
-    void getInfo() {
+    void getInfo(MessageTblDao dao) {
 
         sentby = new Vector<String>();
         date = new Vector<String>();
@@ -1031,7 +1089,6 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
                 ids.add(ConversionUtils.fromIntString(i));
             }
 
-            MessageTblDao dao = SpringUtils.getBean(MessageTblDao.class);
             for (MessageTbl m : dao.findByIds(ids)) {
                 sentby.add(m.getSentBy());
                 date.add(ConversionUtils.toDateString(m.getDate()));

@@ -105,6 +105,7 @@ class ReportingServiceEndpointTest extends CarlosRestTestBase {
         injectDependency(service, "demographicSetsManager", mockDemographicSetsManager);
         injectDependency(service, "demographicManager", mockDemographicManager);
         injectDependency(service, "eformReportToolManager", mockEformReportToolManager);
+        injectDependency(service, "eformDao", org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.EFormDao.class));
         injectDependency(service, "preventionReportDao", mockPreventionReportDao);
         return service;
     }

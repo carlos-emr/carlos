@@ -24,19 +24,19 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import io.github.carlos_emr.carlos.commn.dao.Billing3rdPartyAddressDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.Billing3rdPartyAddress;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.OnAddEdit3rdAddr2Action;
-import io.github.carlos_emr.carlos.billings.ca.on.web.OnThirdPartyAddressEdit2Action;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillToAddressController;
+import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnThirdPartyAddressEditViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.on.web.ThirdPartyAddressController;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnThirdPartyAddressEditViewModel;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.ui.ConcurrentModel;
+import java.util.Objects;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
@@ -44,33 +44,36 @@ abstract class ThirdPartyAddressFormPhoneTestBase {
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/");
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final Billing3rdPartyAddressDao dao = mock(Billing3rdPartyAddressDao.class);
-    private final BillingThirdPartyService service = new BillingThirdPartyService(null, dao, null, null);
+    private final BillingThirdPartyService service = new BillingThirdPartyService(null, dao, null, null,
+            mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+            mock(org.springframework.transaction.PlatformTransactionManager.class));
+    private OnThirdPartyAddressEditViewModel shown;
+
     protected abstract boolean bc();
 
-    private void submit(String telephone, boolean editing) throws Exception {
-        request.setParameter("submit", "Save"); request.setParameter("company_name", "FAKE Company");
+    private void submit(String telephone, boolean editing) {
+        request.setParameter("company_name", "FAKE Company");
         request.setParameter("attention", "FAKE Attention");
         request.setParameter("telephone", telephone);
-        request.setParameter("action", (editing ? "edit" : "add") + "FAKE Company");
-        if (editing && request.getParameter("id") == null) request.setParameter("id", "37");
-        var security = mock(SecurityInfoManager.class);
-        var actor = mock(LoggedInInfo.class);
-        when(security.hasPrivilege(eq(actor), eq("_billing"), eq("w"), (String) isNull())).thenReturn(true);
-        try (var servlet = mockStatic(ServletActionContext.class); var sessions = mockStatic(LoggedInInfo.class);
-             var spring = mockStatic(SpringUtils.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            spring.when(() -> SpringUtils.getBean(BillingThirdPartyService.class)).thenReturn(service);
-            if (bc()) new OnAddEdit3rdAddr2Action().execute();
-            else new OnThirdPartyAddressEdit2Action(security, service).execute();
+        var editor = new OnThirdPartyAddressEditViewModelAssembler(service);
+        var page = new ConcurrentModel();
+        int id = Integer.parseInt(Objects.requireNonNullElse(request.getParameter("id"), "37"));
+        if (bc()) {
+            var controller = new BillToAddressController(service, editor,
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcThirdPartyAddressSearchViewModelAssembler.class));
+            if (editing) controller.saveAddress(id, "FAKE Company", request, response, page);
+            else controller.addAddress("FAKE Company", request, response, page);
+        } else {
+            var controller = new ThirdPartyAddressController(service, editor, null);
+            if (editing) controller.saveAddress(id, "FAKE Company", request, response, page);
+            else controller.addAddress("FAKE Company", request, response, page);
         }
+        shown = (OnThirdPartyAddressEditViewModel) page.getAttribute("addrModel");
     }
 
     @ParameterizedTest
     @CsvSource({"6045550100,+16045550100", "(604) 555-0100,+16045550100", "1-604-555-0100 x22,+16045550100;ext=22"})
-    void shouldSaveTheStoredForm_forEachUsualStyle(String typed, String stored) throws Exception {
+    void shouldSaveTheStoredForm_forEachUsualStyle(String typed, String stored) {
         var row = new Billing3rdPartyAddress();
         ReflectionTestUtils.setField(row, "id", 37);
         when(dao.find(37)).thenReturn(row);
@@ -80,32 +83,30 @@ abstract class ThirdPartyAddressFormPhoneTestBase {
     }
 
     @Test
-    void shouldAcknowledgeSavedAddress_whenImportedIdIsNegative() throws Exception {
+    void shouldAcknowledgeSavedAddress_whenImportedIdIsNegative() {
         var row = new Billing3rdPartyAddress();
         ReflectionTestUtils.setField(row, "id", -37);
         when(dao.find(-37)).thenReturn(row);
         request.setParameter("id", "-37");
         submit("416-555-0100", true);
         verify(dao).merge(row);
-        var model = (OnThirdPartyAddressEditViewModel) request.getAttribute("addrModel");
-        assertThat(model.getAction()).isEqualTo("search");
+        assertThat(shown.getSearchedName()).isNull();
     }
 
     @Test
-    void shouldRefuseAndSaveNothing_whenAChangedValueIsNotANumber() throws Exception {
+    void shouldRefuseAndSaveNothing_whenAChangedValueIsNotANumber() {
         submit("604-555-0100 (mom)", false);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("phoneFormErrors").toString()).contains("telephone");
-        var model = (OnThirdPartyAddressEditViewModel) request.getAttribute("addrModel");
-        assertThat(model.getAttention()).isEqualTo("FAKE Attention");
-        assertThat(model.getTelephone()).isEqualTo("604-555-0100 (mom)");
-        assertThat(model.getAction()).isEqualTo("addFAKE Company");
+        assertThat(shown.getAttention()).isEqualTo("FAKE Attention");
+        assertThat(shown.getTelephone()).isEqualTo("604-555-0100 (mom)");
+        assertThat(shown.getSearchedName()).isEqualTo("FAKE Company");
         verify(dao, never()).persist(any());
         verify(dao, never()).merge(any());
     }
 
     @Test
-    void shouldInsertEmptyStrings_whenNewAddressContactFieldsAreBlank() throws Exception {
+    void shouldInsertEmptyStrings_whenNewAddressContactFieldsAreBlank() {
         doAnswer(write -> {
             var row = write.getArgument(0, Billing3rdPartyAddress.class);
             ReflectionTestUtils.setField(row, "id", 38);
@@ -120,7 +121,7 @@ abstract class ThirdPartyAddressFormPhoneTestBase {
     }
 
     @Test
-    void shouldWriteNoContactField_whenNoneWasChanged() throws Exception {
+    void shouldWriteNoContactField_whenNoneWasChanged() {
         var row = spy(new Billing3rdPartyAddress());
         ReflectionTestUtils.setField(row, "id", 37);
         ReflectionTestUtils.setField(row, "telephone", "legacy");

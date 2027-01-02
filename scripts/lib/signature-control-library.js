@@ -31,7 +31,7 @@ function renderSignatureControl(contextPath, { notShown, notAdded }) {
     // Only the tags that print nothing: a message without var= would write text into the script.
     .replace(/<fmt:(?:setLocale|setBundle)\b[^>]*\/>/g, '')
     .replace(/<fmt:message\b[^>]*\bvar="[^"]+"[^>]*\/>/g, '')
-    .replace(/<c:if\s+test="\$\{(?:not empty requestScope\.bundleLocale|requestScope\.eformSignatureEnabled)\}">/g, '')
+    .replace(/<c:if\s+test="\$\{(?:not empty page\.locale|page\.enabled)\}">/g, '')
     .replace(/<\/c:if>/g, '')
     .replaceAll('${carlos:forJavaScript(signatureNotShownNote)}', notShown)
     .replaceAll('${carlos:forJavaScript(signatureNotAddedNote)}', notAdded);

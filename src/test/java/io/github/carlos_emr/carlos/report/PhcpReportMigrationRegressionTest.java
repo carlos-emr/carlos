@@ -34,6 +34,8 @@ class PhcpReportMigrationRegressionTest {
             "V1.0.7__restore_phcp_diagnosis_groups.sql");
     private static final Path REPORT = Path.of("src", "main", "webapp", "WEB-INF", "jsp",
             "report", "reportonbilledphcp.jsp");
+    private static final Path ASSEMBLER = Path.of("src", "main", "java", "io", "github",
+            "carlos_emr", "carlos", "report", "gate", "BilledPhcpReportViewModelAssembler.java");
 
     @Test
     @DisplayName("should create and seed the PHCP diagnosis grouping lookup")
@@ -63,19 +65,22 @@ class PhcpReportMigrationRegressionTest {
     void shouldRenderDiagnosisSearchesSafelyAndFailVisibly() throws IOException {
         String report = Files.readString(REPORT, StandardCharsets.UTF_8);
         String normalizedReport = report.replaceAll("\\s+", " ").trim();
+        String assembler = Files.readString(ASSEMBLER, StandardCharsets.UTF_8);
 
         assertThat(normalizedReport)
-                .contains("<%@ page errorPage=\"/WEB-INF/jsp/error/errorpage.jsp\" buffer=\"64kb\" %>")
-                .contains("reportDao.categories()")
-                .contains("propCatCode.containsKey(serviceCode)")
-                .doesNotContain("Integer.parseInt(serviceCode)")
-                .contains("only unmapped diagnoses are gold")
-                .contains("<carlos:encode value='<%= curCatName %>' context=\"html\"/>")
-                .contains("getProperty(\"providerNo\", \"\") %>' context=\"htmlAttribute\"/>")
-                .contains("getProperty(\"lastName\", \"\") %>' context=\"html\"/>")
+                .contains("errorPage=\"/WEB-INF/jsp/error/errorpage.jsp\" buffer=\"64kb\"")
+                .contains("<carlos:scriptPolicy/>")
+                .contains("<carlos:encode value=\"${row.categoryLabel}\"/>")
+                .contains("value=\"${carlos:forHtmlAttribute(provider.providerNo)}\"")
+                .contains("<carlos:encode value=\"${provider.displayName}\"/>")
                 .doesNotContain("<td colspan=\"24\"><%= curCatName %>")
-                .doesNotContain("<option value=\"<%=((Properties)VEC_PROVIDER")
                 .doesNotContain("catch (Exception e)")
                 .doesNotContain("request.getRequestDispatcher(\"/WEB-INF/jsp/error/errorpage.jsp\")");
+        assertThat(assembler)
+                .contains("reportDao.categories()")
+                .contains("categoryByCode.get(code.code())")
+                .doesNotContain("Integer.parseInt(serviceCode)")
+                .contains("only unmapped diagnoses are gold")
+                .doesNotContain("catch (Exception e)");
     }
 }

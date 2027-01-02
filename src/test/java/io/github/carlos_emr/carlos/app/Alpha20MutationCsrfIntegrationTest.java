@@ -11,15 +11,16 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * Uses the shipped configuration and real CSRF validator/filter before the action boundary.
+ * Uses the shipped configuration and the real CSRF validator and filter in front of the controllers.
  *
  * @since 2026-10-17
  */
 @Tag("integration") @Tag("security")
 class Alpha20MutationCsrfIntegrationTest {
     @ParameterizedTest
-    @ValueSource(strings={"/report/ViewReportonbilledvisitprovider","/admin/UpdateDemographicProvider","/CaseManagementEntry",
-            "/billing/CA/BC/SaveBilling", "/billing/CA/BC/UpdateBilling", "/report/ViewReportdaysheet"})
+    @ValueSource(strings={"/report/ProviderRoleUpdate","/report/ProviderRoleAdd","/admin/UpdateDemographicProviderMrp","/CaseManagementEntry",
+            "/billing/CA/BC/SaveBilling", "/billing/CA/BC/SaveBillingAddAnother", "/billing/CA/BC/SaveBillingPrintReceipt",
+            "/billing/CA/BC/UpdateBilling", "/report/ReportDaySheetAcknowledge"})
     void shouldRejectMissingAndWrongTokensButAllowValidPost(String path) throws Exception {
         try (CsrfGuardFixture fixture = CsrfGuardFixture.loadShippedConfiguration()) {
             runAgainstShippedGuard(fixture.guard(), path);

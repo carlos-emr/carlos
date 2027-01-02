@@ -44,9 +44,9 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 /**
  * Stores Ministry (MOH) return files in the document directory and copies them to the MOH
  * inbox without ever overwriting a stored file. Shared by the MCEDT download
- * ({@code Download2Action}), the RA upload
- * ({@code DocumentUploadServlet}) and the billing report upload
- * ({@code BillingDocumentErrorReportUpload2Action}), because both write into
+ * ({@code DownloadController}), the RA upload
+ * ({@code RaUploadImportService}) and the billing report upload
+ * ({@code MohReportImportService}), because both write into
  * {@code DOCUMENT_DIR}, which also holds patient documents and stored RA files, and into
  * {@code ONEDT_INBOX}, which the MOH files page imports from by name.
  *

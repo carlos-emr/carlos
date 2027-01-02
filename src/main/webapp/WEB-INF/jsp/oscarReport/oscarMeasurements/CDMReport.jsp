@@ -28,67 +28,34 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%@ page import="java.util.*" %>
-<%
-    GregorianCalendar now = new GregorianCalendar();
-    int curYear = now.get(Calendar.YEAR);
-    int curMonth = (now.get(Calendar.MONTH) + 1);
-    int curDay = now.get(Calendar.DAY_OF_MONTH);
-    String today = now.get(Calendar.YEAR) + "-" + (now.get(Calendar.MONTH) + 1) + "-" + now.get(Calendar.DATE);
-    //String xml_vdate=request.getParameter("xml_vdate") == null?"":request.getParameter("xml_vdate");
-%>
-
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="global.btnPrint" var="printLabel"/>
+<fmt:message key="global.btnClose" var="closeLabel"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title><c:if test="${not empty title}">
-            ${carlos:forHtml(title)}
-        </c:if></title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+        <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
+        <title><c:if test="${not empty title}">${carlos:forHtml(title)}</c:if></title>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/share/css/extractedFromPages.css" media="all"/>
+        <carlos:stylesheet href="/encounter/encounterStyles.css"/>
+        <carlos:stylesheet href="/css/report/cdmReport.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/report/cdmReport.js" defer="defer"/>
     </head>
-    <link rel="stylesheet" type="text/css"
-          href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
-    <body topmargin="0" leftmargin="0" vlink="#0000FF"
-          onload="window.focus();">
-    <% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><%= error %></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
+    <body topmargin="0" leftmargin="0" vlink="#0000FF" data-start="cdm.focus-window">
+    <c:if test="${not empty actionErrors}">
+        <div class="action-errors">
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+        </div>
+    </c:if>
     <table class="MainTable" id="scrollNumber1" name="encounterTable">
         <tr class="MainTableTopRow">
             <td class="MainTableTopRowLeftColumn"><fmt:message key="oscarReport.CDMReport.msgReport"/></td>
@@ -97,7 +64,7 @@
                     <tr>
                         <td><fmt:message key="oscarReport.CDMReport.msgTitle"/>: ${carlos:forHtml(CDMGroup)}</td>
                         <td></td>
-                        <td style="text-align: right"><%@ include file="/WEB-INF/jsp/includes/about-license-links.jspf" %></td>
+                        <td class="cdm-text-right"><%@ include file="/WEB-INF/jsp/includes/about-license-links.jspf" %></td>
                     </tr>
                 </table>
             </td>
@@ -105,54 +72,50 @@
         <tr>
             <td class="MainTableLeftColumn">&nbsp;</td>
             <td class="MainTableRightColumn">
-                <table border=0 cellspacing=4 width=900>
+                <table border="0" cellspacing="4" width="900">
                     <tr>
                         <td>
                             <table>
-                                <tr>
-                                    <td>
                                 <tr>
                                     <th align="left" class="subTitles" width="600"><c:if test="${not empty title}">
                                         ${carlos:forHtml(title)}
                                     </c:if></th>
                                 </tr>
                                 <c:if test="${not empty headings}">
-                                <tr>
-                                    <c:forEach var="hd" items="${headings}">
-                                        <td>${carlos:forHtml(hd)}</td>
-                                    </c:forEach>
-                                </tr>
+                                    <tr>
+                                        <c:forEach var="hd" items="${headings}">
+                                            <td>${carlos:forHtml(hd)}</td>
+                                        </c:forEach>
+                                    </tr>
                                 </c:if>
                                 <c:if test="${not empty messages}">
-                                <c:forEach var="msg" items="${messages}">
-                                <tr>
-                                    <td>${carlos:forHtml(msg)}</td>
-                                </tr>
-                                </c:forEach>
+                                    <c:forEach var="msg" items="${messages}">
+                                        <tr>
+                                            <td>${carlos:forHtml(msg)}</td>
+                                        </tr>
+                                    </c:forEach>
                                 </c:if>
+                            </table>
                         </td>
                     </tr>
                 </table>
             </td>
         </tr>
-    </table>
-    </td>
-    </tr>
-    <tr>
-        <td class="MainTableBottomRowLeftColumn"></td>
-        <td class="MainTableBottomRowRightColumn">
-            <table>
-                <tr>
-                    <td><input type="button" name="Button"
-                               value="<fmt:message key="global.btnPrint"/>"
-                               onClick="window.print()"></td>
-                    <td><input type="button" name="Button"
-                               value="<fmt:message key="global.btnClose"/>"
-                               onClick="window.close()"></td>
-                </tr>
-            </table>
-        </td>
-    </tr>
+        <tr>
+            <td class="MainTableBottomRowLeftColumn"></td>
+            <td class="MainTableBottomRowRightColumn">
+                <table>
+                    <tr>
+                        <td><input type="button" name="Button"
+                                   value="${carlos:forHtmlAttribute(printLabel)}"
+                                   data-on-click="print-page"/></td>
+                        <td><input type="button" name="Button"
+                                   value="${carlos:forHtmlAttribute(closeLabel)}"
+                                   data-on-click="close-window"/></td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
     </table>
     </body>
 </html>

@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdProfileConfigDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdUaoAuthorityDao;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdVerifiedTokens;
+import io.github.carlos_emr.carlos.integration.oneid.filter.SessionCreationForbiddenRequestWrapper;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAuthAttempt;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdBrowserGrant;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
@@ -746,7 +747,9 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
         req.setCookies(new Cookie(OneIdCorrelationCookie.cookieName(DEPLOY_ID, attemptHex8), corrVal));
 
         MockHttpServletResponse resp = new MockHttpServletResponse();
-        OneIdAuthorizationFlowService.CallbackOutcome out = flowService.handleCallback(req, resp, "127.0.0.1");
+        // As the boundary filter hands it on: whoever asks this request for a session gets an exception.
+        OneIdAuthorizationFlowService.CallbackOutcome out = flowService.handleCallback(
+                new SessionCreationForbiddenRequestWrapper(req), resp, "127.0.0.1");
 
         assertThat(out.success()).isTrue();
         assertThat(out.redirectPath()).startsWith("/carlos/oneId/callbackContinue?ct=");

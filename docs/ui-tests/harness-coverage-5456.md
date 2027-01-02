@@ -297,7 +297,7 @@ CA bundles to absolute paths before building and mounting them. Focused tests
 exercise these refusal boundaries and cancellation during final shutdown.
 
 The image-upload collision comment identifies a remaining **product limitation**:
-`ImageUpload2Action` opens destinations with replacement semantics. The harness's
+`ImageUploadController` opens destinations with replacement semantics. The harness's
 random run marker and preflight existence check do not provide atomic no-replace
 semantics against a concurrent writer. Reserving a normal file would still allow
 that endpoint to truncate it and can cause the native image-manager workflow to

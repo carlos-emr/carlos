@@ -1,0 +1,65 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+td {
+    font-size: small;
+}
+
+.bordered {
+    border: 1px solid #B0B0B0;
+    border-collapse: collapse;
+    padding-left: 5px;
+    padding-right: 5px;
+}
+
+.fieldnote-warning-row {
+    background-color: #FFFF00;
+}
+
+.fieldnote-normal-row {
+    background-color: #FFFFFF;
+}
+
+.fieldnote-filter-row {
+    background-color: #F2F2F2;
+}
+
+.fieldnote-submit-btn {
+    font-weight: bold;
+    font-size: large;
+}
+
+.fieldnote-close-btn {
+    font-size: x-small;
+    padding: 0;
+}
+
+.fieldnote-hidden {
+    display: none;
+}
+
+.fieldnote-section-heading {
+    text-decoration: underline;
+    font-size: large;
+}
+
+.fieldnote-muted {
+    color: #707070;
+}
+
+.fieldnote-domain-heading {
+    font-weight: bold;
+}
+
+.fieldnote-note-row {
+    background-color: #F2F2F2;
+}
+
+.fieldnote-select-header {
+    background-color: #CCCCFF;
+}
+
+.fieldnote-select-cell {
+    padding-left: 4px;
+}

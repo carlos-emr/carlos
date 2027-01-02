@@ -63,7 +63,6 @@ import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnInvoiceTotalsService;
 
 import io.github.carlos_emr.carlos.util.DateUtils;
@@ -161,18 +160,38 @@ public class PdfRecordPrinter {
 
     private PdfWriter writer;
 
-    private BillingONCHeader1Dao billingONCHeader1Dao = (BillingONCHeader1Dao) SpringUtils.getBean(BillingONCHeader1Dao.class);
-    private BillingONExtDao billingONExtDao = (BillingONExtDao) SpringUtils.getBean(BillingONExtDao.class);
-    private ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
-    private ClinicDAO clinicDao = (ClinicDAO) SpringUtils.getBean(ClinicDAO.class);
+    private final BillingONCHeader1Dao billingONCHeader1Dao;
+    private final BillingONExtDao billingONExtDao;
+    private final ProviderDao providerDao;
+    private final ClinicDAO clinicDao;
+    private final BillingOnInvoiceTotalsService billingOnInvoiceTotalsService;
+    private final EFormValueDao eFormValueDao;
 
     /**
      * Creates a new PDF record printer that writes to the given output stream.
      *
      * @param os OutputStream to write the generated PDF to
+     * @param billingONCHeader1Dao BillingONCHeader1Dao invoice header DAO
+     * @param billingONExtDao BillingONExtDao invoice extension DAO
+     * @param providerDao ProviderDao provider DAO
+     * @param clinicDao ClinicDAO clinic DAO
+     * @param billingOnInvoiceTotalsService BillingOnInvoiceTotalsService invoice totals service
+     * @param eFormValueDao EFormValueDao eForm value DAO
      */
-    public PdfRecordPrinter(OutputStream os) {
+    public PdfRecordPrinter(OutputStream os,
+                            BillingONCHeader1Dao billingONCHeader1Dao,
+                            BillingONExtDao billingONExtDao,
+                            ProviderDao providerDao,
+                            ClinicDAO clinicDao,
+                            BillingOnInvoiceTotalsService billingOnInvoiceTotalsService,
+                            EFormValueDao eFormValueDao) {
         this.os = os;
+        this.billingONCHeader1Dao = billingONCHeader1Dao;
+        this.billingONExtDao = billingONExtDao;
+        this.providerDao = providerDao;
+        this.clinicDao = clinicDao;
+        this.billingOnInvoiceTotalsService = billingOnInvoiceTotalsService;
+        this.eFormValueDao = eFormValueDao;
         formatter = new SimpleDateFormat("dd-MMM-yyyy");
 
         document = null;
@@ -419,6 +438,9 @@ public class PdfRecordPrinter {
 
                     APExecute apExe = new APExecute();
                     BillingONCHeader1 billingONCHeader1 = billingONCHeader1Dao.find(invoiceNo);
+                    if (billingONCHeader1 == null) {
+                        throw new InvoiceNotFoundException();
+                    }
 
                     for (JRParameter jrParam : jrParams) {
                         if (!jrParam.isSystemDefined()) {
@@ -427,7 +449,7 @@ public class PdfRecordPrinter {
                             if (paramName.equals("invoice_no")) {
                                 parameters.put(paramName, invoiceNo);
                             } else if (paramName.equals("balance_owing")) {
-                                var balance = SpringUtils.getBean(BillingOnInvoiceTotalsService.class).calculateBalanceOwing(invoiceNo);
+                                var balance = billingOnInvoiceTotalsService.calculateBalanceOwing(invoiceNo);
                                 parameters.put(paramName, balance == null ? "" : balance.toPlainString());
                             } else if (paramName.equals("clinic_logo")) {
                                 String imagePath = props.getProperty("clinic_logo", "");
@@ -940,8 +962,6 @@ public class PdfRecordPrinter {
     public void printDiagrams(List<EFormValue> diagrams) throws DocumentException {
         writer.setStrictImageSequence(true);
 
-        EFormValueDao eFormValueDao = (EFormValueDao) SpringUtils.getBean(EFormValueDao.class);
-
         if (diagrams.size() > 0) {
             Font obsfont = new Font(getBaseFont(), FONTSIZE, Font.UNDERLINE);
             Paragraph p = new Paragraph();
@@ -1022,5 +1042,18 @@ public class PdfRecordPrinter {
             }
         }
         return ref;
+    }
+
+    /**
+     * Raised when the requested billing invoice header does not exist.
+     *
+     * @since 2027-01-01
+     */
+    public static final class InvoiceNotFoundException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        public InvoiceNotFoundException() {
+            super("Billing invoice not found");
+        }
     }
 }

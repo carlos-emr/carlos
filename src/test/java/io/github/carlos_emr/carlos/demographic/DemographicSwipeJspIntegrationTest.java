@@ -80,10 +80,13 @@ class DemographicSwipeJspIntegrationTest {
         return server.render(PAGE, request -> {
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");
-            request.setAttribute("hcMagneticStripe", new HCMagneticStripe(
-                    "%b6100549267294685^FOX/AMANDA                ^1501799219800407DKJACOB10010101?5"));
+            HCMagneticStripe stripe = new HCMagneticStripe(
+                    "%b6100549267294685^FOX/AMANDA                ^1501799219800407DKJACOB10010101?5");
+            request.setAttribute("hcMagneticStripe", stripe);
             request.setAttribute("localCardCheck", false);
             request.setAttribute("validationResult", result);
+            request.setAttribute("card",
+                    io.github.carlos_emr.carlos.integration.mchcv.SwipeCardViewModel.of(stripe, result, false));
         }).assertOk().document();
     }
 }

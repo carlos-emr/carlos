@@ -44,15 +44,16 @@ function chart(changes = {}) {
   return { context, form, close: (event = { persisted: false }) => listeners.pagehide(event), sent };
 }
 
-const cleanups = async page => (await page.sent()).filter(beacon => beacon.fields.method === 'cleanup');
+const cleanups = async page => (await page.sent()).filter(beacon => beacon.url.startsWith('/carlos/CaseManagementEntryReleaseEditor?'));
 
 test('closing an unchanged chart releases its lock and its editor', async () => {
   const page = chart();
   page.close();
-  const url = '/carlos/CaseManagementEntry?chartContext=token-1';
   assert.deepEqual(await page.sent(), [
-    { url, fields: { method: 'releaseNoteLock', providerNo: '9', demographicNo: '123', noteId: '0', 'CSRF-TOKEN': 'FAKE+csrf' } },
-    { url, fields: { method: 'cleanup', demographicNo: '123', encounterDraftEditor: EDITOR, 'CSRF-TOKEN': 'FAKE+csrf' } },
+    { url: '/carlos/CaseManagementEntryReleaseNoteLock?chartContext=token-1',
+      fields: { providerNo: '9', demographicNo: '123', noteId: '0', 'CSRF-TOKEN': 'FAKE+csrf' } },
+    { url: '/carlos/CaseManagementEntryReleaseEditor?chartContext=token-1',
+      fields: { demographicNo: '123', encounterDraftEditor: EDITOR, 'CSRF-TOKEN': 'FAKE+csrf' } },
   ]);
 });
 

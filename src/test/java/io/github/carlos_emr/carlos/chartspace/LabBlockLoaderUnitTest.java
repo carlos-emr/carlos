@@ -38,7 +38,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayLabAction22Action.ServiceDateLoader;
+import io.github.carlos_emr.carlos.encounter.pageUtil.LabServiceDateLoader;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -105,7 +105,7 @@ class LabBlockLoaderUnitTest extends CarlosUnitTestBase {
         var reads = new LabBlockLoader.LegacyLabReads(null);
         var lab = hl7("5", "", "CHEM", "2020-03-04 10:00:00");
         var corrected = hl7("6", "", "CHEM", "2020-03-05 10:00:00");
-        try (var parsers = org.mockito.Mockito.mockConstruction(ServiceDateLoader.class, (parser, context) ->
+        try (var parsers = org.mockito.Mockito.mockConstruction(LabServiceDateLoader.class, (parser, context) ->
                 when(parser.determineResultDate(info)).thenReturn(context.getCount() == 1 ? null : new Date(context.getCount())))) {
             assertThat(reads.serviceDate(info, lab)).isEqualTo(lab.getDateObj());
             reads.serviceDate(info, lab).setTime(99);
@@ -162,7 +162,7 @@ class LabBlockLoaderUnitTest extends CarlosUnitTestBase {
         var lab = hl7("11", "FAKE CBC", "HEM", null);
         latest.add(lab);
         var reads = new LabBlockLoader.LegacyLabReads(null);
-        try (var parsers = org.mockito.Mockito.mockConstruction(ServiceDateLoader.class)) {
+        try (var parsers = org.mockito.Mockito.mockConstruction(LabServiceDateLoader.class)) {
             assertThat(reads.serviceDate(info, lab)).isNull();
             assertThat(reads.serviceDate(info, lab)).isNull();
             assertThat(parsers.constructed()).hasSize(2);

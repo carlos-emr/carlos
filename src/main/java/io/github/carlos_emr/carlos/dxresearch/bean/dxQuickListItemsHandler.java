@@ -29,94 +29,37 @@
 
 package io.github.carlos_emr.carlos.dxresearch.bean;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.Collection;
-import java.util.Date;
-import java.util.List;
+import java.util.Objects;
 import java.util.Vector;
 
-import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
-import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
-import io.github.carlos_emr.carlos.commn.dao.QuickListUserDao;
-import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
-import io.github.carlos_emr.carlos.commn.model.QuickListUser;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.dxresearch.util.dxResearchCodingSystem;
 
-public class dxQuickListItemsHandler {
+public class dxQuickListItemsHandler implements Serializable {
 
-    private QuickListUserDao dao = SpringUtils.getBean(QuickListUserDao.class);
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     Vector dxQuickListItemsVector = new Vector();
 
-    public dxQuickListItemsHandler(String quickListName, String providerNo) {
-        init(quickListName, providerNo);
+    public dxQuickListItemsHandler(QuickListDao dao, String quickListName) {
+        init(dao, quickListName);
     }
 
-    public dxQuickListItemsHandler(String quickListName) {
-        init(quickListName);
-    }
-
-    public boolean init(String quickListName, String providerNo) {
-        int ListNameLen = 10;
+    public boolean init(QuickListDao dao, String quickListName) {
+        Objects.requireNonNull(dao, "QuickListDao is required");
 
         dxResearchCodingSystem codingSys = new dxResearchCodingSystem();
         String[] codingSystems = codingSys.getCodingSystems();
         String codingSystem;
-        String name;
-
-        if (quickListName == null) {
-            quickListName = "";
-        }
-
-        if (quickListName.length() > ListNameLen) {
-            name = quickListName.substring(0, ListNameLen);
-        } else {
-            name = quickListName;
-        }
-
-        List<QuickListUser> results = dao.findByNameAndProviderNo(name, providerNo);
-        if (!results.isEmpty()) {
-            for (QuickListUser result : results) {
-                result.setLastUsed(new Date());
-                dao.merge(result);
-            }
-        } else {
-            QuickListUser q = new QuickListUser();
-            q.setQuickListName(name);
-            q.setProviderNo(providerNo);
-            q.setLastUsed(new Date());
-            dao.persist(q);
-        }
-
-        QuickListDao dao = SpringUtils.getBean(QuickListDao.class);
-        for (int idx = 0; idx < codingSystems.length; ++idx) {
-            codingSystem = codingSystems[idx];
-
-            for (Object[] o : dao.findResearchCodeAndCodingSystemDescriptionByCodingSystem(codingSystem, quickListName)) {
-                String dxResearchCode = String.valueOf(o[0]);
-                String description = String.valueOf(o[1]);
-                dxCodeSearchBean bean = new dxCodeSearchBean(description, dxResearchCode);
-                bean.setType(codingSystem);
-                dxQuickListItemsVector.add(bean);
-            }
-
-        }
-        return true;
-    }
-
-    public boolean init(String quickListName) {
-
-        dxResearchCodingSystem codingSys = new dxResearchCodingSystem();
-        String[] codingSystems = codingSys.getCodingSystems();
-        String codingSystem;
-        String sql;
 
         for (int idx = 0; idx < codingSystems.length; ++idx) {
             codingSystem = codingSystems[idx];
 
-            QuickListDao dao = SpringUtils.getBean(QuickListDao.class);
             for (Object[] o : dao.findResearchCodeAndCodingSystemDescriptionByCodingSystem(codingSystem, quickListName)) {
                 String dxResearchCode = String.valueOf(o[0]);
                 String description = String.valueOf(o[1]);
@@ -148,16 +91,6 @@ public class dxQuickListItemsHandler {
             }
         }
         return v;
-    }
-
-    public static void updatePatientCodeDesc(String type, String code, String desc) {
-        Class<?> daoClass = AbstractCodeSystemDao.getDaoName(AbstractCodeSystemDaoImpl.codingSystem.valueOf(type));
-        @SuppressWarnings("unchecked")
-        AbstractCodeSystemDao<AbstractCodeSystemModel<?>> csDao = (AbstractCodeSystemDao<AbstractCodeSystemModel<?>>) SpringUtils.getBean(daoClass);
-
-        AbstractCodeSystemModel<?> codingSystemEntity = csDao.findByCode(code);
-        codingSystemEntity.setDescription(desc);
-        csDao.merge(codingSystemEntity);
     }
 
 }

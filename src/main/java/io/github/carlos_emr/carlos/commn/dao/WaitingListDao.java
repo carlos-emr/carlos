@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
 
-import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.WaitingList;
 
 public interface WaitingListDao extends AbstractDao<WaitingList> {
@@ -51,11 +50,7 @@ public interface WaitingListDao extends AbstractDao<WaitingList> {
      */
     List<WaitingList> findByWaitingListIdForUpdate(Integer listId);
 
-    List<Appointment> findAppointmentFor(WaitingList waitingList);
-
     List<WaitingList> findByWaitingListIdAndDemographicId(Integer waitingListId, Integer demographicId);
-
-    Integer getMaxPosition(Integer listId);
 
     List<WaitingList> search_wlstatus(Integer demographicId);
 }

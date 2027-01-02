@@ -31,6 +31,8 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -57,20 +59,25 @@ class BcBillingPageLinksRegressionTest {
         return Files.readString(JSP_DIR.resolve(page), StandardCharsets.UTF_8);
     }
 
-    /** The stylesheet {@code <link>} tags of a page, read past any {@code <%= ... %>} inside them. */
+    /** The stylesheet {@code <link>} and {@code <carlos:stylesheet>} tags of a page, read past any {@code <%= ... %>} inside them. */
     private static List<String> stylesheetLinks(String page) {
         List<String> links = new ArrayList<>();
-        for (int start = page.indexOf("<link"); start >= 0; start = page.indexOf("<link", start + 1)) {
+        collectTags(page, "<link", true, links);
+        collectTags(page, "<carlos:stylesheet", false, links);
+        return links;
+    }
+
+    private static void collectTags(String page, String prefix, boolean requireStylesheetRel, List<String> links) {
+        for (int start = page.indexOf(prefix); start >= 0; start = page.indexOf(prefix, start + 1)) {
             int end = start;
             while (end < page.length() && page.charAt(end) != '>') {
                 end = page.startsWith("<%", end) ? page.indexOf("%>", end) + 2 : end + 1;
             }
             String tag = page.substring(start, Math.min(end + 1, page.length()));
-            if (tag.contains("rel=\"stylesheet\"")) {
+            if (!requireStylesheetRel || tag.contains("rel=\"stylesheet\"")) {
                 links.add(tag);
             }
         }
-        return links;
     }
 
     @Test
@@ -80,10 +87,8 @@ class BcBillingPageLinksRegressionTest {
         assertThat(page).contains("data-carlos-table").contains("data-page-size=\"0\"")
                 .contains("data-server-page-region").contains("/WEB-INF/jspf/server-table-page.jspf")
                 .doesNotContain("<display:table").doesNotContain("requestURI=");
-        // The view is still entered through its read-only action; the DAO bounds each page to fifty rows.
-        assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-billing.xml"), StandardCharsets.UTF_8))
-                .containsSubsequence("<action name=\"billing/CA/BC/supServiceCodeAssocAction\"",
-                        "/WEB-INF/jsp/billing/CA/BC/billingSVCTrayAssoc.jsp");
+        // The page is opened at an address that only reads; the DAO bounds each page to fifty rows.
+        assertThat(PageRoutes.of("/billing/CA/BC/supServiceCodeAssocAction").methods()).containsExactly("GET");
     }
 
     @ParameterizedTest
@@ -97,9 +102,17 @@ class BcBillingPageLinksRegressionTest {
             Matcher href = HREF.matcher(tag);
             assertThat(href.find()).as("%s: a stylesheet link without href", page).isTrue();
             String value = href.group(1);
-            assertThat(value).as("%s: a page-relative stylesheet resolves against the action's address", page)
-                    .startsWith(CONTEXT_PATH);
-            Path file = WEBAPP.resolve(value.substring(CONTEXT_PATH.length()).replaceFirst("^/", ""));
+            String relative;
+            if (tag.startsWith("<carlos:stylesheet")) {
+                assertThat(value).as("%s: a carlos:stylesheet href must start at the context root", page)
+                        .startsWith("/");
+                relative = value.substring(1);
+            } else {
+                assertThat(value).as("%s: a page-relative stylesheet resolves against the page's address", page)
+                        .startsWith(CONTEXT_PATH);
+                relative = value.substring(CONTEXT_PATH.length()).replaceFirst("^/", "");
+            }
+            Path file = WEBAPP.resolve(relative);
             assertThat(file).as("%s links %s", page, value).exists();
             links++;
         }

@@ -34,12 +34,9 @@
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
-<%-- Access is enforced by DisplayDashboard2Action (_dashboardDisplay read) before this view is forwarded to.
-     The former oscarSec block here redirected users who HELD _dashboardDisplay write (no reverse),
-     so it refused exactly the people the action had admitted. --%>
-
-<!DOCTYPE html >
-<html lang="">
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <meta charset="utf-8">
@@ -48,26 +45,19 @@
     <title>
         ${carlos:forHtml(dashboard.name)}
     </title>
-    <link rel="stylesheet" type="text/css"
-          href="${ pageContext.request.contextPath }/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
-    <link rel="stylesheet" type="text/css" href="${ pageContext.request.contextPath }/css/fontawesome-all.min.css"/>
-    <link rel="stylesheet" type="text/css" href="${ pageContext.request.contextPath }/web/css/Dashboard.css"/>
-    <script>var ctx = "${pageContext.request.contextPath}"</script>
-    <script type="text/javascript"
-            src="${ pageContext.request.contextPath }/library/dompurify/purify.min.js"></script>
-    <script type="text/javascript"
-            src="${ pageContext.request.contextPath }/library/jquery/jquery-3.7.1.min.js"></script>
-            <script src="${ pageContext.request.contextPath }/library/jquery/jquery-compat.js"></script>
-    <script type="text/javascript"
-            src="${ pageContext.request.contextPath }/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-    <script type="text/javascript"
-            src="${ pageContext.request.contextPath }/library/chartjs/chart.umd.min.js"></script>
-    <script src="${ pageContext.request.contextPath }/web/dashboard/display/dashboard-provider-context.js"></script>
-    <script type="text/javascript"
-            src="${ pageContext.request.contextPath }/web/dashboard/display/dashboardDisplayController.js"></script>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:stylesheet href="/web/css/Dashboard.css"/>
+    <carlos:script src="/library/dompurify/purify.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+    <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+    <carlos:script src="/library/chartjs/chart.umd.min.js" defer="defer"/>
+    <carlos:script src="/web/dashboard/display/dashboard-provider-context.js" defer="defer"/>
+    <carlos:script src="/web/dashboard/display/dashboardDisplayController.js" defer="defer"/>
 </head>
 
-<body>
+<body data-context-path="${pageContext.request.contextPath}">
 <%-- Required: clinicians without _dashboardChgUser have no provider-switcher <form>,
      so CSRFGuard would otherwise inject zero CSRF-TOKEN inputs and every drilldown,
      pie-chart click and refresh POST would fail with HTTP 403 (#6909, W3B-D17-01). --%>
@@ -91,12 +81,12 @@
                 </c:if>
                 <c:if test="${fn:length(providers) gt 0}">
                     <div class="dropdown">
-                        <form action="<%=request.getContextPath()%>/web/dashboard/display/DashboardDisplay?method=getDashboard&dashboardId=${ dashboard.id }"
+                        <form action="${pageContext.request.contextPath}/web/dashboard/display/DashboardDisplay?dashboardId=${carlos:forUriComponent(dashboard.id)}"
                               method="post">
                             <select id="providerNo" name="providerNo">
-                                <option value="${ preferredProvider.providerNo }">${carlos:forHtml(preferredProvider.fullName)}</option>
+                                <option value="${carlos:forHtmlAttribute(preferredProvider.providerNo)}">${carlos:forHtml(preferredProvider.fullName)}</option>
                                 <c:forEach items="${ providers }" var="provider">
-                                    <option value="${ provider.providerNo }">
+                                    <option value="${carlos:forHtmlAttribute(provider.providerNo)}">
                                         ${carlos:forHtml(provider.formattedName)}
                                     </option>
                                 </c:forEach>
@@ -111,14 +101,14 @@
                 <div class="col-md-6">
                     Last loaded:
                     ${carlos:forHtml(dashboard.lastChecked)}
-                    <a href="javascript:void(0)" title="refresh" class="reloadDashboardBtn"
-                       id="getDashboard_${ dashboard.id }">
+                    <button type="button" title="refresh" class="btn btn-link p-0 reloadDashboardBtn"
+                            id="getDashboard_${carlos:forHtmlAttribute(dashboard.id)}">
                         <span class="fa-solid fa-arrows-rotate"></span>
-                    </a>
+                    </button>
                 </div>
                 <div class="col-md-6">
-                    <a href="javascript:void(0)" title="Dashboard Manager" class="float-end dashboardManagerBtn"
-                       id="${ dashboard.id }">
+                    <a href="${pageContext.request.contextPath}/web/dashboard/admin/DashboardManager?dashboardId=${carlos:forUriComponent(dashboard.id)}"
+                       title="Dashboard Manager" class="float-end">
                         <span class="fa-solid fa-gear"></span>
                     </a>
                 </div>
@@ -150,7 +140,7 @@
 
                                     <div class="card-body row g-2 mx-0">
                                         <c:forEach items="${ indicatorPanel.indicatorIdList }" var="indicatorId">
-                                            <div class="col-12 col-sm-6 col-lg-3 indicatorWrapper" id="indicatorId_${ indicatorId }">
+                                            <div class="col-12 col-sm-6 col-lg-3 indicatorWrapper" id="indicatorId_${carlos:forHtmlAttribute(indicatorId)}">
                                                 <div>
                                                     <span class="fa-solid fa-arrows-rotate fa-spin"></span>
                                                     Loading...

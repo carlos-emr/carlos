@@ -32,6 +32,9 @@ package io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3;
 import java.sql.SQLException;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObrDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObxDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7OrcDao;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.Node;
@@ -73,11 +76,11 @@ public class PIDContainer extends Node {
 
     //This method calls the ORC.ToDatabase if the orc object is not null
     //Then calls the obr.ToDatabase method
-    public int ToDatabase(int parent) throws SQLException {
+    public int ToDatabase(int parent, Hl7OrcDao orcDao, Hl7ObrDao obrDao, Hl7ObxDao obxDao) throws SQLException {
         if (this.orc != null) {
-            this.orc.ToDatabase(parent);
+            this.orc.ToDatabase(parent, orcDao);
         }
-        this.obr.ToDatabase(parent);
+        this.obr.ToDatabase(parent, obrDao, obxDao);
         return 0;
     }
 

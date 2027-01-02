@@ -109,5 +109,7 @@ class CommonLabResultDataAcknowledgedSinceUnitTest extends CarlosUnitTestBase {
         registerMock(Hl7TextMessageDao.class, mock(Hl7TextMessageDao.class));
         registerMock(EFormDocsDao.class, mock(EFormDocsDao.class));
         registerMock(LabPatientPhysicianInfoDao.class, mock(LabPatientPhysicianInfoDao.class));
+        registerMock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class, mock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class));
+        registerMock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class, mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class));
     }
 }

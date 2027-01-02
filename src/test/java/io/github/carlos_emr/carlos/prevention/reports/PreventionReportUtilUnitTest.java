@@ -41,6 +41,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
@@ -67,16 +68,15 @@ class PreventionReportUtilUnitTest extends CarlosUnitTestBase {
     private static final Date IN_CURRENT_PERIOD = day(2025, 6, 15);
 
     private final LoggedInInfo loggedInInfo = new LoggedInInfo();
+    private DemographicManager demographicManager;
     private DemographicArchiveDao archiveDao;
     private Demographic current;
     private DemographicArchive archived;
 
     @BeforeEach
     void registerDependencies() {
-        // PreventionReportUtil looks both up through SpringUtils on each use, so the base class's
-        // per-test SpringUtils mock answers with these and nothing outlives the test.
-        DemographicManager demographicManager = createAndRegisterMock(DemographicManager.class);
-        archiveDao = createAndRegisterMock(DemographicArchiveDao.class);
+        demographicManager = mock(DemographicManager.class);
+        archiveDao = mock(DemographicArchiveDao.class);
 
         current = new Demographic();
         current.setRosterDate(day(2025, 2, 1));
@@ -101,21 +101,21 @@ class PreventionReportUtilUnitTest extends CarlosUnitTestBase {
     @DisplayName("should count the patient for the archived period's enrolled-to provider")
     void shouldCountArchivedEnrolledToProvider_whenTheRosterHasSinceMoved() {
         assertThat(PreventionReportUtil.wasEnrolledToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_ENROLLED_TO)).isTrue();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_ENROLLED_TO)).isTrue();
     }
 
     @Test
     @DisplayName("should not count the patient for today's enrolled-to provider in an archived period")
     void shouldNotCountCurrentEnrolledToProvider_forADateInTheArchivedPeriod() {
         assertThat(PreventionReportUtil.wasEnrolledToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, CURRENT_PROVIDER)).isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, CURRENT_PROVIDER)).isFalse();
     }
 
     @Test
     @DisplayName("should count the patient for the archived period's provider")
     void shouldCountArchivedProvider_whenThePatientHasSinceMoved() {
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_PROVIDER)).isTrue();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_PROVIDER)).isTrue();
     }
 
     @Test
@@ -123,11 +123,11 @@ class PreventionReportUtilUnitTest extends CarlosUnitTestBase {
     void shouldAcceptAnySelectedProvider_inThePeriodCoveringTheDate() {
         Set<String> selected = Set.of(CURRENT_PROVIDER, ARCHIVED_PROVIDER);
         assertThat(PreventionReportUtil.wasRosteredToAnyProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, selected)).isTrue();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, selected)).isTrue();
         assertThat(PreventionReportUtil.wasRosteredToAnyProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_CURRENT_PERIOD, selected)).isTrue();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_CURRENT_PERIOD, selected)).isTrue();
         assertThat(PreventionReportUtil.wasRosteredToAnyProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, Set.of())).isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, Set.of())).isFalse();
     }
 
     @Test
@@ -138,12 +138,12 @@ class PreventionReportUtilUnitTest extends CarlosUnitTestBase {
         archived.setProviderNo(null);
 
         assertThat(PreventionReportUtil.wasRosteredToAnyProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, Set.of(ARCHIVED_PROVIDER))).isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, Set.of(ARCHIVED_PROVIDER))).isFalse();
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, null)).isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, null)).isFalse();
         current.setLastUpdateDate(day(2025, 3, 1));
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_CURRENT_PERIOD, CURRENT_PROVIDER)).isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_CURRENT_PERIOD, CURRENT_PROVIDER)).isFalse();
     }
 
     @Test
@@ -156,13 +156,13 @@ class PreventionReportUtilUnitTest extends CarlosUnitTestBase {
         archived.setRosterTerminationDate(null);
 
         assertThat(PreventionReportUtil.wasRosteredToAnyProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, Set.of(ARCHIVED_PROVIDER))).isTrue();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, Set.of(ARCHIVED_PROVIDER))).isTrue();
         assertThat(PreventionReportUtil.wasRosteredToAnyProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, Set.of(CURRENT_PROVIDER))).isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, Set.of(CURRENT_PROVIDER))).isFalse();
         assertThat(PreventionReportUtil.wasRosteredToAnyProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, change, Set.of(CURRENT_PROVIDER))).isTrue();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, change, Set.of(CURRENT_PROVIDER))).isTrue();
         assertThat(PreventionReportUtil.wasRosteredToAnyProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, change, Set.of(ARCHIVED_PROVIDER))).isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, change, Set.of(ARCHIVED_PROVIDER))).isFalse();
     }
 
     @Test
@@ -175,23 +175,23 @@ class PreventionReportUtilUnitTest extends CarlosUnitTestBase {
         archived.setRosterTerminationDate(null);
 
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, CURRENT_PROVIDER)).isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, CURRENT_PROVIDER)).isFalse();
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_PROVIDER)).isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_PROVIDER)).isFalse();
 
         archived.setRosterTerminationDate(day(2024, 1, 1));
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, CURRENT_PROVIDER)).isTrue();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, CURRENT_PROVIDER)).isTrue();
 
         archived.setRosterTerminationDate(null);
         archived.setProviderNo(CURRENT_PROVIDER);
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, CURRENT_PROVIDER)).isTrue();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, CURRENT_PROVIDER)).isTrue();
 
         archived.setProviderNo(ARCHIVED_PROVIDER);
         archived.setLastUpdateDate(null);
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, CURRENT_PROVIDER)).isTrue();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, CURRENT_PROVIDER)).isTrue();
     }
 
     @Test
@@ -209,9 +209,9 @@ class PreventionReportUtilUnitTest extends CarlosUnitTestBase {
 
         // The archive ID orders archiving, not the unrecorded moment the provider changed.
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, CURRENT_PROVIDER)).isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, CURRENT_PROVIDER)).isFalse();
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_PROVIDER)).isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_PROVIDER)).isFalse();
     }
 
     @Test
@@ -232,11 +232,11 @@ class PreventionReportUtilUnitTest extends CarlosUnitTestBase {
         when(archiveDao.findByDemographicNo(DEMOGRAPHIC_NO)).thenReturn(List.of(archived, providerB));
 
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_PROVIDER)).as("A").isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_PROVIDER)).as("A").isFalse();
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, THIRD_PROVIDER)).as("B").isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, THIRD_PROVIDER)).as("B").isFalse();
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, day(2025, 6, 15), CURRENT_PROVIDER)).as("C after its stamped change").isTrue();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, day(2025, 6, 15), CURRENT_PROVIDER)).as("C after its stamped change").isTrue();
     }
 
     @Test
@@ -264,11 +264,11 @@ class PreventionReportUtilUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(undated, earlier, sameTimeOtherPeriod, archived));
 
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_PROVIDER)).isTrue();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_PROVIDER)).isTrue();
 
         archived.setRosterTerminationDate(day(2024, 1, 1));
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, THIRD_PROVIDER)).isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, THIRD_PROVIDER)).isFalse();
     }
 
     @Test
@@ -286,7 +286,7 @@ class PreventionReportUtilUnitTest extends CarlosUnitTestBase {
         when(archiveDao.findByDemographicNo(DEMOGRAPHIC_NO)).thenReturn(List.of(sameProvider, archived));
 
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_PROVIDER)).isTrue();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_PROVIDER)).isTrue();
     }
 
     @Test
@@ -296,13 +296,14 @@ class PreventionReportUtilUnitTest extends CarlosUnitTestBase {
         archived.setRosterTerminationDate(null);
 
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_PROVIDER)).isTrue();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_PROVIDER)).isTrue();
 
         var another = new DemographicArchive();
         another.setRosterDate(archived.getRosterDate());
         another.setProviderNo(CURRENT_PROVIDER);
         when(archiveDao.findByDemographicNo(DEMOGRAPHIC_NO)).thenReturn(List.of(archived, another));
-        assertThat(PreventionReportUtil.wasRosteredToAnyProvider(loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD,
+        assertThat(PreventionReportUtil.wasRosteredToAnyProvider(
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD,
                 Set.of(CURRENT_PROVIDER, ARCHIVED_PROVIDER))).isFalse();
     }
 
@@ -319,11 +320,11 @@ class PreventionReportUtilUnitTest extends CarlosUnitTestBase {
         when(archiveDao.findByDemographicNo(DEMOGRAPHIC_NO)).thenReturn(List.of(archived, later));
 
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_PROVIDER)).isTrue();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_PROVIDER)).isTrue();
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, THIRD_PROVIDER)).isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, THIRD_PROVIDER)).isFalse();
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, day(2024, 9, 1), THIRD_PROVIDER)).isTrue();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, day(2024, 9, 1), THIRD_PROVIDER)).isTrue();
     }
 
     @Test
@@ -333,7 +334,8 @@ class PreventionReportUtilUnitTest extends CarlosUnitTestBase {
         current.setLastUpdateDate(null);
         archived.setRosterTerminationDate(null);
 
-        assertThat(PreventionReportUtil.wasRosteredToAnyProvider(loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD,
+        assertThat(PreventionReportUtil.wasRosteredToAnyProvider(
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD,
                 Set.of(CURRENT_PROVIDER, ARCHIVED_PROVIDER))).isFalse();
     }
 
@@ -345,53 +347,56 @@ class PreventionReportUtilUnitTest extends CarlosUnitTestBase {
         when(archiveDao.findByDemographicNo(DEMOGRAPHIC_NO)).thenReturn(List.of());
 
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, CURRENT_PROVIDER)).isTrue();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, CURRENT_PROVIDER)).isTrue();
 
         archived.setLastUpdateDate(day(2024, 9, 1));
         archived.setRosterTerminationDate(null);
         when(archiveDao.findByDemographicNo(DEMOGRAPHIC_NO)).thenReturn(List.of(archived));
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, CURRENT_PROVIDER)).isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, CURRENT_PROVIDER)).isFalse();
     }
 
     @Test
     @DisplayName("should accept a recorded roster only within its dates")
     void shouldRespectRosterBounds_forCurrentAndArchivedRecords() {
         Date beforeRoster = day(2022, 6, 15);
-        assertThat(PreventionReportUtil.wasRostered(loggedInInfo, DEMOGRAPHIC_NO, IN_CURRENT_PERIOD)).isTrue();
-        assertThat(PreventionReportUtil.wasRostered(loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD)).isTrue();
-        assertThat(PreventionReportUtil.wasRostered(loggedInInfo, DEMOGRAPHIC_NO, beforeRoster)).isFalse();
+        assertThat(PreventionReportUtil.wasRostered(
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_CURRENT_PERIOD)).isTrue();
+        assertThat(PreventionReportUtil.wasRostered(
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD)).isTrue();
+        assertThat(PreventionReportUtil.wasRostered(
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, beforeRoster)).isFalse();
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, beforeRoster, CURRENT_PROVIDER)).isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, beforeRoster, CURRENT_PROVIDER)).isFalse();
         current.setLastUpdateDate(day(2022, 1, 1));
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, beforeRoster, CURRENT_PROVIDER)).isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, beforeRoster, CURRENT_PROVIDER)).isFalse();
     }
 
     @Test
     @DisplayName("should not count the patient for today's provider in an archived period")
     void shouldNotCountCurrentProvider_forADateInTheArchivedPeriod() {
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, CURRENT_PROVIDER)).isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, CURRENT_PROVIDER)).isFalse();
     }
 
     @Test
     @DisplayName("should read each check's own archived field")
     void shouldKeepEnrolledToAndProviderApart_forTheArchivedPeriod() {
         assertThat(PreventionReportUtil.wasEnrolledToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_PROVIDER)).isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_PROVIDER)).isFalse();
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_ENROLLED_TO)).isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_ARCHIVED_PERIOD, ARCHIVED_ENROLLED_TO)).isFalse();
     }
 
     @Test
     @DisplayName("should still use today's record for a date in the current roster period")
     void shouldCountCurrentProvider_forADateInTheCurrentPeriod() {
         assertThat(PreventionReportUtil.wasEnrolledToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_CURRENT_PERIOD, CURRENT_PROVIDER)).isTrue();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_CURRENT_PERIOD, CURRENT_PROVIDER)).isTrue();
         assertThat(PreventionReportUtil.wasRosteredToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_CURRENT_PERIOD, CURRENT_PROVIDER)).isTrue();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_CURRENT_PERIOD, CURRENT_PROVIDER)).isTrue();
         assertThat(PreventionReportUtil.wasEnrolledToThisProvider(
-                loggedInInfo, DEMOGRAPHIC_NO, IN_CURRENT_PERIOD, ARCHIVED_ENROLLED_TO)).isFalse();
+                demographicManager, archiveDao, loggedInInfo, DEMOGRAPHIC_NO, IN_CURRENT_PERIOD, ARCHIVED_ENROLLED_TO)).isFalse();
     }
 }

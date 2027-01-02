@@ -38,7 +38,7 @@ import java.util.*;
 
 /**
  * Reconciles an edit made in CARLOS to the document row of a report that came from an earlier
- * CDS import. The document edit page ({@code AddEditDocument2Action.editDocument},
+ * CDS import. The document edit page ({@code AddEditDocumentController.editDocument},
  * {@code EDocUtil.editDocumentSQL}) rewrites exactly the {@link #EDIT_PAGE_COLUMNS}: type,
  * class, subclass, description, source author and facility, the HTML ({@code ""}), responsible
  * provider, public flag, abnormal flag and received date on every save; the reviewer and review

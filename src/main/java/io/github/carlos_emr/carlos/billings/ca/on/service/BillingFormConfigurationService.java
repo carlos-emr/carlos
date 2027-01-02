@@ -38,20 +38,21 @@ import io.github.carlos_emr.carlos.commn.model.CtlBillingType;
 import io.github.carlos_emr.carlos.commn.model.CtlDiagCode;
 
 /**
- * Atomic boundary for the seven {@code Manage Billing Form / Location}
+ * Atomic boundary for the {@code Manage Billing Form / Location}
  * configuration mutations. Each method bundles the multi-row write under a
  * single {@code @Transactional} boundary so a mid-loop failure rolls every
  * write back rather than leaving the table inconsistent.
- *
- * <p>The actions still parse the request and build entity objects; this
- * service receives pre-built lists and delegates to the DAOs. Keeps web-
- * layer parsing out of the service while bounding writes atomically.</p>
  *
  * @since 2026-04-30
  */
 @Service
 @Transactional
 public class BillingFormConfigurationService {
+
+    /** What a new form starts with: it can be edited only if each of its groups has a service code. */
+    private static final String FIRST_SERVICE_CODE = "A007A";
+    private static final String FIRST_DIAGNOSIS = "000";
+    private static final String ACTIVE = "A";
 
     private final CtlBillingServiceDao ctlBillingServiceDao;
     private final CtlDiagCodeDao ctlDiagCodeDao;
@@ -72,9 +73,9 @@ public class BillingFormConfigurationService {
     }
 
     /**
-     * Action #1: Atomically remove every CtlBillingService + CtlDiagCode +
+     * Atomically remove every CtlBillingService + CtlDiagCode +
      * CtlBillingType row for the given service-type id. Mid-loop failure
-     * rolls back every prior remove. Used by ManageBillingFormDelete2Action.
+     * rolls back every prior remove.
      */
     public void deleteServiceTypeAndCascade(String typeid) {
         for (CtlBillingService b : ctlBillingServiceDao.findByServiceType(typeid)) {
@@ -87,9 +88,8 @@ public class BillingFormConfigurationService {
     }
 
     /**
-     * Action #2: Atomically replace every CtlBillingService row for the
-     * given service-type id with the supplied list. Used by
-     * ManageBillingFormService2Action.
+     * Atomically replace every CtlBillingService row for the
+     * given service-type id with the supplied list.
      */
     public void replaceServiceCodes(String typeid, List<CtlBillingService> replacement) {
         for (CtlBillingService b : ctlBillingServiceDao.findByServiceType(typeid)) {
@@ -101,9 +101,8 @@ public class BillingFormConfigurationService {
     }
 
     /**
-     * Action #3: Atomically replace every CtlDiagCode row for the given
-     * service-type id with the supplied list. Used by
-     * ManageBillingFormDiag2Action.
+     * Atomically replace every CtlDiagCode row for the given
+     * service-type id with the supplied list.
      */
     public void replaceDiagCodes(String typeid, List<CtlDiagCode> replacement) {
         for (CtlDiagCode d : ctlDiagCodeDao.findByServiceType(typeid)) {
@@ -115,8 +114,7 @@ public class BillingFormConfigurationService {
     }
 
     /**
-     * Action #4: Atomically persist a batch of premium service-code rows.
-     * Used by ManageBillingFormPremium2Action.
+     * Atomically persist a batch of premium service-code rows.
      */
     public void addPremiumServiceCodes(List<CtlBillingServicePremium> premiums) {
         for (CtlBillingServicePremium p : premiums) {
@@ -125,8 +123,8 @@ public class BillingFormConfigurationService {
     }
 
     /**
-     * Action #5: Atomically remove every premium row matching any of the
-     * given service codes. Used by ManageBillingFormPremiumDelete2Action.
+     * Atomically remove every premium row matching any of the
+     * given service codes.
      */
     public void removePremiumServiceCodes(List<String> serviceCodes) {
         for (String code : serviceCodes) {
@@ -137,25 +135,42 @@ public class BillingFormConfigurationService {
     }
 
     /**
-     * Action #6: Atomically add a new billing-form configuration: 3 service
-     * rows + 1 seed diagnostic-code row + (optionally) a billing-type row.
-     * Used by ManageBillingFormAdd2Action.
+     * Adds a form with one service code in each of its groups, one diagnosis and, unless it is "no", a type of bill.
+     *
+     * @return {@code false} if there is a form with this id already; nothing is changed then
      */
-    public void addBillingForm(List<CtlBillingService> services,
-                               CtlDiagCode seedDiagCode,
-                               CtlBillingType optionalBillingType) {
-        for (CtlBillingService cbs : services) {
-            ctlBillingServiceDao.persist(cbs);
+    public boolean add(String typeId, String name, List<String> groupNames, String billType) {
+        if (!ctlBillingServiceDao.findByServiceTypeId(typeId).isEmpty()) {
+            return false;
         }
-        ctlDiagCodeDao.persist(seedDiagCode);
-        if (optionalBillingType != null) {
-            ctlBillingTypeDao.persist(optionalBillingType);
+        int group = 0;
+        for (String groupName : groupNames) {
+            CtlBillingService service = new CtlBillingService();
+            service.setServiceTypeName(name);
+            service.setServiceType(typeId);
+            service.setServiceCode(FIRST_SERVICE_CODE);
+            service.setServiceGroupName(groupName);
+            service.setServiceGroup("Group" + ++group);
+            service.setStatus(ACTIVE);
+            service.setServiceOrder(1);
+            ctlBillingServiceDao.persist(service);
         }
+        CtlDiagCode diagnosis = new CtlDiagCode();
+        diagnosis.setServiceType(typeId);
+        diagnosis.setDiagnosticCode(FIRST_DIAGNOSIS);
+        diagnosis.setStatus(ACTIVE);
+        ctlDiagCodeDao.persist(diagnosis);
+        if (!"no".equals(billType)) {
+            CtlBillingType type = new CtlBillingType();
+            type.setId(typeId);
+            type.setBillType(billType);
+            ctlBillingTypeDao.persist(type);
+        }
+        return true;
     }
 
     /**
-     * Action #7: Atomically persist a batch of clinic-location rows. Used
-     * by ManageBillingLocationSave2Action.
+     * Atomically persist a batch of clinic-location rows.
      */
     public void saveLocations(List<ClinicLocation> locations) {
         for (ClinicLocation loc : locations) {
@@ -163,9 +178,13 @@ public class BillingFormConfigurationService {
         }
     }
 
+    public void deleteLocation(String locationNo) {
+        clinicLocationDao.removeByClinicLocationNo(locationNo);
+    }
+
     /**
-     * Action #8: Atomically update the bill-type association for a service
-     * type. Used by ManageBillingFormBillTypeSave2Action.
+     * Atomically update the bill-type association for a service
+     * type.
      *
      * @return {@code false} when an update was requested for a missing row
      */

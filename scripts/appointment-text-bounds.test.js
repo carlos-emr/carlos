@@ -2,6 +2,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {pageRoute}=require('./lib/page-routes');
 let DatabaseSync;
 try {
   ({ DatabaseSync } = require('node:sqlite'));
@@ -15,7 +16,7 @@ const fields=[['keyword',255],['reason',80],['notes',32768],['resources',255]];
 const payload=n=>{const prefix="O'Bé中文😀&amp;\"\\%41+;";return prefix+'x'.repeat(n-Array.from(prefix).length-1)+'Z';};
 function form(mode='ADDAPPT',overrides={},originals={}){
  const messages=[],focused=[];const controls=Object.fromEntries(fields.map(([name])=>[name,{value:overrides[name]??'short',dataset:Object.hasOwn(originals,name)?{appointmentOriginal:originals[name]}:{},focus(){focused.push(name);}}]));
- Object.assign(controls,{demographic_no:{value:''},displaymode:{value:''},printReceipt:{value:''}});
+ Object.assign(controls,{demographic_no:{value:''},printReceipt:{value:''}});
  const state={name:mode,dataset:{appointmentTooLong:'{0} exceeds maximum length {1}; entries kept',appointmentInvalid:'{0} has invalid Unicode; entries kept',appointmentName:'Name',appointmentReason:'Reason',appointmentNotes:'Notes',appointmentResources:'Resources'},elements:{namedItem:name=>controls[name]},...controls};
  return {state,controls,messages,focused,validate:()=>bounds.validate(state,text=>messages.push(text))};
 }
@@ -56,57 +57,67 @@ for(const [field] of fields)test(`invalid Unicode in ${field} is explicit and re
  for(const bad of ['\uD800','\uDC00']){const f=form('ADDAPPT',{[field]:'A'+bad+'Z'});assert.equal(f.validate(),false);assert.match(f.messages[0],/invalid Unicode/);assert.equal(f.controls[field].value,'A'+bad+'Z');}
 });
 const readJsp=name=>fs.readFileSync(path.join(process.env.APPOINTMENT_TEXT_JSP_ROOT||root,'src/main/webapp/WEB-INF/jsp/appointment',name),'utf8');
+const readJs=name=>fs.readFileSync(path.join(process.env.APPOINTMENT_TEXT_JSP_ROOT||root,'src/main/webapp/js/appointment',name),'utf8');
+const readAssembler=name=>fs.readFileSync(path.join(process.env.APPOINTMENT_TEXT_JSP_ROOT||root,'src/main/java/io/github/carlos_emr/carlos/appointment/web',name),'utf8');
 function handler(name,start,end,extra={}){
- const source=readJsp(name);const from=source.indexOf(`function ${start}(`),to=source.indexOf(`function ${end}(`,from);
+ const source=readJs(name);const from=source.indexOf(`function ${start}(`),to=source.indexOf(`function ${end}(`,from);
  assert(from>=0&&to>from);const context={...extra,CarlosAppointmentTextBounds:bounds};
- vm.runInNewContext(source.slice(from,to).replace(/<fmt:message key="[^"]+"\s*\/>/g,'Confirm'),context);
+ vm.runInNewContext(source.slice(from,to),context);
  return context[start];
 }
 test('native Add button refuses oversize visibly then accepts the corrected same form without clearing its state',()=>{
  const f=form('ADDAPPT',{resources:'R'.repeat(256)});let times=0;
- const onAdd=handler('addappointment.jsp','onAdd','setfocus',{document:{ADDAPPT:f.state},showJSAlert:text=>f.messages.push(text),calculateEndTime:()=>{times++;return true;}});
- f.controls.displaymode.value='Add Appointment';assert.equal(onAdd(),false);assert.equal(times,0);assert.equal(f.controls.resources.value,'R'.repeat(256));
- f.controls.resources.value='corrected';assert.equal(onAdd(),true);assert.equal(times,1);
+ const onAdd=handler('addAppointment.js','onAdd','setfocus',{document:{ADDAPPT:f.state},showJSAlert:text=>f.messages.push(text),calculateEndTime:()=>{times++;return true;}});
+ const add={id:'addButton'};assert.equal(onAdd(add),false);assert.equal(times,0);assert.equal(f.controls.resources.value,'R'.repeat(256));
+ f.controls.resources.value='corrected';assert.equal(onAdd(add),true);assert.equal(times,1);
 });
 test('native Add search and group paths preserve their existing long search-input behavior',()=>{
- for(const mode of ['Search ','Group Appt']){const f=form('ADDAPPT',{keyword:'N'.repeat(500)});f.controls.displaymode.value=mode;
-  const onAdd=handler('addappointment.jsp','onAdd','setfocus',{document:{ADDAPPT:f.state},showJSAlert:()=>assert.fail('Search must not validate a persisted name'),calculateEndTime:()=>true});assert.equal(onAdd(),true);}
+ for(const id of ['searchBtn','groupButton']){const f=form('ADDAPPT',{keyword:'N'.repeat(500)});
+  const onAdd=handler('addAppointment.js','onAdd','setfocus',{document:{ADDAPPT:f.state},showJSAlert:()=>assert.fail('Search must not validate a persisted name'),calculateEndTime:()=>true});assert.equal(onAdd({id}),true);}
 });
 test('native edit receipt does not open or mutate inputs on refusal and corrected retry reserves exactly one receipt',()=>{
  const f=form('EDITAPPT',{notes:'N'.repeat(32769)});let receipt=0,times=0;f.controls.printReceipt.value='1';
- const onSub=handler('editappointment.jsp','onSub','calculateEndTime',{document:{EDITAPPT:f.state},showJSAlert:text=>f.messages.push(text),calculateEndTime:()=>{times++;return true;},reserveAppointmentReceiptWindow:()=>{receipt++;},saveTemp:2});
+ const onSub=handler('editAppointment.js','onSub','calculateEndTime',{document:{EDITAPPT:f.state},showJSAlert:text=>f.messages.push(text),calculateEndTime:()=>{times++;return true;},reserveAppointmentReceiptWindow:()=>{receipt++;},saveTemp:2});
  assert.equal(onSub(),false);assert.equal(receipt,0);assert.equal(times,0);assert.equal(f.controls.printReceipt.value,'');assert.equal(f.controls.notes.value,'N'.repeat(32769));
  f.controls.notes.value='fixed';f.controls.printReceipt.value='1';assert.equal(onSub(),true);assert.equal(receipt,1);assert.equal(times,1);
 });
 test('native edit delete confirmation bypasses text validation and retains accept/cancel behavior',()=>{
  for(const accept of [true,false]){const f=form('EDITAPPT',{notes:'N'.repeat(300)});f.state.status={value:'B'};let prompts=0;
-  const onSub=handler('editappointment.jsp','onSub','calculateEndTime',{document:{EDITAPPT:f.state},showJSAlert:()=>assert.fail('Delete must not change text'),calculateEndTime:()=>assert.fail('Delete must not change time'),saveTemp:1,confirm:()=>{prompts++;return accept;}});
+  const onSub=handler('editAppointment.js','onSub','calculateEndTime',{document:{EDITAPPT:f.state},showJSAlert:()=>assert.fail('Delete must not change text'),calculateEndTime:()=>assert.fail('Delete must not change time'),saveTemp:1,window:{confirm:()=>{prompts++;return accept;}},message:()=>'Confirm'});
   assert.equal(onSub(),accept);assert.equal(prompts,1);}
 });
 test('both native error forms display an encoded localized refusal and bind their four submitted fields',()=>{
- for(const file of ['addappointment.jsp','editappointment.jsp']){const jsp=readJsp(file);assert(jsp.includes('if (appointmentTextRetry) bFirstDisp = false;'));
-  assert(jsp.includes('appointmentTextRetry ? "" : "display:none"'));assert(jsp.includes('<carlos:encode value="${appointmentTextMessage}"/>'));
+ for(const [file,assembler] of [['addappointment.jsp','AddAppointmentViewModelAssembler.java'],['editappointment.jsp','EditAppointmentViewModelAssembler.java']]){
+  const jsp=readJsp(file),java=readAssembler(assembler);
+  assert.match(java,/if \(appointmentTextRetry\) \{\s*bFirstDisp = false;\s*\}/);
+  assert(jsp.includes("page.appointmentTextRetry ? '' : 'display:none'"));assert(jsp.includes('<carlos:encode value="${appointmentTextMessage}"/>'));
   assert(jsp.includes('/js/appointmentTextBounds.js'));for(const [name] of fields)assert(new RegExp(`name="${name}"`).test(jsp));
   for(const key of ['too-long','invalid','name','reason','notes','resources'])assert(jsp.includes('data-appointment-'+key+'='));
  }
- const edit=readJsp('editappointment.jsp');for(const getter of ['Name','Reason','Notes','Resources'])assert(edit.includes(`StringUtils.defaultString(apptFromRequest.get${getter}())`));
+ const editJava=readAssembler('EditAppointmentViewModelAssembler.java');
+ for(const getter of ['Name','Reason','Notes','Resources'])assert(editJava.includes(`StringUtils.defaultString(loaded.get${getter}())`));
 });
 test('the actual edit retry keyword expression preserves all submitted characters ahead of legacy first-display values',()=>{
- const jsp=readJsp('editappointment.jsp'),start=jsp.indexOf('name="keyword"'),tag=jsp.slice(start,jsp.indexOf('placeholder=',start));
- const expr=tag.match(/\bvalue="<carlos:encode value='<%= (.*?) %>' context="htmlAttribute"\/>"/s)?.[1];assert(expr);
+ const java=readAssembler('EditAppointmentViewModelAssembler.java');
+ const branch=java.match(/if \(appointmentTextRetry\) \{\s*(keyword = StringUtils\.defaultString\(request\.getParameter\("keyword"\)\);)\s*\} else if/);assert(branch);
  const typed="O'Bé中文😀<script>&\\%41+;";
- const result=vm.runInNewContext(expr,{appointmentTextRetry:true,bFirstDisp:true,StringUtils:{defaultString:value=>value??''},request:{getParameter:key=>key==='keyword'?typed:'wrong-legacy-name'},nameSb:{toString:()=> 'saved-name'}});
- assert.equal(result,typed);
+ const context={keyword:'',StringUtils:{defaultString:value=>value??''},request:{getParameter:key=>key==='keyword'?typed:'wrong-legacy-name'}};
+ vm.runInNewContext(branch[1],context);
+ assert.equal(context.keyword,typed);
 });
 test('the actual Add retry branch preserves a free-text keyword and the same submission token',()=>{
- const jsp=readJsp('addappointment.jsp');const branch=jsp.match(/if \(appointmentTextRetry\) \{\s*(name = StringUtils\.defaultString\(request\.getParameter\("keyword"\)\);)\s*\} else if/);assert(branch);
- const context={name:'',StringUtils:{defaultString:x=>x??''},request:{getParameter:()=>"N'Bé<>&😀"}};vm.runInNewContext(branch[1],context);assert.equal(context.name,"N'Bé<>&😀");
- assert(jsp.includes('(appointmentTextRetry && request.getParameter(FormSubmissionGuard.PARAMETER) != null) ? request.getParameter(FormSubmissionGuard.PARAMETER) : FormSubmissionGuard.issue'));
+ const java=readAssembler('AddAppointmentViewModelAssembler.java');
+ const branch=java.match(/if \(appointmentTextRetry\) \{\s*return (StringUtils\.defaultString\(request\.getParameter\("keyword"\)\));\s*\}/);assert(branch);
+ const context={StringUtils:{defaultString:x=>x??''},request:{getParameter:()=>"N'Bé<>&😀"}};
+ assert.equal(vm.runInNewContext(branch[1],context),"N'Bé<>&😀");
+ assert(java.includes('String submissionToken = (appointmentTextRetry && postedToken != null)'));
+ assert(java.includes('FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.APPOINTMENT_ADD, null)'));
 });
-test('Struts INPUT maps only the native add/update retry views and keeps the success destinations',()=>{
- const xml=fs.readFileSync(path.join(root,'src/main/webapp/WEB-INF/classes/struts-scheduling.xml'),'utf8');
- for(const [action,view,success] of [['AddRecord','addappointment','appointmentaddarecord'],['UpdateRecord','editappointment','appointmentupdatearecord']]){
-  const block=xml.match(new RegExp(`<action name="appointment/${action}"[^>]*>([\\s\\S]*?)</action>`))?.[1];assert(block);assert(block.includes(`<result name="input">/WEB-INF/jsp/appointment/${view}.jsp</result>`));assert(block.includes(`<result name="success">/WEB-INF/jsp/appointment/${success}.jsp</result>`));
+test('a refused text shows only the native add/update form again and a save keeps its result page',()=>{
+ for(const [address,view,success] of [['AddRecord','addappointment','appointmentaddarecord'],['UpdateRecord','editappointment','appointmentupdatearecord']]){
+  const {pages}=pageRoute(`/appointment/${address}`);
+  const other={AddRecord:'/WEB-INF/jsp/common/formSubmissionRefused.jsp',UpdateRecord:'/WEB-INF/jsp/appointment/appointmentEditConflict.jsp'}[address];
+  assert.deepEqual([...pages].sort(),[other,`/WEB-INF/jsp/appointment/${view}.jsp`,`/WEB-INF/jsp/appointment/${success}.jsp`].sort());
  }
 });
 function properties(text){return Object.fromEntries(text.split(/\r?\n/).filter(line=>line&&!line.startsWith('#')).map(line=>{const i=line.indexOf('=');return[line.slice(0,i),line.slice(i+1).replace(/\\u([0-9a-fA-F]{4})/g,(_,x)=>String.fromCharCode(parseInt(x,16)))];}));}
@@ -162,21 +173,19 @@ test('free-text patient zero remains subject to Add name validation',()=>{
 
 test('native edit retry tolerates its absent doctor_no and retains a supplied legacy doctor without a null dereference',()=>{
  const jsp=readJsp('editappointment.jsp');assert(!/<input[^>]*name="doctor_no"/.test(jsp));
- const condition=jsp.match(/else if \(([^\n]*request\.getParameter\("doctor_no"\)[^\n]*)\) \{\s*doctorNo = request\.getParameter\("doctor_no"\);/)?.[1];assert(condition);
- const expression=condition.replace(/request\.getParameter\("doctor_no"\)\.equals\(""\)/g,'javaEquals(request.getParameter("doctor_no"), "")');
- for(const value of [null,'','777']){const context={request:{getParameter:()=>value},doctorNo:'',javaEquals(left,right){if(left===null)throw Error('Native Java String.equals dereferenced null');return left===right;}};
-  vm.runInNewContext('if ('+expression+') doctorNo=request.getParameter("doctor_no");',context);assert.equal(context.doctorNo,value||'');}
+ const java=readAssembler('EditAppointmentViewModelAssembler.java');
+ const condition=java.match(/else if \(([^\n]*request\.getParameter\("doctor_no"\)[^\n]*)\) \{\s*doctorNo = request\.getParameter\("doctor_no"\);/)?.[1];assert(condition);
+ for(const value of [null,'','777']){const context={request:{getParameter:()=>value},doctorNo:'',StringUtils:{isNotEmpty:v=>v!==null&&v.length>0}};
+  vm.runInNewContext('if ('+condition+') doctorNo=request.getParameter("doctor_no");',context);assert.equal(context.doctorNo,value||'');}
 });
 test('native retry duplicate policy excludes only this appointment and retains every real other appointment',()=>{
- const jsp=readJsp('editappointment.jsp');const expr=jsp.match(/long numSameDayGroupAppts = ([\s\S]*?);/)?.[1];assert(expr);
- const javascript=expr.replace(/\.stream\(\)/g,'').replace(/candidate ->/g,'candidate =>').replace(/\.count\(\)/g,'.length').replace(/aa\.size\(\)/g,'aa.length').replace(/new Long\(/g,'Number(');
+ const java=readAssembler('EditAppointmentViewModelAssembler.java');
+ const expr=java.match(/long numSameDayGroupAppts = ([\s\S]*?);/)?.[1];assert(expr);
+ const javascript=expr.replace(/\.stream\(\)/g,'').replace(/candidate ->/g,'candidate =>').replace(/\.count\(\)/g,'.length');
  for(const [retry,current,ids,want] of [[true,61,[61],0],[true,61,[61,62],1],[false,61,[61],1],[true,null,[61],1],[true,61,[],0],[true,2147483647,[2147483647],0]]){
-  const got=vm.runInNewContext(javascript,{retryingThisAppointment:retry,retriedAppointment:current===null?null:{getId:()=>current},aa:ids.map(id=>({getId:()=>id})),Objects:{equals:(a,b)=>a===b},Number});assert.equal(got,want);
+  const got=vm.runInNewContext(javascript,{appointmentTextRetry:retry,loaded:current===null?null:{getId:()=>current},aa:ids.map(id=>({getId:()=>id})),Objects:{equals:(a,b)=>a===b}});assert.equal(got,want);
  }
- assert(jsp.includes('bMultipleSameDayGroupAppt = (numSameDayGroupAppts > 0);'));
- // The lambda may capture only effectively final copies (jspc rejects the reassigned originals).
- assert(jsp.includes('final boolean retryingThisAppointment = appointmentTextRetry;'));
- assert(jsp.includes('final Appointment retriedAppointment = apptFromRequest;'));
+ assert(java.includes('multipleSameDayGroupAppt = numSameDayGroupAppts > 0;'));
 });
 
 test('migration metadata query preserves every requested MariaDB attribute and raw quoted default expression',{ skip: !DatabaseSync }, ()=>{

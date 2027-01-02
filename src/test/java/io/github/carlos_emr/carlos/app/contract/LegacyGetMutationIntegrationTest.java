@@ -4,26 +4,32 @@
  */
 package io.github.carlos_emr.carlos.app.contract;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.RBTGroupDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemMessageDao;
-import io.github.carlos_emr.carlos.commn.model.EFormGroup;
-import io.github.carlos_emr.carlos.commn.model.SystemMessage;
-import io.github.carlos_emr.carlos.eform.actions.AddGroup2Action;
-import io.github.carlos_emr.carlos.eform.actions.DeleteGroup2Action;
-import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEnableReqResp2Action;
+import io.github.carlos_emr.carlos.eform.service.EFormGroupService;
+import io.github.carlos_emr.carlos.eform.web.EFormGroupController;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.ConsultationDirectoryPersister;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.ConsultationServiceController;
+import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
+import io.github.carlos_emr.carlos.www.ClinicMessageController;
+import io.github.carlos_emr.carlos.www.ClinicMessageForm;
+import io.github.carlos_emr.carlos.www.ClinicMessageSiteLoader;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
+import io.github.carlos_emr.carlos.managers.ConsultationManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTAddGroup2Action;
-import io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTDeleteGroup2Action;
+import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
+import io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateGroupsController;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -35,6 +41,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.annotation.Rollback;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.ui.ExtendedModelMap;
 
 import java.util.List;
 
@@ -44,6 +51,9 @@ import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 /**
  * H2 integration tests confirming legacy #3059 mutators preserve database rows on
@@ -75,7 +85,6 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
@@ -91,10 +100,6 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
 
-        servletContextMock = mockStatic(ServletActionContext.class);
-        servletContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletContextMock.when(ServletActionContext::getResponse).thenReturn(response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -105,146 +110,118 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletContextMock != null) {
-            servletContextMock.close();
-        }
     }
 
     @Test
-    void shouldPreserveEFormGroupRows_onGetAndHeadWhileMutatingOnPost() {
+    void shouldPreserveEFormGroupRows_onGetAndHeadWhileMutatingOnPost() throws Exception {
         String groupName = "FAKE-EFG-3059";
+        EFormGroupController controller = new EFormGroupController(new EFormGroupService(eFormGroupDao));
         for (String verb : List.of("GET", "HEAD")) {
-            response.reset();
-            request.setMethod(verb);
-            AddGroup2Action add = new AddGroup2Action();
-            ReflectionTestUtils.setField(add, "securityInfoManager", permissiveSecurity);
-            add.setGroupName(groupName);
-            assertThat(add.execute()).isEqualTo(ActionSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            hibernateTemplate.flush();
+            assertThat(refused(controller, "create", verb)).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(eFormGroupDao.getByGroupName(groupName)).isEmpty();
         }
 
-        response.reset();
         request.setMethod("POST");
-        AddGroup2Action addPost = new AddGroup2Action();
-        ReflectionTestUtils.setField(addPost, "securityInfoManager", permissiveSecurity);
-        addPost.setGroupName(groupName);
-        assertThat(addPost.execute()).isEqualTo(ActionSupport.SUCCESS);
-        hibernateTemplate.flush();
-        List<EFormGroup> created = eFormGroupDao.getByGroupName(groupName);
-        assertThat(created).hasSize(1);
-
-        request.setMethod("GET");
-        request.setParameter("group_name", groupName);
-        DeleteGroup2Action delGet = new DeleteGroup2Action();
-        ReflectionTestUtils.setField(delGet, "securityInfoManager", permissiveSecurity);
-        assertThat(delGet.execute()).isEqualTo(ActionSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(controller.create(groupName, request))
+                .isEqualTo("redirect:/eform/efmmanageformgroups?group_view=" + groupName);
         hibernateTemplate.flush();
         assertThat(eFormGroupDao.getByGroupName(groupName)).hasSize(1);
 
+        assertThat(refused(controller, "delete", "GET")).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(eFormGroupDao.getByGroupName(groupName)).hasSize(1);
+
         request.setMethod("POST");
-        DeleteGroup2Action delPost = new DeleteGroup2Action();
-        ReflectionTestUtils.setField(delPost, "securityInfoManager", permissiveSecurity);
-        assertThat(delPost.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(controller.delete(groupName, request)).isEqualTo("redirect:/eform/efmmanageformgroups");
         hibernateTemplate.flush();
         assertThat(eFormGroupDao.getByGroupName(groupName)).isEmpty();
     }
 
+    private int refused(Object controller, String handler, String verb) throws Exception {
+        response = new MockHttpServletResponse();
+        request.setMethod(verb);
+        DeclaredMethods.refuse(controller, handler, request, response);
+        hibernateTemplate.flush();
+        return response.getStatus();
+    }
+
     @Test
-    void shouldPreserveRbtGroupRows_onGetAndHeadWhileMutatingOnPost() {
+    void shouldPreserveRbtGroupRows_onGetAndHeadWhileMutatingOnPost() throws Exception {
         String groupName = "FAKE-RBT-3059";
-        request.setParameter("groupName", groupName);
+        ReportTemplateGroupsController groups =
+                newController(ReportTemplateGroupsController.class, permissiveSecurity, mock(ReportManager.class));
         for (String verb : List.of("GET", "HEAD")) {
-            response.reset();
-            request.setMethod(verb);
-            RBTAddGroup2Action add = new RBTAddGroup2Action();
-            ReflectionTestUtils.setField(add, "securityInfoManager", permissiveSecurity);
-            assertThat(add.execute()).isEqualTo(ActionSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            hibernateTemplate.flush();
+            refuseRbtGroupChange(groups, "create", verb, groupName);
             assertThat(rbtGroupDao.getByGroupName(groupName)).isEmpty();
         }
 
-        response.reset();
-        request.setMethod("POST");
-        RBTAddGroup2Action addPost = new RBTAddGroup2Action();
-        ReflectionTestUtils.setField(addPost, "securityInfoManager", permissiveSecurity);
-        assertThat(addPost.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(groups.create(groupName, loggedInInfo, new ExtendedModelMap()))
+                .isEqualTo("oscarReport/reportByTemplate/templateGroups");
         hibernateTemplate.flush();
         assertThat(rbtGroupDao.getByGroupName(groupName)).hasSize(1);
 
-        request.setMethod("GET");
-        RBTDeleteGroup2Action delGet = new RBTDeleteGroup2Action();
-        ReflectionTestUtils.setField(delGet, "securityInfoManager", permissiveSecurity);
-        assertThat(delGet.execute()).isEqualTo(ActionSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        hibernateTemplate.flush();
-        assertThat(rbtGroupDao.getByGroupName(groupName)).hasSize(1);
+        for (String verb : List.of("GET", "HEAD")) {
+            refuseRbtGroupChange(groups, "delete", verb, groupName);
+            assertThat(rbtGroupDao.getByGroupName(groupName)).hasSize(1);
+        }
 
-        request.setMethod("POST");
-        RBTDeleteGroup2Action delPost = new RBTDeleteGroup2Action();
-        ReflectionTestUtils.setField(delPost, "securityInfoManager", permissiveSecurity);
-        assertThat(delPost.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(groups.delete(groupName, loggedInInfo, new ExtendedModelMap()))
+                .isEqualTo("oscarReport/reportByTemplate/templateGroups");
         hibernateTemplate.flush();
         assertThat(rbtGroupDao.getByGroupName(groupName)).isEmpty();
     }
 
+    private void refuseRbtGroupChange(ReportTemplateGroupsController groups, String handler, String verb, String groupName)
+            throws Exception {
+        response = new MockHttpServletResponse();
+        request.setMethod(verb);
+        request.setParameter("groupName", groupName);
+        DeclaredMethods.refuse(groups, handler, request, response);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        hibernateTemplate.flush();
+    }
+
     @Test
-    void shouldPreserveSystemMessageRows_onGetWhilePersistingOnPost() {
+    void shouldPreserveSystemMessageRows_onGetWhilePersistingOnPost() throws Exception {
         int baselineCount = systemMessageDao.findAll().size();
-        io.github.carlos_emr.carlos.commn.dto.ClinicMessageFormDto draft =
-                new io.github.carlos_emr.carlos.commn.dto.ClinicMessageFormDto();
-        draft.setMessage("FAKE-SYSMSG-3059");
-        draft.setExpiryDate("2099-12-31");
-        draft.setExpiryTime("23:59");
+        var clinicMessages = registered(ClinicMessageManager.class);
+        ClinicMessageController controller = new ClinicMessageController(clinicMessages,
+                new ClinicMessageSiteLoader(clinicMessages, registered(SiteDao.class)), permissiveSecurity);
+        ClinicMessageForm draft = new ClinicMessageForm(null, "FAKE-SYSMSG-3059", null, "2099-12-31", "23:59");
 
         request.setMethod("GET");
-        request.setParameter("method", "save");
-        io.github.carlos_emr.carlos.www.ClinicMessage2Action getAction =
-                new io.github.carlos_emr.carlos.www.ClinicMessage2Action();
-        ReflectionTestUtils.setField(getAction, "securityInfoManager", permissiveSecurity);
-        ReflectionTestUtils.setField(getAction, "clinicMessage", draft);
-        assertThat(getAction.execute()).isEqualTo(ActionSupport.NONE);
+        DeclaredMethods.refuse(controller, "save", request, response);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         hibernateTemplate.flush();
         assertThat(systemMessageDao.findAll()).hasSize(baselineCount);
 
-        request.setMethod("POST");
-        io.github.carlos_emr.carlos.www.ClinicMessage2Action postAction =
-                new io.github.carlos_emr.carlos.www.ClinicMessage2Action() {
-                    @Override
-                    public String getText(String aTextName) {
-                        return aTextName;
-                    }
-                };
-        ReflectionTestUtils.setField(postAction, "securityInfoManager", permissiveSecurity);
-        ReflectionTestUtils.setField(postAction, "clinicMessage", draft);
-        assertThat(postAction.execute()).isEqualTo("list");
+        assertThat(controller.save(draft, null, loggedInInfo, PageRequests.messageKeys(), new ExtendedModelMap(),
+                request, response))
+                .isEqualTo("redirect:/ClinicMessage?done=saved");
         hibernateTemplate.flush();
         assertThat(systemMessageDao.findAll()).hasSize(baselineCount + 1);
     }
 
     @Test
     void shouldPreserveConsultFlags_onGetWhileUpdatingOnPost() throws Exception {
-        request.setMethod("GET");
-        EctConEnableReqResp2Action getAction = new EctConEnableReqResp2Action();
-        ReflectionTestUtils.setField(getAction, "securityInfoManager", permissiveSecurity);
-        getAction.setConsultRequestEnabled(true);
-        getAction.setConsultResponseEnabled(true);
-        assertThat(getAction.execute()).isEqualTo(ActionSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        hibernateTemplate.flush();
-        assertThat(propertyDao.findByName(ConsultationManager.CON_REQUEST_ENABLED)).isEmpty();
-
-        request.setMethod("POST");
-        EctConEnableReqResp2Action postAction = new EctConEnableReqResp2Action();
-        ReflectionTestUtils.setField(postAction, "securityInfoManager", permissiveSecurity);
-        postAction.setConsultRequestEnabled(true);
-        postAction.setConsultResponseEnabled(true);
-        assertThat(postAction.execute()).isEqualTo(ActionSupport.SUCCESS);
-        hibernateTemplate.flush();
+        ConsultationManagerImpl consultations = new ConsultationManagerImpl();
+        ReflectionTestUtils.setField(consultations, "propertyDao", propertyDao);
+        ReflectionTestUtils.setField(consultations, "serviceDao", consultationServiceDao);
+        try (PageServletFixture pages = PageServletFixture.with(permissiveSecurity, ConsultationServiceController.class,
+                () -> new ConsultationServiceController(consultationServiceDao, mock(ConsultationDirectoryPersister.class),
+                        consultations, permissiveSecurity,
+                        mock(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.CarlosConsultationConfigViewModelAssembler.class)))) {
+            for (String method : List.of("GET", "HEAD", "POST")) {
+                MockHttpServletRequest form = pages.request(method, "/encounter/EnableConRequestResponse");
+                form.setParameter("consultRequestEnabled", "true");
+                form.setParameter("consultResponseEnabled", "true");
+                MockHttpServletResponse answer = pages.send(form);
+                hibernateTemplate.flush();
+                if (!"POST".equals(method)) {
+                    assertThat(answer.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+                    assertThat(propertyDao.findByName(ConsultationManager.CON_REQUEST_ENABLED)).isEmpty();
+                }
+            }
+        }
         assertThat(propertyDao.findByName(ConsultationManager.CON_REQUEST_ENABLED))
                 .singleElement()
                 .satisfies(p -> assertThat(p.getValue()).isEqualTo(ConsultationManager.ENABLED_YES));

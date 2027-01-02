@@ -46,7 +46,7 @@ import org.apache.commons.lang3.StringUtils;
  *
  * <p>The form and its editor model are serializable so an HTTP session can be passivated or restored;
  * the explicit serial version gives the form a stable serialization identity. Stored form fields do
- * not replace the action's patient, program, permission or note-lock validation.</p>
+ * not replace the controller's patient, program, permission or note-lock validation.</p>
  */
 public class CaseManagementEntryFormBean implements Serializable {
     private static final long serialVersionUID = 1L;
@@ -220,6 +220,14 @@ public class CaseManagementEntryFormBean implements Serializable {
     /** Database identity from restore or a committed autosave, never bound from a request. */
     public synchronized void trackDraft(Integer id) {
         selectedDraftId = id;
+    }
+
+    /** The note and the draft that the editor shows. */
+    public record Selection(CaseManagementNote note, Integer draftId) { }
+
+    /** Both are read together: an autosave can replace the draft, and the user can switch to another note. */
+    public synchronized Selection selection() {
+        return new Selection(caseNote, selectedDraftId);
     }
 
     /** Called only while holding the form monitor. A newer autosave or editor switch wins. */

@@ -44,7 +44,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Reads the posted values of the four requests that continue a consent step: the context retry,
  * a viewlet attempt, the viewlet's outcome and the session check (plan section 6). Each answers
- * empty when a value is not acceptable, and the action answers 400.
+ * empty when a value is not acceptable, and the controller answers 400.
  *
  * <p>A viewlet attempt records the address the frame loaded. It is never used to call anything;
  * it is accepted only when it is a plain HTTPS address, without query or fragment, whose origin

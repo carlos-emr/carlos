@@ -6,14 +6,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const h = require('./lib/playwright-harness');
+const { noteAddress } = require('./lib/chart-note-addresses');
 const { assertCompactIdentity, assertSelectedLockAdvance, assertIssueHistory,
   assertNativeRelease, assertProtectedEditorState } = require('./lib/compact-save-history-checks');
 
 const identity = { baseUrl: new URL('https://127.0.0.1/carlos'), patient: '101', provider: '800001', note: '52', token: 'owned-program-A' };
 const native = (change = {}) => ({
   method: () => change.method || 'POST',
-  url: () => change.url || `https://127.0.0.1/carlos/CaseManagementEntry?chartContext=${identity.token}`,
-  postData: () => change.body || new URLSearchParams({ method: 'ajaxsave', nId: '52', demographicNo: '101',
+  url: () => change.url || `https://127.0.0.1/carlos/CaseManagementEntrySaveBeforeSwitch?chartContext=${identity.token}`,
+  postData: () => change.body || new URLSearchParams({ nId: '52', demographicNo: '101',
     providerNo: '800001', noteTxt: 'H&P + exact 中文', ...change.fields }).toString(),
 });
 test('the real native compact payload keeps its selected note and exact text', () => {
@@ -21,7 +22,7 @@ test('the real native compact payload keeps its selected note and exact text', (
 });
 for (const [label, change] of [
   ['other verb', { method: 'GET' }],
-  ['other origin', { url: 'https://other.invalid/carlos/CaseManagementEntry?chartContext=owned-program-A' }],
+  ['other origin', { url: 'https://other.invalid/carlos/CaseManagementEntrySaveBeforeSwitch?chartContext=owned-program-A' }],
   ['other route', { url: 'https://127.0.0.1/carlos/Other?chartContext=owned-program-A' }],
   ['other selected note', { fields: { nId: '53' } }],
   ['other patient', { fields: { demographicNo: '202' } }],
@@ -31,12 +32,15 @@ for (const [label, change] of [
 ]) test(`compact witness refuses ${label}`, () => assert.throws(() => assertCompactIdentity(native(change), identity)));
 
 test('native retirement must release the committed revision in its original patient/program', () => {
-  const request = native({ fields: { method: 'releaseNoteLock', noteId: '54' } });
+  const url = `https://127.0.0.1/carlos/CaseManagementEntryReleaseNoteLock?chartContext=${identity.token}`;
+  const request = native({ url, fields: { noteId: '54' } });
   assert.doesNotThrow(() => assertNativeRelease(request, { ...identity, note: '54' }));
   for (const fields of [{ noteId: '52' }, { demographicNo: '202' }, { providerNo: '800002' }, { chartContext: 'other-program' }]) {
-    assert.throws(() => assertNativeRelease(native({ fields: { method: 'releaseNoteLock', noteId: '54', ...fields } }),
+    assert.throws(() => assertNativeRelease(native({ url, fields: { noteId: '54', ...fields } }),
       { ...identity, note: '54' }));
   }
+  // The same fields sent to the address of a save release nothing.
+  assert.throws(() => assertNativeRelease(native({ fields: { noteId: '54' } }), { ...identity, note: '54' }));
 });
 
 const locks = [
@@ -121,7 +125,7 @@ for (const [label, textarea, parent, expected, saving] of [
   const counted = [];
   const context = vm.createContext({
     $: () => ({ parentNode: { id: parent } }), document: { getElementById: () => ({ querySelectorAll: () => [] }) },
-    providerNo: '800001', demographicNo: '101', chartActionUrl: route => `/carlos${route}?chartContext=owned-program-A`,
+    providerNo: '800001', demographicNo: '101', noteActionUrl: operation => `/carlos${noteAddress(operation)}?chartContext=owned-program-A`,
     CarlosAjax: { request(url, options) { sent = { url, options }; throw stop; } },
     // The release is recorded as on its way until answered, so an Edit of the note waits for it (editNote).
     noteLockReleaseSent: id => { releases.push(id); return () => answered.push(id); },
@@ -132,12 +136,13 @@ for (const [label, textarea, parent, expected, saving] of [
   vm.runInContext(retireSource, context);
   assert.throws(() => context.finishChangeToView(textarea, saving, 'text'), error => error === stop);
   assert.equal(sent.options.method, 'post');
+  assert.equal(new URL(sent.url, 'https://127.0.0.1').pathname, '/carlos/CaseManagementEntryReleaseNoteLock');
   assert.equal(new URL(sent.url, 'https://127.0.0.1').searchParams.get('chartContext'), 'owned-program-A');
   const body = new URLSearchParams(sent.options.postBody);
   assert.equal(body.get('noteId'), expected);
   assert.equal(body.get('providerNo'), '800001');
   assert.equal(body.get('demographicNo'), '101');
-  assert.equal(body.get('method'), 'releaseNoteLock');
+  assert.equal(body.has('method'), false);
   assert.deepEqual(releases, [expected], 'the release is recorded as on its way, under the note it releases');
   assert.deepEqual(timers.map(timer => timer.ms), [10000], 'an Edit waits for the answer for ten seconds at most');
   assert.deepEqual(answered, [], 'the release is on its way until its answer comes');

@@ -253,8 +253,8 @@ public class OneIdNotificationOutboxService {
     }
 
     /**
-     * Re-queues an {@link #STATUS_EXHAUSTED} notification for immediate retry (gated by
-     * {@code _admin.oneid.recovery} at the web action layer).
+     * Re-queues an {@link #STATUS_EXHAUSTED} notification for immediate retry (the controller
+     * requires {@code _admin.oneid.recovery}).
      *
      * @param deploymentId String server-owned deployment id; a row of another deployment stays as it is
      * @param outboxId     Long outbox row primary key

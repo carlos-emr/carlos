@@ -25,18 +25,22 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao;
 import io.github.carlos_emr.carlos.form.model.clinical.FormConsult;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBAction22Action;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportController;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportForm;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportLoader;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportService;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDaoImpl;
-import io.github.carlos_emr.carlos.commn.dao.FormBPMHDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020DataDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
@@ -47,7 +51,6 @@ import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2009DAO;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2017Dao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2020Dao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
-import io.github.carlos_emr.carlos.commn.model.FormBPMH;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.store.StoreDatabase;
@@ -59,10 +62,10 @@ import io.github.carlos_emr.carlos.form.model.FormGrowth0To36;
 import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormNote;
-import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2Handler;
 import io.github.carlos_emr.carlos.form.service.FormXmlImportService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.support.ClinicSettings;
 import io.github.carlos_emr.carlos.util.JDBCUtil;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -81,7 +84,6 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 import javax.sql.DataSource;
 import javax.xml.parsers.ParserConfigurationException;
-import org.apache.struts2.ServletActionContext;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.AfterEach;
@@ -100,6 +102,7 @@ import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.bind.annotation.BindParam;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
@@ -119,7 +122,7 @@ class OriginalWritersMariaDbIntegrationTest {
     private static final String PROVIDER = "999998";
 
     private enum Writer {
-        ROURKE_2017("formRourke2017"), ROURKE_2020("formRourke2020"), BPMH("formBPMH"), WCB_REPORT("wcb"), BCAR_2020("formBCAR2020"),
+        ROURKE_2017("formRourke2017"), ROURKE_2020("formRourke2020"), WCB_REPORT("wcb"), BCAR_2020("formBCAR2020"),
         REHABILITATION("formCESD"), GROWTH("formGrowth0_36"), RECORD_HELP("formMMSE"), XML_FILE("formFalls"), XML_ARCHIVE("formCaregiver"), CLINICAL("formConsult");
 
         final String table;
@@ -143,7 +146,7 @@ class OriginalWritersMariaDbIntegrationTest {
         database = new StoreDatabase(StoreDatabase.PACKAGED);
         var vendor = new HibernateJpaVendorAdapter();
         var configuration = new Configuration();
-        for (var entity : List.of(NativeFormNote.class, FormConsult.class, FormRourke2017.class, FormRourke2020.class, FormBooleanValue.class, FormBPMH.class, WCB.class, EncounterForm.class,
+        for (var entity : List.of(NativeFormNote.class, FormConsult.class, FormRourke2017.class, FormRourke2020.class, FormBooleanValue.class, WCB.class, EncounterForm.class,
                 FormBCAR2020.class, FormBCAR2020Data.class, FormBCAR2020Text.class, FormGrowth0To36.class)) configuration.addAnnotatedClass(entity);
         RehabStudyForms.all().forEach(type -> configuration.addAnnotatedClass(type.entity()));
         configuration.setProperty("hibernate.dialect", "io.github.carlos_emr.carlos.util.persistence.OscarMySQL5Dialect").setProperty("hibernate.hbm2ddl.auto", "none");
@@ -238,6 +241,7 @@ class OriginalWritersMariaDbIntegrationTest {
     @Test
     void shouldRoundTripThePhysicalRourke2009ColumnsAndRefuseAnEngineOwnedTable() throws Exception {
         var visits = entity(new Rourke2009DAO());
+        ReflectionTestUtils.setField(visits, "originalFormTable", SpringUtils.getBean(OriginalFormTable.class));
         bean(Rourke2009DAO.class, visits);
         bean(PlatformTransactionManager.class, transactions);
         bean(DemographicManager.class, mock(DemographicManager.class));
@@ -333,21 +337,19 @@ class OriginalWritersMariaDbIntegrationTest {
                     var draft = new FormRourke2017();
                     draft.setDemographicNo(patient);
                     draft.setProviderNo(PROVIDER);
-                    yield transactional(entity(new Rourke2017Dao())).appendRevision(draft, posted("formId", "0")) > 0;
+                    var dao = entity(new Rourke2017Dao());
+                    ReflectionTestUtils.setField(dao, "formBooleanValueDao", SpringUtils.getBean(FormBooleanValueDao.class));
+                    ReflectionTestUtils.setField(dao, "originalFormTable", SpringUtils.getBean(OriginalFormTable.class));
+                    yield transactional(dao).appendRevision(draft, posted("formId", "0")) > 0;
                 }
                 case ROURKE_2020 -> {
                     var draft = new FormRourke2020();
                     draft.setDemographicNo(patient);
                     draft.setProviderNo(PROVIDER);
-                    yield transactional(entity(new Rourke2020Dao())).appendRevision(draft, posted("formId", "0")) > 0;
-                }
-                case BPMH -> {
-                    var history = new FormBPMH();
-                    history.setDemographicNo(patient);
-                    history.setProviderNo(Integer.parseInt(PROVIDER));
-                    var handler = new BpmhForm2Handler();
-                    handler.setFormBPMHDao(transactional(entity(new FormBPMHDaoImpl())));
-                    yield handler.savePreparedHistory(history) > 0;
+                    var dao = entity(new Rourke2020Dao());
+                    ReflectionTestUtils.setField(dao, "formBooleanValueDao", SpringUtils.getBean(FormBooleanValueDao.class));
+                    ReflectionTestUtils.setField(dao, "originalFormTable", SpringUtils.getBean(OriginalFormTable.class));
+                    yield transactional(dao).appendRevision(draft, posted("formId", "0")) > 0;
                 }
                 case WCB_REPORT -> report(patient);
                 case BCAR_2020 -> transactional(new BCAR2020FormSaveService(entity(new FormBCAR2020Dao()), entity(new FormBCAR2020DataDao()), entity(new FormBCAR2020TextDao()),
@@ -415,28 +417,29 @@ class OriginalWritersMariaDbIntegrationTest {
 
     /** The report of the original page, which posts every text field, also the empty ones. */
     private boolean report(int patient) throws Exception {
-        var request = new MockHttpServletRequest("POST", "/carlos/billing/CA/BC/formwcb");
-        var response = new MockHttpServletResponse();
-        request.getSession().setAttribute("user", PROVIDER);
-        request.setParameter("saveandbill", "FAKE");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            var action = new WCBAction22Action();
-            for (var setter : WCBAction22Action.class.getMethods()) {
-                if (setter.getName().startsWith("setW_") && setter.getParameterTypes()[0] == String.class) setter.invoke(action, "");
+        MockHttpServletRequest request;
+        boolean saved;
+        SecurityInfoManager everyRight = mock(SecurityInfoManager.class);
+        when(everyRight.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        try (ClinicSettings _ = new ClinicSettings().set("billregion", "BC");
+             PageServletFixture pages = PageServletFixture.with(everyRight, WcbReportController.class, () -> new WcbReportController(
+                     transactional(new WcbReportService(SpringUtils.getBean(OriginalFormTable.class), SpringUtils.getBean(BillingmasterDAO.class))),
+                     mock(WcbReportLoader.class)))) {
+            request = pages.signedIn("POST", "/billing/CA/BC/formwcbSaveAndBill");
+            for (var answer : WcbReportForm.class.getDeclaredFields()) {
+                BindParam field = answer.getAnnotation(BindParam.class);
+                if (field != null) request.setParameter(field.value(), "");
             }
-            action.setDemographic_no(Integer.toString(patient));
-            action.setW_duration("0");
-            action.setW_servicedate("2026-11-01");
-            action.setW_doi("2026-10-31");
-            action.setW_dob("1980-01-01");
-            String result = action.execute();
-            boolean saved = "newbill".equals(result);
+            request.setParameter("demographic_no", Integer.toString(patient));
+            request.setParameter("w_duration", "0");
+            request.setParameter("w_servicedate", "2026-11-01");
+            request.setParameter("w_doi", "2026-10-31");
+            request.setParameter("w_dob", "1980-01-01");
+            MockHttpServletResponse response = pages.send(request);
+            saved = response.getForwardedUrl() != null;
             assertThat(response.getStatus()).isEqualTo(saved ? 200 : 409);
-            assertThat(request.getAttribute("WCBFormId") != null).as("a report for billing").isEqualTo(saved);
-            return saved;
         }
+        assertThat(request.getAttribute("WCBFormId") != null).as("a report for billing").isEqualTo(saved);
+        return saved;
     }
 }

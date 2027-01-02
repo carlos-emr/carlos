@@ -1,0 +1,152 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+/*
+ * What the pages have in common, see docs/architecture/pages.md. A page links this file before its own style sheets.
+ */
+
+/* A button that looks like what is inside it: for a picture or a text that does something. */
+.plain-button {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-align: inherit;
+    cursor: pointer;
+}
+
+/* A button that looks like a link. */
+.link-button {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #00e;
+    font: inherit;
+    letter-spacing: inherit;
+    text-align: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+/*
+ * The look that HTML attributes such as align="right" gave to an element. Like those attributes the rules count less than
+ * every other one: what a style sheet of the page says wins, whatever it selects.
+ */
+/* The second value moves tables and boxes inside the element as well, as the attribute does; it has no name of its own in CSS. */
+:where(.align-left) {
+    text-align: left;
+    text-align: -moz-left;
+    text-align: -webkit-left;
+}
+
+:where(.align-right) {
+    text-align: right;
+    text-align: -moz-right;
+    text-align: -webkit-right;
+}
+
+:where(.align-center) {
+    text-align: center;
+    text-align: -moz-center;
+    text-align: -webkit-center;
+}
+
+:where(.align-justify) {
+    text-align: justify;
+}
+
+:where(.valign-top) {
+    vertical-align: top;
+}
+
+:where(.valign-middle) {
+    vertical-align: middle;
+}
+
+:where(.valign-bottom) {
+    vertical-align: bottom;
+}
+
+:where(.valign-baseline) {
+    vertical-align: baseline;
+}
+
+:where(.no-wrap) {
+    white-space: nowrap;
+}
+
+:where(.bg-white) {
+    background-color: white;
+}
+
+/* The space between the cells of a table and inside them. */
+:where(.cell-spacing-0) {
+    border-spacing: 0;
+}
+
+:where(.cell-spacing-1) {
+    border-spacing: 1px;
+}
+
+:where(.cell-spacing-2) {
+    border-spacing: 2px;
+}
+
+:where(.cell-spacing-3) {
+    border-spacing: 3px;
+}
+
+:where(.cell-spacing-4) {
+    border-spacing: 4px;
+}
+
+:where(.cell-spacing-5) {
+    border-spacing: 5px;
+}
+
+:where(.cell-padding-0 > * > tr > *) {
+    padding: 0;
+}
+
+:where(.cell-padding-1 > * > tr > *) {
+    padding: 1px;
+}
+
+:where(.cell-padding-2 > * > tr > *) {
+    padding: 2px;
+}
+
+:where(.cell-padding-3 > * > tr > *) {
+    padding: 3px;
+}
+
+:where(.cell-padding-4 > * > tr > *) {
+    padding: 4px;
+}
+
+:where(.cell-padding-5 > * > tr > *) {
+    padding: 5px;
+}
+
+/* A table with a thin line around it and around each cell. */
+:where(.cell-borders) {
+    border: 1px outset;
+}
+
+:where(.cell-borders > * > tr > *) {
+    border: 1px inset;
+    border-color: inherit;
+}
+
+/* The heading of a table that only arranges the page (role="presentation"): such a table has no th. */
+:where(.heading-cell) {
+    font-weight: bold;
+    text-align: center;
+}
+
+/* A page whose links keep their colour after a visit. */
+:where(.links-stay-blue a:visited) {
+    color: #00f;
+}

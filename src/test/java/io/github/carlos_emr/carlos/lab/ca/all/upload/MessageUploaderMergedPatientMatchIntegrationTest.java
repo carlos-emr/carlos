@@ -145,7 +145,24 @@ class MessageUploaderMergedPatientMatchIntegrationTest extends CarlosTestBase {
     /** Routes one synthetic lab for the HIN and returns the demographic numbers it was routed to. */
     private List<Integer> routedDemographics(String hin, int fileId) throws Exception {
         RouteReportResults stored = new RouteReportResults();
-        MessageUploader.routeReport(AuthUtils.initLoginContext(), "synthetic", null, lab(hin, "ACC" + fileId), fileId, stored);
+        new MessageUploader(
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.RecycleBinDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.managers.DemographicManager.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.lab.service.MrpRoutingService.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao.class),
+                applicationContext.getBean(org.springframework.transaction.PlatformTransactionManager.class),
+                new io.github.carlos_emr.carlos.utility.OscarAuditLogger(
+                        applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.OscarLogDao.class)))
+                .routeReport(AuthUtils.initLoginContext(), "synthetic", null, lab(hin, "ACC" + fileId), fileId, stored);
         em.flush();
         // A positive lab number keeps the "stays unrouted" cases from passing on an empty lookup.
         assertThat(stored.segmentId).isPositive();

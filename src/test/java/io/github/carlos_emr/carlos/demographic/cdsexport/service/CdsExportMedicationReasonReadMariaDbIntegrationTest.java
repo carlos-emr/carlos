@@ -55,9 +55,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The real {@code drugReason} read plan against the pinned physical schema, with reasons written
- * exactly as CARLOS writes them: persisted through {@link DrugReasonDao#addNewDrugReason} as
- * {@code RxReason2Action} and {@code RxWriteScript2Action} do, and archived through a merge as
- * {@code RxReason2Action.archiveReason} does. Covers the patient scope (archived rows kept, other
+ * exactly as CARLOS writes them: persisted as {@code DrugReasonService} and {@code RxStashSaveService}
+ * do, and archived as {@code DrugReasonService.archive} does. Covers the patient scope (archived rows kept, other
  * charts excluded), large comments, the ownership refusals, and the real captured values through
  * the medication mappers into a schema-valid ProblemCode and reasons residual.
  */
@@ -165,13 +164,7 @@ class CdsExportMedicationReasonReadMariaDbIntegrationTest {
         // The Rx write page: always unflagged with empty comments; later archived with a reason.
         int archived = reason(drug + 1, patient, "icd9", "401", "", false);
         written.add(archived);
-        write.executeWithoutResult(
-                status -> {
-                    var row = reasons.find(archived);
-                    row.setArchivedFlag(true);
-                    row.setArchivedReason("Entered on the wrong drug");
-                    reasons.merge(row);
-                });
+        write.executeWithoutResult(status -> reasons.archiveIfActive(archived, "Entered on the wrong drug"));
         written.add(reason(drug + 2, other, "icd9", "250", "", true));
     }
 

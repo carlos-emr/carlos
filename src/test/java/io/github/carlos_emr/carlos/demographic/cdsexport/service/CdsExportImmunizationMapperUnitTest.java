@@ -166,7 +166,7 @@ class CdsExportImmunizationMapperUnitTest {
     @Test
     void shouldExportAVaccineSavedByThePreventionForm_withItsEmptyInputRowsAndNativeContext()
             throws Exception {
-        // AddPrevention2Action saves the provider, a reminder date and one extension row per
+        // PreventionRecordController saves the provider, a reminder date and one extension row per
         // input whether filled or not (addHashtoArray), including a blank name. Review F5.
         parent.put("prevention_type", "FutureVaccine");
         parent.put("provider_no", "999998");
@@ -527,7 +527,7 @@ class CdsExportImmunizationMapperUnitTest {
     @Test
     void shouldNameAVaccineWhoseRecordedNameIsOnlySpaces_byItsTypeInsteadOfHolding()
             throws Exception {
-        // The prevention form saves its name box as typed (AddPrevention2Action); spaces alone
+        // The prevention form saves its name box as typed (PreventionRecordController); spaces alone
         // held the patient (IMMUNIZATION_NAME_REQUIRED).
         extra(30, "name", "   ");
         var blank = map();

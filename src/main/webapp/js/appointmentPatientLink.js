@@ -30,13 +30,13 @@
  * or a click on the row. Arrowing to a patient and then clicking or tabbing
  * away saved the appointment with that patient's name and demographic_no = 0.
  *
- * HOW THE SAVE ACTIONS READ THESE FIELDS, which is what the semantics below
+ * HOW THE SAVES READ THESE FIELDS, which is what the semantics below
  * are built around:
- *   - AppointmentAddRecord2Action: a non-empty demographic_no WINS. The
+ *   - AppointmentBookingController: a non-empty demographic_no WINS. The
  *     appointment is booked for that patient and the typed name is replaced by
  *     the patient's name from the database. A stale link therefore books the
  *     old patient silently, whatever the name field says.
- *   - AppointmentUpdateRecord2Action: demographic_no and keyword are saved
+ *   - AppointmentChangeController: demographic_no and keyword are saved
  *     independently, so a stale link saves a name that belongs to one patient
  *     against another patient's chart.
  * Either way, a name that no longer matches the link is a wrong-patient risk,
@@ -271,7 +271,7 @@
         nameField.addEventListener('blur', settle);
         // A submit that does not blur the field first (implicit submission, or
         // requestSubmit()) must reconcile too, and BEFORE the form's inline
-        // onsubmit="return onAdd()" / "return onSub()" runs: those read #keyword
+        // onsubmit="return onAdd(…)" / "return onSub()" runs: those read #keyword
         // and #demographic_no (onAdd's "." no-show rule, for one). An inline
         // handler is registered when the attribute is parsed, long before this
         // code, so a plain listener on the form would run after it. A capture

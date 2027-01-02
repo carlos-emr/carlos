@@ -81,7 +81,6 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldBuildIndicatorResults_withoutLoggingClinicalPayloads() {
         var queries = mock(IndicatorQueryHandler.class);
-        registerMock(IndicatorQueryHandler.class, queries);
         var rows = List.of(Map.of(PRIVATE, 42));
         // The factory hands the template query to the handler, which binds its parameters and
         // runs the bound statement through the no-argument execute().
@@ -95,7 +94,7 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
         when(template.getIndicatorParameters()).thenReturn(null);
         when(template.getIndicatorRanges()).thenReturn(null);
         try (var logs = LogCapture.forLogger(IndicatorBeanFactory.class)) {
-            var bean = new IndicatorBeanFactory(template).getIndicatorBean();
+            var bean = new IndicatorBeanFactory(template, queries).getIndicatorBean();
             assertThat(bean.getQueryResult()).isEqualTo(rows);
             assertThat(bean.getQueryString()).isEqualTo("SELECT synthetic");
             verify(queries).setQuery("SELECT synthetic");
@@ -155,6 +154,7 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
         var service = noteService(manager);
         var links = mock(CaseManagementNoteLinkDAO.class);
         registerMock(CaseManagementNoteLinkDAO.class, links);
+        injectDependency(service, "caseManagementNoteLinkDao", links);
         var issueDao = mock(IssueDAO.class);
         var issue = new Issue();
         issue.setId(13L);

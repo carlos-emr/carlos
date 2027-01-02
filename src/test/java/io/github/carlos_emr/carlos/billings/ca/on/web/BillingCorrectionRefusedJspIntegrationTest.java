@@ -34,7 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Renders {@code billingCorrectionRefused.jsp}, the page {@code UpdateBillingOnCorrection2Action}
+ * Renders {@code billingCorrectionRefused.jsp}, the page {@code BillingCorrectionController}
  * forwards to with HTTP 409 when {@code BillingCorrectionService} refuses a bill correction.
  *
  * <p>The page prints the refusal's bundle message, the refusal's one argument (a service code,
@@ -105,8 +105,9 @@ class BillingCorrectionRefusedJspIntegrationTest {
                 .isEqualTo("/carlos/billing/CA/ON/BillingONCorrection?billing_no=42&admin");
         assertThat(html.select("a#billing-correction-reopen").text()).isEqualTo("Reopen the bill");
         assertThat(html.select("#billing-correction-refused").text()).contains("This bill cannot be settled");
-        assertThat(html.select("button[onclick=history.back()]")).singleElement()
+        assertThat(html.select("button[data-on-click=go-back]")).singleElement()
                 .satisfies(button -> assertThat(button.text()).isEqualTo("Go back"));
+        assertThat(html.select("script[src*=/js/carlosPage.js]")).hasSize(1);
     }
 
     @Test
@@ -142,7 +143,7 @@ class BillingCorrectionRefusedJspIntegrationTest {
         assertThat(html.select("h1").text()).isNotEqualTo("Bill not saved").isNotBlank();
     }
 
-    /** What {@code UpdateBillingOnCorrection2Action} leaves on the request when the service refuses. */
+    /** What {@code BillingCorrectionController} leaves on the request when the service refuses. */
     @Test
     void shouldOfferOnlyAGetLink_whenReloadFailsAfterCommit() throws Exception {
         Document html = server.request(SAVED).header("Accept-Language", "en-CA").post()

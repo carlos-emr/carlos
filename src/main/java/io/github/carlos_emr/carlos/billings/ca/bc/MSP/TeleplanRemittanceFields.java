@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
-/** Fields shared by the upload page and the remittance action. */
+/** Fields shared by the upload page and the page that takes in the remittance. */
 public final class TeleplanRemittanceFields {
     private TeleplanRemittanceFields() {
     }

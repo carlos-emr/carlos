@@ -30,8 +30,7 @@
     Purpose:
     Licence popup reached from the "License" link on prescription, eform,
     prevention, provider-signature and admin screens via the extensionless
-    Struts route /encounter/ViewLicense (struts-clinical.xml ->
-    ViewClinical2Action).
+    address /encounter/ViewLicense (EncounterWindowController).
 
     Content contract:
     The page states the CARLOS licence first, then reproduces the upstream
@@ -43,8 +42,11 @@
     @since 2026-09-18
 --%>
 
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
@@ -52,6 +54,8 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <meta charset="UTF-8">
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
+        <carlos:stylesheet href="/css/carlosPage.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
         <title><fmt:message key="encounter.license.title"/></title>
     </head>
 
@@ -64,7 +68,7 @@
                 <span class="fw-semibold"><fmt:message key="encounter.license.title"/></span>
             </div>
             <div class="text-muted small">
-                <a href="javascript:window.close()"><fmt:message key="global.btnClose"/></a>
+                <button type="button" class="link-button" data-on-click="close-window"><fmt:message key="global.btnClose"/></button>
             </div>
         </div>
 

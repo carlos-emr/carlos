@@ -3,7 +3,7 @@
 const {assert} = require('./playwright-harness');
 
 /** Observe real read-only preview refusals; never route, inject or replay a request. */
-function observeStoredPreviewCapacity({page, endpoint, documentId, label, recorder, injectedRequests}) {
+function observeStoredPreviewCapacity({page, root, documentId, label, recorder, injectedRequests}) {
   assert(injectedRequests === undefined || injectedRequests instanceof WeakSet,
     'Injected preview exclusions must use exact request identities');
   let beforeResponses = new Set(recorder.badResponses), beforeConsole = new Set(recorder.consoleIssues);
@@ -12,8 +12,7 @@ function observeStoredPreviewCapacity({page, endpoint, documentId, label, record
   function matches(request) {
     if (injectedRequests?.has(request)) return false;
     const url = new URL(request.url());
-    return url.origin + url.pathname === endpoint
-      && ['viewDocPage', 'showPage'].includes(url.searchParams.get('method'))
+    return [root + 'ManageDocumentViewPage', root + 'ManageDocumentShowPage'].includes(url.origin + url.pathname)
       && url.searchParams.get('doc_no') === String(documentId);
   }
   function observe(response) {
@@ -21,17 +20,17 @@ function observeStoredPreviewCapacity({page, endpoint, documentId, label, record
     if (!matches(request)) return;
     try {
       const url = new URL(request.url());
-      const pageParameter = url.searchParams.get('method') === 'showPage' ? 'page' : 'curPage';
+      const pageParameter = url.pathname.endsWith('ShowPage') ? 'page' : 'curPage';
       assert(request.method() === 'GET' && request.resourceType() === 'fetch' && !request.postData(),
         'Stored preview must be a read-only browser fetch');
-      assert(url.searchParams.getAll('method').length === 1 && url.searchParams.getAll('doc_no').length === 1
+      assert(url.searchParams.getAll('doc_no').length === 1
         && url.searchParams.getAll(pageParameter).length === 1 && /^[1-9][0-9]*$/.test(url.searchParams.get(pageParameter)),
       'Stored preview request has ambiguous document/page parameters');
       const state = states.get(url.href) || {busy: 0, lastBusy: 0, lastSuccess: 0};
       states.set(url.href, state);
       const headers = response.headers(), sequence = ++order;
       if (response.status() === 503) {
-        // ManageDocument.sendRenderBusy uses sendError, whose error JSP produces HTML.
+        // The server uses sendError, whose error JSP produces HTML.
         // These exact headers and later decoded recovery distinguish it from an outage.
         assert(headers['retry-after'] === '1' && headers['cache-control'] === 'no-store'
           && /^text\/html(?:\s*;|$)/i.test(headers['content-type'] || ''),

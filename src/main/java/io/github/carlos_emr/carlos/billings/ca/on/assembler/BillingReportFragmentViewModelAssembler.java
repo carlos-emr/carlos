@@ -49,9 +49,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * DAO calls and date-range / status / row-color logic the fragments used to
  * compute in scriptlet bodies.
  *
- * <p>Pure read: privilege gating is performed by the parent JSP's
- * {@code ViewBillingReportControl2Action}; this assembler runs after the
- * gate to populate the row lists. It chooses which row list(s) to populate
+ * <p>Pure read, for {@code BillingReportController}. It chooses which row list(s) to populate
  * based on {@code reportAction}, leaving the others as empty lists so the
  * single view-model object covers all four templates.</p>
  *
@@ -169,7 +167,7 @@ public class BillingReportFragmentViewModelAssembler {
             // The .jspf hands popupUrl straight to popupPage() without adding the
             // context path, so it has to be baked in here — CARLOS deploys under
             // /carlos and a root-relative URL 404s at the host root.
-            // billRegion pins the cross-province router (Billing2Action) to the
+            // billRegion pins the cross-province router (BillingController) to the
             // Ontario branch. Without it the router falls back to the
             // deployment-wide `billregion` property, and an install that never
             // set it lands on billingBC.jsp — which queries BC-only tables the

@@ -113,7 +113,7 @@ async function reviewLines(popup, segment, providerNos) {
 async function openLab(inbox, context, recorder, segment, label) {
   const row = inbox.locator(`tr[data-lab-type="HL7"][data-segment-id="${segment}"]`);
   await row.first().waitFor({ state: 'visible', timeout: TIMEOUT });
-  const popup = await clickOpensPopup(inbox, row.locator('a[onclick*="reportWindow"]').first(),
+  const popup = await clickOpensPopup(inbox, row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(),
     { context, recorder, label, timeout: TIMEOUT });
   await popup.locator(`form#acknowledgeForm_${segment}`).waitFor({ state: 'attached', timeout: TIMEOUT });
   return popup;

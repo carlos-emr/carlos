@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/PrintLabsController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 9,
+    "lines": 66.66666666666667,
+    "instructions": 66.0377358490566,
+    "branches": 100.0,
+    "sourceBlob": "2008ee281803240c05629e720d19a9c7e5e2c959"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

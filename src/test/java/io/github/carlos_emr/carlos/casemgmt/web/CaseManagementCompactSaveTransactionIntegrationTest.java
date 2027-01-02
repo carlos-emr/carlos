@@ -29,6 +29,8 @@ import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.*;
 import io.github.carlos_emr.carlos.casemgmt.model.*;
@@ -67,12 +69,16 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.context.WebApplicationContext;
 
 import java.io.IOException;
 import java.sql.Clob;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.*;
@@ -102,11 +108,15 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     private String submittedText;
     private Long lookupId;
     private Long pendingLookupId;
+    private Long ownedCppId;
+    private final List<Long> otherLookupIds = new ArrayList<>();
     private Long originalId;
     private Long caseIssueId;
     private CaseManagementNote original;
     private CaseManagementEntryFormBean form;
-    private CaseManagementEntry2Action action;
+    private CaseManagementEntryController action;
+    private CaseManagementIssueController issueAction;
+    private CaseManagementNoteLockController lockAction;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private CaseManagementManagerImpl target;
@@ -120,8 +130,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     private MockedStatic<SpringUtils> beans;
     private MockedStatic<CarlosProperties> configuration;
     private CarlosProperties properties;
-    private MockedStatic<RoleCache> roles;
-    private MockedStatic<ProgramAccessCache> access;
+    private RoleCache roles;
+    private ProgramAccessCache access;
     private final Map<String, ProgramAccess> readGrants = new HashMap<>();
 
     @BeforeEach
@@ -223,24 +233,19 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         beans.when(() -> SpringUtils.getBean(ProgramProviderDAO.class)).thenReturn(memberships);
         beans.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO.class)).thenReturn(issueAccess);
         beans.when(() -> SpringUtils.getBean(RoleProgramAccessDAO.class)).thenReturn(issueRoleAccess);
-        roles = mockStatic(RoleCache.class);
-        roles.when(() -> RoleCache.getRole(701L)).thenReturn(originRole.getRole());
-        roles.when(() -> RoleCache.getRole(801L)).thenReturn(storedRole.getRole());
-        access = mockStatic(ProgramAccessCache.class);
+        roles = mock(RoleCache.class);
+        when(roles.getRole(701L)).thenReturn(originRole.getRole());
+        when(roles.getRole(801L)).thenReturn(storedRole.getRole());
+        access = mock(ProgramAccessCache.class);
         ProgramAccess allowed = new ProgramAccess();
         allowed.setAllRoles(true);
         readGrants.put("read stored doctor notes", allowed);
-        access.when(() -> ProgramAccessCache.getAccessMap(7L)).thenReturn(readGrants);
+        when(access.getAccessMap(7L)).thenReturn(readGrants);
+        target.setRoleCache(roles);
+        target.setProgramAccessCache(access);
 
-        action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
-        action.caseManagementMgr = manager;
-        ReflectionTestUtils.setField(action, "caseManagementIssueDao", caseManagementIssueDAO);
-        ReflectionTestUtils.setField(action, "issueDao", issueDAO);
-        ReflectionTestUtils.setField(action, "caseManagementNoteDao", caseManagementNoteDAO);
         request.setParameter("demographicNo", "1");
         request.setParameter("nId", originalId.toString());
         request.setParameter("noteTxt", submittedText);
@@ -259,9 +264,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         when(security.hasPrivilege(login, "_eChart", "w", "1")).thenReturn(true);
         when(security.hasPrivilege(login, "_casemgmt.notes", "w", "1")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(login, 1)).thenReturn(true);
-        ReflectionTestUtils.setField(action, "securityInfoManager", security);
         locks = mock(CasemgmtNoteLockDao.class);
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", locks);
         ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", locks);
         when(locks.lockOwnedNote(any(), any(), any(), any(), any())).thenReturn(true);
         lock = new CasemgmtNoteLock();
@@ -290,22 +293,35 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         form.setIssueCheckList(new ArrayList<>(List.of(checkbox)));
         request.setParameter("renderedIssueIdentity", "", renderedIdentity(checkbox));
         request.getSession().setAttribute(ChartProgramContext.formKey(request, "1"), form);
-        WebApplicationContext spring = mock(WebApplicationContext.class);
-        when(spring.getBean(AdmissionManager.class)).thenReturn(admissions);
-        doReturn(spring).when(action).getSpringContext();
         Admission admission = new Admission();
         admission.setTeamId(73);
         when(admissions.getAdmission("7", 1)).thenReturn(admission);
         Admission storedAdmission = new Admission();
         storedAdmission.setTeamId(83);
         when(admissions.getAdmission("8", 1)).thenReturn(storedAdmission);
+        action = editor(locks);
+    }
+
+    private CaseManagementEntryController editor(CasemgmtNoteLockDao locks, Object... replaced) {
+        List<Object> collaborators = new ArrayList<>(List.of(manager, security, locks, caseManagementIssueDAO, issueDAO,
+                caseManagementNoteDAO, programs, admissions));
+        collaborators.addAll(List.of(replaced));
+        Object[] args = collaborators.toArray();
+        Object[] nonProgramArgs = collaborators.stream().filter(c -> c != programs).toArray();
+        issueAction = newController(CaseManagementIssueController.class, nonProgramArgs);
+        lockAction = newController(CaseManagementNoteLockController.class, nonProgramArgs);
+        return newController(CaseManagementEntryController.class, args);
+    }
+
+    /** The editor and the save take the note lock from its table instead of a mock. */
+    private void useStoredLocks() {
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        action = editor(storedLocks);
     }
 
     @AfterEach
     void removeOnlyOwnedFixtures() {
         if (configuration != null) configuration.close();
-        if (access != null) access.close();
-        if (roles != null) roles.close();
         if (beans != null) beans.close();
         tx().executeWithoutResult(status -> {
             if (!ownedLockIds.isEmpty()) entityManager.createQuery("delete CasemgmtNoteLock l where l.id in :ids")
@@ -314,6 +330,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                     .setParameter("id", id.toString()).executeUpdate();
             if (!draftIds.isEmpty()) entityManager.createQuery("delete CaseManagementTmpSave d where d.id in :ids")
                     .setParameter("ids", draftIds).executeUpdate();
+            if (ownedCppId != null) entityManager.createQuery("delete CaseManagementCPP c where c.id = :id")
+                    .setParameter("id", ownedCppId).executeUpdate();
             List<CaseManagementNote> notes = entityManager.createQuery("from CaseManagementNote n where n.note like :marker", CaseManagementNote.class)
                     .setParameter("marker", marker + "%").getResultList();
             for (CaseManagementNote note : notes) {
@@ -324,12 +342,15 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 entityManager.remove(note);
             }
             entityManager.flush();
-            if (pendingLookupId != null) {
+            List<Long> lookups = new ArrayList<>(otherLookupIds);
+            lookups.addAll(java.util.Arrays.asList(pendingLookupId, lookupId));
+            for (Long lookup : lookups) {
+                if (lookup == null) continue;
                 // Eager note loading has materialized these owned issues. Remove the
                 // entities too, so none remains managed when its catalog row is removed.
                 for (CaseManagementIssue issue : entityManager.createQuery(
                         "from CaseManagementIssue i where i.issue_id=:lookup", CaseManagementIssue.class)
-                        .setParameter("lookup", pendingLookupId).getResultList()) {
+                        .setParameter("lookup", lookup).getResultList()) {
                     entityManager.remove(issue);
                 }
             }
@@ -338,8 +359,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 if (remaining != null) entityManager.remove(remaining);
             }
             entityManager.flush();
-            if (pendingLookupId != null) entityManager.remove(entityManager.find(Issue.class, pendingLookupId));
-            if (lookupId != null) entityManager.remove(entityManager.find(Issue.class, lookupId));
+            for (Long lookup : lookups) {
+                if (lookup != null) entityManager.remove(entityManager.find(Issue.class, lookup));
+            }
             entityManager.flush();
             if (createdProvider) {
                 Provider owned = entityManager.find(Provider.class, "999998");
@@ -360,7 +382,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         useOrigin(legacy);
         Snapshot before = snapshot();
 
-        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(action.ajaxsave(request, response)).isEqualTo("casemgmt/noteIssueList");
 
         assertSuccessfulCompactSave(before, memberOfStoredProgram ? "801" : "701", signed);
         assertThat(original.getNote()).isEqualTo(marker + " original");
@@ -374,16 +396,15 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         doReturn(false).when(properties).isProgramsEnabled();
         doReturn(false).when(properties).isFacilityFilteringEnabled();
         ChartProgramContext.remember(request, "0");
-        access.when(() -> ProgramAccessCache.getAccessMap(0L)).thenReturn(readGrants);
+        when(access.getAccessMap(0L)).thenReturn(readGrants);
         request.getSession().setAttribute(ChartProgramContext.formKey(request, "1"), form);
         List<List<String>> otherDrafts = snapshot().drafts();
         request.setParameter("note_id", originalId.toString());
         request.setParameter("encounterDraftEditor", UUID.randomUUID().toString());
         request.setParameter("encounterDraftId", "");
-        action.setCaseNote(new CaseManagementNote()); // execute() fills it from the session's form
         for (int turn = 1; turn <= 3; turn++) {
             request.setParameter("note", marker + " words typed by turn " + turn);
-            action.autosave();
+            action.autosave(request, response);
             assertThat(response.getStatus()).isEqualTo(200);
             String stored = response.getHeader("X-Carlos-Encounter-Draft-Id");
             draftIds.add(Integer.valueOf(stored));
@@ -393,9 +414,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
         if (fullSave) {
             prepareFullSave(submittedText);
-            assertThat(action.save()).isEqualTo("view");
+            assertThat(action.save(request, response)).isEqualTo("casemgmt/CaseManagementEntry");
         } else {
-            assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+            assertThat(action.ajaxsave(request, response)).isEqualTo("casemgmt/noteIssueList");
         }
 
         assertThat(snapshot().drafts()).isEqualTo(otherDrafts);
@@ -411,9 +432,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
         if (fullSave) {
             prepareFullSave(submittedText);
-            assertThat(action.save()).isEqualTo("view");
+            assertThat(action.save(request, response)).isEqualTo("casemgmt/CaseManagementEntry");
         } else {
-            assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+            assertThat(action.ajaxsave(request, response)).isEqualTo("casemgmt/noteIssueList");
         }
 
         Long saved = form.getCaseNote().getId();
@@ -430,7 +451,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter("replaceGroupNote", "true");
         Snapshot before = snapshot();
 
-        assertThatThrownBy(() -> action.ajaxsave()).hasStackTraceContaining("FAKE link failure");
+        assertThatThrownBy(() -> action.ajaxsave(request, response)).hasStackTraceContaining("FAKE link failure");
 
         assertThat(snapshot()).isEqualTo(before);
         assertThat(activeGroupLinks()).containsExactlyInAnyOrder("202 shows " + originalId, "203 shows " + originalId);
@@ -461,6 +482,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
         beans.when(() -> SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);
         beans.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(preferences);
+        action = editor(locks, groups, preferences);
         return groups;
     }
 
@@ -484,7 +506,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         Snapshot before = snapshot();
         CheckBoxBean retained = form.getIssueCheckList().getFirst();
 
-        assertThat(action.ajaxsave()).isNull();
+        assertThat(action.ajaxsave(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(snapshot()).isEqualTo(before);
@@ -519,7 +541,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         }).when(failing).removeCaptured(anyInt());
         target.setCaseManagementTmpSaveDao(failing);
 
-        assertThatThrownBy(() -> action.ajaxsave()).isInstanceOf(IllegalStateException.class).hasMessage("Compact cleanup failed");
+        assertThatThrownBy(() -> action.ajaxsave(request, response)).isInstanceOf(IllegalStateException.class).hasMessage("Compact cleanup failed");
 
         assertThat(snapshot()).isEqualTo(before);
         assertThat(form.getCaseNote()).isSameAs(original);
@@ -535,7 +557,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         verify(locks, never()).pointAtRevision(any(), any(), any(), any());
         target.setCaseManagementTmpSaveDao(drafts);
 
-        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(action.ajaxsave(request, response)).isEqualTo("casemgmt/noteIssueList");
 
         assertSuccessfulCompactSave(before, "801", signed);
     }
@@ -557,7 +579,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         }
         Snapshot before = snapshot();
 
-        assertThat(action.ajaxsave()).isNull();
+        assertThat(action.ajaxsave(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo("hidden".equals(boundary) ? 403 : 409);
         assertThat(snapshot()).isEqualTo(before);
@@ -584,7 +606,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.getSession().setAttribute(ChartProgramContext.formKey(request, "1"), form);
         Snapshot before = snapshot();
 
-        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(action.ajaxsave(request, response)).isEqualTo("casemgmt/noteIssueList");
 
         assertThat(response.getStatus()).isEqualTo(200);
         CaseManagementNote saved = form.getCaseNote();
@@ -670,7 +692,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         }
         Snapshot before = snapshot();
 
-        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(action.ajaxsave(request, response)).isEqualTo("casemgmt/noteIssueList");
 
         assertThat(response.getStatus()).isEqualTo(200);
         CaseManagementNote saved = form.getCaseNote();
@@ -691,7 +713,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter(field, value);
         Snapshot before = snapshot();
 
-        assertThat(action.ajaxsave()).isNull();
+        assertThat(action.ajaxsave(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(snapshot()).isEqualTo(before);
@@ -716,8 +738,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         }
         Snapshot before = snapshot();
 
-        assertThat("save".equals(operation) ? action.save() : action.saveAndExit())
-                .isEqualTo("save".equals(operation) ? "view" : "windowClose");
+        assertThat("save".equals(operation) ? action.save(request, response) : action.saveAndExit(request, response))
+                .isEqualTo("save".equals(operation) ? "casemgmt/CaseManagementEntry" : "casemgmt/close");
 
         assertThat(response.getStatus()).isEqualTo(200);
         CaseManagementNote saved = form.getCaseNote();
@@ -736,10 +758,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     /** A save that rolled back stored nothing, so the next click has to store the note; the one after that must not. */
     @Test
     void shouldStoreOneNote_whenTheFirstOfThreeSignAndSaveClicksRollsBack() throws Exception {
+        useStoredLocks();
         prepareFullIssueSave(true, false);
         lock = storeLock(originalId, "999998", request.getSession().getId());
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
         request.getSession().setAttribute("casemgmtNoteLock1", lock);
         String page = UUID.randomUUID().toString();
         form.setPageId(page);
@@ -759,30 +780,28 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         }).doCallRealMethod().when(target).saveCaseManagementNote(any(), any(), anyList(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
 
-        assertThatThrownBy(action::saveAndExit).isSameAs(failure);
+        assertThatThrownBy(() -> action.saveAndExit(request, response)).isSameAs(failure);
         assertThat(snapshot()).as("the first click stored nothing").isEqualTo(before);
 
-        assertThat(sendSameFormAgain().saveAndExit()).isEqualTo("none");
+        assertThat(sendSameFormAgain().saveAndExit(request, response)).isNull();
         String billing = response.getRedirectedUrl();
         Snapshot saved = snapshot();
         assertThat(saved.notes()).hasSize(before.notes().size() + 1);
         assertThat(billing).startsWith("/billing?").contains("&dxCode=CMP");
         assertThat(request.getSession().getAttribute(ChartProgramContext.formKey(request, "1"))).isNull();
 
-        assertThat(sendSameFormAgain().saveAndExit()).isEqualTo("none");
+        assertThat(sendSameFormAgain().saveAndExit(request, response)).isNull();
         assertThat(response.getRedirectedUrl()).isEqualTo(billing);
         assertThat(snapshot()).as("the last click stored nothing").isEqualTo(saved);
         assertThat(storedLockRows(lock.getId())).isEmpty();
     }
 
-    private CaseManagementEntry2Action sendSameFormAgain() {
+    private CaseManagementEntryController sendSameFormAgain() {
         MockHttpServletRequest next = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         next.setSession(request.getSession());
         request.getParameterMap().forEach(next::setParameter);
         request = next;
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
         return action;
     }
 
@@ -797,7 +816,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter(field, value);
         Snapshot before = snapshot();
 
-        assertThat("save".equals(operation) ? action.save() : action.saveAndExit()).isEqualTo("windowCloseError");
+        assertThat("save".equals(operation) ? action.save(request, response) : action.saveAndExit(request, response)).isEqualTo("casemgmt/closeWithError");
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(snapshot()).isEqualTo(before);
@@ -851,14 +870,14 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 assertThat(attempted.isResolved()).isEqualTo(!readOnly);
                 throw failure;
             }).when(target).getLinkByTableIdDesc(CaseManagementNoteLink.CASEMGMTNOTE, originalId);
-            assertThatThrownBy(() -> action.save()).isSameAs(failure);
+            assertThatThrownBy(() -> action.save(request, response)).isSameAs(failure);
             assertThat(snapshot()).isEqualTo(before);
             assertThat(input.getIssue()).isSameAs(inputIssue);
             assertThat(inputIssue.getId()).isEqualTo(freshIssue ? null : caseIssueId);
             doCallRealMethod().when(target).getLinkByTableIdDesc(CaseManagementNoteLink.CASEMGMTNOTE, originalId);
         }
         if ("stale".equals(scenario)) {
-            assertThat(action.save()).isEqualTo("windowCloseError");
+            assertThat(action.save(request, response)).isEqualTo("casemgmt/closeWithError");
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(snapshot()).isEqualTo(before);
             assertThat(input.getIssue()).isSameAs(inputIssue);
@@ -867,7 +886,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             return;
         }
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("casemgmt/CaseManagementEntry");
 
         assertThat(response.getStatus()).isEqualTo(200);
         CaseManagementNote saved = form.getCaseNote();
@@ -915,10 +934,626 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         Snapshot before = snapshot();
         long start = System.currentTimeMillis();
 
-        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(action.ajaxsave(request, response)).isEqualTo("casemgmt/noteIssueList");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertListedIssueWrite(before, start, linked, changed);
+    }
+
+    @ParameterizedTest(name = "full form {0}, ticked {1}, may not write the issue {2}")
+    @CsvSource({"false,false,false", "false,true,false", "true,false,false", "true,true,false", "true,true,true"})
+    void shouldLeaveTheNewDiagnosisInPlace_whenTheEditorStillListsTheReplacedOne(boolean fullForm, boolean ticked,
+            boolean readOnly) throws Exception {
+        CheckBoxBean listed = openEditor(fullForm, ticked);
+        listed.getIssueDisplay().setWriteAccess(!readOnly);
+        if (readOnly) {
+            listed.setChecked("on");
+            request.removeParameter("issueCheckList[0].checked"); // A disabled native checkbox is not serialized.
+        }
+        request.setParameter("includeIssue", "on");
+        replaceTheDiagnosisMeanwhile();
+
+        saveTheNote(fullForm);
+
+        tx().executeWithoutResult(status -> {
+            assertThat(storedIssuesOfThePatient()).containsExactly(caseIssueId + ":" + pendingLookupId);
+            assertThat(cpps.getCPP("1").getOngoingConcerns()).isEqualTo("FAKE replacement\nFAKE unrelated line");
+            CaseManagementNote saved = caseManagementNoteDAO.getNote(form.getCaseNote().getId());
+            assertThat(saved.getId()).isNotEqualTo(originalId);
+            assertThat(saved.getNote()).startsWith(submittedText).doesNotContain("Compact transaction issue");
+            if (fullForm && ticked) assertThat(saved.getNote()).contains("FAKE replacement");
+            assertThat(saved.getIssues()).extracting(CaseManagementIssue::getId)
+                    .containsExactlyElementsOf(ticked ? List.of(caseIssueId) : List.of());
+        });
+        assertThat(form.getIssueCheckList()).singleElement().satisfies(entry -> {
+            assertThat(renderedIdentity(entry)).isEqualTo(caseIssueId + ":" + pendingLookupId);
+            assertThat(entry.getIssueDisplay().getDescription()).isEqualTo("FAKE replacement");
+            assertThat(entry.getChecked()).isEqualTo(ticked ? "on" : "off");
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldWriteOnlyTheStatusThatThisEditorHasChanged_whenAnotherClinicianHasChangedMore(boolean fullForm) throws Exception {
+        CheckBoxBean listed = openEditor(fullForm, true);
+        listed.getIssue().setResolved(true);
+        listed.getIssueDisplay().setResolved("resolved");
+        setStatusMeanwhile("i.acute = true, i.type = 'nurse'");
+
+        saveTheNote(fullForm);
+
+        assertThat(storedStatus()).containsExactly("nurse", true, false, false, true);
+        assertThat(form.getIssueCheckList()).singleElement().satisfies(entry -> {
+            assertThat(entry.getIssueDisplay().getAcute()).isEqualTo("acute");
+            assertThat(entry.getIssueDisplay().getResolved()).isEqualTo("resolved");
+        });
+
+        // What the first save has stored is no change of this editor any more.
+        setStatusMeanwhile("i.resolved = false");
+        // Two saves with this text do not fit into the history column of the test database.
+        form.getCaseNote().setHistory("");
+        tx().executeWithoutResult(status -> entityManager.createQuery("update CaseManagementNote n set n.history = '' where n.id = :id")
+                .setParameter("id", form.getCaseNote().getId()).executeUpdate());
+        request.setParameter("nId", form.getCaseNote().getId().toString());
+        request.setParameter("noteId", form.getCaseNote().getId().toString());
+        saveTheNote(fullForm);
+
+        assertThat(storedStatus()).containsExactly("nurse", true, false, false, false);
+    }
+
+    /** The user has not chosen the deleted issue for this note, or may not write it. */
+    @ParameterizedTest(name = "full form {0}, ticked {1}, may not write the issue {2}")
+    @CsvSource({"false,false,false", "true,false,false", "false,true,true", "true,true,true"})
+    void shouldSaveTheNoteWithoutTheIssue_whenAnotherClinicianHasDeletedIt(boolean fullForm, boolean ticked,
+            boolean readOnly) throws Exception {
+        unlinkTheIssue();
+        Long alsoTicked = giveThePatient("FAKE second issue").getId();
+        Long notTicked = giveThePatient("FAKE third issue").getId();
+        List<CheckBoxBean> entries = openList(fullForm, ticked ? List.of(caseIssueId, alsoTicked) : List.of(alsoTicked));
+        CheckBoxBean deleted = entries.getFirst();
+        deleted.getIssueDisplay().setWriteAccess(!readOnly);
+        if (readOnly) deleted.setChecked("on");
+        deleteTheIssueMeanwhile();
+
+        saveTheNote(fullForm);
+
+        assertThat(linkedIssues()).containsExactly(alsoTicked);
+        assertThat(storedIssues()).extracting(row -> row.split(":")[0])
+                .containsExactly(alsoTicked.toString(), notTicked.toString());
+        assertThat(form.getIssueCheckList()).extracting(entry -> entry.getIssueDisplay().getDescription() + " " + entry.getChecked())
+                .containsExactly("FAKE second issue on", "FAKE third issue off");
+    }
+
+    /** The user has chosen this diagnosis for this note, so the note does not lose it without a word. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStoreTheTickedIssueAgain_whenAnotherClinicianHasDeletedIt(boolean fullForm) throws Exception {
+        unlinkTheIssue();
+        setStatusMeanwhile("i.acute = true, i.major = true");
+        Long notTicked = giveThePatient("FAKE second issue").getId();
+        Long alsoTicked = giveThePatient("FAKE third issue").getId();
+        openList(fullForm, List.of(caseIssueId, alsoTicked));
+        deleteTheIssueMeanwhile();
+
+        saveTheNote(fullForm);
+
+        Long again = tx().execute(status -> caseManagementIssueDAO.findCandidatesByDemographicAndIssue(1, lookupId))
+                .getFirst().getId();
+        assertThat(again).isNotEqualTo(caseIssueId);
+        assertThat(linkedIssues()).containsExactlyInAnyOrder(again, alsoTicked);
+        assertThat(storedStatus(again)).containsExactly("doctor", true, false, true, false);
+        assertThat(storedIssues()).extracting(row -> Long.valueOf(row.split(":")[0]))
+                .containsExactly(notTicked, alsoTicked, again);
+        assertThat(form.getIssueCheckList()).extracting(entry -> entry.getIssue().getId() + " " + entry.getChecked())
+                .containsExactly(again + " on", notTicked + " off", alsoTicked + " on");
+    }
+
+    /** The chart can have the deleted diagnosis again: added anew, or in the place of another one that this editor lists. */
+    @ParameterizedTest(name = "full form {0}, in the place of a listed one {1}")
+    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    void shouldLinkTheIssueThatHasTheDiagnosisNow_whenTheTickedOneIsDeleted(boolean fullForm, boolean listed) throws Exception {
+        unlinkTheIssue();
+        CaseManagementIssue second = giveThePatient("FAKE second issue");
+        openList(fullForm, List.of(caseIssueId));
+        deleteTheIssueMeanwhile();
+        Long now = tx().execute(status -> {
+            CaseManagementIssue row = listed ? entityManager.find(CaseManagementIssue.class, second.getId())
+                    : issueOfThePatient(entityManager.find(Issue.class, lookupId));
+            row.setIssue_id(lookupId);
+            row.setIssue(entityManager.find(Issue.class, lookupId));
+            row.setResolved(true);
+            entityManager.persist(row);
+            return row.getId();
+        });
+
+        saveTheNote(fullForm);
+
+        assertThat(linkedIssues()).containsExactly(now);
+        assertThat(storedStatus(now)).containsExactly("doctor", false, false, false, true);
+        List<String> stored = storedIssues();
+        assertThat(stored).hasSize(listed ? 1 : 2).contains(now + ":" + lookupId);
+        assertThat(form.getIssueCheckList()).hasSize(listed ? 1 : 2).first().satisfies(entry -> {
+            assertThat(renderedIdentity(entry)).isEqualTo(now + ":" + lookupId);
+            assertThat(entry.getChecked()).isEqualTo("on");
+            assertThat(entry.getIssueDisplay().getResolved()).isEqualTo("resolved");
+        });
+    }
+
+    /** A code does not name a diagnosis for good: another one can have the same code, and a code can be edited. */
+    @ParameterizedTest(name = "full form {0}, code edited {1}")
+    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    void shouldStoreTheSameDiagnosisAgain_whenItsCodeLeadsElsewhere(boolean fullForm, boolean edited) throws Exception {
+        unlinkTheIssue();
+        CaseManagementIssue other = giveThePatient("FAKE diagnosis of another system");
+        openList(fullForm, List.of(caseIssueId));
+        tx().executeWithoutResult(status -> {
+            Issue ticked = entityManager.find(Issue.class, lookupId);
+            if (edited) ticked.setCode("CMPEDITED");
+            else entityManager.find(Issue.class, other.getIssue_id()).setCode(ticked.getCode());
+        });
+        deleteTheIssueMeanwhile();
+
+        saveTheNote(fullForm);
+
+        assertThat(linkedIssues()).singleElement().satisfies(row ->
+                assertThat(storedIssues()).containsExactly(other.getId() + ":" + other.getIssue_id(), row + ":" + lookupId));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldLinkOneOfThem_whenThePatientStillHasTheDeletedDiagnosisTwice(boolean fullForm) throws Exception {
+        unlinkTheIssue();
+        openEditor(fullForm, true);
+        List<Long> twice = Stream.of(1, 2).map(copy -> tx().execute(status -> {
+            CaseManagementIssue row = issueOfThePatient(entityManager.find(Issue.class, lookupId));
+            entityManager.persist(row);
+            return row.getId();
+        })).toList();
+        deleteTheIssueMeanwhile();
+
+        saveTheNote(fullForm);
+
+        assertThat(storedIssues()).containsExactly(twice.getFirst() + ":" + lookupId, twice.getLast() + ":" + lookupId);
+        assertThat(linkedIssues()).singleElement().isIn(twice);
+    }
+
+    /** The next try finds the issue deleted and stores it again. */
+    @Test
+    void shouldRefuseTheCompactSave_whenItsTickedIssueIsDeletedAtTheSameMoment() throws Exception {
+        unlinkTheIssue();
+        openEditor(false, true);
+        List<CheckBoxBean> entries = form.getIssueCheckList();
+        doAnswer(call -> {
+            separateTx().executeWithoutResult(status -> entityManager.remove(entityManager.find(CaseManagementIssue.class, caseIssueId)));
+            return call.callRealMethod();
+        }).doCallRealMethod().when(target).saveCompactNoteRevision(any(), any(), anyList(), any());
+
+        assertThat(action.ajaxsave(request, response)).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(form.getCaseNote()).isSameAs(original);
+        assertThat(form.getIssueCheckList()).isSameAs(entries).hasSize(1);
+        assertThat(storedIssues()).isEmpty();
+
+        response = new MockHttpServletResponse();
+        saveTheNote(false);
+
+        assertThat(linkedIssues()).hasSize(1).doesNotContain(caseIssueId);
+    }
+
+    @ParameterizedTest(name = "full form {0}, chosen in the modern chart {1}")
+    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    void shouldKeepTheStatusOfAnotherClinician_whenThisOneReplacesTheDiagnosis(boolean fullForm, boolean modernChart)
+            throws Exception {
+        CheckBoxBean listed = openEditor(fullForm, true);
+        setStatusMeanwhile("i.acute = true, i.certain = true, i.major = true, i.resolved = true");
+        Issue replacement = storeReplacement();
+
+        sendFromTheSameWindow(modernChart ? "ajaxChangeDiagnosis" : "submitChangeDiagnosis", modernChart
+                ? Map.of("newIssueId", replacement.getId().toString(), "ajax", "true",
+                        "changeDiagnosisIssueId", caseIssueId + ":" + lookupId)
+                : Map.of("change_diagnosis", "true", "issueId", replacement.getId().toString(),
+                        "changeDiagnosisIssueId", caseIssueId + ":" + lookupId));
+
+        List<String> shown = shownStatus(listed);
+        request.setParameter("renderedIssueIdentity", "", renderedIdentity(listed));
+        saveTheNote(fullForm);
+
+        assertThat(storedIssues()).containsExactly(caseIssueId + ":" + pendingLookupId);
+        // The type is that of the new diagnosis.
+        assertThat(storedStatus()).containsExactly("system", true, true, true, true);
+        assertThat(shown).containsExactly("acute", "certain", "major", "resolved");
+        String ongoing = tx().execute(status -> cpps.getCPP("1").getOngoingConcerns());
+        assertThat(ongoing).isEqualTo("FAKE replacement\nFAKE unrelated line");
+    }
+
+    /** The list has the issue, or another clinician has added it since the editor was opened. */
+    @ParameterizedTest(name = "full form {0}, assigned in the modern chart {1}, listed {2}")
+    @CsvSource({"false,false,true", "false,true,true", "true,false,true", "true,true,true",
+            "false,false,false", "false,true,false", "true,false,false", "true,true,false"})
+    void shouldOpenAResolvedIssueWithItsOtherMarks_whenItIsAssigned(boolean fullForm, boolean modernChart, boolean listed)
+            throws Exception {
+        setStatusMeanwhile("i.acute = true, i.certain = true, i.major = true, i.resolved = true");
+        openEditor(fullForm, true);
+        if (!listed) form.getIssueCheckList().clear();
+        allowIssueChanges();
+        form.setNewIssueCheckList(searchResult(tx().execute(status -> entityManager.find(Issue.class, lookupId))));
+
+        sendFromTheSameWindow(modernChart ? "makeIssue" : "issueAdd", modernChart
+                ? Map.of("newIssueId", lookupId.toString(), "ajax", "true")
+                : Map.of("issueId", lookupId.toString()));
+
+        assertThat(form.getIssueCheckList()).singleElement()
+                .satisfies(entry -> assertThat(entry.getChecked()).isEqualTo("on"));
+        List<String> shown = shownStatus(form.getIssueCheckList().getFirst());
+        saveTheNote(fullForm);
+
+        assertThat(storedStatus()).containsExactly("doctor", true, true, true, false);
+        assertThat(shown).containsExactly("acute", "certain", "major", "unresolved");
+        assertThat(shownStatus(form.getIssueCheckList().getFirst())).isEqualTo(shown);
+    }
+
+    /** One transaction holds the row of the issue, and the other request waits for it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldNotDeleteTheReplacement_whenAnIssueIsReplacedWhileItIsDeletedWithTheNote(boolean replacedFirst) throws Exception {
+        prepareIssueDeletion();
+        CaseManagementIssue shown = tx().execute(status -> caseManagementIssueDAO.findById(caseIssueId));
+        storeReplacement();
+        CompletableFuture<Void> replaced = new CompletableFuture<>();
+        Runnable replacement = () -> tx().executeWithoutResult(status -> {
+            manager.changeDiagnosis(shown, pendingLookupId);
+            entityManager.flush();
+            replaced.complete(null);
+            if (replacedFirst) waitUntilARequestIsBlockedOr(() -> false);
+        });
+        AtomicReference<CompletableFuture<Void>> other = new AtomicReference<>();
+        Runnable start = () -> other.set(CompletableFuture.runAsync(replacement, task -> new Thread(task, "other-chart").start()));
+        if (replacedFirst) {
+            start.run();
+            replaced.orTimeout(20, TimeUnit.SECONDS).join();
+        } else {
+            doAnswer(call -> {
+                start.run();
+                waitUntilARequestIsBlockedOr(() -> other.get().isDone());
+                return call.callRealMethod();
+            }).when(target).deleteIssueById(any());
+        }
+
+        issueAction.issueDelete(request, response);
+
+        Throwable refused = catchThrowable(() -> other.get().orTimeout(20, TimeUnit.SECONDS).join());
+        List<String> stored = storedIssues();
+        String ongoing = tx().execute(status -> cpps.getCPP("1").getOngoingConcerns());
+        if (replacedFirst) {
+            assertThat(stored).containsExactly(caseIssueId + ":" + pendingLookupId);
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(refused).isNull();
+            assertThat(ongoing).startsWith("FAKE replacement\n");
+        } else {
+            assertThat(refused).as("the replacement").isNotNull();
+            assertThat(stored).isEmpty();
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(ongoing).startsWith("Compact transaction issue\n");
+        }
+    }
+
+    /** The mark was meant for the diagnosis that the editor shows, so the save has to wait for the row and look at it again. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldNotMarkTheReplacement_whenTheNoteIsSavedWhileTheDiagnosisIsReplaced(boolean fullForm) throws Exception {
+        CheckBoxBean listed = openEditor(fullForm, true);
+        listed.getIssue().setAcute(true);
+        listed.getIssueDisplay().setAcute("acute");
+        CaseManagementIssue shown = tx().execute(status -> caseManagementIssueDAO.findById(caseIssueId));
+        storeReplacement();
+        CompletableFuture<Void> replaced = new CompletableFuture<>();
+        CompletableFuture<Void> other = CompletableFuture.runAsync(() -> tx().executeWithoutResult(status -> {
+            manager.changeDiagnosis(shown, pendingLookupId);
+            entityManager.flush();
+            replaced.complete(null);
+            waitUntilARequestIsBlockedOr(() -> false);
+        }), task -> new Thread(task, "other-chart").start());
+        replaced.orTimeout(20, TimeUnit.SECONDS).join();
+
+        saveTheNote(fullForm);
+
+        other.orTimeout(20, TimeUnit.SECONDS).join();
+        assertThat(storedIssues()).containsExactly(caseIssueId + ":" + pendingLookupId);
+        assertThat(storedStatus()).containsExactly("system", false, false, false, false);
+        assertThat(linkedIssues()).containsExactly(caseIssueId);
+        assertThat(shownStatus(form.getIssueCheckList().getFirst())).containsExactly("chronic", "uncertain", "not major", "unresolved");
+    }
+
+    /** The list has the diagnosis twice. One of the two is deleted, and the other stands for another diagnosis by now. */
+    @ParameterizedTest(name = "full form {0}, the first one deleted {1}")
+    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    void shouldStoreTheTickedDiagnosisAgain_whenTheOtherIssueWithItHasAnotherOneNow(boolean fullForm, boolean firstDeleted)
+            throws Exception {
+        unlinkTheIssue();
+        tx().executeWithoutResult(status -> entityManager.persist(issueOfThePatient(entityManager.find(Issue.class, lookupId))));
+        List<Long> twins = openList(fullForm, List.of()).stream().map(entry -> entry.getIssue().getId()).toList();
+        assertThat(twins).hasSize(2);
+        Long deleted = firstDeleted ? twins.getFirst() : twins.getLast();
+        Long kept = firstDeleted ? twins.getLast() : twins.getFirst();
+        openList(fullForm, List.of(deleted));
+        Long another = tx().execute(status -> {
+            Issue diagnosis = storeInCatalogue("FAKE other diagnosis");
+            otherLookupIds.add(diagnosis.getId());
+            entityManager.remove(entityManager.find(CaseManagementIssue.class, deleted));
+            CaseManagementIssue row = entityManager.find(CaseManagementIssue.class, kept);
+            row.setIssue_id(diagnosis.getId());
+            row.setIssue(diagnosis);
+            return diagnosis.getId();
+        });
+
+        saveTheNote(fullForm);
+
+        assertThat(linkedIssues()).singleElement().satisfies(again -> {
+            assertThat(again).isNotIn(twins);
+            assertThat(storedIssues()).containsExactlyInAnyOrder(kept + ":" + another, again + ":" + lookupId);
+        });
+    }
+
+    /** The classic editor has a menu for each mark of an issue. */
+    @ParameterizedTest(name = "may write the issue {0}, page of the same list {1}")
+    @CsvSource({"true,true", "false,true", "true,false"})
+    void shouldStoreTheMarksOfTheClassicEditor_onlyForAnIssueThatTheUserMayWrite(boolean writable, boolean sameList)
+            throws Exception {
+        CheckBoxBean listed = openEditor(true, true);
+        request.getSession().setAttribute("newCaseManagement", null);
+        listed.getIssueDisplay().setWriteAccess(writable);
+        if (!sameList) request.setParameter("renderedIssueIdentity", "", caseIssueId + ":0");
+        Map.of("acute", "acute", "certain", "certain", "major", "FAKE word", "resolved", "resolved")
+                .forEach((mark, chosen) -> request.setParameter("issueCheckList[0].issueDisplay." + mark, chosen));
+
+        String outcome = action.save(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(sameList ? 200 : 409);
+        assertThat(outcome).isEqualTo(sameList ? "casemgmt/CaseManagementEntry" : "casemgmt/closeWithError");
+        boolean stored = writable && sameList;
+        assertThat(storedStatus()).containsExactly("doctor", stored, stored, false, stored);
+        if (sameList) {
+            assertThat(shownStatus(form.getIssueCheckList().getFirst())).containsExactly(stored ? "acute" : "chronic",
+                    stored ? "certain" : "uncertain", "not major", stored ? "resolved" : "unresolved");
+        }
+    }
+
+    /** The other clinician's marks stay, where the menus of this editor still show what they showed when it was opened. */
+    @Test
+    void shouldKeepTheMarksOfAnotherClinician_whenTheClassicEditorHasNotChangedThem() throws Exception {
+        openEditor(true, true);
+        request.getSession().setAttribute("newCaseManagement", null);
+        Map.of("acute", "chronic", "certain", "certain", "major", "not major", "resolved", "unresolved")
+                .forEach((mark, chosen) -> request.setParameter("issueCheckList[0].issueDisplay." + mark, chosen));
+        setStatusMeanwhile("i.acute = true, i.resolved = true");
+
+        saveTheNote(true);
+
+        assertThat(storedStatus()).containsExactly("doctor", true, true, false, true);
+        assertThat(shownStatus(form.getIssueCheckList().getFirst())).containsExactly("acute", "certain", "not major", "resolved");
+    }
+
+    /** The editor as a chart opens it: its list holds the issue as it is stored at this moment. */
+    private CheckBoxBean openEditor(boolean fullForm, boolean ticked) {
+        List<CheckBoxBean> entries = openList(fullForm, ticked ? List.of(caseIssueId) : List.of());
+        assertThat(entries).singleElement()
+                .satisfies(entry -> assertThat(renderedIdentity(entry)).isEqualTo(caseIssueId + ":" + lookupId));
+        return entries.getFirst();
+    }
+
+    private List<CheckBoxBean> openList(boolean fullForm, List<Long> ticked) {
+        target.setIssueDAO(issueDAO);
+        CaseManagementIssueListLoader loader = new CaseManagementIssueListLoader(manager, issueDAO, caseManagementNoteDAO);
+        action = editor(locks, loader);
+        if (fullForm) prepareFullSave(submittedText);
+        List<CheckBoxBean> entries = new ArrayList<>();
+        loader.addLocalIssues(login, "999998", entries, 1, false, 7);
+        form.setIssueCheckList(entries);
+        request.setParameter("numIssues", Integer.toString(entries.size()));
+        request.setParameter("renderedIssueIdentity", Stream.concat(Stream.of(""),
+                entries.stream().map(CaseManagementCompactSaveTransactionIntegrationTest::renderedIdentity)).toArray(String[]::new));
+        for (int i = 0; i < entries.size(); i++) {
+            request.removeParameter("issue" + i);
+            if (ticked.contains(entries.get(i).getIssue().getId())) {
+                request.setParameter(fullForm ? "issueCheckList[" + i + "].checked" : "issue" + i, "on");
+            }
+        }
+        return entries;
+    }
+
+    private void saveTheNote(boolean fullForm) throws Exception {
+        String outcome = fullForm ? action.save(request, response) : action.ajaxsave(request, response);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(outcome).isEqualTo(fullForm ? "casemgmt/CaseManagementEntry" : "casemgmt/noteIssueList");
+    }
+
+    /** What another clinician does in a chart of their own. */
+    private void replaceTheDiagnosisMeanwhile() {
+        CaseManagementIssue shown = tx().execute(status -> caseManagementIssueDAO.findById(caseIssueId));
+        storeReplacement();
+        manager.changeDiagnosis(shown, pendingLookupId);
+    }
+
+    /** Something to replace the diagnosis by, and the ongoing concerns that name the present one. */
+    private Issue storeReplacement() {
+        allowIssueChanges();
+        Issue stored = tx().execute(status -> {
+            Issue replacement = storeInCatalogue("FAKE replacement");
+            pendingLookupId = replacement.getId();
+            CaseManagementCPP cpp = new CaseManagementCPP();
+            cpp.setDemographic_no("1");
+            cpp.setProviderNo("999997");
+            cpp.setOngoingConcerns("Compact transaction issue\nFAKE unrelated line");
+            entityManager.persist(cpp);
+            ownedCppId = cpp.getId();
+            return replacement;
+        });
+        form.setNewIssueCheckList(searchResult(stored));
+        return stored;
+    }
+
+    /** What adding or replacing an issue needs besides the tables of this test. */
+    private void allowIssueChanges() {
+        target.setIssueDAO(issueDAO);
+        DemographicDao patients = mock(DemographicDao.class);
+        when(patients.lockForMerge(1)).thenReturn(true);
+        target.setDemographicDao(patients);
+    }
+
+    private Issue storeInCatalogue(String description) {
+        Issue lookup = new Issue();
+        lookup.setCode("CMP" + UUID.randomUUID().toString().substring(0, 8));
+        lookup.setDescription(description);
+        lookup.setRole("doctor");
+        lookup.setType("system");
+        entityManager.persist(lookup);
+        return lookup;
+    }
+
+    private static CheckIssueBoxBean[] searchResult(Issue found) {
+        CheckIssueBoxBean row = new CheckIssueBoxBean();
+        row.setIssue(found);
+        return new CheckIssueBoxBean[]{row};
+    }
+
+    private CaseManagementIssue giveThePatient(String description) {
+        return tx().execute(status -> {
+            Issue lookup = storeInCatalogue(description);
+            otherLookupIds.add(lookup.getId());
+            CaseManagementIssue issue = issueOfThePatient(lookup);
+            entityManager.persist(issue);
+            return issue;
+        });
+    }
+
+    private static CaseManagementIssue issueOfThePatient(Issue lookup) {
+        CaseManagementIssue issue = new CaseManagementIssue();
+        issue.setDemographic_no(1);
+        issue.setIssue_id(lookup.getId());
+        issue.setIssue(lookup);
+        issue.setProgram_id(8);
+        issue.setType("doctor");
+        issue.setUpdate_date(new Date());
+        return issue;
+    }
+
+    /** Only an issue that no saved note has can be deleted. */
+    private void unlinkTheIssue() {
+        tx().executeWithoutResult(status -> entityManager.find(CaseManagementNote.class, originalId).getIssues().clear());
+        original.getIssues().clear();
+    }
+
+    private void deleteTheIssueMeanwhile() {
+        tx().executeWithoutResult(status -> entityManager.remove(entityManager.find(CaseManagementIssue.class, caseIssueId)));
+    }
+
+    private List<Long> linkedIssues() {
+        return tx().execute(status -> caseManagementNoteDAO.getNote(form.getCaseNote().getId()).getIssues().stream()
+                .map(CaseManagementIssue::getId).toList());
+    }
+
+    private static List<String> shownStatus(CheckBoxBean entry) {
+        IssueDisplay display = entry.getIssueDisplay();
+        return List.of(display.getAcute(), display.getCertain(), display.getMajor(), display.getResolved());
+    }
+
+    private void sendFromTheSameWindow(String operation, Map<String, String> fields) throws Exception {
+        when(security.hasPrivilege(login, "_demographic", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(login, "_demographic", "r", "1")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.issues", "w", "1")).thenReturn(true);
+        MockHttpServletRequest sent = new MockHttpServletRequest("POST", "/CaseManagementEntry");
+        sent.setSession(request.getSession());
+        sent.setParameter("demographicNo", "1");
+        sent.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
+        fields.forEach(sent::setParameter);
+        MockHttpServletResponse answer = new MockHttpServletResponse();
+        CaseManagementIssueController issueController = newController(CaseManagementIssueController.class,
+                manager, security, locks, caseManagementIssueDAO, issueDAO, caseManagementNoteDAO, admissions,
+                new CaseManagementIssueListLoader(manager, issueDAO, caseManagementNoteDAO));
+        PageRequests.call(issueController, operation, sent, answer, PageRequests.messageKeys());
+        assertThat(answer.getStatus()).isEqualTo(200);
+    }
+
+    /** Returns when the database makes a transaction wait for another one, or when the condition holds. */
+    private void waitUntilARequestIsBlockedOr(java.util.function.BooleanSupplier condition) {
+        TransactionTemplate look = separateTx();
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!condition.getAsBoolean()) {
+            Number blocked = look.execute(status -> (Number) entityManager.createNativeQuery(
+                    "select count(*) from information_schema.sessions where blocker_id is not null").getSingleResult());
+            if (blocked.intValue() > 0) return;
+            assertThat(System.nanoTime()).as("neither blocked nor finished").isLessThan(end);
+            Thread.onSpinWait();
+        }
+    }
+
+    private void setStatusMeanwhile(String values) {
+        tx().executeWithoutResult(status -> entityManager.createQuery("update CaseManagementIssue i set " + values + " where i.id = :id")
+                .setParameter("id", caseIssueId).executeUpdate());
+    }
+
+    private Object[] storedStatus() {
+        return storedStatus(caseIssueId);
+    }
+
+    private Object[] storedStatus(Long row) {
+        return tx().execute(status -> entityManager.createQuery("select i.type, i.acute, i.certain, i.major, i.resolved"
+                + " from CaseManagementIssue i where i.id = :id", Object[].class).setParameter("id", row).getSingleResult());
+    }
+
+    private List<String> storedIssues() {
+        return tx().execute(status -> storedIssuesOfThePatient());
+    }
+
+    private List<String> storedIssuesOfThePatient() {
+        return entityManager.createQuery("select i.id, i.issue_id from CaseManagementIssue i where i.demographic_no = 1 order by i.id",
+                Object[].class).getResultList().stream().map(row -> row[0] + ":" + row[1]).toList();
+    }
+
+    /** Another clinician has given the patient this issue since the editor was opened, so the editor does not list it. */
+    @Test
+    void shouldLinkTheIssueOnce_whenItWasAddedByAnotherClinicianMeanwhile() throws Exception {
+        Long addedByAnother = tx().execute(status -> {
+            Issue lookup = new Issue();
+            lookup.setCode("CMP" + UUID.randomUUID().toString().substring(0, 8));
+            lookup.setDescription("Issue of another clinician");
+            lookup.setRole("doctor");
+            lookup.setType("system");
+            entityManager.persist(lookup);
+            pendingLookupId = lookup.getId();
+            CaseManagementIssue issue = new CaseManagementIssue();
+            issue.setDemographic_no(1);
+            issue.setIssue_id(pendingLookupId);
+            issue.setProgram_id(8);
+            issue.setType("doctor");
+            issue.setUpdate_date(new Date());
+            entityManager.persist(issue);
+            return issue.getId();
+        });
+        DemographicDao patients = mock(DemographicDao.class);
+        when(patients.lockForMerge(1)).thenReturn(true);
+        target.setDemographicDao(patients);
+        target.setIssueDAO(issueDAO);
+        when(security.hasPrivilege(login, "_demographic", "r", "1")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.issues", "w", "1")).thenReturn(true);
+        request.setParameter("newIssueId", pendingLookupId.toString());
+        request.setParameter("ajax", "true");
+
+        assertThat(issueAction.makeIssue(request, response)).isEqualTo("casemgmt/noteIssueList");
+        List<CheckBoxBean> listed = form.getIssueCheckList();
+        request.setParameter("numIssues", Integer.toString(listed.size()));
+        request.setParameter("renderedIssueIdentity", Stream.concat(Stream.of(""),
+                listed.stream().map(CaseManagementCompactSaveTransactionIntegrationTest::renderedIdentity)).toArray(String[]::new));
+        if (listed.size() > 1) request.setParameter("issue1", listed.get(1).getChecked());
+        assertThat(action.ajaxsave(request, response)).isEqualTo("casemgmt/noteIssueList");
+
+        tx().executeWithoutResult(status -> {
+            assertThat(caseManagementNoteDAO.getNote(form.getCaseNote().getId()).getIssues())
+                    .extracting(CaseManagementIssue::getId).containsExactlyInAnyOrder(caseIssueId, addedByAnother);
+            assertThat(caseManagementIssueDAO.findCandidatesByDemographicAndIssue(1, pendingLookupId))
+                    .extracting(CaseManagementIssue::getId).containsExactly(addedByAnother);
+        });
     }
 
     /** Finding 361: the full Save writes the listed issue only when the editor changed its flags. */
@@ -938,7 +1573,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         Snapshot before = snapshot();
         long start = System.currentTimeMillis();
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("casemgmt/CaseManagementEntry");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertListedIssueWrite(before, start, linked, changed);
@@ -968,7 +1603,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.getSession().setAttribute(ChartProgramContext.formKey(request, "1"), form);
         List<List<String>> draftsBefore = snapshot().drafts();
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("casemgmt/CaseManagementEntry");
 
         tx().executeWithoutResult(status -> assertThat(caseManagementNoteDAO.getNote(form.getCaseNote().getId()).getIssues())
                 .singleElement().satisfies(issue -> assertThat(issue.getProgram_id()).isNull()));
@@ -991,7 +1626,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.removeParameter("issueCheckList[0].checked");
         Snapshot before = snapshot();
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("casemgmt/CaseManagementEntry");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(checkbox.getChecked()).isEqualTo("off");
@@ -1021,7 +1656,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     void shouldKeepIssueNoteAndDraftsUnchanged_whenIssueDeletionCannotSaveItsNote(String refusal) throws Exception {
         CheckBoxBean checkbox = prepareIssueDeletion();
         if ("missingLock".equals(refusal)) request.getSession().removeAttribute("casemgmtNoteLock1");
-        if ("blankText".equals(refusal)) doReturn(" \t\n").when(action).getCaseNote_note();
+        if ("blankText".equals(refusal)) request.setParameter("caseNote_note", " \t\n");
         if ("staleRevision".equals(refusal)) {
             tx().executeWithoutResult(status -> {
                 CaseManagementNote concurrent = original.copyForRevision();
@@ -1033,7 +1668,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         List<List<String>> cppBefore = tx().execute(status -> raw("SELECT * FROM casemgmt_cpp WHERE demographic_no='1' ORDER BY id"));
         var originalIssues = form.getIssueCheckList();
 
-        action.issueDelete();
+        issueAction.issueDelete(request, response);
 
         assertThat(response.getStatus()).isEqualTo("blankText".equals(refusal) ? 400 : 409);
         assertThat(snapshot()).isEqualTo(before);
@@ -1054,7 +1689,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.removeParameter("issueCheckList[0].checked");
         Snapshot before = snapshot();
 
-        assertThat(action.save()).isEqualTo("windowCloseError");
+        assertThat(action.save(request, response)).isEqualTo("casemgmt/closeWithError");
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(snapshot()).isEqualTo(before);
@@ -1075,7 +1710,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.removeParameter("renderedIssueIdentity");
         Snapshot before = snapshot();
 
-        assertThat(action.save()).isEqualTo("windowCloseError");
+        assertThat(action.save(request, response)).isEqualTo("casemgmt/closeWithError");
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(snapshot()).isEqualTo(before);
@@ -1094,7 +1729,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.removeParameter("issueCheckList[0].checked");
         Snapshot before = snapshot();
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("casemgmt/CaseManagementEntry");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(snapshot().notes()).hasSize(before.notes().size() + 1);
@@ -1126,9 +1761,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         Snapshot before = snapshot();
 
         if (compact) {
-            assertThat(action.ajaxsave()).isNull();
+            assertThat(action.ajaxsave(request, response)).isNull();
         } else {
-            assertThat(action.save()).isEqualTo("windowCloseError");
+            assertThat(action.save(request, response)).isEqualTo("casemgmt/closeWithError");
         }
 
         assertThat(response.getStatus()).isEqualTo(409);
@@ -1152,7 +1787,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter("renderedIssueIdentity", "", renderedIdentity(selected), renderedIdentity(other));
         Snapshot before = snapshot();
 
-        action.issueDelete();
+        issueAction.issueDelete(request, response);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(snapshot()).isEqualTo(before);
@@ -1178,7 +1813,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             throw failure;
         }).when(target).getLinkByTableIdDesc(CaseManagementNoteLink.CASEMGMTNOTE, originalId);
 
-        assertThatThrownBy(action::issueDelete).isSameAs(failure);
+        assertThatThrownBy(() -> issueAction.issueDelete(request, response)).isSameAs(failure);
 
         assertThat(snapshot()).isEqualTo(before);
         List<List<String>> cppAfter = tx().execute(status -> raw("SELECT * FROM casemgmt_cpp WHERE demographic_no='1' ORDER BY id"));
@@ -1195,7 +1830,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         prepareIssueDeletion();
         Snapshot before = snapshot();
 
-        assertThat(action.issueDelete()).isEqualTo("view");
+        assertThat(issueAction.issueDelete(request, response)).isEqualTo("casemgmt/CaseManagementEntry");
 
         assertThat(response.getStatus()).isEqualTo(200);
         var committed = (CaseManagementEntryFormBean) request.getSession().getAttribute(ChartProgramContext.formKey(request, "1"));
@@ -1230,7 +1865,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter("noteId", windowANoteId.toString());
         Snapshot before = snapshot();
 
-        assertThat("save".equals(operation) ? action.save() : action.saveAndExit()).isEqualTo("windowCloseError");
+        assertThat("save".equals(operation) ? action.save(request, response) : action.saveAndExit(request, response)).isEqualTo("casemgmt/closeWithError");
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(request.getAttribute("unsavedNoteText")).isEqualTo(rawDraft);
@@ -1257,7 +1892,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         }
         Snapshot before = snapshot();
 
-        assertThat(action.save()).isEqualTo("windowCloseError");
+        assertThat(action.save(request, response)).isEqualTo("casemgmt/closeWithError");
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(snapshot()).isEqualTo(before);
@@ -1276,7 +1911,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter("noteId", new String[]{originalId.toString(), originalId.toString()});
         Snapshot before = snapshot();
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("casemgmt/CaseManagementEntry");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(form.getCaseNote().getId()).isNotEqualTo(originalId);
@@ -1306,7 +1941,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         else when(locks.find(10L)).thenReturn("missing".equals(boundary) ? null : stored);
         Snapshot before = snapshot();
 
-        assertThat(action.save()).isEqualTo("windowCloseError");
+        assertThat(action.save(request, response)).isEqualTo("casemgmt/closeWithError");
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(snapshot()).isEqualTo(before);
@@ -1330,7 +1965,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         when(locks.findBySession(request.getSession().getId())).thenReturn(List.of(otherWindow, lock));
         Snapshot before = snapshot();
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("casemgmt/CaseManagementEntry");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(form.getCaseNote().getId()).isNotEqualTo(originalId);
@@ -1351,8 +1986,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         MockHttpServletRequest otherRequest = otherProgramEditor(other);
         lock = storeLock(originalId, "999998", request.getSession().getId());
         CasemgmtNoteLock otherLock = storeLock(other.getId(), "999998", request.getSession().getId());
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         request.getSession().setAttribute("casemgmtNoteLock1", otherLock);
         request.setParameter("numIssues", "0");
         form.setIssueCheckList(new ArrayList<>());
@@ -1360,7 +1994,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         Snapshot before = snapshot();
         List<List<String>> otherLockBefore = storedLockRows(otherLock.getId());
 
-        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(action.ajaxsave(request, response)).isEqualTo("casemgmt/noteIssueList");
 
         Long savedA = form.getCaseNote().getId();
         assertThat(savedA).isNotEqualTo(originalId);
@@ -1377,12 +2011,10 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         List<List<String>> lockABefore = storedLockRows(lock.getId());
         request = otherRequest;
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
         form = (CaseManagementEntryFormBean) request.getSession().getAttribute(ChartProgramContext.formKey(request, "1"));
         prepareFullSave(marker + " program B revision");
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("casemgmt/CaseManagementEntry");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(form.getCaseNote().getId()).isNotEqualTo(other.getId());
@@ -1400,8 +2032,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     @ValueSource(strings = {"compact", "full"})
     void shouldStoreNothingAndReportALostLock_whenAnotherProviderIsHandedTheLockAfterTheSaveWasAdmitted(String path) throws Exception {
         lock = storeLock(originalId, "999998", request.getSession().getId());
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         request.getSession().setAttribute("casemgmtNoteLock1", lock);
         if ("full".equals(path)) {
             prepareFullSave(submittedText);
@@ -1423,8 +2054,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         }).when(target).saveWithOwnedNoteLock(any(), any(), any());
         Snapshot before = snapshot();
 
-        if ("full".equals(path)) assertThat(action.save()).isEqualTo("windowCloseError");
-        else assertThat(action.ajaxsave()).isNull();
+        if ("full".equals(path)) assertThat(action.save(request, response)).isEqualTo("casemgmt/closeWithError");
+        else assertThat(action.ajaxsave(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isEqualTo("true");
@@ -1448,13 +2079,12 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 "other-provider".equals(boundary) ? "999997" : "999998",
                 "other-session".equals(boundary) ? "another-login" : request.getSession().getId());
         CasemgmtNoteLock otherLock = storeLock(other.getId(), "999998", request.getSession().getId());
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         request.getSession().setAttribute("casemgmtNoteLock1", otherLock);
         Snapshot before = snapshot();
         List<List<String>> locksBefore = storedLockRows(ownedLockIds.toArray(Long[]::new));
 
-        assertThat(action.ajaxsave()).isNull();
+        assertThat(action.ajaxsave(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(snapshot()).isEqualTo(before);
@@ -1481,8 +2111,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         foreignPatientCache.setNoteId(originalId);
         foreignPatientCache.setSessionId(request.getSession().getId());
         foreignPatientCache.setLockAcquired(new java.util.Date());
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         Object cached = switch (cache) {
             case "missing" -> null;
             case "matching" -> selected;
@@ -1497,9 +2126,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         Snapshot before = snapshot();
         List<List<String>> controlsBefore = storedLockRows(otherLock.getId(), foreignSession.getId(), foreignProvider.getId());
 
-        String result = tx().execute(status -> action.releaseNoteLock());
+        tx().executeWithoutResult(status -> lockAction.releaseNoteLock(request, response));
 
-        assertThat(result).isNull();
         assertThat(storedLockRows(selected.getId())).as("requested own-session lock must be released").isEmpty();
         assertThat(storedLockRows(otherLock.getId(), foreignSession.getId(), foreignProvider.getId())).isEqualTo(controlsBefore);
         assertThat(snapshot()).isEqualTo(before);
@@ -1521,7 +2149,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         when(locks.removeForSession("999998", 1, originalId, session.getId())).thenReturn(1);
         when(locks.findBySession(session.getId())).thenThrow(new IllegalStateException("lookup failed"));
 
-        assertThat(action.releaseNoteLock()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        lockAction.releaseNoteLock(request, response);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(session.getAttribute("casemgmtNoteLock1")).isNull();
     }
@@ -1544,7 +2172,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             return List.of(remaining);
         });
 
-        assertThat(action.releaseNoteLock()).isNull();
+        lockAction.releaseNoteLock(request, response);
         assertThat(session.getAttribute("casemgmtNoteLock1")).isSameAs(newEditor);
     }
 
@@ -1559,21 +2187,20 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         // Newer rows this login holds for another patient or as another provider are not the chart's.
         storeLock(2, originalId, "999998", session, new Date(now + 60_000));
         storeLock(1, other.getId(), "999997", session, new Date(now + 60_000));
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         request.getSession().setAttribute("casemgmtNoteLock1", taken);
         request.setParameter("noteId", originalId.toString());
         List<List<String>> openBefore = storedLockRows(olderOpen.getId(), open.getId());
 
-        String result = tx().execute(status -> action.releaseNoteLock());
+        tx().executeWithoutResult(status -> lockAction.releaseNoteLock(request, response));
 
-        assertThat(result).isNull();
         assertThat(storedLockRows(taken.getId())).isEmpty();
         assertThat(storedLockRows(olderOpen.getId(), open.getId())).isEqualTo(openBefore);
         CasemgmtNoteLock cachedAfter = (CasemgmtNoteLock) request.getSession().getAttribute("casemgmtNoteLock1");
         assertThat(cachedAfter.getId()).isEqualTo(open.getId());
         // CPP saves and issue deletes find the chart's lock through this cache.
-        Boolean held = tx().execute(status -> ReflectionTestUtils.invokeMethod(action, "hasNoteLock", "1"));
+        Boolean held = tx().execute(status -> new NoteLockService(storedLocks,
+                new NoteLockLeaseService(storedLocks, transactionManager)).hasNoteLock(request, "1"));
         assertThat(held).isTrue();
     }
 
@@ -1589,15 +2216,13 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             case "another-session" -> storeLock(1, 0L, "999998", "foreign-login-session", later);
             default -> null;
         };
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         request.getSession().setAttribute("casemgmtNoteLock1", taken);
         request.setParameter("noteId", originalId.toString());
         List<List<String>> controlBefore = control == null ? List.of() : storedLockRows(control.getId());
 
-        String result = tx().execute(status -> action.releaseNoteLock());
+        tx().executeWithoutResult(status -> lockAction.releaseNoteLock(request, response));
 
-        assertThat(result).isNull();
         assertThat(storedLockRows(taken.getId())).isEmpty();
         if (control != null) assertThat(storedLockRows(control.getId())).isEqualTo(controlBefore);
         assertThat(request.getSession().getAttribute("casemgmtNoteLock1")).isNull();
@@ -1611,14 +2236,12 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.getSession().setAttribute("casemgmtNoteLock1", foreignSession);
         request.setParameter("noteId", originalId.toString());
         if (force) request.setParameter("force", "true");
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         Snapshot before = snapshot();
         List<List<String>> locksBefore = storedLockRows(foreignSession.getId(), foreignProvider.getId());
 
-        String result = tx().execute(status -> action.releaseNoteLock());
+        tx().executeWithoutResult(status -> lockAction.releaseNoteLock(request, response));
 
-        assertThat(result).isNull();
         assertThat(storedLockRows(foreignSession.getId(), foreignProvider.getId())).isEqualTo(locksBefore);
         assertThat(snapshot()).isEqualTo(before);
         assertThat(request.getSession().getAttribute("casemgmtNoteLock1")).isSameAs(foreignSession);
@@ -1630,13 +2253,11 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         CasemgmtNoteLock selected = storeLock(noteId, "999998", request.getSession().getId());
         request.getSession().setAttribute("casemgmtNoteLock1", selected);
         request.setParameter("noteId", Long.toString(noteId));
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         Snapshot before = snapshot();
 
-        String result = tx().execute(status -> action.releaseNoteLock());
+        tx().executeWithoutResult(status -> lockAction.releaseNoteLock(request, response));
 
-        assertThat(result).isNull();
         assertThat(storedLockRows(selected.getId())).isEmpty();
         assertThat(request.getSession().getAttribute("casemgmtNoteLock1")).isNull();
         assertThat(snapshot()).isEqualTo(before);
@@ -1649,14 +2270,12 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         CasemgmtNoteLock cached = storeLock(cachedId, "999998", request.getSession().getId());
         request.getSession().setAttribute("casemgmtNoteLock1", cached);
         request.setParameter("noteId", Long.toString(selectedId));
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         List<List<String>> cachedBefore = storedLockRows(cached.getId());
         Snapshot before = snapshot();
 
-        String result = tx().execute(status -> action.releaseNoteLock());
+        tx().executeWithoutResult(status -> lockAction.releaseNoteLock(request, response));
 
-        assertThat(result).isNull();
         assertThat(storedLockRows(selected.getId())).isEmpty();
         assertThat(storedLockRows(cached.getId())).isEqualTo(cachedBefore);
         assertThat(request.getSession().getAttribute("casemgmtNoteLock1")).isSameAs(cached);
@@ -1668,8 +2287,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     void shouldPreserveEveryLockAndCache_whenSuppliedReleaseContextIsUnauthorized(String boundary) {
         CasemgmtNoteLock selected = storeLock(originalId, "999998", request.getSession().getId());
         request.getSession().setAttribute("casemgmtNoteLock1", selected);
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         String context = ChartProgramContext.token(request);
         if ("foreign-patient".equals(boundary)) {
             MockHttpServletRequest otherPatient = new MockHttpServletRequest("POST", "/CaseManagementEntry");
@@ -1687,28 +2305,42 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         refused.setParameter("demographicNo", "1");
         refused.setParameter("noteId", originalId.toString());
         refused.setParameter(ChartProgramContext.PARAMETER, context);
-        action.request = refused;
         List<List<String>> locksBefore = storedLockRows(selected.getId());
         Snapshot before = snapshot();
 
-        assertThatThrownBy(action::releaseNoteLock).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> lockAction.releaseNoteLock(refused, response)).isInstanceOf(SecurityException.class);
 
         assertThat(storedLockRows(selected.getId())).isEqualTo(locksBefore);
         assertThat(snapshot()).isEqualTo(before);
         assertThat(request.getSession().getAttribute("casemgmtNoteLock1")).isSameAs(selected);
     }
 
+    /** Sends {@link #request} the whole way from the address to the handler of {@link #action}. */
+    private void sendTo(String address, SecurityInfoManager security) throws Exception {
+        request.setContextPath(PageServletFixture.CONTEXT_PATH);
+        request.setServletPath(address);
+        request.setRequestURI(PageServletFixture.CONTEXT_PATH + address);
+        try (PageServletFixture pages = PageServletFixture.with(security, CaseManagementNoteLockController.class,
+                () -> lockAction)) {
+            response = tx().execute(status -> {
+                try {
+                    return pages.send(request);
+                } catch (Exception failed) {
+                    throw new IllegalStateException(failed);
+                }
+            });
+        }
+    }
+
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"GET,false", "HEAD,false", "PUT,false", "GET,true", "HEAD,true", "PUT,true"})
-    void shouldRefuseReleaseBeforeAnyFormOrPersistedMutation_whenMethodIsNotPost(String verb, boolean routed) {
+    @ValueSource(strings = {"GET", "HEAD", "PUT"})
+    void shouldRefuseReleaseBeforeAnyFormOrPersistedMutation_whenMethodIsNotPost(String verb) throws Exception {
         CasemgmtNoteLock selected = storeLock(originalId, "999998", request.getSession().getId());
         request.getSession().setAttribute("casemgmtNoteLock1", selected);
         request.setMethod(verb);
-        request.setParameter("method", "releaseNoteLock");
         request.setParameter("noteId", originalId.toString());
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
-        SecurityInfoManager security = (SecurityInfoManager) ReflectionTestUtils.getField(action, "securityInfoManager");
+        useStoredLocks();
+        SecurityInfoManager security = this.security;
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         when(security.hasPrivilege(login, "_demographic", "r", (String) null)).thenReturn(true);
         CaseManagementEntryFormBean observed = spy(form);
@@ -1717,35 +2349,25 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         List<List<String>> locksBefore = storedLockRows(selected.getId());
         clearInvocations(observed);
 
-        String result = tx().execute(status -> {
-            try {
-                return routed ? action.execute() : action.releaseNoteLock();
-            } catch (Exception failed) {
-                throw new IllegalStateException(failed);
-            }
-        });
+        sendTo("/CaseManagementEntryReleaseNoteLock", security);
 
         assertThat(storedLockRows(selected.getId())).isEqualTo(locksBefore);
         assertThat(snapshot()).isEqualTo(before);
         assertThat(request.getSession().getAttribute("casemgmtNoteLock1")).isSameAs(selected);
         assertThat(request.getSession().getAttribute(ChartProgramContext.formKey(request, "1"))).isSameAs(observed);
-        if (routed) verifyNoInteractions(observed);
-        assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        verifyNoInteractions(observed);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldAllowPostedOwnLockRelease_withoutClinicalWritePermissions(boolean routed) {
+    @Test
+    void shouldAllowPostedOwnLockRelease_withoutClinicalWritePermissions() throws Exception {
         CasemgmtNoteLock selected = storeLock(originalId, "999998", request.getSession().getId());
         CasemgmtNoteLock other = storeLock(originalId + 100L, "999998", request.getSession().getId());
         request.getSession().setAttribute("casemgmtNoteLock1", other);
-        request.setParameter("method", "releaseNoteLock");
         request.setParameter("noteId", originalId.toString());
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
-        SecurityInfoManager security = (SecurityInfoManager) ReflectionTestUtils.getField(action, "securityInfoManager");
+        useStoredLocks();
+        SecurityInfoManager security = this.security;
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         when(security.hasPrivilege(login, "_demographic", "r", (String) null)).thenReturn(true);
         when(security.hasPrivilege(login, "_eChart", "w", "1")).thenReturn(false);
@@ -1754,15 +2376,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         Snapshot before = snapshot();
         List<List<String>> otherBefore = storedLockRows(other.getId());
 
-        String result = tx().execute(status -> {
-            try {
-                return routed ? action.execute() : action.releaseNoteLock();
-            } catch (Exception failed) {
-                throw new IllegalStateException(failed);
-            }
-        });
+        sendTo("/CaseManagementEntryReleaseNoteLock", security);
 
-        assertThat(result).isNull();
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(storedLockRows(selected.getId())).isEmpty();
         assertThat(storedLockRows(other.getId())).isEqualTo(otherBefore);
@@ -1785,8 +2400,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         CaseManagementNote other = anotherStoredNote();
         lock = storeLock(originalId, "999998", request.getSession().getId());
         CasemgmtNoteLock otherLock = storeLock(other.getId(), "999998", request.getSession().getId());
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         request.getSession().setAttribute("casemgmtNoteLock1", lock);
         request.getSession().setAttribute("newCaseManagement", "true");
         request.setParameter("ajax", "true");
@@ -1810,23 +2424,16 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         next.setParameter("ajax", "true");
         next.setParameter(ChartProgramContext.PARAMETER, token);
         assertThat(ChartProgramContext.formKey(next, "1")).isEqualTo(key);
-        CaseManagementEntry2Action editor = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
-        editor.request = next;
         MockHttpServletResponse nextResponse = new MockHttpServletResponse();
-        editor.response = nextResponse;
-        editor.caseManagementMgr = manager;
-        editor.withSession(new org.apache.struts2.dispatcher.SessionMap(next));
-        SecurityInfoManager security = (SecurityInfoManager) ReflectionTestUtils.getField(action, "securityInfoManager");
-        ReflectionTestUtils.setField(editor, "securityInfoManager", security);
-        ReflectionTestUtils.setField(editor, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        // The page's issue list has tests of its own.
+        CaseManagementEntryController editor = editor(storedLocks, mock(CaseManagementIssueListLoader.class));
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         when(security.hasPrivilege(login, "_eChart", "r", "1")).thenReturn(true);
         when(security.hasPrivilege(login, "_casemgmt.notes", "r", "1")).thenReturn(true);
         doReturn(true).when(target).isClientInProgramDomain("999998", "1");
-        doReturn("Owned patient").when(editor).getDemoName("1");
-        doReturn("46").when(editor).getDemoAge("1");
-        doReturn("1980-01-02").when(editor).getDemoDOB("1");
+        doReturn("Owned patient").when(manager).getDemoName("1");
+        doReturn("46").when(manager).getDemoAge("1");
+        doReturn("1980-01-02").when(manager).getDemoDOB("1");
         beans.when(() -> SpringUtils.getBean(CasemgmtNoteLockDao.class)).thenReturn(storedLocks);
         var encounter = new io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean();
         encounter.demographicNo = "1";
@@ -1839,14 +2446,12 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         var stateWithB = new java.util.concurrent.atomic.AtomicReference<Snapshot>();
         org.mockito.stubbing.Answer<Object> replaceSelection = invocation -> {
             if (cleanup) {
-                assertThat(editor.cleanup()).isEqualTo("none");
+                editor.cleanup(next, nextResponse);
                 assertThat(next.getSession().getAttribute(key)).isNull();
                 stateWithB.set(snapshot());
                 return null;
             }
-            try (var views = mockConstruction(CaseManagementView2Action.class)) {
-                assertThat(editor.edit()).isEqualTo("issueList_ajax");
-            }
+            assertThat(editor.edit(next, nextResponse)).isEqualTo("casemgmt/noteIssueList");
             opened.set((CaseManagementEntryFormBean) next.getSession().getAttribute(key));
             assertThat(opened.get()).isNotSameAs(form);
             assertThat(opened.get().getCaseNote().getId()).isEqualTo(other.getId());
@@ -1888,14 +2493,14 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
         if (releaseOnly) {
             cacheReadsBeforeInterleave.set(1);
-            assertThat(action.releaseNoteLock()).isNull();
+            lockAction.releaseNoteLock(request, response);
         } else {
-            assertThat(deleteIssue ? action.issueDelete() : saveAndExit ? action.saveAndExit() : fullSave ? action.save() : action.ajaxsave())
-                    .isEqualTo(saveAndExit ? "windowClose" : fullSave ? "view" : "issueList_ajax");
+            assertThat(deleteIssue ? issueAction.issueDelete(request, response) : saveAndExit ? action.saveAndExit(request, response) : fullSave ? action.save(request, response) : action.ajaxsave(request, response))
+                    .isEqualTo(saveAndExit ? "casemgmt/close" : fullSave ? "casemgmt/CaseManagementEntry" : "casemgmt/noteIssueList");
         }
 
         if (cacheInterleave) assertThat(cacheInterleaved).isTrue();
-        CaseManagementNote rendered = releaseOnly ? original : fullSave ? action.getCaseNote()
+        CaseManagementNote rendered = releaseOnly ? original : fullSave ? form.getCaseNote()
                 : ((CaseManagementEntryFormBean) request.getAttribute("caseManagementEntryForm")).getCaseNote();
         Long savedA = rendered.getId();
         if (!releaseOnly) assertThat(savedA).isNotEqualTo(originalId);
@@ -1927,14 +2532,12 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 .anySatisfy(row -> assertThat(row).contains(marker + " Originating draft"));
         request = next;
         response = nextResponse;
-        action.request = request;
-        action.response = response;
         form = opened.get();
         prepareFullSave(marker + " B full save after A");
-        String bResult = action.save();
+        String bResult = action.save(request, response);
         org.assertj.core.api.SoftAssertions.assertSoftly(soft -> {
             soft.assertThat(keptB).as("actual edit(B) must remain the selected form after A publishes").isTrue();
-            soft.assertThat(bResult).as("B native full Save remains usable").isEqualTo("view");
+            soft.assertThat(bResult).as("B native full Save remains usable").isEqualTo("casemgmt/CaseManagementEntry");
             soft.assertThat(response.getStatus()).isEqualTo(200);
             soft.assertThat(form.getCaseNote().getId()).isNotEqualTo(other.getId());
             soft.assertThat(form.getCaseNote().getNote()).isEqualTo(marker + " B full save after A");
@@ -1981,34 +2584,31 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
     static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> nativeLockAccessCases() {
         var paired = java.util.stream.Stream.of("isNoteEdited", "updateNoteLock").flatMap(operation ->
-                java.util.stream.Stream.of(false, true).flatMap(dispatch ->
-                        java.util.stream.Stream.of("record", "chart-write", "note-write", "chart-read", "note-read",
-                                "readonly", "hidden", "foreign-note", "get", "forged", "foreign-context",
-                                "allowed", "other-session", "foreign-provider", "zero", "minus-one")
-                                .map(boundary -> org.junit.jupiter.params.provider.Arguments.of(operation, dispatch, boundary))));
-        var legacy = java.util.stream.Stream.of(false, true).flatMap(dispatch -> java.util.stream.Stream.concat(
+                java.util.stream.Stream.of("record", "chart-write", "note-write", "chart-read", "note-read",
+                        "readonly", "hidden", "foreign-note", "get", "forged", "foreign-context",
+                        "allowed", "other-session", "foreign-provider", "zero", "minus-one")
+                        .map(boundary -> org.junit.jupiter.params.provider.Arguments.of(operation, boundary)));
+        var legacy = java.util.stream.Stream.concat(
                 java.util.stream.Stream.of("cache", "cache-null", "cache-foreign-provider", "cache-foreign-patient",
                         "cache-zero-shared", "cache-zero-foreign")
-                        .map(boundary -> org.junit.jupiter.params.provider.Arguments.of("updateNoteLock", dispatch, boundary)),
-                java.util.stream.Stream.of(org.junit.jupiter.params.provider.Arguments.of("isNoteEdited", dispatch, "zero-new"))));
+                        .map(boundary -> org.junit.jupiter.params.provider.Arguments.of("updateNoteLock", boundary)),
+                java.util.stream.Stream.of(org.junit.jupiter.params.provider.Arguments.of("isNoteEdited", "zero-new")));
         return java.util.stream.Stream.concat(paired, legacy);
     }
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.MethodSource("nativeLockAccessCases")
-    void shouldAuthorizeNativeLockOperationsBeforeAnyStoredOrEditorChange_whenCalledDirectlyOrThroughDispatch(
-            String operation, boolean dispatch, String boundary) throws Exception {
+    void shouldAuthorizeNativeLockOperations_beforeAnyStoredOrEditorChange(String operation, String boundary) throws Exception {
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         String editorKey = ChartProgramContext.formKey(request, "1");
-        SecurityInfoManager security = (SecurityInfoManager) ReflectionTestUtils.getField(action, "securityInfoManager");
+        SecurityInfoManager security = this.security;
         for (String module : List.of("_demographic", "_eChart", "_casemgmt.notes")) {
             when(security.hasPrivilege(login, module, "r", "1")).thenReturn(true);
         }
         when(security.hasPrivilege(login, "_demographic", "r", (String) null)).thenReturn(true);
         when(security.hasPrivilege(login, "_demographic", "w", (String) null)).thenReturn(true);
         target.setAdmissionManager(admissions);
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         beans.when(() -> SpringUtils.getBean(CasemgmtNoteLockDao.class)).thenReturn(storedLocks);
         long selectedId = originalId;
         if ("foreign-note".equals(boundary)) {
@@ -2071,9 +2671,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             legacy.setSession(request.getSession());
             legacy.setParameter("demographicNo", "1");
             request = legacy;
-            action.request = request;
         }
-        request.setParameter("method", operation);
         request.setParameter("noteId", Long.toString(selectedId));
         if (boundary.startsWith("cache")) {
             request.removeParameter("noteId");
@@ -2088,9 +2686,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 "select l.id from CasemgmtNoteLock l", Long.class).getResultList()));
         Throwable failure = catchThrowable(() -> tx().executeWithoutResult(status -> {
             try {
-                if (dispatch) action.execute();
-                else if (update) action.updateNoteLock();
-                else action.isNoteEdited();
+                if (update) lockAction.updateNoteLock(request, response);
+                else lockAction.isNoteEdited(request, response);
             } catch (RuntimeException e) { throw e; }
             catch (Exception e) { throw new IllegalStateException(e); }
         }));
@@ -2134,33 +2731,25 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         }
     }
 
-    static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> noteLockRenewalCases() {
-        return java.util.stream.Stream.of(false, true).flatMap(dispatch ->
-                java.util.stream.Stream.of("held", "held-new-note", "recent", "other-session", "other-provider", "released",
-                        "other-note-selected", "get", "chart-write", "note-read", "record", "malformed", "forged")
-                        .map(boundary -> org.junit.jupiter.params.provider.Arguments.of(dispatch, boundary)));
-    }
-
     /**
-     * The editor's keep-alive (method=renewNoteLock) moves the lease time of a lock this session
+     * The editor's keep-alive (/CaseManagementEntryRenewNoteLock) moves the lease time of a lock this session
      * holds and changes nothing else: it never takes a lock, never touches another holder's row
      * and never writes clinical data. A lock this session no longer holds is not an error for a
      * report that only asks: it answers 200, marked as lost when the editor still shows that note.
      */
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.MethodSource("noteLockRenewalCases")
-    void shouldRenewOnlyTheLeaseThisSessionHolds_whenTheEditorReportsItIsStillOpen(boolean dispatch, String boundary)
-            throws Exception {
+    @ValueSource(strings = {"held", "held-new-note", "recent", "other-session", "other-provider", "released",
+            "other-note-selected", "get", "chart-write", "note-read", "record", "malformed", "forged"})
+    void shouldRenewOnlyTheLeaseThisSessionHolds_whenTheEditorReportsItIsStillOpen(String boundary) throws Exception {
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
-        SecurityInfoManager security = (SecurityInfoManager) ReflectionTestUtils.getField(action, "securityInfoManager");
+        SecurityInfoManager security = this.security;
         for (String module : List.of("_demographic", "_eChart", "_casemgmt.notes")) {
             when(security.hasPrivilege(login, module, "r", "1")).thenReturn(true);
         }
         when(security.hasPrivilege(login, "_demographic", "r", (String) null)).thenReturn(true);
         when(security.hasPrivilege(login, "_demographic", "w", (String) null)).thenReturn(true);
         target.setAdmissionManager(admissions);
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         beans.when(() -> SpringUtils.getBean(CasemgmtNoteLockDao.class)).thenReturn(storedLocks);
         boolean newNote = "held-new-note".equals(boundary);
         long selectedId = newNote ? 0L : originalId;
@@ -2179,7 +2768,6 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         if ("note-read".equals(boundary)) when(security.hasPrivilege(login, "_casemgmt.notes", "r", "1")).thenReturn(false);
         if ("forged".equals(boundary)) request.setParameter(ChartProgramContext.PARAMETER, "forged.context");
         if ("get".equals(boundary)) request.setMethod("GET");
-        request.setParameter("method", "renewNoteLock");
         // An unsaved note's field holds "0" followed by a random number in the page.
         request.setParameter("noteId", "malformed".equals(boundary) ? "12abc" : newNote ? "0.4711" : Long.toString(selectedId));
         Snapshot clinicalBefore = snapshot();
@@ -2187,8 +2775,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
         Throwable failure = catchThrowable(() -> tx().executeWithoutResult(status -> {
             try {
-                if (dispatch) action.execute();
-                else action.renewNoteLock();
+                lockAction.renewNoteLock(request, response);
             } catch (RuntimeException e) { throw e; }
             catch (Exception e) { throw new IllegalStateException(e); }
         }));
@@ -2271,10 +2858,10 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         tx().executeWithoutResult(status -> entityManager.find(CaseManagementNote.class, originalId).getIssues().clear());
         original.getIssues().clear();
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
-        SecurityInfoManager security = (SecurityInfoManager) ReflectionTestUtils.getField(action, "securityInfoManager");
+        SecurityInfoManager security = this.security;
         when(security.hasPrivilege(login, "_demographic", "r", "1")).thenReturn(true);
         when(security.hasPrivilege(login, "_casemgmt.issues", "w", "1")).thenReturn(true);
-        request.setParameter("caseIssueId", Long.toString(caseIssueId));
+        request.setParameter("caseIssueId", caseIssueId + ":" + lookupId);
         return checkbox;
     }
 
@@ -2285,7 +2872,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 .getIssues().add(entityManager.find(CaseManagementIssue.class, caseIssueId)));
         Snapshot before = snapshot();
 
-        action.issueDelete();
+        issueAction.issueDelete(request, response);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(snapshot()).isEqualTo(before);
@@ -2350,9 +2937,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                     assertThat(raw("SELECT * FROM casemgmt_note WHERE note LIKE :marker", Map.of("marker", marker + "%"))).hasSize(2);
                     throw failure;
                 }).when(target).getLinkByTableIdDesc(CaseManagementNoteLink.CASEMGMTNOTE, originalId);
-                assertThatThrownBy(action::issueDelete).isSameAs(failure);
+                assertThatThrownBy(() -> issueAction.issueDelete(request, response)).isSameAs(failure);
             } else {
-                action.issueDelete();
+                issueAction.issueDelete(request, response);
             }
             if ("success".equals(scenario)) {
                 assertThat(response.getStatus()).isEqualTo(200);
@@ -2397,7 +2984,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         try {
             List<List<String>> otherBefore = tx().execute(status -> raw("SELECT * FROM casemgmt_issue WHERE id=" + otherId));
 
-            assertThat(action.issueDelete()).isEqualTo("view");
+            assertThat(issueAction.issueDelete(request, response)).isEqualTo("casemgmt/CaseManagementEntry");
 
             assertThat(response.getStatus()).isEqualTo(200);
             List<List<String>> otherAfter = tx().execute(status -> raw("SELECT * FROM casemgmt_issue WHERE id=" + otherId));
@@ -2458,13 +3045,10 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter("renderedIssueIdentity", "");
         request.getSession().setAttribute("newCaseManagement", "true");
         request.setParameter("caseNote_note", rawNote);
-        action.setObservation_date("14-Oct-2026 10:00");
-        doReturn(rawNote).when(action).getCaseNote_note();
-        doReturn("Owned patient").when(action).getDemoName(anyString());
-        doReturn("46").when(action).getDemoAge(anyString());
-        doReturn("1980-01-02").when(action).getDemoDOB(anyString());
-        doReturn("Note saved").when(action).getText("note.saved");
-        doNothing().when(action).addActionMessage(anyString());
+        request.setParameter("observation_date", "14-Oct-2026 10:00");
+        doReturn("Owned patient").when(manager).getDemoName(anyString());
+        doReturn("46").when(manager).getDemoAge(anyString());
+        doReturn("1980-01-02").when(manager).getDemoDOB(anyString());
     }
 
     private void seedFullSaveDurations() {
@@ -2519,6 +3103,12 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     }
 
     private TransactionTemplate tx() { return new TransactionTemplate(transactionManager); }
+
+    private TransactionTemplate separateTx() {
+        TransactionTemplate separate = tx();
+        separate.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return separate;
+    }
 
     private Snapshot snapshot() {
         return tx().execute(status -> new Snapshot(

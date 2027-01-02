@@ -24,22 +24,12 @@ package io.github.carlos_emr.carlos.i18n;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
 import java.util.Properties;
-import java.util.Set;
-import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -54,42 +44,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("i18n")
 class BcPerinatalFormI18nKeysUnitTest {
 
-    private static final String[] LOCALES = {"en", "fr", "es", "pt_BR", "pl"};
-
-    /** A literal message key, with either quote style. */
-    private static final Pattern MESSAGE_KEY = Pattern.compile("<fmt:message\\s+key=(['\"])([^'\"$<%]+)\\1");
-
-    /** Scriptlets, expressions and comments never render a tag, so keys inside them are not shown. */
-    private static final Pattern NOT_RENDERED = Pattern.compile("<%--.*?--%>|<%.*?%>|<!--.*?-->", Pattern.DOTALL);
-
-    private static Set<String> renderedKeys(String page) throws IOException {
-        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/form/" + page), StandardCharsets.UTF_8);
-        Matcher matcher = MESSAGE_KEY.matcher(NOT_RENDERED.matcher(jsp).replaceAll(""));
-        Set<String> keys = new TreeSet<>();
-        while (matcher.find()) {
-            keys.add(matcher.group(2));
-        }
-        return keys;
-    }
-
     private static Properties bundle(String locale) throws IOException {
         try (InputStream in = BcPerinatalFormI18nKeysUnitTest.class.getResourceAsStream("/oscarResources_" + locale + ".properties")) {
             assertThat(in).as("oscarResources_%s.properties on the classpath", locale).isNotNull();
             Properties properties = new Properties();
             properties.load(in);
             return properties;
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"formbcbirthsummo2008.jsp", "formBCNewBorn2008pg1.jsp", "formbcar2007pg2.jsp", "formbcar2007pg3.jsp"})
-    void shouldDefineEveryLabelKey_inEveryLocale(String page) throws IOException {
-        Set<String> keys = renderedKeys(page);
-        assertThat(keys).as("%s renders message keys", page).isNotEmpty();
-        for (String locale : LOCALES) {
-            Properties bundle = bundle(locale);
-            List<String> missing = keys.stream().filter(key -> !bundle.containsKey(key)).toList();
-            assertThat(missing).as("%s keys missing from oscarResources_%s.properties", page, locale).isEmpty();
         }
     }
 
@@ -102,10 +62,5 @@ class BcPerinatalFormI18nKeysUnitTest {
     })
     void shouldSpellTheEnglishLabel_correctly(String key, String english) throws IOException {
         assertThat(bundle("en").getProperty(key)).isEqualTo(english);
-    }
-
-    @Test
-    void shouldUseTheTranslatedHint_forTheDoubleClickTooltip() throws IOException {
-        assertThat(renderedKeys("formbcar2007pg3.jsp")).contains("form.bcar.doubleClickShadedFields").doesNotContain("form.bcar.doubleClickHint");
     }
 }

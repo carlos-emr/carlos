@@ -28,58 +28,37 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-%>
-<%@ page import="java.util.*" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String groupName = (String) session.getAttribute("groupName");
-%>
-
-<link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="encounter.Measurements.msgAddMeasurementGroup"/></title>
-        <script type="text/javascript">
-            function set(target) {
-                document.forms[0].forward.value = target;
-            };
-        </script>
-        <style>
-            select {
-                min-width: 400px;
-            }
-        </style>
-
+        <carlos:stylesheet href="/css/encounterStyles.css"/>
+        <carlos:stylesheet href="/css/encounter/measurementGroupSelect.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/encounter/measurements/carlosMeasurementGroups.js" defer="defer"/>
     </head>
 
-    <body class="BodyStyle" vlink="#0000FF"
-          onload="window.resizeTo(1000,500)" ;>
-    <% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><%= error %></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
-    <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/AddMeasurementGroup" method="post">
-        <table class="MainTable" id="scrollNumber1" name="encounterTable">
+    <body class="BodyStyle">
+    <c:if test="${not empty actionErrors}">
+        <div class="action-errors">
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+        </div>
+    </c:if>
+    <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/AddMeasurementGroup" method="post"
+          data-start="measurements.resizePopup" data-width="1000" data-height="500">
+        <table class="MainTable" id="scrollNumber1" role="presentation">
             <tr class="MainTableTopRow">
                 <td class="MainTableTopRowLeftColumn"><fmt:message key="encounter.Measurements.msgMeasurements"/></td>
                 <td class="MainTableTopRowRightColumn">
-                    <table class="TopStatusBar">
+                    <table class="TopStatusBar" role="presentation">
                         <tr>
                             <td><fmt:message key="encounter.Measurements.msgAddMeasurementGroup"/></td>
                         </tr>
@@ -89,45 +68,43 @@
             <tr>
                 <td class="MainTableLeftColumn"></td>
                 <td class="MainTableRightColumn">
-                    <table border=0 cellspacing=4 width=800>
+                    <table role="presentation" style="border-spacing:4px; width:800px;">
                         <tr>
                             <td>
                                 <%-- The group does not exist yet: AddMeasurementGroup creates it together with
                                      the types chosen here, so there is no member to remove and closing the
                                      window leaves nothing behind (issue #3335). --%>
-                                <table>
+                                <table role="presentation">
                                     <tr>
-                                        <th align="left" class="td.tite"><carlos:encode value='<%= groupName %>' context="html"/></th>
+                                        <th align="left" class="td.tite"><carlos:encode value="${page.groupName}" context="html"/></th>
                                     </tr>
                                     <tr>
                                         <td><fmt:message key="encounter.oscarMeasurements.MeasurementGroup.add2Group"/>
-                                            <carlos:encode value='<%= groupName %>' context="html"/></td>
+                                            <carlos:encode value="${page.groupName}" context="html"/></td>
                                     </tr>
                                     <tr>
                                         <td><fmt:message key="encounter.oscarMeasurements.MeasurementGroup.savedWithFirstTypes"/></td>
                                     </tr>
                                     <tr>
-                                        <td><select multiple="true" name="selectedAddTypes" size="10"
-                                                    aria-label="<fmt:message key="encounter.oscarMeasurements.MeasurementGroup.allTypes"/>">
-                                            <c:forEach var="allTypeDisplayName" items="${allTypeDisplayNames}">
-                                                <option value="<carlos:encode value='${allTypeDisplayName.typeDisplayName}' context="htmlAttribute"/>">
-                                                        <carlos:encode value='${allTypeDisplayName.typeDisplayName}'/>
+                                        <td><select multiple="multiple" name="selectedAddTypes" size="10"
+                                                    aria-label="<fmt:message key='encounter.oscarMeasurements.MeasurementGroup.allTypes'/>">
+                                            <c:forEach var="allTypeDisplayName" items="${page.allTypeDisplayNames}">
+                                                <option value="${carlos:forHtmlAttribute(allTypeDisplayName)}">
+                                                    <carlos:encode value="${allTypeDisplayName}"/>
                                                 </option>
                                             </c:forEach>
                                         </select></td>
                                     </tr>
                                     <tr>
-                                        <input type="hidden" name="forward" value="error"/>
-                                        <td><input type="button" name="button"
-                                                   value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.addBtn"/>"
-                                                   onclick="set('add');submit();"/>
+                                        <td><input type="submit"
+                                                   value="<fmt:message key='encounter.oscarMeasurements.MeasurementsAction.addBtn'/>"/>
                                             <input type="button" name="Button"
-                                                   value="<fmt:message key="global.btnClose"/>"
-                                                   onClick="window.close()"></td>
+                                                   value="<fmt:message key='global.btnClose'/>"
+                                                   data-on-click="close-window"></td>
                                     </tr>
-                                    <input type="hidden" name="groupName" value="<carlos:encode value='<%= groupName %>' context="htmlAttribute"/>"/>
-                                    <input type="hidden" name="styleSheet" value="<carlos:encode value='${styleSheet}' context="htmlAttribute"/>"/>
                                 </table>
+                                <input type="hidden" name="groupName" value="${carlos:forHtmlAttribute(page.groupName)}"/>
+                                <input type="hidden" name="styleSheet" value="${carlos:forHtmlAttribute(page.styleSheet)}"/>
                             </td>
                         </tr>
                     </table>

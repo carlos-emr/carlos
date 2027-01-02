@@ -52,7 +52,7 @@ import static org.mockito.Mockito.times;
  * tracking, the autoRefresh/heartbeat exemptions, the logout-flow exemptions that stop a redirect
  * loop, one audit row per inactive session, and never creating a session.
  *
- * <p>Container behaviour (mapping order, REQUEST-only dispatch, Struts actions) is covered by
+ * <p>Container behaviour (mapping order, REQUEST-only dispatch, real pages) is covered by
  * {@code RequestBoundaryFilterOrderIntegrationTest}.</p>
  */
 @Tag("unit")
@@ -130,7 +130,8 @@ class UserActivityFilterUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/tickler/ticklerMain", "/form/cdsImportStatus", "/form/cdsExportStatus"})
+    @ValueSource(strings = {"/tickler/ticklerMain", "/form/cdsImportStatus", "/form/cdsImportListPatients",
+            "/form/cdsImportListDiagnostics", "/form/cdsExportStatus"})
     @DisplayName("should not count an autoRefresh=true request as activity")
     void shouldNotRecordActivity_whenRequestAutoRefreshes(String path) throws Exception {
         MockHttpSession session = authenticatedSession();
@@ -250,7 +251,8 @@ class UserActivityFilterUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/tickler/ticklerMain", "/form/cdsImportStatus", "/form/cdsExportStatus"})
+    @ValueSource(strings = {"/tickler/ticklerMain", "/form/cdsImportStatus", "/form/cdsImportListPatients",
+            "/form/cdsImportListDiagnostics", "/form/cdsExportStatus"})
     @DisplayName("should redirect an inactive session to the logout page before the chain runs")
     void shouldRedirectToLogoutPage_whenSessionIsInactive(String path) throws Exception {
         MockHttpSession session = authenticatedSession();
@@ -263,7 +265,7 @@ class UserActivityFilterUnitTest extends CarlosUnitTestBase {
 
         filter.doFilter(request, response, chain);
 
-        assertThat(chain.getRequest()).as("the action must not run").isNull();
+        assertThat(chain.getRequest()).as("the page must not run").isNull();
         assertThat(response.getRedirectedUrl())
                 .isEqualTo(CONTEXT + "/logoutPage?autoLogout=true&errorMessage=logged%20out%20due%20to%20inactivity");
         logActionMock.verify(() -> LogAction.addLog("999998", LogConst.LOGOUT, LogConst.CON_LOGIN,

@@ -1,0 +1,12 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Styles for Administration > Add A Role page.
+ */
+.provider-add-role-alert {
+    display: inline-block;
+    width: 100%;
+    margin: auto;
+    text-align: center;
+}

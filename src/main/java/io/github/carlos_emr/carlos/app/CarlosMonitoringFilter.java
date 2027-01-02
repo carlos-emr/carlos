@@ -46,8 +46,8 @@ import org.apache.logging.log4j.Logger;
  *
  * <p>JavaMelody's default {@link MonitoringFilter#createRequestWrapper} does two things. It first
  * wraps the request with {@code JspWrapper}, which only decorates
- * {@code getRequestDispatcher()} so that the {@code forward()} and {@code include()} calls Struts
- * uses to render JSPs are timed in the JSP counter. It then wraps the result in
+ * {@code getRequestDispatcher()} so that the {@code forward()} and {@code include()} calls that
+ * draw JSPs are timed in the JSP counter. It then wraps the result in
  * {@code PayloadNameRequestWrapper}, which inspects {@code application/soap+xml}, {@code text/xml}
  * (with {@code SOAPAction}), and {@code text/x-gwt-rpc} POST bodies by calling
  * {@code bufferedInputStream.mark(Integer.MAX_VALUE)} and parsing the stream to derive a counter

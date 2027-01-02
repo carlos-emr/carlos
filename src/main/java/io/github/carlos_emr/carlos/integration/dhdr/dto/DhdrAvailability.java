@@ -26,7 +26,7 @@ import java.util.List;
 
 /**
  * Whether DHDR can be used on this install right now, what is missing when it is switched on
- * but not set up, and the settings the answer was worked out from. An action reads it once and
+ * but not set up, and the settings the answer was worked out from. A controller reads it once and
  * hands it on, so one request acts on one reading of the settings.
  *
  * @param state    State the answer

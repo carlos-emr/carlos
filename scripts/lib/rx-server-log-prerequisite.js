@@ -26,9 +26,9 @@ async function verifyActiveRxServerLog(reader, session, rx, { timeout = 5000, in
   // prescription lookup. Its fresh WARN proves that the configured stream is
   // this application's live log, even when the defect under test is fixed.
   // It only clears this owned session's transient history list.
-  const response = await session.context.request.post(`${session.config.baseUrl}/rx/WriteScript`, {
+  const response = await session.context.request.post(`${session.config.baseUrl}/rx/writeScriptListPreviousInstructions`, {
     headers: { 'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
-    form: { parameterValue: 'listPreviousInstructions', demographicNo: session.patient, randomId: 'log-source-probe' },
+    form: { demographicNo: session.patient, randomId: 'log-source-probe' },
     maxRedirects: 0,
   });
   const status = response.status();
@@ -37,7 +37,7 @@ async function verifyActiveRxServerLog(reader, session, rx, { timeout = 5000, in
   const deadline = Date.now() + timeout;
   do {
     const events = splitLogEvents(reader.since(mark));
-    if (events.some(event => event.level === 'WARN' && /RxWriteScript2Action/.test(event.logger)
+    if (events.some(event => event.level === 'WARN' && /RxInstructionController/.test(event.logger)
       && / - listPreviousInstructions: invalid randomId\s*$/.test(event.text))) return;
     if (Date.now() >= deadline) break;
     await new Promise(resolve => setTimeout(resolve, interval));

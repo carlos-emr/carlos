@@ -17,4 +17,5 @@
 
     @since 2026-11-29
 --%>
-<link href="${pageContext.request.contextPath}/share/css/login-shell.css" rel="stylesheet" type="text/css"/>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:stylesheet href="/share/css/login-shell.css" type="text/css"/>

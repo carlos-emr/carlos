@@ -21,18 +21,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("regression")
 class MessageExpiryCalendarJspRegressionTest {
 
-    private static final Path POPUP = Path.of("src/main/webapp/WEB-INF/jsp/calendar/oscarCalendarPopup.jsp");
+    private static final Path POPUP_JS = Path.of("src/main/webapp/js/calendar/carlosCalendarPopup.js");
 
     @Test
     @DisplayName("should look the opener's field up and set its value in the popup")
     void shouldSetFieldValue_inCalendarPopup() throws IOException {
-        String popup = Files.readString(POPUP, StandardCharsets.UTF_8);
-        int start = popup.indexOf("function typeCaisiDate(");
-        String function = popup.substring(start, popup.indexOf("//-->", start));
+        String script = Files.readString(POPUP_JS, StandardCharsets.UTF_8);
+        int start = script.indexOf("function typeCaisiDate(");
+        int end = script.indexOf("carlosPage.start(", start);
+        String function = script.substring(start, end);
 
-        assertThat(function).contains("doc.forms.namedItem(form_name)")
-                .contains("form.elements.namedItem(element_name)")
-                .contains("field.value = year1 + \"-\" + month1 + \"-\" + day1;")
+        assertThat(function).contains("doc.forms.namedItem(formName)")
+                .contains("form.elements.namedItem(elementName)")
+                .contains("field.value = year1 + '-' + month1 + '-' + day1;")
                 .doesNotContain("eval(");
     }
 }

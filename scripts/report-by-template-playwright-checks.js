@@ -153,7 +153,7 @@ async function workflow(s) {
   }
   async function deleteFromConfiguration(id, ownedTitle) {
     const posted = admin.waitForResponse(r => r.request().method() === 'POST'
-      && new URL(r.url()).pathname.endsWith('/oscarReport/reportByTemplate/addEditTemplatesAction'), {timeout: 20000});
+      && new URL(r.url()).pathname.endsWith('/oscarReport/reportByTemplate/deleteTemplate'), {timeout: 20000});
     posted.catch(() => {});
     const dialogs = await h.withExpectedDialogs(admin, async () => {
       const navigated = admin.waitForEvent('framenavigated', {predicate: f => f === frame, timeout: 20000});
@@ -259,18 +259,17 @@ async function workflow(s) {
     return {name: file.suggestedFilename(), bytes: fs.readFileSync(await file.path())};
   }
 
-  // A browser download hides its response headers, so the same export is fetched once more as the route
-  // allows it, by GET in this session, to see that no browser or proxy may keep a copy of the report.
+  // A browser download hides its response headers, so the same export is fetched once more in this session, with
+  // what the button on the page sends, to see that no browser or proxy may keep a copy of the report.
   async function assertNotCacheable(format) {
-    const form = frame.locator('form', {has: frame.locator('input[name="resultToken"]')}).first();
-    const action = new URL(await form.evaluate(element => element.action));
-    action.search = new URLSearchParams({
-      [format]: 'Export',
-      resultToken: await form.locator('input[name="resultToken"]').inputValue(),
-      resultIndex: await form.locator('input[name="resultIndex"]').inputValue(),
-    }).toString();
-    const response = await admin.context().request.get(action.toString(), {
-      maxRedirects: 0, headers: {'Accept-Encoding': 'identity'},
+    const sent = await frame.locator(`input[name="${format}"]`).evaluate(button => ({
+      url: button.hasAttribute('formaction') ? button.formAction : button.form.action,
+      method: button.form.method,
+      fields: Object.fromEntries(new FormData(button.form, button)),
+    }));
+    const fields = sent.method === 'post' ? {form: sent.fields} : {params: sent.fields};
+    const response = await admin.context().request.fetch(sent.url, {
+      method: sent.method, ...fields, maxRedirects: 0, headers: {'Accept-Encoding': 'identity'},
     });
     try {
       h.assert(response.status() === 200, `${format} export fetched again answered HTTP ${response.status()}`);
@@ -326,7 +325,7 @@ async function workflow(s) {
   const RESULT_GONE = 'This report result is no longer available to download.';
   async function exportExpectingRunAgain(label) {
     const since = {responses: s.recorder.badResponses.length, console: s.recorder.consoleIssues.length};
-    const isExport = url => new URL(url).pathname.endsWith('/oscarReport/reportByTemplate/generateOutFilesAction');
+    const isExport = url => new URL(url).pathname.endsWith('/oscarReport/reportByTemplate/ReportResultExportCsv');
     const answered = admin.waitForResponse(r => r.request().method() === 'POST' && isExport(r.url()), {timeout: 20000});
     answered.catch(() => {});
     let downloads = 0;

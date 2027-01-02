@@ -39,25 +39,24 @@
 <fmt:message key="hrm.version.unknownDate" var="unknownDateLabel"/>
 
 <c:if test="${vm != null && !vm.inboxInline()}">
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <meta charset="UTF-8"/>
     <title><fmt:message key="hrm.displayHRMDocList.reportTitle"/></title>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctxPath)}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctxPath)}/library/jquery/jquery-ui-1.14.2.min.css"/>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctxPath)}/hospitalReportManager/inbox.css"/>
-    <script>
-        var contextpath = "${carlos:forJavaScriptBlock(ctxPath)}";
-    </script>
-    <script src="${carlos:forHtmlAttribute(ctxPath)}/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="${carlos:forHtmlAttribute(ctxPath)}/library/jquery/jquery-compat.js"></script>
-    <script src="${carlos:forHtmlAttribute(ctxPath)}/library/jquery/jquery-ui-1.14.2.min.js"></script>
-    <script src="${carlos:forHtmlAttribute(ctxPath)}/share/javascript/csrfTokenFetch.js"></script>
-    <script src="${carlos:forHtmlAttribute(ctxPath)}/share/javascript/Oscar.js"></script>
-    <script src="${carlos:forHtmlAttribute(ctxPath)}/js/demographicProviderAutocomplete.js"></script>
-    <script src="${carlos:forHtmlAttribute(ctxPath)}/js/carlosAutocomplete.js"></script>
-    <script src="${carlos:forHtmlAttribute(ctxPath)}/hospitalReportManager/hrmActions.js"></script>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css"/>
+    <carlos:stylesheet href="/hospitalReportManager/inbox.css"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-ui-1.14.2.min.js" defer="defer"/>
+    <carlos:script src="/share/javascript/csrfTokenFetch.js" defer="defer"/>
+    <carlos:script src="/share/javascript/Oscar.js" defer="defer"/>
+    <carlos:script src="/js/demographicProviderAutocomplete.js" defer="defer"/>
+    <carlos:script src="/js/carlosAutocomplete.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/hospitalReportManager/hrmActions.js" defer="defer"/>
 </head>
 <body class="p-2">
 </c:if>
@@ -67,7 +66,7 @@
         <div class="hrm-report-refused" role="alert"><fmt:message key="demographic.demographiceditdemographic.accessDenied"/></div>
     </c:when>
     <c:when test="${vm.reportUnparseable()}">
-        <div id="hrmdoc_${vm.reportId()}"
+        <div id="hrmdoc_${carlos:forHtmlAttribute(vm.reportId())}"
              data-inbox-inline="${vm.inboxInline() ? 'true' : 'false'}"
              data-inbox-window="${vm.inWindow() ? 'true' : 'false'}">
             <div class="alert alert-warning" role="alert">
@@ -76,7 +75,11 @@
         </div>
     </c:when>
     <c:otherwise>
-        <div id="hrmdoc_${vm.reportId()}"
+        <c:set var="reportIdAttr" value="${carlos:forHtmlAttribute(vm.reportId())}"/>
+        <div id="hrmdoc_${reportIdAttr}"
+             data-start="hrm.report"
+             data-report-id="${reportIdAttr}"
+             data-context-path="${carlos:forHtmlAttribute(ctxPath)}"
              data-inbox-inline="${vm.inboxInline() ? 'true' : 'false'}"
              data-inbox-window="${vm.inWindow() ? 'true' : 'false'}">
 
@@ -87,37 +90,68 @@
                     <c:when test="${!vm.inboxInline()}">
                         <form method="post" action="${carlos:forHtmlAttribute(ctxPath)}/hospitalReportManager/PrintHRMReport" class="d-inline">
                             <input type="hidden" name="CSRF-TOKEN" value=""/>
-                            <input type="hidden" name="segmentId" value="${vm.reportId()}"/>
-                            <input type="hidden" name="hrmReportId" value="${vm.reportId()}"/>
+                            <input type="hidden" name="segmentId" value="${reportIdAttr}"/>
+                            <input type="hidden" name="hrmReportId" value="${reportIdAttr}"/>
                             <input type="submit" class="btn btn-sm btn-secondary" value="Print"/>
                         </form>
                     </c:when>
                     <c:otherwise>
                         <input type="button" class="btn btn-sm btn-secondary" value="Print"
-                               onclick="carlosHrmPrintReport('${vm.reportId()}'); return false;"/>
+                               data-on-click="hrm.print"
+                               data-report-id="${reportIdAttr}"/>
                     </c:otherwise>
                 </c:choose>
 
-                <input type="button" id="msgBtn_${vm.reportId()}" class="btn btn-sm btn-outline-primary"
+                <input type="button" id="msgBtn_${reportIdAttr}" class="btn btn-sm btn-outline-primary"
                        value="Msg"
                        <c:if test="${!vm.patientLinked()}">disabled="disabled"</c:if>
-                       onclick="return carlosHrmOpenPatientPopup('${vm.reportId()}', '${carlos:forJavaScriptAttribute(vm.linkedDemographicNo())}', '${carlos:forJavaScriptAttribute(ctxPath)}/messenger/SendDemoMessage?demographic_no=', 'msgWindow', 700, 960);"/>
-                <input type="button" id="mainTickler_${vm.reportId()}" class="btn btn-sm btn-outline-primary"
+                       data-on-click="hrm.openPatientPopup"
+                       data-report-id="${reportIdAttr}"
+                       data-demographic-no="${carlos:forHtmlAttribute(vm.linkedDemographicNo())}"
+                       data-url-prefix="${carlos:forHtmlAttribute(ctxPath)}/messenger/SendDemoMessage?demographic_no="
+                       data-window-name="msgWindow"
+                       data-window-height="700"
+                       data-window-width="960"/>
+                <input type="button" id="mainTickler_${reportIdAttr}" class="btn btn-sm btn-outline-primary"
                        value="Tickler"
                        <c:if test="${!vm.patientLinked()}">disabled="disabled"</c:if>
-                       onclick="return carlosHrmOpenPatientPopup('${vm.reportId()}', '${carlos:forJavaScriptAttribute(vm.linkedDemographicNo())}', '${carlos:forJavaScriptAttribute(ctxPath)}/tickler/ForwardDemographicTickler?docType=HRM&amp;docId=${vm.reportId()}&amp;demographic_no=', 'ticklerWindow', 500, 700);"/>
-                <input type="button" id="mainEchart_${vm.reportId()}" class="btn btn-sm btn-outline-primary"
+                       data-on-click="hrm.openPatientPopup"
+                       data-report-id="${reportIdAttr}"
+                       data-demographic-no="${carlos:forHtmlAttribute(vm.linkedDemographicNo())}"
+                       data-url-prefix="${carlos:forHtmlAttribute(ctxPath)}/tickler/ForwardDemographicTickler?docType=HRM&amp;docId=${carlos:forUriComponent(vm.reportId())}&amp;demographic_no="
+                       data-window-name="ticklerWindow"
+                       data-window-height="500"
+                       data-window-width="700"/>
+                <input type="button" id="mainEchart_${reportIdAttr}" class="btn btn-sm btn-outline-primary"
                        value="E-Chart"
                        <c:if test="${!vm.patientLinked()}">disabled="disabled"</c:if>
-                       onclick="return carlosHrmOpenPatientPopup('${vm.reportId()}', '${carlos:forJavaScriptAttribute(vm.linkedDemographicNo())}', '${carlos:forJavaScriptAttribute(ctxPath)}/encounter/IncomingEncounter?updateParent=false&amp;reason=${carlos:forUriComponent(labResultsReason)}&amp;curDate=${carlos:forUriComponent(vm.todayIsoDate())}&amp;appointmentNo=&amp;appointmentDate=&amp;startTime=&amp;status=&amp;demographicNo=', 'echartWindow', 750, 1100);"/>
-                <input type="button" id="mainMaster_${vm.reportId()}" class="btn btn-sm btn-outline-primary"
+                       data-on-click="hrm.openPatientPopup"
+                       data-report-id="${reportIdAttr}"
+                       data-demographic-no="${carlos:forHtmlAttribute(vm.linkedDemographicNo())}"
+                       data-url-prefix="${carlos:forHtmlAttribute(ctxPath)}/encounter/IncomingEncounter?updateParent=false&amp;reason=${carlos:forUriComponent(labResultsReason)}&amp;curDate=${carlos:forUriComponent(vm.todayIsoDate())}&amp;appointmentNo=&amp;appointmentDate=&amp;startTime=&amp;status=&amp;demographicNo="
+                       data-window-name="echartWindow"
+                       data-window-height="750"
+                       data-window-width="1100"/>
+                <input type="button" id="mainMaster_${reportIdAttr}" class="btn btn-sm btn-outline-primary"
                        value="Master"
                        <c:if test="${!vm.patientLinked()}">disabled="disabled"</c:if>
-                       onclick="return carlosHrmOpenPatientPopup('${vm.reportId()}', '${carlos:forJavaScriptAttribute(vm.linkedDemographicNo())}', '${carlos:forJavaScriptAttribute(ctxPath)}/demographic/DemographicEdit?demographic_no=', 'masterWindow', 700, 1000);"/>
-                <input type="button" id="mainApptHistory_${vm.reportId()}" class="btn btn-sm btn-outline-primary"
+                       data-on-click="hrm.openPatientPopup"
+                       data-report-id="${reportIdAttr}"
+                       data-demographic-no="${carlos:forHtmlAttribute(vm.linkedDemographicNo())}"
+                       data-url-prefix="${carlos:forHtmlAttribute(ctxPath)}/demographic/DemographicEdit?demographic_no="
+                       data-window-name="masterWindow"
+                       data-window-height="700"
+                       data-window-width="1000"/>
+                <input type="button" id="mainApptHistory_${reportIdAttr}" class="btn btn-sm btn-outline-primary"
                        value="Appt History"
                        <c:if test="${!vm.patientLinked()}">disabled="disabled"</c:if>
-                       onclick="return carlosHrmOpenPatientPopup('${vm.reportId()}', '${carlos:forJavaScriptAttribute(vm.linkedDemographicNo())}', '${carlos:forJavaScriptAttribute(ctxPath)}/demographic/DemographicApptHistory?orderby=appttime&amp;dboperation=appt_history&amp;limit1=0&amp;limit2=25&amp;demographic_no=', 'apptHistoryWindow', 700, 960);"/>
+                       data-on-click="hrm.openPatientPopup"
+                       data-report-id="${reportIdAttr}"
+                       data-demographic-no="${carlos:forHtmlAttribute(vm.linkedDemographicNo())}"
+                       data-url-prefix="${carlos:forHtmlAttribute(ctxPath)}/demographic/DemographicApptHistory?orderby=appttime&amp;dboperation=appt_history&amp;limit1=0&amp;limit2=25&amp;demographic_no="
+                       data-window-name="apptHistoryWindow"
+                       data-window-height="700"
+                       data-window-width="960"/>
             </div>
 
             <div id="carlos-hrm-header" class="card mb-2">
@@ -183,19 +217,20 @@
                     <fmt:message key="hrm.unknownRecipient.notice" var="unknownRecipientText">
                         <fmt:param value="${vm.unknownRecipients()}"/>
                     </fmt:message>
-                    <div id="carlos-hrm-unknown-recipient${vm.reportId()}" class="alert alert-warning mb-2" role="alert">
+                    <div id="carlos-hrm-unknown-recipient${reportIdAttr}" class="alert alert-warning mb-2" role="alert">
                         <div>${carlos:forHtml(unknownRecipientText)}</div>
                         <button type="button" class="btn btn-sm btn-outline-secondary mt-1"
                                 <c:if test="${empty vm.assignedProviders()}">hidden="hidden"</c:if>
-                                onclick="carlosHrmDismissUnknownRecipient('${vm.reportId()}'); return false;">
+                                data-on-click="hrm.dismissUnknownRecipient"
+                                data-report-id="${reportIdAttr}">
                             <fmt:message key="hrm.unknownRecipient.dismiss"/>
                         </button>
-                        <div id="unknownrecipientstatus${vm.reportId()}" class="small"></div>
+                        <div id="unknownrecipientstatus${reportIdAttr}" class="small"></div>
                     </div>
                 </c:if>
                 <c:if test="${vm.chartCorrection() != null}">
                     <c:set var="otherChart" value="${vm.chartCorrection()}"/>
-                    <div id="carlos-hrm-chart-correction${vm.reportId()}" class="alert alert-warning mb-2" role="alert">
+                    <div id="carlos-hrm-chart-correction${reportIdAttr}" class="alert alert-warning mb-2" role="alert">
                         <c:choose>
                             <c:when test="${!otherChart.moved()}"><fmt:message key="hrm.chartCorrection.removed"/></c:when>
                             <c:when test="${empty otherChart.demographicNo()}"><fmt:message key="hrm.chartCorrection.movedUnnamed"/></c:when>
@@ -207,10 +242,11 @@
                                 <button type="button" class="btn btn-sm btn-outline-secondary mt-1"
                                         data-demographic-no="${carlos:forHtmlAttribute(otherChart.demographicNo())}"
                                         data-demographic-name="${carlos:forHtmlAttribute(otherChart.demographicName())}"
-                                        onclick="carlosHrmFileWithOtherVersion('${vm.reportId()}', this); return false;">
+                                        data-on-click="hrm.fileWithOtherVersion"
+                                        data-report-id="${reportIdAttr}">
                                     <fmt:message key="hrm.chartCorrection.fileThere"/>
                                 </button>
-                                <div id="chartcorrectionstatus${vm.reportId()}" class="small"></div>
+                                <div id="chartcorrectionstatus${reportIdAttr}" class="small"></div>
                             </c:otherwise>
                         </c:choose>
                     </div>
@@ -223,7 +259,7 @@
             </div>
 
             <c:if test="${not empty vm.relatedReports()}">
-                <div id="carlos-hrm-similar-notice${vm.reportId()}" class="alert alert-info mb-2">
+                <div id="carlos-hrm-similar-notice${reportIdAttr}" class="alert alert-info mb-2">
                     <div>
                         <strong>Related Reports:</strong>
                         <ul class="mb-1">
@@ -255,13 +291,14 @@
                             </c:forEach>
                         </ul>
                         <button type="button" class="btn btn-sm btn-outline-secondary"
-                                onclick="carlosHrmDetachReport('${vm.reportId()}'); return false;">
+                                data-on-click="hrm.detachReport"
+                                data-report-id="${reportIdAttr}">
                             Mark as Independent Report
                         </button>
                     </div>
                 </div>
             </c:if>
-            <div id="similarstatus${vm.reportId()}" class="small text-muted mb-1"></div>
+            <div id="similarstatus${reportIdAttr}" class="small text-muted mb-1"></div>
 
             <div class="row g-3">
                 <div class="col-lg-8">
@@ -343,7 +380,7 @@
                                             </c:if>
                                         </c:url>
                                         <tr>
-                                            <td><a href="${carlos:forHtmlAttribute(verUrl)}" onclick="return carlosHrmOpenVersionPopup(this.href);">${carlos:forHtml(ver.id())}</a></td>
+                                            <td><a href="${carlos:forHtmlAttribute(verUrl)}" data-on-click="hrm.openVersionPopup">${carlos:forHtml(ver.id())}</a></td>
                                             <td>${carlos:forHtml(not empty ver.reportDate() ? ver.reportDate() : unknownDateLabel)}</td>
                                             <td>${carlos:forHtml(not empty ver.received() ? ver.received() : unknownDateLabel)}</td>
                                             <td>${carlos:forHtml(ver.label())}</td>
@@ -353,9 +390,10 @@
                                 </table>
                                 <%-- Grouped by the report number alone: the notice above is shown only for a stored link. --%>
                                 <c:if test="${empty vm.relatedReports()}">
-                                    <div id="carlos-hrm-similar-notice${vm.reportId()}" class="mt-2">
+                                    <div id="carlos-hrm-similar-notice${reportIdAttr}" class="mt-2">
                                         <button type="button" class="btn btn-sm btn-outline-secondary"
-                                                onclick="carlosHrmDetachReport('${vm.reportId()}'); return false;">
+                                                data-on-click="hrm.detachReport"
+                                                data-report-id="${reportIdAttr}">
                                             Mark as Independent Report
                                         </button>
                                     </div>
@@ -365,41 +403,45 @@
                     </c:if>
 
                     <div id="descriptionBox" class="border rounded p-2 mb-3 bg-light">
-                        <label for="descriptionField_${vm.reportId()}_hrm" class="form-label fw-bold mb-1">
+                        <label for="descriptionField_${reportIdAttr}_hrm" class="form-label fw-bold mb-1">
                             <fmt:message key="hrm.displayHRMDocList.description"/>
                         </label>
                         <div class="d-flex gap-2">
                             <input type="text"
-                                   id="descriptionField_${vm.reportId()}_hrm"
+                                   id="descriptionField_${reportIdAttr}_hrm"
                                    class="form-control form-control-sm"
                                    value="${carlos:forHtmlAttribute(vm.description())}"
-                                   data-max-code-points="${vm.descriptionMaxCodePoints()}"
+                                   data-max-code-points="${carlos:forHtmlAttribute(vm.descriptionMaxCodePoints())}"
                                    data-too-long-message="${carlos:forHtmlAttribute(not empty vm.descriptionTooLongMessage() ? vm.descriptionTooLongMessage() : descTooLongFallback)}"/>
                             <input type="button" class="btn btn-sm btn-secondary" value="Set Description"
-                                   onclick="setDescription('${vm.reportId()}'); return false;"/>
+                                   data-on-click="hrm.setDescription"
+                                   data-report-id="${reportIdAttr}"/>
                         </div>
-                        <div id="descriptionstatus${vm.reportId()}" class="small mt-1"></div>
+                        <div id="descriptionstatus${reportIdAttr}" class="small mt-1"></div>
                     </div>
 
                     <div id="commentBox" class="border rounded p-2 mb-3 bg-light">
                         <div class="fw-bold mb-1">
-                            Displaying ${vm.comments().size()} ${vm.comments().size() == 1 ? 'comment' : 'comments'}
+                            Displaying ${carlos:forHtmlContent(vm.comments().size())} ${vm.comments().size() == 1 ? 'comment' : 'comments'}
                         </div>
                         <c:forEach var="cmt" items="${vm.comments()}">
-                            <div id="comment_${cmt.id()}" class="documentComment border-bottom py-1 mb-1">
+                            <div id="comment_${carlos:forHtmlAttribute(cmt.id())}" class="documentComment border-bottom py-1 mb-1">
                                 <div>${carlos:forHtml(cmt.commentText())}</div>
                                 <div class="small text-muted">
                                     ${carlos:forHtml(cmt.providerName())}
                                     <c:if test="${not empty cmt.commentTimeDisplay()}"> (${carlos:forHtml(cmt.commentTimeDisplay())})</c:if>
-                                    <a href="#" onclick="deleteComment('${cmt.id()}', '${vm.reportId()}'); return false;">(Delete this comment)</a>
+                                    <a href="#" data-on-click="hrm.deleteComment"
+                                       data-comment-id="${carlos:forHtmlAttribute(cmt.id())}"
+                                       data-report-id="${reportIdAttr}">(Delete this comment)</a>
                                 </div>
                             </div>
                         </c:forEach>
                         <div class="mt-2">
-                            <textarea id="commentField_${vm.reportId()}_hrm" class="form-control form-control-sm mb-1" rows="3"></textarea>
+                            <textarea id="commentField_${reportIdAttr}_hrm" class="form-control form-control-sm mb-1" rows="3"></textarea>
                             <input type="button" class="btn btn-sm btn-secondary" value="Add Comment"
-                                   onclick="addComment('${vm.reportId()}'); return false;"/>
-                            <div id="commentstatus${vm.reportId()}" class="small mt-1"></div>
+                                   data-on-click="hrm.addComment"
+                                   data-report-id="${reportIdAttr}"/>
+                            <div id="commentstatus${reportIdAttr}" class="small mt-1"></div>
                         </div>
                     </div>
                 </div>
@@ -428,7 +470,9 @@
                                         ${carlos:forHtml(sub.subClass())}
                                         <c:if test="${not empty sub.mnemonic()}"> (${carlos:forHtml(sub.mnemonic())})</c:if>
                                         <c:if test="${!sub.active()}">
-                                            <a href="#" onclick="carlosHrmActivateSubClass('${vm.reportId()}', '${sub.id()}'); return false;">(make active)</a>
+                                            <a href="#" data-on-click="hrm.activateSubClass"
+                                               data-report-id="${reportIdAttr}"
+                                               data-subclass-id="${carlos:forHtmlAttribute(sub.id())}">(make active)</a>
                                         </c:if>
                                     </div>
                                 </c:forEach>
@@ -438,7 +482,7 @@
                                         <c:if test="${not empty obs.description()}"> — ${carlos:forHtml(obs.description())}</c:if>
                                     </div>
                                 </c:forEach>
-                                <div id="carlos-hrm-subclass-status${vm.reportId()}" class="small"></div>
+                                <div id="carlos-hrm-subclass-status${reportIdAttr}" class="small"></div>
                             </dd>
                             <dt class="col-5">Source Authors</dt>
                             <dd class="col-7">${carlos:forHtml(vm.sendingAuthor())}</dd>
@@ -446,25 +490,25 @@
 
                         <div class="mb-2">
                             <div class="fw-bold small">Linked Demographic</div>
-                            <div id="demostatus${vm.reportId()}" class="small mb-1">
+                            <div id="demostatus${reportIdAttr}" class="small mb-1">
                                 <c:choose>
                                     <c:when test="${vm.patientLinked()}">
                                         ${carlos:forHtml(vm.linkedDemographicName())}
-                                        <a href="#" onclick="carlosHrmUnlinkPatient('${vm.reportId()}'); return false;">(remove)</a>
+                                        <a href="#" data-on-click="hrm.unlinkPatient" data-report-id="${reportIdAttr}">(remove)</a>
                                     </c:when>
                                     <c:otherwise>
                                         Not currently linked
                                     </c:otherwise>
                                 </c:choose>
                             </div>
-                            <input type="hidden" id="demofind${vm.reportId()}hrm" value="${carlos:forHtmlAttribute(vm.linkedDemographicNo())}"/>
-                            <input type="hidden" id="save${vm.reportId()}hrm" value="${vm.patientLinked() ? 'true' : 'false'}"/>
+                            <input type="hidden" id="demofind${reportIdAttr}hrm" value="${carlos:forHtmlAttribute(vm.linkedDemographicNo())}"/>
+                            <input type="hidden" id="save${reportIdAttr}hrm" value="${vm.patientLinked() ? 'true' : 'false'}"/>
                             <div class="form-check form-check-inline small">
-                                <input type="checkbox" class="form-check-input" id="activeOnly${vm.reportId()}hrm"
-                                       checked="checked" onclick="carlosHrmInitPatientSearch('${vm.reportId()}')"/>
-                                <label class="form-check-label" for="activeOnly${vm.reportId()}hrm">Active Only</label>
+                                <input type="checkbox" class="form-check-input" id="activeOnly${reportIdAttr}hrm"
+                                       checked="checked" data-on-click="hrm.initPatientSearch" data-report-id="${reportIdAttr}"/>
+                                <label class="form-check-label" for="activeOnly${reportIdAttr}hrm">Active Only</label>
                             </div>
-                            <input type="text" id="autocompletedemo${vm.reportId()}hrm"
+                            <input type="text" id="autocompletedemo${reportIdAttr}hrm"
                                    class="form-control form-control-sm mt-1"
                                    placeholder="Search patient..."
                                    <c:if test="${vm.patientLinked()}">style="display:none;"</c:if>/>
@@ -472,8 +516,8 @@
 
                         <div class="mb-2">
                             <div class="fw-bold small">Assigned Providers</div>
-                            <div id="provstatus${vm.reportId()}" class="small"></div>
-                            <div id="assignedProviders${vm.reportId()}" class="small mb-1">
+                            <div id="provstatus${reportIdAttr}" class="small"></div>
+                            <div id="assignedProviders${reportIdAttr}" class="small mb-1">
                                 <c:choose>
                                     <c:when test="${empty vm.assignedProviders()}">
                                         No providers currently assigned
@@ -485,45 +529,49 @@
                                                 <c:if test="${prov.signedOff()}">
                                                     <abbr title="${carlos:forHtmlAttribute(prov.signedOffTimestamp())}">(Signed-Off ${carlos:forHtml(prov.signedOffTimestamp())})</abbr>
                                                 </c:if>
-                                                <a href="#" onclick="removeProvFromHrm('${prov.mappingId()}', '${vm.reportId()}'); return false;">(remove)</a>
+                                                <a href="#" data-on-click="hrm.removeProvider"
+                                                   data-mapping-id="${carlos:forHtmlAttribute(prov.mappingId())}"
+                                                   data-report-id="${reportIdAttr}">(remove)</a>
                                             </div>
                                         </c:forEach>
                                     </c:otherwise>
                                 </c:choose>
                             </div>
-                            <div id="providerList${vm.reportId()}hrm"></div>
-                            <input type="hidden" id="provfind${vm.reportId()}hrm" value=""/>
-                            <input type="text" id="autocompleteprov${vm.reportId()}hrm"
+                            <div id="providerList${reportIdAttr}hrm"></div>
+                            <input type="hidden" id="provfind${reportIdAttr}hrm" value=""/>
+                            <input type="text" id="autocompleteprov${reportIdAttr}hrm"
                                    class="form-control form-control-sm"
                                    placeholder="Assign provider..."/>
-                            <div id="autocomplete_choicesprov${vm.reportId()}hrm"></div>
+                            <div id="autocomplete_choicesprov${reportIdAttr}hrm"></div>
                         </div>
 
                         <div class="mb-2">
                             <div class="fw-bold small"><fmt:message key="hrm.displayHRMDocList.category"/></div>
-                            <div id="carlos-hrm-category-picker_${vm.reportId()}" style="display:none;">
-                                <select id="selectedCategory_${vm.reportId()}" class="form-select form-select-sm"
-                                        onchange="updateCategory('${vm.reportId()}')">
+                            <div id="carlos-hrm-category-picker_${reportIdAttr}" style="display:none;">
+                                <select id="selectedCategory_${reportIdAttr}" class="form-select form-select-sm"
+                                        data-on-change="hrm.updateCategory" data-report-id="${reportIdAttr}">
                                     <option value="">-- Select Category --</option>
                                     <c:forEach var="cat" items="${vm.categories()}">
-                                        <option value="${cat.id()}"<c:if test="${vm.assignedCategoryId() != null && vm.assignedCategoryId() == cat.id()}"> selected="selected"</c:if>>
+                                        <option value="${carlos:forHtmlAttribute(cat.id())}"<c:if test="${vm.assignedCategoryId() != null && vm.assignedCategoryId() == cat.id()}"> selected="selected"</c:if>>
                                             ${carlos:forHtml(cat.categoryName())}
                                         </option>
                                     </c:forEach>
                                 </select>
                             </div>
-                            <div id="showCategory_${vm.reportId()}" class="small">
-                                <span id="hrmCategory_${vm.reportId()}">${carlos:forHtml(not empty vm.assignedCategoryName() ? vm.assignedCategoryName() : 'Uncategorized')}</span>
-                                <a href="#" onclick="carlosHrmOpenCategoryPicker('${vm.reportId()}'); return false;">(edit)</a>
+                            <div id="showCategory_${reportIdAttr}" class="small">
+                                <span id="hrmCategory_${reportIdAttr}">${carlos:forHtml(not empty vm.assignedCategoryName() ? vm.assignedCategoryName() : 'Uncategorized')}</span>
+                                <a href="#" data-on-click="hrm.openCategoryPicker" data-report-id="${reportIdAttr}">(edit)</a>
                             </div>
-                            <div id="categorystatus${vm.reportId()}" class="small"></div>
+                            <div id="categorystatus${reportIdAttr}" class="small"></div>
                         </div>
 
                         <div class="mb-1">
-                            <input type="button" id="signoff${vm.reportId()}" class="btn btn-sm btn-primary"
+                            <input type="button" id="signoff${reportIdAttr}" class="btn btn-sm btn-primary"
                                    value="${vm.currentProviderSignedOff() ? 'Revoke Sign-Off' : 'Sign-Off'}"
-                                   onclick="doSignOff('${vm.reportId()}', ${vm.currentProviderSignedOff() ? 'false' : 'true'}); return false;"/>
-                            <div id="signoffstatus${vm.reportId()}" class="small mt-1"></div>
+                                   data-on-click="hrm.signOff"
+                                   data-report-id="${reportIdAttr}"
+                                   data-sign="${vm.currentProviderSignedOff() ? 'false' : 'true'}"/>
+                            <div id="signoffstatus${reportIdAttr}" class="small mt-1"></div>
                         </div>
                     </div>
 
@@ -554,37 +602,6 @@
                 </div>
             </div>
 
-            <script>
-                (function () {
-                    var reportId = "${vm.reportId()}";
-                    var initCard = function () {
-                        if (typeof fetchCsrfToken === "function" && ${!vm.inboxInline() ? "true" : "false"}) {
-                            fetchCsrfToken("${carlos:forJavaScriptBlock(ctxPath)}").catch(function () {
-                                // Handled inside csrfTokenFetch.js.
-                            });
-                        }
-                        if (typeof carlosHrmInitPatientSearch === "function") {
-                            carlosHrmInitPatientSearch(reportId);
-                        }
-                        if (typeof initProviderAutocomplete === "function") {
-                            initProviderAutocomplete(
-                                "#autocompleteprov" + reportId + "hrm",
-                                typeof contextpath === "string" ? contextpath : "${carlos:forJavaScriptBlock(ctxPath)}",
-                                function (providerNo, firstName, lastName, item) {
-                                    if (typeof carlosHrmAssignProvider === "function") {
-                                        carlosHrmAssignProvider(reportId, providerNo);
-                                    }
-                                }
-                            );
-                        }
-                    };
-                    if (document.readyState === "loading") {
-                        document.addEventListener("DOMContentLoaded", initCard);
-                    } else {
-                        initCard();
-                    }
-                })();
-            </script>
         </div>
     </c:otherwise>
 </c:choose>

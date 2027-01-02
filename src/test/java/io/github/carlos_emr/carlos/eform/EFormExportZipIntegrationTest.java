@@ -2,9 +2,9 @@
 package io.github.carlos_emr.carlos.eform;
 
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
+import io.github.carlos_emr.carlos.eform.service.EFormArchiveService;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
 import io.github.carlos_emr.carlos.commn.model.EForm;
-import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.Tag;
@@ -110,12 +110,11 @@ class EFormExportZipIntegrationTest extends CarlosTestBase {
             dao.persist(form);
             return null;
         }).when(faultingDao).persist(any());
-        try (var folders = mockStatic(ImageUpload2Action.class); var beans = mockStatic(SpringUtils.class)) {
-            folders.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
+        try (var folders = mockStatic(EFormImageFolder.class); var beans = mockStatic(SpringUtils.class)) {
+            folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             beans.when(() -> SpringUtils.getBean(EFormDao.class)).thenReturn(faultingDao);
-            beans.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactionManager);
 
-            assertThatThrownBy(() -> new EFormExportZip().importForm(new ByteArrayInputStream(bytes.toByteArray())))
+            assertThatThrownBy(() -> new EFormArchiveService(transactionManager).importForms(new ByteArrayInputStream(bytes.toByteArray())))
                     .isInstanceOf(IllegalStateException.class).hasMessage("second registration failed");
         }
         assertThat(attemptedNames).containsExactlyInAnyOrder("Rollback first ZIP form", "Rollback second ZIP form");
@@ -143,12 +142,11 @@ class EFormExportZipIntegrationTest extends CarlosTestBase {
         }
         try {
             Throwable failure;
-            try (var folders = mockStatic(ImageUpload2Action.class); var beans = mockStatic(SpringUtils.class)) {
-                folders.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
+            try (var folders = mockStatic(EFormImageFolder.class); var beans = mockStatic(SpringUtils.class)) {
+                folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
                 beans.when(() -> SpringUtils.getBean(EFormDao.class)).thenReturn(dao);
-                beans.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactionManager);
                 failure = org.assertj.core.api.Assertions.catchThrowable(() ->
-                        new EFormExportZip().importForm(new ByteArrayInputStream(bytes.toByteArray())));
+                        new EFormArchiveService(transactionManager).importForms(new ByteArrayInputStream(bytes.toByteArray())));
             }
             Integer storedId = dao.findMaxIdForActiveForm(title);
             org.assertj.core.api.SoftAssertions.assertSoftly(softly -> {

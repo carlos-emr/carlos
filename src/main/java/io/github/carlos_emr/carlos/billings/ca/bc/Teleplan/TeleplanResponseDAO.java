@@ -32,16 +32,21 @@ package io.github.carlos_emr.carlos.billings.ca.bc.Teleplan;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanResponseLogDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanResponseLog;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * @author jay
  */
 public class TeleplanResponseDAO {
 
-    private TeleplanResponseLogDao dao = SpringUtils.getBean(TeleplanResponseLogDao.class);
+    private final TeleplanResponseLogDao dao;
 
-    public TeleplanResponseDAO() {
+    /**
+     * Creates a new Teleplan response DAO wrapper backed by the supplied log DAO.
+     *
+     * @param dao TeleplanResponseLogDao used to persist broker responses
+     */
+    public TeleplanResponseDAO(TeleplanResponseLogDao dao) {
+        this.dao = dao;
     }
 
     public void save(TeleplanResponse tr) {

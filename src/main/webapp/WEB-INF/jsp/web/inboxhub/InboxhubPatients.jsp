@@ -4,9 +4,8 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 
     Render unmatched counts immediately. Only the authorized sidebar request supplies
-    patientRows and patientPage, already filtered and bounded by ManageInboxhub2Action.
+    patientRows and patientPage, already filtered and bounded by InboxhubController.
 --%>
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -58,7 +57,7 @@
                                         </a>
                                     </li>
                                     </c:if>
-                                    <c:if test="${ not empty categoryData.unmatchedHRMCount and !CarlosProperties.getInstance().isBritishColumbiaBillingRegion() and showHRM}" >
+                                    <c:if test="${ not empty categoryData.unmatchedHRMCount and !bcBillingRegion and showHRM}" >
                                     <li>
                                         <a id="patient0hrms" href="#" class="btn category-btn text-decoration-none" data-patient="0" data-type="hrm" title="<fmt:message key='inboxhub.form.hrm'/>">
                                             <fmt:message key="inboxhub.form.hrm"/> (<span id="pHRMNum_0">${carlos:forHtml(categoryData.unmatchedHRMCount)}</span>)
@@ -132,7 +131,7 @@
                                         </a>
                                     </li>
                                     </c:if>
-                                    <c:if test="${not empty hrmCount and !CarlosProperties.getInstance().isBritishColumbiaBillingRegion() and showHRM}">
+                                    <c:if test="${not empty hrmCount and !bcBillingRegion and showHRM}">
                                     <li>
                                         <a id="patient${carlos:forHtmlAttribute(patientId)}hrms" href="#" class="btn category-btn text-decoration-none" data-patient="${carlos:forHtmlAttribute(patientId)}" data-type="hrm" title="<fmt:message key='inboxhub.form.hrm'/>">
                                             <fmt:message key="inboxhub.form.hrm"/> (<span id="pHRMNum_${carlos:forHtmlAttribute(patientId)}">${carlos:forHtml(hrmCount)}</span>)

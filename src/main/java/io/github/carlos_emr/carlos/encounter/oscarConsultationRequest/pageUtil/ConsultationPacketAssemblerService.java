@@ -24,25 +24,38 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
+import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.form.gate.FormShortcutRouteResolver;
 import io.github.carlos_emr.carlos.form.util.FormTransportContainer;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMPDFCreator;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPDFCreator;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
 import io.github.carlos_emr.carlos.managers.FaxManager;
+import io.github.carlos_emr.carlos.managers.LookupListManager;
+import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import jakarta.servlet.ServletContext;
 import io.github.carlos_emr.carlos.util.ConcatPDF;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -71,7 +84,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
 import org.openpdf.text.DocumentException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -100,6 +112,33 @@ public class ConsultationPacketAssemblerService {
     private final ConsultationManager consultationManager;
     private final AttachmentOwnershipService attachmentOwnershipService;
     private final FaxManager faxManager;
+
+    @Autowired
+    private ProgramDao programDao;
+    @Autowired
+    private ClinicDAO clinicDao;
+    @Autowired
+    private ProviderDao providerDao;
+    @Autowired
+    private DemographicManager demographicManager;
+    @Autowired
+    private DigitalSignatureManager digitalSignatureManager;
+    @Autowired
+    private LookupListManager lookupListManager;
+    @Autowired
+    private ConsultationRequestDetailsFactory consultationRequestDetailsFactory;
+    @Autowired
+    private Hl7TextMessageDao hl7TextMessageDao;
+    @Autowired
+    private HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
+    @Autowired
+    private HRMDocumentDao hrmDocumentDao;
+    @Autowired
+    private NioFileManager nioFileManager;
+    @Autowired
+    private HtmlPdfRenderService htmlPdfRenderService;
+    @Autowired(required = false)
+    private ServletContext servletContext;
 
     /**
      * Constructs the consultation print packet assembler service.
@@ -130,11 +169,11 @@ public class ConsultationPacketAssemblerService {
      * @param loggedInInfo LoggedInInfo authenticated session context
      * @param request      HttpServletRequest incoming request carrying {@code reqId}
      * @param response     HttpServletResponse outgoing response for inline PDF streaming
-     * @return String {@link ActionSupport#NONE} when streamed or response already committed,
-     *         or {@link ActionSupport#ERROR} on pre-commit failure
+     * @return true when the PDF was streamed or the response is already committed,
+     *         false on pre-commit failure, with {@code printError} on the request
      * @throws SecurityException when patient record access or patient-scoped {@code _con} READ is denied
      */
-    public String assembleAndStream(
+    public boolean assembleAndStream(
             LoggedInInfo loggedInInfo, HttpServletRequest request, HttpServletResponse response) {
         Integer consultationId = parseConsultationRequestId(resolveRequestId(request));
         if (consultationId == null) {
@@ -173,7 +212,9 @@ public class ConsultationPacketAssemblerService {
         try {
             // 1. Consultation letter
             ByteArrayOutputStream letterBuffer = new ByteArrayOutputStream();
-            new ConsultationPDFCreator(request, letterBuffer).printPdf(loggedInInfo);
+            new ConsultationPDFCreator(request, letterBuffer, new ConsultationLetterDataAssembler.Dependencies(
+                    programDao, clinicDao, providerDao, demographicManager, digitalSignatureManager,
+                    lookupListManager, consultationRequestDetailsFactory)).printPdf(loggedInInfo);
             addBytePart(letterBuffer.toByteArray(), pdfParts, openedStreams);
 
             // Load and ownership-filter attachments
@@ -248,7 +289,7 @@ public class ConsultationPacketAssemblerService {
 
             if (response.isCommitted()) {
                 logger.warn("Consultation print response was already committed before PDF streaming");
-                return ActionSupport.NONE;
+                return true;
             }
 
             response.setContentType("application/pdf");
@@ -257,21 +298,21 @@ public class ConsultationPacketAssemblerService {
             OutputStream out = response.getOutputStream();
             combinedPdf.writeTo(out);
             out.flush();
-            return ActionSupport.NONE;
+            return true;
         } catch (SecurityException se) {
             throw se;
         } catch (IOException | PDFGenerationException | RuntimeException e) {
             logger.error("Consultation print packet assembly failed ({})", e.getClass().getSimpleName());
             if (response.isCommitted()) {
                 logger.error("Cannot forward to consultation print error page because response is already committed");
-                return ActionSupport.NONE;
+                return true;
             }
             request.setAttribute("printError", Boolean.TRUE);
             String unsupportedImage = UnsupportedImageFormatException.describe(e, request);
             if (unsupportedImage != null) {
                 request.setAttribute("errorMessage", unsupportedImage);
             }
-            return ActionSupport.ERROR;
+            return false;
         } finally {
             closeStreamsSafely(openedStreams);
             cleanupTempFilesSafely(tempFilesToDelete);
@@ -309,15 +350,15 @@ public class ConsultationPacketAssemblerService {
         }
     }
 
-    private static String failPreCommit(
+    private static boolean failPreCommit(
             HttpServletRequest request, HttpServletResponse response, String logMessage) {
         logger.warn("{}", logMessage);
         if (response.isCommitted()) {
             logger.error("Consultation print response already committed during validation failure");
-            return ActionSupport.NONE;
+            return true;
         }
         request.setAttribute("printError", Boolean.TRUE);
-        return ActionSupport.ERROR;
+        return false;
     }
 
     private <T> List<T> retainOwnedWithAuditCount(
@@ -432,8 +473,8 @@ public class ConsultationPacketAssemblerService {
 
             LabPDFCreator labPdfCreator;
             try (OutputStream labOut = Files.newOutputStream(validatedBase.toPath())) {
-                // Direct 3-arg constructor — NEVER new LabPDFCreator(request, out) or attribute tunneling.
-                labPdfCreator = new LabPDFCreator(labOut, lab.getSegmentID().trim(), providerNo);
+                // Direct 4-arg constructor — NEVER new LabPDFCreator(request, out) or attribute tunneling.
+                labPdfCreator = new LabPDFCreator(labOut, lab.getSegmentID().trim(), providerNo, hl7TextMessageDao);
                 labPdfCreator.printPdf();
             }
 
@@ -457,7 +498,9 @@ public class ConsultationPacketAssemblerService {
             }
             Integer hrmId = coerceHrmId(report.get("id"));
             ByteArrayOutputStream hrmBuffer = new ByteArrayOutputStream();
-            new HRMPDFCreator(hrmBuffer, hrmId, loggedInInfo).printPdf();
+            new HRMPDFCreator(hrmBuffer, hrmId, loggedInInfo, new HRMPDFCreator.Collaborators(
+                    securityInfoManager, hrmDocumentToDemographicDao, hrmDocumentDao,
+                    new ConvertToEdoc.Services(nioFileManager, htmlPdfRenderService, servletContext))).printPdf();
             addBytePart(hrmBuffer.toByteArray(), pdfParts, openedStreams);
         }
     }

@@ -10,10 +10,11 @@ function validateFilingRequest(request, owned) {
   const fields = new URLSearchParams(request.postData() || '');
   h.assert(request.method() === 'POST' && request.headers()['x-carlos-incoming-filing'] === 'bounded-v1',
     'Filing must use the explicit pre-acceptance contract');
-  for (const [key, value] of Object.entries({method: 'addIncomingDocument', pdfName: owned.name,
+  for (const [key, value] of Object.entries({pdfName: owned.name,
     demog: owned.patient, documentDescription: owned.description, queueId: '1', pdfDir: 'File'})) {
     h.assert(fields.getAll(key).length === 1 && fields.get(key) === value, 'Refusing a filing outside the owned fixture');
   }
+  h.assert(!fields.has('method'), 'The address of a filing names its operation');
   h.assert(fields.getAll('CSRF-TOKEN').length === 1 && fields.get('CSRF-TOKEN'), 'Filing omitted its CSRF token');
   h.assert(fields.getAll('sourceRevision').length === 1 && /^[a-f0-9]{64}$/.test(fields.get('sourceRevision'))
     && fields.get('sourceRevision') === owned.revision, 'Filing changed its observed source revision');

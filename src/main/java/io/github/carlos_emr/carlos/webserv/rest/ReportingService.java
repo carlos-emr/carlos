@@ -38,7 +38,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormReportToolDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.PreventionReport;
 import io.github.carlos_emr.carlos.commn.dao.PreventionReportDao;
 import io.github.carlos_emr.carlos.commn.model.DemographicSets;
@@ -94,15 +100,33 @@ public class ReportingService extends AbstractServiceImpl {
     EFormReportToolManager eformReportToolManager;
 
     @Autowired
+    private EFormDao eformDao;
+
+    @Autowired
     PreventionReportDao preventionReportDao;
 
     @Autowired
     SecurityInfoManager securityInfoManager;
 
+    @Autowired
+    private OscarAppointmentDao appointmentDao;
+
+    @Autowired
+    private BillingONCHeader1Dao billingONCHeader1Dao;
+
+    @Autowired
+    private ProviderDao providerDao;
+
+    @Autowired
+    private FormsDao formsDao;
+
+    @Autowired
+    private DemographicArchiveDao demographicArchiveDao;
+
     /**
      * Security objects gating this service's three sub-resources. They are deliberately
      * distinct: demographic-set queries belong to the general reporting module ({@code _report},
-     * matching {@code DemographicSetEdit2Action}); the eForm report tool is an admin utility
+     * matching {@code PatientSetController}); the eForm report tool is an admin utility
      * ({@code _admin.eformreporttool}, already enforced by {@code EFormReportToolManager} — the
      * checks here are defense-in-depth at the REST entry point); and prevention reports belong to
      * the prevention module ({@code _prevention}, matching the page that hosts them,
@@ -229,7 +253,7 @@ public class ReportingService extends AbstractServiceImpl {
 
         List<EFormReportTool> results = eformReportToolManager.findAll(getLoggedInInfo(), 0, EFormReportToolDao.MAX_LIST_RETURN_SIZE);
 
-        EFormReportToolConverter converter = new EFormReportToolConverter(true, true);
+        EFormReportToolConverter converter = new EFormReportToolConverter(true, true, eformDao, eformReportToolManager);
 
         AbstractSearchResponse<EFormReportToolTo1> response = new AbstractSearchResponse<EFormReportToolTo1>();
 
@@ -358,12 +382,12 @@ public class ReportingService extends AbstractServiceImpl {
 
     /**
      * Runs the prevention report for the given parsed search config. Overridable so unit tests can
-     * exercise the success and empty-result paths without initializing {@link ReportBuilder}, whose
-     * static dependencies (resolved via {@code SpringUtils}) require a running Spring context.
+     * exercise the success and empty-result paths without invoking {@link ReportBuilder}.
      */
     protected Report buildPreventionReport(LoggedInInfo loggedInInfo, String providerNo, PreventionSearchTo1 search) {
         try {
-            return new ReportBuilder().runReport(loggedInInfo, providerNo, search);
+            return new ReportBuilder(demographicManager, appointmentDao, billingONCHeader1Dao, providerDao,
+                    formsDao, securityInfoManager, demographicArchiveDao).runReport(loggedInInfo, providerNo, search);
         } catch (io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException review) {
             throw new RestHttpException(ResponseEntity.status(HttpStatus.CONFLICT)
                     .contentType(MediaType.TEXT_PLAIN)

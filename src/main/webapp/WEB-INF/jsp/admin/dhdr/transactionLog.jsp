@@ -32,7 +32,7 @@
     outcome (DHDR list only) and reference.
 
     Parameters: reads only the "model" request attribute (DhdrTransactionLogViewModel), set by
-    ViewDhdrTransactionLog2Action (GET admin/dhdr/transactionLog) after its _admin.dhdr.audit
+    DhdrAuditController (GET admin/dhdr/transactionLog) after its _admin.dhdr.audit
     read check. The filter form is a GET form: none of its fields is a name, and the log holds
     no names or health card numbers.
 
@@ -50,6 +50,7 @@
 <fmt:setBundle basename="oscarResources"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <c:set var="logUrl" value="${ctx}/admin/dhdr/transactionLog"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>

@@ -7,6 +7,8 @@ const vm = require('node:vm');
 const {test} = require('node:test');
 
 const root = path.join(__dirname, '..');
+const scriptSource = fs.readFileSync(path.join(root,
+  'src/main/webapp/js/admin/securityUpdateSecurity.js'), 'utf8');
 const jsp = fs.readFileSync(path.join(root,
   'src/main/webapp/WEB-INF/jsp/admin/securityupdatesecurity.jsp'), 'utf8');
 const validator = fs.readFileSync(path.join(root,
@@ -24,22 +26,13 @@ test('the complete no-PIN MFA lifecycle remains an active regression without a f
     'docs/testing/release-2026.08-known-outcomes.json'), 'utf8'));
   assert.equal(ledger.browserExpectedFailures.some(row => row.check === check.name), false);
   assert.equal(ledger.retiredBrowserExpectations.filter(row => row.check === check.name && row.finding === 347).length, 1);
+  assert.ok(jsp.includes('/js/admin/securityUpdateSecurity.js'), 'JSP must link external securityUpdateSecurity.js');
+  assert.ok(!/<script\b(?![^>]*\bsrc=)/i.test(jsp), 'JSP must not retain inline scripts');
 });
 
 function fixture(legacyPin, values = {}, pinValid = true) {
-  const match = /function onsub\(\) \{[\s\S]*?\n            \}/.exec(jsp);
+  const match = /function validateForm\(form\) \{[\s\S]*?\n    \}/.exec(scriptSource);
   assert.ok(match, 'Missing production security editor validator');
-  // Render only this function's actual JSP condition, limits and message tags;
-  // the validator's JavaScript is executed unchanged against the form below.
-  const script = match[0]
-    .replace(/<%\s*if \(MfaManager\.isOscarLegacyPinEnabled\(\)\) \{\s*%>([\s\S]*?)<%\s*}\s*%>/g,
-      (_, body) => legacyPin ? body : '')
-    .replace(/<%=SecurityUpdatePasswordValidator\.(MAX_PASSWORD_\w+)%>/g, (_, name) => {
-      assert.ok(Number.isInteger(limits[name]), 'Unknown production password limit ' + name);
-      return String(limits[name]);
-    })
-    .replace(/<\/?fmt:[^>]+>/g, 'message');
-  assert.doesNotMatch(script, /<%|<\/?fmt:/, 'Unrendered JSP in validator fixture');
   const form = Object.fromEntries(Object.entries({user_name: 'synthetic-editor', password: '*********',
     conPassword: '*********', provider_no: '999999', date_ExpireDate: '',
     ...(legacyPin ? {pin: '****', conPin: '****'} : {}), ...values})
@@ -50,12 +43,29 @@ function fixture(legacyPin, values = {}, pinValid = true) {
     form.b_RemoteLockSet = {checked: false};
     form.b_LocalLockSet = {checked: false};
   }
+  form.elements = {namedItem: name => form[name]};
   const alerts = [], focused = [], pinCalls = [];
-  const context = vm.createContext({document: {updatearecord: form, forms: [form]}, TextEncoder,
-    alert: message => alerts.push(message), setfocus: name => focused.push(name),
-    validatePassword: () => true, validatePin: pin => { pinCalls.push(pin); return pinValid; }});
-  vm.runInContext(script, context);
-  return {form, alerts, focused, pinCalls, submit: () => context.onsub()};
+  const settings = {
+    maxPasswordLength: limits.MAX_PASSWORD_LENGTH,
+    maxPasswordBytes: limits.MAX_PASSWORD_BYTES,
+    legacyPinEnabled: legacyPin,
+    messages: {
+      userNameLabel: 'User Name', isRequired: 'is required', atMost: 'at most', alphaNumeric: 'alphanumeric',
+      passwordLabel: 'Password', passwordTooLong: 'too long', passwordEncodingTooLong: 'too many bytes',
+      passwordNotConfirmed: 'mismatch', dateLabel: 'Date', pinLabel: 'PIN', pinNotConfirmed: 'pin mismatch',
+    },
+  };
+  const context = {
+    settings,
+    window: {alert: message => alerts.push(message)},
+    TextEncoder,
+    focusField: (_f, name) => focused.push(name),
+    validatePassword: () => true,
+    validatePin: pin => { pinCalls.push(pin); return pinValid; },
+  };
+  vm.createContext(context);
+  vm.runInContext(match[0], context);
+  return {form, alerts, focused, pinCalls, submit: () => context.validateForm(form)};
 }
 
 for (const enabled of [false, true]) {

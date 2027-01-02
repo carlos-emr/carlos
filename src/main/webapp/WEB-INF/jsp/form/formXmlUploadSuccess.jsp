@@ -11,7 +11,7 @@
  * Form XML Import Confirmation
  *
  * Confirmation page shown after a successful form/eForm XML archive import
- * (see FrmXmlUpload2Action). Informs the admin that the import completed and
+ * (see FrmXmlUploadController). Informs the admin that the import completed and
  * automatically returns them to Administration after a short delay.
  *
  * Main Features:
@@ -19,8 +19,8 @@
  * - Client-side redirect to /administration after 3 seconds (setTimeout, not
  *   a meta refresh, so the delay is not silently forced on assistive tech)
  *
- * Request Attributes: none; this page renders unconditionally on the
- * "success" result of the /form/xmlUpload action.
+ * Request Attributes: none; /form/xmlUpload answers with this page after an
+ * import without errors.
  *
  * @since 2026-08-05
  */

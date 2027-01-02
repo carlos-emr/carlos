@@ -28,118 +28,69 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-
+<%--
+    Purpose: Confirmation form for soft-deleting a vaccine lot number record.
+    Data: prevention and lotnr from VaccineLotController.
+    Script: /js/admin/vaccineLot.js.
+    @since 2026-12-29
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.PreventionsLotNrsDao" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-
-
-
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%
-    String curProvider_no, userfirstname, userlastname;
-    curProvider_no = (String) session.getAttribute("user");
-    userfirstname = (String) session.getAttribute("userfirstname");
-    userlastname = (String) session.getAttribute("userlastname");
-%>
-
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-
-    boolean isSiteAccessPrivacy = false;
-    boolean authed = true;
-%>
-
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-<security:oscarSec objectName="_site_access_privacy" roleName="<%=roleName$%>" rights="r" reverse="false">
-    <%
-        isSiteAccessPrivacy = true;
-    %>
-</security:oscarSec>
-
-<%
-    PreventionsLotNrsDao PreventionsLotNrsDao = (PreventionsLotNrsDao) SpringUtils.getBean(PreventionsLotNrsDao.class);
-%>
-<html>
-    <script LANGUAGE="JavaScript">
-        function setfocus() {
-            document.deletelotnr.prevention.focus();
-            document.deletelotnr.prevention.select();
-        }
-
-        function onsub() {
-            if (document.deletelotnr.prevention.value == "" ||
-                document.deletelotnr.lotnr.value == "") {
-                alert("<fmt:message key="admin.admin.adddelete_lot_nr.msgMissingParams"/>");
-                return false;
-            }
-        }
-
-    </script>
+<fmt:message key="admin.admin.adddelete_lot_nr.msgMissingParams" var="missingParamsMsg"/>
+<fmt:message key="admin.lotdeleterecordhtm.btnlotDeleteRecord" var="deleteBtnLabel"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%=request.getContextPath()%>/js/global.js"></script>
+        <meta charset="UTF-8">
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="admin.admin.delete_lot_nr.title"/></title>
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css">
-        <script LANGUAGE="JavaScript">
-
-        </script>
+        <carlos:stylesheet href="/web.css"/>
+        <carlos:stylesheet href="/css/admin/vaccineLot.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/admin/vaccineLot.js" defer="defer"/>
     </head>
 
-    <body onLoad="setfocus()" topmargin="0" leftmargin="0" rightmargin="0">
-    <center>
-        <table border="0" cellspacing="0" cellpadding="0" width="100%">
-            <tr bgcolor="#486ebd">
-                <th align="CENTER"><font face="Helvetica" color="#FFFFFF"><fmt:message key="admin.admin.delete_lot_nr.description"/></font></th>
+    <body class="lotnr-page">
+    <div class="lotnr-center">
+        <table class="lotnr-banner">
+            <tr class="lotnr-banner-primary">
+                <th><fmt:message key="admin.admin.delete_lot_nr.description"/></th>
             </tr>
         </table>
         <form method="post" action="${pageContext.request.contextPath}/admin/LotNrDeleteRecord" name="deletelotnr"
-              onsubmit="return onsub();">
-            <table cellspacing="0" cellpadding="2" width="90%" border="0">
+              data-start="admin.lotnr.deleteForm" data-on-submit="admin.lotnr.validateDelete"
+              data-missing-params="${carlos:forHtmlAttribute(missingParamsMsg)}">
+            <table class="lotnr-form-table">
                 <tr>
-                    <td width="50%" align="right"><fmt:message key="admin.admin.add_lot_nr.prevention"/><font color="red">:</font></td>
+                    <td class="lotnr-label-col"><label for="prevention"><fmt:message key="admin.admin.add_lot_nr.prevention"/><span class="lotnr-required-mark">:</span></label></td>
                     <td>
-                        <input type="text" name="prevention" size=30 maxlength="30"
-                               value="<%=request.getParameter("prevention")==null?"":SafeEncode.forHtmlAttribute(request.getParameter("prevention"))%>"><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
+                        <input id="prevention" type="text" name="prevention" size="30" maxlength="30"
+                               value="${carlos:forHtmlAttribute(prevention)}">
                     </td>
                 </tr>
 
                 <tr>
-                    <td align="right"><fmt:message key="admin.admin.add_lot_nr.lotnr"/>:
+                    <td class="lotnr-label-col"><label for="lotnr"><fmt:message key="admin.admin.add_lot_nr.lotnr"/>:</label></td>
+                    <td>
+                        <input id="lotnr" type="text" name="lotnr" size="20" maxlength="20"
+                               value="${carlos:forHtmlAttribute(lotnr)}">
                     </td>
-                    <td><input type="text" name="lotnr" size="20"
-                               maxlength="20"
-                               value="<%=request.getParameter("lotnr")==null?"":SafeEncode.forHtmlAttribute(request.getParameter("lotnr"))%>"></td><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
                 </tr>
 
                 <tr>
                     <td colspan="2">
-                        <div align="center">
-                            <input type="submit" name="submitbtn"
-                                   value="<fmt:message key="admin.lotdeleterecordhtm.btnlotDeleteRecord"/>">
+                        <div class="lotnr-center">
+                            <input type="submit" name="submitbtn" value="${carlos:forHtmlAttribute(deleteBtnLabel)}">
                         </div>
                     </td>
                 </tr>
             </table>
         </form>
-
         <p></p>
-    </center>
+    </div>
     </body>
 </html>

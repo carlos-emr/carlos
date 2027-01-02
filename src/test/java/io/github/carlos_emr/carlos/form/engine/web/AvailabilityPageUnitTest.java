@@ -28,6 +28,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.form.engine.availability.AvailabilityReport;
 import io.github.carlos_emr.carlos.form.engine.availability.AvailabilityReport.Kind;
 import io.github.carlos_emr.carlos.form.engine.availability.AvailabilityReport.Line;
@@ -43,8 +45,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import org.apache.commons.csv.CSVFormat;
-import org.apache.struts2.ActionContext;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -52,7 +52,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** {@code form/nativeHandlers}: who may read the report, which lines it shows, and the CSV file. */
+/** {@code form/nativeHandlers} and {@code form/nativeHandlersExport}: who may read the report, which lines it shows, and the CSV file. */
 @Tag("unit")
 class AvailabilityPageUnitTest {
     private static final LocalDateTime CREATED = LocalDateTime.of(2026, 1, 2, 3, 4, 5);
@@ -72,23 +72,22 @@ class AvailabilityPageUnitTest {
         when(security.hasPrivilege(WebFixture.USER, "_admin.eform", "r", null)).thenReturn(true);
     }
 
-    @AfterEach
-    void tearDown() {
-        ActionContext.clear();
-    }
-
     private void lines(Line... lines) {
         when(reports.load(anyBoolean())).thenReturn(new AvailabilityReport("one", CREATED, List.of(lines)));
     }
 
     private String ask(String... parameters) throws Exception {
-        exchange = Exchange.get("/form/nativeHandlers", parameters);
-        return new NativeHandlers2Action(reports, security).execute();
+        return answer("/form/nativeHandlers", "show", parameters);
+    }
+
+    private String answer(String address, String handler, String... parameters) throws Exception {
+        exchange = Exchange.get(address, parameters);
+        return PageRequests.answer(new NativeHandlersController(reports), handler, security, exchange.request, exchange.response);
     }
 
     private AvailabilityPage page(String... parameters) throws Exception {
-        assertThat(ask(parameters)).isEqualTo("success");
-        return (AvailabilityPage) exchange.request.getAttribute("availability");
+        assertThat(ask(parameters)).isEqualTo("form/engine/handlers");
+        return (AvailabilityPage) exchange.request.getAttribute("page");
     }
 
     @Test
@@ -114,9 +113,14 @@ class AvailabilityPageUnitTest {
         when(security.hasPrivilege(WebFixture.USER, "_admin.eform", "r", null)).thenReturn(false);
         when(security.hasPrivilege(WebFixture.USER, object, right, null)).thenReturn(true);
 
-        if (allowed) assertThat(ask()).isEqualTo("success");
-        else {
-            assertThatThrownBy(this::ask).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_admin.eform)");
+        if (allowed) {
+            assertThat(ask()).isEqualTo("form/engine/handlers");
+            assertThat(answer("/form/nativeHandlersExport", "export")).isNull();
+            assertThat(exchange.response.getContentAsByteArray()).isNotEmpty();
+        } else {
+            assertThatThrownBy(this::ask).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_admin)");
+            assertThatThrownBy(() -> answer("/form/nativeHandlersExport", "export")).isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_admin)");
             verifyNoInteractions(reports);
         }
     }
@@ -124,11 +128,13 @@ class AvailabilityPageUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"POST", "PUT", "DELETE"})
     void shouldRefuseOtherMethods_withoutReading(String method) throws Exception {
-        exchange = Exchange.get("/form/nativeHandlers");
-        exchange.request.setMethod(method);
+        for (String handler : List.of("show", "export")) {
+            exchange = Exchange.get("/form/x");
+            exchange.request.setMethod(method);
 
-        assertThat(new NativeHandlers2Action(reports, security).execute()).isEqualTo("none");
-        assertThat(exchange.response.getStatus()).isEqualTo(405);
+            DeclaredMethods.refuse(new NativeHandlersController(reports), handler, exchange.request, exchange.response);
+            assertThat(exchange.response.getStatus()).isEqualTo(405);
+        }
         verifyNoInteractions(reports, security);
     }
 
@@ -179,7 +185,7 @@ class AvailabilityPageUnitTest {
         assertThat(page.sortUrl(Column.LABEL)).isEqualTo("/form/nativeHandlers?show=all" + chosen + "&sort=LABEL&order=asc");
         assertThat(page.sortUrl(Column.LAST_SAVED)).endsWith("&sort=LAST_SAVED&order=desc");
         assertThat(page.showUrl(false)).isEqualTo("/form/nativeHandlers?show=attention" + chosen + "&sort=RECORDS&order=desc");
-        assertThat(page.csvUrl()).isEqualTo("/form/nativeHandlers?show=all" + chosen + "&sort=RECORDS&order=desc&format=csv");
+        assertThat(page.csvUrl()).isEqualTo("/form/nativeHandlersExport?show=all" + chosen + "&sort=RECORDS&order=desc");
         assertThat(page.sorted(Column.RECORDS)).isEqualTo("descending");
         assertThat(page.sorted(Column.LABEL)).isEqualTo("none");
     }
@@ -198,7 +204,7 @@ class AvailabilityPageUnitTest {
         lines(new Line(Kind.FORM, "=HYPERLINK(\"x\")", "one, \"two\"", "1.0.0", "history", true, "INVALID", true, 3L, CREATED, null, "line\nbreak"),
                 line(Kind.FORM, "alpha", "AVAILABLE", false, null, null));
 
-        assertThat(ask("format", "csv", "show", "attention")).isEqualTo("none");
+        assertThat(answer("/form/nativeHandlersExport", "export", "show", "attention")).isNull();
 
         byte[] sent = exchange.response.getContentAsByteArray();
         assertThat(exchange.response.getContentType()).isEqualTo("text/csv;charset=UTF-8");

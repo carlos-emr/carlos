@@ -34,8 +34,8 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Locks the migrated JSP callers onto the secured Struts endpoints so future
- * refactors do not accidentally restore the old direct-JSP mutation paths.
+ * Locks the JSP callers onto the secured addresses, so that a later change does
+ * not bring back a JSP that writes by itself.
  *
  * @since 2026-04-14
  */
@@ -79,24 +79,28 @@ class WaitingListJspMigrationRegressionTest {
     @DisplayName("display waiting-list JSP should target RemoveFromWaitingList and copy the CSRF token")
     void displayWaitingListJspShouldTargetRemoveFromWaitingList_doAndCopyTheCsrfToken() throws IOException {
         String jsp = Files.readString(DISPLAY_WAITING_LIST_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(Path.of("src/main/webapp/js/waitinglist/displayWaitingList.js"),
+                StandardCharsets.UTF_8);
 
-        assertThat(jsp).contains("/waitinglist/RemoveFromWaitingList");
-        assertThat(jsp).contains("input[name=\"CSRF-TOKEN\"]");
-        assertThat(jsp).contains("csrfInput.name = 'CSRF-TOKEN'");
-        assertThat(jsp).doesNotContain("RemoveFromWaitingList.jsp");
+        assertThat(jsp).contains("/waitinglist/RemoveFromWaitingList")
+                .doesNotContain("RemoveFromWaitingList.jsp");
+        assertThat(js).contains("input[name=\"CSRF-TOKEN\"]")
+                .contains("csrfInput.name = 'CSRF-TOKEN'");
     }
 
     @Test
     @DisplayName("display patient waiting-list JSP should target RemoveFromWaitingList and seed CSRF injection")
     void displayPatientWaitingListJspShouldTargetRemoveFromWaitingList_doAndSeedCsrfInjection() throws IOException {
         String jsp = Files.readString(DISPLAY_PATIENT_WAITING_LIST_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(Path.of("src/main/webapp/js/waitinglist/displayPatientWaitingList.js"),
+                StandardCharsets.UTF_8);
 
-        assertThat(jsp).contains("/waitinglist/RemoveFromWaitingList");
-        assertThat(jsp).contains("<%@ include file=\"/WEB-INF/jspf/csrf-token.jspf\" %>");
-        assertThat(jsp).contains("var form = document.createElement('form');");
-        assertThat(jsp).contains("form.method = 'post';");
-        assertThat(jsp).contains("input[name=\"CSRF-TOKEN\"]");
-        assertThat(jsp).contains("csrfInput.name = 'CSRF-TOKEN'");
-        assertThat(jsp).doesNotContain("RemoveFromWaitingList.jsp");
+        assertThat(jsp).contains("/waitinglist/RemoveFromWaitingList")
+                .contains("<%@ include file=\"/WEB-INF/jspf/csrf-token.jspf\" %>")
+                .doesNotContain("RemoveFromWaitingList.jsp");
+        assertThat(js).contains("var form = document.createElement('form');")
+                .contains("form.method = 'post';")
+                .contains("input[name=\"CSRF-TOKEN\"]")
+                .contains("csrfInput.name = 'CSRF-TOKEN'");
     }
 }

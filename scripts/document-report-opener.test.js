@@ -5,11 +5,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/documentManager/documentReport.jsp'), 'utf8');
-const setup = source.match(/function setup\(\) \{[\s\S]*?\n            \}/)[0];
-const ready = source.slice(source.indexOf('jQuery(document).ready('), source.indexOf('</script>', source.indexOf('jQuery(document).ready(')))
-  .replace(/<%=request.getContextPath\(\) %>/g, '/carlos')
-  .replace(/<fmt:message key="global.i18n.datatablescode"\/>/g, 'en');
+const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/documentManager/documentReport.jsp'), 'utf8');
+const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/documentManager/documentReport.js'), 'utf8');
+assert.match(jsp, /data-start="documentManager\.documentReport"/);
+assert.match(jsp, /<carlos:script\s+src="\/js\/documentManager\/documentReport\.js"/);
 
 function load({ update = 'true', parentId = 'docs', opener, modern = false } = {}) {
   const refreshed = [];
@@ -21,13 +20,29 @@ function load({ update = 'true', parentId = 'docs', opener, modern = false } = {
     liveOpener.reloadNav = (...args) => refreshed.push(args);
   }
   let tables = 0;
-  const renderedSetup = setup
-    .replace(/"<carlos:encode value='<%= updateParent %>' context="javaScriptBlock"\/>"/, JSON.stringify(update))
-    .replace(/"<carlos:encode value='<%= parentAjaxId %>' context="javaScriptBlock"\/>"/, JSON.stringify(parentId));
-  vm.runInNewContext(`${renderedSetup}\n${ready}`, {
-    document: {}, window: { opener: opener === undefined ? liveOpener : opener },
+  let starter;
+  const jQuery = () => ({ DataTable() { tables++; } });
+  jQuery.fn = { DataTable() {} };
+  const windowObj = {
+    opener: opener === undefined ? liveOpener : opener,
+    jQuery,
+    carlosPage: {
+      start(name, fn) { if (name === 'documentManager.documentReport') starter = fn; },
+      on() {},
+    },
+  };
+  vm.runInNewContext(script, {
+    document: {},
+    window: windowObj,
     console: { warn(message) { warnings.push(message); } },
-    jQuery() { return { ready(callback) { callback(); }, DataTable() { tables++; } }; },
+  }, { filename: 'documentReport.js' });
+  assert.equal(typeof starter, 'function', 'documentManager.documentReport starter is missing');
+  starter({
+    dataset: {
+      contextPath: '/carlos',
+      datatablesLanguageUrl: '/carlos/library/DataTables/i18n/en.json',
+      settings: JSON.stringify({ updateParent: update, parentAjaxId: parentId }),
+    },
   });
   return { refreshed, warnings, tables };
 }

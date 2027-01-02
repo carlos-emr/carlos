@@ -37,15 +37,14 @@ import io.github.carlos_emr.carlos.commn.dao.DocumentDao.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil.EDocSort;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDocs2Action;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEconsult2Action;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EconsultReports;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * Data logic of the ChartSpace Documents block (#4349).
  *
- * <p>Lists what the legacy eChart's Documents box lists ({@link EctDisplayDocs2Action}): the
+ * <p>Lists what the legacy eChart's Documents box lists ({@code EctDisplayDocsController}): the
  * patient's active documents, newest observation date first, with the urgent and abnormal flags
  * ({@link RowFlag}). eConsult documents are left to the eConsult block ({@link EconsultBlockLoader})
  * when the reader gets it, and listed here when not. Each row carries the legacy viewer that opens it, and
@@ -93,14 +92,14 @@ public class DocumentBlockLoader implements ChartSpaceBlockLoader {
             return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
         }
         List<EDoc> documents = new ArrayList<>(activeDocuments.apply(info, demographicNo));
-        EctDisplayDocs2Action.sortByDate(documents);
-        if (EctDisplayEconsult2Action.listsReports(securityInfoManager, info, String.valueOf(demographicNo))) {
+        documents.sort(EDoc.NEWEST_OBSERVATION_FIRST);
+        if (EconsultReports.listsReports(securityInfoManager, info, String.valueOf(demographicNo))) {
             documents.removeIf(document -> DocumentType.ECONSULT.getName().equals(document.getType()));
         }
         String providerNo = info.getLoggedInProviderNo();
         List<RowBlockDto.Row> rows = new ArrayList<>();
         for (EDoc document : documents) {
-            Date date = EctDisplayDocs2Action.observationDate(document.getObservationDate());
+            Date date = document.observationDay();
             List<RowFlag> flags = new ArrayList<>();
             if (urgent.test(document.getDocId())) {
                 flags.add(RowFlag.URGENT);
@@ -124,7 +123,7 @@ public class DocumentBlockLoader implements ChartSpaceBlockLoader {
         if (document.isPDF()) {
             return "/documentManager/ViewShowDocument?inWindow=true&segmentID=" + id;
         }
-        return "/documentManager/ManageDocument?method=display&doc_no=" + id + "&providerNo="
+        return "/documentManager/ManageDocumentDisplay?doc_no=" + id + "&providerNo="
                 + URLEncoder.encode(providerNo == null ? "" : providerNo, StandardCharsets.UTF_8);
     }
 }

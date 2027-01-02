@@ -81,7 +81,7 @@ var pendingEncounterMessage = encounter.message;
  * (forceNote=true), or, for a new note (id 0), for no particular note at all.
  */
 function assembleMainChartParams(displayFullChart) {
-    var params = "method=edit&ajaxview=ajaxView&fullChart=" + displayFullChart;
+    var params = "ajaxview=ajaxView&fullChart=" + displayFullChart;
     var selected = selectedNoteInsteadOfOpening();
     document.querySelectorAll('meta[name="chart-param"]').forEach(function (param) {
         var key = param.dataset.key;
@@ -242,7 +242,7 @@ function addPrintOption(name, bean) {
     jQuery.ajax({
         type: 'POST',
         url: ctx + "/casemgmt/ExtPrintRegistry",
-        data: {method: 'register', name: name, bean: bean},
+        data: {name: name, bean: bean},
         success: function () {
             var fieldId = "extPrint" + name;
             if (document.getElementById(fieldId)) return;

@@ -43,10 +43,10 @@ function fixture({ status = 200, responds = true, csrf = true, mismatchedRequest
   let selected = false;
   let closed = false;
   let openerSettled = false;
-  const url = 'http://127.0.0.1:8080/carlos/provider/providercontrol';
+  const url = 'http://127.0.0.1:8080/carlos/provider/ViewProviderUpdatePreference';
   const request = {
     method: () => 'POST', url: () => url,
-    postData: () => csrf ? 'dboperation=updatepreference&SCHEDULE-TOKEN=synthetic-token' : 'dboperation=updatepreference',
+    postData: () => csrf ? 'mygroup_no=101&SCHEDULE-TOKEN=synthetic-token' : 'mygroup_no=101',
     response: async () => { lateResponseCalls++; throw new Error('Target page, context or browser has been closed'); },
   };
   const popup = {
@@ -60,7 +60,7 @@ function fixture({ status = 200, responds = true, csrf = true, mismatchedRequest
     waitForLoadState: async () => { if (closed) throw new Error('page closed'); },
     close: async () => { closed = true; },
     locator: selector => {
-      if (selector === 'a[onclick*="selectProvider("]') return { first: () => ({ click: async () => {
+      if (selector === 'a[onclick*="selectProvider("], a[data-on-click="provider.selectFound"]') return { first: () => ({ click: async () => {
         selected = true;
         events.emit('request', request);
         if (responds) events.emit('response', {

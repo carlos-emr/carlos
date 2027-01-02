@@ -10,6 +10,7 @@ const {after, before, describe, test} = require('node:test');
 const assert = require('node:assert/strict');
 const {launchTestChromium} = require('./lib/test-chromium');
 const {openChart, chartNotesPanel, firstNotes, noteIssues, messages} = require('./lib/echart-notes-page');
+const { noteOperation } = require('./lib/chart-note-addresses');
 
 const NOT_LOADED = messages['encounter.noteFieldsLoadError.msg'];
 const LATER = '25-Dec-2026 10:15';
@@ -21,14 +22,14 @@ after(async () => { await browser?.close(); });
  * Opens a chart on the editor of note `before` and then a new note, or the saved note 501 when `saved` is set. `fields`
  * answers each request for the opened note's fields, the last one for all further ones.
  *
- * The stand-in server refuses drafts as CaseManagementEntry2Action does. The request for a note's fields also opens the
+ * The stand-in server refuses drafts as CaseManagementEntryController does. The request for a note's fields also opens the
  * note on the server and takes the lock of a new one; until that request is handled (`open`), a draft of the note is
  * refused, as a lost lock when a new note was open before and without that word otherwise.
  */
 async function openNote(fields, {before: openedOn = '0', saved = false} = {}) {
   const server = {note: openedOn, locks: new Set([openedOn]), drafts: [], refused: [], lastDraft: 41};
-  const notes = params => {
-    if (params.get('method') === 'viewNote') {
+  const notes = (params, query, path) => {
+    if (path === '/CaseManagementViewNote') {
       return {body: JSON.stringify({noteId: '501', patient: '1001', text: 'FAKE older note'})};
     }
     return {body: firstNotes({id: openedOn}).replace('<div id="txt501">', `<input type="hidden" id="signed501" value="false">
@@ -38,15 +39,15 @@ async function openNote(fields, {before: openedOn = '0', saved = false} = {}) {
   };
   const opened = await openChart(browser, {
     notes,
-    entry: async params => {
-      switch (params.get('method')) {
+    entry: async (params, query, path) => {
+      switch (noteOperation(path)) {
         case 'releaseNoteLock':
           server.locks.delete(params.get('noteId'));
           return {body: ''};
-        case 'isNoteEdited':
+        case 'takeNoteLock':
           server.locks.add(params.get('noteId'));
           return {contentType: 'application/json', body: '{"isNoteEdited":"unlocked"}'};
-        case 'autosave': {
+        case 'saveDraft': {
           const note = params.get('note_id');
           if (server.note === note && server.locks.has(note)) {
             server.drafts.push(params);
@@ -68,7 +69,7 @@ async function openNote(fields, {before: openedOn = '0', saved = false} = {}) {
     },
   });
   Object.assign(opened, {drafts: server.drafts, refused: server.refused});
-  opened.sent = method => opened.requests.filter(({params}) => params.get('method') === method).map(({params}) => params);
+  opened.sent = operation => opened.requests.filter(({path}) => noteOperation(path) === operation).map(({params}) => params);
   opened.until = async condition => {
     const end = Date.now() + 20000;
     while (!condition()) {
@@ -199,16 +200,16 @@ describe('a note whose fields come late or not at all', {concurrency: 4}, () => 
     const late = new Promise(resolve => { release = resolve; });
     const opened = await openNote([async (params, open) => { open(); await late; return loaded(params, open); }]);
     await opened.editor.pressSequentially('FAKE dizziness');
-    await opened.until(() => opened.sent('autosave').length > 0);
+    await opened.until(() => opened.sent('saveDraft').length > 0);
     await opened.page.waitForTimeout(5500);
     release();
     await opened.page.locator('#observationDate').waitFor();
 
     await opened.page.locator('#autosaveTime[data-autosave-state="saved"]').waitFor();
     await opened.editor.pressSequentially(' since Monday');
-    const typed = () => opened.sent('autosave').filter(params => /since Monday/.test(params.get('note')));
+    const typed = () => opened.sent('saveDraft').filter(params => /since Monday/.test(params.get('note')));
     await opened.until(() => typed().length > 0);
-    const [first] = opened.sent('autosave');
+    const [first] = opened.sent('saveDraft');
     assert.equal(first.get('encounterDraftId'), '');
     assert.notEqual(typed()[0].get('encounterDraftId'), '', 'the first draft is replaced, not left behind');
     assert.equal(typed()[0].get('encounterDraftEditor'), first.get('encounterDraftEditor'));
@@ -224,7 +225,7 @@ describe('a note whose fields come late or not at all', {concurrency: 4}, () => 
 
     await opened.page.locator('#caseNote_note02').waitFor();
     assert.equal(opened.dialogs.length, 1, 'no question about unsaved changes');
-    assert.deepEqual(opened.sent('ajaxsave'), []);
+    assert.deepEqual(opened.sent('saveBeforeSwitch'), []);
     assert.deepEqual(opened.errors, []);
     await opened.page.close();
   });

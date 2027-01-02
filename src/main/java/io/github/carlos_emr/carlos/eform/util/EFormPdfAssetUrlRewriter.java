@@ -23,7 +23,7 @@
  */
 package io.github.carlos_emr.carlos.eform.util;
 
-import io.github.carlos_emr.carlos.eform.actions.DisplayImage2Action;
+import io.github.carlos_emr.carlos.eform.EFormImageFolder;
 import java.io.File;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -551,7 +551,7 @@ final class EFormPdfAssetUrlRewriter {
                 continue;
             }
             try {
-                File stampsFile = DisplayImage2Action.getImageFile(name);
+                File stampsFile = EFormImageFolder.getImageFile(name);
                 if (stampsFile != null && !stampsFile.isFile()) {
                     script.remove();
                 }

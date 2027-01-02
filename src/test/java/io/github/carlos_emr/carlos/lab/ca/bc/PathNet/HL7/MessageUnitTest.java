@@ -25,6 +25,8 @@ package io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MessageDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MshDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObrDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObxDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7OrcDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Msh;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Obr;
@@ -74,6 +76,11 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("lab")
 class MessageUnitTest extends CarlosUnitTestBase {
+    private Hl7MessageDao hl7MessageDao;
+    private Hl7MshDao hl7MshDao;
+    private Hl7OrcDao hl7OrcDao;
+    private Hl7ObxDao hl7ObxDao;
+    private Hl7LinkDao hl7LinkDao;
     private PatientLabRoutingDao patientRouting;
     private ProviderLabRoutingDao providerRouting;
     private Hl7PidDao pids;
@@ -84,34 +91,35 @@ class MessageUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUpDaos() {
+        hl7MessageDao = mock(Hl7MessageDao.class);
+        hl7MshDao = mock(Hl7MshDao.class);
+        hl7OrcDao = mock(Hl7OrcDao.class);
+        hl7ObxDao = mock(Hl7ObxDao.class);
+        hl7LinkDao = mock(Hl7LinkDao.class);
         patientRouting = mock(PatientLabRoutingDao.class);
         providerRouting = mock(ProviderLabRoutingDao.class);
         pids = mock(Hl7PidDao.class);
         obrs = mock(Hl7ObrDao.class);
-        registerMock(PatientLabRoutingDao.class, patientRouting);
-        registerMock(ProviderLabRoutingDao.class, providerRouting);
-        registerMock(Hl7PidDao.class, pids);
-        registerMock(Hl7ObrDao.class, obrs);
-        registerMock(Hl7MessageDao.class, mock(Hl7MessageDao.class));
         providers = mock(ProviderDao.class);
         demographics = mock(DemographicDao.class);
-        registerMock(ProviderDao.class, providers);
-        registerMock(DemographicDao.class, demographics);
-        registerMock(Hl7LinkDao.class, mock(Hl7LinkDao.class));
         mrpRouting = mock(MrpRoutingService.class);
         when(mrpRouting.reachesActiveInbox(anyString(), eq("BCP"))).thenReturn(true);
-        registerMock(MrpRoutingService.class, mrpRouting);
+    }
+
+    private Message newMessage() {
+        return new Message("now", hl7MessageDao, hl7MshDao, pids, hl7OrcDao, obrs, hl7ObxDao, hl7LinkDao,
+                patientRouting, providerRouting, providers, demographics, mrpRouting,
+                mock(org.springframework.transaction.PlatformTransactionManager.class));
     }
 
     @Test
     void shouldPersistLiteralHeaderFields_whenPathnetUsesStandardEncodingCharacters() throws Exception {
-        Hl7MshDao headers = createAndRegisterMock(Hl7MshDao.class);
         MSH header = new MSH();
         header.Parse("MSH|^~\\&|FAKE|O'Brien|CARLOS|TEST|20261023090000||ORU^R01|FAKE5052|P|2.3");
-        header.ToDatabase(42);
+        header.ToDatabase(42, hl7MshDao);
 
         ArgumentCaptor<Hl7Msh> stored = ArgumentCaptor.forClass(Hl7Msh.class);
-        verify(headers).persist(stored.capture());
+        verify(hl7MshDao).persist(stored.capture());
         assertThat(stored.getValue().getEncoding()).isEqualTo("^~\\&");
         assertThat(stored.getValue().getSeperator()).isEqualTo("|");
         assertThat(stored.getValue().getSendingFacility()).isEqualTo("O'Brien");
@@ -119,7 +127,6 @@ class MessageUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldDiscardPreviousDelimiters_whenNextHeaderHasNoFields() {
-        createAndRegisterMock(Hl7MshDao.class);
         MSH header = new MSH();
         header.Parse("MSH|^~\\&|FAKE");
         header.Parse("MSH");
@@ -154,7 +161,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
     void shouldRouteToUnmatchedPatient_whenNoPidRecorded() {
         when(pids.findByMessageId(7)).thenReturn(List.of());
 
-        new Message("now").patientRouteReport(7);
+        newMessage().patientRouteReport(7);
 
         ArgumentCaptor<PatientLabRouting> routing = ArgumentCaptor.forClass(PatientLabRouting.class);
         verify(patientRouting).persist(routing.capture());
@@ -169,7 +176,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
         doThrow(new PersistenceException("database unavailable")).when(patientRouting).persist(any());
 
         // Before, this was logged at debug and the batch committed without the routing row.
-        assertThatThrownBy(() -> new Message("now").patientRouteReport(7))
+        assertThatThrownBy(() -> newMessage().patientRouteReport(7))
                 .isInstanceOf(PersistenceException.class);
     }
 
@@ -177,7 +184,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
     void shouldRouteToUnclaimedProvider_whenNoObrRecorded() {
         when(obrs.findByPid(3)).thenReturn(List.of());
 
-        new Message("now").linkToProvider(7, 3);
+        newMessage().linkToProvider(7, 3);
 
         ArgumentCaptor<ProviderLabRoutingModel> routing = ArgumentCaptor.forClass(ProviderLabRoutingModel.class);
         verify(providerRouting).persist(routing.capture());
@@ -191,7 +198,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
         when(obrs.findByPid(3)).thenReturn(List.of());
         doThrow(new PersistenceException("database unavailable")).when(providerRouting).persist(any());
 
-        assertThatThrownBy(() -> new Message("now").linkToProvider(7, 3))
+        assertThatThrownBy(() -> newMessage().linkToProvider(7, 3))
                 .isInstanceOf(PersistenceException.class);
     }
 
@@ -200,7 +207,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
         when(obrs.findByPid(3)).thenThrow(new PersistenceException("database unavailable"));
 
         // Before, this fell back to provider "0" and the batch committed as if routed.
-        assertThatThrownBy(() -> new Message("now").linkToProvider(7, 3))
+        assertThatThrownBy(() -> newMessage().linkToProvider(7, 3))
                 .isInstanceOf(PersistenceException.class);
         verify(providerRouting, never()).persist(any());
     }
@@ -212,7 +219,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
         when(providers.getBillableProvidersByOHIPNo("99999")).thenReturn(null);
 
         try (MockedConstruction<ProviderLabRouting> routers = mockConstruction(ProviderLabRouting.class)) {
-            new Message("now").linkToProvider(7, 3);
+            newMessage().linkToProvider(7, 3);
 
             // Before, the empty lookup result was routed as provider "" and no unclaimed row was written.
             assertThat(routers.constructed()).isEmpty();
@@ -229,7 +236,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
         when(providers.getBillableProvidersByOHIPNo(anyString())).thenThrow(new IllegalArgumentException());
 
         try (MockedConstruction<ProviderLabRouting> routers = mockConstruction(ProviderLabRouting.class)) {
-            new Message("now").linkToProvider(7, 3);
+            newMessage().linkToProvider(7, 3);
 
             assertThat(routers.constructed()).isEmpty();
         }
@@ -247,7 +254,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
         when(providers.getBillableProvidersByOHIPNo("333")).thenReturn(null);
 
         try (MockedConstruction<ProviderLabRouting> routers = mockConstruction(ProviderLabRouting.class)) {
-            new Message("now").linkToProvider(7, 3);
+            newMessage().linkToProvider(7, 3);
 
             ProviderLabRouting router = routers.constructed().get(0);
             verify(router).routeMagic(7, "P1", "BCP");
@@ -265,7 +272,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
         when(mrpRouting.reachesActiveInbox("RETIRED", "BCP")).thenReturn(false);
 
         try (MockedConstruction<ProviderLabRouting> routers = mockConstruction(ProviderLabRouting.class)) {
-            new Message("now").linkToProvider(7, 3);
+            newMessage().linkToProvider(7, 3);
 
             ProviderLabRouting router = routers.constructed().get(0);
             verify(router).routeMagic(7, "P1", "BCP");
@@ -282,7 +289,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
         when(mrpRouting.reachesActiveInbox("RETIRED", "BCP")).thenReturn(false);
 
         try (MockedConstruction<ProviderLabRouting> routers = mockConstruction(ProviderLabRouting.class)) {
-            new Message("now").linkToProvider(7, 3);
+            newMessage().linkToProvider(7, 3);
 
             assertThat(routers.constructed()).isEmpty();
         }
@@ -299,7 +306,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(provider("P1"), provider("P2")));
 
         try (MockedConstruction<ProviderLabRouting> routers = mockConstruction(ProviderLabRouting.class)) {
-            new Message("now").linkToProvider(7, 3);
+            newMessage().linkToProvider(7, 3);
 
             assertThat(routers.constructed()).isEmpty();
         }
@@ -317,7 +324,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
                 (router, context) -> doThrow(new PersistenceException("database unavailable"))
                         .when(router).routeMagic(7, "P1", "BCP"))) {
             // Before, a failed route to the real provider was masked by a successful "0" fallback.
-            assertThatThrownBy(() -> new Message("now").linkToProvider(7, 3))
+            assertThatThrownBy(() -> newMessage().linkToProvider(7, 3))
                     .isInstanceOf(PersistenceException.class);
         }
         verify(providerRouting, never()).persist(any());
@@ -327,7 +334,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
     void shouldPropagateFailure_whenPidLookupFails() {
         when(pids.findByMessageId(7)).thenThrow(new PersistenceException("database unavailable"));
 
-        assertThatThrownBy(() -> new Message("now").patientRouteReport(7))
+        assertThatThrownBy(() -> newMessage().patientRouteReport(7))
                 .isInstanceOf(PersistenceException.class);
         verify(patientRouting, never()).persist(any());
     }
@@ -336,7 +343,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
     void shouldRouteToUnmatchedPatient_whenPhnIsAbsent() {
         when(pids.findByMessageId(7)).thenReturn(List.of(pid("SMITH")));
 
-        new Message("now").patientRouteReport(7);
+        newMessage().patientRouteReport(7);
 
         ArgumentCaptor<PatientLabRouting> routing = ArgumentCaptor.forClass(PatientLabRouting.class);
         verify(patientRouting).persist(routing.capture());
@@ -354,7 +361,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
         matched.setDemographicNo(42);
         when(demographics.findActiveByExactHin("505200001")).thenReturn(List.of(matched));
 
-        new Message("now").patientRouteReport(7);
+        newMessage().patientRouteReport(7);
 
         ArgumentCaptor<PatientLabRouting> routing = ArgumentCaptor.forClass(PatientLabRouting.class);
         verify(patientRouting).persist(routing.capture());
@@ -370,7 +377,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
         when(demographics.findActiveByExactHin("505200001")).thenThrow(new PersistenceException("database unavailable"));
 
         // Before, this was stored as unmatched and the batch committed.
-        assertThatThrownBy(() -> new Message("now").patientRouteReport(7))
+        assertThatThrownBy(() -> newMessage().patientRouteReport(7))
                 .isInstanceOf(PersistenceException.class);
         verify(patientRouting, never()).persist(any());
     }
@@ -385,7 +392,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
         Demographic second = new Demographic();
         second.setDemographicNo(43);
         when(demographics.findActiveByExactHin("505200001")).thenReturn(List.of(first, second));
-        new Message("now").patientRouteReport(7);
+        newMessage().patientRouteReport(7);
         ArgumentCaptor<PatientLabRouting> captured = ArgumentCaptor.forClass(PatientLabRouting.class);
         verify(patientRouting).persist(captured.capture());
         assertThat(captured.getValue().getDemographicNo()).isZero();
@@ -406,7 +413,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
         matched.setMonthOfBirth("1");
         matched.setDateOfBirth("15");
         when(demographics.findActiveByExactHin("505200001")).thenReturn(List.of(wrongDob, matched));
-        new Message("now").patientRouteReport(7);
+        newMessage().patientRouteReport(7);
         ArgumentCaptor<PatientLabRouting> captured = ArgumentCaptor.forClass(PatientLabRouting.class);
         verify(patientRouting).persist(captured.capture());
         assertThat(captured.getValue().getDemographicNo()).isEqualTo(42);
@@ -422,7 +429,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
         other.setDemographicNo(42);
         other.setYearOfBirth("1981");
         when(demographics.findActiveByExactHin("505200001")).thenReturn(List.of(other));
-        new Message("now").patientRouteReport(7);
+        newMessage().patientRouteReport(7);
         ArgumentCaptor<PatientLabRouting> captured = ArgumentCaptor.forClass(PatientLabRouting.class);
         verify(patientRouting).persist(captured.capture());
         assertThat(captured.getValue().getDemographicNo()).isZero();

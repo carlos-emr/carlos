@@ -8,7 +8,7 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
+import io.github.carlos_emr.carlos.waitinglist.service.WaitingListService;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicConverter;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
@@ -25,6 +25,7 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 class DemographicConvertedFieldLimitsUnitTest extends CarlosUnitTestBase {
     private final DemographicDao records = mock(DemographicDao.class);
+    private final WaitingListService waitingLists = mock(WaitingListService.class);
 
     enum Field {
         TITLE("Title", 10, DemographicTo1::setTitle, Demographic::getTitle),
@@ -89,18 +90,15 @@ class DemographicConvertedFieldLimitsUnitTest extends CarlosUnitTestBase {
         input.setWaitingListNote("FAKE unchanged waiting list");
         String value = "X".repeat(field.limit + 1);
         field.set.accept(input, value);
-        try (var waitingList = mockStatic(WLWaitingListUtil.class)) {
-            assertThatThrownBy(() -> {
-                if (update) service.updateDemographicData(input);
-                else service.createDemographicData(input);
-            }).isInstanceOf(RestHttpException.class).satisfies(error -> {
-                var response = ((RestHttpException) error).getResponse();
-                assertThat(response.getStatusCode().value()).isEqualTo(400);
-                assertThat(response.getBody().toString()).contains(field.label).doesNotContain(value);
-            });
-            verifyNoInteractions(manager, records);
-            waitingList.verifyNoInteractions();
-        }
+        assertThatThrownBy(() -> {
+            if (update) service.updateDemographicData(input);
+            else service.createDemographicData(input);
+        }).isInstanceOf(RestHttpException.class).satisfies(error -> {
+            var response = ((RestHttpException) error).getResponse();
+            assertThat(response.getStatusCode().value()).isEqualTo(400);
+            assertThat(response.getBody().toString()).contains(field.label).doesNotContain(value);
+        });
+        verifyNoInteractions(manager, records, waitingLists);
     }
 
     @ParameterizedTest
@@ -132,7 +130,9 @@ class DemographicConvertedFieldLimitsUnitTest extends CarlosUnitTestBase {
         injectDependency(service, "securityInfoManager", security);
         injectDependency(service, "demographicManager", manager);
         injectDependency(service, "updateRecords", records);
+        injectDependency(service, "waitingListService", waitingLists);
         injectDependency(service, "updateExtras", mock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class));
+        injectDependency(service, "phoneOriginalDao", mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class));
         when(records.findForUpdate(4255)).thenReturn(new Demographic());
         when(records.findFreshForUpdate(4255)).thenReturn(new Demographic());
         return service;

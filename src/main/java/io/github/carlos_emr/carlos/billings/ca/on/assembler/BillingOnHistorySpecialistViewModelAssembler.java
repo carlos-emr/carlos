@@ -51,7 +51,6 @@ public class BillingOnHistorySpecialistViewModelAssembler {
 
     private final BillingOnClaimLoader claimLoader;
 
-    /** Production constructor — Struts no-arg shape. */
     public BillingOnHistorySpecialistViewModelAssembler(BillingOnClaimLoader claimLoader) {
         this.claimLoader = claimLoader;
     }

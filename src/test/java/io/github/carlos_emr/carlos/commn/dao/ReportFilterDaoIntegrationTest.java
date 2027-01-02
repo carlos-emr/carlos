@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.commn.dao;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.ReportFilter;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
-import io.github.carlos_emr.carlos.report.data.RptReportFilter;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.DisplayName;
@@ -128,8 +127,7 @@ public class ReportFilterDaoIntegrationTest extends CarlosTestBase {
 
             assertThat(reportFilterDao.findByReportIdAndStatus(55493, 1))
                     .extracting(ReportFilter::getId).containsExactly(nullOrder.getId(), zeroOrder.getId());
-            String[] row = (String[]) new RptReportFilter().getNameList("55493", 1).getFirst();
-            assertThat(row[3]).isEqualTo("0");
+            assertThat(reportFilterDao.findByReportIdAndStatus(55493, 1).getFirst().getOrderNo()).isZero();
             entityManager.flush();
             assertThat(entityManager.createNativeQuery("select order_no from reportFilter where id=?1")
                     .setParameter(1, nullOrder.getId()).getSingleResult()).isNull();
@@ -147,10 +145,8 @@ public class ReportFilterDaoIntegrationTest extends CarlosTestBase {
 
             assertThat(reportFilterDao.findByReportIdAndStatus(null, 1))
                     .filteredOn(row -> row.getId().equals(unassigned.getId()))
-                    .singleElement().extracting(ReportFilter::getReportId).isEqualTo(0);
-            java.util.Vector<?> filters = new RptReportFilter().getNameList(1);
-            assertThat(filters).anySatisfy(row -> assertThat((String[]) row)
-                    .startsWith("typed-report-null-report-id"));
+                    .singleElement().extracting(ReportFilter::getReportId, ReportFilter::getDescription)
+                    .containsExactly(0, "typed-report-null-report-id");
             assertThat(reportFilterDao.findByReportIdAndStatus(0, 1))
                     .extracting(ReportFilter::getId).doesNotContain(unassigned.getId());
         }

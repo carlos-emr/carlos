@@ -132,7 +132,7 @@ Files: .github/workflows/secret-scan.yml
        src/test/java/io/github/carlos_emr/carlos/commn/dao/FormImportChecksUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/commn/dao/forms/Rourke2009GraphReadUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposerUnitTest.java
-       src/test/legacy-export/java/io/github/carlos_emr/carlos/demographic/pageUtil/RourkeExportPageJspIntegrationTest.java
+       scripts/ci/fixtures/legacy-export/java/io/github/carlos_emr/carlos/demographic/pageUtil/RourkeExportPageJspIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/encounter/data/EctFormDataHistoryUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/BCAR2020FormSaveMariaDbIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/BcNewbornSignaturesUnitTest.java
@@ -150,7 +150,7 @@ Files: .github/workflows/secret-scan.yml
        src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/view/HrmReportDisplay2ActionUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/view/HrmReportControllerUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/OntarioTestContracts.java
        src/test/java/io/github/carlos_emr/carlos/integration/hrm/dao/HrmPollingDaoUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/integration/hrm/sftp/JschHrmSftpClientFactoryUnitTest.java
@@ -192,7 +192,7 @@ Comment:
 
 Files: src/main/java/io/github/carlos_emr/carlos/form/LegacyLabOrder.java
        src/test/java/io/github/carlos_emr/carlos/commn/dao/FrmLabReqPreSetDaoIntegrationTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionLabCoverageUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/FrmControllerLabCoverageUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/FrmLabReqHistoryIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/LabRequisitionPagesJspIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/LegacyLabOrderUnitTest.java
@@ -297,7 +297,7 @@ Files: src/main/java/io/github/carlos_emr/carlos/schedule/workspace/*
        src/main/webapp/library/fullcalendar/7.2.0/README.md
        src/test/java/io/github/carlos_emr/carlos/app/contract/ClockInjectionQualifierContractUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoStatusFilterIntegrationTest.java
-       src/test/java/io/github/carlos_emr/carlos/providers/gate/ViewProviderControlWorkspaceRoutingUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderScheduleControllerUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/schedule/workspace/*
        scripts/lib/main-menu-sandbox.js
        scripts/lib/schedule-workspace-calendar-sandbox.js
@@ -401,7 +401,7 @@ Files: .mvn/checksums/checksums.sha512
        src/main/webapp/share/javascript/carlos-tooltip.js
        src/test/java/io/github/carlos_emr/carlos/appointment/service/ScheduleTemplateLoaderUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/appt/ApptStatusDataNextStatusUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDeleteWithoutNo2ActionUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/ClaimUnbillServiceUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementAppointmentArchiveUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/commn/MultisiteSchedulePageStateRegressionTest.java
        src/test/java/io/github/carlos_emr/carlos/commn/SiteChoiceUnitTest.java
@@ -418,7 +418,7 @@ Files: .mvn/checksums/checksums.sha512
        src/test/java/io/github/carlos_emr/carlos/eform/BundledDatabaseApSqlUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/login/LoginJspMigrationRegressionTest.java
        src/test/java/io/github/carlos_emr/carlos/managers/SecurityPrivilegeSnapshotUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferenceSaveUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/provider/web/ScheduleNavigationAssetRegressionTest.java
        src/test/java/io/github/carlos_emr/carlos/schedule/service/ScheduleViewAuditServiceUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/sec/LoginFilterUnitTest.java
@@ -533,7 +533,7 @@ Files: docs/sig-parser.md
        src/main/java/io/github/carlos_emr/carlos/prescript/sig/*
        src/test/java/io/github/carlos_emr/carlos/chartspace/MedicationBlockLoaderUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapperUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2ActionTitleUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxControllerTitleUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataDoseDisplayUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataNullRepeatUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/data/RxUniquePrescriptionsUnitTest.java
@@ -563,38 +563,47 @@ Copyright: 2026 CARLOS Contributors
            2001-2002 Department of Family Medicine, McMaster University
 License: GPL-3+
 Comment:
- These files adapt RxPrescriptionData, RxWriteScript2Action, RxUtil,
+ These files adapt RxPrescriptionData, RxWriteScriptController, RxUtil,
  WriteScript.jsp and SearchDrug3.jsp. Each header identifies its source.
 
 Files: src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapper.java
        src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java
        src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxChooseDrug2ActionUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxChosenDrugUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteWriteUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPatientWriteAuthorizationUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxViewScript2ActionUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionCardCorrectionUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionCreateNewRxUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionIntegrationTest.java
-       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionListPreviousInstructionsUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionWriteIsolationUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerCardCorrectionUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxInstructionControllerUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashControllerNewCardUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerWriteIsolationUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilInstrucParserUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilPrivacyUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilQuantityTextUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilRegexUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/web/PrintedPrescriptionControllerUnitTest.java
 Copyright: 2026 CARLOS Contributors
            2026 CARLOS EMR Contributors
 License: GPL-3+
 
-Files: src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java
+Files: src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java
        src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java
-       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxAddFavorite2Action.java
-       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxChooseDrug2Action.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxAddFavoriteController.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxCardComposer.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxInstructionController.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRenewalListController.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRetiredEditorController.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSavePrescriptionController.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSavedDrugController.java
        src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSessionBean.java
-       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxViewScript2Action.java
-       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStagedCards.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSubmittedCards.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSubmittedCardsValidator.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/service/RxSavedDrugService.java
        src/main/java/io/github/carlos_emr/carlos/prescript/util/RxInstructionPolicy.java
        src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/web/PrintedPrescriptionController.java
        src/main/resources/oscar/eform/apconfig.xml
        src/main/resources/oscarResources_en.properties
        src/main/resources/oscarResources_es.properties

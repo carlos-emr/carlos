@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.oneid.gateway;
 import com.sun.net.httpserver.HttpsConfigurator;
 import com.sun.net.httpserver.HttpsParameters;
 import com.sun.net.httpserver.HttpsServer;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneAccessGatewayTransactionLogService;
@@ -49,7 +50,6 @@ import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidato
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdFederatedDenyLatch;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
-import io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminGatewayLog2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.ClinicalStartupCoordinator;
@@ -62,7 +62,6 @@ import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.Configuration;
 import org.apache.logging.log4j.core.config.LoggerConfig;
 import org.apache.logging.log4j.core.layout.PatternLayout;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -114,9 +113,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
- * Tier 1 protocol conformance tests for {@link OneAccessGatewayClient},
- * {@link OneAccessGatewayTransactionLogService}, and {@link OneIdAdminGatewayLog2Action} against an
+ * Tier 1 protocol conformance tests for {@link OneAccessGatewayClient}
+ * and {@link OneAccessGatewayTransactionLogService} against an
  * independent loopback mTLS HTTPS Provider Gateway test server ({@code needClientAuth=true},
  * harness-only CA, zero production loopback bypasses).
  *
@@ -817,54 +818,6 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should enforce GET-only, Ontario-only, and _admin.oneid.audit r on /admin/oneId/gatewayLog")
-    void shouldEnforceGatewayLogViewerAuthAndFilters_onAdminGatewayLogAction() throws Exception {
-        when(securityInfoManager.hasPrivilege(any(), eq(OneIdPrivileges.ADMIN_AUDIT), eq("r"), eq(null)))
-                .thenReturn(true);
-        when(txLogDao.findFiltered(any(), any(), any(), eq("DHIR"), eq("SUCCESS"), eq("GW-123"), any(), any(), eq(0), eq(50)))
-                .thenReturn(List.of());
-        when(txLogDao.countFiltered(any(), any(), any(), eq("DHIR"), eq("SUCCESS"), eq("GW-123"), any(), any()))
-                .thenReturn(0L);
-
-        OneIdAdminGatewayLog2Action action = new OneIdAdminGatewayLog2Action(
-                new OneIdFeatureAvailability(() -> "ON"),
-                securityInfoManager,
-                profileLoader,
-                txLogDao);
-
-        org.apache.struts2.ActionContext.bind(org.apache.struts2.ActionContext.of(new java.util.HashMap<>()));
-        // 1. POST rejected with 405.
-        MockHttpServletRequest postReq = authenticatedHttpRequest();
-        postReq.setMethod("POST");
-        MockHttpServletResponse postResp = new MockHttpServletResponse();
-        ServletActionContext.setRequest(postReq);
-        ServletActionContext.setResponse(postResp);
-        try {
-            assertThat(action.execute()).isEqualTo("none");
-            assertThat(postResp.getStatus()).isEqualTo(405);
-
-            // 2. GET with filters returns SUCCESS and Cache-Control: no-store.
-            MockHttpServletRequest getReq = authenticatedHttpRequest();
-            getReq.setMethod("GET");
-            getReq.setParameter("serviceCode", "DHIR");
-            getReq.setParameter("outcomeCategory", "SUCCESS");
-            getReq.setParameter("ref", "GW-123");
-            getReq.setParameter("fromDate", "2026-12-01");
-            getReq.setParameter("toDate", "2026-12-05");
-            MockHttpServletResponse getResp = new MockHttpServletResponse();
-            ServletActionContext.setRequest(getReq);
-            ServletActionContext.setResponse(getResp);
-
-            assertThat(action.execute()).isEqualTo("success");
-            assertThat(getResp.getHeader("Cache-Control")).contains("no-store");
-            assertThat(getReq.getAttribute("oneIdGatewayTotal")).isEqualTo(0L);
-            verify(txLogDao).findFiltered(any(), any(), any(), eq("DHIR"), eq("SUCCESS"), eq("GW-123"), any(), any(), eq(0), anyInt());
-        } finally {
-            org.apache.struts2.ActionContext.clear();
-        }
-    }
-
-    @Test
     @DisplayName("should release concurrency permit when recordStart throws and succeed once audit recovers")
     void shouldReleasePermit_whenRecordStartFailsRepeatedly() {
         AtomicBoolean failStart = new AtomicBoolean(true);
@@ -1443,54 +1396,6 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
             }
             appender.stop();
             ctx.updateLoggers();
-        }
-    }
-
-    @Test
-    @DisplayName("should enforce _admin.oneid.audit privilege first, bound unfiltered date ranges, and cap page overflow")
-    void shouldEnforcePrivilegeFirstBoundDateRangeAndCapPageOverflow_onAdminGatewayLogAction() throws Exception {
-        when(securityInfoManager.hasPrivilege(any(), eq(OneIdPrivileges.ADMIN_AUDIT), eq("r"), eq(null)))
-                .thenReturn(false);
-
-        OneIdAdminGatewayLog2Action action = new OneIdAdminGatewayLog2Action(
-                new OneIdFeatureAvailability(() -> "ON"),
-                securityInfoManager,
-                profileLoader,
-                txLogDao);
-
-        org.apache.struts2.ActionContext.bind(org.apache.struts2.ActionContext.of(new java.util.HashMap<>()));
-        try {
-            // Even on POST, privilege check executes FIRST and throws SecurityException.
-            MockHttpServletRequest unauthorizedPost = authenticatedHttpRequest();
-            unauthorizedPost.setMethod("POST");
-            ServletActionContext.setRequest(unauthorizedPost);
-            ServletActionContext.setResponse(new MockHttpServletResponse());
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
-
-            // Authorized GET with huge page & no exact-index filter caps page at 10_000 and sets bounded dates.
-            when(securityInfoManager.hasPrivilege(any(), eq(OneIdPrivileges.ADMIN_AUDIT), eq("r"), eq(null)))
-                    .thenReturn(true);
-            when(txLogDao.findFiltered(any(), any(), any(), any(), any(), any(), any(), any(), anyInt(), anyInt()))
-                    .thenReturn(List.of());
-            when(txLogDao.countFiltered(any(), any(), any(), any(), any(), any(), any(), any()))
-                    .thenReturn(0L);
-
-            MockHttpServletRequest hugePageReq = authenticatedHttpRequest();
-            hugePageReq.setMethod("GET");
-            hugePageReq.setParameter("serviceCode", "DHIR");
-            hugePageReq.setParameter("page", "99999999");
-            ServletActionContext.setRequest(hugePageReq);
-            ServletActionContext.setResponse(new MockHttpServletResponse());
-
-            assertThat(action.execute()).isEqualTo("success");
-            assertThat(hugePageReq.getAttribute("oneIdGatewayPage")).isEqualTo(10_000);
-            assertThat((String) hugePageReq.getAttribute("oneIdFromDate")).isNotBlank();
-            assertThat((String) hugePageReq.getAttribute("oneIdToDate")).isNotBlank();
-            verify(txLogDao).findFiltered(
-                    any(), eq(null), eq(null), eq("DHIR"), eq(null), eq(null),
-                    any(Instant.class), any(Instant.class), eq((10_000 - 1) * 50), eq(50));
-        } finally {
-            org.apache.struts2.ActionContext.clear();
         }
     }
 

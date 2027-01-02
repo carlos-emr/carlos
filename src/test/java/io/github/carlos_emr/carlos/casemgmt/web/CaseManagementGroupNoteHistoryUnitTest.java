@@ -18,8 +18,9 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.util.ReflectionTestUtils;
 import java.util.List;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.casemgmt.web.ChartNoteHistoryPages.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
@@ -27,7 +28,7 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Tag("security")
 class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
-    private CaseManagementEntry2Action action;
+    private ChartNoteHistoryController action;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private CaseManagementManager manager;
@@ -38,12 +39,9 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
     private CaseManagementNote selected;
 
     @BeforeEach
-    void prepare() {
-        action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
+    void prepare() throws Exception {
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
         request.getSession().setAttribute("userrole", "doctor");
         request.setParameter("demographicNo", "101");
         request.setParameter("noteId", "502");
@@ -53,10 +51,8 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
         when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         manager = mock(CaseManagementManager.class);
-        action.caseManagementMgr = manager;
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
         security = mock(SecurityInfoManager.class);
-        ReflectionTestUtils.setField(action, "securityInfoManager", security);
         when(security.hasPrivilege(user, "_demographic", "r", "101")).thenReturn(true);
         when(security.hasPrivilege(user, "_eChart", "r", "101")).thenReturn(true);
         when(security.hasPrivilege(user, "_casemgmt.notes", "r", "101")).thenReturn(true);
@@ -66,6 +62,13 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
         when(manager.getNote("502")).thenReturn(selected);
         when(manager.getHistory("502")).thenReturn(List.of(selected));
         when(groups.findLinksByDemographic(101)).thenReturn(List.of(link(502, true)));
+        allowTheAddress(security);
+        action = newController(ChartNoteHistoryController.class, manager, security);
+    }
+
+    private String open(String address) throws Exception {
+        response = ChartNoteHistoryPages.open(address, request, security, action);
+        return response.getForwardedUrl();
     }
 
     private CaseManagementNote note(long id, String text) {
@@ -87,8 +90,8 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
         return link;
     }
 
-    private void refused() {
-        assertThat(action.notehistory()).isEqualTo("none");
+    private void refused() throws Exception {
+        assertThat(open(NOTE_HISTORY)).isNull();
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(request.getAttribute("history")).isNull();
         assertThat(request.getAttribute("demoName")).isNull();
@@ -96,12 +99,12 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"notehistory", "history"})
-    void shouldWithholdSharedHistory_whenTheReadAuditCannotBePersisted(String route) {
+    @ValueSource(strings = {NOTE_HISTORY, CLASSIC_HISTORY})
+    void shouldWithholdSharedHistory_whenTheReadAuditCannotBePersisted(String address) throws Exception {
         logActionMock.when(() -> io.github.carlos_emr.carlos.log.LogAction.addLogStrict(user,
                 "read", "CME note", "502", "101", null))
                 .thenThrow(new IllegalStateException("synthetic unavailable audit"));
-        assertThat("history".equals(route) ? action.history() : action.notehistory()).isEqualTo("none");
+        assertThat(open(address)).isEqualTo(ERROR_PAGE);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(request.getAttribute("history")).isNull();
         assertThat(request.getAttribute("demoName")).isNull();
@@ -109,9 +112,9 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldAllowSharedRevision_whenOwnerChartIsUnavailableToRecipient() {
+    void shouldAllowSharedRevision_whenOwnerChartIsUnavailableToRecipient() throws Exception {
         request.getSession().setAttribute("case_program_id", "7");
-        assertThat(action.notehistory()).isEqualTo("showHistory");
+        assertThat(open(NOTE_HISTORY)).isEqualTo(VERSIONS_PAGE);
         assertThat(response.getStatus()).isEqualTo(200);
         List<?> history = (List<?>) request.getAttribute("history");
         assertThat(history).hasSize(1);
@@ -129,11 +132,11 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRenderOnlySharedRevisionsForLegacyHistory_whenCumulativeOwnerHistoryContainsPrivateText() {
+    void shouldRenderOnlySharedRevisionsForLegacyHistory_whenCumulativeOwnerHistoryContainsPrivateText() throws Exception {
         CaseManagementNote privateRow = note(501, "Private sibling");
         when(manager.getHistory("502")).thenReturn(List.of(privateRow, selected));
 
-        assertThat(action.history()).isEqualTo("showHistory");
+        assertThat(open(CLASSIC_HISTORY)).isEqualTo(VERSIONS_PAGE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         @SuppressWarnings("unchecked") List<CaseManagementNote> visible = (List<CaseManagementNote>) request.getAttribute("history");
@@ -145,13 +148,13 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldExposeOnlyLinkedEarlierRevisions_whenTheUuidChainContainsPrivateAndFutureRows() {
+    void shouldExposeOnlyLinkedEarlierRevisions_whenTheUuidChainContainsPrivateAndFutureRows() throws Exception {
         CaseManagementNote older = note(500, "Earlier explicitly shared");
         CaseManagementNote privateRow = note(501, "Private sibling");
         CaseManagementNote future = note(503, "Future sibling");
         when(manager.getHistory("502")).thenReturn(List.of(older, privateRow, selected, future));
         when(groups.findLinksByDemographic(101)).thenReturn(List.of(link(500, true), link(502, true), link(503, true)));
-        assertThat(action.notehistory()).isEqualTo("showHistory");
+        assertThat(open(NOTE_HISTORY)).isEqualTo(VERSIONS_PAGE);
         @SuppressWarnings("unchecked") List<CaseManagementNote> history = (List<CaseManagementNote>) request.getAttribute("history");
         assertThat(history).extracting(CaseManagementNote::getId).containsExactly(500L, 502L);
         assertThat(history).allMatch(note -> note.getHistory() == null);
@@ -159,7 +162,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"inactive", "unlinked", "wrong-patient", "wrong-note"})
-    void shouldRefuseHistory_whenTheSelectedRevisionHasNoActiveRecipientLink(String kind) {
+    void shouldRefuseHistory_whenTheSelectedRevisionHasNoActiveRecipientLink(String kind) throws Exception {
         GroupNoteLink link = link(kind.equals("wrong-note") ? 501 : 502, !kind.equals("inactive"));
         if (kind.equals("wrong-patient")) link.setDemographicNo(303);
         when(groups.findLinksByDemographic(101)).thenReturn(kind.equals("unlinked") ? List.of() : List.of(link));
@@ -168,7 +171,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseFutureRevision_whenOnlyItsEarlierSiblingWasShared() {
+    void shouldRefuseFutureRevision_whenOnlyItsEarlierSiblingWasShared() throws Exception {
         request.setParameter("noteId", "503");
         when(manager.getNote("503")).thenReturn(note(503, "Unlinked future"));
         refused();
@@ -177,7 +180,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"patient", "uuid"})
-    void shouldRefuseMixedHistory_whenAnUnrelatedRowIsInTheChain(String kind) {
+    void shouldRefuseMixedHistory_whenAnUnrelatedRowIsInTheChain(String kind) throws Exception {
         CaseManagementNote other = note(501, "Unrelated");
         if (kind.equals("patient")) other.setDemographic_no("303"); else other.setUuid("unrelated-chain");
         when(manager.getHistory("502")).thenReturn(List.of(other, selected));
@@ -185,7 +188,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseHistory_whenTheRecipientChartIsRestricted() {
+    void shouldRefuseHistory_whenTheRecipientChartIsRestricted() throws Exception {
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(false);
         refused();
         verifyNoInteractions(manager, groups);
@@ -193,7 +196,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"_demographic", "_eChart", "_casemgmt.notes"})
-    void shouldRefuseBeforeClinicalAccess_whenActiveRolesDoNotGrantRecipientRead(String object) {
+    void shouldRefuseBeforeClinicalAccess_whenActiveRolesDoNotGrantRecipientRead(String object) throws Exception {
         request.getSession().setAttribute("userrole", "custom_no_notes");
         // SecurityInfoManager resolves active assignments; its refusal must stop the read.
         when(security.hasPrivilege(user, object, "r", "101")).thenReturn(false);
@@ -202,7 +205,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseHistory_whenTheClinicDisablesGroupNotes() {
+    void shouldRefuseHistory_whenTheClinicDisablesGroupNotes() throws Exception {
         when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(false);
         refused();
         verifyNoInteractions(groups);
@@ -211,10 +214,10 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"2", "2147483000", ""})
-    void shouldReadTheGrantedRevision_whenTheReporterRoleIsDifferentOrUnknown(String reporterRole) {
+    void shouldReadTheGrantedRevision_whenTheReporterRoleIsDifferentOrUnknown(String reporterRole) throws Exception {
         request.getSession().setAttribute("userrole", "custom_reader");
         selected.setReporter_caisi_role(reporterRole);
-        assertThat(action.notehistory()).isEqualTo("showHistory");
+        assertThat(open(NOTE_HISTORY)).isEqualTo(VERSIONS_PAGE);
         @SuppressWarnings("unchecked") List<CaseManagementNote> history = (List<CaseManagementNote>) request.getAttribute("history");
         assertThat(history).extracting(CaseManagementNote::getId).containsExactly(502L);
         assertThat(history.getFirst().getReporter_caisi_role()).isEqualTo(reporterRole);
@@ -222,27 +225,27 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReadExplicitlyLinkedEarlierRevisions_withDifferentReporterRoles() {
+    void shouldReadExplicitlyLinkedEarlierRevisions_withDifferentReporterRoles() throws Exception {
         CaseManagementNote earlier = note(501, "Earlier shared assessment");
         earlier.setReporter_caisi_role("2147483000");
         when(groups.findLinksByDemographic(101)).thenReturn(List.of(link(501, true), link(502, true)));
         when(manager.getHistory("502")).thenReturn(List.of(earlier, selected));
-        assertThat(action.notehistory()).isEqualTo("showHistory");
+        assertThat(open(NOTE_HISTORY)).isEqualTo(VERSIONS_PAGE);
         @SuppressWarnings("unchecked") List<CaseManagementNote> history = (List<CaseManagementNote>) request.getAttribute("history");
         assertThat(history).extracting(CaseManagementNote::getId).containsExactly(501L, 502L);
         assertThat(history).allMatch(note -> note.getHistory() == null);
     }
 
     @Test
-    void shouldRenderOnlyTheExactLinkedRow_whenTheLegacyNoteHasNoUuid() {
+    void shouldRenderOnlyTheExactLinkedRow_whenTheLegacyNoteHasNoUuid() throws Exception {
         selected.setUuid(null);
-        assertThat(action.notehistory()).isEqualTo("showHistory");
+        assertThat(open(NOTE_HISTORY)).isEqualTo(VERSIONS_PAGE);
         assertThat((List<?>) request.getAttribute("history")).hasSize(1);
         verify(manager, never()).getHistory(anyString());
     }
 
     @Test
-    void shouldRefuseHistory_whenTheLinkedNoteWasDeleted() {
+    void shouldRefuseHistory_whenTheLinkedNoteWasDeleted() throws Exception {
         when(manager.getNote("502")).thenReturn(null);
         refused();
         verifyNoInteractions(groups);

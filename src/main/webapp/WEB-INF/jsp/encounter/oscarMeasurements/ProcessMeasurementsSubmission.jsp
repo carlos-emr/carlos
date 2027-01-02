@@ -28,42 +28,33 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="encounter.Measurements.msgProcessMeasurementsSubmission"/></title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
+        <base href="${pageContext.request.contextPath}/">
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/encounter/measurements/carlosMeasurementClose.js" defer="defer"/>
     </head>
-
-    <script language="javascript">
-        function closeWin() {
-            //  self.opener.location.reload();
-            self.close();
-        }
-    </script>
-
-    <body<c:if test="${empty actionErrors}"> onload="closeWin();"</c:if>>
-    <c:if test="${not empty actionErrors}">
-    <div class="action-errors">
-        <ul>
-            <c:forEach items="${actionErrors}" var="error">
-                <li><carlos:encode value="${error}"/></li>
-            </c:forEach>
-        </ul>
-    </div>
-    </c:if>
-    <c:if test="${not empty actionErrors}"><button type="button" onclick="history.back()"><fmt:message key="global.btnBack"/></button></c:if>
-
+    <body>
+    <c:choose>
+        <c:when test="${not empty actionErrors}">
+            <div class="action-errors">
+                <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+            </div>
+            <button type="button" data-on-click="go-back"><fmt:message key="global.btnBack"/></button>
+        </c:when>
+        <c:otherwise>
+            <div data-start="measurements.closeOnly"></div>
+        </c:otherwise>
+    </c:choose>
     </body>
 </html>

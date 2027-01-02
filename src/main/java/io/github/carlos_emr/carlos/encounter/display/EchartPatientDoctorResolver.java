@@ -118,7 +118,7 @@ public class EchartPatientDoctorResolver {
     /**
      * A doctor's name from the master record's {@code family_doctor} XML. The add and update
      * actions write the request parameter into it as text, so a form that did not send the field
-     * stored the word {@code null}; that is no name, as {@code DemographicEdit2Action} reads it.
+     * stored the word {@code null}; that is no name, as {@code DemographicEditController} reads it.
      */
     private static String masterRecordName(Demographic demographic, String element) {
         String name = StringUtils.trimToEmpty(SxmlMisc.getXmlContent(demographic.getFamilyDoctor(), element));

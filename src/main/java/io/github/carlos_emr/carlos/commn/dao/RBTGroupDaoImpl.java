@@ -35,6 +35,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.Collections;
 import java.util.List;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.RBTGroup;
@@ -82,6 +83,18 @@ public class RBTGroupDaoImpl extends AbstractDaoImpl<RBTGroup> implements RBTGro
     @Override
     public int deleteByName(String groupName) {
         return deleteByNameAndTemplateId(groupName, null);
+    }
+
+    @Override
+    public int deleteByTemplateId(int templateId) {
+        return entityManager.createQuery("delete from RBTGroup g where g.templateId = ?1")
+                .setParameter(1, templateId).executeUpdate();
+    }
+
+    @Override
+    public List<RBTGroup> findByGroupNameForUpdate(String groupName) {
+        return entityManager.createQuery("select g from RBTGroup g where g.groupName = ?1", RBTGroup.class)
+                .setParameter(1, groupName).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
     }
 
     /**

@@ -42,6 +42,12 @@ the [compatibility layer](eform-oscar19-compatibility.md#document-mode) (C).
 It models the CSS changes and shares the production stylesheet. It does not
 run jsoup, populate patient values or produce PDF files.
 
+The JSON summary on standard output reports counts by layout and movement.
+`unstableRepeatRenders` replaces `unstableBetweenTwoAuthoredRenders`. It counts
+each form once if a control moved between two renders of the original HTML.
+The detailed `--out` file is unchanged. Keep it private because it includes
+form paths and rendering errors.
+
 For overlays, compare field positions relative to the scanned page. A change
 over 2 CSS pixels in position, width or height counts as movement. Review the
 paths with movement in `emulated`, especially `far` (over 10 pixels), and
@@ -84,7 +90,7 @@ clinic's decision before cutover.
    (`999998` for the devcontainer's `carlosdoc`).
 
 3. **Import through the real route.** The script POSTs each ZIP to
-   `/eform/manageEForm?method=importEForm` (`EFormExportZip.importForm`), the same path an
+   `/eform/importEForm` (`EFormExportZip.importForm`), the same path an
    administrator uses. **Do not "simplify" this** to uploading the HTML and images separately: that
    bypasses the importer, and filenames are normalised differently on the two paths. An early run
    did exactly that and produced failures that looked like renderer defects but were harness
@@ -94,7 +100,7 @@ clinic's decision before cutover.
    so one command turns N opaque failures into a ranked list:
 
    ```bash
-   grep "blocked incomplete output" catalina.out | grep -oE '\[[^]]*\]' \
+   grep "blocked incomplete output" catalina.out | grep -oE '\[[^]]*\]' | grep -v '^\[request ' \
      | sed 's/=[0-9]*/=N/g' | sort | uniq -c | sort -rn
    ```
 

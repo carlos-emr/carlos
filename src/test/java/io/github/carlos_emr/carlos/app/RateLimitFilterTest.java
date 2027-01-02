@@ -24,12 +24,14 @@ package io.github.carlos_emr.carlos.app;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.RateLimitFilter.FixedWindowCounter;
 import io.github.carlos_emr.carlos.app.RateLimitFilter.RateConfig;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.FilterConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.logging.log4j.CloseableThreadContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +39,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 import java.io.Reader;
@@ -346,6 +350,24 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
             filter.doFilter(request, response, chain);
             verify(response).setHeader("Cache-Control", "no-store");
             verify(response).setStatus(429);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"/mobile/v1/schedule", "/fhir/r4/Patient"})
+        void shouldAnswerWithTheRequestNumber_whenAProgramIsThrottled(String path) throws Exception {
+            initFilter(true, 1, 60);
+            when(request.getRequestURI()).thenReturn("/carlos" + path);
+            when(request.getServletPath()).thenReturn(path);
+            var body = new java.io.StringWriter();
+            when(response.getWriter()).thenReturn(new java.io.PrintWriter(body));
+
+            try (var _ = CloseableThreadContext.put(RequestNumber.KEY, "FAKE-number")) {
+                filter.doFilter(request, response, chain);
+                filter.doFilter(request, response, chain);
+            }
+
+            verify(response).setHeader("X-Correlation-ID", "FAKE-number");
+            assertThat(body.toString()).contains("FAKE-number");
         }
 
         @Test

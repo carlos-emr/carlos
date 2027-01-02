@@ -29,107 +29,45 @@
 
 --%>
 <%--
-    Displays the selected pharmacy’s contact and address information in the patient workspace.
-    The modal supplies type and the clinic pharmacy ID.
+    Displays the selected pharmacy's contact and address information using the page view model
+    prepared by RxPharmacyController.
 
     @since 2026-12-26
 --%>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-<%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_rx" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_rx");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-
-    String type = request.getParameter("type");
-%>
-
+<fmt:setBundle basename="oscarResources"/>
+<c:if test="${not page.sessionValid}">
+    <c:redirect url="error.html"/>
+</c:if>
+<carlos:scriptPolicy/>
 <!DOCTYPE HTML>
-<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
+<html lang="${pageContext.request.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <link rel="stylesheet" type="text/css" href="<%=request.getContextPath()%>/carlosrx/styles.css">
-        <script type="text/javascript" src="<%= request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.js"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <script type="text/javascript">
-            <%
-             if (request.getParameter("ID") != null && type != null && type.equals("View")){ %>
-            $(function () {
-                var data = "pharmacyId=<carlos:encode value='<%= StringUtils.noNull(request.getParameter("ID")) %>' context="javaScript"/>";
-                $.get("<%=request.getContextPath()%>/carlosrx/managePharmacy?method=getPharmacyInfo",
-                    data, function (data) {
-                        if (data.name) {
-                            $('#pharmacyId').val('<carlos:encode value='<%= StringUtils.noNull(request.getParameter("ID")) %>' context="javaScriptBlock"/>');
-                            $('#pharmacyName').text(data.name);
-                            $('#pharmacyAddress').text(data.address);
-                            $('#pharmacyCity').text(data.city);
-                            $('#pharmacyProvince').text(data.province);
-                            $('#pharmacyPostalCode').text(data.postalCode);
-                            $('#pharmacyPhone1').text(data.phone1);
-                            $('#pharmacyPhone2').text(data.phone2);
-                            $('#pharmacyFax').text(data.fax);
-                            $('#pharmacyEmail').text(data.email);
-                            $('#pharmacyServiceLocationId').text(data.serviceLocationIdentifier);
-                            $('#pharmacyNotes').text(data.notes);
-                        } else {
-                            alert("Unable to retrieve pharmacy information");
-                        }
-                    }, "json");
-            });
-            <% } %>
-        </script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="ManagePharmacy.title"/></title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/carlosrx/styles.css"/>
+        <carlos:stylesheet href="/carlosrx/forms.css"/>
+        <carlos:stylesheet href="/css/rx/pharmacyModal.css"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-ui-1.14.2.min.js" defer="defer"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/rx/viewPharmacy.js" defer="defer"/>
+    </head>
+    <body data-start="rx.viewPharmacy"
+          data-settings="${carlos:forJsonAttribute(page.settings)}">
 
-<%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
-<%-- No bean for the request's patient (none named and none open, a patient whose Rx is not open,
-     or a malformed/conflicting demographicNo): redirect and stop here, before any scriptlet below
-     dereferences the bean (#3908). --%>
-<% { RxSessionBean rxResolvedBean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r"); if (rxResolvedBean != null) { pageContext.setAttribute("RxSessionBean", rxResolvedBean); } else { response.sendRedirect("error.html"); return; } } %>
-        <c:if test="${empty RxSessionBean}">
-            <c:redirect url="error.html"/>
-        </c:if>
-        <c:if test="${not empty RxSessionBean}">
-            <c:set var="bean" value="${RxSessionBean}" scope="page"/>
-            <c:if test="${bean.valid == false}">
-                <c:redirect url="error.html"/>
-            </c:if>
-        </c:if>
-        <% RxSessionBean bean = (RxSessionBean) pageContext.findAttribute("bean"); %>
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/carlosrx/forms.css">
-</head>
-    <body>
-
-    <table role="presentation"
-           style="height: 100%; border-collapse: collapse"
-           id="AutoNumber1" class="rx-layout">
+    <table role="presentation" class="rx-pharmacy-modal-layout rx-layout" id="AutoNumber1">
         <tr>
-            <td colspan="2" style="width: 100%; height: 100%">
-                <table role="presentation"
-                       style="height: 100%; border-collapse: collapse" class="rx-layout">
-                    <!----Start new rows here-->
+            <td class="rx-pharmacy-modal-cell" colspan="2">
+                <table role="presentation" class="rx-pharmacy-modal-layout rx-layout">
                     <tr>
                         <td>
-                            <div class="DivContentSectionHead" style="height:8px; text-indent: 10px">
+                            <div class="DivContentSectionHead rx-pharmacy-modal-head">
                                 View Pharmacy Information
                             </div>
                         </td>
@@ -137,93 +75,66 @@
                     <tr>
                         <td>
                             <form id="pharmacyForm">
-                                <table role="presentation" style="margin-left: auto; margin-right:auto; padding-top: 10px; font-size: 12px;">
+                                <table role="presentation" class="rx-pharmacy-view-table">
                                     <tr>
                                         <td>
-                                            <% %>
                                             <input type="hidden" id="pharmacyId" name="pharmacyId"/>
                                             <input type="hidden" id="demographicNo" name="demographicNo"
-                                                   value="<%=bean.getDemographicNo()%>"/>
+                                                   value="${carlos:forHtmlAttribute(page.demographicNo)}"/>
                                             <fmt:message key="ManagePharmacy.txtfld.label.pharmacyName"/> :
                                         </td>
-                                        <td><span id="pharmacyName"></span>
-                                        </td>
+                                        <td><span id="pharmacyName"></span></td>
                                     </tr>
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.address"/>
-                                            :
-                                        </td>
+                                        <td><fmt:message key="ManagePharmacy.txtfld.label.address"/> :</td>
                                         <td><span id="pharmacyAddress"></span></td>
                                     </tr>
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.city"/>
-                                            :
-                                        </td>
-                                        <td><span id="pharmacyCity"></span>
-                                        </td>
+                                        <td><fmt:message key="ManagePharmacy.txtfld.label.city"/> :</td>
+                                        <td><span id="pharmacyCity"></span></td>
                                     </tr>
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.province"/>
-                                            :
-                                        </td>
+                                        <td><fmt:message key="ManagePharmacy.txtfld.label.province"/> :</td>
                                         <td><span id="pharmacyProvince"></span></td>
                                     </tr>
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.postalCode"/> :
-                                        </td>
+                                        <td><fmt:message key="ManagePharmacy.txtfld.label.postalCode"/> :</td>
                                         <td><span id="pharmacyPostalCode"></span></td>
                                     </tr>
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.phone1"/>
-                                            :
-                                        </td>
+                                        <td><fmt:message key="ManagePharmacy.txtfld.label.phone1"/> :</td>
                                         <td><span id="pharmacyPhone1"></span></td>
                                     </tr>
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.phone2"/>
-                                            :
-                                        </td>
+                                        <td><fmt:message key="ManagePharmacy.txtfld.label.phone2"/> :</td>
                                         <td><span id="pharmacyPhone2"></span></td>
                                     </tr>
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.fax"/> :
-                                        </td>
-                                        <td><span id="pharmacyFax"></span>
-                                        </td>
+                                        <td><fmt:message key="ManagePharmacy.txtfld.label.fax"/> :</td>
+                                        <td><span id="pharmacyFax"></span></td>
                                     </tr>
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.email"/>
-                                            :
-                                        </td>
-                                        <td><span id="pharmacyEmail"></span>
-                                        </td>
+                                        <td><fmt:message key="ManagePharmacy.txtfld.label.email"/> :</td>
+                                        <td><span id="pharmacyEmail"></span></td>
                                     </tr>
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.serviceLocationIdentifier"/>
-                                            :
-                                        </td>
+                                        <td><fmt:message key="ManagePharmacy.txtfld.label.serviceLocationIdentifier"/> :</td>
                                         <td><span id="pharmacyServiceLocationId"></span></td>
                                     </tr>
-
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.notes"/> :
-                                        </td>
-                                        <td><p id="pharmacyNotes" readonly="true" name="pharmacyNotes" rows="4"></p>
-                                        </td>
+                                        <td><fmt:message key="ManagePharmacy.txtfld.label.notes"/> :</td>
+                                        <td><p id="pharmacyNotes"></p></td>
                                     </tr>
                                 </table>
                             </form>
                         </td>
                     </tr>
-                    <!----End new rows here-->
-                    <tr style="height: 100%">
+                    <tr class="rx-pharmacy-modal-spacer">
                         <td></td>
                     </tr>
                 </table>
             </td>
         </tr>
     </table>
-
     </body>
-
 </html>

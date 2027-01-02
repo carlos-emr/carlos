@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * Browser smoke check covering the Struts 2Action / JSP tag surfaces whose
+ * Browser smoke check covering the page controller and JSP tag surfaces whose
  * SpringUtils field shims moved to constructor injection in issue #3043:
  *
  *   1. Schedule landing + MsgNewMessageTag render (Login2Action, MsgNewMessageTag)
- *   2. Tickler List view (ViewTicklerMain2Action, DbTicklerMain2Action, TicklerList2Action)
- *   3. Messenger Inbox view (MsgDisplayMessages2Action)
- *   4. Master Record + E-Chart left/right encounter navbars (CaseManagementView2Action,
- *      EctDisplayAction + subclasses) and Prevention index popup (AbstractPreventionGate2Action)
+   *   2. Tickler List view (TicklerWindowController, TicklerStatusController, TicklerListController)
+   *   3. Messenger Inbox view (MessageListController)
+ *   4. Master Record + E-Chart left/right encounter navbars (CaseManagementViewController,
+ *      EctDisplayController + subclasses) and Prevention index popup (PreventionPageController)
  *
  * Uses the runWorkflow harness with an owned FAKE-PW synthetic patient and leaves
  * zero database residue on completion. Optional SCREENSHOT_DIR env saves screenshots

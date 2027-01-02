@@ -319,7 +319,7 @@ function loadHelper(options = {}) {
 
   if (options.pageToken !== undefined) {
     const staticForm = buildForm(dom, {
-      action: '/carlos/messenger/HandleMessages',
+      action: '/carlos/messenger/ReplyToSender',
       inputs: [['CSRF-TOKEN', options.pageToken]],
     });
     dom.document.body.appendChild(staticForm);
@@ -734,10 +734,10 @@ test('injectIntoForms skips GET, javascript: and cross-origin forms', async () =
   assert.equal(actionless.querySelector('input[name="CSRF-TOKEN"]').value, 'PAGE-TOKEN');
 });
 
-test('a form whose controls have numeric names gets the token (dx code search)', async () => {
+test('a form whose controls have numeric names gets the token', async () => {
   const helper = loadHelper({ pageToken: 'PAGE-TOKEN' });
   const form = buildForm(helper.dom, {
-    action: '/carlos/billing/CA/BC/ViewBillingDigUpdate',
+    action: '/carlos/x',
     inputs: [['250', 'Diabetes mellitus'], ['401', 'Hypertension']],
   });
 
@@ -760,7 +760,7 @@ test('forms the parser inserts are left to CSRFGuard: nothing is fetched while t
   const helper = loadHelper({ readyState: 'loading' });
   // A static form arriving during parse, before CSRFGuard's DOMContentLoaded
   // pass has tokenised it. Reacting here would cost a request per page load.
-  const staticForm = buildForm(helper.dom, { action: '/carlos/messenger/HandleMessages' });
+  const staticForm = buildForm(helper.dom, { action: '/carlos/messenger/ReplyToSender' });
   helper.dom.document.body.appendChild(staticForm);
   await settle();
   assert.equal(helper.fetches.length, 0);
@@ -785,10 +785,8 @@ test('forms the parser inserts are left to CSRFGuard: nothing is fetched while t
 
 test('a form CSRFGuard missed at load is tokenised by the deferred initial pass', async () => {
   const helper = loadHelper({ readyState: 'loading', pageToken: 'PAGE-TOKEN' });
-  // e.g. the BC dx search: CSRFGuard threw on the first form and stopped.
-  const missed = buildForm(helper.dom, {
-    action: '/carlos/billing/CA/BC/ViewBillingDigUpdate', inputs: [['250', 'Diabetes']],
-  });
+  // CSRFGuard threw on the first form and stopped.
+  const missed = buildForm(helper.dom, { action: '/carlos/x', inputs: [['250', 'Diabetes']] });
   helper.dom.document.body.appendChild(missed);
   helper.dom.document.fire('DOMContentLoaded');
   await settle();

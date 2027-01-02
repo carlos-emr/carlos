@@ -32,7 +32,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param shifts        the month view's provider shifts
  * @param holidays      the clinic holidays in the range
  * @param selection     the group and site this range was read for, and the week view's providers
- * @param clinicMessages the clinic messages now active, added by the action that answers the read
+ * @param clinicMessages the clinic messages now active, added by the controller that answers the read
  * @param warnings      tokens of auxiliary data that could not be read (for example
  *                      {@code preventions}); the schedule itself is complete
  * @since 2026-12-21

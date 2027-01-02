@@ -13,17 +13,19 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicSetsDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
-import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeLoader;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.ReportEvaluator;
 import io.github.carlos_emr.carlos.report.export.ScopedExportDrafts;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -48,13 +50,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 /**
  * Renders the Clinical Reports page, the result of both {@code RunClinicalReport} and
  * {@code report/RemoveClinicalReport}, with the session history and request attributes those
- * actions leave. f7e9151f5ba4 (#6180) changed three things the page shows: "Clear" and each
- * report's "Del" are POST forms to {@code report/RemoveClinicalReport} (Clear sends
- * {@code clear=yes}; Del names its report by the HTML-attribute-encoded {@link ReportEvaluator#getKey()}
- * instead of a list position); the page no longer empties the history itself when it is opened
+ * addresses leave. f7e9151f5ba4 (#6180) changed three things the page shows: "Clear" and each
+ * report's "Del" are POST forms (Clear to {@code report/RemoveAllClinicalReports}; Del to
+ * {@code report/RemoveClinicalReport}, naming its report by the HTML-attribute-encoded
+ * {@link ReportEvaluator#getKey()} instead of a list position); the page no longer empties the history itself when it is opened
  * with {@code ?clear=yes}; and a report id that is not in the report file gets a
  * {@code role="alert"} message above the report form. Before #6336 only the JSP source was read
- * ({@code ClinicalReportsLinksJspRegressionTest}) and the action tests stopped at the session and
+ * ({@code ClinicalReportsLinksJspRegressionTest}) and the controller tests stopped at the session and
  * request attributes; nothing rendered the page.
  *
  * <p>The page also lists the report file's numerators and denominators
@@ -67,12 +69,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 class ClinicalReportsJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/report/ClinicalReports.jsp";
     private static final String REMOVE_ACTION = JspRenderServer.CONTEXT_PATH + "/report/RemoveClinicalReport";
+    private static final String REMOVE_ALL_ACTION = JspRenderServer.CONTEXT_PATH + "/report/RemoveAllClinicalReports";
     private static final String RUN_ACTION = JspRenderServer.CONTEXT_PATH + "/RunClinicalReport";
     /** Keys are random UUIDs in production; these hold every character an HTML attribute must escape. */
     private static final String FIRST_KEY = "FAKE-key-1\"&<b>x</b>'";
     private static final String SECOND_KEY = "FAKE-key-2&amp;\"";
     /** The one patient the signed-in user may not open: every lookup is refused, as the manager refuses it. */
     private static final int LOCKED = 990901;
+    private static ClinicalReportsViewModelAssembler ASSEMBLER;
 
     @TempDir
     static Path directory;
@@ -80,11 +84,12 @@ class ClinicalReportsJspIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
-        MeasurementTypeDao measurementTypes = mock(MeasurementTypeDao.class);
-        when(measurementTypes.findAllOrderByName()).thenReturn(List.of());
-        when(measurementTypes.findAllOrderById()).thenReturn(List.of());
         DemographicSetsDao patientSets = mock(DemographicSetsDao.class);
         when(patientSets.findSetNames()).thenReturn(List.of());
+        MeasurementTypeLoader measurementTypeLoader = mock(MeasurementTypeLoader.class);
+        ASSEMBLER = new ClinicalReportsViewModelAssembler(
+                measurementTypeLoader,
+                new io.github.carlos_emr.carlos.report.data.DemographicSets(patientSets));
         ProviderDataDao providers = mock(ProviderDataDao.class);
         when(providers.findAll(false)).thenReturn(List.of());
         SecurityInfoManager security = mock(SecurityInfoManager.class);
@@ -102,8 +107,7 @@ class ClinicalReportsJspIntegrationTest {
                 .grantRole("doctor", "r", security)
                 .bean(DemographicManager.class, patients)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
-                .bean(MeasurementTypeDao.class, measurementTypes)
-                .bean(ValidationsDao.class, mock(ValidationsDao.class))
+                .bean(MeasurementTypeLoader.class, measurementTypeLoader)
                 .bean(DemographicSetsDao.class, patientSets)
                 .bean(ProviderDataDao.class, providers)
                 .start();
@@ -130,28 +134,28 @@ class ClinicalReportsJspIntegrationTest {
         assertThat(removals).hasSize(3);
         for (Element form : removals) {
             assertThat(form.attr("method")).isEqualTo("post");
-            assertThat(form.select("input")).hasSize(1);
             assertThat(form.select("input[name=id]")).isEmpty();
-            Element submit = form.selectFirst("a");
-            assertThat(submit.attr("href")).isEqualTo("javascript:void(0);");
-            assertThat(submit.attr("onclick")).isEqualTo("this.closest('form').submit();");
+            Element submit = form.selectFirst("button[type=submit]");
+            assertThat(submit).isNotNull();
+            assertThat(submit.hasAttr("onclick")).isFalse();
+            assertThat(form.select("a[href^=javascript:]")).isEmpty();
         }
 
         Element clear = removals.get(0);
-        Element clearInput = clear.selectFirst("input");
-        assertThat(clearInput.attr("type")).isEqualTo("hidden");
-        assertThat(clearInput.attr("name")).isEqualTo("clear");
-        assertThat(clearInput.val()).isEqualTo("yes");
-        assertThat(clear.selectFirst("a").text()).isEqualTo(bundle.getString("report.ClinicalReports.msgClear"));
+        assertThat(clear.attr("action")).isEqualTo(REMOVE_ALL_ACTION);
+        assertThat(clear.select("input")).isEmpty();
+        assertThat(clear.selectFirst("button[type=submit]").text()).isEqualTo(bundle.getString("report.ClinicalReports.msgClear"));
 
         for (int i = 0; i < history.size(); i++) {
             Element delete = removals.get(i + 1);
+            assertThat(delete.attr("action")).isEqualTo(REMOVE_ACTION);
+            assertThat(delete.select("input")).hasSize(1);
             Element keyInput = delete.selectFirst("input");
             assertThat(keyInput.attr("type")).isEqualTo("hidden");
             assertThat(keyInput.attr("name")).isEqualTo("key");
-            // What the browser posts back is exactly the key the remove action compares with getKey().
+            // What the browser posts back is exactly the key the controller compares with getKey().
             assertThat(keyInput.val()).isEqualTo(i == 0 ? FIRST_KEY : SECOND_KEY);
-            assertThat(delete.selectFirst("a").text()).isEqualTo(bundle.getString("report.ClinicalReports.msgDel"));
+            assertThat(delete.selectFirst("button[type=submit]").text()).isEqualTo(bundle.getString("report.ClinicalReports.msgDel"));
             Element item = delete.parent();
             assertThat(item.tagName()).isEqualTo("li");
             assertThat(item.text()).startsWith(i == 0 ? "3 / 7" : "0 / 2");
@@ -192,7 +196,7 @@ class ClinicalReportsJspIntegrationTest {
                 .assertOk()
                 .document();
 
-        // Only a POST of the Clear form to report/RemoveClinicalReport empties the history now.
+        // Only a POST of the Clear form empties the history.
         assertThat(session.get().getAttribute("ClinicalReports")).isSameAs(history);
         List<Element> removals = removalForms(html);
         assertThat(removals).hasSize(3);
@@ -210,14 +214,14 @@ class ClinicalReportsJspIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"en", "fr-CA", "es"})
-    void shouldWarnAboveTheReportForm_whenTheActionFoundNoSuchReport(String language) throws Exception {
+    void shouldWarnAboveTheReportForm_whenTheControllerFoundNoSuchReport(String language) throws Exception {
         ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(language));
 
         JspRenderServer.RenderedPage page = server.request(PAGE)
                 .header("Accept-Language", language)
                 .render(request -> {
-                    signIn(request, null);
                     request.setAttribute("clinicalReportUnknown", Boolean.TRUE);
+                    signIn(request, null);
                 })
                 .assertOk();
 
@@ -234,11 +238,11 @@ class ClinicalReportsJspIntegrationTest {
     }
 
     @Test
-    void shouldShowNoUnknownReportWarning_unlessTheActionFlaggedOne() throws Exception {
+    void shouldShowNoUnknownReportWarning_unlessTheControllerFlaggedOne() throws Exception {
         Document plain = server.render(PAGE, request -> signIn(request, null)).assertOk().document();
         Document cleared = server.render(PAGE, request -> {
-            signIn(request, null);
             request.setAttribute("clinicalReportUnknown", Boolean.FALSE);
+            signIn(request, null);
         }).assertOk().document();
 
         assertThat(plain.select("p.clinical-report-unknown")).isEmpty();
@@ -261,7 +265,12 @@ class ClinicalReportsJspIntegrationTest {
         assertThat(notice.text()).isEqualTo(ResourceBundle.getBundle("oscarResources", Locale.ENGLISH)
                 .getString("report.msgRestrictedPatientsOmitted"));
         // The page is complete and still offers the export, which leaves the same patient out.
-        Element token = html.selectFirst("form[action$=/report/ViewClinicalExport] input[name=exportToken]");
+        Element export = html.selectFirst("form[action$=/report/ClinicalReportExportCsv]");
+        assertThat(export.attr("method")).isEqualTo("post");
+        assertThat(export.selectFirst("input[name=getCSV]").attr("formaction")).isEmpty();
+        assertThat(export.selectFirst("input[name=getXLS]").attr("formaction"))
+                .isEqualTo(JspRenderServer.CONTEXT_PATH + "/report/ClinicalReportExportSpreadsheet");
+        Element token = export.selectFirst("input[name=exportToken]");
         assertThat(token).isNotNull();
         assertThat(ScopedExportDrafts.getClinicalCsv(session.get(), "999998", token.val()).orElseThrow().lines())
                 .hasSize(3)
@@ -292,11 +301,11 @@ class ClinicalReportsJspIntegrationTest {
                 new Hashtable<>(Map.of("_demographic_no", "12", "_report_result", "false", "Reading", "10")),
                 new Hashtable<>(Map.of("_demographic_no", "11", "_report_result", "true", "Reading", text))));
         Document html = server.render(PAGE, request -> {
-            signIn(request, null);
             request.setAttribute("showfields", new String[] {"lastName"});
             request.setAttribute("extraValues", List.of(Map.entry("Reading", "test")));
             request.setAttribute("list", rows);
             session.set(request.getSession());
+            signIn(request, null);
         }).assertOk().document();
 
         Element table = html.selectFirst("#results_table[data-carlos-table]");
@@ -319,10 +328,10 @@ class ClinicalReportsJspIntegrationTest {
             rows.add(new Hashtable<>(Map.of("_demographic_no", patient, "_report_result", "true")));
         }
         return server.render(PAGE, request -> {
-            signIn(request, null);
             request.setAttribute("showfields", new String[] {"lastName"});
             request.setAttribute("list", rows);
             session.set(request.getSession());
+            signIn(request, null);
         }).assertOk().document();
     }
 
@@ -360,10 +369,16 @@ class ClinicalReportsJspIntegrationTest {
         if (history != null) {
             session.setAttribute("ClinicalReports", history);
         }
+        try {
+            request.setAttribute("page", ASSEMBLER.assemble(request, LoggedInInfo.getLoggedInInfoFromSession(request)));
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
     }
 
     private static List<Element> removalForms(Document html) {
-        return html.select("form").stream().filter(form -> REMOVE_ACTION.equals(form.attr("action"))).toList();
+        return html.select("form").stream()
+                .filter(form -> List.of(REMOVE_ACTION, REMOVE_ALL_ACTION).contains(form.attr("action"))).toList();
     }
 
     private static Element runForm(Document html) {

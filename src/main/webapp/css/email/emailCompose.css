@@ -1,0 +1,132 @@
+/*
+ * Copyright (c) 2023 Magenta Health. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+* {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: small;
+}
+
+body {
+    max-width: 1600px;
+    margin: auto;
+}
+
+#additionalRecipientControlPanel,
+#form-control-buttons {
+    margin-bottom: 15px;
+}
+
+#form-control-buttons button {
+    margin-left: 15px;
+}
+
+ul.ui-widget {
+    margin: 10px;
+    max-width: 100%;
+    height: auto;
+    max-height: 400px;
+    overflow-y: scroll;
+}
+
+.recipientGroup {
+    margin-bottom: 3px;
+}
+
+#carlosEmailHeader {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: .5%;
+    margin-bottom: 15px;
+}
+
+table#carlosEmailHeader tr td {
+    padding: 1px 5px;
+    background-color: #F3F3F3;
+}
+
+#carlosEmailHeader #carlosEmailHeaderLeftColumn {
+    background-color: white;
+    padding: 0;
+    padding-right: .5% !important;
+    width: 20%;
+}
+
+#carlosEmailHeader #carlosEmailHeaderLeftColumn h1 {
+    margin: 0;
+    padding: 7px !important;
+    display: block;
+    font-size: large !important;
+    background-color: black;
+    color: white;
+    font-weight: bold;
+}
+
+#carlosEmailHeaderRightColumn {
+    vertical-align: top;
+    text-align: right;
+    padding-top: 3px;
+    padding-right: 3px;
+}
+
+span.HelpAboutLogout a {
+    font-size: x-small;
+    color: black;
+    float: right;
+    padding: 0 3px;
+}
+
+label.invalid {
+    color: red;
+    font-weight: normal;
+}
+
+input.invalid {
+    border-color: red;
+}
+
+/*
+ * Compose form is a normal vertical document, not a flex/grid dashboard.
+ * Each major section is a full-width card stacked top to bottom; constraining
+ * the overall width keeps line lengths readable on wide desktops.
+ */
+.email-compose-form {
+    max-width: 980px;
+}
+
+.email-compose-form > .card,
+.email-compose-form > #additionalParams,
+.email-compose-form > #form-control-buttons {
+    width: 100%;
+}
+
+#isEncryption {
+    color: green;
+    font-size: 15px;
+}
+
+#isEncryption.off {
+    color: red;
+}
+
+.accordion-button * {
+    margin-right: 5px;
+}
+
+.error-message {
+    color: red;
+    font-size: 12px;
+    margin-top: 5px;
+}
+
+.custom-toast {
+    position: fixed;
+    z-index: 9999;
+}
+
+.email-attachment-preview-frame {
+    width: 100%;
+    height: 500px;
+    border: 0;
+}

@@ -7,7 +7,8 @@
   @since 2026-10-07
 --%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<script src="<%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath())%>/share/javascript/popupLink.js"></script>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:script src="/js/carlosPage.js"/>
 <fmt:setBundle basename="oscarResources" var="aboutLicenseBundle"/>
-<a class="js-popup" href="<%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath())%>/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about" bundle="${aboutLicenseBundle}"/></a>
-| <a class="js-popup" href="<%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath())%>/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license" bundle="${aboutLicenseBundle}"/></a>
+<a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/ViewAbout" target="_blank" rel="noopener" data-on-click="open-window" data-window-size="400x300"><fmt:message key="global.about" bundle="${aboutLicenseBundle}"/></a>
+| <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/ViewLicense" target="_blank" rel="noopener" data-on-click="open-window" data-window-size="400x300"><fmt:message key="global.license" bundle="${aboutLicenseBundle}"/></a>

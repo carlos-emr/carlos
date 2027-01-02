@@ -59,14 +59,12 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimLoader.ItemReportRow;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingStatusLoader;
-import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnStatus2Action;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Assembles {@link BillingOnStatusViewModel} for {@code billingONStatus.jsp}.
  *
- * <p>Extracted from {@link ViewBillingOnStatus2Action} so the action stays a
- * thin gate (security check + assembler invocation) and the parameter-echo +
+ * <p>Separate from the controller so that the parameter-echo +
  * default-resolution + DB-fan-out logic is testable in isolation. Spring-wired
  * via single-constructor injection of all collaborators, so the assembler is
  * driveable from a unit test by passing mocks directly.</p>
@@ -368,6 +366,10 @@ public class BillingOnStatusViewModelAssembler {
                 lPat = errorRepImpl.getErrorRecords(providerObjs, startDate, endDate, filename);
             } else {
                 BillingProviderDto providerObj = lookupService.getProviderObj(currentProvider);
+                if (providerObj == null) {
+                    // Not an active provider. The rejected claims are stored by billing number, so there is none to look up.
+                    continue;
+                }
                 lPat = errorRepImpl.getErrorRecords(providerObj, startDate, endDate, filename);
             }
             if (lPat == null) continue;

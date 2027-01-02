@@ -27,65 +27,62 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ page import="java.util.List" %>
-<%@ page import="io.github.carlos_emr.carlos.casemgmt.web.GroupNoteSelect2Action.Member" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    List<Member> members = (List<Member>) request.getAttribute("groupNoteMembers");
-    List<Member> current = (List<Member>) request.getAttribute("groupNoteCurrentMembers");
-    String demographicNo = (String) request.getAttribute("groupNotePatient");
-    String programId = (String) request.getAttribute("groupNoteProgram");
-    String noteId = (String) request.getAttribute("groupNoteId");
-    String chartContext = (String) request.getAttribute("groupNoteContext");
-%>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>Group Note - Select Clients</title>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
 </head>
 <body>
-<% if (Boolean.TRUE.equals(request.getAttribute("groupNoteUnsaved"))) { %>
-<h4>In order to use this page, you must first save this note and then click on edit for this note then click on group icon to select client members of this group. Please try again.</h4>
-<input type="button" onclick="window.close();" value="Close Window"/>
-<% } else { %>
-<% if (!current.isEmpty()) { %>
-<h5>Current Group Links to this Note</h5>
-<table border="1" width="80%">
-    <tr><th>Name</th><th>Anonymous</th></tr>
-    <% for (Member member : current) { %>
-    <tr><td><%= SafeEncode.forHtml(member.name()) %><% if (member.earlierVersion()) { %> (<fmt:message key="encounter.groupNote.earlierVersion.label"/>)<% } %></td><td><%= member.anonymous() %></td></tr>
-    <% } %>
-</table>
-<% } %>
-<h5>Select clients for group note</h5>
-<p><fmt:message key="encounter.groupNote.selectHint.msg"/></p>
-<form action="<%= request.getContextPath() %>/casemgmt/SaveGroupNoteSelection" method="post">
-    <% if (chartContext != null) { %>
-    <input type="hidden" name="chartContext" value="<%= SafeEncode.forHtmlAttribute(chartContext) %>"/>
-    <% } %>
-    <input type="hidden" name="demographicNo" value="<%= SafeEncode.forHtmlAttribute(demographicNo) %>"/>
-    <input type="hidden" name="programId" value="<%= SafeEncode.forHtmlAttribute(programId) %>"/>
-    <input type="hidden" name="noteId" value="<%= SafeEncode.forHtmlAttribute(noteId) %>"/>
-    <table>
-        <% for (Member member : members) { %>
-        <tr>
-            <td><input type="checkbox" id="groupClient<%= SafeEncode.forHtmlAttribute(member.id()) %>" name="group_client_id" value="<%= SafeEncode.forHtmlAttribute(member.id()) %>"/></td>
-            <td><label for="groupClient<%= SafeEncode.forHtmlAttribute(member.id()) %>"><%= SafeEncode.forHtml(member.name()) %></label></td>
-        </tr>
-        <% } %>
-    </table>
-    <script>
-        function confirmGroupNote() {
-            return <%= current.isEmpty() %> || confirm('This will replace all previously associated clients for this group note.');
-        }
-    </script>
-    <input type="button" value="cancel" onclick="window.close();"/>
-    <input type="submit" value="Enter note into selected clients" onclick="return confirmGroupNote();"/>
-</form>
-<% } %>
+<c:choose>
+    <c:when test="${groupNoteUnsaved}">
+        <h4>In order to use this page, you must first save this note and then click on edit for this note then click on group icon to select client members of this group. Please try again.</h4>
+        <input type="button" data-on-click="close-window" value="Close Window"/>
+    </c:when>
+    <c:otherwise>
+        <c:if test="${not empty groupNoteCurrentMembers}">
+            <h5>Current Group Links to this Note</h5>
+            <table border="1" width="80%">
+                <tr><th>Name</th><th>Anonymous</th></tr>
+                <c:forEach var="member" items="${groupNoteCurrentMembers}">
+                    <tr>
+                        <td><carlos:encode value="${member.name()}"/><c:if test="${member.earlierVersion()}"> (<fmt:message key="encounter.groupNote.earlierVersion.label"/>)</c:if></td>
+                        <td><carlos:encode value="${member.anonymous()}"/></td>
+                    </tr>
+                </c:forEach>
+            </table>
+        </c:if>
+        <h5>Select clients for group note</h5>
+        <p><fmt:message key="encounter.groupNote.selectHint.msg"/></p>
+        <form action="${pageContext.request.contextPath}/casemgmt/SaveGroupNoteSelection" method="post"
+              data-on-submit="confirm-submit"
+              data-confirm="${not empty groupNoteCurrentMembers ? 'This will replace all previously associated clients for this group note.' : ''}">
+            <c:if test="${not empty groupNoteContext}">
+                <input type="hidden" name="chartContext" value="${carlos:forHtmlAttribute(groupNoteContext)}"/>
+            </c:if>
+            <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(groupNotePatient)}"/>
+            <input type="hidden" name="programId" value="${carlos:forHtmlAttribute(groupNoteProgram)}"/>
+            <input type="hidden" name="noteId" value="${carlos:forHtmlAttribute(groupNoteId)}"/>
+            <table>
+                <c:forEach var="member" items="${groupNoteMembers}">
+                    <tr>
+                        <td><input type="checkbox" id="groupClient${carlos:forHtmlAttribute(member.id())}" name="group_client_id" value="${carlos:forHtmlAttribute(member.id())}"/></td>
+                        <td><label for="groupClient${carlos:forHtmlAttribute(member.id())}"><carlos:encode value="${member.name()}"/></label></td>
+                    </tr>
+                </c:forEach>
+            </table>
+            <input type="button" value="cancel" data-on-click="close-window"/>
+            <input type="submit" value="Enter note into selected clients"/>
+        </form>
+    </c:otherwise>
+</c:choose>
 </body>
 </html>

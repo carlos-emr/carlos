@@ -65,8 +65,6 @@ class JspPageEncodingRegressionTest {
                 arguments("lab/DemographicLab.jsp", "\"dms.incomingDocs.select\"/> — <fmt:message"),
                 arguments("provider/appointmentprovideradminday.jsp",
                         "\"schedule.scheduleflipview.title\"/> — <carlos:encode"),
-                arguments("form/formBCAR2020pg1.jsp", ">Norwegian Bokmål</option>"),
-                arguments("form/formbcarpg1.jsp", "ETHNIC ORIGIN OF NEWBORN’S"),
                 arguments("billing/CA/ON/billingON3rdInv.jsp", "AMOUNT UNREADABLE — DO NOT REMIT."),
                 arguments("billing/CA/ON/billingONHistory.jsp",
                         "A loader error truncated this list — please refresh or contact admin before"),
@@ -90,8 +88,14 @@ class JspPageEncodingRegressionTest {
 
     private static Stream<Arguments> scriptLabels() {
         return Stream.of(
-                arguments("rx/SearchDrug3.jsp", "target.textContent = 'Checking drug status…';"),
-                arguments("encounter/oscarMeasurements/HealthTrackerPage.jspf", "+ ' — Date: ' +"));
+                arguments("../../js/rx/searchDrug.js", "target.textContent = 'Checking drug status…';"),
+                arguments("../../js/encounter/flowsheet/carlosHealthTracker.js", "+ ' — Date: ' +"));
+    }
+
+    @Test
+    void shouldLoadExternalSearchDrugScript_fromSearchDrug3Jsp() throws IOException {
+        assertThat(readTemplate("rx/SearchDrug3.jsp"))
+                .contains("<carlos:script src=\"/js/rx/searchDrug.js\"");
     }
 
     @Test
@@ -104,6 +108,9 @@ class JspPageEncodingRegressionTest {
 
     private static String readTemplate(String jsp) throws IOException {
         byte[] bytes = Files.readAllBytes(JSP_ROOT.resolve(jsp));
+        if (jsp.endsWith(".js")) {
+            return new String(bytes, StandardCharsets.UTF_8);
+        }
         String template = JSP_COMMENT.matcher(new String(bytes, StandardCharsets.ISO_8859_1)).replaceAll("");
         if (UTF8_DIRECTIVE.matcher(template).find()) {
             return JSP_COMMENT.matcher(new String(bytes, StandardCharsets.UTF_8)).replaceAll("");

@@ -191,7 +191,7 @@ legacyHarness.runLegacyCheck('prevention-brand-picker',async({cancellation})=>{
     sql(`INSERT INTO CVCMedicationLotNumber (cvcMedicationId,lotNumber,expiryDate) SELECT id,'${catalogueLot}',NULL FROM CVCMedication WHERE snomedCode='${catalogueConcept}'`);
     const csrfToken = await index.locator('input[name="CSRF-TOKEN"]').first().inputValue();
     cancellation?.throwIfCancelled();
-    const cvcQuery = await context.request.post(`${config.baseUrl.href}/cvc?method=query`, {
+    const cvcQuery = await context.request.post(`${config.baseUrl.href}/prevention/FindVaccines`, {
       headers: {'CSRF-TOKEN': csrfToken, 'X-Requested-With': 'XMLHttpRequest'}, form: {query: catalogueLot}
     });
     cancellation?.throwIfCancelled();
@@ -200,8 +200,8 @@ legacyHarness.runLegacyCheck('prevention-brand-picker',async({cancellation})=>{
     cancellation?.throwIfCancelled();
     assert(cvcResults.length === 1 && cvcResults[0].lotNumber === catalogueLot
       && cvcResults[0].snomedId === catalogueConcept, 'CVC query lost the selected lot or vaccine');
-    const cvcLots = await context.request.post(`${config.baseUrl.href}/cvc`, {
-      headers: {'CSRF-TOKEN': csrfToken, 'X-Requested-With': 'XMLHttpRequest'}, form: {method: 'getLotNumberAndExpiryDates', snomedConceptId: catalogueConcept}
+    const cvcLots = await context.request.post(`${config.baseUrl.href}/prevention/FindVaccineLots`, {
+      headers: {'CSRF-TOKEN': csrfToken, 'X-Requested-With': 'XMLHttpRequest'}, form: {snomedConceptId: catalogueConcept}
     });
     cancellation?.throwIfCancelled();
     assert(cvcLots.status() === 200, `CVC lot lookup returned HTTP ${cvcLots.status()}`);
@@ -209,7 +209,7 @@ legacyHarness.runLegacyCheck('prevention-brand-picker',async({cancellation})=>{
     cancellation?.throwIfCancelled();
     assert(lots.length === 1 && lots[0].lotNumber === catalogueLot && lots[0].expiryDate === null,
       'CVC lot lookup invented an expiry date or dropped the lot');
-    const namesResponse = await context.request.post(`${config.baseUrl.href}/cvc?method=query`, {
+    const namesResponse = await context.request.post(`${config.baseUrl.href}/prevention/FindVaccines`, {
       headers: {'CSRF-TOKEN': csrfToken, 'X-Requested-With': 'XMLHttpRequest'}, form: {query: catalogueName}
     });
     cancellation?.throwIfCancelled();
@@ -247,7 +247,7 @@ legacyHarness.runLegacyCheck('prevention-brand-picker',async({cancellation})=>{
       sql(`UPDATE CVCMedicationLotNumber l JOIN CVCMedication m ON m.id=l.cvcMedicationId
         SET l.expiryDate='2022-01-31' WHERE m.snomedCode='${catalogueConcept}'`);
       await genericPopup.locator('#prevDate').fill('2026-04-07');
-      const genericLots = genericPopup.waitForResponse((response) => response.url().endsWith('/cvc') && response.request().method() === 'POST');
+      const genericLots = genericPopup.waitForResponse((response) => response.url().endsWith('/prevention/FindVaccineLots') && response.request().method() === 'POST');
       await genericPopup.locator('#cvcName').selectOption(catalogueConcept);
     cancellation?.throwIfCancelled();
       assert((await genericLots).ok(), 'selecting a brand after generic lookup failed');
@@ -262,7 +262,7 @@ legacyHarness.runLegacyCheck('prevention-brand-picker',async({cancellation})=>{
       sql(`UPDATE CVCMedicationLotNumber l JOIN CVCMedication m ON m.id=l.cvcMedicationId
         SET l.expiryDate=NULL WHERE m.snomedCode='${catalogueConcept}'`);
     cancellation?.throwIfCancelled();
-      const lotQuery = index.waitForResponse((response) => response.url().includes('/cvc?method=query')
+      const lotQuery = index.waitForResponse((response) => response.url().endsWith('/prevention/FindVaccines')
         && new URLSearchParams(response.request().postData() || '').get('query') === catalogueLot);
       await input.fill(catalogueLot);
     cancellation?.throwIfCancelled();
@@ -322,7 +322,7 @@ legacyHarness.runLegacyCheck('prevention-brand-picker',async({cancellation})=>{
       const historical = await context.newPage();
     cancellation?.throwIfCancelled();
       wirePage(historical, 'cvc-historical-lot', recorder);
-      const historicalLookup = historical.waitForResponse((response) => response.url().endsWith('/cvc') && response.request().method() === 'POST');
+      const historicalLookup = historical.waitForResponse((response) => response.url().endsWith('/prevention/FindVaccineLots') && response.request().method() === 'POST');
       await gotoApp(historical, config.baseUrl, `/prevention/ViewAddPreventionData?demographic_no=${demographicNo}&id=${ids[0]}`);
     cancellation?.throwIfCancelled();
       assert((await historicalLookup).ok(), 'historical lot lookup failed');
@@ -413,6 +413,8 @@ legacyHarness.runLegacyCheck('prevention-brand-picker',async({cancellation})=>{
     const prevDate = await popup.locator('#prevDate').inputValue();
     cancellation?.throwIfCancelled();
     assert(/^\d{4}-\d{2}-\d{2}$/.test(prevDate), `prevention date defaulted to "${prevDate}"`);
+    // The saved window loads the page behind it again; a new document has no such mark.
+    await index.evaluate(() => { window.carlosBeforeSave = true; });
     const [saveResponse] = await Promise.all([
       popup.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/prevention/AddPrevention'), { timeout: 30000 }),
       popup.locator('form[action$="/prevention/AddPrevention"] input[type="submit"], form[action$="/prevention/AddPrevention"] button[type="submit"]').first().click(),
@@ -439,7 +441,8 @@ legacyHarness.runLegacyCheck('prevention-brand-picker',async({cancellation})=>{
 
     // 4. Listed on the Preventions page. The popup reloads its opener on the
     // way out, so let that settle and then navigate the page fresh.
-    await index.waitForLoadState('domcontentloaded', { timeout: 30000 }).catch(() => {});
+    await index.waitForFunction(() => !window.carlosBeforeSave, null, { timeout: 30000 });
+    await index.waitForLoadState('load', { timeout: 30000 });
     cancellation?.throwIfCancelled();
     await index.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     cancellation?.throwIfCancelled();

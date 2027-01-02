@@ -22,71 +22,27 @@
 --%>
 <%--
   Purpose: Supports onGenRA in the Ontario billing workflow.
-  Expected request model data includes: onGenRAModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Expected request model data includes: onGenRAModel; after an upload also actionErrors, raImportFailed,
+  raImportOutcome, raInboxCopyFailed, raInboxNameTaken and the raAlreadyImported values (RaUploadController).
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<!DOCTYPE html>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<jsp:useBean id="documentBean" class="io.github.carlos_emr.DocumentBean" scope="request"/>
-<%
-    // Defensive top-of-page model resolver. The canonical entrypoint is
-    // billing/CA/ON/ViewOnGenRA which assembles the model up front; any
-    // forward that lands here directly gets the privilege check + assembler
-    // re-run inline so the body can stay 100% EL.
-    %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="admin.admin.btnBillingReconciliation"/></title>
-    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/fontawesome-all.min.css">
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/report-print.css">
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js"></script>
-
-    <script language="JavaScript">
-        <!--
-        var remote = null;
-
-        function rs(n, u, w, h, x) {
-            args = "width=" + w + ",height=" + h + ",resizable=yes,scrollbars=yes,status=0,top=60,left=30";
-            remote = window.open(u, n, args);
-            if (remote != null) {
-                if (remote.opener == null)
-                    remote.opener = self;
-            }
-            if (x == 1) {
-                return remote;
-            }
-        }
-
-        var awnd = null;
-
-        function popPage(url) {
-            awnd = rs('', url, 400, 200, 1);
-            awnd.focus();
-        }
-
-        function postTo(action, rano, target) {
-            // carlosPostForm attaches the CSRF token, which CSRFGuard cannot
-            // inject into a runtime-built form in time (#4130).
-            carlosPostForm(action, {rano: rano}, {target: target});
-        }
-
-        function checkReconcile(action, rano) {
-            if (confirm("You are about to reconcile the file, are you sure?")) {
-                postTo(action, rano);
-            } else {
-                alert("You have cancel the action!");
-            }
-        }
-
-        //-->
-    </SCRIPT>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:stylesheet href="/css/report-print.css"/>
+    <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/onGenRA.js" defer="defer"/>
 </head>
 
 <body>
@@ -94,10 +50,12 @@
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 <h3><fmt:message key="admin.admin.btnBillingReconciliation"/></h3>
 
-<%-- Surface RA-import failures so the operator doesn't see a clean page
-     when the import service silently rolled back. The action sets
-     `raImportFailed=true` on the request when OnRaImportService
-     returned false (file unreadable / parse failure). --%>
+<%-- The form was refused before a file was read, for example because the file is too large. --%>
+<c:if test="${not empty actionErrors}">
+    <div class="alert alert-danger" role="alert"><carlos:messages value="${actionErrors}" cssClass="list-unstyled mb-0"/></div>
+</c:if>
+<%-- Without this the operator would see a clean list after an import that was rolled back,
+     or after a file that could not be stored. --%>
 <c:if test="${raImportFailed}">
     <c:choose>
         <c:when test="${raImportOutcome eq 'IMPORT_BUSY'}">
@@ -114,7 +72,7 @@
         </c:otherwise>
     </c:choose>
 </c:if>
-<%-- DocumentUploadServlet sets `raInboxCopyFailed=true` when an uploaded file was
+<%-- raInboxCopyFailed: an uploaded file was
      stored for import but its copy for Ministry file management (ONEDT_INBOX)
      could not be made. The import is unaffected, so this is a warning. --%>
 <c:if test="${raInboxCopyFailed}">
@@ -124,7 +82,7 @@
         details. Copy it there yourself if you manage Ministry files in CARLOS.
     </div>
 </c:if>
-<%-- DocumentUploadServlet sets `raInboxNameTaken=true` when an uploaded file was
+<%-- raInboxNameTaken: an uploaded file was
      stored for import but the Ministry inbox (ONEDT_INBOX) already holds a different
      file under the same name. Nothing was written there: a copy under another name
      would import this RA a second time from the MOH files page, and a copy over the
@@ -137,7 +95,7 @@
         MOH files page first if it has not been imported.
     </div>
 </c:if>
-<%-- OnRaImportService sets raAlreadyImported when it rolls back a confirmed or possible
+<%-- raAlreadyImported: the import was rolled back, because the file is a confirmed or possible
      copy of an imported remittance advice. The banner identifies the prior file. --%>
 <c:if test="${raAlreadyImported}">
     <div class="alert alert-warning" role="alert">
@@ -156,7 +114,7 @@
 
 <div class="container-fluid card card-body bg-body-tertiary report-print-plain">
     <button class="btn btn-primary float-end d-print-none report-print-hide" type='button' name='print' value='Print'
-            onClick='window.print(); return false;'><i class="fa-solid fa-print"></i> Print
+            data-on-click="print-page"><i class="fa-solid fa-print"></i> Print
     </button>
     <span class="report-print-hide"><br/><br/></span>
 
@@ -181,27 +139,45 @@
                 <td align="center"><carlos:encode value="${row.claimsCount}" context="html"/>/<carlos:encode value="${row.recordsCount}" context="html"/></td>
                 <td align="right"><carlos:encode value="${row.total}" context="html"/></td>
                 <td align="center" class="report-print-hide">
-                    <a href="${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAError?rano=<carlos:encode value='${row.raNo}' context='uriComponent'/>&proNo="
+                    <a href="${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAError?rano=${carlos:forUriComponent(row.raNo)}&amp;proNo="
                        target="_blank">Error</a>
                     | <button type="button" class="btn btn-link border-0 p-0 align-baseline"
-                              onclick="postTo('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRASummary','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>','_blank');">Summary</button>
+                              data-on-click="billing.raList.post"
+                              data-action="${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRASummary"
+                              data-rano="${carlos:forHtmlAttribute(row.raNo)}"
+                              data-target="_blank">Summary</button>
                     | <button type="button" class="btn btn-link border-0 p-0 align-baseline"
-                              onclick="postTo('${pageContext.request.contextPath}/billing/CA/ON/ViewGenRADesc','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>','_blank');">Report</button>
+                              data-on-click="billing.raList.post"
+                              data-action="${pageContext.request.contextPath}/billing/CA/ON/ViewGenRADesc"
+                              data-rano="${carlos:forHtmlAttribute(row.raNo)}"
+                              data-target="_blank">Report</button>
                 </td>
                 <td>
                     <c:choose>
                         <c:when test="${row.status == 'N'}">
                             <span class="report-print-hide">
                             <button type="button" class="btn btn-link border-0 p-0 align-baseline"
-                                    onclick="checkReconcile('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>')">Settle</button>
+                                    data-on-click="billing.raList.reconcile"
+                                    data-action="${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle"
+                                    data-rano="${carlos:forHtmlAttribute(row.raNo)}"
+                                    data-confirm-message="You are about to reconcile the file, are you sure?"
+                                    data-cancel-message="You have cancel the action!">Settle</button>
                             <button type="button" class="btn btn-link border-0 p-0 align-baseline"
-                                    onclick="checkReconcile('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle35','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>')">S35</button>
+                                    data-on-click="billing.raList.reconcile"
+                                    data-action="${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle35"
+                                    data-rano="${carlos:forHtmlAttribute(row.raNo)}"
+                                    data-confirm-message="You are about to reconcile the file, are you sure?"
+                                    data-cancel-message="You have cancel the action!">S35</button>
                             </span>
                         </c:when>
                         <c:when test="${row.status == 'S'}">
                             <span class="report-print-hide">
                             <button type="button" class="btn btn-link border-0 p-0 align-baseline"
-                                    onclick="checkReconcile('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle35','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>')">S35</button>
+                                    data-on-click="billing.raList.reconcile"
+                                    data-action="${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle35"
+                                    data-rano="${carlos:forHtmlAttribute(row.raNo)}"
+                                    data-confirm-message="You are about to reconcile the file, are you sure?"
+                                    data-cancel-message="You have cancel the action!">S35</button>
                             </span>
                         </c:when>
                         <c:otherwise>

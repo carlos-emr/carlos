@@ -23,54 +23,45 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
-"http://www.w3.org/TR/html4/loose.dtd">
-<%-- This JSP is the multi-site admin site detail page. Its fields post as site.* (SitesManage2Action.getSite());
-     each one is filled from that site, so an opened site shows its stored values and its Save updates it. --%>
-<%@ include file="/taglibs.jsp" %>
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%--
+    Multi-site admin site detail page. Fields match SiteForm; filled from "site".
+    Access is enforced by SitesManageController (_admin write).
+    Model: site, formalizeProviderId, missingFields, savedMessage.
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>"
-                   objectName="_admin,_admin.misc" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.misc");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-<%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
         <title><fmt:message key="admin.admin.sitesAdmin"/></title>
-        <link rel="stylesheet" type="text/css"
-              href="${pageContext.request.contextPath}/share/css/OscarStandardLayout.css">
-
-        <script type="text/javascript" language="JavaScript"
-                src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
+        <carlos:stylesheet href="/share/css/OscarStandardLayout.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/share/javascript/Oscar.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/admin/sitesAdminDetail.js" defer="defer"/>
         <style>.button {
             border: 1px solid #666666;
-        } </style>
+        }
 
+        a.button {
+            padding: 1px 6px;
+            color: inherit;
+            text-decoration: none;
+        }</style>
     </head>
 
-    <body vlink="#0000FF" class="BodyStyle" onload="document.getElementById('colorField').style.backgroundColor = document.getElementById('colorField').value;">
+    <body class="BodyStyle">
         <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
-    <form action="<%= request.getContextPath() %>/admin/ManageSites" method="post">
+    <form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/ManageSitesSave" method="post">
         <table class="MainTable">
             <tr class="MainTableTopRow">
-            <td class="MainTableTopRowLeftColumn"><fmt:message key="global.admin"/></td>
+                <td class="MainTableTopRowLeftColumn"><fmt:message key="global.admin"/></td>
                 <td class="MainTableTopRowRightColumn">
                     <table class="TopStatusBar" style="width: 100%;">
                         <tr>
@@ -80,20 +71,20 @@
                 </td>
             </tr>
             <tr>
-                <td class="MainTableLeftColumn" valign="top" width="160px;">
+                <td class="MainTableLeftColumn" style="vertical-align: top; width: 160px;">
                     &nbsp;
                 </td>
-                <td class="MainTableRightColumn" valign="top">
+                <td class="MainTableRightColumn" style="vertical-align: top;">
                     <c:if test="${not empty savedMessage}">
                         <div class="messages">
                                 ${carlos:forHtml(savedMessage)}
                         </div>
                     </c:if>
                     <c:if test="${not empty missingFields}">
-                        <%-- errors.required is bundle text (the Struts 1 page printed it the same way); each argument is a label. --%>
+                        <%-- The sentence and the label in it both come from the language files, not from the request. --%>
                         <ul class="messages">
                             <c:forEach items="${missingFields}" var="labelKey">
-                                <fmt:message key="errors.required"><fmt:param><fmt:message key="${labelKey}"/></fmt:param></fmt:message>
+                                <li><fmt:message key="errors.required"><fmt:param><fmt:message key="${labelKey}"/></fmt:param></fmt:message></li>
                             </c:forEach>
                         </ul>
                     </c:if>
@@ -101,41 +92,40 @@
                     <table>
                         <tr>
                             <td><label for="siteName"><fmt:message key="admin.sitesAdminDetail.label.siteName"/>:</label><sup style="color:red">*</sup></td>
-                            <td><input type="text" id="siteName" name="site.name" maxlength="30" value="${carlos:forHtmlAttribute(site.name)}" /></td>
+                            <td><input type="text" id="siteName" name="name" maxlength="30" value="${carlos:forHtmlAttribute(site.name)}" /></td>
                         </tr>
                         <tr>
                             <td><label for="siteShortName"><fmt:message key="admin.sitesAdminDetail.label.shortName"/>:</label><sup style="color:red">*</sup></td>
-                            <td><input type="text" id="siteShortName" name="site.shortName" maxlength="10" value="${carlos:forHtmlAttribute(site.shortName)}" /></td>
+                            <td><input type="text" id="siteShortName" name="shortName" maxlength="10" value="${carlos:forHtmlAttribute(site.shortName)}" /></td>
                         </tr>
                         <tr>
                             <td><label for="colorField"><fmt:message key="admin.sitesAdminDetail.label.themeColor"/>:</label><sup style="color:red">*</sup></td>
-                            <td><input type="text" id="colorField" name="site.bgColor" type="color" value="${carlos:forHtmlAttribute(site.bgColor)}"
-                                             onchange="this.style.backgroundColor = this.value;" />
+                            <td><input type="text" id="colorField" name="bgColor" value="${carlos:forHtmlAttribute(site.bgColor)}" data-start="admin.sitesAdminDetail.color" data-on-change="admin.sitesAdminDetail.color" />
                             </td>
                         </tr>
                         <tr>
                             <td><label for="siteStatus"><fmt:message key="admin.sitesAdminDetail.label.active"/>:</label></td>
-                            <td><input type="checkbox" id="siteStatus" name="site.status" value="1" <c:if test="${site.status == 1}">checked</c:if> /></td>
+                            <td><input type="checkbox" id="siteStatus" name="status" value="1" <c:if test="${site.status == 1}">checked</c:if> /></td>
                         </tr>
                         <tr>
                             <td><label for="sitePhone"><fmt:message key="admin.sitesAdminDetail.label.telephone"/>:</label></td>
-                            <td><input data-carlos-phone="phone" type="text" id="sitePhone" name="site.phone" value="${carlos:forHtmlAttribute(site.phone)}" /></td>
+                            <td><input data-carlos-phone="phone" type="text" id="sitePhone" name="phone" value="${carlos:forHtmlAttribute(site.phone)}" /></td>
                         </tr>
                         <tr>
                             <td><label for="siteFax"><fmt:message key="admin.sitesAdminDetail.label.fax"/>:</label></td>
-                            <td><input data-carlos-phone="fax" type="text" id="siteFax" name="site.fax" value="${carlos:forHtmlAttribute(site.fax)}" /></td>
+                            <td><input data-carlos-phone="fax" type="text" id="siteFax" name="fax" value="${carlos:forHtmlAttribute(site.fax)}" /></td>
                         </tr>
                         <tr>
                             <td><label for="siteAddress"><fmt:message key="admin.sitesAdminDetail.label.address"/>:</label></td>
-                            <td><input type="text" id="siteAddress" name="site.address" value="${carlos:forHtmlAttribute(site.address)}" /></td>
+                            <td><input type="text" id="siteAddress" name="address" maxlength="255" value="${carlos:forHtmlAttribute(site.address)}" /></td>
                         </tr>
                         <tr>
                             <td><label for="siteCity"><fmt:message key="admin.sitesAdminDetail.label.city"/>:</label></td>
-                            <td><input type="text" id="siteCity" name="site.city" value="${carlos:forHtmlAttribute(site.city)}" /></td>
+                            <td><input type="text" id="siteCity" name="city" maxlength="25" value="${carlos:forHtmlAttribute(site.city)}" /></td>
                         </tr>
                         <tr>
                             <td><label for="siteProvince"><fmt:message key="admin.sitesAdminDetail.label.province"/>:</label></td>
-                            <td><select id="siteProvince" name="site.province">
+                            <td><select id="siteProvince" name="province">
                                 <c:forTokens items="AB,BC,MB,NB,NL,NT,NS,NU,ON,PE,QC,SK,YT" delims="," var="code">
                                 <option value="${carlos:forHtmlAttribute(code)}" <c:if test="${site.province == code}">selected</c:if>><fmt:message key="admin.sitesAdminDetail.province.${code}"/></option>
                                 </c:forTokens>
@@ -143,34 +133,31 @@
                         </tr>
                         <tr>
                             <td><label for="sitePostal"><fmt:message key="admin.sitesAdminDetail.label.postalCode"/>:</label></td>
-                            <td><input type="text" id="sitePostal" name="site.postal" value="${carlos:forHtmlAttribute(site.postal)}" /></td>
+                            <td><input type="text" id="sitePostal" name="postal" maxlength="10" value="${carlos:forHtmlAttribute(site.postal)}" /></td>
                         </tr>
-                        <% if (IsPropertiesOn.isProviderFormalizeEnable()) { %>
+                        <c:if test="${formalizeProviderId}">
                         <tr>
                             <td><label for="siteProviderIdFrom"><fmt:message key="admin.sitesAdminDetail.label.providerIdFrom"/>:</label></td>
-                            <td><input type="text" id="siteProviderIdFrom" name="site.providerIdFrom" value="${carlos:forHtmlAttribute(site.providerIdFrom)}" /></td>
+                            <td><input type="text" id="siteProviderIdFrom" name="providerIdFrom" value="${carlos:forHtmlAttribute(site.providerIdFrom)}" /></td>
                         </tr>
                         <tr>
                             <td><label for="siteProviderIdTo"><fmt:message key="admin.sitesAdminDetail.label.providerIdTo"/>:</label></td>
-                            <td><input type="text" id="siteProviderIdTo" name="site.providerIdTo" value="${carlos:forHtmlAttribute(site.providerIdTo)}" /></td>
+                            <td><input type="text" id="siteProviderIdTo" name="providerIdTo" value="${carlos:forHtmlAttribute(site.providerIdTo)}" /></td>
                         </tr>
-                        <% } %>
+                        </c:if>
                     </table>
 
-                    <input type="hidden" name="site.siteId" value="${carlos:forHtmlAttribute(site.siteId)}" />
-                    <input type="hidden" name="method" value="save" />
-                    <input type="submit" class="button" value="<fmt:message key='global.btnSave'/>" /> <input type="submit" class="button"
-                                                                                           data-carlos-phone-skip onclick="this.form.method.value='view'" value="<fmt:message key='global.btnCancel'/>" />
+                    <input type="hidden" name="siteId" value="${carlos:forHtmlAttribute(site.siteId)}" />
+                    <input type="submit" class="button" value="<fmt:message key='global.btnSave'/>" />
+                    <a class="button" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/ManageSites"><fmt:message key="global.btnCancel"/></a>
 
                 </td>
             </tr>
             <tr>
                 <td class="MainTableBottomRowLeftColumn">&nbsp;</td>
-
                 <td class="MainTableBottomRowRightColumn">&nbsp;</td>
             </tr>
         </table>
     </form>
-
-
+    </body>
 </html>

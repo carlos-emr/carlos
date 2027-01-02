@@ -32,7 +32,6 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -52,12 +51,12 @@
             <span><fmt:message key="encounter.Index.msgReminders"/>:</span>
         </div>
         <div class="resize-controls">
-            <a href="javascript:rowTwoX();" title="<fmt:message key="encounter.Index.tooltipClose"/>"><fmt:message key="encounter.Index.x"/></a> |
-            <a href="javascript:rowTwoSmall();" title="<fmt:message key="encounter.Index.tooltipSmall"/>"><fmt:message key="encounter.Index.s"/></a> |
-            <a href="javascript:rowTwoNormal();" title="<fmt:message key="encounter.Index.tooltipNormal"/>"><fmt:message key="encounter.Index.n"/></a> |
-            <a href="javascript:rowTwoLarge();" title="<fmt:message key="encounter.Index.tooltipLarge"/>"><fmt:message key="encounter.Index.l"/></a> |
-            <a href="javascript:rowTwoFull();" title="<fmt:message key="encounter.Index.tooltipFull"/>"><fmt:message key="encounter.Index.f"/></a> |
-            <a href="javascript:reset();" title="<fmt:message key="encounter.Index.tooltipReset"/>"><fmt:message key="encounter.Index.r"/></a>
+            <button type="button" class="plain-button" data-on-click="encounter.row-resize" data-action="rowTwoX" title="<fmt:message key='encounter.Index.tooltipClose'/>"><fmt:message key="encounter.Index.x"/></button> |
+            <button type="button" class="plain-button" data-on-click="encounter.row-resize" data-action="rowTwoSmall" title="<fmt:message key='encounter.Index.tooltipSmall'/>"><fmt:message key="encounter.Index.s"/></button> |
+            <button type="button" class="plain-button" data-on-click="encounter.row-resize" data-action="rowTwoNormal" title="<fmt:message key='encounter.Index.tooltipNormal'/>"><fmt:message key="encounter.Index.n"/></button> |
+            <button type="button" class="plain-button" data-on-click="encounter.row-resize" data-action="rowTwoLarge" title="<fmt:message key='encounter.Index.tooltipLarge'/>"><fmt:message key="encounter.Index.l"/></button> |
+            <button type="button" class="plain-button" data-on-click="encounter.row-resize" data-action="rowTwoFull" title="<fmt:message key='encounter.Index.tooltipFull'/>"><fmt:message key="encounter.Index.f"/></button> |
+            <button type="button" class="plain-button" data-on-click="encounter.row-resize" data-action="reset" title="<fmt:message key='encounter.Index.tooltipReset'/>"><fmt:message key="encounter.Index.r"/></button>
         </div>
     </div>
     <div class="card-body">

@@ -42,103 +42,105 @@ import static org.assertj.core.api.Assertions.assertThat;
 class JspJavaScriptEncodingRegressionTest {
     private static final String BASEDIR_PROPERTY = "basedir";
     private static final Path JSP_ROOT = resolveProjectPath(Path.of("src/main/webapp/WEB-INF/jsp"));
-    private static final String SAFE_ENCODE_IMPORT_PATTERN =
-            "<%@\\s*page\\s+import\\s*=\\s*\"io\\.github\\.carlos_emr\\.carlos\\.utility\\.SafeEncode\"\\s*%>";
-    private static final String SAFE_TEXTAREA_RENDER_PATTERN =
-            "out\\.println\\(\\s*SafeEncode\\.forHtml\\(\\s*aline\\s*\\)\\s*\\);";
-    private static final String RAW_TEXTAREA_RENDER_PATTERN = "out\\.println\\(\\s*aline\\s*\\);";
-
-    @Test
-    void shouldContainEncodedSessionValues_inJavaScriptStrings() throws Exception {
-        String sentJsp = readJsp("mcedt/mailbox/sent.jsp");
-        String autoDownloadJsp = readJsp("mcedt/mailbox/autoDownload.jsp");
-
-        assertThat(sentJsp)
-                .doesNotContain("'<%= session.getAttribute(\"info\") %>'")
-                .contains("SafeEncode.forJavaScript(session.getAttribute(\"info\") == null ? null : session.getAttribute(\"info\").toString())");
-        assertThat(autoDownloadJsp)
-                .doesNotContain("'<%= session.getAttribute(\"resourceID\") %>'")
-                .contains("SafeEncode.forJavaScript(")
-                .contains("session.getAttribute(\"resourceID\")");
-    }
 
     @Test
     void shouldEncodeCurrentProgram_inDemographicPaperArchiveJavaScriptString() throws Exception {
         String editJsp = readJsp("demographic/edit.jsp");
 
         assertThat(editJsp)
-                .containsPattern(SAFE_ENCODE_IMPORT_PATTERN)
-                .contains("data-current-program=\"<%= SafeEncode.forHtmlAttribute(currentProgram) %>\"")
+                .contains("data-current-program=\"${carlos:forHtmlAttribute(requestScope.currentProgram)}\"")
+                .contains("/WEB-INF/jspf/demographic-field-length-limits.jspf")
                 .contains("/js/demographic/record-details.js")
+                .doesNotContain("data-current-program=\"${requestScope.currentProgram}\"")
                 .doesNotContain("jQuery(\"#paper_chart_archived_program\").val('<%=currentProgram%>');");
     }
 
     @Test
     void shouldContainEncodedInlineHandlers_inJavaScriptAttributeContext() throws Exception {
         String chartNotesJsp = readJsp("casemgmt/ChartNotesAjax.jsp");
+        String chartNotesViewModel = Files.readString(
+                JSP_ROOT.resolve("../../../java/io/github/carlos_emr/carlos/casemgmt/web/ChartNotesAjaxViewModel.java"),
+                java.nio.charset.StandardCharsets.UTF_8);
         String multiPageJsp = readJsp("documentManager/MultiPageDocDisplay.jsp");
         String documentReportJsp = readJsp("documentManager/documentReport.jsp");
 
         assertThat(chartNotesJsp)
                 .doesNotContain("SafeEncode.forHtml(((NoteDisplayNonNote) note).getLinkInfo())")
                 .doesNotContain("onclick=")
-                .contains("request.getContextPath() + ((NoteDisplayNonNote) note).getLinkInfo()")
-                .contains("data-url=\"<carlos:encode value='<%= url %>' context=\"htmlAttribute\"/>");
+                .doesNotContain("<%=")
+                .contains("data-url=\"${carlos:forHtmlAttribute(note.viewLinkUrl)}\"")
+                .contains("data-url=\"${carlos:forHtmlAttribute(note.groupNoteClientUrl)}\"");
+        assertThat(chartNotesViewModel)
+                .doesNotContain("SafeEncode.forHtml(((NoteDisplayNonNote) note).getLinkInfo())")
+                .contains("viewLinkUrl = ctx + ((NoteDisplayNonNote) note).getLinkInfo();");
         assertThat(multiPageJsp)
                 .doesNotContain("firstPage('<%=docId%>')")
                 .doesNotContain("prevPage('<%=docId%>')")
                 .doesNotContain("nextPage('<%=docId%>')")
                 .doesNotContain("lastPage('<%=docId%>')")
                 .doesNotContain("checkSave('<%=docId%>')")
-                .contains("context='javaScriptAttribute'");
+                .doesNotContain("onclick=")
+                .contains("data-on-click=\"documentManager.multiPageDocDisplay.firstPage\"");
         assertThat(documentReportJsp)
                 .doesNotContain("'<%=url%>'")
-                .contains("context='javaScriptAttribute'");
+                .doesNotContain("onclick=");
     }
 
     @Test
     void shouldDeriveDocumentReportCurrentUserFromSession_andGuardOpenerRefresh() throws Exception {
         String addDocumentJsp = readJsp("documentManager/addDocument.jsp");
         String documentReportJsp = readJsp("documentManager/documentReport.jsp");
+        String documentReportJs = Files.readString(
+                JSP_ROOT.resolve("../../js/documentManager/documentReport.js"), java.nio.charset.StandardCharsets.UTF_8);
+        String assembler = Files.readString(
+                JSP_ROOT.resolve("../../../java/io/github/carlos_emr/carlos/documentManager/DocumentReportViewModelAssembler.java"),
+                java.nio.charset.StandardCharsets.UTF_8);
+        String browserController = Files.readString(
+                JSP_ROOT.resolve("../../../java/io/github/carlos_emr/carlos/documentManager/actions/DocumentBrowserController.java"),
+                java.nio.charset.StandardCharsets.UTF_8);
 
-        // Assert intent (whitespace-tolerant patterns), not exact source formatting. The
-        // doesNotContain guards are the durable regression net: curUser must not be read from a
-        // request parameter, and the opener URL map must not be dereferenced unguarded.
         assertThat(addDocumentJsp)
-                .containsPattern("curUser\\s*=\\s*user_no\\s*!=\\s*null")
                 .doesNotContain("request.getParameter(\"curUser\")");
         assertThat(documentReportJsp)
-                .containsPattern("curUser\\s*=\\s*LoggedInInfo\\.getLoggedInInfoFromSession\\(request\\)\\.getLoggedInProviderNo\\(\\)")
-                .containsPattern("var\\s+parent\\s*=\\s*window\\.opener")
+                .doesNotContain("var Url = window.opener.URLs;");
+        assertThat(assembler)
+                .contains("user.getLoggedInProviderNo()");
+        assertThat(browserController)
+                .contains("model.addAttribute(\"normalizedFunction\", owner);");
+        assertThat(documentReportJs)
+                .containsPattern("const\\s+parent\\s*=\\s*window\\.opener")
                 .containsPattern("parent\\s*&&\\s*!parent\\.closed")
                 .containsPattern("parent\\.URLs\\s*&&\\s*Object\\.prototype\\.hasOwnProperty\\.call\\(\\s*parent\\.URLs")
-                // Gate forwards the validated lowercased function token; the JSP must prefer it so a
-                // mixed-case "function" param cannot skip the case-sensitive "demographic" branch.
-                .containsPattern("getAttribute\\(\\s*\"normalizedFunction\"\\s*\\)")
                 .doesNotContain("var Url = window.opener.URLs;");
     }
 
     @Test
     void shouldUseGuardedIpAddressVariable_forChartNotesAjax() throws Exception {
         String chartNotesJsp = readJsp("casemgmt/ChartNotesAjax.jsp");
-        int declarationStart = chartNotesJsp.indexOf("String noteLockIpAddress");
-        int assignmentIndex = chartNotesJsp.indexOf("noteLockIpAddress = casemgmtNoteLock.getIpAddress();");
+        String chartNotesViewModel = Files.readString(
+                JSP_ROOT.resolve("../../../java/io/github/carlos_emr/carlos/casemgmt/web/ChartNotesAjaxViewModel.java"),
+                java.nio.charset.StandardCharsets.UTF_8);
+        int declarationStart = chartNotesViewModel.indexOf("String noteLockIpAddress");
+        int assignmentIndex = chartNotesViewModel.indexOf(
+                "noteLockIpAddress = Objects.toString(noteLock.getIpAddress(), \"\");");
+        int constructorArgIndex = chartNotesViewModel.indexOf("noteLockIpAddress,", assignmentIndex);
         int confirmStart = chartNotesJsp.indexOf("data-lock-address=");
         int confirmEnd = chartNotesJsp.indexOf("data-single-line=", confirmStart);
         assertThat(declarationStart).isGreaterThanOrEqualTo(0);
-        assertThat(assignmentIndex).isGreaterThan(declarationStart).isLessThan(confirmStart);
+        assertThat(assignmentIndex).isGreaterThan(declarationStart).isLessThan(constructorArgIndex);
         assertThat(confirmStart).isGreaterThanOrEqualTo(0);
         assertThat(confirmEnd).isGreaterThan(confirmStart);
-        String lockPreparationSnippet = chartNotesJsp.substring(declarationStart, confirmStart);
+        String lockPreparationSnippet = chartNotesViewModel.substring(declarationStart, constructorArgIndex);
         String confirmSnippet = chartNotesJsp.substring(confirmStart, confirmEnd);
 
         assertThat(lockPreparationSnippet)
                 .containsPattern("String\\s+noteLockIpAddress\\s*=\\s*\"\"\\s*;")
                 .containsPattern("if\\s*\\(noteLockedBySameUser\\)\\s*\\{")
-                .contains("noteLockIpAddress = casemgmtNoteLock.getIpAddress();");
+                .contains("noteLockIpAddress = Objects.toString(noteLock.getIpAddress(), \"\");");
         assertThat(confirmSnippet)
-                .contains("<%= noteLockIpAddress %>", "context=\"htmlAttribute\"")
-                .doesNotContain("casemgmtNoteLock.getIpAddress()");
+                .contains("${carlos:forHtmlAttribute(page.lockAddress)}")
+                .doesNotContain("getIpAddress()")
+                .doesNotContain("casemgmtNoteLock");
     }
 
     @Test
@@ -155,16 +157,24 @@ class JspJavaScriptEncodingRegressionTest {
     @Test
     void shouldContainEncodedBillingServiceCalls_inJavaScriptAttributeContext() throws Exception {
         String billingBcJsp = readJsp("billing/CA/BC/billingBC.jsp");
+        String billingBcJs = Files.readString(
+                JSP_ROOT.resolve("../../js/billing/CA/BC/billingBC.js"), java.nio.charset.StandardCharsets.UTF_8);
 
         assertThat(billingBcJsp)
                 .doesNotContain("\"addSvcCode('\" + billlist1[i].getServiceCode() + \"')\"")
                 .doesNotContain("\"addSvcCode('\" + billlist2[i].getServiceCode() + \"')\"")
                 .doesNotContain("\"addSvcCode('\" + billlist3[i].getServiceCode() + \"')\"")
-                .contains("SafeEncode.forJavaScriptAttribute(billlist1[i].getServiceCode())")
-                .contains("SafeEncode.forJavaScriptAttribute(billlist2[i].getServiceCode())")
-                // Group 3 writes its handler inline with the null-safe tag (issue #6996).
-                .contains("onclick=\"addSvcCode('<carlos:encode value='<%= billlist3[i].getServiceCode() %>'"
-                        + " context=\"javaScriptAttribute\"/>', this)\"");
+                .doesNotContain("onclick=")
+                .contains("<carlos:script src=\"/js/billing/CA/BC/billingBC.js\" defer=\"defer\"/>")
+                .contains("bcForm.group1Services", "bcForm.group2Services", "bcForm.group3Services");
+        // All three favourite service groups encode item.code in the checkbox value and delegate clicks.
+        assertThat(billingBcJsp.split("value=\"\\$\\{carlos:forHtmlAttribute\\(item\\.code\\)\\}\"", -1))
+                .hasSize(4);
+        assertThat(billingBcJsp.split("data-on-click=\"billing\\.bc\\.toggleService\"", -1))
+                .hasSize(4);
+        assertThat(billingBcJs)
+                .contains("'billing.bc.toggleService': function (box)")
+                .contains("addSvcCode(box.value, box);");
     }
 
     @Test
@@ -172,19 +182,28 @@ class JspJavaScriptEncodingRegressionTest {
     @Tag("security")
     void shouldContainEncodedBillingStatusNamesAndDescriptions_inSafeContexts() throws Exception {
         String billStatusJsp = readJsp("billing/CA/BC/billStatus.jsp");
+        String billStatusJs = Files.readString(
+                JSP_ROOT.resolve("../../js/billing/CA/BC/billStatus.js"), java.nio.charset.StandardCharsets.UTF_8);
 
         assertThat(billStatusJsp)
                 .doesNotContain("<a href=\"javascript: setDemographic('<%=b.demoNo%>');\"><%=b.demoName%>")
                 .doesNotContain("<td><%=b.providerLastName%>,<%=b.providerFirstName%>")
                 .doesNotContain("<td title=\"<%=msp.getStatusDesc(b.reason)%>\"><%=msp.getStatusDesc(b.reason) == null ? \"&nbsp\" : msp.getStatusDesc(b.reason)%>")
                 .doesNotContain("SafeEncode.forJavaScriptAttribute(String.valueOf(b.demoNo))")
-                .contains("SafeEncode.forJavaScriptAttribute(b.demoNo)")
-                .contains("SafeEncode.forHtml(b.demoName)")
-                .contains("SafeEncode.forHtml(b.providerLastName)")
-                .contains("SafeEncode.forHtml(b.providerFirstName)")
-                .contains("String statusDesc = msp.getStatusDesc(b.reason);")
-                .contains("title=\"<%=SafeEncode.forHtmlAttribute(statusDesc)%>\"")
-                .contains("statusDesc == null ? \"&nbsp;\" : SafeEncode.forHtml(statusDesc)");
+                .doesNotContain("onclick=")
+                .doesNotContain("javascript:")
+                .contains("<carlos:script src=\"/js/billing/CA/BC/billStatus.js\" defer=\"defer\"/>")
+                .contains("data-on-click=\"billing.bc.billStatus.setDemographic\"")
+                .contains("data-demo-no=\"${carlos:forHtmlAttribute(row.demoNo())}\"")
+                .contains("<carlos:encode value=\"${row.demoName()}\" context=\"html\"/>")
+                .contains("<carlos:encode value=\"${row.providerLastName()}\" context=\"html\"/>")
+                .contains("<carlos:encode value=\"${row.providerFirstName()}\" context=\"html\"/>")
+                .contains("title=\"${carlos:forHtmlAttribute(row.statusDesc())}\"")
+                .contains("<c:when test=\"${row.statusDesc() == null}\">&nbsp;</c:when>"
+                        + "<c:otherwise><carlos:encode value=\"${row.statusDesc()}\" context=\"html\"/></c:otherwise>");
+        assertThat(billStatusJs)
+                .contains("'billing.bc.billStatus.setDemographic': function (control, event)")
+                .contains("document.serviceform.demographicNo.value = control.dataset.demoNo || '';");
     }
 
     @Test
@@ -210,71 +229,42 @@ class JspJavaScriptEncodingRegressionTest {
 
         assertThat(jsp)
                 .doesNotContain("<option value=\"<%= prov_no %>\"")
-                .doesNotContain("removeProvider('<%= (String) ((ArrayList) frwdProviders.get(i)).get(0) %>'")
-                .contains("<option value=\"<carlos:encode value='<%= prov_no %>' context=\"htmlAttribute\"/>\"")
-                .contains("<option value=\"<carlos:encode value='<%= prov_no %>' context=\"htmlAttribute\"/>\"><carlos:encode "
-                        + "value='<%= (String) ((ArrayList) providers.get(i)).get(1) %>' context=\"html\"/>")
-                .contains("<td><carlos:encode value='<%= (String) ((ArrayList) frwdProviders.get(i)).get(1) %>' context=\"html\"/> "
-                        + "<carlos:encode value='<%= (String) ((ArrayList) frwdProviders.get(i)).get(2) %>' context=\"html\"/>")
-                .contains("removeProvider('<carlos:encode value='<%= (String) ((ArrayList) frwdProviders.get(i)).get(0) %>' "
-                        + "context=\"javaScriptAttribute\"/>', '<carlos:encode value='<%= (String) ((ArrayList) frwdProviders.get(i)).get(1) %>' "
-                        + "context=\"javaScriptAttribute\"/> <carlos:encode value='<%= (String) ((ArrayList) frwdProviders.get(i)).get(2) %>' "
-                        + "context=\"javaScriptAttribute\"/>')");
+                .doesNotContain("removeProvider(")
+                .contains("<option value=\"${carlos:forHtmlAttribute(prov.providerNo)}\"")
+                .contains("<carlos:encode value=\"${prov.firstName}\"/>")
+                .contains("<carlos:encode value=\"${prov.lastName}\"/>")
+                .contains("data-provider-no=\"${carlos:forHtmlAttribute(prov.providerNo)}\"")
+                .contains("data-provider-name=\"${carlos:forHtmlAttribute(prov.firstName)} ${carlos:forHtmlAttribute(prov.lastName)}\"");
     }
 
     @Test
     @DisplayName("should encode decision textarea file content in HTML body context")
     @Tag("security")
     void shouldEncodeDecisionTextareaFileContent_inHtmlBodyContext() throws Exception {
-        // provider/obarriskedit_99_12.jsp and provider/obarchecklistedit_99_12.jsp
-        // were removed (#3438): unlinked stale copies of the decision/antenatal
-        // editors that still carried the pre-hardening scriptlet writer.
-        List<String> decisionTextareaEditors = List.of(
-                "decision/antenatal/obarriskedit_99_12.jsp",
-                "decision/annualreview/riskedit.jsp",
-                "decision/annualreview/checklistedit.jsp");
-
-        for (String jspPath : decisionTextareaEditors) {
+        for (String jspPath : List.of("decision/annualreview/riskedit.jsp", "decision/annualreview/checklistedit.jsp")) {
             assertThat(readJsp(jspPath))
                     .as(jspPath)
-                    .containsPattern(SAFE_ENCODE_IMPORT_PATTERN)
-                    .doesNotContainPattern(RAW_TEXTAREA_RENDER_PATTERN);
-            if (jspPath.startsWith("decision/annualreview/")) {
-                assertThat(readJsp(jspPath))
-                        .contains("<label for=\"annualReviewXml\">", "<textarea id=\"annualReviewXml\"",
-                                "<%= SafeEncode.forHtmlContent(editorXml) %></textarea>")
-                        .doesNotContain("<%= editorXml %>");
-            } else {
-                assertThat(readJsp(jspPath)).containsPattern(SAFE_TEXTAREA_RENDER_PATTERN);
-            }
+                    .contains("<label for=\"annualReviewXml\">", "<textarea id=\"annualReviewXml\"",
+                            "<carlos:encode value=\"${page.xml}\"/></textarea>")
+                    .doesNotContain("${page.xml}<", "<%=");
         }
-    }
-
-    @Test
-    @DisplayName("should make a symlinked antenatal risk override visibly read-only")
-    @Tag("security")
-    void shouldMakeSymlinkedAntenatalRiskOverride_readOnly() throws Exception {
-        String jsp = readJsp("decision/antenatal/obarriskedit_99_12.jsp");
-
-        assertThat(jsp)
-                .contains("Files.isSymbolicLink(configuredOverride)")
-                .contains("<% if (!readOnlyOverride) { %>")
-                .contains("readOnlyOverride ? \" readonly\" : \"\"")
-                .contains("configured through a symbolic link and is read-only here")
-                .contains("Files.exists(configuredOverride, LinkOption.NOFOLLOW_LINKS)")
-                .contains("configured risk-list target is not a readable regular file")
-                .contains("configured document directory is unavailable or not writable");
+        for (String jspPath : List.of("decision/antenatal/obarriskedit_99_12.jsp",
+                "decision/antenatal/obarchecklistedit_99_12.jsp")) {
+            assertThat(readJsp(jspPath))
+                    .as(jspPath)
+                    .contains("<carlos:encode value=\"${xml}\"/></textarea>")
+                    .doesNotContain("${xml}<", "<%=");
+        }
     }
 
     @Test
     @DisplayName("should encode billing settings custom clinic info textarea in HTML body context")
     @Tag("security")
     void shouldEncodeBillingSettingsCustomClinicInfoTextarea_inHtmlBodyContext() throws Exception {
-        String billingSettingsJsp = readJsp("admin/billingSettings.jsp");
+        String textarea = readJsp("admin/billingSettings.jsp").split("<textarea ", 2)[1].split("</textarea>", 2)[0];
 
-        assertThat(billingSettingsJsp)
-                .contains("${carlos:forHtmlContent(\"on\" eq dataBean[\"invoice_use_custom_clinic_info\"] ? dataBean[\"invoice_custom_clinic_info\"] : clinicData.label)}")
-                .doesNotContain("${\"on\" eq dataBean[\"invoice_use_custom_clinic_info\"] ? dataBean[\"invoice_custom_clinic_info\"] : clinicData.label }");
+        assertThat(textarea)
+                .endsWith("><carlos:encode value=\"${settings.customClinicInfo ? settings.clinicInfo : clinicAddress}\"/>");
     }
 
     @Test
@@ -314,11 +304,15 @@ class JspJavaScriptEncodingRegressionTest {
         String jsp = readJsp("billing/CA/BC/checkEligibility.jsp");
 
         assertThat(jsp)
-                .contains("List<String> msgLines")
-                .contains("request.getAttribute(\"MsgsLines\")")
+                .contains("${page.hasMsgLines}")
+                .contains("${page.msgLines}")
                 .contains("<span style=\"color:red; font-weight:bold;\">")
-                .contains("<carlos:encode value='<%= safeLine %>' context=\"html\"/>")
-                .contains("<carlos:encode value='<%= msgs %>' context=\"html\"/>");
+                .contains("<carlos:encode value=\"${line.text}\" context=\"html\"/>")
+                .contains("<carlos:encode value=\"${page.msgs}\" context=\"html\"/>")
+                .contains("<carlos:encode value=\"${page.result}\" context=\"html\"/>")
+                .contains("<carlos:encode value=\"${page.error}\" context=\"html\"/>");
+        assertThat(jsp.replaceAll("(?s)<%--.*?--%>", "").replaceAll("(?s)<%@.*?%>", ""))
+                .doesNotContain("<%");
     }
 
     private static String readJsp(String relativePath) throws Exception {

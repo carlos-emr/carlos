@@ -178,7 +178,7 @@ class CdsExportNativeReportAssemblyUnitTest {
         return row;
     }
 
-    /** An Add HTML or Add Link document (AddEditHtml2Action): status H, content in docxml, no file. */
+    /** An Add HTML or Add Link document (AddEditHtmlController): status H, content in docxml, no file. */
     private static Map<String, String> storedHtml(int id, String kind, String html) {
         var row = uploaded(id, "20260305101500" + kind, "text/html");
         row.put("status", "H");

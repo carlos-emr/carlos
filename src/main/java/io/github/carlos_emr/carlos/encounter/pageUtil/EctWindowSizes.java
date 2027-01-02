@@ -39,10 +39,9 @@ import java.util.Properties;
 
 import io.github.carlos_emr.carlos.commn.dao.EncounterWindowDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterWindow;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
- * @author root
+ * Resolves saved encounter window layout dimensions for a provider.
  */
 public class EctWindowSizes {
 
@@ -52,10 +51,16 @@ public class EctWindowSizes {
     public EctWindowSizes() {
     }
 
-    public static Properties getWindowSizes(String provNo) {
+    /**
+     * Returns the saved encounter window sizes for the provider, or legacy defaults if none exist.
+     *
+     * @param dao EncounterWindowDao used to look up the provider's saved window sizes
+     * @param provNo String the provider number
+     * @return Properties containing rowOneSize, rowTwoSize, rowThreeSize, and presBoxSize
+     */
+    public static Properties getWindowSizes(EncounterWindowDao dao, String provNo) {
         Properties props = new Properties();
 
-        EncounterWindowDao dao = SpringUtils.getBean(EncounterWindowDao.class);
         EncounterWindow ectWindow = dao.findByProvider(provNo);
 
         if (ectWindow == null) {

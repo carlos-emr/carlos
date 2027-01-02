@@ -34,7 +34,7 @@ public final class FaxCoverForm {
                 : LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(request), "coverPage.msg.noteTooLong");
     }
 
-    /** Only called after the action verifies access to the source record and preview. */
+    /** Only called after the controller verifies access to the source record and preview. */
     public static String correction(HttpServletRequest request, String message, String name, String fax,
                                     String sender, List<FaxRecipient> copies) {
         request.setAttribute("faxCorrection", message);

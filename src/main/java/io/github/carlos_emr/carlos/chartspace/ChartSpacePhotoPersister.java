@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.managers.DocumentManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.text.SimpleDateFormat;
@@ -143,6 +144,7 @@ public class ChartSpacePhotoPersister {
      * @throws IOException if the file cannot be written
      * @throws MetadataNotRemovedException if the image's metadata cannot be removed; nothing is stored
      */
+    @Transactional(rollbackFor = Exception.class)
     public Optional<SavedPhotoDto> save(LoggedInInfo loggedInInfo, int demographicNo, byte[] bytes)
             throws IOException, MetadataNotRemovedException {
         Optional<ImageKind> kind = kindOf(bytes);

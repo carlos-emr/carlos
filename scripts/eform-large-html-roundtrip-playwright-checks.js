@@ -49,7 +49,7 @@ async function workflow(s) {
     const links=await manager.locator('#eformTbl a[href*="method=exportEForm"]').evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href')));
     const matches=links.filter(href=>new URL(href,s.config.baseUrl).searchParams.get('fid')===String(sourceId));
     h.assert(matches.length===1,'The owned template has no unique native export link');
-    exported=await x.saveDownload(manager,scratch,()=>manager.locator('a[href='+JSON.stringify(matches[0])+']').click(),{route:/\/eform\/manageEForm$/});
+    exported=await x.saveDownload(manager,scratch,()=>manager.locator('a[href='+JSON.stringify(matches[0])+']').click(),{route:/\/eform\/exportEForm$/});
     h.assert(exported.status===200,'Large eForm export failed');
     const entries=x.unzip(exported.bytes),htmlEntry=entries[name+'/'+filename];
     h.assert(htmlEntry&&htmlEntry.length===bytes&&sha(htmlEntry)===expected,'Export changed the large HTML bytes');
@@ -62,7 +62,7 @@ async function workflow(s) {
     await manager.locator('#eformOptions a[href="#import"]').click();
     const frame=manager.frameLocator('#importFrame');
     await frame.locator('#zippedForm').setInputFiles({name:name+'.zip',mimeType:'application/zip',buffer:exported.bytes});
-    const [response]=await Promise.all([manager.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/eform/manageEForm')),
+    const [response]=await Promise.all([manager.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/eform/importEForm')),
       frame.locator('input.upload[type="submit"]').click()]);
     h.assert(response.status()===200&&(await response.text()).includes('Your eform was imported.'),'The application refused its own supported large export');
     const imported=sql.value('SELECT fid FROM eform WHERE form_name=?',[name]);owned.add(String(imported));

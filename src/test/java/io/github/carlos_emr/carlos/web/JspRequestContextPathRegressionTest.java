@@ -56,7 +56,7 @@ class JspRequestContextPathRegressionTest {
     private static final Pattern REQUEST_EL = Pattern.compile("\\$\\{\\s*request\\.");
     // A stylesheet link made from the context path, capturing the path after it.
     private static final Pattern CONTEXT_STYLESHEET = Pattern.compile(
-            "\\$\\{pageContext\\.request\\.contextPath\\}(/[\\w./-]+\\.css)");
+            "(?:\\$\\{pageContext\\.request\\.contextPath\\}|<carlos:stylesheet\\s+href=\")(/[\\w./-]+\\.css)");
     @Test
     @DisplayName("should not read the request EL object in any JSP")
     void shouldNotReadRequestElObject_inAnyJsp() throws IOException {

@@ -740,7 +740,9 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             data = new DemographicTo1();
             data.setDemographicNo(42);
             records = createAndRegisterMock(DemographicDao.class);
-            createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class);
+            var extras = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class);
+            injectDependency(service, "updateRecords", records);
+            injectDependency(service, "updateExtras", extras);
         }
 
         @Test

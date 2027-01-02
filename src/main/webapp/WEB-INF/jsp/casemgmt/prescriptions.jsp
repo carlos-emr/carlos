@@ -31,95 +31,48 @@
 
 <%-- Updated by Eugene Petruhin on 16 dec 2008 while fixing #2434234 --%>
 
-<%@ page import="io.github.carlos_emr.carlos.carlosrx.RxPageResolver" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib prefix="source" tagdir="/WEB-INF/tags" %>
-<%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_rx" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_rx");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-    io.github.carlos_emr.carlos.utility.LoggedInInfo prescriber = io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request);
-    if (prescriber == null || prescriber.getLoggedInProviderNo() == null || prescriber.getLoggedInProviderNo().isBlank()) {
-        response.sendError(403);
-        return;
-    }
-    String rxModulePath = RxPageResolver.modulePath(prescriber);
-    String rxChartContext = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request);
-    String rxChartQuery = rxChartContext == null ? "" : "&chartContext=" + SafeEncode.forUriComponent(rxChartContext);
-    request.setAttribute("prescriptionViewer", prescriber.getLoggedInProviderNo());
-    request.setAttribute("prescriptionProgram", new io.github.carlos_emr.carlos.encounter.data.EctProgram(session)
-            .prescriptionProgram(prescriber.getLoggedInProviderNo()));
-%>
-
-
-
-
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:script src="/js/carlosPage.js" defer="defer"/>
+<carlos:script src="/js/casemgmt/classicChart.js" defer="defer"/>
+
+<c:if test="${page.canReadRx()}">
 Prescriptions
-<div><source:cdsSourceFields demographicNo="${requestScope.demographicNo}" category="MedicationsAndTreatments"/></div>
+<div><source:cdsSourceFields demographicNo="${page.demographicNo()}" category="MedicationsAndTreatments"/></div>
 <table width="100%" border="0" cellpadding="0" cellspacing="1" bgcolor="#C0C0C0">
     <tr class="title">
         <td>Start Date</td>
         <td>Prescription Details</td>
     </tr>
-    <c:forEach var="prescription" items="${Prescriptions}">
+    <c:forEach var="prescription" items="${page.prescriptions()}">
         <tr>
             <td bgcolor="white">
-                <c:if test="${prescription.expired}">
-                    *
-                </c:if>
-                <c:out value="${PrescriptionDateLabels[prescription.id]}"/>
+                <c:if test="${prescription.expired()}">*</c:if>
+                <carlos:encode value="${prescription.dateLabel()}"/>
             </td>
-
-            <%String styleColor = ""; %>
-            <c:if test="${!prescription.expired && prescription.archived}">
-                <%styleColor = "style=\"color:red;text-decoration: line-through;\"";%>
-            </c:if>
-            <c:if test="${prescription.expired && prescription.archived}">
-                <%styleColor = "style=\"text-decoration: line-through;\"";%>
-            </c:if>
-            <c:if test="${!prescription.expired && !prescription.archived}">
-                <%styleColor = "style=\"color:red;\"";%>
-            </c:if>
             <td bgcolor="white">
-                <caisirole:SecurityAccess accessName="prescription Write" accessType="access"
-                                          providerNo="${carlos:forHtmlAttribute(requestScope.prescriptionViewer)}"
-                                          demoNo="${carlos:forHtmlAttribute(param.demographicNo)}"
-                                          programId="${carlos:forHtmlAttribute(requestScope.prescriptionProgram)}">
-                    <a <%= styleColor%> target="_blank"
-                                        href="<%= SafeEncode.forHtmlAttribute(request.getContextPath() + rxModulePath) %>/ViewStaticScript2?demographicNo=${carlos:forUriComponent(prescription.demographicId)}&regionalIdentifier=${carlos:forUriComponent(prescription.regionalIdentifier)}&cn=${carlos:forUriComponent(prescription.customName)}<c:if test="${prescription.demographicId eq requestScope.demographicNo}"><%= SafeEncode.forHtmlAttribute(rxChartQuery) %></c:if>">
-                        ${carlos:forHtml(prescription.special)}
-                    </a>
-                </caisirole:SecurityAccess>
-
-                <caisirole:SecurityAccess accessName="prescription Write" accessType="access"
-                                          providerNo="${carlos:forHtmlAttribute(requestScope.prescriptionViewer)}"
-                                          demoNo="${carlos:forHtmlAttribute(param.demographicNo)}"
-                                          programId="${carlos:forHtmlAttribute(requestScope.prescriptionProgram)}"
-                                          reverse="true">
-                    <span <%= styleColor%> >${carlos:forHtml(prescription.special)}</span>
-                </caisirole:SecurityAccess>
+                <c:choose>
+                    <c:when test="${not empty prescription.linkUrl()}">
+                        <a style="${carlos:forHtmlAttribute(prescription.cssStyle())}" target="_blank"
+                           href="${carlos:forHtmlAttribute(prescription.linkUrl())}"><carlos:encode value="${prescription.special()}"/></a>
+                    </c:when>
+                    <c:otherwise>
+                        <span style="${carlos:forHtmlAttribute(prescription.cssStyle())}"><carlos:encode value="${prescription.special()}"/></span>
+                    </c:otherwise>
+                </c:choose>
             </td>
-
         </tr>
     </c:forEach>
 </table>
-<c:if test="${sessionScope.caseManagementViewForm.prescipt_view!='all'}">
+<c:if test="${not page.expiredPrescriptionsShown()}">
     <span style="text-decoration: underline;cursor:pointer;color: blue"
-          onclick="document.caseManagementViewForm.prescipt_view.value='all';document.caseManagementViewForm.method.value='setPrescriptViewType';document.caseManagementViewForm.submit(); return false;">show all</span>
+          data-on-click="casemgmt.chart.rxView" data-view="all">show all</span>
 </c:if>
-<c:if test="${sessionScope.caseManagementViewForm.prescipt_view=='all'}">
+<c:if test="${page.expiredPrescriptionsShown()}">
     <span style="text-decoration: underline;cursor:pointer;color: blue"
-          onclick="document.caseManagementViewForm.prescipt_view.value='current';document.caseManagementViewForm.method.value='setPrescriptViewType';document.caseManagementViewForm.submit(); return false;">show current</span>
+          data-on-click="casemgmt.chart.rxView" data-view="current">show current</span>
 </c:if>
 <br>
 <span> *expired medications in blue,</span><span style="color:red">current medications in red </span>
+</c:if>

@@ -244,7 +244,7 @@ const WORKFLOWS = [
     }).toString()),
     ready: 'textarea[name="reasonForConsultation"]',
     formName: 'EctConsultationFormRequest2Form',
-    action: '/encounter/RequestConsultation',
+    action: '/encounter/RequestConsultationCreate',
     // Every prose argument rule 1100 exempts, appointmentNotes included: a field
     // the exclusion covers but the replay never fills is a target that can regress
     // or be dropped from the packaged rule with this guard still green.
@@ -252,14 +252,12 @@ const WORKFLOWS = [
       'allergies', 'appointmentNotes'],
     // checkForm() sets `service` before it submits and refuses without one (it also
     // flips the page's `saved` flag, but that input has an id and no name, so the
-    // browser never posts it and the replay must not either). The action branches on the `submission`
-    // prefix: `Submit…` creates a request, `Update…` edits the one named by
-    // ARGS:requestId. This URL carries no requestId and EctViewRequest2Action sets
-    // no reqId attribute, so ConsultationFormRequest.jsp always renders the
-    // new-request form — `Submit` is the branch that actually stores the prose.
+    // browser never posts it and the replay must not either). This URL carries no requestId and
+    // ConsultationController sets no reqId attribute, so ConsultationFormRequest.jsp always
+    // renders the new-request form, and its Submit button is what stores the prose.
     // The form saves once per rendering (issue #4225) and refuses other text under a used token (HTTP
     // 409), so the replays carry none.
-    overrides: () => ({ service: consultationServiceId, submission: 'Submit Consultation Request', carlosFormSubmission: '' }),
+    overrides: () => ({ service: consultationServiceId, carlosFormSubmission: '' }),
     // A save names an active consultant or is refused with the form's error alert (#5073), and the
     // captured body has none: the clinician picks one after the page loads. The replay takes the first
     // consultant the page's own directory offers (see chooseConsultant()).
@@ -270,7 +268,7 @@ const WORKFLOWS = [
     // stop being the save this check reports.
     requireEmptyFields: { requestId: 'the page rendered an existing consultation, not the new-request form' },
     // A successful Submit answers with a redirect to the confirmation page; the
-    // action's error result FORWARDS to this same form with an alert, a 200. So on
+    // controller answers an error with a FORWARD to this same form with an alert, a 200. So on
     // this route 200 is not "the WAF let it through and all is well" -- it is the
     // application discarding the request after the front door accepted it. Require
     // the redirect, so the check can tell the two apart.
@@ -288,7 +286,7 @@ const WORKFLOWS = [
     fields: ['alert', 'notes'],
     // The form names the record version it was rendered from (issue #4225), and the first replay
     // changes it, so the next replay of the same body would be refused as stale (HTTP 409) before
-    // the WAF question is asked. An empty version is the unversioned save the action still accepts.
+    // the WAF question is asked. An empty version is the unversioned save the controller still accepts.
     overrides: () => ({ displaymode: 'Update Record', dboperation: 'update_record', demographicVersion: '' }),
     // An update overwrites the record in place, so the captured body, replayed
     // unchanged, puts the Alert and Notes back exactly as the page rendered them.
@@ -401,7 +399,7 @@ async function replay(page, workflow, entries, phrase, chosen = {}) {
 
 /**
  * The consultant a clinician would pick on this render: the first entry of the active directory the
- * page loads for its picker (allSpecialistsData, from ConsultationLookup2Action getAllSpecialists).
+ * page loads for its picker (allSpecialistsData, from /encounter/ConsultationLookupAllSpecialists).
  * The save refuses a request without an active consultant (#5073), so without one every replay came
  * back as the form with its error alert and the check measured that refusal instead of the WAF.
  *

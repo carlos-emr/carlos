@@ -42,17 +42,19 @@ async function workflow(s) {
   });
   h.assert(sql.value(`SELECT COUNT(*) FROM queue WHERE name IN (${names})`) === '0', 'Marker queue already exists');
 
-  // This legacy preference has no current Preferences link. Open its registered
-  // view route, then drive its actual form and the Administration Add Queue UI.
+  // No page links to this preference. Open its address, then drive its actual form
+  // and the Administration Add Queue UI.
   const editor = await s.context.newPage();
-  const openPreference = () => h.gotoApp(editor, s.config.baseUrl, '/setProviderStaleDate?method=viewDefaultDocQueue');
+  const createQueue = async name => {
+    await h.gotoApp(editor, s.config.baseUrl, '/viewDefaultDocumentQueue');
+    const form = editor.locator('form[action$="/createDefaultDocumentQueue"]');
+    await form.locator('[name="newDefaultDocQueueProperty.value"]').fill(name);
+    await clickAndAwaitReload(editor, form.locator('input[type="submit"]'));
+  };
   let providerId;
   let adminPage;
   await s.step('the default queue form creates and saves its own queue ID', async () => {
-    await openPreference();
-    await editor.locator('a[onclick="showhide();"]').last().click();
-    await editor.locator('[name="newDefaultDocQueueProperty.value"]').fill(providerName);
-    await clickAndAwaitReload(editor, editor.locator('input[type="submit"]'));
+    await createQueue(providerName);
     await expectValue(sql, `SELECT COUNT(*) FROM queue WHERE name=${q(providerName)}`, '1', 'Provider queue was not created');
     providerId = sql.value(`SELECT id FROM queue WHERE name=${q(providerName)}`);
     await expectValue(sql, `SELECT value FROM property WHERE ${predicate}`, providerId, 'Default is not the created queue ID');
@@ -68,14 +70,14 @@ async function workflow(s) {
     await link.click();
     await admin.locator('#dynamic-content #newQueueName').fill(adminName);
     const [response] = await Promise.all([
-      admin.waitForResponse(r => new URL(r.url()).pathname.endsWith('/documentManager/inboxManage')
+      admin.waitForResponse(r => new URL(r.url()).pathname.endsWith('/documentManager/InboxManageAddQueue')
         && r.request().method() === 'POST'),
       admin.locator('#dynamic-content #add-btn').click(),
     ]);
     h.assert(response.status() === 200 && (await response.json()).addNewQueue === true,
       'Administration did not confirm queue creation');
     const posted = new URLSearchParams(response.request().postData());
-    h.assert(posted.get('newQueueName') === adminName && posted.getAll('method').length === 1,
+    h.assert(posted.get('newQueueName') === adminName && !posted.has('method'),
       'Queue punctuation or Unicode changed in the submitted form body');
     await expectValue(sql, `SELECT COUNT(*) FROM queue q JOIN secObjectName s ON s.objectName=CONCAT('_queue.',q.id)
       WHERE BINARY q.name=BINARY ${q(adminName)} AND BINARY s.description=BINARY ${q(adminName)}`, '1', 'Security object belongs to a different queue');
@@ -83,10 +85,7 @@ async function workflow(s) {
   });
 
   await s.step('a duplicate-name insert reports not saved and preserves the previous default', async () => {
-    await openPreference();
-    await editor.locator('a[onclick="showhide();"]').last().click();
-    await editor.locator('[name="newDefaultDocQueueProperty.value"]').fill(providerName);
-    await clickAndAwaitReload(editor, editor.locator('input[type="submit"]'));
+    await createQueue(providerName);
     h.assert((await editor.locator('body').innerText()).includes('NOT been saved'), 'Creation failure was reported as success');
     h.assert(sql.value(`SELECT value FROM property WHERE ${predicate}`) === providerId, 'Failed insert changed the provider default');
     h.assert(sql.value(`SELECT COUNT(*) FROM queue WHERE name=${q(providerName)}`) === '1', 'Failed insert created another row');
@@ -107,7 +106,7 @@ DELIMITER ;`);
     const add = async () => {
       await adminPage.locator('#dynamic-content #newQueueName').fill(rollbackName);
       const [response] = await Promise.all([
-        adminPage.waitForResponse(r => new URL(r.url()).pathname.endsWith('/documentManager/inboxManage')
+        adminPage.waitForResponse(r => new URL(r.url()).pathname.endsWith('/documentManager/InboxManageAddQueue')
           && r.request().method() === 'POST'),
         adminPage.locator('#dynamic-content #add-btn').click(),
       ]);

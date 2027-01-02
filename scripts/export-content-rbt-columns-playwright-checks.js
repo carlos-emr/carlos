@@ -162,7 +162,7 @@ async function workflow(s) {
     }
     for (const [name, value] of [['chart_no', '00123'], ['reference_no', '12345678901234567']]) {
       const cell = xls.row[header.indexOf(name)];
-      if (cell.type !== 'text' || cell.value !== value) problems.push(`the XLSX stores ${name} ${value} as a number, not as the text the query returned (GenerateOutFiles2Action parses every cell with Double.parseDouble: leading zeros and digits beyond 15 are lost)`);
+      if (cell.type !== 'text' || cell.value !== value) problems.push(`the XLSX stores ${name} ${value} as a number, not as the text the query returned (CsvSpreadsheet must keep leading zeros and digits beyond 15)`);
     }
     h.assert(!problems.length, `Report by Template exports wrong content: ${problems.join('; ')}`);
   });

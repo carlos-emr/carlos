@@ -22,13 +22,10 @@
     Hamilton
     Ontario, Canada
 
-
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
-
 --%>
-
 <%--
     DrugPrice.jsp — Drug Price Lookup AJAX Endpoint
 
@@ -46,26 +43,24 @@
 
     @since 2026-03-22
 --%>
-
-<%@ page import="io.github.carlos_emr.carlos.prescript.util.DrugPriceEstimate" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.util.DrugPriceLookup" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String unitPrice = DrugPriceLookup.getPriceInfoForDin(request.getParameter("din"));
-    DrugPriceEstimate estimate = DrugPriceEstimate.from(unitPrice, request.getParameter("qty"));
-    if (estimate != null) {
-%>
-    <span style="margin-left:2px; margin-right:2px;">
-    <% if (estimate.quantity() == null) { %>
-        <fmt:message key="WriteScript.msgDrugPricePerUnit" var="pricePerUnit">
-            <fmt:param value="<%= estimate.amount() %>"/>
-        </fmt:message>
-        <carlos:encode value="${pricePerUnit}" context="html"/>
-    <% } else { %>
-        <carlos:encode value='<%= estimate.amount() + "/" + estimate.quantity() %>' context="html"/>
-    <% } %>
+<c:if test="${page.available}">
+    <carlos:stylesheet href="/css/rx/drugPrice.css"/>
+    <span class="rx-drug-price">
+        <c:choose>
+            <c:when test="${page.perUnit}">
+                <fmt:message key="WriteScript.msgDrugPricePerUnit" var="pricePerUnit">
+                    <fmt:param value="${page.amount}"/>
+                </fmt:message>
+                <carlos:encode value="${pricePerUnit}" context="html"/>
+            </c:when>
+            <c:otherwise>
+                <carlos:encode value="${page.combined}" context="html"/>
+            </c:otherwise>
+        </c:choose>
     </span>
-<% } %>
+</c:if>

@@ -86,7 +86,7 @@ async function workflow(s) {
     fdids.push(fdid);
   }
   const [groupedFid, looseFid] = fids;
-  // The group itself is a fixture: fid 0 is the group's own marker row, as AddGroup2Action writes it.
+  // The group itself is a fixture: fid 0 is the group's own marker row, as AddGroupController writes it.
   s.sql.execute(`INSERT INTO eform_groups(fid,group_name) VALUES(0,${h.sqlString(group)}),(${groupedFid},${h.sqlString(group)})`);
   h.assert(groupRows(group) === '2', 'eForm group fixture was not created');
 

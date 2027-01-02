@@ -200,9 +200,8 @@ class OAuthAuthorizeHardeningIntegrationTest {
                 chain.doFilter(request, response);
             }
         });
-        LoginFilter loginFilter = new LoginFilter();
         // The seeded session is a signed-in login; LoginFilter re-checks it is still live on every request.
-        ReflectionTestUtils.invokeMethod(loginFilter, "setAccountLivenessResolver", accountLivenessResolver);
+        LoginFilter loginFilter = new LoginFilter(accountLivenessResolver);
         addFilter(context, "LoginFilter", loginFilter);
         addFilter(context, "ChartProgramContextFilter", new ChartProgramContextFilter());
 

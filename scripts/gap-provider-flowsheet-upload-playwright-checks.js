@@ -10,7 +10,7 @@
  * Upload ▸ the list shows it as Custom ▸ Disable / Enable.
  * Asserted: a file that is not a flowsheet definition is refused and stores nothing, and the user is
  * told (the failure is flashed in the session as `flashError`); a file name with path characters is
- * refused; a valid definition (own FAKE- name, dx trigger on a code no patient has, not universal, one
+ * refused; an upload with an empty file beside a valid definition is refused as a whole; a valid definition (own FAKE- name, dx trigger on a code no patient has, not universal, one
  * owned measurement type) is stored exactly as uploaded (Flowsheet row: name, content, enabled,
  * not external) with its measurement type created, listed as a Custom, enabled flowsheet; Disable and
  * Enable flip the stored flag and the list; GET against the upload route is refused and stores nothing.
@@ -19,7 +19,7 @@
  * Fixtures: one flowsheet definition, one measurement type and one validation, each named with the
  * run marker; cleanup deletes those rows and asserts they are gone. The upload loaded the flowsheet and its
  * measurement type into two in-memory registries (MeasurementTemplateFlowSheetConfig, MeasurementTypes), so
- * after the SQL delete the check asks the application to reload both (POST admin/Flowsheet method=reload; POST
+ * after the SQL delete the check asks the application to reload both (POST admin/FlowsheetReload; POST
  * DeleteMeasurementTypes with nothing ticked, which only re-reads the table) and asserts the flowsheet is no
  * longer listed; the dx trigger matches no patient so nothing else sees the rows in the meantime.
  */
@@ -73,7 +73,7 @@ async function body(s, state) {
         headers: { 'CSRF-TOKEN': state.token }, form: { ...form, 'CSRF-TOKEN': state.token }, maxRedirects: 0, timeout: 30000 });
       h.assert(answer.status() < 400, `Reloading the registries through ${route} answered HTTP ${answer.status()}`);
     };
-    await post('/admin/Flowsheet', { method: 'reload' });
+    await post('/admin/FlowsheetReload', {});
     await post('/encounter/oscarMeasurements/DeleteMeasurementTypes', {});
     const listing = await s.context.request.get(`${s.config.baseUrl}/admin/ManageFlowsheets`);
     h.assert(listing.status() === 200 && !(await listing.text()).includes(display), 'The reloaded flowsheet registry still lists the removed flowsheet');
@@ -119,13 +119,28 @@ async function body(s, state) {
     }
     const text = (await frame.locator('body').innerText()).replace(/\s+/g, ' ');
     if (!/invalid flowsheet definition|upload failed/i.test(text)) {
-      defects.push('a refused flowsheet upload shows no message (manageFlowsheets.jsp never renders the flashError the upload action sets)');
+      defects.push('a refused flowsheet upload shows no message (manageFlowsheets.jsp never renders the flashError the upload sets)');
     }
   });
 
   await s.step('a hidden (dot-leading) file name is refused and stores nothing', async () => {
     await submitUpload({ name: `.${name}.xml`, mimeType: 'text/xml', buffer: Buffer.from(xml) });
     h.assert(!flowsheetRow(), 'A flowsheet with a hidden file name was stored');
+  });
+
+  await s.step('an upload with an empty file is refused as a whole and stores nothing', async () => {
+    // The page of this refusal used to read the other file again and store it, and asked only for the right to read.
+    const answer = await s.context.request.post(`${s.config.baseUrl}/admin/ManageFlowsheetsUpload`, {
+      multipart: {
+        'CSRF-TOKEN': state.token,
+        flowsheet_file: { name: `${name}-empty.xml`, mimeType: 'text/xml', buffer: Buffer.alloc(0) },
+        other: { name: `${name}.xml`, mimeType: 'text/xml', buffer: Buffer.from(xml) },
+      },
+      maxRedirects: 0,
+      timeout: 30000,
+    });
+    h.assert(answer.status() === 200 && (await answer.text()).includes('role="alert"'), `The refusal answered HTTP ${answer.status()} or without a message`);
+    h.assert(!flowsheetRow(), 'A refused upload stored a flowsheet');
   });
 
   await s.step('a valid definition is stored as uploaded, with its measurement type, and listed as Custom and enabled', async () => {
@@ -145,11 +160,11 @@ async function body(s, state) {
 
   await s.step('Disable and Enable flip the stored flag and the list', async () => {
     const row = () => rowFor(display).first();
-    await Promise.all([frame.waitForNavigation({ waitUntil: 'domcontentloaded' }), row().locator('a', { hasText: /disable/i }).click()]);
+    await Promise.all([frame.waitForNavigation({ waitUntil: 'domcontentloaded' }), row().locator('button', { hasText: /disable/i }).click()]);
     await expectValue(sql, `SELECT enabled FROM Flowsheet WHERE name=${nameSql}`, '0', 'Disable did not reach the Flowsheet row');
     await row().waitFor();
     h.assert((await row().locator('td').allInnerTexts()).map(text => text.trim()).includes('false'), 'The list does not show the flowsheet disabled');
-    await Promise.all([frame.waitForNavigation({ waitUntil: 'domcontentloaded' }), row().locator('a', { hasText: /enable/i }).click()]);
+    await Promise.all([frame.waitForNavigation({ waitUntil: 'domcontentloaded' }), row().locator('button', { hasText: /enable/i }).click()]);
     await expectValue(sql, `SELECT enabled FROM Flowsheet WHERE name=${nameSql}`, '1', 'Enable did not reach the Flowsheet row');
   });
 

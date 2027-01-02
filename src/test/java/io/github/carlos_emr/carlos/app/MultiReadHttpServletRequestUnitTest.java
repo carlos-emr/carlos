@@ -22,19 +22,24 @@
 package io.github.carlos_emr.carlos.app;
 
 import io.github.carlos_emr.carlos.app.MultiReadHttpServletRequest.ExposedByteArrayOutputStream;
+import io.github.carlos_emr.carlos.app.mvc.upload.PostedForm;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import org.apache.logging.log4j.Level;
-import org.apache.tomcat.util.http.fileupload.disk.DiskFileItemFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import jakarta.servlet.ReadListener;
+import jakarta.servlet.ServletContext;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.Part;
 import java.io.ByteArrayInputStream;
@@ -47,21 +52,21 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.AdditionalAnswers.delegatesTo;
-import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.withSettings;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 /**
  * Unit tests for {@link MultiReadHttpServletRequest}.
  *
- * <p>Tests the {@link ExposedByteArrayOutputStream} freeze semantics, the
- * {@code parseMultipartFormFields} parser with oversized buffers, and the
- * zero-copy {@code CachedServletInputStream} behavior.</p>
+ * <p>Tests the {@link ExposedByteArrayOutputStream} freeze semantics and the
+ * zero-copy {@code CachedServletInputStream} behavior. How the form is read is
+ * tested with {@link io.github.carlos_emr.carlos.app.mvc.upload.FormTexts}.</p>
  *
  * @since 2026-04-02
  */
@@ -335,388 +340,6 @@ class MultiReadHttpServletRequestUnitTest {
     }
 
     // ------------------------------------------------------------------
-    // parseMultipartFormFields
-    // ------------------------------------------------------------------
-
-    /**
-     * Tests the {@code parseMultipartFormFields} parser for general correctness
-     * and specifically the {@code bodyLength} parameter that limits parsing to
-     * valid bytes within an over-allocated buffer (the zero-copy contract).
-     */
-    @Nested
-    @DisplayName("parseMultipartFormFields")
-    class ParseMultipartFormFieldsTest {
-
-        private static final String BOUNDARY = "----WebKitFormBoundary7MA4YWxkTrZu0gW";
-        private static final String CONTENT_TYPE = "multipart/form-data; boundary=" + BOUNDARY;
-
-        private byte[] buildMultipartBody(String... nameValuePairs) {
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < nameValuePairs.length; i += 2) {
-                sb.append("--").append(BOUNDARY).append("\r\n");
-                sb.append("Content-Disposition: form-data; name=\"")
-                  .append(nameValuePairs[i]).append("\"\r\n");
-                sb.append("\r\n");
-                sb.append(nameValuePairs[i + 1]).append("\r\n");
-            }
-            sb.append("--").append(BOUNDARY).append("--\r\n");
-            return sb.toString().getBytes(StandardCharsets.ISO_8859_1);
-        }
-
-        @Test
-        @DisplayName("should parse single text field")
-        void shouldParseSingleTextField() {
-            byte[] body = buildMultipartBody("OWASP-CSRFTOKEN", "abc123");
-
-            Map<String, List<String>> result = MultiReadHttpServletRequest
-                    .parseMultipartFormFields(body, body.length, CONTENT_TYPE);
-
-            assertThat(result).containsKey("OWASP-CSRFTOKEN");
-            assertThat(result.get("OWASP-CSRFTOKEN")).containsExactly("abc123");
-        }
-
-        @Test
-        @DisplayName("should parse multiple text fields")
-        void shouldParseMultipleTextFields() {
-            byte[] body = buildMultipartBody(
-                    "token", "csrf-value",
-                    "name", "test-user");
-
-            Map<String, List<String>> result = MultiReadHttpServletRequest
-                    .parseMultipartFormFields(body, body.length, CONTENT_TYPE);
-
-            assertThat(result).hasSize(2);
-            assertThat(result.get("token")).containsExactly("csrf-value");
-            assertThat(result.get("name")).containsExactly("test-user");
-        }
-
-        @Test
-        @DisplayName("should ignore garbage bytes beyond bodyLength in oversized buffer")
-        void shouldIgnoreGarbageBytes_beyondBodyLengthInOversizedBuffer() {
-            byte[] validBody = buildMultipartBody("field1", "value1");
-            int validLength = validBody.length;
-
-            // Create an oversized buffer with a fake boundary and field after the valid data
-            byte[] garbageField = buildMultipartBody("phantom", "should-not-appear");
-            byte[] oversizedBuffer = new byte[validLength + garbageField.length + 100];
-            System.arraycopy(validBody, 0, oversizedBuffer, 0, validLength);
-            System.arraycopy(garbageField, 0, oversizedBuffer, validLength, garbageField.length);
-
-            Map<String, List<String>> result = MultiReadHttpServletRequest
-                    .parseMultipartFormFields(oversizedBuffer, validLength, CONTENT_TYPE);
-
-            assertThat(result).containsOnlyKeys("field1");
-            assertThat(result.get("field1")).containsExactly("value1");
-            assertThat(result).doesNotContainKey("phantom");
-        }
-
-        @Test
-        @DisplayName("should return empty map when bodyLength is zero")
-        void shouldReturnEmptyMap_whenBodyLengthIsZero() {
-            byte[] body = buildMultipartBody("field", "value");
-
-            Map<String, List<String>> result = MultiReadHttpServletRequest
-                    .parseMultipartFormFields(body, 0, CONTENT_TYPE);
-
-            assertThat(result).isEmpty();
-        }
-
-        @Test
-        @DisplayName("should return empty map for missing boundary")
-        void shouldReturnEmptyMap_forMissingBoundary() {
-            byte[] body = buildMultipartBody("field", "value");
-
-            Map<String, List<String>> result = MultiReadHttpServletRequest
-                    .parseMultipartFormFields(body, body.length, "multipart/form-data");
-
-            assertThat(result).isEmpty();
-        }
-
-        @Test
-        @DisplayName("should skip file upload parts")
-        void shouldSkipFileUploadParts() {
-            StringBuilder sb = new StringBuilder();
-            // Text field
-            sb.append("--").append(BOUNDARY).append("\r\n");
-            sb.append("Content-Disposition: form-data; name=\"token\"\r\n");
-            sb.append("\r\n");
-            sb.append("csrf123\r\n");
-            // File field
-            sb.append("--").append(BOUNDARY).append("\r\n");
-            sb.append("Content-Disposition: form-data; name=\"file\"; filename=\"test.pdf\"\r\n");
-            sb.append("Content-Type: application/pdf\r\n");
-            sb.append("\r\n");
-            sb.append("fake-pdf-content\r\n");
-            // Close
-            sb.append("--").append(BOUNDARY).append("--\r\n");
-
-            byte[] body = sb.toString().getBytes(StandardCharsets.ISO_8859_1);
-
-            Map<String, List<String>> result = MultiReadHttpServletRequest
-                    .parseMultipartFormFields(body, body.length, CONTENT_TYPE);
-
-            assertThat(result).containsOnlyKeys("token");
-            assertThat(result.get("token")).containsExactly("csrf123");
-        }
-
-        @Test
-        @DisplayName("should not throw when bodyLength truncates mid-boundary")
-        void shouldNotThrow_whenBodyLengthTruncatesMidBoundary() {
-            byte[] body = buildMultipartBody("field1", "value1", "field2", "value2");
-
-            // Truncate so the second boundary marker is incomplete — the parser
-            // can't find the closing boundary for field1, so it returns empty.
-            // The key assertion is that no ArrayIndexOutOfBoundsException is thrown.
-            String bodyStr = new String(body, StandardCharsets.ISO_8859_1);
-            int secondBoundaryPos = bodyStr.indexOf("--" + BOUNDARY, 1);
-            int truncatedLength = secondBoundaryPos + 5;
-
-            Map<String, List<String>> result = MultiReadHttpServletRequest
-                    .parseMultipartFormFields(body, truncatedLength, CONTENT_TYPE);
-
-            // Parser gracefully returns without crashing; field2 is never found
-            assertThat(result).doesNotContainKey("field2");
-        }
-
-        @Test
-        @DisplayName("should parse fields when the boundary is exactly the 70 characters RFC 2046 allows")
-        void shouldParseFields_whenBoundaryIsAtRfcLimit() {
-            // Every bchars punctuation mark, an inner space, and a last character from bcharsnospace.
-            String boundary = "'()+_,-./:=? " + "a".repeat(57);
-            assertThat(boundary).hasSize(MultiReadHttpServletRequest.MAX_BOUNDARY_LENGTH);
-            byte[] body = bodyWithBoundary(boundary, "CSRF-TOKEN", "abc123");
-
-            Map<String, List<String>> result = MultiReadHttpServletRequest
-                    .parseMultipartFormFields(body, body.length, "multipart/form-data; boundary=\"" + boundary + "\"");
-
-            assertThat(result.get("CSRF-TOKEN")).containsExactly("abc123");
-        }
-
-        @Test
-        @DisplayName("should not parse a body whose boundary is longer than RFC 2046 allows")
-        void shouldReturnEmptyMap_whenBoundaryExceedsRfcLength() {
-            String boundary = "a".repeat(MultiReadHttpServletRequest.MAX_BOUNDARY_LENGTH + 1);
-            byte[] body = bodyWithBoundary(boundary, "CSRF-TOKEN", "abc123");
-
-            Map<String, List<String>> result = MultiReadHttpServletRequest
-                    .parseMultipartFormFields(body, body.length, "multipart/form-data; boundary=" + boundary);
-
-            assertThat(result).isEmpty();
-        }
-
-        @Test
-        @DisplayName("should not parse a body whose boundary has a character RFC 2046 does not allow")
-        void shouldReturnEmptyMap_whenBoundaryHasInvalidCharacter() {
-            String boundary = "abc@def";
-            byte[] body = bodyWithBoundary(boundary, "CSRF-TOKEN", "abc123");
-
-            Map<String, List<String>> result = MultiReadHttpServletRequest
-                    .parseMultipartFormFields(body, body.length, "multipart/form-data; boundary=" + boundary);
-
-            assertThat(result).isEmpty();
-        }
-
-        @Test
-        @DisplayName("should stop at a part whose header block is one byte longer than the part-header limit")
-        void shouldStopParsing_whenPartHeadersExceedLimit() {
-            String body = "--" + BOUNDARY + "\r\n"
-                    + "Content-Disposition: form-data; name=\"first\"\r\n\r\n"
-                    + "one\r\n"
-                    + "--" + BOUNDARY + "\r\n"
-                    + headerBlock("oversized", MultiReadHttpServletRequest.MAX_PART_HEADER_SIZE + 1) + "\r\n\r\n"
-                    + "two\r\n"
-                    + "--" + BOUNDARY + "\r\n"
-                    + "Content-Disposition: form-data; name=\"after\"\r\n\r\n"
-                    + "three\r\n"
-                    + "--" + BOUNDARY + "--\r\n";
-            byte[] bytes = body.getBytes(StandardCharsets.ISO_8859_1);
-
-            Map<String, List<String>> result = MultiReadHttpServletRequest
-                    .parseMultipartFormFields(bytes, bytes.length, CONTENT_TYPE);
-
-            assertThat(result).containsOnlyKeys("first");
-        }
-
-        @Test
-        @DisplayName("should parse a part whose header block is exactly at the part-header limit")
-        void shouldParseField_whenPartHeadersAreAtLimit() {
-            String body = "--" + BOUNDARY + "\r\n"
-                    + headerBlock("edge", MultiReadHttpServletRequest.MAX_PART_HEADER_SIZE) + "\r\n\r\n"
-                    + "value\r\n"
-                    + "--" + BOUNDARY + "--\r\n";
-            byte[] bytes = body.getBytes(StandardCharsets.ISO_8859_1);
-
-            Map<String, List<String>> result = MultiReadHttpServletRequest
-                    .parseMultipartFormFields(bytes, bytes.length, CONTENT_TYPE);
-
-            assertThat(result.get("edge")).containsExactly("value");
-        }
-
-        /** The header lines of a text part, without the blank line, padded to {@code length} bytes. */
-        private String headerBlock(String name, int length) {
-            String prefix = "X-Padding: ";
-            String disposition = "\r\nContent-Disposition: form-data; name=\"" + name + "\"";
-            String block = prefix + "p".repeat(length - prefix.length() - disposition.length()) + disposition;
-            assertThat(block).hasSize(length);
-            return block;
-        }
-
-        @Test
-        @DisplayName("should find fields after runs of near-boundary bytes and their partial matches")
-        void shouldParseFields_afterNearBoundaryRuns() {
-            String boundary = "-".repeat(MultiReadHttpServletRequest.MAX_BOUNDARY_LENGTH - 1) + "x";
-            String marker = "--" + boundary;
-            // Partial matches of every length, including ones that overlap the real boundary that follows.
-            StringBuilder preamble = new StringBuilder();
-            for (int i = 1; i < marker.length(); i++) {
-                preamble.append(marker, 0, i).append('y');
-            }
-            preamble.append("-".repeat(500)).append("\r\n");
-            String body = preamble
-                    + marker + "\r\n"
-                    + "Content-Disposition: form-data; name=\"CSRF-TOKEN\"\r\n\r\n"
-                    + "--" + "-".repeat(40) + "\r\n"
-                    + marker + "\r\n"
-                    + "Content-Disposition: form-data; name=\"note\"\r\n\r\n"
-                    + "\r\n\r\r\n\r\n\r\n\r\r\n"
-                    + "\r\n" + marker + "--\r\n";
-            byte[] bytes = body.getBytes(StandardCharsets.ISO_8859_1);
-
-            Map<String, List<String>> result = MultiReadHttpServletRequest
-                    .parseMultipartFormFields(bytes, bytes.length, "multipart/form-data; boundary=" + boundary);
-
-            assertThat(result.get("CSRF-TOKEN")).containsExactly("--" + "-".repeat(40));
-            assertThat(result.get("note")).containsExactly("\r\n\r\r\n\r\n\r\n\r\r\n");
-        }
-
-        /**
-         * The scan is linear because a mismatch after a partial match resumes at the longest border of
-         * what matched (KMP) instead of re-reading the body from the next byte; the body index never
-         * moves back, so each byte is compared a bounded number of times. That bound rests entirely on
-         * the fallback table, so the table is pinned here against its definition, deterministically, for
-         * the worst-case boundary marker and for patterns with every kind of border. (A wall-clock
-         * comparison of an adversarial body with an ordinary one used to stand here; it could fail on a
-         * loaded CI runner without any change to the code.)
-         */
-        @ParameterizedTest
-        @ValueSource(strings = {
-                "--" + "------------------------------------------------------------------------x",
-                "--abcabcabd", "--aaaa", "--abab--abab", "\r\n\r\n", "--x"})
-        @DisplayName("should resume a broken partial match at its longest border, never back at the start")
-        void shouldResumePartialMatch_atItsLongestBorder(String marker) {
-            byte[] pattern = marker.getBytes(StandardCharsets.ISO_8859_1);
-
-            int[] fallback = new MultiReadHttpServletRequest.BytePattern(pattern).fallback;
-
-            assertThat(fallback).hasSize(pattern.length);
-            for (int i = 0; i < pattern.length; i++) {
-                assertThat(fallback[i]).as("fallback[%d] of %s", i, marker).isEqualTo(longestBorder(pattern, i + 1));
-            }
-        }
-
-        @Test
-        @DisplayName("should keep the worst-case boundary's partial matches one byte short of the restart")
-        void shouldKeepPartialMatch_whenBoundaryIsMadeOfDashes() {
-            String boundary = "-".repeat(MultiReadHttpServletRequest.MAX_BOUNDARY_LENGTH - 1) + "x";
-            byte[] marker = ("--" + boundary).getBytes(StandardCharsets.ISO_8859_1);
-
-            int[] fallback = new MultiReadHttpServletRequest.BytePattern(marker).fallback;
-
-            // A run of dashes keeps all but one byte of its partial match: a naive restart would resume at 0
-            // and compare up to the 72-byte marker again at every byte of a body made of dashes.
-            for (int i = 0; i < marker.length - 1; i++) {
-                assertThat(fallback[i]).isEqualTo(i);
-            }
-            assertThat(fallback[marker.length - 1]).isZero();
-        }
-
-        /** The length of the longest proper prefix of {@code pattern[0..length)} that is also its suffix. */
-        private int longestBorder(byte[] pattern, int length) {
-            for (int border = length - 1; border > 0; border--) {
-                if (Arrays.equals(pattern, 0, border, pattern, length - border, length)) {
-                    return border;
-                }
-            }
-            return 0;
-        }
-
-        private byte[] bodyWithBoundary(String boundary, String name, String value) {
-            return bodyWithBoundaryString(boundary, name, value).getBytes(StandardCharsets.ISO_8859_1);
-        }
-
-        private String bodyWithBoundaryString(String boundary, String name, String value) {
-            return "--" + boundary + "\r\n"
-                    + "Content-Disposition: form-data; name=\"" + name + "\"\r\n\r\n"
-                    + value + "\r\n"
-                    + "--" + boundary + "--\r\n";
-        }
-    }
-
-    // ------------------------------------------------------------------
-    // RFC 2046 boundary validation
-    // ------------------------------------------------------------------
-
-    /**
-     * Tests {@code hasValidBoundary}, the check {@link CarlosCsrfGuardFilter} applies before it
-     * buffers a protected multipart request.
-     */
-    @Nested
-    @DisplayName("hasValidBoundary")
-    class HasValidBoundaryTest {
-
-        @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {
-                "multipart/form-data; boundary=----WebKitFormBoundary7MA4YWxkTrZu0gW",
-                "multipart/form-data; boundary=----geckoformboundary9f2b7c1e4d6a8b0c3e5f7a9b1c3d5e7f",
-                "multipart/form-data; boundary=---------------------------974767299852498929531610575",
-                "multipart/form-data; boundary=------------------------4e1f9c2b7a3d5e60",
-                "multipart/form-data; boundary=\"5b0f7c3e-0a8d-4a7e-9b1c-2d3e4f5a6b7c\"",
-                "multipart/related; type=\"application/xop+xml\"; boundary=\"uuid:7f1c0a52-3b6e-4bd5-9c2a\"",
-                "Multipart/Form-Data; BOUNDARY=abc",
-                "multipart/mixed; boundary=a"
-        })
-        @DisplayName("should accept boundaries that browsers and HTTP clients send")
-        void shouldAcceptBoundary_forRealClients(String contentType) {
-            assertThat(MultiReadHttpServletRequest.hasValidBoundary(contentType)).isTrue();
-        }
-
-        @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {
-                "multipart/form-data",
-                "multipart/form-data; charset=UTF-8",
-                "multipart/form-data; boundary=",
-                "multipart/form-data; boundary=\"\"",
-                "multipart/form-data; boundary=\"",
-                "multipart/form-data; boundary=abc@def",
-                "multipart/form-data; boundary=abc\tdef",
-                "multipart/form-data; boundary=abcé",
-                "multipart/form-data; boundary=\"abc \"",
-                "multipart/form-data; boundary=\"ab\"c\""
-        })
-        @DisplayName("should refuse missing, empty and malformed boundaries")
-        void shouldRefuseBoundary_whenMissingOrMalformed(String contentType) {
-            assertThat(MultiReadHttpServletRequest.hasValidBoundary(contentType)).isFalse();
-        }
-
-        @Test
-        @DisplayName("should refuse a boundary one character longer than RFC 2046 allows")
-        void shouldRefuseBoundary_whenLongerThanSeventyCharacters() {
-            String atLimit = "b".repeat(MultiReadHttpServletRequest.MAX_BOUNDARY_LENGTH);
-
-            assertThat(MultiReadHttpServletRequest.hasValidBoundary("multipart/form-data; boundary=" + atLimit))
-                    .isTrue();
-            assertThat(MultiReadHttpServletRequest.hasValidBoundary("multipart/form-data; boundary=" + atLimit + "b"))
-                    .isFalse();
-        }
-
-        @Test
-        @DisplayName("should refuse a null content type")
-        void shouldRefuseBoundary_forNullContentType() {
-            assertThat(MultiReadHttpServletRequest.hasValidBoundary(null)).isFalse();
-        }
-    }
-
-    // ------------------------------------------------------------------
     // MultiReadHttpServletRequest — public API integration
     // ------------------------------------------------------------------
 
@@ -974,6 +597,69 @@ class MultiReadHttpServletRequestUnitTest {
         }
     }
 
+    /** The upload servlets take their files from here, the token filter and the pages take the fields. */
+    @Nested
+    @DisplayName("a form of which nothing may be used")
+    class RefusedFormTest {
+
+        static Stream<Arguments> refusedForms() {
+            byte[] file = PostedForm.file("file", "a.txt", "text/plain", "FAKE");
+            byte[][] manyFields = new byte[258][];
+            Arrays.fill(manyFields, PostedForm.text("t", "1"));
+            manyFields[0] = file;
+            byte[] whole = PostedForm.body(file, PostedForm.text("t", "1"));
+            return Stream.of(
+                    Arguments.of("has a form inside", PostedForm.request(file,
+                            PostedForm.file("inner", "b.txt", "multipart/mixed; boundary=in", "x"))),
+                    Arguments.of("has too much text", PostedForm.request(file, PostedForm.text("t", "x".repeat(16 << 20)),
+                            PostedForm.text("u", "x"))),
+                    Arguments.of("has too many fields", PostedForm.request(manyFields)),
+                    Arguments.of("has a NUL character in a file name",
+                            PostedForm.request(file, PostedForm.file("other", "b\0.txt", null, "x"))),
+                    Arguments.of("has a name that cannot be decoded",
+                            PostedForm.request(file, PostedForm.text("=?UTF-8?B?a?=", "x"))),
+                    Arguments.of("did not arrive whole", PostedForm.withBody(Arrays.copyOf(whole, whole.length - 6))));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("refusedForms")
+        @DisplayName("should give an upload servlet no part of it either")
+        void shouldGiveNoParts_ofRefusedForm(String why, MockHttpServletRequest request) {
+            request.addParameter("id", "7");
+            MultiReadHttpServletRequest form = new MultiReadHttpServletRequest(request);
+
+            // Not even what stands in the address: without its fields it would ask for something else.
+            assertThat(form.getParameterMap()).isEmpty();
+            assertThat(form.getParameter("id")).isNull();
+            assertThatThrownBy(form::getParts).isInstanceOf(ServletException.class)
+                    .hasRootCauseInstanceOf(UploadRefusedException.class);
+            assertThatThrownBy(() -> form.getPart("file")).isInstanceOf(ServletException.class);
+        }
+
+        @Test
+        @DisplayName("should say what is known about it without receiving it")
+        void shouldKnowRefusal_onlyOnceItWasRead() {
+            MockHttpServletRequest request = spy(PostedForm.withBody(new byte[0]));
+            MultiReadHttpServletRequest form = new MultiReadHttpServletRequest(request);
+
+            assertThat(form.refusalIfRead()).isEmpty();
+            verify(request, never()).getInputStream();
+            assertThat(form.texts().refusal()).isPresent();
+            assertThat(form.refusalIfRead()).isEqualTo(form.texts().refusal());
+        }
+
+        /** The contract of the servlet API. */
+        @ParameterizedTest
+        @ValueSource(strings = {"multipart/mixed; boundary=----FAKE", "application/x-www-form-urlencoded", "text/plain"})
+        @DisplayName("should have no parts when the request is no form with files")
+        void shouldGiveNoParts_ofOtherBody(String type) {
+            MockHttpServletRequest request = PostedForm.request(PostedForm.file("file", "a.txt", null, "FAKE"));
+            request.setContentType(type);
+
+            assertThatThrownBy(new MultiReadHttpServletRequest(request)::getParts).isInstanceOf(ServletException.class);
+        }
+    }
+
     private static ServletInputStream streamingInputStream(long totalBytes) {
         return new ServletInputStream() {
             private long remaining = totalBytes;
@@ -1036,7 +722,7 @@ class MultiReadHttpServletRequestUnitTest {
         private static final String BOUNDARY = "----DeletePartsBoundary";
         private static final int FIRST_SPOOLED_SIZE = 1_048_577;
 
-        /** A part of 1 MB + 1 byte, one over the 1 MB threshold that sends a part to disk. */
+        /** A part of 1 MB + 1 byte. */
         private MultiReadHttpServletRequest wrapperWithSpooledPart() throws IOException {
             return wrapperWithSpooledParts("file");
         }
@@ -1106,13 +792,9 @@ class MultiReadHttpServletRequestUnitTest {
 
         @Test
         void shouldContinueDeletingOtherPartsAndLogOnlyTheCount_whenOneSpoolDeletionFails(@TempDir Path spool) throws Exception {
-            DiskFileItemFactory factory = new DiskFileItemFactory();
-            factory.setRepository(spool.toFile());
             MultiReadHttpServletRequest wrapper = wrapperWithSpooledParts("file", "other");
-            List<Part> parts;
-            try (var ignored = mockConstruction(DiskFileItemFactory.class, withSettings().defaultAnswer(delegatesTo(factory)))) {
-                parts = List.copyOf(wrapper.getParts());
-            }
+            wrapper.getServletContext().setAttribute(ServletContext.TEMPDIR, spool.toFile());
+            List<Part> parts = List.copyOf(wrapper.getParts());
             assertThat(parts).extracting(Part::getName).containsExactly("file", "other");
             List<Path> files;
             try (var paths = Files.list(spool)) {

@@ -39,7 +39,7 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setParameter("fid", "12");
 
-        assertThat(ApCacheLookupParameterResolver.resolveFid(request)).isEqualTo("12");
+        assertThat(ApCacheLookupParameterResolver.resolveFid(request, mock(EFormDataDao.class))).isEqualTo("12");
     }
 
     @Test
@@ -51,9 +51,10 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
         request.setParameter("efmfid", "12");
         request.setParameter("efmdemographic_no", "1");
         request.setParameter("efmprovider_no", "999998");
+        EFormDataDao savedForms = mock(EFormDataDao.class);
 
-        assertThat(ApCacheLookupParameterResolver.resolveFid(request)).isEqualTo("12");
-        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request)).isEqualTo("1");
+        assertThat(ApCacheLookupParameterResolver.resolveFid(request, savedForms)).isEqualTo("12");
+        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request, savedForms)).isEqualTo("1");
     }
 
     @Test
@@ -63,7 +64,7 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
         request.setParameter("fid", "12");
         request.setParameter("efmfid", "34");
 
-        assertThat(ApCacheLookupParameterResolver.resolveFid(request)).isEqualTo("12");
+        assertThat(ApCacheLookupParameterResolver.resolveFid(request, mock(EFormDataDao.class))).isEqualTo("12");
     }
 
     @Test
@@ -73,7 +74,7 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
         request.setParameter("fid", "12; drop table");
         request.setParameter("efmfid", "");
 
-        assertThat(ApCacheLookupParameterResolver.resolveFid(request)).isNull();
+        assertThat(ApCacheLookupParameterResolver.resolveFid(request, mock(EFormDataDao.class))).isNull();
     }
 
     @Test
@@ -83,7 +84,7 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
         request.setParameter("fid", "abc");
         request.setParameter("efmfid", "7");
 
-        assertThat(ApCacheLookupParameterResolver.resolveFid(request)).isEqualTo("7");
+        assertThat(ApCacheLookupParameterResolver.resolveFid(request, mock(EFormDataDao.class))).isEqualTo("7");
     }
 
     @Test
@@ -93,7 +94,7 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
         request.setParameter("fid", "12");
         request.setParameter("demographic_no", "  ");
 
-        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request)).isNull();
+        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request, mock(EFormDataDao.class))).isNull();
     }
 
     @Test
@@ -105,7 +106,7 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
         request.setParameter("fid", "12");
         request.setParameter("demographic_no", "null");
 
-        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request)).isNull();
+        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request, mock(EFormDataDao.class))).isNull();
     }
 
     @Test
@@ -116,7 +117,7 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", "null");
         request.setParameter("efmdemographic_no", "2");
 
-        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request)).isEqualTo("2");
+        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request, mock(EFormDataDao.class))).isEqualTo("2");
     }
 
     @Test
@@ -126,7 +127,7 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", "1");
         request.setParameter("efmdemographic_no", "2");
 
-        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request)).isEqualTo("1");
+        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request, mock(EFormDataDao.class))).isEqualTo("1");
     }
 
     /** A saved form row of form 12 for patient 101, as a reopened form's fdid names it. */
@@ -144,7 +145,7 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
     void shouldResolveFormAndPatient_fromTheSavedFormRow() {
         // A form reopened from the chart is efmshowform_data?fdid=..&appointment=..&parentAjaxId=..,
         // and APCache.js forwards that query with every lookup.
-        savedFormRow(345);
+        EFormDataDao savedForms = savedFormRow(345);
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setParameter("oscarAPCacheLookupType", "medications");
         request.setParameter("key", "medications");
@@ -152,19 +153,19 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
         request.setParameter("appointment", "0");
         request.setParameter("parentAjaxId", "eforms");
 
-        assertThat(ApCacheLookupParameterResolver.resolveFid(request)).isEqualTo("12");
-        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request)).isEqualTo("101");
+        assertThat(ApCacheLookupParameterResolver.resolveFid(request, savedForms)).isEqualTo("12");
+        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request, savedForms)).isEqualTo("101");
     }
 
     @Test
     @DisplayName("should take the patient from the saved row, not from a patient named alongside its fdid")
     void shouldIgnoreQueryPatient_whenTheFormComesFromTheSavedRow() {
-        savedFormRow(345);
+        EFormDataDao savedForms = savedFormRow(345);
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setParameter("fdid", "345");
         request.setParameter("demographic_no", "202");
 
-        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request)).isEqualTo("101");
+        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request, savedForms)).isEqualTo("101");
     }
 
     @Test
@@ -176,15 +177,15 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
         request.setParameter("fdid", "345");
         request.setParameter("demographic_no", "202");
 
-        assertThat(ApCacheLookupParameterResolver.resolveFid(request)).isEqualTo("7");
-        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request)).isEqualTo("202");
+        assertThat(ApCacheLookupParameterResolver.resolveFid(request, savedForms)).isEqualTo("7");
+        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request, savedForms)).isEqualTo("202");
         verify(savedForms, never()).find(any());
     }
 
     @Test
     @DisplayName("should refuse the lookup when fdid names no saved form or is not a usable number")
     void shouldReturnNullFid_whenFdidNamesNoSavedForm() {
-        savedFormRow(345);
+        EFormDataDao savedForms = savedFormRow(345);
         MockHttpServletRequest missing = new MockHttpServletRequest();
         missing.setParameter("fdid", "346");
         MockHttpServletRequest tooLarge = new MockHttpServletRequest();
@@ -192,10 +193,10 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest malformed = new MockHttpServletRequest();
         malformed.setParameter("fdid", "345 or 1=1");
 
-        assertThat(ApCacheLookupParameterResolver.resolveFid(missing)).isNull();
-        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(missing)).isNull();
-        assertThat(ApCacheLookupParameterResolver.resolveFid(tooLarge)).isNull();
-        assertThat(ApCacheLookupParameterResolver.resolveFid(malformed)).isNull();
+        assertThat(ApCacheLookupParameterResolver.resolveFid(missing, savedForms)).isNull();
+        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(missing, savedForms)).isNull();
+        assertThat(ApCacheLookupParameterResolver.resolveFid(tooLarge, savedForms)).isNull();
+        assertThat(ApCacheLookupParameterResolver.resolveFid(malformed, savedForms)).isNull();
     }
 
     /**
@@ -218,9 +219,9 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
         withoutPatient.setParameter("fdid", "346");
         withoutPatient.setParameter("demographic_no", "202");
 
-        assertThat(ApCacheLookupParameterResolver.resolveFid(withoutForm)).isNull();
-        assertThat(ApCacheLookupParameterResolver.resolveFid(withoutPatient)).isEqualTo("12");
-        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(withoutPatient)).isNull();
+        assertThat(ApCacheLookupParameterResolver.resolveFid(withoutForm, savedForms)).isNull();
+        assertThat(ApCacheLookupParameterResolver.resolveFid(withoutPatient, savedForms)).isEqualTo("12");
+        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(withoutPatient, savedForms)).isNull();
     }
 
     /**
@@ -329,17 +330,17 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should check the patient in ApConfigLookup2Action before reading any key and keep lookup JSP scriptlet-free")
+    @DisplayName("should check the patient in ApConfigLookupController before reading any key and keep lookup JSP scriptlet-free")
     void shouldCheckThePatientFirst_onTheLookupPage() throws java.io.IOException {
-        String action = java.nio.file.Files.readString(
-                java.nio.file.Path.of("src/main/java/io/github/carlos_emr/carlos/eform/web/ApConfigLookup2Action.java"));
-        int check = action.indexOf("ApCacheLookupParameterResolver.mayReadPatient(");
+        String controller = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/java/io/github/carlos_emr/carlos/eform/web/ApConfigLookupController.java"));
+        int check = controller.indexOf("ApCacheLookupParameterResolver.mayReadPatient(");
         assertThat(check)
                 .isPositive()
-                .isLessThan(action.indexOf("request.getParameterValues(\"key\")"))
-                .isLessThan(action.indexOf("lookupService.lookup("));
-        assertThat(action.indexOf("resolveDemographicNo(request)")).isLessThan(action.lastIndexOf("ApCacheLookupParameterResolver.mayReadPatient("));
-        assertThat(action.split("resolveDemographicNo\\(request\\)", -1)).hasSize(2);
+                .isLessThan(controller.indexOf("request.getParameterValues(\"key\")"))
+                .isLessThan(controller.indexOf("lookupService.lookup("));
+        assertThat(controller.indexOf("resolveDemographicNo(request, eFormDataDao)")).isLessThan(controller.lastIndexOf("ApCacheLookupParameterResolver.mayReadPatient("));
+        assertThat(controller.split("resolveDemographicNo\\(request, eFormDataDao\\)", -1)).hasSize(2);
 
         String page = java.nio.file.Files.readString(
                 java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp"));

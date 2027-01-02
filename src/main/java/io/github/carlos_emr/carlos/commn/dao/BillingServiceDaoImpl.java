@@ -145,12 +145,6 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
         return rows.stream().map(row -> new CodeDescription(legacyText(row[0]), legacyText(row[1]))).toList();
     }
 
-    @Override
-    public String findFirstPrice(String serviceCode) {
-        List<?> rows = entityManager.createNativeQuery("SELECT value FROM billingservice WHERE service_code=?1")
-                .setParameter(1, serviceCode).setMaxResults(1).getResultList();
-        return rows.isEmpty() ? null : legacyText(rows.get(0));
-    }
     static public final String BC = "BC";
 
     public BillingServiceDaoImpl() {
@@ -499,15 +493,12 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
         }
     }
 
-
-    public List<BillingService> findBillingCodesByFontStyle(Integer styleId) {
-        String sql = "select bs from BillingService bs where bs.displayStyle = ?1";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, styleId);
-
-        return query.getResultList();
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true)
+    @Override
+    public void clearDisplayStyle(Integer styleId) {
+        entityManager.createQuery("update BillingService bs set bs.displayStyle = null where bs.displayStyle = ?1")
+                .setParameter(1, styleId).executeUpdate();
     }
-
 
     public List<BillingService> findByRegionGroupAndType(String billRegion, String serviceGroup, String serviceType) {
         Query query = entityManager.createQuery("SELECT b FROM BillingService b, CtlBillingService c" +

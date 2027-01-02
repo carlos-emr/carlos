@@ -111,8 +111,10 @@ src/test/
 │   │   ├── mocks/             # Mock implementations
 │   │   │   └── MockSecurityInfoManager.java
 │   │   ├── support/           # Shared test support
+│   │   ├── web/               # JspRenderServer, which draws a JSP for a test
 │   │   ├── examples/          # Example tests
 │   │   └── simple/            # Framework validation tests
+│   ├── app/mvc/               # Page servlet and its tools: PageServletFixture, PageRoutes, PageTomcat
 │   └── <domain>/              # Per-domain tests, mirroring the main tree
 │       └── tickler/
 │           ├── dao/           # Split by operation type
@@ -144,6 +146,10 @@ src/test/
 - Mock SpringUtils and dependencies
 - Test logic in isolation
 - File naming: `*UnitTest.java`
+
+#### Tests of Web Pages
+[Testing a page](../web-pages.md#testing-a-page) shows the tools and what each is for. `PageControllerExampleTest` is an
+example to copy.
 
 ## Key Components
 

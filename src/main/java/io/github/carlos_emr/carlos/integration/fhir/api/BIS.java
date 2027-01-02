@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.integration.fhir.api;
 import io.github.carlos_emr.carlos.integration.fhir.model.Patient;
 import org.hl7.fhir.dstu3.model.Attachment;
 import org.hl7.fhir.dstu3.model.Organization;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.integration.fhir.builder.FhirCommunicationBuilder;
 import io.github.carlos_emr.carlos.integration.fhir.manager.OscarFhirConfigurationManager;
@@ -46,12 +47,14 @@ public class BIS {
     private static final Object BUILDER_LOCK = new Object();
     private static Settings settings = new Settings(FhirDestination.DHIR, Region.ON);
 
-    public static FhirCommunicationBuilder getFhirCommunicationBuilder(LoggedInInfo loggedInInfo, int demographicNo, String wbData, String wbCsdData, String arData, Clinic clinic) {
+    public static FhirCommunicationBuilder getFhirCommunicationBuilder(LoggedInInfo loggedInInfo, int demographicNo,
+            String wbData, String wbCsdData, String arData, Clinic clinic,
+            OscarFhirResourceManager resourceManager, ClinicDAO clinicDao) {
         synchronized (BUILDER_LOCK) {
 
-            OscarFhirConfigurationManager configurationManager = new OscarFhirConfigurationManager(loggedInInfo, settings);
+            OscarFhirConfigurationManager configurationManager = new OscarFhirConfigurationManager(loggedInInfo, settings, clinicDao);
 
-            Patient patient = OscarFhirResourceManager.getPatientByDemographicNumber(configurationManager, demographicNo);
+            Patient patient = resourceManager.getPatientByDemographicNumber(configurationManager, demographicNo);
 
             // Practitioner
             //Practitioner practitioner = new Practitioner(providers, configurationManager);

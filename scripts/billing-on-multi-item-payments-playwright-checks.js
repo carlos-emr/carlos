@@ -11,6 +11,7 @@ const {seedOwnedBill,openHistory,historyRow,openCorrection,captureNativeInvoiceC
 const graph=require('./lib/pdf-graph');
 const q=h.sqlString,NAME='billing-on-multi-item-payments',ROUTE='/billing/CA/ON/billingON3rdPayments';
 const money=cents=>Math.floor(cents/100)+'.'+String(cents%100).padStart(2,'0');
+const itemRows=page=>page.locator('#editPayment input[name="itemId"]');
 const FEES=[1123,2457,3809],STAGES=[[321,543,0],[802,400,0],[0,1514,3809]];
 
 /** Exact displayed decimal fields, with literal regexes and bounded currency syntax. */
@@ -84,14 +85,12 @@ async function workflow(s) {
     const page=await s.popup(correction,correction.locator('#thirdPartyPymnt a',{hasText:'Payments List'}),'multi-item-payments');
     await page.locator('#editPayment').waitFor();
     h.assert(await page.locator('#editPayment input[name="billingNo"]').inputValue()===bill.headerId,'Payment form names another invoice');
-    h.assert(await page.locator('#editPayment input[name="size"]').inputValue()==='3','Payment form does not contain exactly three lines');
+    h.assert(await itemRows(page).count()===3,'Payment form does not contain exactly three lines');
     return {page,correction};
   }
   async function verifyRows(page) {
     for(let i=0;i<3;i++) {
-      const index=await page.locator(`input[value="${items[i]}"][name^="itemId"]`).getAttribute('name');
-      h.assert(/^itemId\d+$/.test(index),'Native payment row has no stable item identity');
-      const row=page.locator(`input[name="${index}"]`).locator('xpath=ancestor::tr[1]');
+      const row=page.locator(`#editPayment input[name="itemId"][value="${items[i]}"]`).locator('xpath=ancestor::tr[1]');
       const text=(await row.innerText()).replace(/\s+/g,' ');
       const [actualPaid,actualBalance]=paymentRowAmounts(text);
       h.assert(text.includes(codes[i])&&text.includes('$'+money(FEES[i]))&&actualPaid===money(paid[i])&&actualBalance===money(FEES[i]-paid[i]),'Native row has wrong code, fee, paid or balance: item '+i);
@@ -116,13 +115,13 @@ async function workflow(s) {
   for(let stage=0;stage<STAGES.length;stage++)await s.step('allocation '+(stage+1)+': exact per-line payments, balances, details, history, invoice and PDF',async()=>{
     const {page,correction}=await openPayments();await verifyRows(page);
     for(let i=0;i<3;i++) {
-      const input=page.locator(`input[value="${items[i]}"][name^="itemId"]`),index=(await input.getAttribute('name')).slice('itemId'.length);
+      const index=await itemRows(page).evaluateAll((rows,id)=>rows.findIndex(row=>row.value===id),items[i]);
       await page.locator('#sel'+index).selectOption('payment');await page.locator('#payment'+index).fill(money(STAGES[stage][i]));await page.locator('#payment'+index).dispatchEvent('change');
     }
     await page.locator('#editPayment input[name="paymentType"]').first().check();
     let response;
     const dialogs=await h.withExpectedDialogs(page,async()=>{
-      [response]=await settleOperations([awaitResponse(s.context,ROUTE),page.waitForEvent('load'),page.locator('#saveBtn').click()]);
+      [response]=await settleOperations([awaitResponse(s.context,ROUTE+'Save'),page.waitForEvent('load'),page.locator('#saveBtn').click()]);
     });
     h.assert(response.status()===200&&dialogs.length===1&&dialogs[0].text==='Save payments successfully!','Native multi-item save did not truthfully confirm once');
     for(let i=0;i<3;i++)paid[i]+=STAGES[stage][i];
@@ -141,7 +140,7 @@ async function workflow(s) {
     h.assert(sql.value(`SELECT CONCAT_WS('|',status,total,paid) FROM billing_on_cheader1 WHERE id=${bill.headerId}`)==='P|73.89|'+totalPaid,'One paid line incorrectly settled the invoice or header paid is wrong');
     h.assert(sql.value(`SELECT value FROM billing_on_ext WHERE billing_no=${bill.headerId} AND key_val='payment' AND status='1' ORDER BY id DESC LIMIT 1`)===totalPaid,'Header payment extension does not reconcile');
     await page.locator('#editPayment').waitFor();await verifyRows(page);
-    const before=snapshot(bill.headerId),link=page.locator(`a[href*="onViewPayment('${parent[0]}')"],a[href*="method=viewPayment_ext"][href$="billPaymentId=${parent[0]}"]`);
+    const before=snapshot(bill.headerId),link=page.locator(`a[href*="onViewPayment('${parent[0]}')"]`);
     const details=await s.popup(page,link,'multi-item-payment-details');await details.getByText('View payment details:',{exact:true}).waitFor();
     const rows=await details.locator('table').first().locator('tr').allTextContents();h.assert(rows.length===expected.length+1,'Payment details show extra/missing item allocations');
     for(const row of expected) {

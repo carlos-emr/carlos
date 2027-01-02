@@ -11,6 +11,7 @@
  */
 const h = require('./playwright-harness');
 const { openMasterRecord } = require('../master-record-tabs-playwright-checks');
+const { isNotePost } = require('./chart-note-addresses');
 
 /**
  * Log a second session of the shared test login in (its own browser context, strict page wiring)
@@ -113,8 +114,7 @@ function gateLockReports() {
   const gate = window.__carlosLockReports = { inFlight: 0, stopped: false, withheld: 0 };
   const send = CarlosAjax.request;
   CarlosAjax.request = function (url, options) {
-    const body = options && typeof options.postBody === 'string' ? options.postBody : '';
-    if (new URLSearchParams(body).get('method') !== 'renewNoteLock') return send.apply(this, arguments);
+    if (!new URL(url, location.href).pathname.endsWith('/CaseManagementEntryRenewNoteLock')) return send.apply(this, arguments);
     if (gate.stopped) {
       // A heartbeat answered after the window "slept": its continuation must not renew the lock.
       gate.withheld += 1;
@@ -147,8 +147,7 @@ function watchLockReports(chart) {
   gated.catch(() => {}); // stop() awaits it and reports the failure there
   // A backstop for a post the page sent before the gate was in place.
   const pending = new Set();
-  const isRenewal = request => request.method() === 'POST' && h.pathOnly(request.url()).endsWith('/CaseManagementEntry')
-    && new URLSearchParams(request.postData() || '').get('method') === 'renewNoteLock';
+  const isRenewal = request => isNotePost(request, 'renewNoteLock');
   chart.on('request', request => { if (isRenewal(request)) pending.add(request); });
   const settled = request => pending.delete(request);
   chart.on('requestfinished', settled);

@@ -18,7 +18,6 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsMedicationNative
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException;
 import io.github.carlos_emr.carlos.utility.CdsImportKeys;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.commons.lang3.StringUtils;
 
@@ -74,24 +73,46 @@ public final class CdsImportedDispenseUnitResolver {
         return states.getOrDefault(drug.getId(), needsEvidence(drug) ? State.UNCONFIRMED : State.CONFIRMED);
     }
 
-    public static CdsImportedDispenseUnitResolver resolve(Collection<Drug> drugs) {
-        return resolve(
-                drugs,
-                (patient, targets, rows) ->
-                        SpringUtils.getBean(CdsImportPreparationDao.class)
-                                .forEachMedicationReceipt(patient, targets, rows),
-                () ->
-                        SpringUtils.getBean(CdsImportConfigurationService.class)
-                                .nativeBaselineKeys());
-    }
-
     /**
      * Includes archived CDS origins of native renewals. Walk each affected patient's orders in
      * ID order, using creation and archive transitions across the full chart to identify the
      * selected rows' predecessors.
+     *
+     * @param orders        Collection of selected {@link Drug} orders to inspect
+     * @param patientHistory IntFunction returning all chart orders for a patient id
+     * @param preparations  CdsImportPreparationDao providing sealed medication receipts
+     * @param configuration CdsImportConfigurationService providing baseline verification keys
+     * @return CdsImportedDispenseUnitResolver resolved dispensing-unit states
      */
     public static CdsImportedDispenseUnitResolver resolveWithHistory(
-            Collection<Drug> orders, IntFunction<List<Drug>> patientHistory) {
+            Collection<Drug> orders,
+            IntFunction<List<Drug>> patientHistory,
+            CdsImportPreparationDao preparations,
+            CdsImportConfigurationService configuration) {
+        return resolveWithHistory(
+                orders,
+                patientHistory,
+                (patient, targets, rows) ->
+                        preparations.forEachMedicationReceipt(patient, targets, rows),
+                () -> configuration.nativeBaselineKeys());
+    }
+
+    /**
+     * Includes archived CDS origins of native renewals using caller-supplied lazy receipt and key
+     * providers. Walk each affected patient's orders in ID order, using creation and archive
+     * transitions across the full chart to identify the selected rows' predecessors.
+     *
+     * @param orders        Collection of selected {@link Drug} orders to inspect
+     * @param patientHistory IntFunction returning all chart orders for a patient id
+     * @param read          ReceiptReader invoked only when an order requires import evidence
+     * @param keys          Supplier invoked only when a receipt contains a sealed baseline
+     * @return CdsImportedDispenseUnitResolver resolved dispensing-unit states
+     */
+    public static CdsImportedDispenseUnitResolver resolveWithHistory(
+            Collection<Drug> orders,
+            IntFunction<List<Drug>> patientHistory,
+            ReceiptReader read,
+            Supplier<CdsNativeBaselineKeys> keys) {
         Map<Integer, Map<Integer, Drug>> selected = new HashMap<>();
         for (Drug order : orders) {
             if (order.getCdsCurrentness() == null && order.getId() != null && order.getDemographicId() != null
@@ -119,7 +140,7 @@ public final class CdsImportedDispenseUnitResolver {
         });
         var candidates = new ArrayList<>(orders);
         origins.values().forEach(origin -> candidates.addAll(origin.sources()));
-        var evidence = resolve(candidates);
+        var evidence = resolve(candidates, read, keys);
         origins.forEach((id, origin) -> evidence.states.put(id, renewalState(origin, evidence::state)));
         return evidence;
     }
@@ -159,8 +180,9 @@ public final class CdsImportedDispenseUnitResolver {
         return State.CONFIRMED;
     }
 
+    /** Reads sealed medication receipts for one patient's target drug references. */
     @FunctionalInterface
-    interface ReceiptReader {
+    public interface ReceiptReader {
         void read(int patient, Set<String> targets, Consumer<MedicationReceipt> rows);
     }
 

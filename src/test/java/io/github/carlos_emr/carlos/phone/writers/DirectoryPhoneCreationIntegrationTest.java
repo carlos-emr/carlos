@@ -16,12 +16,13 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
-import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.Site;
-import io.github.carlos_emr.carlos.commn.web.SitesManage2Action;
+import io.github.carlos_emr.carlos.commn.service.SitePersister;
+import io.github.carlos_emr.carlos.commn.web.SiteForm;
+import io.github.carlos_emr.carlos.commn.web.SitesManageController;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
@@ -29,7 +30,6 @@ import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -38,12 +38,14 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.ui.ExtendedModelMap;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /** Execute the actual new-row actions without an enclosing test transaction. */
 @Tag("integration")
@@ -115,8 +117,6 @@ class DirectoryPhoneCreationIntegrationTest extends CarlosTestBase {
 
     private void submit(String table, String name, PhoneOriginalDao archive) throws Exception {
         var req = new MockHttpServletRequest("POST", "/");
-        var res = new MockHttpServletResponse();
-        req.setParameter("method", "save");
         var actor = mock(LoggedInInfo.class);
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(actor), anyString(), eq("w"), (String) isNull())).thenReturn(true);
@@ -129,6 +129,7 @@ class DirectoryPhoneCreationIntegrationTest extends CarlosTestBase {
         Map<Class<?>, Object> beans = new HashMap<>();
         beans.put(SecurityInfoManager.class, security);
         beans.put(SiteDao.class, sites);
+        beans.put(SitePersister.class, new SitePersister(sites, archive, transactions));
         beans.put(ProviderSiteDao.class, applicationContext.getBean(ProviderSiteDao.class));
         beans.put(ProviderDao.class, applicationContext.getBean(ProviderDao.class));
         beans.put(PlatformTransactionManager.class, transactions);
@@ -138,23 +139,17 @@ class DirectoryPhoneCreationIntegrationTest extends CarlosTestBase {
         var programWrites = mock(ProgramManager.class);
         doAnswer(i -> { programs.saveProgram(i.getArgument(0)); return null; }).when(programWrites).saveProgram(any());
         beans.put(ProgramManager.class, programWrites);
-        try (var spring = mockStatic(SpringUtils.class); var servlet = mockStatic(ServletActionContext.class);
-                var session = mockStatic(LoggedInInfo.class); var audit = mockStatic(LogAction.class);
-                var cache = mockStatic(ProgramAccessCache.class)) {
+        try (var spring = mockStatic(SpringUtils.class); var session = mockStatic(LoggedInInfo.class);
+                var audit = mockStatic(LogAction.class)) {
             spring.when(() -> SpringUtils.getBean(any(Class.class))).thenAnswer(i -> beans.computeIfAbsent(
                     i.getArgument(0, Class.class), k -> mock(k)));
-            servlet.when(ServletActionContext::getRequest).thenReturn(req);
-            servlet.when(ServletActionContext::getResponse).thenReturn(res);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(req)).thenReturn(actor);
-            var site = new Site();
-            site.setName(name);
-            site.setShortName(name.substring(0, 10));
-            site.setBgColor("#aabbcc");
-            site.setStatus((byte) 1);
-            req.setParameter("site.phone", TYPED);
-            var action = new SitesManage2Action();
-            action.setSite(site);
-            assertThat(action.execute()).isEqualTo("list");
+            req.setParameter("phone", TYPED);
+            var form = new SiteForm(null, name, name.substring(0, 10), "#aabbcc", 1, TYPED, null, null, null, null, null,
+                    null, null);
+            assertThat(newController(SitesManageController.class).save(
+                    form, PageRequests.noProblems(), PageRequests.messages(), req, new ExtendedModelMap()))
+                    .isEqualTo("redirect:/admin/ManageSites");
         }
     }
 }

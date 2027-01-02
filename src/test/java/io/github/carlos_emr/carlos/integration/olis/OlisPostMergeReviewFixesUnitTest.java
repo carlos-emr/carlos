@@ -234,7 +234,7 @@ class OlisPostMergeReviewFixesUnitTest {
         state.setLastPollTimestamp(T0);
 
         when(stateDao.findEnabledTargets()).thenReturn(List.of(state));
-        when(stateDao.find(42L)).thenReturn(state);
+        when(stateDao.findForUpdate(42L)).thenReturn(state);
         when(stateDao.saveOrUpdate(any())).thenAnswer(inv -> inv.getArgument(0));
         when(lockDao.tryAcquireLease(any(), any(), any(), any(), any())).thenReturn(true);
         when(lockDao.renewLease(any(), any(), any(), any(), any())).thenReturn(true);

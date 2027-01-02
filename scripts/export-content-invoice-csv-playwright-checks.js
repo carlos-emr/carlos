@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Ontario Invoice Reports: the CONTENT of Export to CSV and Export to Excel, row by row.
- * User path: Schedule ▸ Administration ▸ Billing ▸ Invoice Reports (ViewBillStatus ▸ ViewBillingONStatus in the
+ * User path: Schedule ▸ Administration ▸ Billing ▸ Invoice Reports (ViewBillingONStatus in the
  * #dynamic-content iframe) ▸ Create Report ▸ Export to CSV / Export to Excel (js/table-export.js builds both
  * files in the browser from the report table).
  * gap-billing-invoice-report-filters only proves the invoice numbers occur somewhere in the CSV.
@@ -70,7 +70,7 @@ async function workflow(s) {
   const ids = [one.id, two.id, three.id];
 
   const admin = await openAdministration(s);
-  const frame = await openAdminFrame(admin, '/billing/CA/ON/ViewBillStatus', 'form[name="serviceform"]');
+  const frame = await openAdminFrame(admin, '/billing/CA/ON/ViewBillingONStatus', 'form[name="serviceform"]');
   const form = 'form[name="serviceform"]';
   let table;
 

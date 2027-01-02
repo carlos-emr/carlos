@@ -90,11 +90,11 @@ class CaseManagementPrintAllergiesUnitTest extends CarlosUnitTestBase {
     private void printAndVerify(List<Allergy> stored, List<Allergy> expected,
                                 boolean includeAllergies, boolean allNotes) throws Exception {
         AllergyDao dao = createAndRegisterMock(AllergyDao.class);
-        createAndRegisterMock(CaseManagementManager.class);
+        CaseManagementManager caseManagementManager = createAndRegisterMock(CaseManagementManager.class);
         createAndRegisterMock(NoteService.class);
         createAndRegisterMock(ProgramManager2.class);
         createAndRegisterMock(ProgramManager.class);
-        createAndRegisterMock(PreventionManager.class);
+        PreventionManager preventionManager = createAndRegisterMock(PreventionManager.class);
         CarlosProperties properties = mock(CarlosProperties.class);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
@@ -109,7 +109,9 @@ class CaseManagementPrintAllergiesUnitTest extends CarlosUnitTestBase {
              var pdfs = mockConstruction(CaseManagementPrintPdf.class);
              var _ = mockStatic(ConcatPDF.class)) {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
-            new CaseManagementPrint().doPrint(loggedInInfo, PATIENT, allNotes, new String[0],
+            new CaseManagementPrint(new CaseManagementPrint.Collaborators(
+                    caseManagementManager, preventionManager, dao, null, null, null, java.util.Map.of(),
+                    () -> null, () -> null, () -> null)).doPrint(loggedInInfo, PATIENT, allNotes, new String[0],
                     false, false, false, false, includeAllergies, false, null, null,
                     request, new ByteArrayOutputStream());
             assertThat(pdfs.constructed()).hasSize(1);

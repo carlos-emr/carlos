@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddEFormController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 184,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 92.5925925925926,
+    "sourceBlob": "22d808ea9310d37b21c91d74283b672bd47f1429"
+  },
+  "evidenceSha256": "1773d50c290c5d777215b03052eb1ada43d1f71421f2ea8f08b6c5575be1b1d2"
+}

@@ -119,14 +119,6 @@ if (window.enableGlobalBarcodeSearch) {
     })();
 }
 
-function checkdbstatus() {
-    if (document.titlesearch.search_mode.value === 'search_band_number') {
-        document.titlesearch.dboperation.value = 'search_status_id';
-    } else {
-        document.titlesearch.dboperation.value = 'search_titlename';
-    }
-}
-
 function searchInactive() {
     document.titlesearch.ptstatus.value = "inactive";
     if (checkTypeIn()) document.titlesearch.submit();

@@ -88,7 +88,7 @@ public final class CdsExportRetainedPharmacyReconciler {
         if (binding.projected()) {
             var link = rows.get("demographicPharmacy/" + binding.association().id()); var pharmacy = rows.get("pharmacyInfo/" + binding.pharmacy().id());
             if (link == null || pharmacy == null || !binding.pharmacy().id().equals(link.fields().get("pharmacyID"))) blockers.add("ORIGINAL_PREFERRED_PHARMACY_MISSING_OR_REPLACED");
-            // The Rx screen removed the imported preference (status 0, RxManagePharmacy2Action
+            // The Rx screen removed the imported preference (status 0, RxPharmacyController
             // unlink) or made another pharmacy the first preference (the imported link is ranked
             // lower): PreferredPharmacy is the chart's current rank-one pharmacy, or none, as on any
             // chart. The native mapper decides the imported link and pharmacy like every other

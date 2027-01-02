@@ -35,11 +35,11 @@
            group and site selectors, clinic messages and the notice area. The appointments are
            never in this page: js/schedule-workspace/workspace-calendar.js loads them from
            /schedule/workspace/events and draws them with DOM nodes and textContent only.
-  Request attribute: schedulePage, a ScheduleWorkspaceViewModel (ViewScheduleWorkspace2Action).
+  Request attribute: schedulePage, a ScheduleWorkspaceViewModel (ViewScheduleWorkspaceController).
   Words: schedulePage.labels, by message key. The server reads them as plain text, because several
          translations of the legacy keys carry <u> access-key markup or character references that
          this page would otherwise show literally once encoded.
-  Policy: ViewScheduleWorkspace2Action sends "script-src 'self' 'nonce-..'; script-src-attr 'none';
+  Policy: ViewScheduleWorkspaceController sends "script-src 'self' 'nonce-..'; script-src-attr 'none';
           style-src-elem 'self'; connect-src 'self'". So this page has no scriptlet, no inline script,
           no inline event handler, no style element and no javascript: address, and every script
           and stylesheet it links is pinned by scripts/schedule-workspace-integrity.js (run it with
@@ -52,6 +52,7 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <c:set var="swPageTitle" value="${schedulePage.labels['provider.appointmentProviderAdminDay.title']}"/>
 <c:set var="swTitle" value="${schedulePage.labels['schedule.workspace.title']}"/>
 <c:set var="swOpenLegacy" value="${schedulePage.labels['schedule.workspace.openLegacy']}"/>
@@ -125,9 +126,9 @@
 <c:set var="mainMenuScheduleRoot" value="${true}" scope="request"/>
 <jsp:include page="/WEB-INF/jsp/provider/mainMenu.jsp"/>
 
-<c:if test="${not empty sessionScope.expired_days}">
+<c:if test="${not empty schedulePage.expiredDays}">
     <fmt:message key="provider.changePassword.msgAccountExpiringWithDays" var="swPasswordExpiring">
-        <fmt:param value="${sessionScope.expired_days}"/>
+        <fmt:param value="${carlos:forHtmlAttribute(schedulePage.expiredDays)}"/>
     </fmt:message>
     <div id="password-expiry-warning" class="alert alert-warning d-flex align-items-center justify-content-between gap-2 m-2 noprint" role="alert">
         <span><carlos:encode value="${swPasswordExpiring}"/></span>

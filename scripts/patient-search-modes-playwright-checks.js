@@ -361,7 +361,7 @@ async function shownDemographicNumbers(page) {
   // The row's link TEXT is the patient's own number; its onclick carries the
   // HEAD record instead when the patient was merged, so the text is the honest
   // reading of "which patient is this row".
-  const texts = await page.locator('a[title="Master Demographic File"]').allTextContents();
+  const texts = await page.locator('a[title="Master Demographic File"], button[title="Master Demographic File"]').allTextContents();
   return texts.map((text) => text.trim()).filter((text) => /^\d+$/.test(text)).sort();
 }
 

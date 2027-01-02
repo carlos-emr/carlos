@@ -11,6 +11,9 @@ test('fax cancellation, cross-session, replay and cleanup probes use the newly s
   const start = source.indexOf('const form = overrides =>', helper);
   const end = source.indexOf('const readCsrfToken =', start);
   assert.ok(helper >= 0 && start > helper && end > start);
+  assert.match(source.slice(helper, start), /const cancelAddress = appUrl\('\/fax\/CancelFax'\);/);
+  const probes = [...source.slice(end).matchAll(/request\.post\((\w+), \{ form: form\(/g)].map(probe => probe[1]);
+  assert.ok(probes.length >= 3 && probes.every(address => address === 'cancelAddress'), probes.join());
   // Execute the actual request builder with different opened and newly prepared IDs.
   const form = vm.runInNewContext(`${source.slice(start, end)}; form`, {
     fdid: '101', previewTransactionId: '202', demographicNo: '1',
@@ -19,7 +22,7 @@ test('fax cancellation, cross-session, replay and cleanup probes use the newly s
   for (const overrides of [{}, { demographicNo: '2' }, { 'CSRF-TOKEN': 'other-session-token' }, {}]) {
     const request = form(overrides);
     assert.equal(request.transactionId, '202');
-    assert.equal(request.method, 'cancel');
+    assert.equal('method' in request, false); // the address names the operation
     assert.equal(request.transactionType, 'EFORM');
     assert.equal(request.faxFilePath, '/tmp/carlos-temp/owned.pdf');
     assert.equal(request.demographicNo, overrides.demographicNo || '1');

@@ -117,7 +117,6 @@ class ChartNotesFilterPanelJspIntegrationTest {
     private static Document render(String language) throws Exception {
         return server.request(CHART_NOTES)
                 .header("Accept-Language", language)
-                .parameter("method", "edit")
                 .parameter("demographicNo", PATIENT)
                 .parameter("providerNo", PROVIDER)
                 .render(ChartNotesFilterPanelJspIntegrationTest::openChart)
@@ -144,6 +143,9 @@ class ChartNotesFilterPanelJspIntegrationTest {
         request.setAttribute("demoName", "FAKE, Patient");
         request.setAttribute("newNote", "false");
         request.setAttribute("noteId", "502");
+        request.setAttribute("page", ChartNotesViewModel.assemble(
+                request, login, PATIENT, new ChartNotesPatient(Integer.parseInt(PATIENT), null, null),
+                null, null, null, null, null));
         WebApplicationContext web = mock(WebApplicationContext.class);
         when(web.getBean(CaseManagementManager.class)).thenReturn(mock(CaseManagementManager.class));
         request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, web);

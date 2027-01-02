@@ -55,6 +55,20 @@ class PathnetResultsDataUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(Hl7PidDao.class);
     }
 
+    private PathnetResultsData newPathnetResultsData() {
+        return new PathnetResultsData(
+                org.mockito.Mockito.mock(ConsultDocsDao.class),
+                org.mockito.Mockito.mock(ConsultResponseDocDao.class),
+                org.mockito.Mockito.mock(Hl7MessageDao.class),
+                dao,
+                org.mockito.Mockito.mock(Hl7ObrDao.class),
+                hl7ObxDao,
+                org.mockito.Mockito.mock(Hl7OrcDao.class),
+                org.mockito.Mockito.mock(Hl7PidDao.class),
+                org.mockito.Mockito.mock(EFormDocsDao.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class));
+    }
+
     static Stream<Arguments> statusesAndRoutes() {
         return Stream.of("provider", "patient", "lab").flatMap(route ->
                 Stream.of("F", "P", "C", "", "007", (String) null)
@@ -92,7 +106,7 @@ class PathnetResultsDataUnitTest extends CarlosUnitTestBase {
                     .thenReturn(List.of(projected));
         }
 
-        List<LabResultData> results = new PathnetResultsData()
+        List<LabResultData> results = newPathnetResultsData()
                 .populatePathnetResultsData("999998", demographic, null, null, null, null, labNo);
 
         assertThat(results).hasSize(1);
@@ -109,7 +123,7 @@ class PathnetResultsDataUnitTest extends CarlosUnitTestBase {
         when(hl7ObxDao.findByMessageIdAndAbnormalFlags(eq(9001), anyList()))
                 .thenReturn(List.<Object[]>of(new Object[]{"LL"}));
 
-        int count = new PathnetResultsData().findPathnetAdnormalResults("9001");
+        int count = newPathnetResultsData().findPathnetAdnormalResults("9001");
 
         assertThat(count).isEqualTo(1);
         verify(hl7ObxDao).findByMessageIdAndAbnormalFlags(9001, List.of("A", "AA", "H", "HH", "L", "LL", "<", ">"));

@@ -40,8 +40,10 @@ async function openAdmin(schedule, context, recorder, label) {
 async function openItem(admin, route, ready) {
   const link = admin.locator(`#adminNav a[rel$="/admin/${route}"]`).first();
   await revealAuditLink(admin, link, TIMEOUT);
+  // The shell puts a new iframe in place of the old one some time after the click. The old one is not the answer.
+  await admin.locator('#dynamic-content iframe').evaluateAll(frames => frames.forEach(frame => { frame.dataset.before = 'true'; }));
   await link.click();
-  const iframe = admin.locator('#dynamic-content iframe').first();
+  const iframe = admin.locator('#dynamic-content iframe:not([data-before])').first();
   await iframe.waitFor();
   const frame = await (await iframe.elementHandle()).contentFrame();
   h.assert(frame, `The ${route} iframe did not load`);
@@ -71,7 +73,7 @@ async function workflow(s) {
   const fixture = throwawayLoginFixture({ sql, marker, provider: s.provider, testUser: config.testUser });
   s.cleanup(() => fixture.cleanup());
   const owned = `%${role}%`;
-  // The GET ProviderAddRole probe names this role; a wrongly accepted GET would create it.
+  // The GET ProviderAddRoleAdd probe names this role; a wrongly accepted GET would create it.
   const roles = `${R},${h.sqlString(`${role}-GET`)},${h.sqlString(`${role}-read`)}`;
   s.cleanup(() => {
     sql.execute([
@@ -161,7 +163,7 @@ async function workflow(s) {
     const before = frame.url();
     await frame.locator('#role_name').fill('Z');
     const dialogs = await h.withExpectedDialogs(admin, async () => {
-      await frame.locator('[name="submit"][value="Search"]').click();
+      await frame.locator('button.search-role').click();
     });
     h.assert(dialogs.length === 1 && /must type/i.test(dialogs[0].text), 'The short role name raised no validation alert');
     h.assert(frame.url() === before, 'The refused search still submitted');
@@ -169,10 +171,10 @@ async function workflow(s) {
   let roleNo;
   await s.step('searching the new name offers it as NEW and the confirmed Save creates exactly one role', async () => {
     await frame.locator('#role_name').fill(role);
-    await submitIn(admin, frame, frame.locator('[name="submit"][value="Search"]'));
+    await submitIn(admin, frame, frame.locator('button.search-role'));
     h.assert(/It is a NEW role/.test(await frame.locator('span.alert').innerText()), 'The search did not offer the name as a new role');
     const dialogs = await h.withExpectedDialogs(admin, () =>
-      submitIn(admin, frame, frame.locator('[name="submit"][value="Save"]')));
+      submitIn(admin, frame, frame.locator('button.save-role')));
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Save did not ask for confirmation exactly once');
     h.assert((await frame.locator('span.alert').innerText()).includes(`${role} is added.`), 'Save did not confirm the new role');
     h.assert(sql.value(`SELECT CONCAT(COUNT(*),'|',MAX(description)) FROM secRole WHERE role_name=${R}`) === `1|${role}`,
@@ -182,9 +184,10 @@ async function workflow(s) {
   });
   await s.step('searching the saved name again offers it for editing, not as a duplicate', async () => {
     await frame.locator('#role_name').fill(role);
-    await submitIn(admin, frame, frame.locator('[name="submit"][value="Search"]'));
+    await submitIn(admin, frame, frame.locator('button.search-role'));
     h.assert(/You can edit the role/.test(await frame.locator('span.alert').innerText())
-      && await frame.locator('input[name="action"]').inputValue() === `edit${role}`, 'The existing role was not offered for editing');
+      && await frame.locator('input[name="searchedName"]').inputValue() === role
+      && /ProviderAddRoleSave$/.test(await frame.locator('button.save-role').getAttribute('formaction')), 'The existing role was not offered for editing');
     h.assert(sql.value(`SELECT COUNT(*) FROM secRole WHERE role_name LIKE ${h.sqlString(owned)}`) === '1', 'Searching changed the role table');
   });
   await s.step(`Assign Role/Rights to Object grants the owned role ${OBJECT} read and lists it`, async () => {
@@ -200,7 +203,7 @@ async function workflow(s) {
     const row = frame.locator('#addtbl tbody tr').filter({ has: frame.locator(`input[name="object$${OBJECT}"]`) });
     await row.locator(`input[name="object$${OBJECT}"]`).check();
     await row.locator(`input[name="privilege$${OBJECT}$r"]`).check();
-    await submitIn(admin, frame, row.locator('input[name="submit"][value="Add"]'));
+    await submitIn(admin, frame, row.locator('input.add-privilege'));
     deferPageErrors(/onChangeSelect/, 'choosing a role in "Add Role Privilege For" raised an uncaught TypeError in onChangeSelect()');
     h.assert((await frame.locator('div.alert').first().innerText()).includes(`${role}/${OBJECT}/r is added.`), 'The grant was not confirmed');
     h.assert(JSON.stringify(grant()) === JSON.stringify([[OBJECT, 'r', '0', s.provider]]), 'The grant was not stored exactly as submitted');
@@ -226,7 +229,7 @@ async function workflow(s) {
         // A popup is relabelled to `label` in the same 'page' dispatch that wires it, before its
         // response arrives; an in-place navigation keeps the schedule's label until it commits.
         const forbidden = deferFailure(['role-throwaway-before', label], /\/administration(\?|$)/, 403, 'Schedule ▸ Administration is offered to a plain doctor '
-          + '(day-sheet gate includes _admin.flowsheet) but /administration answers 403 (ViewAdministrationIndex2Action omits it)');
+          + '(day-sheet gate includes _admin.flowsheet) but /administration answers 403 (AdministrationController omits it)');
         if (!forbidden) {
           await own.locator('#adminNav').waitFor({ state: 'attached', timeout: TIMEOUT });
           h.assert(await own.locator('#adminNav a[rel$="/admin/ProviderAddRole"]').count() === 0, 'A plain doctor was offered Add A Role');
@@ -252,7 +255,7 @@ async function workflow(s) {
     await submitIn(admin, frame, frame.locator('input[name="search"]').first());
     const row = frame.locator('tr').filter({ hasText: fixture.providerNo }).first();
     await row.locator('select[name="roleNew"]').selectOption(role);
-    await submitIn(admin, frame, row.locator('button[name="submit"][value="Add"]'));
+    await submitIn(admin, frame, row.locator('button.add-role'));
     h.assert(sql.value(`SELECT GROUP_CONCAT(role_name ORDER BY role_name) FROM secUserRole WHERE provider_no=${throwaway}`) === `doctor,${role}`,
       'The throwaway does not hold exactly doctor and the owned role');
   });
@@ -263,17 +266,18 @@ async function workflow(s) {
       h.assert(await own.locator('#dynamic-content a[rel$="/admin/ProviderPrivilege"]').count() === 0,
         'Read access offered the Assign Role/Rights to Object card on the Administration home page');
       const page = await openItem(own, 'ProviderAddRole', 'input#role_name');
-      h.assert(await page.locator('[name="submit"][value="Search"]').isVisible(), 'Add A Role did not render its form');
+      h.assert(await page.locator('button.search-role').isVisible(), 'Add A Role did not render its form');
       await page.locator('#role_name').fill(role);
-      await submitIn(own, page, page.locator('[name="submit"][value="Search"]'));
-      h.assert(await page.locator('input[name="action"]').inputValue() === `edit${role}`,
+      await submitIn(own, page, page.locator('button.search-role'));
+      h.assert(/You can edit the role/.test(await page.locator('span.alert').innerText())
+        && await page.locator('#role_name').inputValue() === role,
         'The read-only role search did not find the saved role');
-      h.assert(await page.locator('[name="submit"][value="Save"]').count() === 0,
+      h.assert(await page.locator('button.save-role').count() === 0,
         'The read-only role search offered Save');
       const extra = `${role}-read`;
       const token = await page.locator('input[name="CSRF-TOKEN"]').first().inputValue();
-      const denied = await ctx.request.post(h.appUrl(config.baseUrl, '/admin/ProviderAddRole'), {
-        form: { submit: 'Save', action: `add${extra}`, role_name: extra, 'CSRF-TOKEN': token }, maxRedirects: 0 });
+      const denied = await ctx.request.post(h.appUrl(config.baseUrl, '/admin/ProviderAddRoleAdd'), {
+        form: { searchedName: extra, role_name: extra, 'CSRF-TOKEN': token }, maxRedirects: 0 });
       h.assert(denied.status() === 403, 'The read-only role Save was not refused');
       await denied.dispose();
       h.assert(sql.value(`SELECT COUNT(*) FROM secRole WHERE role_name=${h.sqlString(extra)}`) === '0',
@@ -287,7 +291,7 @@ async function workflow(s) {
     await frame.locator('input[name="keyword"]').first().fill(role);
     await submitIn(admin, frame, frame.locator('input[name="search"]'));
     const listed = frame.locator('#tblpp tbody tr').filter({ hasText: OBJECT });
-    await submitIn(admin, frame, listed.locator('input[name="submit"][value="Delete"]'));
+    await submitIn(admin, frame, listed.locator('input.delete-privilege'));
     h.assert((await frame.locator('div.alert').first().innerText()).includes(`${role}/${OBJECT}/r is deleted.`), 'The delete was not confirmed');
     h.assert(grant().length === 0, 'The grant is still stored');
     h.assert(sql.value(`SELECT COUNT(*) FROM recyclebin WHERE table_name='secObjPrivilege' AND keyword=${h.sqlString(`${role}|${OBJECT}`)}
@@ -304,14 +308,14 @@ async function workflow(s) {
     await submitIn(admin, frame, frame.locator('input[name="search"]').first());
     const row = frame.locator('tr').filter({ has: frame.locator(`input[name="roleOld"][value="${role}"]`) });
     h.assert(await row.count() === 1, 'The owned role assignment is not listed once');
-    await submitIn(admin, frame, row.locator('button[name="submit"][value="Delete"]'));
+    await submitIn(admin, frame, row.locator('button.delete-role'));
     h.assert(sql.value(`SELECT GROUP_CONCAT(role_name) FROM secUserRole WHERE provider_no=${throwaway}`) === 'doctor',
       'The owned role was not unassigned (or doctor went with it)');
   });
   // Each case gives a fresh role exactly these admin grants. Manage Flowsheets opens for read on
   // _admin, _admin.misc or _admin.flowsheet and offers its enable/disable form only to a writer
-  // (ManageFlowsheets2Action, issue #4623); Assign Role/Rights to Object opens for write on _admin or
-  // _admin.userAdmin (ProviderPrivilege2Action), but only _admin write may change its rows (#6860).
+  // (ManageFlowsheetsController, issue #4623); Assign Role/Rights to Object opens for write on _admin or
+  // _admin.userAdmin (RoleController#showPrivileges), but only _admin write may change its rows (#6860).
   // The mixed rows pin one-object-at-a-time checks: a combined oscarSec tag keeps ONE privilege per
   // role, so a read row could hide another's write.
   const grantCases = [
@@ -383,7 +387,7 @@ async function workflow(s) {
           if (!fullAdminWrite) {
             h.assert(await rights.locator('select[name="roleUserGroup"]').count() === 0,
               'A delegated user administrator was offered the Add privilege form');
-            h.assert(await rights.locator('input[name="buttonUpdate"], input[name="submit"][type="submit"]').count() === 0,
+            h.assert(await rights.locator('.update-privilege, .delete-privilege, .add-privilege').count() === 0,
               'A delegated user administrator was offered a privilege row Update or Delete');
           }
         } else {
@@ -407,7 +411,7 @@ async function workflow(s) {
   const restrictions = () => sql.rows(`SELECT providerNo FROM MyGroupAccessRestriction WHERE myGroupNo=${G} ORDER BY providerNo`).map(r => r[0]);
   async function accessControl(restrict) {
     frame = await openItem(admin, 'GroupNoAcl', 'select#chosen_group');
-    // Choosing a group re-renders the page for it (onChange submits method=setGroupNo).
+    // Choosing a group opens the page for it.
     await submitIn(admin, frame, () => frame.locator('select#chosen_group').selectOption(group));
     // The page offers only active providers (PMmodule ProviderDao.getActiveProviders: status 1, and a
     // provider number not starting with "-"). Not "exactly", in either direction: that list is cached for
@@ -439,8 +443,8 @@ async function workflow(s) {
     h.assert(await groupOption() === 1, 'The un-restricted group did not return to the day sheet');
   });
   await s.step('a GET carrying the Access Control save is refused with 405 and stores nothing', async () => {
-    const params = new URLSearchParams({ method: 'save', chosen_group: group, data: s.provider });
-    const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, `/admin/GroupNoAcl?${params}`), { maxRedirects: 0 });
+    const params = new URLSearchParams({ chosen_group: group, data: s.provider });
+    const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, `/admin/GroupNoAclSave?${params}`), { maxRedirects: 0 });
     h.assert(response.status() === 405, `A GET Access Control save answered ${response.status()}, not 405`);
     h.assert(restrictions().length === 0, 'A refused GET stored a restriction');
   });
@@ -448,7 +452,7 @@ async function workflow(s) {
     frame = await openItem(admin, 'FixRolesOnNotes', 'select[name="role_to"]');
     const option = frame.locator(`select[name="role_to"] option[value="${roleNo}"]`);
     h.assert(await option.count() === 1 && (await option.innerText()).trim() === role, 'The owned role is not offered as a target');
-    h.assert(await frame.locator('input[name="action"]').inputValue() === 'run', 'The page did not render its unsubmitted form');
+    h.assert(/\/admin\/FixRolesOnNotesRun$/.test(await frame.locator('form').getAttribute('action')), 'The page did not render its unsubmitted form');
   });
   await s.step('Fix notes refuses GET/HEAD and missing CSRF, then a protected POST repairs only the owned note', async () => {
     // This utility updates every zero-role note. Refuse to run if any pre-existing row could be affected.
@@ -483,14 +487,14 @@ async function workflow(s) {
     const currentRole = () => sql.value(`SELECT reporter_caisi_role FROM casemgmt_note WHERE note_id=${noteId}`);
     h.assert(sql.value("SELECT COUNT(*) FROM casemgmt_note WHERE reporter_caisi_role='0'") === '1'
       && currentRole() === '0', 'The repair would target anything other than the owned note');
-    const route = h.appUrl(config.baseUrl, '/admin/FixRolesOnNotes');
+    const route = h.appUrl(config.baseUrl, '/admin/FixRolesOnNotesRun');
     for (const method of ['GET', 'HEAD']) {
-      const response = await authenticatedProbe({context, config}, route, {method, params: {action: 'run', role_to: roleNo}, maxRedirects: 0});
+      const response = await authenticatedProbe({context, config}, route, {method, params: {role_to: roleNo}, maxRedirects: 0});
       h.assert(response.status() === 405 && response.headers().allow === 'POST', `${method} did not deliberately refuse repair`);
       await response.dispose();
       h.assert(currentRole() === '0' && others() === before, `${method} changed a note role`);
     }
-    const refused = await context.request.post(route, {form: {action: 'run', role_to: roleNo}, maxRedirects: 0});
+    const refused = await context.request.post(route, {form: {role_to: roleNo}, maxRedirects: 0});
     h.assert(refused.status() === 403, 'Repair without CSRF was not refused');
     await refused.dispose();
     h.assert(currentRole() === '0' && others() === before, 'A request without CSRF changed a note role');
@@ -502,24 +506,24 @@ async function workflow(s) {
     h.assert(JSON.stringify(untouchedRoles()) === untouchedBefore, 'The repair overwrote an empty or nonnumeric role');
   });
 
-  await s.step('ProviderAddRole and ProviderPrivilege refuse a GET save without writing', async () => {
+  await s.step('ProviderAddRoleAdd and ProviderPrivilegeAdd refuse a GET save without writing', async () => {
     const extra = `${role}-GET`;
-    const add = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/admin/ProviderAddRole'), {
-      params: { submit: 'Save', action: `add${extra}`, role_name: extra }, maxRedirects: 0 });
-    const privilege = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/admin/ProviderPrivilege'), {
-      params: { submit: 'Add', roleUserGroup: role, [`object$${OBJECT}`]: 'on', [`privilege$${OBJECT}$x`]: 'on', [`priority$${OBJECT}`]: '0' },
+    const add = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/admin/ProviderAddRoleAdd'), {
+      params: { searchedName: extra, role_name: extra }, maxRedirects: 0 });
+    const privilege = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/admin/ProviderPrivilegeAdd'), {
+      params: { roleUserGroup: role, [`object$${OBJECT}`]: 'on', [`privilege$${OBJECT}$x`]: 'on', [`priority$${OBJECT}`]: '0' },
       maxRedirects: 0 });
     h.assert(add.status() === 405 && privilege.status() === 405,
       `GET saves answered HTTP ${add.status()} / ${privilege.status()}, expected 405`);
     h.assert(sql.value(`SELECT COUNT(*) FROM secRole WHERE role_name=${h.sqlString(extra)}`) === '0' && grant().length === 0,
       'A refused GET wrote a role or grant');
   });
-  await s.step('Fix notes refuses a GET carrying its run action, and no deferred defect remains', async () => {
+  await s.step('Fix notes refuses a repair by GET, and no deferred defect remains', async () => {
     lastStepReached = true;
-    // role_to is deliberately not a number: were the GET to reach the UPDATE, parseInt fails first.
-    const response = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/admin/FixRolesOnNotes'), {
-      params: { action: 'run', role_to: 'not-a-role' }, maxRedirects: 0 });
-    if (response.status() !== 405) defects.push(`GET admin/FixRolesOnNotes?action=run answered HTTP ${response.status()}, expected 405`);
+    // role_to is deliberately not a number: were the GET to reach the repair, reading the number fails first.
+    const response = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/admin/FixRolesOnNotesRun'), {
+      params: { role_to: 'not-a-role' }, maxRedirects: 0 });
+    if (response.status() !== 405) defects.push(`GET admin/FixRolesOnNotesRun answered HTTP ${response.status()}, expected 405`);
     h.assert(defects.length === 0, `Application defects: ${defects.join('; ')}`);
   });
 }

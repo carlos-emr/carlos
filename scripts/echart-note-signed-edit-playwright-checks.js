@@ -26,8 +26,8 @@
  * echart-note-signed-edit -- editing a signed chart note and pressing Sign & Save stores the edit
  * as a new signed revision, whatever language the browser asks for (issue #4711).
  *
- * User path: Master Record ▸ E-Chart ▸ type a note ▸ Sign & Save (method=saveAndExit; the chart
- * closes) ▸ E-Chart again ▸ the signed note's Edit link (method=edit renders noteIssueList.jsp) ▸
+ * User path: Master Record ▸ E-Chart ▸ type a note ▸ Sign & Save (CaseManagementEntrySaveAndExit; the chart
+ * closes) ▸ E-Chart again ▸ the signed note's Edit link (CaseManagementEntry renders noteIssueList.jsp) ▸
  * type an addendum ▸ Sign & Save.
  *
  * WHY THE BROWSER LANGUAGE. The Edit fragment rendered the note's encounter date with
@@ -61,9 +61,10 @@
  */
 const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
+const { isNotePost, noteOperation } = require('./lib/chart-note-addresses');
 
 const TIMEOUT = 30000;
-// CaseManagementEntry2Action appends "\n[Signed on <date> by <provider>]" when it signs.
+// CaseManagementEntryController appends "\n[Signed on <date> by <provider>]" when it signs.
 const SIGNATURE_STAMP = /\[Signed on [^\]\n]+\]/;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 // The month names flatpickr's French locale writes into the field: no abbreviation period.
@@ -71,8 +72,7 @@ const FRENCH_CALENDAR_MONTHS = ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', '
 // The value a page rendered before the fix posted (java.sql.Timestamp.toString()).
 const RAW_TIMESTAMP = '2026-10-15 19:14:08.0';
 
-const isEntry = method => r => r.request().method() === 'POST' && /\/CaseManagementEntry(\?|$)/.test(r.url())
-  && new URLSearchParams(r.request().postData() || '').get('method') === method;
+const isEntry = method => r => isNotePost(r.request(), method);
 
 /** A MariaDB DATETIME ("2026-10-15 19:14:08") as the editor field shows it ("15-Oct-2026 19:14"). */
 function canonical(datetime) {
@@ -141,16 +141,16 @@ async function workflow(s) {
   }
   /**
    * Typing into the editor resizes it, and the chart can start an older-notes page fetch
-   * (CaseManagementView) a moment later -- sometimes just as Sign & Save submits, whose navigation
+   * (CaseManagementViewNotesPage) a moment later -- sometimes just as Sign & Save submits, whose navigation
    * then abandons it. That is the browser dropping a load, not an application failure: excuse
-   * exactly those entries recorded since `mark` (an aborted CaseManagementView XHR whose document
+   * exactly those entries recorded since `mark` (an aborted CaseManagementViewNotesPage XHR whose document
    * went away); every other failure stays a finding.
    */
   function consumeAbandonedPaging(mark) {
     for (let i = recorder.requestFailures.length - 1; i >= mark; i--) {
       const entry = recorder.requestFailures[i];
       if (entry.resourceType === 'xhr' && /ERR_ABORTED/.test(entry.errorText || '')
-          && new URL(entry.url).pathname.endsWith('/CaseManagementView')
+          && new URL(entry.url).pathname.endsWith('/CaseManagementViewNotesPage')
           && typeof entry.navigatedAway === 'function' && entry.navigatedAway()) {
         recorder.requestFailures.splice(i, 1);
       }
@@ -334,7 +334,7 @@ async function workflow(s) {
     }
     // Consume exactly the refusal this step drew; any other signal stays strict.
     const refusal = recorder.badResponses.findIndex((entry, i) => i >= since.responses && entry.status === 400
-      && entry.method === 'POST' && /\/CaseManagementEntry(\?|$)/.test(entry.url));
+      && entry.method === 'POST' && noteOperation(entry.url) === 'saveAndExit');
     h.assert(refusal >= 0, 'The refusal was not recorded as the 400 document it is');
     recorder.badResponses.splice(refusal, 1);
     for (let i = recorder.consoleIssues.length - 1; i >= since.console; i--) {

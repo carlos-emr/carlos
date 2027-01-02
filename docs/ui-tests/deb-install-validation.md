@@ -268,7 +268,7 @@ Results:
   x=415 and ran off the page, so the PDF lost its end. The new opt-in `fit` print-config column sets such a
   value small enough to stay on its blank.
 - `--residue-audit` reports 63 `measurementType` and 44 `validations` rows added on the first run after a
-  fresh install. The Vascular Tracker's setup (`FrmSetupForm2Action`, through
+  fresh install. The Vascular Tracker's setup (`FrmSetupFormController`, through
   `EctFindMeasurementTypeUtil.checkMeasurmentTypes`) adds its dictionary the first time it opens. A
   second run reports no residue.
 - Negative control: the pre-fix pages, servlet and print config were put back into the installed webapp,
@@ -293,7 +293,7 @@ proxy, the image's apt trusted the proxy's full CA bundle (`BUILD_CA_BUNDLE=/roo
 proxy CA alone failed verification) and Maven ran with short request timeouts. Results:
 
 - The new check **PASS**es 4/4 steps and leaves no fixture rows. With the pre-fix
-  `EctIncomingEncounter2Action` and `EctSessionBean` classes swapped into the installed webapp, it **FAIL**s
+  `EctIncomingEncounterController` and `EctSessionBean` classes swapped into the installed webapp, it **FAIL**s
   at "entries naming a visit that is not their patient's are refused": every hostile entry answered 302.
 - `echart`, `echart-navbar-modules`, `echart-new-patient-notes`, `echart-note-sign-bill`, `echart-print`,
   `echart-lock-lifecycle`, `echart-forms-latest-item`, `echart-note-verify-appointment-status`,
@@ -453,7 +453,10 @@ The encounter forms under `/form/*` are covered by a **generated** file,
 `scripts/waf/generate-form-prose-exclusions.py` from the form JSPs: one rule per
 save route and, on the shared `/form/formname` route, per `form_class`, listing
 that form's `<textarea>` cells and the single-line inputs whose names mark them
-as narrative boxes (46 rules, 1,236 cells at the time of writing). The `other`
+as narrative boxes. A script of the page that sends the form to another route, as
+"Print" does (`/form/createpdf` and the three `/form/formmh…print` pages), gives that
+route a rule too, for the cells of the pages that print there (52 rules, 1,183
+cells in all). The `other`
 classifier is token-bounded, so mother identity/measurement fields retain inspection. The
 `form_class`-keyed rules run in phase 2, where the POST body is available.
 `FormProseWafExclusionRegressionTest` re-derives the same table from the JSPs
@@ -522,7 +525,7 @@ record of that form yet, which every form page parses unconditionally), and
 Discharge Summary no longer requires a program id in the session. Verified in
 the browser: Mental Health Form 14 opens from the shortcut for a patient with
 no record, and Discharge Summary opens and saves such prose as a new record.
-The form save (`FrmForm2Action`) and the setup check
+The form save (`FrmFormController`) and the setup check
 (`EctFindMeasurementTypeUtil.checkMeasurmentTypes`) also now validate against
 the definition file they read rather than `EctFormProp.getMeasurementTypes()`,
 a static list refilled by every unmarshal in the JVM, so one provider opening
@@ -555,7 +558,7 @@ made `setParameters()` build `waitingListBean[undefined].*` selectors, so
 every row update fell through to a reposition and the edit was lost. Verified
 on the packaged install: a note holding `& < > 2+2` and a new date persist as
 a new `waitingList` row with the old one marked history
-(`WLMutation2ActionsTest` pins the page's field names against the action's
+(`WLMutationControllersTest` pins the page's field names against the action's
 selector contract). The action also refuses `update=Y` without a usable
 `waitingListId` (missing, non-numeric or non-positive) with a 400: the
 legacy null check around the mutation never fired, because the parsed id
@@ -1111,7 +1114,9 @@ it does not approve omitted content to obtain a PDF.
 > `providerLabRoutingLock`, `patientLabRouting` or `measurementsExt` is covered) and each that has
 > fewer (`rows removed`: a check deleted rows it did not own). Only tables that grow on every run by
 > design (`log`, `hash_audit`, listed with their reasons in `scripts/lib/residue-audit.js`) are exempt
-> from `rows added`, and the audit says how many rows they gained; nothing is exempt from `rows
+> from `rows added`. The CDS export ledger (`cds_export_run`, `cds_export_attempt` and
+> `cds_export_event`) may grow by exactly one completed download for each selected check that exports
+> a chart. The audit says how many rows these tables gained; nothing is exempt from `rows
 > removed`. The count is net, so a delete and an insert in one table cancel out. It prints
 > `residue: <table> <count>` (never a row; `<count> (rows added)` or `<count> (rows removed)` for the
 > row-count diff) and exits non-zero, or `residue audit: no residue`. A run that cannot take its
@@ -1908,10 +1913,10 @@ each entry citing the check, the issue or the findings-log row behind it:
 
 - errors the suite provokes on purpose (the malformed lab uploads, the refusal and rollback probes, the tokenless CSRF
   replays);
-- the validation environment (no internet, a page closed mid-download, a fixture
-  patient deleted while the chart is still loading, a service restart);
-- recorded defects (findings 137, 138, 139, 141, 142 and 144), so that a new
-  error stands out from the ones already recorded.
+- the validation environment (no internet, a fixture patient deleted while the
+  chart is still loading, a service restart);
+- recorded defects that are still open (finding 137), so that a new error stands
+  out from the ones already recorded. When a defect is fixed, its entry goes.
 
 The initial inbound fax outage ERROR from `FaxImporter.recordPollFailure` is deliberately
 absent from the baseline: it signals a real provider or client-setup failure. The
@@ -1928,6 +1933,8 @@ fixture account was restored. Finding 180 records the original missing-backoff d
 
 An entry that names neither a stack frame nor an exception is pinned to its exact
 source line, because one class can log many different failures by name alone.
+Whoever moves such a log call corrects the line, here and in the signatures below.
+Otherwise the audit reports the error as unexplained.
 Catalina's own SEVERE lines are never explained wholesale: a JSP include failure the
 page swallows is recorded only there.
 
@@ -1935,9 +1942,8 @@ CSRFGuard logs no request path and sees every CARLOS user as anonymous, so the
 audit cannot tell a deliberate CSRF probe from a page that lost its token; that
 shows up as the check that drives the page failing. Every baseline entry must
 match a signature in `scripts/fixtures/server-log-signatures-2026.08.txt` (the
-signatures the 2026.08.0~alpha19 run printed, plus any added later and marked "Added with"
-in the file: one, for the path-in-name Delete Selected refusal that `mcedt-mailbox-outbox`
-provokes on the same alpha19 install), and the test also pins that the defects still
+signatures the 2026.08.0~alpha19 run printed, and later ones with a note where they
+come from), and the test also pins that the defects still
 unexplained on that run stay unexplained. Never add a baseline entry to make an
 audit pass: an unexplained ERROR is a finding first.
 
@@ -2821,7 +2827,7 @@ Repeated omission prompts replace the approval parameter rather than appending s
 
 Run `node --test scripts/document-preview-retry.test.js` for controller behavior and include
 `EFormRenderApprovalCapacityUnitTest`, `EFormRenderApprovalServiceUnitTest` and
-`DocumentPreview2ActionUnitTest` in the Java unit checks. The installed
+`DocumentPreviewControllerUnitTest` in the Java unit checks. The installed
 `scripts/eform-saved-render-playwright-checks.js` workflow now opens the actual attachment dialog,
 injects two explicit busy responses, then requires a genuine renderer PDF for its owned saved
 form. It also checks cancellation and refusal to retry an untyped 503. Those injected responses
@@ -3249,7 +3255,7 @@ per-version warning in `SegmentDisplay.jsp`, the page shows "Version: v1 — Par
 
 ### Patient photo bound to the posted patient (2026-10-14, issue #4546)
 
-`ClientImage2Action` now acts on the `demographicNo` that each form of the Client Image Manager posts, never on the
+`ClientImageController` now acts on the `demographicNo` that each form of the Client Image Manager posts, never on the
 session-wide `clientId`, and checks `_demographic` w for that patient plus `isAllowedAccessToPatientRecord` first
 (finding 156). Run against a `2026.09.0~snapshot26` package built from the fix branch and installed fresh into an
 Ubuntu 26.04 container with the demo dataset (`carlos-ctl check` clean; the installer's transient "NOT ready to use"
@@ -3257,7 +3263,7 @@ came from an nginx reload in a sandbox without IPv6 and left no marker): `patien
 steps, including the finding-156 step, Upload in the first of two open managers, a CSRF-valid Clear Photo POST that
 names no patient, and a doctor login locked out of the second patient (refused 403, photo kept; the unlocked control
 clears). Through the suite runner it is a plain PASS with no expected-failure pin, and the smoke tier passed 12 of
-12. With the pre-fix `ClientImage2Action.class` and `uploadimage.jsp` swapped into the installed webapp (Tomcat's
+12. With the pre-fix `ClientImageController.class` and `uploadimage.jsp` swapped into the installed webapp (Tomcat's
 compiled JSP removed, service restarted) the check **FAILS** at "Clear Photo does not post the patient the manager
 was opened for"; a scratch copy that read the patient from the popup's URL and kept going showed the old behaviour
 itself: Clear Photo in the first manager deleted the second patient's photo, Upload went to the second patient, the
@@ -3315,7 +3321,7 @@ It has no ATC class named PENICILLINS, and its ATC class named SULFONAMIDES is `
 |---|---|
 | fixed packages | `allergy-class-shortcut-alert` (new) passes all 7 steps: Amoxil (J01CA04) and Septra (J01EE01) as the issue asks, HP-PAC (A02BD07) and BLEPHAMIDE (S01CA02) through DrugRef's AHFS class, and Biaxin (J01FA09) clear. `allergy-add-penicillin` and `allergy-add-penicillin-shortcut-id` pass with their expectedFailure entries removed. |
 | pre-fix `RxDrugData` classes swapped into the installed webapp | `allergy-class-shortcut-alert` fails at the Amoxil step: only the old shortcut's row warns, matched by DrugRef's AHFS name |
-| pre-fix `RxDrugData`, `RxAddAllergy2Action`, `RxAddReaction2Action` and the three allergy pages swapped in | `allergy-class-shortcut-alert` fails at its first step; `allergy-add-penicillin-shortcut-id` fails on the type code |
+| pre-fix `RxDrugData`, `RxAddAllergyController`, `RxAddReactionController` and the three allergy pages swapped in | `allergy-class-shortcut-alert` fails at its first step; `allergy-add-penicillin-shortcut-id` fails on the type code |
 | the fix's first version of `RxDrugData` (ATC prefix only for a new shortcut allergy) swapped in | `allergy-class-shortcut-alert` fails at the HP-PAC step: only the old shortcut's row warns |
 
 The first three rows ran on packages of the fix's first commit. Review then found that a new shortcut allergy was decided by
@@ -3329,7 +3335,7 @@ With the fixed files restored, the following also passed: `allergy-save-retry`, 
 `allergy-stale-amend-refused`, `concurrency-allergy-amend`, `double-submit-chart-adds`, `drug-search`, `csrf-runtime-forms`,
 `demographic-cds-import`, `cds-export-lab-documents` and `export-content-chart-print-sections`.
 The smoke tier passed 12/12, and `scripts/deb-server-log-audit.sh` found no unexplained signature (8 known, all provoked on
-purpose by the checks that ran; no `RxAddAllergy2Action` or allergy-check error).
+purpose by the checks that ran; no `RxAddAllergyController` or allergy-check error).
 
 On the rebuilt packages the same allergy, CSRF, CDS and export checks passed again, with the smoke tier at 12/12 and the
 server-log audit clean. One run of `csrf-runtime-forms` failed at its eForm Groups step. The modal's Delete link was replaced
@@ -3349,7 +3355,7 @@ fresh with `scripts/deb-docker-validation.sh up` (Ontario, demo dataset, `BUILD_
 
 Build `.1` packaged the fix's first commits. Build `.2` added the review fixes (per-patient `_demographic` check before
 the conflict page, transactions the claim observes on Add Demographic and Add Service). The two later commits, the
-Name Used version and `LogSafe` on the update warnings, change `DemographicEditVersion` and `DemographicUpdate2Action`
+Name Used version and `LogSafe` on the update warnings, change `DemographicEditVersion` and `DemographicUpdateController`
 only. Their compiled classes were copied into the build `.2` webapp and the service restarted, so the second run tested
 the branch head.
 
@@ -3402,8 +3408,8 @@ signature image, and two `uk_demo_ext_single_value` violations logged during the
 
 After the CodeRabbit review (0f9d1f9f: the Add Service id check and unconfirmed repeat, the Add Demographic post-commit
 error log, and the neutral refusal-page title and conflict wording in all five bundles), the build `.2` install was set
-up fresh again. The head's `DemographicEditVersion`, `DemographicUpdate2Action`, `DemographicAddRecord2Action` and
-`EctConAddService2Action` classes and the five `oscarResources_*.properties` bundles were copied in. All eight #4225
+up fresh again. The head's `DemographicEditVersion`, `DemographicUpdateController`, `DemographicAddRecordController` and
+`EctConAddServiceController` classes and the five `oscarResources_*.properties` bundles were copied in. All eight #4225
 checks above passed, together with `demographic-add`, `demographic-edit-update`, `gap-records-demographic-add-fields`,
 `consultation-services-admin` and `get-reject-consult-config`. The session's container restarted once during this run;
 the stopped validation container was started again with its copied files intact, and the remaining checks were run then.
@@ -3421,7 +3427,7 @@ available on the host. The packages were installed fresh with `scripts/deb-docke
 | Run | `billing-on-correction-delete` |
 |---|---|
 | fixed packages | PASS, 7 of 7 steps, including the forged-`billCode` step |
-| pre-fix `BillingDeleteNoAppt2Action` and `billingONHistory.jsp` swapped into the installed webapp | FAIL at that step: "Unbilling the billed bill with billCode=O was not refused with the cannot-delete page" |
+| pre-fix `BillingDeleteNoApptController` and `billingONHistory.jsp` swapped into the installed webapp | FAIL at that step: "Unbilling the billed bill with billCode=O was not refused with the cannot-delete page" |
 
 The step posts `billCode` O, W, D, empty and absent for an owned bill in status B and one in status S, and asserts the
 cannot-delete page, an unchanged header and items, and no `billing_on_proc` row. The last step also asserts that the real Unbill
@@ -3455,7 +3461,7 @@ with `carlos-ctl restart`, and every file was compared by checksum with the bran
 |---|---|---|---|
 | packages as built | PASS, 5 of 5 | PASS, 5 of 5 | (not yet written) |
 | branch head copied in | PASS, 5 of 5 | PASS, 5 of 5 | PASS, 6 of 6 |
-| pre-fix `ReportReassign2Action` and JSPs copied in | FAIL at "CML forward routes the lab to the chosen provider": the picker has no control that sends the chosen provider back | not run | FAIL at its first browser step: no Forward button |
+| pre-fix `ReportReassignController` and JSPs copied in | FAIL at "CML forward routes the lab to the chosen provider": the picker has no control that sends the chosen provider back | not run | FAIL at its first browser step: no Forward button |
 | new JSPs, pre-fix action | FAIL at the same step: "sent to `/carlos/lab/CA/ON/Forward&providerNo=999998&searchProviderNo=&status=&segmentID=<id>%3ACML`" | not run | FAIL at the bare-id step: answered 302 to that path, not 400 |
 | head, pre-fix `DemographicLab.jsp` only | not run | not run | FAIL at the patient lab list step: the checkbox carries no lab type |
 
@@ -3481,7 +3487,7 @@ passed), with no files copied in; the installed picker, list and bundle files ma
 `document-upload`, `lab-forwarding-rules`, `inbox-document-forwarding-scope` and `gap-records-autocomplete-labels` passed,
 `legacy-lab-display-pathnet` SKIPped, and the smoke tier passed 12 of 12. The server-log audit's one unexplained signature was
 `MDSResultsData.java:610`, the CML version-chain `ClassCastException` (finding 197, #4568) the CML pages raise on every open; no
-`ReportReassign2Action` entry appeared. After review, the action saves the favourites only once routing has succeeded, outside the
+`ReportReassignController` entry appeared. After review, the action saves the favourites only once routing has succeeded, outside the
 routing error path, and both legacy checks and `lab-forward-picker` seed a forwarding favourite before taking their baseline.
 With that class copied in, the three checks, `inbox-file-forward` and `detached-delete-forward-favourites` passed again.
 
@@ -3502,7 +3508,7 @@ Run against `carlos-emr` and `carlos-emr-drugref` built from the `release/2026.0
 container with `carlos-ctl` 1.1.2 and the demo dataset (`scripts/deb-docker-validation.sh up`, `carlos-ctl check` clean, `:443`).
 The classes of the later commits were compiled and copied into the installed webapp rather than rebuilding the packages:
 
-| Installed `PageMonitoring2Action` | Result |
+| Installed `PageMonitoringController` | Result |
 |---|---|
 | original (`_admin` gate) | FAIL at the booker step: "lock refresh returned HTTP 403" |
 | fix branch head | PASS, 7 of 7: booker gets 200 and `Viewers:1 (locked)`, Add/Repeat/Group hidden, Search back after a duration change, the lock and the buttons on a non-overlapping time, a GET answers 405 and changes nothing, `cancelPageLock()` removes the monitor, nothing booked, page locks removed and verified |
@@ -3539,7 +3545,7 @@ The WAF answers 403 to a `contactType` value carrying `"` and `=` before the pag
 ### Manage Flowsheets opens read-only for `_admin.flowsheet` read (2026-10-19, issue #4623)
 
 Finding 267. The seeded doctor holds `_admin.flowsheet` read only; the Administration nav and `manageFlowsheets.jsp` admitted it
-while `ManageFlowsheets2Action` required write for every request, so the link answered 403. `release/2026.08` at `fefceecc62` plus
+while `ManageFlowsheetsController` required write for every request, so the link answered 403. `release/2026.08` at `fefceecc62` plus
 the fix branch was packaged unstamped as `2026.09.0~snapshot26`: the CARLOS WAR was compiled in an `ubuntu:26.04` container with
 JDK 25 and the `debian/rules` Maven flags (`-Dmaven.artifact.threads=2` and short `aether.connector.http` timeouts, because the
 egress proxy stalled a parallel Maven run), DrugRef was built from the commit `debian/drugref.pin` names (`1941e14`), and
@@ -3550,7 +3556,7 @@ suite ran with `EXCLUSIVE=1` appended to `/root/suite-env.sh`.
 | Run | `manage-flowsheets-access` |
 |---|---|
 | fixed packages (fresh install of the final head) | PASS, 5 of 5 steps |
-| original `ManageFlowsheets2Action.class` and `manageFlowsheets.jsp` swapped into the installed webapp | FAILS at "a read-only doctor opens Manage Flowsheets from the Administration nav…": the page answers 403 |
+| original `ManageFlowsheetsController.class` and `manageFlowsheets.jsp` swapped into the installed webapp | FAILS at "a read-only doctor opens Manage Flowsheets from the Administration nav…": the page answers 403 |
 | fixed action with the first commit's page (its combined `oscarSec` tag over `_admin`, `_admin.misc`, `_admin.flowsheet`) | FAILS at "an explicit no-rights row on _admin.misc beside the doctor's read…": the reader is redirected to `/securityError` |
 
 `admin-role-management` passes on the fixed packages (16 of 16), `flowsheet-admin` and `gap-provider-flowsheet-upload` pass (an
@@ -3688,7 +3694,7 @@ The first run used the branch's first commit; the final run rebuilt and reinstal
 | Run | `get-reject-dispatch-params` |
 |---|---|
 | fixed packages | PASS, all 5 steps. Each real POST writes (a privilege row's Update, a role's Add and Update, a message's Delete, a code description's Modify) and carries its CSRF token; all 9 GET and HEAD replays answer 405 with the application's header and change nothing. |
-| pre-fix `ProviderPrivilege2Action`, `ProviderRole2Action`, `MsgHandleMessages2Action`, `DxresearchReport2Action` and `HttpMethodGuardFilter` swapped in | FAILS at the last step: 6 of 9 replays answer 200, and the GETs rewrite privilege row B, change the throwaway provider's role, delete message B and rewrite the owned ICD-9 description. |
+| pre-fix `ProviderPrivilegeController`, `ProviderRoleController`, `MsgHandleMessagesController`, `DxresearchReportController` and `HttpMethodGuardFilter` swapped in | FAILS at the last step: 6 of 9 replays answer 200, and the GETs rewrite privilege row B, change the throwaway provider's role, delete message B and rewrite the owned ICD-9 description. |
 
 The other checks that drive these routes ran on the final packages:
 - The smoke tier passes 12 of 12.
@@ -3713,7 +3719,7 @@ serves. That is a nested action FORWARD to a view that does not exist. The test 
 honours `struts.action.excludePattern`, and the result prints through `/form/createpdf` like `printAll`. Checked on
 the same install with only `struts-form.xml` changed:
 - A Lab Req 2007 Print post rewritten to `submit=printAllJasperReport` answers 404 (HTML) with the old location and
-  a 46 KB `application/pdf` with the new one. Rourke 2020's own Print, which writes its PDF in `Frm2Action`, still
+  a 46 KB `application/pdf` with the new one. Rourke 2020's own Print, which writes its PDF in `FrmController`, still
   passes in `form-rourke2020-growth`.
 - `select-forms-panel`, `rh-form-workflow`, `form-adfv2-save-exit`, `form-checkbox-reopen` and
   `echart-forms-latest-item` pass.
@@ -3850,7 +3856,7 @@ skips without multisites, and `allergy-add-penicillin` is below. The smoke tier 
 server-log audit has no DrugRef signature in any window that ran the packaged classes: its only `TablesDao.getDrugIdFromDIN`
 `NoResultException` events (four) were logged by the Tomcat process that ran the previous pin's classes for the failing run above,
 two by each of the check's two unknown-DIN requests. From the restore on, the audit's only unexplained signatures are finding 312's
-three `RxWriteScript2Action` errors (the discarded-card NullPointerException).
+three `RxWriteScriptController` errors (the discarded-card NullPointerException).
 
 `allergy-add-penicillin` fails at its control step ("the added allergy and its amendment are stored, and this run's window of the
 server journal is read") with "the server journal holds nothing in this run's window" on a server that has already served a few
@@ -3913,7 +3919,7 @@ Checks that need the Teleplan output directory ran with `HOME_DIR=/var/lib/carlo
 
 **The 74 core failures are not this PR's.** They were rerun one by one with `EXCLUSIVE=1` after `carlos-ctl restart`. 8 passed: they need an exclusive run or failed on run order. The other 66 were run the same way on a fresh BC install of the unmodified base (`release/2026.08` at `eacd3d9230`, the commit the tested packages were merged with). 65 fail there too, and `appointment-waiting-list-prompt` is flaky on both: it fails 2 of 4 base runs with the same aborted login-page requests. None of the 66 is a BC form or BC billing check. They are: `admin-email-config`, `admin-index-links`, `admin-jobs`, `admin-lookup-lists`, `allergy-partial-start-date`, `annotate-document`, `appointment-waiting-list-prompt`, `audit-log-appointment`, `audit-log-billing-on`, `audit-log-chart-modules`, `audit-log-chart-note`, `audit-log-demographic-import`, `audit-log-document-read`, `audit-log-locked-patient`, `audit-log-report-tools`, `audit-log-session`, `audit-log-vitals`, `boundary-appointment-text`, `boundary-chart-note-text`, `boundary-demographic-search`, `boundary-demographic-text`, `boundary-document-text`, `boundary-messaging-text`, `boundary-rbt-group-label`, `bpmh-form`, `clinical-freetext`, `concurrency-appointment-edit`, `concurrency-chart-note-takeover`, `concurrency-security-record`, `concurrency-tickler-edit`, `concurrency-tickler-list-status`, `cpp-copy-position`, `demographic-cds-import`, `demographic-paper-chart-country`, `demographic-patient-consents`, `demographic-report-favourites`, `document-description-templates`, `double-submit-chart-note`, `double-submit-messenger`, `echart-note-lifecycle`, `echart-two-patient-isolation`, `gap-clinical-cpp-boxes`, `gap-encounter-eform-edoc-approval`, `gap-provider-schedule-reason-privacy`, `gap-records-hrm-inbox-null-hin`, `gap-records-hrm-report-actions`, `gap-records-usage-report`, `get-reject-chart-notes`, `get-reject-eform-editor`, `hrm-retired-statement`, `hrm-tickler`, `lab-recall-delegate`, `messenger-reply-send-archive`, `page-health-admin-panel:1of2`, `page-health-patient-hubs`, `password-change-preferences`, `patient-list-by-appointment-export`, `popup-opener-colour-picker`, `pregnancy-lifecycle`, `prevention-partial-date`, `prevention-print`, `prevention-print-selection`, `rx-unique-medication-list`, `schedule-period-delete`, `scratchpad-workflow`, `xss-poison-echart`. #4439 task 11 asks for each to be classified (an Ontario-only route gets `provinces: ["ON"]`, a BC defect a finding row); that classification is not part of this record. One is plainly BC-specific: `admin-index-links` fails because Administration offers the Flu Billing Report on BC, and the report queries the Ontario-only `billing_on_cheader1` table (HTTP 500).
 
-**Negative control.** The pre-fix `GenerateTeleplanFile2Action`, the six BC billing writes, `EditServiceCodeAssoc2Action`
+**Negative control.** The pre-fix `GenerateTeleplanFileController`, the six BC billing writes, `EditServiceCodeAssocController`
 and `HttpMethodGuardFilter`, compiled against the installed classpath, and the pre-fix `TeleplanSubmission.jsp`,
 `leftNav.jspf`, `admin.jsp`, `manageSVCDXAssoc.jsp`, `billingBC.jsp` and `struts-billing.xml` were swapped into the
 install, then the fixed files put back byte for byte:
@@ -3927,7 +3933,7 @@ install, then the fixed files put back byte for byte:
 - `billing-bc-two-window-isolation` failed at "Update Invoice on a two-line private receipt": the private bill's
   Save & Print Receipt answered 403. The ModSecurity audit log showed CRS rule 932115 (Windows command injection)
   matching `& Print Receipt` in `ARGS:submit` on `billing/CA/BC/SaveBilling`, so no private-bill receipt could be
-  saved through the packaged front door. The button now reads "Save and Print Receipt", and `BillingSaveBilling2Action`
+  saved through the packaged front door. The button now reads "Save and Print Receipt", and `BillingSaveBillingController`
   accepts both values; the check passes.
 - The residue audit found 9 `property`, 3 `providerArchive`, 3 `providerbillcenter` and 1 `PrintResourceLog` rows.
   `billing-bc-simulation-encoding` and `billing-bc-two-window-isolation` add physicians through Add Provider, which
@@ -3955,7 +3961,7 @@ The runs below are on a fresh `CARLOS_PROVINCE=bc` install of the checked packag
 | The other 44 BC-only checks of the default profile, `--residue-audit` | 42 **PASS** and 2 known failures (findings 145 and 153), no residue. `form-bc-legacy-field-restore` passes all 5 steps and `form-bc-epds-wording` all 8 |
 | The 25 province-neutral checks whose scripts use `scripts/lib/get-reject-probe.js`, which this PR changed (`expect405`, off by default), `--residue-audit` | 13 **PASS**, 10 known failures (findings 263 and 264), 2 FAIL: `get-reject-chart-notes` and `get-reject-eform-editor`, both among the 66 that fail on the base above. Their routes answer GET with 200 or 302 and write; `expect405` changes only how a 403 is read, and neither check sets it. The residue audit found 434 `form_boolean_value` rows: `rourke-measurement` deletes its `formRourke2017` row but not the checkbox rows the form keeps for it, the gap `form-rourke2017` closed for itself. Neither check is changed here |
 | `profile legacy-teleplan`, `suite --profile legacy-teleplan --residue-audit`, `profile default` | `billing-bc-remittance-upload` **PASS**, no residue |
-| server-log audit | 2 unexplained signatures, `Misc.areaCode` and `Misc.phoneNumber` (`StringIndexOutOfBoundsException`), both from `billing-bc-wcb-links`: `TeleplanCorrectionActionWCB2Action` (lines 195 and 196) splits the patient's second phone number, which here is 1 character, into area code and number. Neither the action nor the check is changed here |
+| server-log audit | 2 unexplained signatures, `Misc.areaCode` and `Misc.phoneNumber` (`StringIndexOutOfBoundsException`), both from `billing-bc-wcb-links`: `TeleplanCorrectionWcbController` (lines 195 and 196) splits the patient's second phone number, which here is 1 character, into area code and number. Neither the action nor the check is changed here |
 
 **Negative control (form fixes).** Each pre-fix page was swapped into the install, with a Tomcat restart, and the fixed
 page put back byte for byte:

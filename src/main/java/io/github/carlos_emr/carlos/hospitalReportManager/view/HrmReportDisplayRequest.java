@@ -75,6 +75,39 @@ public record HrmReportDisplayRequest(
                 trimToNull(request.getParameter("status")));
     }
 
+    /**
+     * Formats validated earlier-version identifiers as a query fragment for HRM display links.
+     *
+     * <p>Validation scans characters in linear time without regular-expression backtracking.</p>
+     *
+     * @param earlierVersions Object candidate comma-separated ASCII digit sequence
+     * @return String {@code "&duplicateLabIds=<ids>"} when valid, otherwise {@code ""}
+     */
+    public static String earlierVersionsParameter(Object earlierVersions) {
+        if (!(earlierVersions instanceof String raw) || !isValidDigitCsv(raw)) {
+            return "";
+        }
+        return "&duplicateLabIds=" + raw;
+    }
+
+    private static boolean isValidDigitCsv(String value) {
+        int segmentLength = 0;
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch >= '0' && ch <= '9') {
+                segmentLength++;
+            } else if (ch == ',') {
+                if (segmentLength == 0) {
+                    return false;
+                }
+                segmentLength = 0;
+            } else {
+                return false;
+            }
+        }
+        return segmentLength > 0;
+    }
+
     private static String firstNonBlank(String... candidates) {
         for (String candidate : candidates) {
             if (candidate != null && !candidate.isBlank()) {

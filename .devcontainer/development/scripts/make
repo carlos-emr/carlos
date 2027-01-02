@@ -99,15 +99,13 @@ needs_clean_build() {
 # Function to handle the build and deploy logic
 # Takes a single argument ($1) which is a boolean indicating whether to run tests.
 # Takes a second argument ($2) which is a boolean indicating whether to compile JSPs.
-# Takes a third argument ($3) which is a boolean indicating whether to enable dev mode.
-# Takes a fourth argument ($4) the clean mode: "auto" (default), "force", or "skip".
-# Takes a fifth argument ($5) whether to skip static analysis (checkstyle) for faster dev builds.
+# Takes a third argument ($3) the clean mode: "auto" (default), "force", or "skip".
+# Takes a fourth argument ($4) whether to skip static analysis (checkstyle) for faster dev builds.
 build_and_deploy() {
   run_tests="$1"
   compile_jsps="$2"
-  dev_mode="$3"
-  clean_mode="${4:-auto}"
-  skip_checks="$5"
+  clean_mode="${3:-auto}"
+  skip_checks="$4"
 
   # Stop the Catalina server if it's running (ignore errors if it's not)
   # This prevents Java fault errors when the server isn't already running
@@ -133,11 +131,6 @@ build_and_deploy() {
     jsp_profile="-Pjspc"
   fi
   
-  dev_mode_flag=""
-  if [ "$dev_mode" = true ]; then
-    dev_mode_flag="-Dstruts.devMode=true"
-  fi
-
   checks_flag=""
   if [ "$skip_checks" = true ]; then
     checks_flag="-Dcheckstyle.skip=true"
@@ -176,7 +169,7 @@ build_and_deploy() {
 
   if [ "$run_tests" = true ]; then
     # Build and run all tests
-    if ! mvn $clean_phase -DskipTests=true -T 1C package war:exploded $jsp_profile $dev_mode_flag $checks_flag; then
+    if ! mvn $clean_phase -DskipTests=true -T 1C package war:exploded $jsp_profile $checks_flag; then
       echo "\nBuild failed during package phase."
       return 1
     fi
@@ -188,7 +181,7 @@ build_and_deploy() {
     fi
   elif [ "$run_tests" = "unit" ]; then
     # Build and run only unit tests
-    if ! mvn $clean_phase -DskipTests=true -T 1C package war:exploded $jsp_profile $dev_mode_flag $checks_flag; then
+    if ! mvn $clean_phase -DskipTests=true -T 1C package war:exploded $jsp_profile $checks_flag; then
       echo "\nBuild failed during package phase."
       return 1
     fi
@@ -200,7 +193,7 @@ build_and_deploy() {
     fi
   elif [ "$run_tests" = "integration" ]; then
     # Build and run only integration tests
-    if ! mvn $clean_phase -DskipTests=true -T 1C package war:exploded $jsp_profile $dev_mode_flag $checks_flag; then
+    if ! mvn $clean_phase -DskipTests=true -T 1C package war:exploded $jsp_profile $checks_flag; then
       echo "\nBuild failed during package phase."
       return 1
     fi
@@ -212,7 +205,7 @@ build_and_deploy() {
     fi
   else
     # Regular build without tests
-    if ! mvn $clean_phase -DskipTests=true -T 1C package war:exploded $jsp_profile $dev_mode_flag $checks_flag; then
+    if ! mvn $clean_phase -DskipTests=true -T 1C package war:exploded $jsp_profile $checks_flag; then
       echo "\nBuild failed during package phase."
       return 1
     fi
@@ -383,7 +376,6 @@ print_help() {
       echo "      --run-unit-tests                        Run only unit tests"
       echo "      --run-integration-tests                 Run only integration tests"
       echo "      --jspc                                  Compile JSPs"
-      echo "      --dev-mode                              Enable Struts dev mode"
       echo "      --force-clean                           Always run a full clean build (override auto-detect)"
       echo "      --no-clean                              Always skip clean even if auto-detect says it is needed"
       echo "      --skip-checks                           Skip checkstyle (faster dev builds; checkstyle still runs in CI)"
@@ -399,7 +391,6 @@ print_help() {
 # Default clean mode is "auto": inspect git state to decide whether clean is needed.
 run_tests=false
 compile_jsps=false
-dev_mode=false
 clean_mode="auto"
 skip_checks=false
 
@@ -438,10 +429,6 @@ for arg in "$@"; do
             compile_jsps=true
             shift
             ;;
-          --dev-mode)
-            dev_mode=true
-            shift
-            ;;
           --no-clean)
             clean_mode="skip"
             shift
@@ -464,7 +451,7 @@ for arg in "$@"; do
       # Run the build and deploy process, passing in whether or not to run tests and compile JSPs.
       # Temporarily disable set -e so we can capture the exit code and gate the HEAD marker.
       set +e
-      build_and_deploy "$run_tests" "$compile_jsps" "$dev_mode" "$clean_mode" "$skip_checks"
+      build_and_deploy "$run_tests" "$compile_jsps" "$clean_mode" "$skip_checks"
       build_rc=$?
       set -e
       # Only record the current HEAD on a successful build. Writing on a failed build

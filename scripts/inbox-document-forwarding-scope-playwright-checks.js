@@ -33,7 +33,7 @@
  * and a rule's "file" status filed documents it was never meant for.
  *
  * The check drives Inbox > Upload documents (documentManager/ViewHtml5AddDocuments, which posts
- * to addEditDocument?method=html5MultiUpload and routes through addToProviderInbox) the way an
+ * to UploadInboxDocument and routes through addToProviderInbox) the way an
  * operator does: pick "Send to Provider", choose a PDF, press Upload File. Two uploads:
  *
  *   1. The owner forwards to P1 for HL7 only and to P2 for HRM only, filing ("F") on the HRM
@@ -83,7 +83,7 @@ const {
 
 const SURNAME = 'Fwdscope';
 
-/** A real one-page PDF: the uploader filters on the extension and the action counts pages. */
+/** A real one-page PDF: the uploader filters on the extension and the server counts pages. */
 function writePdf(dir, name) {
   const pdf = Buffer.from(
     '%PDF-1.4\n'
@@ -154,7 +154,7 @@ function deleteRules(sql, fixture) {
 
 /** Uploads one PDF through the HTML5 uploader with the owner as "Send to Provider". */
 async function upload(context, config, recorder, fixture, file, label) {
-  const uploadPath = new URL(appUrl(config.baseUrl, '/documentManager/addEditDocument')).pathname;
+  const uploadPath = new URL(appUrl(config.baseUrl, '/documentManager/UploadInboxDocument')).pathname;
   const page = await context.newPage();
   wirePage(page, label, recorder);
   try {

@@ -26,212 +26,33 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_billing" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_billing");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%
-    if (session.getAttribute("user") == null)
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-
-<%@ page import="java.util.*" %>
-
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingViewBean" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData" %>
-<%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-<%
-
-    String color = "", colorflag = "";
-    // This request's invoice (BillingView2Action), never the one viewed last in any window (#4673).
-    BillingViewBean bean = (BillingViewBean) request.getAttribute("billingViewBean");
-    DemographicData demoData = new DemographicData();
-    Demographic demo = demoData.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), bean.getPatientNo());
-
-    List<BillingBillingManager.BillingItem> billItem = bean.getBillItem();
-    BillingFormData billform = new BillingFormData();
-
-%>
-
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <title><fmt:message key="billing.bc.title"/></title>
-    <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-    <script language="JavaScript">
-        <!--
-
-        function setfocus() {
-            //document.serviceform.xml_diagnostic_code.focus();
-            //document.serviceform.xml_diagnostic_code.select();
-        }
-
-        function RecordAttachments(Files, File0, File1, File2) {
-            window.document.serviceform.elements["File0Data"].value = File0;
-            window.document.serviceform.elements["File1Data"].value = File1;
-            window.document.serviceform.elements["File2Data"].value = File2;
-            document.getElementById('Atts').textContent = Files;
-        }
-
-        var remote = null;
-
-        function rs(n, u, w, h, x) {
-            args = "width=" + w + ",height=" + h + ",resizable=yes,scrollbars=yes,status=0,top=60,left=30";
-            remote = window.open(u, n, args);
-            if (remote != null) {
-                if (remote.opener == null)
-                    remote.opener = self;
-            }
-            if (x == 1) {
-                return remote;
-            }
-        }
-
-
-        var awnd = null;
-
-        function ScriptAttach() {
-
-
-            t0 = escape(document.serviceform.xml_diagnostic_detail1.value);
-            t1 = escape(document.serviceform.xml_diagnostic_detail2.value);
-            t2 = escape(document.serviceform.xml_diagnostic_detail3.value);
-            awnd = rs('att', '<%= request.getContextPath() %>/billing/CA/BC/ViewBillingDigNewSearch?name=' + t0 + '&name1=' + t1 + '&name2=' + t2 + '&search=', 600, 600, 1);
-            awnd.focus();
-
-
-        }
-
-
-        function OtherScriptAttach() {
-            t0 = escape(document.serviceform.xml_other1.value);
-            t1 = escape(document.serviceform.xml_other2.value);
-            t2 = escape(document.serviceform.xml_other3.value);
-            // f1 = document.serviceform.xml_dig_search1.value;
-            // f2 = escape(document.serviceform.elements["File2Data"].value);
-            // fname = escape(document.Compose.elements["FName"].value);
-            awnd = rs('att', 'billingCodeSearch.jsp?name=' + t0 + '&name1=' + t1 + '&name2=' + t2 + '&search=', 600, 600, 1);
-            awnd.focus();
-        }
-
-        function ResearchScriptAttach() {
-            t0 = escape(document.serviceform.xml_research1.value);
-            t1 = escape(document.serviceform.xml_research2.value);
-            t2 = escape(document.serviceform.xml_research3.value);
-            // f1 = document.serviceform.xml_dig_search1.value;
-            // f2 = escape(document.serviceform.elements["File2Data"].value);
-            // fname = escape(document.Compose.elements["FName"].value);
-            awnd = rs('att', 'billingResearchCodeSearch.jsp?name=' + t0 + '&name1=' + t1 + '&name2=' + t2 + '&search=', 600, 600, 1);
-            awnd.focus();
-        }
-
-
-        function ResearchScriptAttach() {
-            t0 = escape(document.serviceform.xml_referral1.value);
-            t1 = escape(document.serviceform.xml_referral2.value);
-
-            awnd = rs('att', 'billingReferralCodeSearch.jsp?name=' + t0 + '&name1=' + t1 + '&search=', 600, 600, 1);
-            awnd.focus();
-        }
-
-        function POP(n, h, v) {
-            window.open(n, 'OSCAR', 'toolbar=no,location=no,directories=no,status=yes,menubar=no,resizable=yes,copyhistory=no,scrollbars=yes,width=' + h + ',height=' + v + ',top=100,left=200');
-        }
-
-        //-->
-    </SCRIPT>
-    <script language="JavaScript">
-        function reloadPage(init) {  //reloads the window if Nav4 resized
-            if (init == true) with (navigator) {
-                if ((appName == "Netscape") && (parseInt(appVersion) == 4)) {
-                    document.pgW = innerWidth;
-                    document.pgH = innerHeight;
-                    onresize = reloadPage;
-                }
-            }
-            else if (innerWidth != document.pgW || innerHeight != document.pgH) location.reload();
-        }
-
-        reloadPage(true);
-
-        // -->
-
-        function findObj(n, d) { //v4.0
-            var p, i, x;
-            if (!d) d = document;
-            if ((p = n.indexOf("?")) > 0 && parent.frames.length) {
-                d = parent.frames[n.substring(p + 1)].document;
-                n = n.substring(0, p);
-            }
-            if (!(x = d[n]) && d.all) x = d.all[n];
-            for (i = 0; !x && i < d.forms.length; i++) x = d.forms[i][n];
-            for (i = 0; !x && d.layers && i < d.layers.length; i++) x = findObj(n, d.layers[i].document);
-            if (!x && document.getElementById) x = document.getElementById(n);
-            return x;
-        }
-
-        function showHideLayers() { //v3.0
-            var i, p, v, obj, args = showHideLayers.arguments;
-            for (i = 0; i < (args.length - 2); i += 3) if ((obj = findObj(args[i])) != null) {
-                v = args[i + 2];
-                if (obj.style) {
-                    obj = obj.style;
-                    v = (v == 'show') ? 'visible' : (v = 'hide') ? 'hidden' : v;
-                }
-                obj.visibility = v;
-            }
-        }
-
-        function gotoPrintReceipt() {
-            <%-- Context-relative, never built from the Host header: behind a port-forward the
-                 server-side scheme/host/port are not the browser's origin. --%>
-            document.location.href = "<%= io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript(request.getContextPath() + "/billing/CA/BC/billingView?billing_no=" + bean.getBillingNo() + "&receipt=yes") %>";
-        }
-
-        //-->
-    </script>
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/billing/billing.css" type="text/css">
+    <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+    <carlos:stylesheet href="/share/css/extractedFromPages.css" media="all"/>
+    <carlos:stylesheet href="/billing/billing.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/BC/billingView.js" defer="defer"/>
 </head>
-
-
-<base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-
-<body bgcolor="#FFFFFF" text="#000000" rightmargin="0" leftmargin="0"
-      topmargin="10" marginwidth="0" marginheight="0"
-      onLoad="setfocus();showHideLayers('Layer1','','hide')">
+<body bgcolor="#FFFFFF" text="#000000" rightmargin="0" leftmargin="0" topmargin="10" marginwidth="0" marginheight="0">
 <table width="100%" border="0" cellspacing="0" cellpadding="0">
     <tr bgcolor="#000000">
         <td height="40" width="10%"></td>
         <td width="90%" align="left">
-            <p><font face="Verdana, Arial, Helvetica, sans-serif"
-                     color="#FFFFFF"><b><font
-                    face="Arial, Helvetica, sans-serif" size="4">oscar<font
-                    size="3"><fmt:message key="billing.bc.title"/></font></font></b></font></p>
+            <p><font face="Verdana, Arial, Helvetica, sans-serif" color="#FFFFFF"><b><font
+                    face="Arial, Helvetica, sans-serif" size="4"><fmt:message key="billing.bc.title"/></font></b></font></p>
         </td>
     </tr>
 </table>
@@ -245,35 +66,27 @@
                 </tr>
                 <tr>
                     <td width="12%" height="16">Patient Name:</td>
-                    <td width="12%"><carlos:encode value='<%= bean.getPatientLastName() + ", " + bean.getPatientFirstName() %>' context="html"/>&nbsp;</td>
+                    <td width="12%"><carlos:encode value="${billView.patient.lastName}"/>, <carlos:encode value="${billView.patient.firstName}"/>&nbsp;</td>
                     <td width="16%">Patient PHN:</td>
-                    <td width="17%"><carlos:encode value='<%= bean.getPatientPHN() %>' context="html"/>
-                    </td>
+                    <td width="17%"><carlos:encode value="${billView.healthNumber}"/></td>
                     <td width="19%">Health Card Type:</td>
-                    <td width="24%"><carlos:encode value='<%= bean.getPatientHCType() %>' context="html"/>
-                    </td>
+                    <td width="24%"><carlos:encode value="${billView.patient.hcType}"/></td>
                 </tr>
                 <tr>
                     <td height="16">Patient DoB:</td>
-                    <td><%=bean.getPatientDoB()%>
-                    </td>
+                    <td><carlos:encode value="${billView.patient.formattedDob}"/></td>
                     <td>Patient Age:</td>
-                    <td><%=bean.getPatientAge()%>
-                    </td>
+                    <td><carlos:encode value="${billView.patient.age}"/></td>
                     <td>Patient Sex:</td>
-                    <td><%=bean.getPatientSex()%>
-                    </td>
+                    <td><carlos:encode value="${billView.patient.sex}"/></td>
                 </tr>
                 <tr>
                     <td height="16">Patient Address:</td>
-                    <td><carlos:encode value='<%= bean.getPatientAddress1() %>' context="html"/>
-                    </td>
+                    <td><carlos:encode value="${billView.patient.address}"/></td>
                     <td>City:</td>
-                    <td><carlos:encode value='<%= bean.getPatientAddress2() %>' context="html"/>
-                    </td>
+                    <td><carlos:encode value="${billView.patient.city}"/></td>
                     <td>Postal:</td>
-                    <td><carlos:encode value='<%= bean.getPatientPostal() %>' context="html"/>
-                    </td>
+                    <td><carlos:encode value="${billView.patient.postal}"/></td>
                 </tr>
                 <tr>
                     <td height="16">&nbsp;</td>
@@ -291,55 +104,39 @@
                 </tr>
                 <tr>
                     <td width="12%" height="16">Billing Type:</td>
-                    <td width="12%"><%=bean.getBillingType()%>
-                    </td>
+                    <td width="12%"><carlos:encode value="${billView.invoice.billingtype}"/></td>
                     <td width="16%">Visit Type:</td>
-                    <td width="17%"><%=bean.getVisitType()%>
-                    </td>
+                    <td width="17%"><carlos:encode value="${billView.claim.serviceLocation}"/></td>
                     <td width="19%">Visit Location:</td>
-                    <td width="24%"><%=bean.getVisitLocation()%>
-                    </td>
+                    <td width="24%"><carlos:encode value="${billView.claim.clarificationCode}"/></td>
                 </tr>
                 <tr>
                     <td height="16">Service Date:</td>
-                    <td><%=bean.getServiceDate()%>
-                    </td>
-                    <td>StartTime: <%=bean.getStartTime()%>
-                    </td>
-                    <td>EndTime: <%=bean.getEndTime()%>
-                    </td>
+                    <td><carlos:encode value="${billView.serviceDate()}"/></td>
+                    <td>StartTime: <carlos:encode value="${billView.claim.serviceStartTime}"/></td>
+                    <td>EndTime: <carlos:encode value="${billView.claim.serviceEndTime}"/></td>
                     <td>Admission Date:</td>
-                    <td><%=bean.getAdmissionDate()%>
-                    </td>
+                    <td><carlos:encode value="${billView.admissionDate()}"/></td>
                 </tr>
                 <tr>
                     <td height="16">Billing Provider:</td>
-                    <td><carlos:encode value='<%= billform.getProviderName(bean.getBillingProvider()) %>' context="html"/>
-                    </td>
+                    <td><carlos:encode value="${billView.names.billingProvider}"/></td>
                     <td>Appointment Provider:</td>
-                    <td><carlos:encode value='<%= billform.getProviderName(bean.getApptProviderNo()) %>' context="html"/>
-                    </td>
+                    <td><carlos:encode value="${billView.names.practitioner}"/></td>
                     <td>Creator:</td>
-                    <td><carlos:encode value='<%= billform.getProviderName(bean.getCreator()) %>' context="html"/>
-                    </td>
+                    <td><carlos:encode value="${billView.names.creator}"/></td>
                 </tr>
                 <tr>
                     <td height="16">Referral Doctor1:</td>
-                    <td><%=bean.getReferral1()%>
-                    </td>
-                    <td>Referral Type1: <%=bean.getReferType1()%>
-                    </td>
+                    <td><carlos:encode value="${billView.claim.referralNo1}"/></td>
+                    <td>Referral Type1: <carlos:encode value="${billView.claim.referralFlag1}"/></td>
                     <td>Referral Doctor 2:</td>
-                    <td><%=bean.getReferral2()%>
-                    </td>
-                    <td>Referral Type2:<%=bean.getReferType2()%>
-                    </td>
+                    <td><carlos:encode value="${billView.claim.referralNo2}"/></td>
+                    <td>Referral Type2:<carlos:encode value="${billView.claim.referralFlag2}"/></td>
                 </tr>
             </table>
-            <div align="left"></div>
 
-            <table width="100%" border="0" cellspacing="0" cellpadding="0"
-                   height="137">
+            <table width="100%" border="0" cellspacing="0" cellpadding="0" height="137">
                 <tr>
                     <td valign="top">
                         <table width="100%" border="0" cellspacing="1" cellpadding="1">
@@ -350,27 +147,21 @@
                                 <td><fmt:message key="billing.service.fee"/></td>
                                 <td><fmt:message key="billing.service.total"/></td>
                             </tr>
-                            <% for (int i = 0; i < billItem.size(); i++) { %>
-                            <tr>
-                                <td><carlos:encode value='<%= ((BillingBillingManager.BillingItem) billItem.get(i)).getServiceCode() %>'/>
-                                </td>
-                                <td><carlos:encode value='<%= ((BillingBillingManager.BillingItem) billItem.get(i)).getDescription() %>'/>
-                                </td>
-                                <td><%=((BillingBillingManager.BillingItem) billItem.get(i)).getUnit()%>
-                                </td>
-                                <td><%=((BillingBillingManager.BillingItem) billItem.get(i)).getDispPrice()%>
-                                </td>
-                                <td><%=((BillingBillingManager.BillingItem) billItem.get(i)).getDispLineTotal()%>
-                                </td>
-                            </tr>
-                            <% } %>
+                            <c:forEach var="line" items="${billView.lines}">
+                                <tr>
+                                    <td><carlos:encode value="${line.serviceCode}"/></td>
+                                    <td><carlos:encode value="${line.description}"/></td>
+                                    <td><carlos:encode value="${line.units}"/></td>
+                                    <td><carlos:encode value="${line.shownPrice()}"/></td>
+                                    <td><carlos:encode value="${line.shownAmount()}"/></td>
+                                </tr>
+                            </c:forEach>
                             <tr>
                                 <td>&nbsp;</td>
                                 <td>&nbsp;</td>
                                 <td>&nbsp;</td>
                                 <td>&nbsp;</td>
-                                <td><%=bean.getGrandtotal()%>
-                                </td>
+                                <td><carlos:encode value="${billView.shownTotal()}"/></td>
                             </tr>
                             <tr>
                                 <td>&nbsp;</td>
@@ -388,26 +179,20 @@
                                 <td width="14%">&nbsp;</td>
                             </tr>
                             <tr>
-                                <td><%=bean.getDx1()%>
-                                </td>
-                                <td><%=billform.getDiagDesc(bean.getDx1(), bean.getBillRegion())%>
-                                </td>
+                                <td><carlos:encode value="${billView.names.diagnoses[0].code}"/></td>
+                                <td><carlos:encode value="${billView.names.diagnoses[0].description}"/></td>
                                 <td>&nbsp;</td>
                                 <td>&nbsp;</td>
                             </tr>
                             <tr>
-                                <td><%=bean.getDx2()%>
-                                </td>
-                                <td><%=billform.getDiagDesc(bean.getDx2(), bean.getBillRegion())%>
-                                </td>
+                                <td><carlos:encode value="${billView.names.diagnoses[1].code}"/></td>
+                                <td><carlos:encode value="${billView.names.diagnoses[1].description}"/></td>
                                 <td>&nbsp;</td>
                                 <td>&nbsp;</td>
                             </tr>
                             <tr>
-                                <td><%=bean.getDx3()%>
-                                </td>
-                                <td><%=billform.getDiagDesc(bean.getDx3(), bean.getBillRegion())%>
-                                </td>
+                                <td><carlos:encode value="${billView.names.diagnoses[2].code}"/></td>
+                                <td><carlos:encode value="${billView.names.diagnoses[2].description}"/></td>
                                 <td>&nbsp;</td>
                                 <td>&nbsp;</td>
                             </tr>
@@ -415,16 +200,13 @@
                                 <td height="14" colspan="4">Correspondence Note</td>
                             </tr>
                             <tr>
-                                <td height="14" colspan="4"><carlos:encode value='<%= bean.getMSPBillingNote() %>' context="html"/>
-                                </td>
+                                <td height="14" colspan="4"><carlos:encode value="${billView.noteToMsp}"/></td>
                             </tr>
-
                             <tr bgcolor="#EAEAFF">
                                 <td height="14" colspan="4">Messages</td>
                             </tr>
                             <tr>
-                                <td height="14" colspan="4"><carlos:encode value='<%= bean.getMessageNotes() %>' context="html"/>
-                                </td>
+                                <td height="14" colspan="4"><carlos:encode value="${billView.note}"/></td>
                             </tr>
                         </table>
                         <table width="100%" border="0">
@@ -432,20 +214,15 @@
                                 <td>&nbsp;</td>
                                 <td>&nbsp;</td>
                                 <td>&nbsp;</td>
-                                <td align="right"><form action="${pageContext.request.contextPath}/billing/CA/BC/SaveBilling" method="post">
+                                <td align="right">
+                                    <%-- Context-relative, never built from the Host header: behind a port-forward the
+                                         server-side scheme/host/port are not the browser's origin. --%>
                                     <input type="button" name="Submit3" value="Print Receipt"
-                                           onclick="javascript:gotoPrintReceipt();"/>
-                                    <input type="button" name="Submit" value="Print Bill"
-                                           onClick="javascript:window.print()">
-                                    <input type="button" name="Submit2" value="Cancel"
-                                           onClick="javascript:window.close()">
-                                </form></td>
-                            </tr>
-                        </table>
-
-                        <table width="100%" border="0" cellspacing="0" cellpadding="0">
-                            <tr>
-                                <td align="right"></td>
+                                           data-on-click="billing.bc.view.printReceipt"
+                                           data-receipt-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/billingViewReceipt?billing_no=${carlos:forUriComponent(billView.numbers[0])}"/>
+                                    <input type="button" name="Submit" value="Print Bill" data-on-click="print-page"/>
+                                    <input type="button" name="Submit2" value="Cancel" data-on-click="close-window"/>
+                                </td>
                             </tr>
                         </table>
                     </td>
@@ -454,7 +231,6 @@
         </td>
     </tr>
 </table>
-
 <p>&nbsp;</p>
 </body>
 </html>

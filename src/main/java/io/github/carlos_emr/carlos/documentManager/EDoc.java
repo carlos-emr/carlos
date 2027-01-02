@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 import java.io.*;
 import java.text.ParseException;
+import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.util.Comparator;
 import java.util.Date;
@@ -188,6 +189,9 @@ public class EDoc extends TagObject implements Comparable<EDoc> {
         }
     };
 
+    /** The order of the chart's document boxes: the newest {@link #observationDay()} first, documents without one last. */
+    public static final Comparator<EDoc> NEWEST_OBSERVATION_FIRST =
+            Comparator.comparing(EDoc::observationDay, Comparator.nullsLast(Comparator.reverseOrder()));
 
     @Override
     public int hashCode() {
@@ -518,6 +522,19 @@ public class EDoc extends TagObject implements Comparable<EDoc> {
         this.observationDate = formattedDate;
     }
 
+    /**
+     * Strictly parses the observation date ({@code yyyy-MM-dd}), which is text and can be missing or malformed.
+     *
+     * @return the date, or {@code null} for a blank or malformed value
+     */
+    public Date observationDay() {
+        if (observationDate == null || observationDate.isBlank()) return null;
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd");
+        format.setLenient(false);
+        ParsePosition position = new ParsePosition(0);
+        Date date = format.parse(observationDate, position);
+        return position.getIndex() == observationDate.length() ? date : null;
+    }
 
     public Integer getProgramId() {
         return programId;

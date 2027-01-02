@@ -22,7 +22,7 @@
  * used to answer 404 for a provider who signs by hand, which logged a console
  * error on every open, and the whole browser suite had to baseline the request
  * to keep running -- so it was blind to every other 4xx that URL might answer.
- * The contract is now that absence is a normal state: the action answers 204,
+ * The contract is now that absence is a normal state: the server answers 204,
  * the <img> fires onerror, and the page shows the signature pad.
  *
  * WHAT IS ASSERTED. (1) The form did ask for the stamp. (2) The answer was 204,

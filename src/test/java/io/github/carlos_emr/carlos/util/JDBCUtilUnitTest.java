@@ -48,9 +48,9 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldPropagateInvalidEntry_insteadOfReportingSuccess() {
-        registerMock(FormXmlImportService.class, new FormXmlImportService(mock(EncounterFormDao.class), mock(OriginalFormTable.class)));
+        var service = new FormXmlImportService(mock(EncounterFormDao.class), mock(OriginalFormTable.class));
         var input = new ByteArrayInputStream("<Results/>".getBytes(StandardCharsets.UTF_8));
-        assertThatThrownBy(() -> JDBCUtil.toDataBase(input, "invalid.xml"))
+        assertThatThrownBy(() -> JDBCUtil.toDataBase(input, "invalid.xml", service))
                 .isInstanceOf(JDBCUtil.XmlImportException.class)
                 .hasMessage("Invalid form XML import entry name");
     }
@@ -77,7 +77,6 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
     void shouldRoundTripVascularTrackerColumns_whenTheirNamesStartWithDigits() throws Exception {
         var forms = mock(EncounterFormDao.class);
         when(forms.findByFormTable("formVTForm")).thenReturn(List.of(new EncounterForm()));
-        registerMock(EncounterFormDao.class, forms);
         var rs = mock(ResultSet.class);
         var metadata = mock(ResultSetMetaData.class);
         when(rs.getMetaData()).thenReturn(metadata);
@@ -103,7 +102,7 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
         XmlUtils.createSecureTransformerFactory().newTransformer()
                 .transform(new DOMSource(document), new StreamResult(output));
         var request = JDBCUtil.readImportRequest(new ByteArrayInputStream(output.toByteArray()),
-                "formVTForm_123_20260102112233.xml");
+                "formVTForm_123_20260102112233.xml", forms);
         assertThat(request).hasToString("FormImportRequest[redacted]");
         assertThat(request.target().demographicNo()).isEqualTo("123");
         assertThat(request.values()).containsExactlyInAnyOrderEntriesOf(java.util.Map.of(
@@ -114,7 +113,7 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepAnOrdinaryColumnElement_andReportAnImportFailure() throws Exception {
         var forms = mock(EncounterFormDao.class);
-        registerMock(FormXmlImportService.class, new FormXmlImportService(forms, mock(OriginalFormTable.class)));
+        var service = new FormXmlImportService(forms, mock(OriginalFormTable.class));
         String file = "form_123_20260102112233.xml";
         byte[] input = """
                 <Results><Row><Column name="ID">ordinary</Column></Row></Results>
@@ -127,9 +126,9 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
         when(forms.insertImportedRow("form", "123", "20260102112233", fields))
                 .thenReturn(1L).thenThrow(new IllegalStateException("Database unavailable"));
 
-        JDBCUtil.toDataBase(new ByteArrayInputStream(input), file);
+        JDBCUtil.toDataBase(new ByteArrayInputStream(input), file, service);
         verify(forms).insertImportedRow("form", "123", "20260102112233", fields);
-        assertThatThrownBy(() -> JDBCUtil.toDataBase(new ByteArrayInputStream(input), file))
+        assertThatThrownBy(() -> JDBCUtil.toDataBase(new ByteArrayInputStream(input), file, service))
                 .isInstanceOf(JDBCUtil.XmlImportException.class)
                 .hasCauseInstanceOf(IllegalStateException.class);
     }
@@ -181,20 +180,18 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
         EncounterFormDao encounterFormDao = mock(EncounterFormDao.class);
         EncounterForm encounterForm = new EncounterForm();
         encounterForm.setFormTable("formFoo");
-        registerMock(EncounterFormDao.class, encounterFormDao);
         when(encounterFormDao.findByFormTable("formFoo")).thenReturn(List.of(encounterForm));
 
-        assertThat(JDBCUtil.validateImportFormTable("formFoo")).isEqualTo("formFoo");
+        assertThat(JDBCUtil.validateImportFormTable("formFoo", encounterFormDao)).isEqualTo("formFoo");
     }
 
     @Test
     @DisplayName("should reject unregistered encounter form tables")
     void shouldRejectUnregisteredEncounterFormTables() {
         EncounterFormDao encounterFormDao = mock(EncounterFormDao.class);
-        registerMock(EncounterFormDao.class, encounterFormDao);
         when(encounterFormDao.findByFormTable("provider")).thenReturn(Collections.emptyList());
 
-        assertThatThrownBy(() -> JDBCUtil.validateImportFormTable("provider"))
+        assertThatThrownBy(() -> JDBCUtil.validateImportFormTable("provider", encounterFormDao))
                 .isInstanceOf(JDBCUtil.XmlImportException.class);
     }
 
@@ -204,12 +201,11 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
         var forms = mock(EncounterFormDao.class);
         var registration = new EncounterForm();
         when(forms.findByFormTable("formFoo")).thenReturn(List.of(registration));
-        registerMock(EncounterFormDao.class, forms);
         var input = new ByteArrayInputStream("""
                 <Results><Row><ID>99</ID><demographic_no>999</demographic_no>
                 <formEdited>untrusted</formEdited><notes>trusted body field</notes></Row></Results>
                 """.getBytes(StandardCharsets.UTF_8));
-        var request = JDBCUtil.readImportRequest(input, "formFoo_123_20260520145500.xml");
+        var request = JDBCUtil.readImportRequest(input, "formFoo_123_20260520145500.xml", forms);
         assertThat(request).hasToString("FormImportRequest[redacted]");
         assertThat(request.target().demographicNo()).isEqualTo("123");
         assertThat(request.target().timeStamp()).isEqualTo("20260520145500");
@@ -239,14 +235,16 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectAnEmptyGrowthSnapshotBeforeImport() {
         var empty = new ByteArrayInputStream("<Results/>".getBytes(StandardCharsets.UTF_8));
-        assertThatThrownBy(() -> JDBCUtil.readImportRequest(empty, "formGrowth0_36_123_20260102112233.xml"))
+        assertThatThrownBy(() -> JDBCUtil.readImportRequest(empty, "formGrowth0_36_123_20260102112233.xml",
+                mock(EncounterFormDao.class)))
                 .isInstanceOf(JDBCUtil.XmlImportException.class).hasMessage("Missing native form XML row");
     }
 
     @Test
     void shouldHandleAnOrdinaryColumnAndRetainLegacyStructuralCase() throws Exception {
         var data = "<results>\n  <row><Column>ordinary</Column></row>\n</results>".getBytes(StandardCharsets.UTF_8);
-        var request = JDBCUtil.readImportRequest(new ByteArrayInputStream(data), "formInvoice_123_20260102112233.xml");
+        var request = JDBCUtil.readImportRequest(new ByteArrayInputStream(data), "formInvoice_123_20260102112233.xml",
+                mock(EncounterFormDao.class));
         assertThat(request.values()).containsExactlyEntriesOf(java.util.Map.of("Column", "ordinary"));
         assertThat(new JDBCUtil.FormImportRequest(request.target(), request.values())).isEqualTo(request);
     }

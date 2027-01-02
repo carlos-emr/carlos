@@ -20,7 +20,7 @@
  * never happened).
  *
  * The POSTs carry a real CSRF token copied from the deleted-eForms page, so a 400 here
- * is the action's own validation and not a CSRFGuard 403. A well-formed but nonexistent
+ * is the controller's own validation and not a CSRFGuard 403. A well-formed but nonexistent
  * fid must still pass validation (a redirect, not a 400), which proves the guard is not
  * over-broad. Every fid sent is either malformed or nonexistent, so the check can never
  * restore a real form: it creates nothing and changes nothing.
@@ -91,7 +91,7 @@ legacyHarness.runLegacyCheck('eform-restore-fid-validation',async({cancellation}
     assert(token, 'The deleted-eForms page exposed no CSRF token, so the POST probes cannot be authenticated.');
 
     // page.request shares the session cookies. The CSRF token travels in the form body, which
-    // is how CSRFGuard validates a classic form POST, so a 400 below is the action's own
+    // is how CSRFGuard validates a classic form POST, so a 400 below is the controller's own
     // validation and not a CSRF rejection.
     const restoreUrl = `${config.baseUrl.href.replace(/\/+$/, '')}/eform/restoreEForm`;
     const restoreStatus = async (fid) => {

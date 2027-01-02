@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.commn.model.LabTestResults;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -96,7 +95,31 @@ public class SpireLabTest {
 
     public String multiLabId = null;
 
-    public SpireLabTest() {
+    private final PatientLabRoutingDao patientLabRoutingDao;
+    private final LabPatientPhysicianInfoDao labPatientPhysicianInfoDao;
+    private final Hl7TextInfoDao hl7TextInfoDao;
+    private final LabReportInformationDao labReportInformationDao;
+    private final LabTestResultsDao labTestResultsDao;
+
+    /**
+     * Creates a SpireLabTest helper backed by the supplied DAOs.
+     *
+     * @param patientLabRoutingDao PatientLabRoutingDao patient lab routing DAO
+     * @param labPatientPhysicianInfoDao LabPatientPhysicianInfoDao patient/physician info DAO
+     * @param hl7TextInfoDao Hl7TextInfoDao HL7 text info DAO
+     * @param labReportInformationDao LabReportInformationDao lab report header DAO
+     * @param labTestResultsDao LabTestResultsDao lab test results DAO
+     */
+    public SpireLabTest(PatientLabRoutingDao patientLabRoutingDao,
+                        LabPatientPhysicianInfoDao labPatientPhysicianInfoDao,
+                        Hl7TextInfoDao hl7TextInfoDao,
+                        LabReportInformationDao labReportInformationDao,
+                        LabTestResultsDao labTestResultsDao) {
+        this.patientLabRoutingDao = patientLabRoutingDao;
+        this.labPatientPhysicianInfoDao = labPatientPhysicianInfoDao;
+        this.hl7TextInfoDao = hl7TextInfoDao;
+        this.labReportInformationDao = labReportInformationDao;
+        this.labTestResultsDao = labTestResultsDao;
     }
 
     public String getAge() {
@@ -121,9 +144,8 @@ public class SpireLabTest {
     }
 
     private void populateDemoNo(String labId) {
-        PatientLabRoutingDao dao = SpringUtils.getBean(PatientLabRoutingDao.class);
         try {
-            for (PatientLabRouting i : dao.findByLabNoAndLabType(ConversionUtils.fromIntString(labId), "CML")) {
+            for (PatientLabRouting i : patientLabRoutingDao.findByLabNoAndLabType(ConversionUtils.fromIntString(labId), "CML")) {
                 String d = "" + i.getDemographicNo();
                 if (!"0".equals(d)) {
                     this.demographicNo = d;
@@ -144,8 +166,7 @@ public class SpireLabTest {
         this.multiLabId = data.getMatchingLabs(labid, "CML");
 
         try {
-            LabPatientPhysicianInfoDao dao = SpringUtils.getBean(LabPatientPhysicianInfoDao.class);
-            LabPatientPhysicianInfo i = dao.find(labid);
+            LabPatientPhysicianInfo i = labPatientPhysicianInfoDao.find(labid);
             if (i != null) {
                 this.labReportInfoId = "" + i.getLabReportInfoId();
                 this.accessionNum = i.getAccessionNum();
@@ -194,10 +215,9 @@ public class SpireLabTest {
         String dis = "";
 
         try {
-            Hl7TextInfoDao dao = SpringUtils.getBean(Hl7TextInfoDao.class);
             ArrayList<String> alist = new ArrayList<String>();
             int count = 0;
-            for (Object d : dao.findDisciplines(ConversionUtils.fromIntString(labid))) {
+            for (Object d : hl7TextInfoDao.findDisciplines(ConversionUtils.fromIntString(labid))) {
                 String discipline = String.valueOf(d);
                 count += discipline.length();
                 alist.add(discipline);
@@ -246,8 +266,7 @@ public class SpireLabTest {
     private void populateLabReportInfo(String labid) {
         //labID = labid;
         try {
-            LabReportInformationDao dao = SpringUtils.getBean(LabReportInformationDao.class);
-            LabReportInformation lri = dao.find(labid);
+            LabReportInformation lri = labReportInformationDao.find(labid);
 
             if (lri != null) {
                 this.locationId = lri.getLocationId();
@@ -265,11 +284,10 @@ public class SpireLabTest {
     private ArrayList<LabResult> populateLabResultData(String labid) {
         ArrayList<LabResult> alist = new ArrayList<LabResult>();
         try {
-            LabTestResultsDao dao = SpringUtils.getBean(LabTestResultsDao.class);
             if (log.isDebugEnabled()) {
                 log.debug("querying labTestResults for id {}", LogSafe.sanitize(labid));
             }
-            for (LabTestResults i : dao.findByLabPatientPhysicialInfoId(ConversionUtils.fromIntString(labid))) {
+            for (LabTestResults i : labTestResultsDao.findByLabPatientPhysicialInfoId(ConversionUtils.fromIntString(labid))) {
                 String lineType = i.getLineType();
                 log.debug("line " + lineType);
                 if (lineType != null) {
@@ -308,8 +326,7 @@ public class SpireLabTest {
     }
 
     public int findCMLAdnormalResults(String labId) {
-        LabTestResultsDao dao = SpringUtils.getBean(LabTestResultsDao.class);
-        return dao.findByAbnAndPhysicianId("A", ConversionUtils.fromIntString(labId)).size();
+        return labTestResultsDao.findByAbnAndPhysicianId("A", ConversionUtils.fromIntString(labId)).size();
     }
 
     public class LabResult {

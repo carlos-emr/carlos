@@ -104,7 +104,7 @@ async function workflow(s) {
   const directory=()=>JSON.stringify(sql.rows(`SELECT * FROM Contact WHERE id=${contact}`));
   async function open(master,id) {
     h.assert(new URL(master.url()).searchParams.get('demographic_no')===id,'Wrong patient master record opened');
-    return popup(master,masterRecordLink(master,'Contact?method=manage').first(),'shared-contact-manager');
+    return popup(master,masterRecordLink(master,'/demographic/Contact?demographic_no=').first(),'shared-contact-manager');
   }
   const field=(editor,name)=>editor.locator(`[name="contact_1.${name}"]`);
   const cancel=editor=>ui.clickAndAwaitClose(editor,editor.locator('[name="cancel"]'));
@@ -119,7 +119,7 @@ async function workflow(s) {
     const search=await popup(editor,editor.locator('a[onclick*="doPersonalSearch"]').first(),'shared-directory-search');
     await search.locator('input[name="keyword"][type="text"]').fill(name);
     await ui.clickAndAwaitReload(search,search.locator('input[type="submit"]').first());
-    await ui.clickAndAwaitClose(search,search.locator('tr[onclick]').filter({hasText:name}));
+    await ui.clickAndAwaitClose(search,search.locator('tr[data-on-click="contact-search.select"]').filter({hasText:name}));
     h.assert(await field(editor,'contactId').inputValue()===contact,'Search selected a different directory contact');
     await field(editor,'role').selectOption(role);await field(editor,'sdm').setChecked(sdm);await field(editor,'ec').setChecked(ec);
     await field(editor,'consentToContact').selectOption(consent);await field(editor,'note').fill(`${marker}-${id}`);await save(editor);
@@ -139,18 +139,18 @@ async function workflow(s) {
     const details=s.master.locator('#otherContacts2 li').filter({hasText:marker}).getByRole('link',{name:'details',exact:true});
     const openEditor=async()=>{
       const page=await popup(s.master,details,'shared-contact-details');
-      await ui.clickAndAwaitReload(page,page.locator('input[name="Edit"]'));
+      await ui.clickAndAwaitReload(page,page.locator('a[href*="/demographic/ContactEdit?id="]'));
       return page;
     };
     const untouched=directory();let view=await openEditor();
-    await view.locator('input[name="contact.firstName"]').fill(marker+' CANCEL');
+    await view.locator('input[name="firstName"]').fill(marker+' CANCEL');
     await ui.clickAndAwaitClose(view,view.locator('input[name="Cancel"]'));
     h.assert(directory()===untouched&&JSON.stringify(links(patient))===beforeA&&JSON.stringify(links(b.id))===beforeB,
       'Abandoning directory edits changed stored details or patient associations');
     view=await openEditor();
-    h.assert(await view.locator('input[name="contact.id"]').inputValue()===contact,'Shared editor changed directory identity');
-    await view.locator('input[name="contact.firstName"]').fill(firstName);
-    await view.locator('input[name="contact.note"]').fill(`${marker} shared O'Brien`);
+    h.assert(await view.locator('input[name="id"]').inputValue()===contact,'Shared editor changed directory identity');
+    await view.locator('input[name="firstName"]').fill(firstName);
+    await view.locator('input[name="note"]').fill(`${marker} shared O'Brien`);
     await ui.clickAndAwaitReload(view,view.locator('input[type="submit"][name="submit"]'));
     await expectValue(sql,`SELECT firstName FROM Contact WHERE id=${contact}`,firstName,'Shared contact details did not persist');
     h.assert(sql.value(`SELECT COUNT(*) FROM Contact WHERE lastName=${q(name)}`)==='1','Directory edit duplicated the contact');

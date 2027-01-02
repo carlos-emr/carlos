@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -47,8 +48,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Stream;
-import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -61,7 +62,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -69,6 +69,7 @@ import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
 
 /**
  * Native document mutations must authorize their stored resource before SQL or file changes.
@@ -92,8 +93,7 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
     private final List<CtlDocument> filings = new ArrayList<>();
     private final List<PatientLabRouting> routes = new ArrayList<>();
     private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
-    private ActionContext previousContext;
+    private PageServletFixture pages;
     private Field cachedDocumentDao;
     private Object previousDocumentDao;
     private String previousDocumentDir;
@@ -151,18 +151,18 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "1001");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         ChartProgramContext.remember(request, "7");
-        response = new MockHttpServletResponse();
-        previousContext = ActionContext.getContext();
-        ActionContext.of(new java.util.HashMap<>()).withServletRequest(request).withServletResponse(response).bind();
+        request.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
+        registerMock(io.github.carlos_emr.carlos.documentManager.StoredDocumentLifecycleService.class,
+                new io.github.carlos_emr.carlos.documentManager.StoredDocumentLifecycleService(documents, links));
+        pages = PageServletFixture.withRegisteredMocks(NoteBrowserDocumentController.class);
     }
 
     @AfterEach
     void restoreSharedProcessState() throws Exception {
+        if (pages != null) pages.close();
         if (cachedDocumentDao != null) cachedDocumentDao.set(null, previousDocumentDao);
         restore("DOCUMENT_DIR", previousDocumentDir);
         restore("INCOMINGDOCUMENT_DIR", previousIncomingDir);
-        if (previousContext == null) ActionContext.clear();
-        else previousContext.bind();
     }
 
     static Stream<Arguments> deniedResources() {
@@ -201,7 +201,7 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
         }
         char status = document.getStatus();
         Date updated = document.getUpdatedatetime();
-        assertThatThrownBy(() -> action(operation).execute()).isInstanceOf(SecurityException.class);
+        assertThat(send(operation).getStatus()).isEqualTo(403);
         assertUnchanged(status, updated);
     }
 
@@ -220,7 +220,8 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
         when(queues.getQueueFromDocument(42)).thenReturn(List.of(queue));
         when(security.hasPrivilege(login, "_queue.9", "r", (String) null)).thenReturn(true);
         if (operation == Operation.UNDELETE) document.setStatus('D');
-        assertThat(action(operation).execute()).isEqualTo("success");
+        assertThat(send(operation).getRedirectedUrl()).isEqualTo(
+                "/carlos/casemgmt/ViewNoteBrowser?demographic_no=1001&chartContext=" + ChartProgramContext.token(request));
         assertThat(Files.readAllBytes(source)).containsExactly(originalBytes);
         if (operation == Operation.REFILE) {
             assertThat(Files.readAllBytes(destination)).containsExactly(originalBytes);
@@ -235,31 +236,34 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldLeaveNoCopyOrMetadataChange_whenTheRefileDestinationIsNotAuthorized() throws Exception {
         when(security.hasPrivilege(login, "_queue.7", "r", (String) null)).thenReturn(false);
-        assertThatThrownBy(() -> action(Operation.REFILE).execute()).isInstanceOf(SecurityException.class);
+        assertThat(send(Operation.REFILE).getStatus()).isEqualTo(403);
         assertUnchanged('A', document.getUpdatedatetime());
     }
 
     @ParameterizedTest
     @EnumSource(Operation.class)
     void shouldRejectBeforeClinicalLookups_whenTheRequestPatientIsMissing(Operation operation) throws Exception {
-        // A fresh legacy request has no signed token that would reject it even earlier.
-        MockHttpServletRequest missing = new MockHttpServletRequest("POST", request.getRequestURI());
-        missing.setSession(request.getSession());
-        ActionContext.getContext().withServletRequest(missing);
-        assertThat(action(operation).execute()).isEqualTo("none");
-        assertThat(response.getStatus()).isEqualTo(400);
+        // Without the token of the chart, which would be refused even earlier.
+        request.removeAllParameters();
+        assertThat(send(operation).getStatus()).isEqualTo(400);
         verify(documents, never()).find(anyInt());
         assertUnchanged('A', document.getUpdatedatetime());
     }
 
-    private AbstractNoteBrowserDocumentMutation2Action action(Operation operation) {
-        AbstractNoteBrowserDocumentMutation2Action action = switch (operation) {
-            case DELETE -> { var a = new NoteBrowserDocumentDelete2Action(); a.setDelDocumentNo("42"); yield a; }
-            case UNDELETE -> { var a = new NoteBrowserDocumentUndelete2Action(); a.setUndelDocumentNo("42"); yield a; }
-            case REFILE -> { var a = new NoteBrowserDocumentRefile2Action(); a.setRefileDocumentNo("42"); a.setQueueId("7"); yield a; }
-        };
-        action.setDemographicNo("1001");
-        return action;
+    private MockHttpServletResponse send(Operation operation) throws Exception {
+        MockHttpServletRequest form = pages.request("POST", "/casemgmt/NoteBrowserDocument"
+                + operation.name().charAt(0) + operation.name().substring(1).toLowerCase(Locale.ROOT));
+        form.setSession(request.getSession());
+        form.setParameters(request.getParameterMap());
+        switch (operation) {
+            case DELETE -> form.setParameter("delDocumentNo", "42");
+            case UNDELETE -> form.setParameter("undelDocumentNo", "42");
+            case REFILE -> {
+                form.setParameter("refileDocumentNo", "42");
+                form.setParameter("queueId", "7");
+            }
+        }
+        return pages.send(form);
     }
 
     private void assertUnchanged(char status, Date updated) throws Exception {

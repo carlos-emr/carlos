@@ -33,15 +33,12 @@ import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
 
-import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
-import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.utility.CppUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 
@@ -58,11 +55,6 @@ public class NoteDisplayLocal implements NoteDisplay {
     private boolean isCpp = false;
 
     private final List<CaseManagementIssue> caseManagementIssues;
-
-    public NoteDisplayLocal(LoggedInInfo loggedInInfo, CaseManagementNote caseManagementNote) {
-        this(loggedInInfo, caseManagementNote, caseManagementNote.getId() == null ? List.of()
-                : SpringUtils.getBean(CaseManagementIssueNotesDao.class).getNoteIssues(caseManagementNote.getId().intValue()));
-    }
 
     /** Build a display from the issue associations already read for the authorized page. */
     public NoteDisplayLocal(LoggedInInfo loggedInInfo, CaseManagementNote caseManagementNote, List<CaseManagementIssue> issues) {
@@ -95,10 +87,8 @@ public class NoteDisplayLocal implements NoteDisplay {
         }
 
         for (CaseManagementIssue caseManagementIssue : this.caseManagementIssues) {
-            for (int cppIdx = 0; cppIdx < CppUtils.cppCodes.length; cppIdx++) {
-                if (caseManagementIssue.getIssue().getCode().equals(CppUtils.cppCodes[cppIdx])) {
-                    return (true);
-                }
+            if (CppUtils.isCppCode(caseManagementIssue.getIssue().getCode())) {
+                return true;
             }
         }
 
@@ -196,11 +186,7 @@ public class NoteDisplayLocal implements NoteDisplay {
     }
 
     public CaseManagementNoteLink getNoteLink() {
-        if (linkLoaded) {
-            return latestLink;
-        }
-        CaseManagementNoteLinkDAO cmDao = (CaseManagementNoteLinkDAO) SpringUtils.getBean(CaseManagementNoteLinkDAO.class);
-        return cmDao.getLastLinkByNote(caseManagementNote.getId());
+        return latestLink;
     }
 
     public boolean isRxAnnotation() {

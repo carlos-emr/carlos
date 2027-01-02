@@ -28,7 +28,8 @@ test('aborted fetch cleanup preserves unrelated network failures', () => {
 function chartWindow() {
   const sent = [];
   const page = {
-    URLSearchParams,
+    URL,
+    location: {href: 'https://127.0.0.1/carlos/CaseManagementEntrySetUpMainEncounter'},
     CarlosAjax: {
       request(url, options) {
         const listeners = {};
@@ -43,23 +44,23 @@ function chartWindow() {
   vm.createContext(page);
   // Playwright sends the function's source to the page, so it must run with nothing but the page.
   const installed = vm.runInContext(`(${gateLockReports.toString()})()`, page);
-  return {page, sent, installed, post: body => vm.runInContext(
-    `CarlosAjax.request('/carlos/CaseManagementEntry?autoRefresh=true', {method: 'post', postBody: ${JSON.stringify(body)}})`, page)};
+  return {page, sent, installed, post: (route, body) => vm.runInContext(
+    `CarlosAjax.request('/carlos/${route}?autoRefresh=true', {method: 'post', postBody: ${JSON.stringify(body)}})`, page)};
 }
 
 test('lock report gate counts each renewal until its request ends, and passes other posts untouched', () => {
   const chart = chartWindow();
   assert.equal(chart.installed, true);
   const gate = chart.page.__carlosLockReports;
-  chart.post('method=renewNoteLock&demographicNo=1&noteId=0');
-  chart.post('method=autosave&demographicNo=1');
+  chart.post('CaseManagementEntryRenewNoteLock', 'demographicNo=1&noteId=0');
+  chart.post('CaseManagementEntrySaveDraft', 'demographicNo=1');
   assert.equal(chart.sent.length, 2);
   assert.equal(gate.inFlight, 1);
   chart.sent[0].end();
   assert.equal(gate.inFlight, 0);
   // Installing twice keeps one gate, so a renewal is never counted twice.
   assert.equal(vm.runInContext(`(${gateLockReports.toString()})()`, chart.page), true);
-  chart.post('method=renewNoteLock&demographicNo=1&noteId=0');
+  chart.post('CaseManagementEntryRenewNoteLock', 'demographicNo=1&noteId=0');
   assert.equal(gate.inFlight, 1);
 });
 
@@ -67,21 +68,21 @@ test('stopped lock report gate withholds a renewal a pending heartbeat continuat
   const chart = chartWindow();
   const gate = chart.page.__carlosLockReports;
   gate.stopped = true;
-  assert.equal(chart.post('method=renewNoteLock&demographicNo=1&noteId=7'), undefined);
+  assert.equal(chart.post('CaseManagementEntryRenewNoteLock', 'demographicNo=1&noteId=7'), undefined);
   assert.equal(chart.sent.length, 0);
   assert.equal(gate.withheld, 1);
   assert.equal(gate.inFlight, 0);
   // Other chart posts still go out while the reports are stopped.
-  chart.post('method=autosave&demographicNo=1');
+  chart.post('CaseManagementEntrySaveDraft', 'demographicNo=1');
   assert.equal(chart.sent.length, 1);
   gate.stopped = false;
-  chart.post('method=renewNoteLock&demographicNo=1&noteId=7');
+  chart.post('CaseManagementEntryRenewNoteLock', 'demographicNo=1&noteId=7');
   assert.equal(chart.sent.length, 2);
   assert.equal(gate.inFlight, 1);
 });
 
 test('lock report gate reports a window without CarlosAjax instead of watching nothing', () => {
-  const page = {URLSearchParams};
+  const page = {URL};
   page.window = page;
   vm.createContext(page);
   assert.equal(vm.runInContext(`(${gateLockReports.toString()})()`, page), false);

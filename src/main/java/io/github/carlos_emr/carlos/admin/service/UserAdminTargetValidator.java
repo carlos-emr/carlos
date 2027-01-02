@@ -29,7 +29,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.function.Supplier;
 
 import org.apache.commons.lang3.StringUtils;
@@ -59,7 +58,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * user, role, privilege, provider, and group administration.
  *
  * <p>Enforces two complementary authorization boundaries consistently across write services,
- * Struts actions, edit forms, and administrative listings:</p>
+ * page controllers, edit forms, and administrative listings:</p>
  * <ul>
  *   <li><strong>Privilege dominance (single-site and multisite):</strong> a delegated user
  *       administrator holding {@code _admin.userAdmin w} without full {@code _admin w} cannot
@@ -476,29 +475,6 @@ public class UserAdminTargetValidator {
     public <T> T changeStaffLogin(LoggedInInfo actor, Supplier<T> write) {
         lockForStaffAdministration(actor);
         return write.get();
-    }
-
-    /**
-     * Rechecks the actor, target, and stored assignment under the same lock and transaction as
-     * the role and program-membership writes. Passes the stored former role to the audit writer.
-     */
-    @Transactional
-    public String changeStaffRole(LoggedInInfo actor, String providerNo, String newRole, Integer assignmentId,
-                                  Function<String, String> save) {
-        lockForStaffAdministration(actor);
-        if (!mayAdministerProvider(actor, providerNo)
-                || (newRole != null && !"-".equals(newRole) && !mayAssignRole(actor, newRole))) {
-            throw new SecurityException(OUT_OF_SCOPE);
-        }
-        String formerRole = null;
-        if (assignmentId != null) {
-            SecUserRole current = secUserRoleDao.find(assignmentId.longValue());
-            if (current == null || !providerNo.equals(current.getProviderNo()) || !mayManageExistingRole(actor, current.getRoleName())) {
-                throw new SecurityException(OUT_OF_SCOPE);
-            }
-            formerRole = current.getRoleName();
-        }
-        return save.apply(formerRole);
     }
 
     /**

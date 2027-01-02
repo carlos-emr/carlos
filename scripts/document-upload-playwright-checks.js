@@ -28,7 +28,7 @@
  * in InboxhubTopbar.jsp. `<%@ page import %>` exposes that class to SCRIPTLETS,
  * not to EL, so EL resolves the bare identifier as a scoped attribute, finds
  * nothing, and the test is always false -- the hub always offers the MODERN
- * uploader (documentUploader.jsp -> DocumentUpload2Action), whatever the
+ * uploader (documentUploader.jsp -> /documentManager/documentUpload), whatever the
  * property says. Meanwhile oscarMDS/Index.jsp guards the same choice with a
  * scriptlet, which does honour it, so the two entry points can serve different
  * uploaders on one install.
@@ -37,7 +37,7 @@
  * follows whichever uploader the deployment actually serves, and it keeps
  * working if the guard is repaired.
  *
- * Reading the outcome needs care, because a 500 is this action's DESIGNED error
+ * Reading the outcome needs care, because a 500 is this upload's DESIGNED error
  * channel: sendHtml5UploadError answers a status plus an `oscar_error` header
  * carrying the message, and noswfupload.js reads that header. So the assertion
  * is not "no 500 anywhere" but "the upload completed and the row landed".
@@ -47,7 +47,7 @@
  *      and a new row in the `document` table.
  *   2. A second upload is accepted and filed. (The same-second name-collision
  *      path and its 409 + actionable-message contract are pinned by
- *      AddEditDocument2ActionUnitTest, not here -- driving the popup twice takes
+ *      AddEditDocumentControllerUnitTest, not here -- driving the popup twice takes
  *      seconds, so the timestamp-prefixed names never actually collide.)
  *
  * Requires the deb-install env contract (docs/ui-tests/deb-install-validation.md §6):
@@ -299,7 +299,7 @@ async function checkDocumentForwarding(context, recorder, demographicNo, descrip
   }
 }
 
-// A real, minimal PDF. The action sets contentType and counts pages for .pdf
+// A real, minimal PDF. The server sets contentType and counts pages for .pdf
 // uploads, so a text file with a .pdf name would skip that branch entirely.
 function writeProbePdf(dir, name = probeName) {
   const pdf = Buffer.from(
@@ -350,7 +350,7 @@ async function submitUpload(popup, filePath) {
   await popup.locator('input[type="file"]').first().setInputFiles(filePath);
   const [response] = await Promise.all([
     popup.waitForResponse(
-      (r) => /\/documentManager\/(addEditDocument|documentUpload)/.test(r.url())
+      (r) => /\/documentManager\/(addDocument|documentUpload)/.test(r.url())
         && r.request().method() === 'POST',
       { timeout: 60000 },
     ),
@@ -449,7 +449,7 @@ async function main({cancellation}) {
     // collide, and the two uploaders answer a collision differently anyway
     // (legacy html5MultiUpload -> 409 + oscar_error; modern documentUpload ->
     // 200 + JSON {error}). The same-second collision and its 409 contract are
-    // pinned deterministically by AddEditDocument2ActionUnitTest
+    // pinned deterministically by AddEditDocumentControllerUnitTest
     // (shouldReturnConflict_whenHtml5UploadNameAlreadyTaken). Here we only
     // confirm a second real upload is accepted and filed.
     const second = await openUploadPopup(context, recorder);
@@ -468,16 +468,14 @@ async function main({cancellation}) {
     // ---- 3. eDocs from the chart: the document must ATTACH to the patient ----
     // This is the path the tester meant by "upload not working from edocs": the
     // chart's documents "+" opens ViewDocumentReport?...&mode=add (the exact URL
-    // EctDisplayDocs2Action puts on that button) and the form posts to
-    // addEditDocument. Two defects hid here, and both were invisible to a check
+    // EctDisplayDocsController puts on that button) and the form posts to
+    // addDocument. Two defects hid here, and both were invisible to a check
     // that only watched the HTTP status:
-    //   - Struts 7 collapses the form's duplicate functionId/functionid fields
-    //     case-insensitively and the surviving lowercase key bound to nothing,
-    //     so the document saved with module_id=0 — ATTACHED TO NO PATIENT — and
+    //   - the form sends functionId and functionid; when the server read the wrong
+    //     one, the document saved with module_id=0 — ATTACHED TO NO PATIENT — and
     //     the post-save redirect 400ed. Hence the DB assertion below: the row
     //     landing is not enough, it must land on THIS demographic.
-    //   - an EMPTY file was rejected by the multipart layer before the action
-    //     and fell through to errorpage.jsp as a raw 500.
+    //   - an EMPTY file ended on errorpage.jsp as a raw 500.
     const edocsDemo = process.env.PRESCRIPTION_DEMOGRAPHIC_NO || '1';
     const edocsPage = await context.newPage();
     await cancellation.throwIfCancelled();
@@ -488,7 +486,7 @@ async function main({cancellation}) {
     await edocsPage.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     await cancellation.throwIfCancelled();
 
-    const edocsForm = edocsPage.locator('form[action*="addEditDocument"]').first();
+    const edocsForm = edocsPage.locator('form[action*="addDocument"]').first();
     const edocsDesc = `edocs check ${stamp}`;
     const typeSelect = edocsForm.locator('select[name="docType"]');
     const typeValues = await typeSelect.locator('option').evaluateAll((os2) => os2.map((o) => o.value).filter((v) => v));
@@ -503,7 +501,7 @@ async function main({cancellation}) {
 
     const [edocsResponse] = await Promise.all([
       edocsPage.waitForResponse(
-        (r) => r.url().includes('/documentManager/addEditDocument') && r.request().method() === 'POST',
+        (r) => r.url().includes('/documentManager/addDocument') && r.request().method() === 'POST',
         { timeout: 60000 },
       ),
       edocsForm.locator('input[name="Submit"], input[type="submit"]').first().click(),
@@ -538,9 +536,8 @@ async function main({cancellation}) {
     // Add Link: the SAME case-collapse defect, on a route nothing else drives.
     //
     // The Add Link form posts both functionId and functionid, exactly like the
-    // upload form above, so AddEditHtml2Action needed the same lowercase alias.
-    // That fix had a unit test proving the setter delegates and carries
-    // @StrutsParameter, but nothing anywhere asserted its EFFECT -- deleting the
+    // upload form above, so AddEditHtmlController needed the same lowercase alias.
+    // That fix had a unit test proving that a request may set it, but nothing anywhere asserted its EFFECT -- deleting the
     // alias would have re-orphaned every link and HTML document, attached to no
     // chart, with the whole suite still green. Assert the persisted row, not the
     // HTTP status: the defect saved successfully and mis-filed.
@@ -554,7 +551,7 @@ async function main({cancellation}) {
     await cancellation.throwIfCancelled();
       await linkForm.locator('input[name="docDesc"]').fill(linkDesc);
     await cancellation.throwIfCancelled();
-      // docType and html are BOTH required by the action. Leaving either blank
+      // docType and html are BOTH required by the server. Leaving either blank
       // takes the validation-failure branch, which is a different path -- and
       // one that used to answer 500, because it put the empty String under the
       // "completedForm" attribute the JSP casts to AddEditDocument2Form.
@@ -596,7 +593,7 @@ async function main({cancellation}) {
       await edocsPage.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     await cancellation.throwIfCancelled();
 
-      // AddEditHtml2Action APPENDS " (link)" to the description before saving, so match on
+      // AddEditHtmlController APPENDS " (link)" to the description before saving, so match on
       // the prefix rather than for equality -- an exact match finds nothing and looks
       // identical to "the link was filed against no patient", which is the defect this
       // assertion exists to catch.
@@ -608,7 +605,7 @@ async function main({cancellation}) {
         linkAttached.split(/\s+/).filter(Boolean).includes(String(edocsDemo)),
         `Add Link attached to module_id ${JSON.stringify(linkAttached)}, expected ${edocsDemo}. `
           + 'A link filed against no patient is the functionId/functionid case-collapse defect on '
-          + 'AddEditHtml2Action.',
+          + 'AddEditHtmlController.',
       );
     }
 
@@ -623,7 +620,7 @@ async function main({cancellation}) {
     await cancellation.throwIfCancelled();
     await emptyPage.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     await cancellation.throwIfCancelled();
-    const emptyForm = emptyPage.locator('form[action*="addEditDocument"]').first();
+    const emptyForm = emptyPage.locator('form[action*="addDocument"]').first();
     const emptyTypes = await emptyForm.locator('select[name="docType"] option').evaluateAll((os2) => os2.map((o) => o.value).filter((v) => v));
     await cancellation.throwIfCancelled();
     if (emptyTypes.length) await emptyForm.locator('select[name="docType"]').selectOption(emptyTypes[0]);
@@ -634,7 +631,7 @@ async function main({cancellation}) {
     await cancellation.throwIfCancelled();
     const [emptyResponse] = await Promise.all([
       emptyPage.waitForResponse(
-        (r) => r.url().includes('/documentManager/addEditDocument') && r.request().method() === 'POST',
+        (r) => r.url().includes('/documentManager/addDocument') && r.request().method() === 'POST',
         { timeout: 60000 },
       ),
       emptyForm.locator('input[name="Submit"], input[type="submit"]').first().click(),

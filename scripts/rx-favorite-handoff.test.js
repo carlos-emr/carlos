@@ -8,12 +8,13 @@ const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const jspRoot = path.join(root, 'src/main/webapp/WEB-INF/jsp/rx');
 const jsp = require('./lib/read-rx-card-page')(path.join(jspRoot, 'SearchDrug3.jsp'), 'utf8');
+const searchDrugJs = fs.readFileSync(path.join(root, 'src/main/webapp/js/rx/searchDrug.js'), 'utf8');
 const patientContext = require('../src/main/webapp/share/javascript/rx-patient-context');
 function slice(startMarker, endMarker) {
-  const start = jsp.indexOf(startMarker);
-  const end = jsp.indexOf(endMarker, start);
+  const start = searchDrugJs.indexOf(startMarker);
+  const end = searchDrugJs.indexOf(endMarker, start);
   assert.ok(start >= 0 && end > start);
-  return jsp.slice(start, end);
+  return searchDrugJs.slice(start, end);
 }
 function fixture() {
   const requests = [];
@@ -21,7 +22,7 @@ function fixture() {
   let restored = false;
   const context = {
     ctx: '/carlos', jsMsg: { requestRefused: 'Request refused' },
-    alert(message) { alerts.push(message); }, renderRxStage() {},
+    alert(message) { alerts.push(message); }, renderRxStage() {}, beginInsertedCards() {},
     CarlosAjax: {
       updater(container, url, options) { requests.push({ container, url, options }); },
       request(url, options) { requests.push({ url, options }); },
@@ -29,11 +30,12 @@ function fixture() {
     checkFav() { assert.ok(restored, 'favorite started before existing cards were inserted'); context.useFav2('123'); },
     popForm2() { assert.fail('a refused reprint must not open a preview'); },
   };
+  context.window = context;
   vm.runInNewContext([
-    slice('function iterateStash(', 'function rxPageSizeSelect('),
-    slice('function useFav2(', 'function calculateRxData('),
-    slice('function reportRefusedRequest(', '//represcribe a drug'),
-    slice('function reprint2(', '/**'),
+    slice('    function iterateStash(', '    function rxPageSizeSelect('),
+    slice('    function useFav2(', '    function calculateRxData('),
+    slice('    function reportRefusedRequest(', '    function updateReRxStatusForPrescribedDrug('),
+    slice('    function reprint2(', '    function deletePrescribe('),
   ].join('\n'), context);
   return { requests, alerts, context, restore() { restored = true; } };
 }
@@ -45,6 +47,8 @@ function addFavoriteFixture(name, chartContext, drugName = 'Synthetic drug', car
   const scheduled = [];
   const card = { _rxCalculationPending: pending, querySelector() { return null; } };
   const revision = {value: 'reviewed-card'}, acknowledgement = {value: '1'};
+  const rxPatientContext = patientContext.create('1001', chartContext);
+  const ajax = { request(url, options) { requests.push({ url, options }); } };
   const context = {
     URLSearchParams,
     document: {getElementById(id) {
@@ -55,12 +59,12 @@ function addFavoriteFixture(name, chartContext, drugName = 'Synthetic drug', car
     }},
     jsMsg: {favoriteNameTooLong: 'Name is too long', requestRefused: 'Request refused'},
     alert(message) { alerts.push(message); },
-    ctx: '/carlos', RxPatientContext: patientContext.create('1001', chartContext),
-    window: { setTimeout(callback) { scheduled.push(callback); }, prompt(message, proposed) { suggestion = proposed; return name; }, alert(value) { alerts.push(value); }, location: { href: '/carlos/rx/choosePatient?demographicNo=1001&rx2=true' } },
-    CarlosAjax: { request(url, options) { requests.push({ url, options }); } },
+    ctx: '/carlos', RxPatientContext: rxPatientContext,
+    window: { CarlosAjax: ajax, RxPatientContext: rxPatientContext, setTimeout(callback) { scheduled.push(callback); }, prompt(message, proposed) { suggestion = proposed; return name; }, alert(value) { alerts.push(value); }, location: { href: '/carlos/rx/choosePatient?demographicNo=1001&rx2=true' } },
+    CarlosAjax: ajax,
   };
-  vm.runInNewContext(slice('function reportRefusedRequest(', 'function reportRefusedDelete('), context);
-  vm.runInNewContext(slice('function addFav(', 'var resHidden2'), context);
+  vm.runInNewContext(slice('    function reportRefusedRequest(', '    function reportRefusedDelete('), context);
+  vm.runInNewContext(slice('    function addFav(', '    function setSearchedDrug('), context);
   context.addFav('42', drugName);
   return { requests, context, suggestion, alerts, card, revision, acknowledgement, scheduled };
 }
@@ -69,7 +73,7 @@ test('adding a card favourite returns to the same patient prescribing page only 
   const f = addFavoriteFixture("O'Neil & favourite");
   assert.equal(f.requests.length, 1);
   const { url, options } = f.requests[0];
-  assert.equal(url, '/carlos/rx/addFavorite2');
+  assert.equal(url, '/carlos/rx/addFavorite');
   assert.equal(options.method, 'post');
   assert.equal(new URLSearchParams(options.parameters).get('favoriteName'), "O'Neil & favourite");
   assert.equal(new URLSearchParams(options.parameters).get('randomId'), '42');
@@ -123,14 +127,14 @@ test('the installed medication check observes the restore request actually issue
   const f = fixture();
   f.context.iterateStash();
   const sent = f.requests[0];
-  const response = (body, method = sent.options.method) => ({
-    url: () => sent.url,
-    request: () => ({ method: () => method, postData: () => body }),
+  const response = (url, method = sent.options.method) => ({
+    url: () => new URL(url, 'https://emr.example').href,
+    request: () => ({ method: () => method, postData: () => sent.options.parameters }),
   });
-  assert.equal(isStashRestore(response(sent.options.parameters)), true);
-  assert.equal(isStashRestore(response('action=iterateStash')), false);
-  assert.equal(isStashRestore(response('parameterValue=updateDrug&action=updateQty')), false);
-  assert.equal(isStashRestore(response(sent.options.parameters, 'GET')), false);
+  assert.equal(isStashRestore(response(sent.url)), true);
+  assert.equal(isStashRestore(response('/carlos/rx/writeScript')), false);
+  assert.equal(isStashRestore(response('/carlos/rx/writeScriptUpdateQuantity')), false);
+  assert.equal(isStashRestore(response(sent.url, 'GET')), false);
 });
 
 test('favorite handoff waits until the initial stash response has been inserted', () => {
@@ -142,7 +146,7 @@ test('favorite handoff waits until the initial stash response has been inserted'
   f.restore();
   f.requests[0].options.onComplete({ status: 200 });
   assert.equal(f.requests.length, 2);
-  assert.match(f.requests[1].url, /\/rx\/useFavorite$/);
+  assert.match(f.requests[1].url, /\/rx\/stageFavorite$/);
   assert.match(f.requests[1].options.parameters, /favoriteId=123&/);
   assert.doesNotMatch(jsp, /onload="checkFav\(\);/);
 });
@@ -172,19 +176,26 @@ test('favorite and reprint failures explain the refusal without changing the dis
   assert.deepEqual(f.alerts, ['Request refused', 'Request refused']);
 });
 
+const sideMenuAssembler = fs.readFileSync(
+  path.join(root, 'src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSideMenuViewModelAssembler.java'), 'utf8');
 for (const name of ['SideLinksEditFavorites2.jsp', 'SideLinksNoEditFavorites.jsp', 'SideLinksNoEditFavorites2.jsp']) {
   test(`${name} sends favorite handoff to the actual prescribing page`, () => {
     const source = fs.readFileSync(path.join(jspRoot, name), 'utf8');
-    assert.match(source, /\/rx\/choosePatient\?demographicNo=.*?&usefav=true&favid=/);
+    assert.match(source, /data-choose-favorite-base-url="\$\{carlos:forHtmlAttribute\(rxSideMenu\.chooseFavoriteBaseUrl\)\}"/);
+    assert.match(sideMenuAssembler, /LocalAddress\.of\(carlosRx \? "\/carlosrx\/prescribe" : "\/rx\/choosePatient"\)\s*\.with\("demographicNo", demographicNo\)\s*\.with\("usefav", true\)\s*\+ "&favid=";/);
     assert.doesNotMatch(source, /\/rx\/searchDrug\?demographicNo=.*?&usefav=true/);
   });
 }
 
-// The action has already authorised and selected this exact persisted script. Reusing that
-// request-local snapshot keeps its display coherent and avoids loading it twice in one request.
-test('reprint display uses the action snapshot before considering a persisted reload', () => {
-  const view = fs.readFileSync(path.join(jspRoot, 'ViewScript2.jsp'), 'utf8');
-  assert.match(view, /previewSnapshot = \(RxPreviewSnapshot\) request\.getAttribute\(RxPreviewSnapshot\.REQUEST_ATTRIBUTE\);\s*if \(previewSnapshot == null\) \{\s*previewSnapshot = RxPreviewSnapshot\.load\(viewScriptDemographicNo, scriptIdForFax\);/);
+// The controller has checked the right to the patient and loaded this one saved prescription.
+test('the printed window shows only the prescription that the controller has loaded', () => {
+  const assembler = fs.readFileSync(
+    path.join(root, 'src/main/java/io/github/carlos_emr/carlos/prescript/web/RxViewScriptViewModelAssembler.java'), 'utf8');
+  assert.match(assembler, /String scriptIdForFax = previewSnapshot == null \? "" : Objects\.toString\(previewSnapshot\.scriptId\(\), ""\);/);
+  for (const edition of ['rx', 'carlosrx']) {
+    const view = fs.readFileSync(path.join(jspRoot, '..', edition, 'ViewScript2.jsp'), 'utf8');
+    assert.doesNotMatch(view, /getAttribute\("scriptId"\)|getParameter\("scriptId"\)/, edition);
+  }
 });
 
 test('the favourite prompt uses the current card name after it has been edited', () => {

@@ -46,7 +46,6 @@ public interface BillingServiceDao extends AbstractDao<BillingService> {
     List<ConditionRule> findConditionRules(String serviceCode);
     List<String> findVisitTypes();
     List<CodeDescription> findCodeDescriptions(String descriptionPrefix);
-    String findFirstPrice(String serviceCode);
     static public final String BC = "BC";
 
     List<BillingService> getBillingCodeAttr(String serviceCode);
@@ -106,7 +105,8 @@ public interface BillingServiceDao extends AbstractDao<BillingService> {
 
     String getUnitPercentage(String bcode, Date date);
 
-    List<BillingService> findBillingCodesByFontStyle(Integer styleId);
+    /** Takes the style from all service codes that have it. */
+    void clearDisplayStyle(Integer styleId);
 
     List<BillingService> findByRegionGroupAndType(String billRegion, String serviceGroup, String serviceType);
 

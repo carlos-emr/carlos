@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.Hea
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Date;
@@ -46,10 +47,11 @@ import java.util.function.Function;
  * each measurement, then append a progress note for the rows the clinician opted
  * into.
  *
- * <p>Servlet-free by design — the action hands in a parameter accessor rather than
+ * <p>Servlet-free by design — the controller hands in a parameter accessor rather than
  * an {@code HttpServletRequest}, which is what makes the whole save path testable
  * without a container. See the package javadoc for the layering rationale.
  */
+@Service
 public class HealthTrackerSubmissionService {
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -115,7 +117,7 @@ public class HealthTrackerSubmissionService {
                 continue;
             }
             HealthTrackerEntry entry = row.entry();
-            EntryOutcome outcome = persister.persist(entry, demographicNo, providerNo, appointmentNo);
+            EntryOutcome outcome = persister.persist(entry, demographicNo, actor, appointmentNo);
             if (outcome.valid()) {
                 // Only a row that was actually written earns a note. A duplicate is
                 // valid but wrote nothing, and noting it again would file a second

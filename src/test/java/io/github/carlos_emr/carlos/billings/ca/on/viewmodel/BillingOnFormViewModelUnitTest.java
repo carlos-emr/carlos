@@ -152,7 +152,7 @@ class BillingOnFormViewModelUnitTest {
         assertThat(model.getPremiumCodes()).isEmpty();
         assertThat(model.getBillingForms()).isEmpty();
         assertThat(model.getDxCodesByServiceType()).isEmpty();
-        assertThat(model.getBillingFavourites()).isEmpty();
+        assertThat(model.getBillingFavouriteOptions()).isEmpty();
         assertThat(model.getRequestParamEchoes()).isEmpty();
     }
 
@@ -284,7 +284,8 @@ class BillingOnFormViewModelUnitTest {
                 .dxCodesByServiceType(Map.of("OFC",
                         List.of(new BillingOnFormViewModel.DxCodeEntry(
                                 "OFC", "401", "Essential Hypertension"))))
-                .billingFavourites(List.of("combo1", "Fav Combo"))
+                .billingFavouriteOptions(List.of(
+                        new BillingOnFormViewModel.BillingFavouriteOption("Fav Combo", "A001A|1|1|")))
                 .build();
 
         assertThat(model.getBillingForms()).hasSize(1);
@@ -292,7 +293,8 @@ class BillingOnFormViewModelUnitTest {
         assertThat(model.getBillingForms().get(0).billType()).isEqualTo("HCP");
         assertThat(model.getDxCodesByServiceType()).containsKey("OFC");
         assertThat(model.getDxCodesByServiceType().get("OFC")).hasSize(1);
-        assertThat(model.getBillingFavourites()).containsExactly("combo1", "Fav Combo");
+        assertThat(model.getBillingFavouriteOptions()).containsExactly(
+                new BillingOnFormViewModel.BillingFavouriteOption("Fav Combo", "A001A|1|1|"));
         // Immutability is the test name's claim — assert it directly,
         // including the inner List<DxCodeEntry> inside the map (the model
         // uses copyOfNestedListMap to deep-freeze the value collections).
@@ -308,7 +310,8 @@ class BillingOnFormViewModelUnitTest {
                         new BillingOnFormViewModel.DxCodeEntry("X", "X", "X")))
                 .isInstanceOf(UnsupportedOperationException.class);
         org.assertj.core.api.Assertions.assertThatThrownBy(
-                () -> model.getBillingFavourites().add("X"))
+                () -> model.getBillingFavouriteOptions().add(
+                        new BillingOnFormViewModel.BillingFavouriteOption("X", "X")))
                 .isInstanceOf(UnsupportedOperationException.class);
     }
 
@@ -590,7 +593,6 @@ class BillingOnFormViewModelUnitTest {
                 .defaultXmlVdate("2026-04-20")
                 .dxCodeDefault("401")
                 .serviceDateDefault("2026-04-28")
-                .billingFavourites(List.of("Fav", "A001"))
                 .billingFavouriteOptions(List.of(new BillingOnFormViewModel.BillingFavouriteOption("Fav", "A001")))
                 .facilityNumOptions(List.of(new BillingOnFormViewModel.FacilityNumOption("0000", "Clinic")))
                 .legacySiteContextEnabled(true)

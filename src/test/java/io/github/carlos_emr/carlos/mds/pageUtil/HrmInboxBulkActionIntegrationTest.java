@@ -22,15 +22,23 @@
  */
 package io.github.carlos_emr.carlos.mds.pageUtil;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
@@ -41,23 +49,24 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProvid
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
-import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
-import io.github.carlos_emr.carlos.lab.pageUtil.FileLabs2Action;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
+import io.github.carlos_emr.carlos.lab.pageUtil.FileLabsController;
+import io.github.carlos_emr.carlos.lab.service.CommonLabResultWriteService;
+import io.github.carlos_emr.carlos.lab.service.MrpDeliveryService;
+import io.github.carlos_emr.carlos.lab.service.ReportForwardingService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.mds.web.SplitViewerViewModelAssembler;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -67,7 +76,6 @@ import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -78,7 +86,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * (issue #6990).
  *
  * <p>The two Inbox actions run with the real routing code, the real HRM routing service and real
- * commits; only the servlet context, the session lookup and the privilege decisions are stubbed.
+ * commits; only the session lookup and the privilege decisions are stubbed.
  * Each outcome is read back with the query the HRM inbox itself runs
  * ({@code HRMDocumentToProviderDao.findForInbox} for unsigned reports), because the defect was
  * that both actions reported success while that query's answer never changed.</p>
@@ -105,6 +113,11 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     @Autowired private HRMDocumentToProviderDao routes;
     @Autowired private HRMDocumentToDemographicDao patientLinks;
     @Autowired private ProviderLabRoutingDao labRoutes;
+    @Autowired private PatientLabRoutingDao patientRoutes;
+    @Autowired private QueueDocumentLinkDao documentQueues;
+    @Autowired private DocumentDao documentDao;
+    @Autowired private CtlDocumentDao ctlDocumentDao;
+    @Autowired private HrmProviderRoutingService hrmProviderRoutingService;
     @Autowired private ProviderLabRoutingFavoritesDao favoritesDao;
     @Autowired private ProviderDao providerDao;
     @Autowired private PlatformTransactionManager transactions;
@@ -114,8 +127,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
-    private final Map<String, Object> originals = new LinkedHashMap<>();
-    private MockedStatic<ServletActionContext> servlet;
+    private CommonLabResultWriteService reportWrites;
     private MockedStatic<LoggedInInfo> sessions;
     private TransactionTemplate tx;
     private Integer reportId;
@@ -142,17 +154,12 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
                 }
             }
         });
-        // CommonLabResultData resolves these once, when the class loads. A unit test in the same
-        // Surefire fork may have loaded it under a mocked Spring context.
-        for (String field : new String[]{"securityInfoManager", "providerLabRoutingDao"}) {
-            originals.put(field, ReflectionTestUtils.getField(CommonLabResultData.class, field));
-        }
-        ReflectionTestUtils.setField(CommonLabResultData.class, "securityInfoManager", security);
-        ReflectionTestUtils.setField(CommonLabResultData.class, "providerLabRoutingDao", labRoutes);
+        reportWrites = new CommonLabResultWriteService(
+                patientRoutes, labRoutes, documentQueues, documentDao, ctlDocumentDao,
+                documents, patientLinks, routes, hrmProviderRoutingService, security,
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.TableModificationDao.class),
+                transactions);
 
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
         when(user.getLoggedInProviderNo()).thenReturn(ACTING_PROVIDER);
@@ -165,8 +172,6 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     @AfterEach
     void removeFixtures() {
         if (sessions != null) sessions.close();
-        if (servlet != null) servlet.close();
-        originals.forEach((field, value) -> ReflectionTestUtils.setField(CommonLabResultData.class, field, value));
         if (reportId != null) {
             tx.executeWithoutResult(status -> {
                 for (String entity : new String[]{"HRMDocumentToProvider", "HRMDocumentToDemographic"}) {
@@ -208,16 +213,13 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         when(security.hasPrivilege(user, "_hrm", "r", String.valueOf(PATIENT))).thenReturn(true);
     }
 
-    private String selected() {
-        return "{\"files\":[\"" + reportId + ":HRM\"]}";
+    private void forwardTo(String providerNo) {
+        forward(reportId, providerNo);
     }
 
-    private void forwardTo(String providerNo) {
-        request.setRequestURI("/carlos/oscarMDS/ReportReassign");
-        request.setParameter("ajax", "yes");
-        request.setParameter("flaggedLabs", selected());
-        request.setParameter("selectedProviders", "{\"providers\":[\"" + providerNo + "\"]}");
-        new ReportReassign2Action(security, favoritesDao, patientLinks, providerDao).execute();
+    private void forward(int report, String providerNo) {
+        new ReportForwardingService(security, patientLinks, providerDao, favoritesDao, reportWrites)
+                .forward(List.<String[]>of(new String[]{String.valueOf(report), "HRM"}), List.of(providerNo), user);
     }
 
     /** The Inbox's Send to MRP for the report, naming {@link #PATIENT}, whose MRP is {@link #MRP}. */
@@ -232,11 +234,10 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         patient.setDemographicNo(PATIENT);
         patient.setProviderNo(mrp);
         when(demographics.getDemographic(any(LoggedInInfo.class), eq(PATIENT))).thenReturn(patient);
-        request.setRequestURI("/carlos/oscarMDS/SendMostResponProv");
-        request.setParameter("demoId", String.valueOf(PATIENT));
-        request.setParameter("docLabId", String.valueOf(reportId));
-        request.setParameter("docLabType", "HRM");
-        new SendMostResponProv2Action(demographics, security, patientLinks, providerDao).execute();
+        new InboxReportController(security, mock(SplitViewerViewModelAssembler.class),
+                new MrpDeliveryService(demographics, providerDao, security, patientLinks, reportWrites),
+                mock(io.github.carlos_emr.carlos.mds.web.SelectProviderAltViewModelAssembler.class))
+                .sendToMostResponsibleProvider(PATIENT, String.valueOf(reportId), "HRM", user, response);
     }
 
     /** Lets the user read {@link #OTHER_PATIENT}'s chart, so a relink is a conflict, not a refusal. */
@@ -258,8 +259,8 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
 
     private void file() {
         request.setRequestURI("/carlos/oscarMDS/FileLabs");
-        request.setParameter("flaggedLabs", selected());
-        new FileLabs2Action().execute();
+        request.setParameter("flaggedLabs", "{\"files\":[\"" + reportId + ":HRM\"]}");
+        newController(FileLabsController.class, reportWrites).fileSelection(user, request, response);
     }
 
     /** Whether the provider's HRM inbox (unsigned reports) lists the report: the inbox's own query. */
@@ -289,8 +290,6 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
 
         forwardTo(RECIPIENT);
 
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getContentAsString()).contains("\"success\":true");
         assertThat(inInboxOf(RECIPIENT)).isTrue();
         assertThat(inInboxOf(ACTING_PROVIDER)).isTrue();
         assertThat(hasLabRoutingRow()).as("a lab routing row for a hospital report").isFalse();
@@ -312,10 +311,8 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     void shouldKeepReportUnclaimed_whenForwardedToANumberNoProviderHas() throws Exception {
         routedTo(UNCLAIMED);
 
-        forwardTo(NO_SUCH_PROVIDER);
+        assertThatIllegalArgumentException().isThrownBy(() -> forwardTo(NO_SUCH_PROVIDER));
 
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(response.getContentAsString()).contains("\"success\":false");
         assertThat(routingRows()).extracting(HRMDocumentToProvider::getProviderNo).containsExactly(UNCLAIMED);
         assertThat(inInboxOf(UNCLAIMED)).as("the report is still in the unclaimed inbox").isTrue();
     }
@@ -328,8 +325,6 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         when(user.getLoggedInProvider()).thenReturn(new Provider(ACTING_PROVIDER, "Synthetic", "doctor", "F", "", "Hrm"));
 
         forwardTo(RECIPIENT);
-        response.setCommitted(false);
-        response.reset();
         file();
 
         List<OscarLog> rows = auditRows();
@@ -361,14 +356,13 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    @DisplayName("Forward is refused with 403 and routes nothing without HRM write access")
+    @DisplayName("Forward is refused and routes nothing without HRM write access")
     void shouldRouteNothing_whenForwardingUserLacksHrmWrite() throws Exception {
         routedTo(ACTING_PROVIDER);
         when(security.hasPrivilege(user, "_hrm", "w", null)).thenReturn(false);
 
-        forwardTo(RECIPIENT);
+        assertThatThrownBy(() -> forwardTo(RECIPIENT)).isInstanceOf(SecurityException.class);
 
-        assertThat(response.getStatus()).isEqualTo(403);
         assertThat(inInboxOf(RECIPIENT)).isFalse();
     }
 
@@ -376,14 +370,9 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     @DisplayName("Forward of a report that does not exist fails and creates no routing row")
     void shouldCreateNoRoutingRow_whenForwardedReportDoesNotExist() throws Exception {
         int missing = reportId + 100_000;
-        request.setRequestURI("/carlos/oscarMDS/ReportReassign");
-        request.setParameter("ajax", "yes");
-        request.setParameter("flaggedLabs", "{\"files\":[\"" + missing + ":HRM\"]}");
-        request.setParameter("selectedProviders", "{\"providers\":[\"" + RECIPIENT + "\"]}");
 
-        new ReportReassign2Action(security, favoritesDao, patientLinks, providerDao).execute();
+        assertThatIllegalStateException().isThrownBy(() -> forward(missing, RECIPIENT));
 
-        assertThat(response.getStatus()).isEqualTo(500);
         assertThat(routingRowsOf(missing)).isEmpty();
     }
 
@@ -455,7 +444,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         request.setRequestURI("/carlos/oscarMDS/FileLabs");
         request.setParameter("flaggedLabs", "{\"files\":[\"" + missing + ":HRM\"]}");
 
-        new FileLabs2Action().execute();
+        newController(FileLabsController.class, reportWrites).fileSelection(user, request, response);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(routingRowsOf(missing)).isEmpty();

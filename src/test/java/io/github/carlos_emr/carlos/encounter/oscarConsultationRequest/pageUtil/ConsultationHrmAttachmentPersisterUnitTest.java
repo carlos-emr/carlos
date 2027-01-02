@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
+import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -34,6 +35,7 @@ class ConsultationHrmAttachmentPersisterUnitTest extends CarlosUnitTestBase {
         attachments = createAndRegisterMock(ConsultDocsDao.class);
         extensions = createAndRegisterMock(ConsultationRequestExtDao.class);
         security = createAndRegisterMock(SecurityInfoManager.class);
+        EReferAttachmentDataDao attachmentDataDao = createAndRegisterMock(EReferAttachmentDataDao.class);
         info = mock(LoggedInInfo.class);
         var owner = new ConsultationRequest();
         owner.setDemographicId(42);
@@ -42,7 +44,7 @@ class ConsultationHrmAttachmentPersisterUnitTest extends CarlosUnitTestBase {
         lenient().when(security.hasPrivilege(info, "_con", "w", 42)).thenReturn(true);
         lenient().when(security.isAllowedAccessToPatientRecord(info, 42)).thenReturn(true);
         lenient().when(security.hasPrivilege(info, "_hrm", "r", (String) null)).thenReturn(true);
-        persister = new ConsultationHrmAttachmentPersister(requests, attachments, extensions, security);
+        persister = new ConsultationHrmAttachmentPersister(requests, attachments, extensions, security, attachmentDataDao);
     }
 
     private ConsultDocs row(int id, int parent, int report) {

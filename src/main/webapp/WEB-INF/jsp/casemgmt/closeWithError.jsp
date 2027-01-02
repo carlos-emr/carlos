@@ -38,27 +38,18 @@
     noteInputRejected and unsavedNoteText.
     @since 2026-10-14 (revision conflict recovery)
 --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <%@ taglib prefix="carlos" uri="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String error = "Your note was not saved as you did not have the exclusive note lock";
-
-    if (request.getAttribute("DateError") != null) {
-        error = (String) request.getAttribute("DateError");
-    }
-%>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>CARLOS</title>
-    <script type="text/javascript">
-
-        window.innerHeight = 400;
-        window.innerWidth = 400;
-    </script>
-
 </head>
 <body>
 
@@ -66,17 +57,17 @@
     <c:choose>
         <c:when test="${not empty formSubmissionMessageKey}"><fmt:message key="${formSubmissionMessageKey}"/></c:when>
         <c:when test="${noteRevisionConflict}"><fmt:message key="encounter.noteLockLostError.msg"/></c:when>
-        <c:when test="${observationDateRejected and not empty DateError}"><c:out value="${DateError}"/></c:when>
+        <c:when test="${observationDateRejected and not empty DateError}"><carlos:encode value="${DateError}"/></c:when>
         <c:when test="${observationDateRejected}"><fmt:message key="encounter.observationDateUnreadable.msg"/></c:when>
         <c:when test="${noteInputRejected}"><fmt:message key="encounter.savingNoteError.msg"/></c:when>
-        <c:otherwise><carlos:encode value="<%= error %>"/></c:otherwise>
+        <c:when test="${not empty DateError}"><carlos:encode value="${DateError}"/></c:when>
+        <c:otherwise>Your note was not saved as you did not have the exclusive note lock</c:otherwise>
     </c:choose>
 </h3>
 <c:if test="${noteRevisionConflict or observationDateRejected or noteInputRejected}">
     <label id="unsaved-note-label" for="unsaved-note-text"><fmt:message key="${empty formSubmissionMessageKey ? 'casemanagementEntry.notenotsavedyet' : 'encounter.noteBrowser.encounterNote'}"/></label>
     <textarea id="unsaved-note-text" rows="16" readonly aria-labelledby="unsaved-note-label"
-              style="display:block;width:95%;margin:1em auto;">
-${carlos:forHtml(unsavedNoteText)}</textarea>
+              style="display:block;width:95%;margin:1em auto;">${carlos:forHtml(unsavedNoteText)}</textarea>
 </c:if>
 </body>
 </html>

@@ -21,7 +21,7 @@
  * https://github.com/carlos-emr/carlos
  */
 /**
- * Per-request Struts2 *2Action controllers serving clinician, callback, logout, JWKS, and administrative ONE ID routes.
+ * Controllers of the clinician, callback, logout, JWKS, and administrative ONE ID routes.
  *
  * @since 2026-12-05
  */

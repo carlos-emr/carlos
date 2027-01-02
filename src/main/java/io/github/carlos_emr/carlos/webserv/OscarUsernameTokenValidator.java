@@ -46,8 +46,11 @@ import org.apache.wss4j.dom.validate.UsernameTokenValidator;
 
 import org.springframework.beans.factory.annotation.Autowired;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 
@@ -80,6 +83,18 @@ public class OscarUsernameTokenValidator extends UsernameTokenValidator {
     @Autowired
     private SecurityDao securityDao;
 
+    @Autowired
+    private ProviderDao providerDao;
+
+    @Autowired
+    private SecurityManager securityManager;
+
+    @Autowired
+    private AccountLivenessResolver accountLivenessResolver;
+
+    @Autowired
+    private SoapTokenService soapTokenService;
+
     @Override
     protected void verifyPlaintextPassword(UsernameToken usernameToken, RequestData data) throws WSSecurityException {
         logger.debug("SOAP username-token authentication attempt");
@@ -110,7 +125,8 @@ public class OscarUsernameTokenValidator extends UsernameTokenValidator {
             }
         }
         Security security = securityDao.find(securityUserId);
-        if (WsUtils.checkAuthenticationAndSetLoggedInInfo(request, "securityId:" + securityUserId, security, credential)) {
+        if (WsUtils.checkAuthenticationAndSetLoggedInInfo(request, "securityId:" + securityUserId, security,
+                credential, providerDao, securityManager, accountLivenessResolver, soapTokenService)) {
             if (failures != null) failures.decrementAndGet();
             return;
         }

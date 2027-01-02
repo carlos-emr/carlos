@@ -57,11 +57,7 @@ class PasswordScriptMessageEncodingUnitTest {
 
     /** Pages whose inline scripts show bundle messages in dialogs. */
     private static final List<String> PAGES_WITH_DIALOG_SCRIPTS = List.of(
-            "login/forcepasswordreset.jsp",
-            "provider/providerchangepassword.jsp",
-            "admin/securityaddarecord.jsp",
-            "admin/securityupdatesecurity.jsp",
-            "mcedt/mailbox/changepass.jsp");
+            "login/forcepasswordreset.jsp");
 
     @Test
     @DisplayName("should encode password, PIN and security record alert messages for their JavaScript strings")
@@ -81,14 +77,41 @@ class PasswordScriptMessageEncodingUnitTest {
             // Record captures its MFA reset failure there and encodes it on the next line).
             scripts.put(jsp, capturedMessage.matcher(inline).replaceAll(""));
         }
-        // checkPassword.js.jsp is served as JavaScript: all of it is script except the captures.
-        scripts.put("js/checkPassword.js.jsp",
-                capturedMessage.matcher(readWebAsset("js/checkPassword.js.jsp")).replaceAll(""));
+        assertThat(WEBAPP_ROOT.resolve("js/checkPassword.js.jsp")).doesNotExist();
 
         assertThat(scripts).allSatisfy((name, script) -> assertThat(script)
                 .as(name)
                 .doesNotContain("<fmt:message")
                 .contains("alert('${carlos:forJavaScript("));
+
+        // mcedt/mailbox/changepass.jsp moved its script to js/mcedt/changepass.js and passes
+        // localized messages via HTML-attribute-encoded data-* attributes.
+        String changepass = readJsp("mcedt/mailbox/changepass.jsp");
+        assertThat(scriptBlock.matcher(changepass).find()).isFalse();
+        assertThat(changepass)
+                .contains("src=\"/js/mcedt/changepass.js\"")
+                .contains("data-password-required=\"${carlos:forHtmlAttribute(")
+                .contains("data-password-mismatch=\"${carlos:forHtmlAttribute(");
+
+        // provider/providerchangepassword.jsp moved its script to js/provider/providerChangePassword.js
+        // and passes localized messages and policy settings via carlos:forJsonAttribute(page.settings).
+        String providerChangePass = readJsp("provider/providerchangepassword.jsp");
+        assertThat(scriptBlock.matcher(providerChangePass).find()).isFalse();
+        assertThat(providerChangePass)
+                .contains("src=\"/js/provider/providerChangePassword.js\"")
+                .contains("data-settings=\"${carlos:forJsonAttribute(page.settings)}\"");
+
+        String securityAdd = readJsp("admin/securityaddarecord.jsp");
+        assertThat(scriptBlock.matcher(securityAdd).find()).isFalse();
+        assertThat(securityAdd)
+                .contains("src=\"/js/admin/securityAddRecord.js\"")
+                .contains("data-settings=\"${carlos:forJsonAttribute(page.settings)}\"");
+
+        String securityUpdate = readJsp("admin/securityupdatesecurity.jsp");
+        assertThat(scriptBlock.matcher(securityUpdate).find()).isFalse();
+        assertThat(securityUpdate)
+                .contains("src=\"/js/admin/securityUpdateSecurity.js\"")
+                .contains("data-settings=\"${carlos:forJsonAttribute(page.settings)}\"");
     }
 
     private static String readJsp(String relativePath) throws Exception {

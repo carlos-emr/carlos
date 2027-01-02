@@ -18,8 +18,7 @@
 
     function validSource(value) {
         const url = new URL(value, window.location.href);
-        if (url.origin !== window.location.origin || !/\/documentManager\/ManageDocument$/.test(url.pathname)
-                || !['viewDocPage', 'showPage'].includes(url.searchParams.get('method'))
+        if (url.origin !== window.location.origin || !/\/documentManager\/ManageDocument(?:ViewPage|ShowPage)$/.test(url.pathname)
                 || !/^\d+$/.test(url.searchParams.get('doc_no') || '')) {
             throw new Error('Invalid document image request');
         }

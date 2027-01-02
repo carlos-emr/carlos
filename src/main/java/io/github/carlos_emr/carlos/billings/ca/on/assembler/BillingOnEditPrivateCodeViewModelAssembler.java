@@ -21,45 +21,28 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingCodeAttribute;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.PrivateBillingCode;
-import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnEditPrivateCodeViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodeLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodePersister;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodePersister.PrivateCodeResult;
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnEditPrivateCodeViewModel;
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnEditPrivateCodeViewModel.PrivateCodeOption;
 
 /**
- * Assembles {@link BillingOnEditPrivateCodeViewModel} for
- * {@code billingONEditPrivateCode.jsp}, the manage-private-billing-code
- * admin form. Owns the read-side search branch and option population the JSP
- * performed inline in a 130-line top-of-page scriptlet:
- *
- * <ul>
- *   <li>{@code submit=Search} &rarr; {@link ServiceCodeLoader#getBillingCodeAttr}</li>
- * </ul>
- *
- * <p>The action layer invokes {@link ServiceCodePersister} for add/edit/delete
- * submissions before calling this assembler.</p>
- *
- * <p>The legacy code prefixed all stored service codes with an underscore
- * to disambiguate from regular billing codes; that convention is
- * preserved as-is.</p>
+ * Prepares the page of the private service codes: before a search, for the code that was searched, and after a change.
  *
  * @since 2026-04-25
  */
-@org.springframework.stereotype.Service
+@Service
 public class BillingOnEditPrivateCodeViewModelAssembler {
 
-    private static final String SUFFIX_TYPE_TO_SEARCH =
-            "Type in a service code and search first to see if it is available.";
+    private static final int LISTED_DESCRIPTION_LENGTH = 30;
 
     private final ServiceCodeLoader codeLoader;
 
@@ -67,82 +50,42 @@ public class BillingOnEditPrivateCodeViewModelAssembler {
         this.codeLoader = codeLoader;
     }
 
-    /** Build the read-side view model. */
-    public BillingOnEditPrivateCodeViewModel assemble(HttpServletRequest request, LoggedInInfo loggedInInfo) {
-        return assemble(request, loggedInInfo, null);
+    public BillingOnEditPrivateCodeViewModel beforeSearch() {
+        return page("info", ServiceCodePersister.SEARCH_PROMPT, null, false, Map.of());
     }
 
-    /** Build the view model after an optional private-code mutation. */
-    public BillingOnEditPrivateCodeViewModel assemble(
-            HttpServletRequest request, LoggedInInfo loggedInInfo,
-            ServiceCodePersister.PrivateCodeMutationResult mutationResult) {
-        Map<String, String> formFields = new HashMap<>();
-        String msg = SUFFIX_TYPE_TO_SEARCH;
-        String alert = "info";
-        String action = "search";
-
-        String submit = request.getParameter("submit");
-        if (mutationResult != null) {
-            msg = mutationResult.message();
-            action = mutationResult.action();
-            alert = mutationResult.alert();
-            formFields.putAll(mutationResult.formFields());
-        } else if ("Search".equals(submit)) {
-            FormResult r = handleSearch(request, formFields);
-            msg = r.msg; action = r.action;
+    /** Shows the values of the code, or empty fields for a code that does not exist yet. */
+    public BillingOnEditPrivateCodeViewModel search(String code) {
+        List<BillingCodeAttribute> found = codeLoader.getBillingCodeAttr(ServiceCodePersister.PRIVATE_CODE_PREFIX + code);
+        if (found.isEmpty()) {
+            return page("info", "It is a NEW service code. You can add it.", code, true, Map.of("service_code", code));
         }
-
-        // Dropdown of all existing private codes.
-        List<BillingOnEditPrivateCodeViewModel.PrivateCodeOption> options = new ArrayList<>();
-        for (PrivateBillingCode pc : codeLoader.getPrivateBillingCodeDesc()) {
-            String raw = pc.serviceCode();
-            String strCode;
-            if (raw.isEmpty()) {
-                strCode = "";
-                MiscUtils.getLogger().warn("Empty serviceCode in private-billing-code list");
-            } else {
-                strCode = raw.substring(1);
-            }
-            String strDesc = pc.description();
-            if (strDesc.length() > 30) {
-                strDesc = strDesc.substring(0, 30);
-            }
-            options.add(new BillingOnEditPrivateCodeViewModel.PrivateCodeOption(
-                    strCode, strCode + "| " + strDesc));
-        }
-
-        return BillingOnEditPrivateCodeViewModel.builder()
-                .message(msg)
-                .alertLevel(alert)
-                .action(action)
-                .options(options)
-                .formFields(formFields)
-                .build();
+        BillingCodeAttribute values = found.getFirst();
+        return page("info", "You can edit the service code.", code, false, Map.of(
+                "service_code", code,
+                "description", values.description(),
+                "value", values.value(),
+                "billingservice_date", values.billingServiceDate(),
+                "gstFlag", "true".equals(values.gstFlag()) ? "1" : "0"));
     }
 
-    private FormResult handleSearch(HttpServletRequest request, Map<String, String> formFields) {
-        if (request.getParameter("service_code") == null) {
-            return new FormResult("Please type in a right service code.", "search", "info");
-        }
-        String serviceCode = "_" + nullToEmpty(request.getParameter("service_code"));
-        List<BillingCodeAttribute> ls = codeLoader.getBillingCodeAttr(serviceCode);
-        if (ls != null && !ls.isEmpty()) {
-            BillingCodeAttribute attr = ls.get(0);
-            formFields.put("service_code", serviceCode);
-            formFields.put("description", attr.description());
-            formFields.put("value", attr.value());
-            formFields.put("percentage", attr.percentage());
-            formFields.put("billingservice_date", attr.billingServiceDate());
-            formFields.put("gstFlag", "true".equals(attr.gstFlag()) ? "1" : "0");
-            return new FormResult("You can edit the service code.",
-                    "edit" + serviceCode, "info");
-        }
-        formFields.put("service_code", serviceCode);
-        return new FormResult("It is a NEW service code. You can add it.",
-                "add" + serviceCode, "info");
+    public BillingOnEditPrivateCodeViewModel afterChange(PrivateCodeResult result) {
+        return page(result.alert(), result.message(), null, false, Map.of("service_code", result.code()));
     }
 
-    private static String nullToEmpty(String s) { return s == null ? "" : s; }
+    private BillingOnEditPrivateCodeViewModel page(String alert, String message, String searchedCode, boolean newCode,
+                                                   Map<String, String> formFields) {
+        List<PrivateCodeOption> options = codeLoader.getPrivateBillingCodeDesc().stream()
+                .map(BillingOnEditPrivateCodeViewModelAssembler::option).toList();
+        return new BillingOnEditPrivateCodeViewModel(alert, message, searchedCode, newCode, formFields, options);
+    }
 
-    private record FormResult(String msg, String action, String alert) { }
+    private static PrivateCodeOption option(PrivateBillingCode privateCode) {
+        String code = privateCode.serviceCode().substring(ServiceCodePersister.PRIVATE_CODE_PREFIX.length());
+        String description = privateCode.description();
+        if (description.length() > LISTED_DESCRIPTION_LENGTH) {
+            description = description.substring(0, LISTED_DESCRIPTION_LENGTH);
+        }
+        return new PrivateCodeOption(code, code + "| " + description);
+    }
 }

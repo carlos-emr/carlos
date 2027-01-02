@@ -2,15 +2,18 @@
 // Copyright (c) 2026 CARLOS Contributors
 package io.github.carlos_emr.carlos.utility;
 
+import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import java.util.ConcurrentModificationException;
 import java.util.Date;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Checks the rendered version and replaces contact fields while holding the specialist row lock. */
@@ -19,8 +22,17 @@ public class SpecialistContactEditPersister {
     @PersistenceContext
     private EntityManager entityManager;
     private final SecurityInfoManager security;
+    private final ProfessionalSpecialistDao specialists;
+    private final PhoneOriginalDao phoneOriginals;
+    private final PlatformTransactionManager transactionManager;
 
-    public SpecialistContactEditPersister(SecurityInfoManager security) { this.security = security; }
+    public SpecialistContactEditPersister(SecurityInfoManager security, ProfessionalSpecialistDao specialists,
+            PhoneOriginalDao phoneOriginals, PlatformTransactionManager transactionManager) {
+        this.security = security;
+        this.specialists = specialists;
+        this.phoneOriginals = phoneOriginals;
+        this.transactionManager = transactionManager;
+    }
 
     @Transactional
     public ProfessionalSpecialist update(LoggedInInfo info, ProfessionalContact contact, String expectedVersion) {
@@ -51,15 +63,16 @@ public class SpecialistContactEditPersister {
         ProfessionalSpecialist updated = current;
         if (request == null) {
             // Existing callers supply only an already-bound contact, without an HTTP form.
-            updated = DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(info, contact);
+            updated = DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(info, contact,
+                    security, specialists);
         } else {
             var phones = DemographicContactCreator.specialistPhones(request, current);
             var checked = phones.requireValid();
             String specialty = current.getSpecialtyType();
             phones.save(checked, () -> {
-                DemographicContactCreator.copySpecialistDetails(info, contact, current);
+                DemographicContactCreator.copySpecialistDetails(info, contact, current, security);
                 if (shownRole != null && !shownRole.equals(specialty)) current.setSpecialtyType(specialty);
-            }, current::getId);
+            }, current::getId, phoneOriginals, transactionManager);
         }
         updated.setLastUpdated(new Date());
         entityManager.flush();

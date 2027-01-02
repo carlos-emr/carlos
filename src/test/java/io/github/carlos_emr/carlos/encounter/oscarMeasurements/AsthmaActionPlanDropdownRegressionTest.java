@@ -57,6 +57,10 @@ class AsthmaActionPlanDropdownRegressionTest {
             "V1.0.33__aacp_provided_revised_reviewed_validation.sql");
     private static final Path ADD_MEASUREMENT_JSP = Path.of("src", "main", "webapp", "WEB-INF", "jsp",
             "encounter", "oscarMeasurements", "AddMeasurementData.jsp");
+    private static final Path ADD_MEASUREMENT_ASSEMBLER = Path.of("src", "main", "java", "io", "github", "carlos_emr",
+            "carlos", "encounter", "oscarMeasurements", "pageUtil", "CarlosAddMeasurementDataViewModelAssembler.java");
+    private static final Path ADD_MEASUREMENT_JS = Path.of("src", "main", "webapp", "js", "encounter", "flowsheet",
+            "carlosAddMeasurementData.js");
     private static final Path HEALTH_TRACKER_JSPF = Path.of("src", "main", "webapp", "WEB-INF", "jsp",
             "encounter", "oscarMeasurements", "HealthTrackerPage.jspf");
 
@@ -104,38 +108,46 @@ class AsthmaActionPlanDropdownRegressionTest {
     @Test
     @DisplayName("should render a legacy stored value as an encoded, selected, disabled option")
     void shouldRenderLegacyValue_asEncodedDisabledOption() throws Exception {
+        String assembler = Files.readString(ADD_MEASUREMENT_ASSEMBLER, StandardCharsets.UTF_8);
         String jsp = Files.readString(ADD_MEASUREMENT_JSP, StandardCharsets.UTF_8);
 
-        assertThat(jsp)
+        assertThat(assembler)
                 .contains("MeasurementDropdownOptions.forValidation(validations)")
-                .contains("boolean legacyValue = MeasurementDropdownOptions.isLegacyValue(opts, val);")
-                .contains("if (legacyValue) { %>")
-                .contains("<option value=\"<carlos:encode value='<%= val %>' context=\"htmlAttribute\"/>\""
-                        + " selected disabled><carlos:encode value='<%= val %>' context=\"html\"/>");
+                .contains("legacyValue = MeasurementDropdownOptions.isLegacyValue(rawOptions, val);");
+        assertThat(jsp)
+                .contains("<c:if test=\"${row.legacyValue}\">")
+                .contains("<option value=\"${carlos:forHtmlAttribute(row.textValue)}\" selected=\"selected\" disabled=\"disabled\"><carlos:encode value=\"${row.textValue}\"/></option>");
     }
+
+    private static final Path HEALTH_TRACKER_ASSEMBLER = Path.of("src", "main", "java", "io", "github", "carlos_emr",
+            "carlos", "encounter", "oscarMeasurements", "pageUtil", "CarlosHealthTrackerViewModelAssembler.java");
 
     @Test
     @DisplayName("should render a slash-named rule such as AACP as one radio per option on the tracker")
     void shouldRenderChoiceRadios_forProvidedRevisedReviewedOnHealthTracker() throws Exception {
+        String assembler = Files.readString(HEALTH_TRACKER_ASSEMBLER, StandardCharsets.UTF_8);
         String jspf = Files.readString(HEALTH_TRACKER_JSPF, StandardCharsets.UTF_8);
 
-        // The renderer derives the choices from the rule name through the same helper the Add
+        // The assembler derives the choices from the rule name through the same helper the Add
         // Measurement page uses, and only for rules the Yes/No and Review branches did not claim,
         // so Provided/Revised/Reviewed no longer falls through to the free-text input.
-        assertThat(jspf)
-                .contains("import=\"io.github.carlos_emr.carlos.encounter.oscarMeasurements.util"
-                        + ".MeasurementDropdownOptions\"")
-                .contains("List<String> choiceOptions = (yesNo || reviewOnly)")
+        assertThat(assembler)
+                .contains("import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util"
+                        + ".MeasurementDropdownOptions;")
+                .contains("List<String> rawChoices = (yesNo || reviewOnly)")
                 .contains(": MeasurementDropdownOptions.forValidationName(validationName);")
-                .contains("boolean choiceList = !choiceOptions.isEmpty();")
-                .contains("<% } else if (choiceList) { %>")
-                .contains("<% for (String choice : choiceOptions) {")
-                .contains("<input class=\"form-check-input entry-input\" type=\"radio\" value=\"<%= encChoice %>\"")
-                .contains("name=\"<%= encField %>\" id=\"<%= choiceId %>\">")
-                .contains("<label class=\"form-check-label\" for=\"<%= choiceId %>\"><%= SafeEncode.forHtml(choice) %></label>");
+                .contains("inputKind = \"choice\";");
+
+        assertThat(jspf)
+                .contains("<c:when test=\"${card.inputKind == 'choice'}\">")
+                .contains("<c:forEach items=\"${card.choiceOptions}\" var=\"choice\">")
+                .contains("value=\"${carlos:forHtmlAttribute(choice.label)}\"")
+                .contains("name=\"${carlos:forHtmlAttribute(card.fieldName)}\"")
+                .contains("id=\"${carlos:forHtmlAttribute(choice.domId)}\"")
+                .contains("<label class=\"form-check-label\" for=\"${carlos:forHtmlAttribute(choice.domId)}\"><carlos:encode value=\"${choice.label}\"/></label>");
 
         // The choice branch must sit before the free-text fallback, which stays for everything else.
-        int choiceBranch = jspf.indexOf("<% } else if (choiceList) { %>");
+        int choiceBranch = jspf.indexOf("<c:when test=\"${card.inputKind == 'choice'}\">");
         int freeTextBranch = jspf.indexOf("placeholder=\"Enter Data\"");
         assertThat(choiceBranch).isPositive();
         assertThat(freeTextBranch).isGreaterThan(choiceBranch);
@@ -149,23 +161,19 @@ class AsthmaActionPlanDropdownRegressionTest {
     @DisplayName("should not submit or re-save a legacy value, and say so on the page")
     void shouldNotResubmitLegacyValue_whenShownForReference() throws Exception {
         String jsp = Files.readString(ADD_MEASUREMENT_JSP, StandardCharsets.UTF_8);
+        String assembler = Files.readString(ADD_MEASUREMENT_ASSEMBLER, StandardCharsets.UTF_8);
+        String script = Files.readString(ADD_MEASUREMENT_JS, StandardCharsets.UTF_8);
 
-        // The legacy option is the only carrier of the value and stays disabled: no hidden
-        // inputValue-* re-posts an old reading as new data. Viewing a saved reading is
-        // read-only: every visible data control is disabled and only Delete posts. The form's
-        // hidden inputs must stay enabled (issue #4715): a disabled control is not submitted, and
-        // the hidden CSRF-TOKEN CSRFGuard adds is one of them, so disabling every element made
-        // Delete fail with HTTP 403.
-        assertThat(jsp).doesNotContain("type=\"hidden\" name=\"<%= \"inputValue-\"")
-                .doesNotContain("type=\"hidden\" name=\"<%=\"inputValue-\"")
-                .contains("<span class=\"legacyValueNote\" id=\"<%=\"legacyValueNote-\"+ctr%>\">"
+        assertThat(jsp).doesNotContain("type=\"hidden\" name=\"inputValue-")
+                .contains("<span class=\"legacyValueNote\" id=\"legacyValueNote-${carlos:forHtmlAttribute(row.rowIndex)}\">"
                         + "Recorded under an earlier option list; shown for reference only and not saved again.</span>")
-                .contains("saveAction = \"encounter/oscarMeasurements/DeleteData2\";")
-                .doesNotContain("Array.from(f.elements).forEach(function(el) { el.disabled = true; });")
-                .contains("var isDataControl = /^(input|select|textarea|button)$/i.test(el.tagName) && el.type !== 'hidden';")
-                .contains("if (isDataControl && el.id !== 'deleteButton') { el.disabled = true; }")
                 .contains("<input type=\"hidden\" name=\"deleteCheckbox\" id=\"deleteCheck\"")
                 .contains("<input type=\"hidden\" name=\"demographicNo\"")
                 .contains("<input type=\"submit\" name=\"delete\" value=\"Delete\" id=\"deleteButton\"/>");
+        assertThat(assembler).contains("saveAction = \"/encounter/oscarMeasurements/DeleteData\";");
+        assertThat(script)
+                .doesNotContain("Array.from(f.elements).forEach(function(el) { el.disabled = true; });")
+                .contains("var isDataControl = /^(input|select|textarea|button)$/i.test(el.tagName) && el.type !== 'hidden';")
+                .contains("if (isDataControl && el.id !== 'deleteButton') {");
     }
 }

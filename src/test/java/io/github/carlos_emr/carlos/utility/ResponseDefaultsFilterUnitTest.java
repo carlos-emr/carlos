@@ -35,6 +35,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -67,18 +68,18 @@ class ResponseDefaultsFilterUnitTest {
     }
 
     /**
-     * Tomcat strips a path parameter before mapping, so {@code consultationClinicalData;.png} runs
-     * the clinical-data action (Struts 7.5 dispatches it). The cache decision must follow the path
+     * Tomcat strips a path parameter before mapping, so {@code ViewConsultationFormRequest;.png} runs
+     * the consultation request (the container picks the page by the decoded path). The cache decision must follow the path
      * that runs, not the raw URI's static-looking suffix.
      */
     @Test
-    @DisplayName("should disable caching when a path parameter makes an action URI look static")
-    void shouldDisableCaching_whenPathParameterGivesActionStaticSuffix() throws Exception {
+    @DisplayName("should disable caching when a path parameter makes a page's URI look static")
+    void shouldDisableCaching_whenPathParameterGivesPageStaticSuffix() throws Exception {
         ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
         MockHttpServletRequest request = new MockHttpServletRequest("GET",
-                "/carlos/oscarConsultationRequest/consultationClinicalData;.png");
+                "/carlos/encounter/oscarConsultationRequest/ViewConsultationFormRequest;.png");
         request.setContextPath("/carlos");
-        request.setServletPath("/oscarConsultationRequest/consultationClinicalData");
+        request.setServletPath("/encounter/oscarConsultationRequest/ViewConsultationFormRequest");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         filter.doFilter(request, response, (servletRequest, servletResponse) -> { });
@@ -122,7 +123,7 @@ class ResponseDefaultsFilterUnitTest {
             "/common/OntarioMDRedirectEvil",
             "/ws/oauth/authorizeEvil"
     })
-    @DisplayName("should enforce baseline Content-Security-Policy across Struts, basic-stack, non-Struts and static routes")
+    @DisplayName("should enforce baseline Content-Security-Policy across pages, bare pages, other servlets and static files")
     void shouldEnforceBaselineCsp_forStandardApplicationRoutes(String servletPath) throws Exception {
         ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos" + servletPath);
@@ -399,16 +400,19 @@ class ResponseDefaultsFilterUnitTest {
     }
 
     @Test
-    @DisplayName("should map ResponseDefaultsFilter ahead of Struts on REQUEST and ERROR dispatches in web.xml")
-    void shouldMapResponseDefaultsFilterBeforeStrutsOnRequestAndError_inWebXml() throws Exception {
+    @DisplayName("should map ResponseDefaultsFilter ahead of every filter that answers by itself, on REQUEST and ERROR dispatches")
+    void shouldMapResponseDefaultsFilterBeforeAnyAnswer_inWebXml() throws Exception {
         String webXml = Files.readString(Path.of("src/main/webapp/WEB-INF/web.xml"), StandardCharsets.UTF_8);
         java.util.regex.Matcher matcher = java.util.regex.Pattern
                 .compile("<filter-name>ResponseDefaultsFilter</filter-name>\\s*<url-pattern>/\\*</url-pattern>")
                 .matcher(webXml);
         assertThat(matcher.find()).isTrue();
         int filterMappingIdx = matcher.start();
-        int strutsMappingIdx = webXml.indexOf("<filter-name>struts2-execute</filter-name>");
-        assertThat(filterMappingIdx).isLessThan(strutsMappingIdx);
+        List<WebXmlFilterMappings.Mapping> mappings = WebXmlFilterMappings.production();
+        assertThat(List.of("RateLimitFilter", "CanonicalRequestPath", "RootEntryRedirectFilter", "CSRFGuard",
+                "HttpMethodGuardFilter", "LoginFilter")).allSatisfy(answering -> assertThat(
+                WebXmlFilterMappings.indexOf(mappings, answering)).as(answering)
+                .isGreaterThan(WebXmlFilterMappings.indexOf(mappings, "ResponseDefaultsFilter")));
         int mappingEnd = webXml.indexOf("</filter-mapping>", filterMappingIdx);
         String mappingBlock = webXml.substring(filterMappingIdx, mappingEnd);
         assertThat(mappingBlock)
@@ -456,6 +460,26 @@ class ResponseDefaultsFilterUnitTest {
             assertThat(response.getHeader("Cache-Control"))
                     .as("Cache-Control for %s", uri)
                     .isEqualTo("no-store, no-cache, must-revalidate");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {302, 404})
+    @DisplayName("should keep the redirect after a save and the refusal of one out of every cache")
+    void shouldSetNoStore_whenAPageRedirectsOrRefuses(int status) throws Exception {
+        for (String page : List.of("/carlos/oneId/unlink", "/carlos/admin/dhdr/settings/save")) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            new ResponseDefaultsFilter().doFilter(new MockHttpServletRequest("POST", page), response, (_, answer) -> {
+                if (status == 302) {
+                    ((HttpServletResponse) answer).sendRedirect("/carlos/admin");
+                } else {
+                    ((HttpServletResponse) answer).sendError(status);
+                }
+            });
+
+            assertThat(response.getStatus()).isEqualTo(status);
+            assertThat(response.getHeader("Cache-Control")).contains("no-store");
         }
     }
 

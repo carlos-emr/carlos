@@ -5,12 +5,10 @@
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
-import io.github.carlos_emr.carlos.commn.dao.OtherIdDAO;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicArchive;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.commn.model.DemographicExtArchive;
-import java.lang.reflect.Field;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -42,40 +40,26 @@ class PhsStarUploadIntegrationTest extends LabUploadPageTestBase {
 
     private final List<Integer> patients = new ArrayList<>();
     private String chartNo;
-    private Object originalOtherIdDao;
 
     @BeforeEach
-    void usePresentBeans() throws Exception {
+    void usePresentBeans() {
         chartNo = String.valueOf(100_000_000L + System.nanoTime() % 900_000_000L);
-        // OtherIdManager keeps the DAO it found when it was loaded, which may be another test's mock.
-        originalOtherIdDao = otherIdDao().get(null);
-        otherIdDao().set(null, applicationContext.getBean(OtherIdDAO.class));
     }
 
     @AfterEach
-    void removePatients() throws Exception {
-        try {
-            tx.executeWithoutResult(status -> {
-                for (Integer patient : patients) {
-                    for (String owned : List.of("DemographicExtArchive x where x.demographicNo",
-                            "DemographicArchive x where x.demographicNo", "DemographicExt x where x.demographicNo",
-                            "Demographic x where x.demographicNo")) {
-                        em.createQuery("delete from " + owned + " = :patient").setParameter("patient", patient)
-                                .executeUpdate();
-                    }
-                    em.createQuery("delete from OtherId x where x.tableName = 1 and x.tableId = :patient")
-                            .setParameter("patient", patient.toString()).executeUpdate();
+    void removePatients() {
+        tx.executeWithoutResult(status -> {
+            for (Integer patient : patients) {
+                for (String owned : List.of("DemographicExtArchive x where x.demographicNo",
+                        "DemographicArchive x where x.demographicNo", "DemographicExt x where x.demographicNo",
+                        "Demographic x where x.demographicNo")) {
+                    em.createQuery("delete from " + owned + " = :patient").setParameter("patient", patient)
+                            .executeUpdate();
                 }
-            });
-        } finally {
-            otherIdDao().set(null, originalOtherIdDao);
-        }
-    }
-
-    private static Field otherIdDao() throws NoSuchFieldException {
-        Field dao = OtherIdManager.class.getDeclaredField("otherIdDao");
-        dao.setAccessible(true);
-        return dao;
+                em.createQuery("delete from OtherId x where x.tableName = 1 and x.tableId = :patient")
+                        .setParameter("patient", patient.toString()).executeUpdate();
+            }
+        });
     }
 
     private static Date date(int year, int month, int day) {

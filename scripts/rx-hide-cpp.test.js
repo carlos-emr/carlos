@@ -34,7 +34,7 @@ test('a stored change keeps the new state and raises nothing', async () => {
   assert.equal(request.options.method, 'POST');
   assert.equal(request.options.headers['CSRF-TOKEN'], 'synthetic-csrf');
   assert.equal(request.options.credentials, 'same-origin');
-  assert.deepEqual(Object.fromEntries(new URLSearchParams(request.options.body)), { method: 'update', prescriptId: '42', value: 'true' });
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(request.options.body)), { prescriptId: '42', value: 'true' });
 });
 
 test('unhiding posts false and keeps the box clear', async () => {
@@ -67,11 +67,17 @@ for (const [name, answer] of Object.entries(failures)) {
 
 test('ListDrugs.jsp saves every Hide CPP box through RxHideCpp with a translated message', () => {
   const jsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/ListDrugs.jsp', 'utf8');
-  assert.match(jsp, /RxHideCpp\.save\(\{/);
-  assert.match(jsp, /reload: typeof refreshDrugProfile === 'function' \? refreshDrugProfile : null/);
-  assert.match(jsp, /failureMessage: '\$\{carlos:forJavaScript\(msg_hideCppSaveFailed\)\}'/);
-  assert.match(jsp, /<fmt:message key="SearchDrug\.msgHideCPPSaveFailed" var="msg_hideCppSaveFailed"\/>/);
-  assert.doesNotMatch(jsp, /fetch\('\$\{carlos:forJavaScript\(ctx\)\}\/rx\/hideCpp'/, 'no fire-and-forget fetch remains');
+  const js = fs.readFileSync('src/main/webapp/js/rx/listDrugs.js', 'utf8');
+  const assembler = fs.readFileSync(
+    'src/main/java/io/github/carlos_emr/carlos/prescript/web/MedicationListViewModelAssembler.java', 'utf8');
+  assert.match(jsp, /data-on-change="rx\.toggleHideCpp"/);
+  assert.match(jsp, /<carlos:script src="\/js\/rx\/listDrugs\.js"/);
+  assert.match(js, /RxHideCpp\.save\(\{/);
+  assert.match(js, /failureMessage: settings\.failureMessage/);
+  assert.match(js, /reload: typeof window\.refreshDrugProfile === 'function' \? window\.refreshDrugProfile : null/);
+  assert.match(assembler, /LocaleUtils\.getMessage\(locale, "SearchDrug\.msgHideCPPSaveFailed"\)/);
+  assert.doesNotMatch(jsp, /fetch\('[^']*\/rx\/hideCpp'/, 'no fire-and-forget fetch remains');
+  assert.doesNotMatch(js, /fetch\('[^']*\/rx\/hideCpp'/, 'no fire-and-forget fetch remains');
   const page = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp', 'utf8');
   assert.match(page, /share\/javascript\/rx-hide-cpp\.js/);
 });

@@ -74,33 +74,6 @@ public class ReportConfigurationService {
         }
     }
 
-    /**
-     * Moves the selected field before the target order while retaining its row and saved variant.
-     * The legacy method name is retained for existing callers.
-     * @param reportId int owning report identifier
-     * @param save String saved variant name
-     * @param id int configuration identifier to move
-     * @param newPosition int first order number to shift
-     * @throws IllegalArgumentException if the configuration is missing or belongs to another report or variant
-     */
-    public void shiftAndRemove(int reportId, String save, int id, int newPosition) {
-        var locked = configurations.findByReportIdAndSaveForUpdate(reportId, save);
-        ReportConfig original = locked.stream().filter(row -> row.getId() == id).findFirst().orElse(null);
-        if (original == null || original.getReportId() != reportId
-                || !java.util.Objects.equals(original.getSave(), save)) {
-            throw new IllegalArgumentException("Report configuration does not belong to this saved report");
-        }
-        if (java.util.Objects.equals(original.getOrderNo(), newPosition)) return;
-        for (ReportConfig r : configurations.findByReportIdAndSaveAndGtOrderNo(reportId, save, newPosition)) {
-            if (r.getId() != id) {
-                r.setOrderNo(r.getOrderNo() + 1);
-                configurations.merge(r);
-            }
-        }
-        original.setOrderNo(newPosition);
-        configurations.merge(original);
-    }
-
     /** Moves a field before a specific target row, including legacy tied or NULL positions. */
     public void moveBefore(int reportId, String save, int id, int targetId) {
         var rows = new java.util.ArrayList<>(configurations.findByReportIdAndSaveForUpdate(reportId, save));
@@ -144,19 +117,6 @@ public class ReportConfigurationService {
                 r.setCaption(caption);
                 captions.merge(r);
             }
-        }
-    }
-
-    /**
-     * Updates all existing caption duplicates without inserting a missing caption.
-     * @param table String source table name
-     * @param name String field name
-     * @param caption String display caption
-     */
-    public void updateCaption(String table, String name, String caption) {
-        for (ReportTableFieldCaption r : captions.findByTableNameAndName(table, name)) {
-            r.setCaption(caption);
-            captions.merge(r);
         }
     }
 }

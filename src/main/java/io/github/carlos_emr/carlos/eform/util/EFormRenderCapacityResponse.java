@@ -28,11 +28,10 @@ public final class EFormRenderCapacityResponse {
                 allowed = Set.of("fdid", "demographicNo", "renderApproval", "autoClose");
             }
             case FAX -> {
-                route = "/fax/faxAction";
-                allowed = Set.of("method", "transactionType", "transactionId", "demographicNo",
+                route = "/fax/PrepareFax";
+                allowed = Set.of("transactionType", "transactionId", "demographicNo",
                         "recipient", "recipientFaxNumber", "letterheadFax");
-                if (!"prepareFax".equals(fields.get("method"))
-                        || !"EFORM".equals(fields.get("transactionType"))) {
+                if (!"EFORM".equals(fields.get("transactionType"))) {
                     throw new IllegalArgumentException("Only eForm fax preparation can wait");
                 }
             }

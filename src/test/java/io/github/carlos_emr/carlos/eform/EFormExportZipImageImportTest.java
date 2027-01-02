@@ -27,7 +27,6 @@ import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -75,9 +74,9 @@ class EFormExportZipImageImportTest {
         byte[] zip = zipWithEntry("logo.png", "REPLACEMENT".getBytes());
 
         List<String> errors;
-        try (MockedStatic<ImageUpload2Action> imgMock = mockStatic(ImageUpload2Action.class)) {
-            imgMock.when(ImageUpload2Action::getImageFolder).thenReturn(imageFolder.toFile());
-            errors = new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(zip));
+        try (MockedStatic<EFormImageFolder> imgMock = mockStatic(EFormImageFolder.class)) {
+            imgMock.when(EFormImageFolder::getImageFolder).thenReturn(imageFolder.toFile());
+            errors = new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(zip));
         }
 
         // The pre-existing image is preserved, not clobbered by the import.
@@ -92,9 +91,9 @@ class EFormExportZipImageImportTest {
         byte[] zip = zipWithEntry("newlogo.png", "PNG-BYTES".getBytes());
 
         List<String> errors;
-        try (MockedStatic<ImageUpload2Action> imgMock = mockStatic(ImageUpload2Action.class)) {
-            imgMock.when(ImageUpload2Action::getImageFolder).thenReturn(imageFolder.toFile());
-            errors = new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(zip));
+        try (MockedStatic<EFormImageFolder> imgMock = mockStatic(EFormImageFolder.class)) {
+            imgMock.when(EFormImageFolder::getImageFolder).thenReturn(imageFolder.toFile());
+            errors = new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(zip));
         }
 
         Path written = imageFolder.resolve("newlogo.png");

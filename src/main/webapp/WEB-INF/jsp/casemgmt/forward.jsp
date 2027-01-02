@@ -39,33 +39,17 @@
 
 
 
-<%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
-<%@ page import="java.net.URLEncoder" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="java.nio.charset.StandardCharsets" %>
-
-<%
-    // An acknowledged Rx paste names its committed revision. Retain the hint across
-    // this redirect so the editor authorizes that note instead of restoring a sibling draft.
-    // The address keeps it for as long as the chart is open: openingNote lets a reload open the
-    // note's newest version, or the provider's draft of it, once the named one has been replaced.
-    String selectedNote = request.getParameter("noteId");
-    String redirectURL = request.getContextPath() +
-        "/CaseManagementEntry?method=setUpMainEncounter&from=casemgmt&chain=list" +
-        (io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) == null ? "" : "&chartContext=" + SafeEncode.forUriComponent(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request))) +
-        (selectedNote != null && selectedNote.matches("[1-9][0-9]{0,9}")
-            ? "&noteId=" + SafeEncode.forUriComponent(selectedNote) + "&openingNote=true" : "") +
-        "&demographicNo=" + (request.getParameter("demographicNo") != null ? URLEncoder.encode(request.getParameter("demographicNo"), StandardCharsets.UTF_8) : "") +
-        "&providerNo=" + (request.getParameter("providerNo") != null ? URLEncoder.encode(request.getParameter("providerNo"), StandardCharsets.UTF_8) : "") +
-        "&reason=" + (request.getParameter("reason") != null ? URLEncoder.encode(request.getParameter("reason"), StandardCharsets.UTF_8) : "") +
-        (request.getParameter("msgId") != null && !request.getParameter("msgId").isEmpty() ? "&msgId=" + SafeEncode.forUriComponent(request.getParameter("msgId")) : "") +
-        "&reasonCode=" + (request.getParameter("reasonCode") != null ? URLEncoder.encode(request.getParameter("reasonCode"), StandardCharsets.UTF_8) : "") +
-        "&appointmentNo=" + (request.getParameter("appointmentNo") != null ? URLEncoder.encode(request.getParameter("appointmentNo"), StandardCharsets.UTF_8) : "") +
-        "&appointmentDate=" + (request.getParameter("appointmentDate") != null ? URLEncoder.encode(request.getParameter("appointmentDate"), StandardCharsets.UTF_8) : "") +
-        "&start_time=" + (request.getParameter("start_time") != null ? URLEncoder.encode(request.getParameter("start_time"), StandardCharsets.UTF_8) : "") +
-        "&apptProvider=" + (request.getParameter("apptProvider") != null ? URLEncoder.encode(request.getParameter("apptProvider"), StandardCharsets.UTF_8) : "") +
-        "&providerview=" + (request.getParameter("providerview") != null ? URLEncoder.encode(request.getParameter("providerview"), StandardCharsets.UTF_8) : "") +
-        // ChartSpace's notes frame (#4349): the chart layout renders its notes and editor only.
-        (io.github.carlos_emr.carlos.chartspace.ChartViewRoute.notesOnlyRequested(request) ? "&chartspaceNotes=true" : "");
-    response.sendRedirect(redirectURL);
-%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
+    <meta charset="UTF-8">
+    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <title>Forwarding</title>
+</head>
+<body>
+<p>Forwarding to encounter chart.</p>
+</body>
+</html>

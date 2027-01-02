@@ -34,9 +34,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -122,22 +120,6 @@ public class NavBarDisplayDAO {
         Items = new ArrayList<Item>();
         PopUpMenuURLS = new ArrayList<String>();
         PopUpMenuNames = new ArrayList<String>();
-    }
-
-    public Map<String, Object> getMap() {
-        HashMap<String, Object> map = new HashMap<String, Object>();
-
-        map.put("LeftHeading", LeftHeading);
-        map.put("RightHeading", RightHeading);
-        map.put("LeftURL", LeftURL);
-        map.put("RightURL", RightURL);
-        map.put("PopUpHeader", PopUpHeader);
-        map.put("Items", Items);
-        map.put("PopUpMenuURLS", PopUpMenuURLS);
-        map.put("PopUpMenuNames", PopUpMenuNames);
-        map.put("headingColour", headingColour);
-
-        return map;
     }
 
     public static void main(String[] args) {
@@ -624,6 +606,11 @@ public class NavBarDisplayDAO {
             else
                 return -(i1.getDate().compareTo(i2.getDate()));
         }
+    }
+
+    /** A raw three- or six-digit RGB value, before adding the CSS hash. */
+    public static boolean validHeadingColour(String value) {
+        return value != null && value.matches("[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?");
     }
 
     public String getHeadingColour() {

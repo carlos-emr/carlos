@@ -2,29 +2,30 @@
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
 
-    "unavailable" result of oscarReport/reportByTemplate/generateOutFilesAction
-    (GenerateOutFiles2Action). Report by Template keeps a result's CSV on the server
+    Answer of oscarReport/reportByTemplate/ReportResultExportCsv and ReportResultExportSpreadsheet
+    (ReportTemplateRunController). Report by Template keeps a result's CSV on the server
     (ReportCsvDownloads) and its result page posts only a token. When this session no
-    longer holds that result (it expired, a newer report replaced it, the token is from
-    another session, or a result page from before the change posted its CSV), the export
-    answers with this page instead of a download.
+    longer holds that result (it expired, a newer report replaced it, or the token is from
+    another session), the export answers with this page instead of a download. A run of a
+    template that does not exist or is not active shows it as well, with its text in errormsg.
 
-    The action has already set HTTP 410 and Cache-Control: no-store; nothing was written.
+    The controller has already set the status; nothing was written.
     Request attribute: templateid (a positive Integer, or absent): the "Run the report
     again" link opens that template's configuration, otherwise the Template Library.
     The page echoes no other request data.
 
     @since 2026-11-13
---%><%@ page contentType="text/html;charset=UTF-8" %>
+--%><%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="${pageContext.request.locale.language}">
+<html lang="${pageContext.response.locale.language}">
 <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css">
+    <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     <title><fmt:message key="report.byTemplate.resultUnavailableTitle"/></title>
 </head>
 <body class="p-4">

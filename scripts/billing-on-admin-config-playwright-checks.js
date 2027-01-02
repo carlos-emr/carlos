@@ -16,7 +16,7 @@
  * mutator writes nothing. The LAST step drives the legacy popup saves (dx/code description update,
  * code attach, form Add / bill type Change / Delete) and fails while they are broken.
  *
- * Fixtures: the owned form (its Add is the broken save, so it is seeded the way the action writes
+ * Fixtures: the owned form (its Add is the broken save, so it is seeded the way the controller writes
  * it), two OHIP-shaped codes and two unused dx codes carrying the marker, one owned bill
  * (seedOwnedBill). Cleanup deletes owned rows by id/code/marker and asserts they are gone.
  * Implements coverage-plan §2.7 billing-on-admin-config.
@@ -186,13 +186,13 @@ async function workflow(s) {
     frame = await adminFrame(admin, PRIVATE_ROUTE, 'form[name="baseurl"]');
     const form = frame.locator('form[name="baseurl"]');
     await form.locator('input[name="service_code"]').fill(privateBare);
-    await navigates(admin, frame, form.locator('button[name="submit"][value="Search"]'));
-    h.assert(await form.locator('input[name="action"]').inputValue() === `add${privateCode}`,
+    await navigates(admin, frame, form.getByRole('button', { name: 'Search', exact: true }));
+    h.assert((await form.getByRole('button', { name: 'Save', exact: true }).getAttribute('formaction')).endsWith('/BillingONPrivateCodeAdd'),
       'Searching an unused private code did not offer to add it');
     await form.locator('input[name="description"]').fill(`${marker} private`);
     await form.locator('input[name="value"]').fill('31.50');
     await ui.pickDate(frame, form.locator('#billingservice_date'), issued);
-    const dialogs = await h.withExpectedDialogs(admin, () => navigates(admin, frame, form.locator('[name="submit"][value="Save"]')));
+    const dialogs = await h.withExpectedDialogs(admin, () => navigates(admin, frame, form.getByRole('button', { name: 'Save', exact: true })));
     h.assert(dialogs.length === 1 && /sure you want to save/i.test(dialogs[0].text), 'Save did not ask for confirmation once');
     h.assert((await frame.locator('form[name="baseurl"] .alert').innerText()).includes(`${privateCode} is added`),
       'The add banner did not name the private code');
@@ -200,12 +200,12 @@ async function workflow(s) {
       WHERE service_code=${h.sqlString(privateCode)}`) === `${marker} private|31.50|${issued}|9999-12-31`,
     'The private code row does not carry the typed description, fee and date');
     await frame.locator('#service_code').selectOption(privateBare);
-    await navigates(admin, frame, frame.locator('form[name="baseur0"] input[name="action"][value="Edit"]'));
+    await navigates(admin, frame, frame.locator('form[name="baseur0"] input[value="Edit"]'));
     h.assert(await form.locator('input[name="description"]').inputValue() === `${marker} private`,
       'Editing the private code did not load its description');
     await form.locator('input[name="value"]').fill('32.75');
     await ui.pickDate(frame, form.locator('#billingservice_date'), issued);
-    await h.withExpectedDialogs(admin, () => navigates(admin, frame, form.locator('[name="submit"][value="Save"]')));
+    await h.withExpectedDialogs(admin, () => navigates(admin, frame, form.getByRole('button', { name: 'Save', exact: true })));
     h.assert(sql.value(`SELECT CONCAT_WS('|', COUNT(*), MAX(value)) FROM billingservice
       WHERE service_code=${h.sqlString(privateCode)}`) === '1|32.75', 'The private code edit did not update its single row');
   });
@@ -231,7 +231,7 @@ async function workflow(s) {
 
   await s.step('service codes saved on the form replace its groups with the owned and private codes', async () => {
     await manageForm(admin, frame, typeId, 'servicecode');
-    const grid = frame.locator('form[action="DbManageBillingformService"]');
+    const grid = frame.locator('form[action$="/DbManageBillingformService"]');
     h.assert(await grid.locator('input[name="group1"]').inputValue() === 'FAKE Group One', 'The service grid did not load the group names');
     h.assert(await grid.locator('input[name="group1_service0"]').inputValue() === 'A007A', 'The service grid did not load the seeded code');
     await grid.locator('input[name="group1_service0"]').fill(codeA);
@@ -249,10 +249,11 @@ async function workflow(s) {
 
   await s.step('dx codes saved on the form replace its seeded dx row', async () => {
     await manageForm(admin, frame, typeId, 'dxcode');
-    const grid = frame.locator('form[action="DbManageBillingformDx"]');
-    h.assert(await grid.locator('input[name="diagcode0"]').inputValue() === '000', 'The dx grid did not load the seeded dx');
-    await grid.locator('input[name="diagcode0"]').fill(dxA);
-    await grid.locator('input[name="diagcode1"]').fill(dxB);
+    const grid = frame.locator('form[action$="/DbManageBillingformDx"]');
+    const codes = grid.locator('input[name="diagcode"]');
+    h.assert(await codes.first().inputValue() === '000', 'The dx grid did not load the seeded dx');
+    await codes.nth(0).fill(dxA);
+    await codes.nth(1).fill(dxB);
     await navigates(admin, frame, grid.locator('input[type="submit"][name="submit"]'));
     await expectValue(sql, `SELECT GROUP_CONCAT(diagnostic_code ORDER BY diagnostic_code) FROM ctl_diagcode
       WHERE servicetype=${h.sqlString(typeId)}`, [dxA, dxB].sort().join(','), 'The dx grid save did not replace the dx codes');
@@ -262,7 +263,7 @@ async function workflow(s) {
     await manageForm(admin, frame, '***');
     // The premium forms sit inside a <table>, so the parser leaves their inputs outside
     // the <form> element (still form-owned): address the controls directly.
-    await frame.locator('input[name="service1"]').fill(codeA);
+    await frame.locator('input[type="text"][name="service"]').first().fill(codeA);
     await navigates(admin, frame, frame.locator('input[type="submit"][value="Add Code"]'));
     await expectValue(sql, `SELECT CONCAT_WS('|', COUNT(*), MAX(status), MAX(servicetype_name)) FROM ctl_billingservice_premium
       WHERE service_code=${h.sqlString(codeA)}`, '1|A|Office', 'The premium add did not write one active row');
@@ -276,8 +277,8 @@ async function workflow(s) {
   });
 
   await s.step('Add Billing Location adds the owned location to the list', async () => {
-    frame = await adminFrame(admin, LOCATION_ROUTE, 'form[action="DbManageBillingLocation"]');
-    const add = frame.locator('form[action="DbManageBillingLocation"]');
+    frame = await adminFrame(admin, LOCATION_ROUTE, 'form[action$="/DbManageBillingLocation"]');
+    const add = frame.locator('form[action$="/DbManageBillingLocation"]');
     await add.locator('input[name="location1"]').fill(location);
     await add.locator('input[name="location1desc"]').fill(locationName);
     await navigates(admin, frame, add.locator('input[type="submit"][name="action"]'));
@@ -343,10 +344,11 @@ async function workflow(s) {
     const fav = await s.popup(bill, bill.locator('a[onclick*="/billing/CA/ON/ViewBillingONFavourite"]').first(), 'billing-favourite');
     const form = fav.locator('#baseurl');
     await form.locator('#favName').fill(marker);
-    await Promise.all([fav.waitForNavigation(), form.locator('button[name="submit"][value="Search"]').click()]);
-    h.assert(await fav.locator('#baseurl input[name="action"]').inputValue() === `add${marker}`, 'Searching a new favourite did not offer to add it');
-    await fav.locator('#baseurl input[name="serviceCode0"]').fill(codeA);
-    await fav.locator('#baseurl input[name="serviceUnit0"]').fill('2');
+    await Promise.all([fav.waitForNavigation(), form.getByRole('button', { name: 'Search', exact: true }).click()]);
+    h.assert((await fav.locator('#btnSave').getAttribute('formaction')).endsWith('/BillingONFavouriteAdd'),
+      'Searching a new favourite did not offer to add it');
+    await fav.locator('#baseurl input[name="serviceCode"]').first().fill(codeA);
+    await fav.locator('#baseurl input[name="serviceUnit"]').first().fill('2');
     await fav.locator('#baseurl input[name="dx"]').fill(dxA);
     const dialogs = await h.withExpectedDialogs(fav, () => Promise.all([fav.waitForNavigation(), fav.locator('#btnSave').click()]));
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Saving the favourite did not ask for confirmation once');
@@ -371,14 +373,14 @@ async function workflow(s) {
   await s.step('the owned private code and location are deleted from their admin pages', async () => {
     frame = await adminFrame(admin, PRIVATE_ROUTE, 'form[name="baseurl"]');
     await frame.locator('#service_code').selectOption(privateBare);
-    await navigates(admin, frame, frame.locator('form[name="baseur0"] input[name="action"][value="Edit"]'));
+    await navigates(admin, frame, frame.locator('form[name="baseur0"] input[value="Edit"]'));
     const dialogs = await h.withExpectedDialogs(admin,
-      () => navigates(admin, frame, frame.locator('form[name="baseurl"] input[name="submit"][value="Delete"]')));
+      () => navigates(admin, frame, frame.locator('form[name="baseurl"] input[value="Delete"]')));
     h.assert(dialogs.length === 1 && /sure you want to Delete/i.test(dialogs[0].text), 'Delete did not ask for confirmation once');
     await expectValue(sql, `SELECT COUNT(*) FROM billingservice WHERE service_code=${h.sqlString(privateCode)}`, '0',
       'The private code was not deleted');
     h.assert(await frame.locator(`#service_code option[value="${privateBare}"]`).count() === 0, 'The deleted code is still offered');
-    frame = await adminFrame(admin, LOCATION_ROUTE, 'form[action="DbManageBillingLocation"]');
+    frame = await adminFrame(admin, LOCATION_ROUTE, 'form[action$="/DbManageBillingLocation"]');
     const row = frame.locator('table.table tr', { hasText: locationName });
     const asked = await h.withExpectedDialogs(admin, () => navigates(admin, frame, row.locator('input[type="submit"][value="Delete"]')));
     h.assert(asked.length === 1 && asked[0].text.includes(location), 'Location delete did not confirm the location number');
@@ -399,9 +401,9 @@ async function workflow(s) {
     h.assert(await correction.locator('input[name="servicecode0"]').inputValue() === codeA, 'The correction did not load the owned code');
     await correction.locator('input[name="servicecode0"]').fill(marker);
     const search = await s.popup(correction, correction.locator('a[onclick="scScriptAttach(\'servicecode0\')"]'), 'code-search');
-    const rows = search.locator('#servicecode tr', { has: search.locator('input[type="checkbox"]') });
+    const rows = search.locator('#servicecodes tr', { has: search.locator('input[type="checkbox"]') });
     h.assert(await rows.count() === 2, 'The service code search did not list exactly the two owned codes');
-    h.assert(await search.locator(`#servicecode input[type="text"][name="${codeB}"]`).inputValue() === descB,
+    h.assert(await search.locator(`#servicecodes input[name="description"][aria-label="${codeB}"]`).inputValue() === descB,
       'The search row does not carry the code description for editing');
     await search.close();
   });
@@ -429,10 +431,10 @@ async function workflow(s) {
       try {
         await search.locator('form[name="codesearch"] input[name="codedesc"]').fill(token);
         await Promise.all([search.waitForNavigation(), search.locator('form[name="codesearch"] input[name="search1"]').click()]);
-        h.assert(await search.locator('form[name="diagcode"] tbody tr').count() === 2, 'the search did not list exactly the two owned dx codes');
-        await search.locator(`form[name="diagcode"] input[name="desc_${dxB}"]`).fill(`${dxDescB} edited`);
+        h.assert(await search.locator('#diagcode tbody tr').count() === 2, 'the search did not list exactly the two owned dx codes');
+        await search.locator(`#diagcode input[name="description"][aria-label="${dxB}"]`).fill(`${dxDescB} edited`);
         const [response] = await Promise.all([search.waitForNavigation({ waitUntil: 'domcontentloaded' }),
-          search.locator(`form[name="diagcode"] input[name="update"][value$=" ${dxB}"]`).click()]);
+          search.locator(`#diagcode input[type="submit"][value$=" ${dxB}"]`).click()]);
         h.assert(response && response.request().method() === 'POST'
           && new URL(response.url()).pathname.endsWith('/billing/CA/ON/BillingDigUpdate') && response.status() === 200,
         'The diagnosis Update did not navigate its popup through a successful BillingDigUpdate POST');
@@ -444,15 +446,15 @@ async function workflow(s) {
           'updating the diagnosis created another row');
         await search.waitForLoadState('load');
         h.assert(s.recorder.pageErrors.every(entry => entry.label !== 'dx-search'), 'the diagnosis result raised a script error');
-        h.assert((await search.locator('h1').innerText()).includes('Successful'), 'the diagnosis result did not report success');
+        h.assert(await search.getByText('The description has been saved.').count() === 1, 'the diagnosis result did not report success');
       } finally { await search.close().catch(() => {}); }
       const reopened = await s.popup(correction, correction.locator('a[href="javascript:ScriptAttach()"]'), 'dx-reopen');
       try {
         await reopened.locator('form[name="codesearch"] input[name="codedesc"]').fill(token);
         await Promise.all([reopened.waitForNavigation(), reopened.locator('form[name="codesearch"] input[name="search1"]').click()]);
-        h.assert(await reopened.locator(`form[name="diagcode"] input[name="desc_${dxB}"]`).inputValue() === `${dxDescB} edited`,
+        h.assert(await reopened.locator(`#diagcode input[name="description"][aria-label="${dxB}"]`).inputValue() === `${dxDescB} edited`,
           'reopening the diagnosis search did not show the saved description');
-        h.assert(await reopened.locator(`form[name="diagcode"] input[name="desc_${dxA}"]`).inputValue() === dxDescA,
+        h.assert(await reopened.locator(`#diagcode input[name="description"][aria-label="${dxA}"]`).inputValue() === dxDescA,
           'reopening the diagnosis search changed the other code description');
       } finally { await reopened.close().catch(() => {}); }
     });
@@ -468,11 +470,11 @@ async function workflow(s) {
         await correction.locator(`input[name="${other}"]`).fill(codeB);
         const search = await s.popup(correction, correction.locator(`a[onclick="scScriptAttach('${target}')"]`), 'code-attach');
         try {
-          await search.locator(`#servicecode input[type="checkbox"][name="code_${codeA}"]`).check();
+          await search.locator(`#servicecodes input[type="checkbox"][name="selected"][value="${codeA}"]`).check();
           const since = s.recorder.requestFailures.length;
           const closed = search.waitForEvent('close', { timeout: 10000 });
           closed.catch(() => {});
-          await search.locator('#servicecode input[name="update"][value="Confirm"]').click();
+          await search.locator('input[type="submit"][form="servicecode"][value="Confirm"]').click();
           await closed.catch(() => {});
           h.assert(s.recorder.pageErrors.every(entry => entry.label !== 'code-attach'), 'the attach page raised a script error');
           h.assert(search.isClosed(), 'Confirm did not close the search popup');
@@ -493,9 +495,9 @@ async function workflow(s) {
       const search = await s.popup(correction, correction.locator('a[onclick="scScriptAttach(\'servicecode0\')"]'), 'code-search');
       const searchUrl = search.url();
       try {
-        await search.locator(`#servicecode input[type="text"][name="${codeB}"]`).fill(`${descB} edited`);
+        await search.locator(`#servicecodes input[name="description"][aria-label="${codeB}"]`).fill(`${descB} edited`);
         const [response] = await Promise.all([posted('/billing/CA/ON/BillingCodeUpdate'),
-          search.locator(`#servicecode input[name="update"][value="update ${codeB}"]`).click()]);
+          search.locator(`#servicecodes input[type="submit"][value="update ${codeB}"]`).click()]);
         h.assert(response.status() === 200, `BillingCodeUpdate answered HTTP ${response.status()}`);
         await expectValue(sql, `SELECT description FROM billingservice WHERE service_code=${h.sqlString(codeB)}`, `${descB} edited`,
           'the description was not rewritten');
@@ -504,13 +506,13 @@ async function workflow(s) {
         await search.waitForLoadState('load');
         h.assert(s.recorder.pageErrors.every(entry => entry.label !== 'code-search'), 'the result page raised a script error');
         await search.waitForURL(searchUrl, { timeout: 20000 });
-        await search.locator(`#servicecode input[type="text"][name="${codeB}"]`).waitFor({ state: 'visible' });
-        h.assert(await search.locator(`#servicecode input[type="text"][name="${codeB}"]`).inputValue() === `${descB} edited`,
+        await search.locator(`#servicecodes input[name="description"][aria-label="${codeB}"]`).waitFor({ state: 'visible' });
+        h.assert(await search.locator(`#servicecodes input[name="description"][aria-label="${codeB}"]`).inputValue() === `${descB} edited`,
           'the returned search did not show the saved description');
         h.assert(await correction.locator('input[name="servicecode0"]').inputValue() === marker,
           'updating a code description discarded the unsaved bill edit');
         await search.reload({ waitUntil: 'domcontentloaded' });
-        h.assert(await search.locator(`#servicecode input[name="codedesc_${codeB}"]`).inputValue() === `${descB} edited`,
+        h.assert(await search.locator(`#servicecodes input[name="description"][aria-label="${codeB}"]`).inputValue() === `${descB} edited`,
           'reloading the search did not read back the persisted description');
         h.assert(sql.value(`SELECT COUNT(*) FROM billingservice WHERE service_code IN (${codes})`) === '2',
           'updating the description created another service-code row');

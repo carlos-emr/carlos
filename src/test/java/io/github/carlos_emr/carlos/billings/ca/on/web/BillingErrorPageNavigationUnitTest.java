@@ -61,8 +61,17 @@ class BillingErrorPageNavigationUnitTest {
     @DisplayName("should use fixed public guidance for every error source and withhold diagnostic context")
     void shouldWithholdRawDiagnostics_whenBillingErrorPageRendered(Path jspPath) throws Exception {
         String jsp = readJsp(jspPath);
-        assertThat(jsp).contains("PublicExceptionDetails.message(", "carlosIncidentId")
-                .doesNotContain(".getMessage()", ".context()", "${entry.value}");
+        String executable = jsp.replaceAll("(?s)<%--.*?--%>", "").replaceAll("(?s)<%@.*?%>", "");
+        assertThat(jsp).contains("billingErrorMessage", "carlosIncidentId");
+        assertThat(executable).doesNotContain("<%", ".getMessage()", ".context()", "${entry.value}");
+    }
+
+    @Test
+    @DisplayName("should delegate public billing error formatting to OntarioBillingFailures")
+    void shouldFormatPublicErrorDetails_inControllerAdvice() throws Exception {
+        String advice = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/OntarioBillingFailures.java"));
+        assertThat(advice).contains("PublicExceptionDetails.message(", "duringClaimFileGeneration()");
     }
 
     @Test
@@ -84,7 +93,7 @@ class BillingErrorPageNavigationUnitTest {
     void shouldOfferLoadFailureWording_whenFailureIsNotClaimFileGeneration() throws Exception {
         String jsp = readJsp(JSP_ROOT.resolve("billing/CA/ON/billingFileWriteError.jsp"));
 
-        assertThat(jsp).contains("duringClaimFileGeneration()", "Billing data could not be loaded",
+        assertThat(jsp).contains("billingDataLoadOnly", "Billing data could not be loaded",
                 "OHIP claim file generation failed");
     }
 

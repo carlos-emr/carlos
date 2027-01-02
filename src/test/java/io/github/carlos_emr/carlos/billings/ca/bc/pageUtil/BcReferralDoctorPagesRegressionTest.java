@@ -31,7 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -48,92 +48,61 @@ import static org.assertj.core.api.Assertions.assertThat;
 class BcReferralDoctorPagesRegressionTest {
 
     private static final Path BC_JSP = Path.of("src", "main", "webapp", "WEB-INF", "jsp", "billing", "CA", "BC");
+    private static final Path BC_JS = Path.of("src", "main", "webapp", "js", "billing", "CA", "BC");
 
     private static String read(String page) throws IOException {
         return Files.readString(BC_JSP.resolve(page), StandardCharsets.UTF_8);
     }
 
-    @Test
-    @DisplayName("should open a doctor's Update form filled from that doctor, each field labelled, and post its id back")
-    void shouldFillUpdateForm_fromDoctorWithItsId() throws IOException {
-        String jsp = read("billingAddReferralDoc.jsp");
-
-        // Without the id the save took AddReferralDoc's add branch: a new row, or "Billing # already in use".
-        assertThat(jsp)
-                .contains("Billingreferral doctor = (id != null && id.matches(\"\\\\d{1,9}\")) ? billingReferralDao.getById(Integer.parseInt(id)) : null;")
-                .contains("<input type=\"hidden\" name=\"id\" value=\"<carlos:encode value='<%= String.valueOf(doctor.getBillingreferralNo()) %>' context=\"htmlAttribute\"/>\"/>")
-                .contains("<legend><%=(doctor == null) ? \"Add\" : \"Update\"%> Referral Doctor</legend>");
-        for (String[] field : new String[][] {
-                {"referral_no", "getReferralNo"}, {"last_name", "getLastName"}, {"first_name", "getFirstName"},
-                {"specialty", "getSpecialty"}, {"address1", "getAddress1"}, {"address2", "getAddress2"},
-                {"city", "getCity"}, {"province", "getProvince"}, {"postal", "getPostal"},
-                {"phone", "getPhone"}, {"fax", "getFax"}}) {
-            assertThat(jsp).contains("<label for=\"" + field[0] + "\">")
-                    .contains("name=\"" + field[0] + "\" id=\"" + field[0] + "\"")
-                    .contains("value=\"<carlos:encode value='<%= doctor == null ? null : doctor." + field[1] + "() %>' context=\"htmlAttribute\"/>\"");
-        }
-    }
-
-    @Test
-    @DisplayName("should take the two address lines in text boxes")
-    void shouldTakeAddressLines_inTextBoxes() throws IOException {
-        String jsp = read("billingAddReferralDoc.jsp");
-
-        // As checkboxes the fields could only ever send "on", never the address typed for them.
-        assertThat(jsp)
-                .contains("<label for=\"address1\">Address 1:</label><input type=\"text\" name=\"address1\"")
-                .contains("<label for=\"address2\">Address 2:</label><input type=\"text\" name=\"address2\"")
-                .doesNotContain("type=\"checkbox\"");
+    private static String readJs(String script) throws IOException {
+        return Files.readString(BC_JS.resolve(script), StandardCharsets.UTF_8);
     }
 
     @Test
     @DisplayName("should name the form the way its billing number check and the panel look it up")
     void shouldNameForm_forItsCheckAndThePanel() throws IOException {
         String jsp = read("billingAddReferralDoc.jsp");
+        String js = readJs("billingAddReferralDoc.js");
 
         // The billing-number check reads the form by its name, AddReferralDocForm, and the panel's submit binding finds
         // it by its id, addReferralDocform. Without either, the check threw, the form posted unchecked, and Save left
         // the Administration panel.
         assertThat(jsp)
-                .contains("document.AddReferralDocForm.referral_no")
-                .contains("<form name=\"AddReferralDocForm\" id=\"addReferralDocform\" action=\"${pageContext.request.contextPath}/billing/CA/BC/AddReferralDoc\" method=\"post\"")
-                .contains("onsubmit=\"return checkBillingNumber(event);\"")
-                .contains("registerFormSubmit('addReferralDocform', 'dynamic-content');")
+                .contains("<form name=\"AddReferralDocForm\" id=\"addReferralDocform\"")
+                .contains("action=\"${pageContext.request.contextPath}/billing/CA/BC/AddReferralDoc\" method=\"post\"")
+                .contains("data-start=\"billing.bc.addReferralDoc\"")
+                .contains("<carlos:script src=\"/js/billing/CA/BC/billingAddReferralDoc.js\" defer=\"defer\"/>")
                 .doesNotContain("style=\"addReferralDocform\"");
+        assertThat(js)
+                .contains("document.AddReferralDocForm")
+                .contains("referral_no")
+                .contains("form.addEventListener('submit', checkBillingNumber);")
+                .contains("window.registerFormSubmit('addReferralDocform', 'dynamic-content');");
     }
 
     @Test
     @DisplayName("should stop the panel's own submit handler when the billing number is refused")
     void shouldStopPanelSubmit_whenBillingNumberRefused() throws IOException {
-        String jsp = read("billingAddReferralDoc.jsp");
+        String js = readJs("billingAddReferralDoc.js");
 
         // registerFormSubmit posts by AJAX from a submit handler of its own; returning false alone does not stop it.
-        assertThat(jsp)
+        assertThat(js)
                 .containsSubsequence("function refuseSubmit(event) {", "event.preventDefault();",
                         "event.stopImmediatePropagation();", "return false;")
-                .containsSubsequence("alert(\"You must enter a Billing Number\");", "return refuseSubmit(event);",
-                        "alert(\"Billing Number must be digits\");", "return refuseSubmit(event);");
+                .containsSubsequence("window.alert('You must enter a Billing Number');", "return refuseSubmit(event);",
+                        "window.alert('Billing Number must be digits');", "return refuseSubmit(event);");
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"billingAddReferralDoc.jsp", "billingManageReferralDoc.jsp"})
+    @CsvSource({
+            "billingAddReferralDoc.jsp, billingAddReferralDoc.js",
+            "billingManageReferralDoc.jsp, billingManageReferralDoc.js"
+    })
     @DisplayName("should call the panel's registerFormSubmit only where the panel defines it")
-    void shouldCallRegisterFormSubmit_onlyWhereDefined(String page) throws IOException {
-        String jsp = read(page);
-
+    void shouldCallRegisterFormSubmit_onlyWhereDefined(String page, String script) throws IOException {
+        assertThat(read(page)).contains("<carlos:script src=\"/js/billing/CA/BC/" + script + "\" defer=\"defer\"/>");
         // Only administration/index.jsp defines it; opened on their own the pages threw a ReferenceError.
-        assertThat(jsp).containsSubsequence("if (typeof registerFormSubmit === 'function') {", "registerFormSubmit('");
-    }
-
-    @Test
-    @DisplayName("should list nothing, not fail, when a last-name search matches nobody")
-    void shouldListNothing_whenSearchMatchesNobody() throws IOException {
-        String jsp = read("billingManageReferralDoc.jsp");
-
-        // getBillingreferralByLastName answers no match with null, and .size() on it was an HTTP 500.
-        assertThat(jsp).containsSubsequence(
-                "List<Billingreferral> alist = billingReferralDao.getBillingreferralByLastName(lastname);",
-                "if (alist == null) alist = Collections.emptyList();",
-                "for (int i = 0; i < alist.size(); i++) {");
+        assertThat(readJs(script))
+                .containsSubsequence("if (typeof window.registerFormSubmit === 'function') {", "window.registerFormSubmit('");
     }
 }

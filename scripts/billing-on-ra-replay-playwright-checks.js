@@ -119,7 +119,7 @@ async function workflow(s) {
       await view.close();control();
     }
     await s.step('same RA bytes re-import without duplicate remittances, details, settlement or financial effect',async()=>{
-      const imported=await base.uploadMohFile(s,admin,raName,remittance.text,'/servlet/io.github.carlos_emr.DocumentUploadServlet');
+      const imported=await base.uploadMohFile(s,admin,raName,remittance.text,'/billing/CA/ON/RaUpload');
       h.assert(imported.status===200,'RA re-import was not truthfully accepted');
       h.assert(sql.value(`SELECT COUNT(*) FROM raheader WHERE filename=${q(raName)}`)==='1'&&header(raNo)===originalHeader&&details(raNo)===originalDetails,'RA re-import duplicated or altered active remittance/detail state');
       h.assert(finances()===settledFinancial&&JSON.stringify(originalFiles())===fileSnapshot,'RA re-import changed money, claim state or original upload bytes');
@@ -137,7 +137,7 @@ async function workflow(s) {
     });
     await s.step('subsequent signed adjustment imports exactly one -5.00 recovery for the original paid claim',async()=>{
       adjustmentClaimed=true;
-      const imported=await base.uploadMohFile(s,admin,adjustmentName,adjustment,'/servlet/io.github.carlos_emr.DocumentUploadServlet');
+      const imported=await base.uploadMohFile(s,admin,adjustmentName,adjustment,'/billing/CA/ON/RaUpload');
       h.assert(imported.status===200,'Adjustment upload failed');
       const ids=sql.rows(`SELECT raheader_no FROM raheader WHERE filename=${q(adjustmentName)}`).flat();h.assert(ids.length===1&&/^[1-9]\d*$/.test(ids[0]),'Adjustment header identity is ambiguous');adjustmentId=ids[0];
       h.assert(sql.value(`SELECT CONCAT_WS('|',paymentdate,totalamount,records,claims,status) FROM raheader WHERE raheader_no=${adjustmentId}`)==='20040616|-5.00|1|1|N','Signed adjustment header changed its amount/date/count/status');
@@ -163,7 +163,7 @@ async function workflow(s) {
       h.assert(dialogs.length===1&&dialogs[0].type==='confirm'&&dialogs[0].text==='You are about to reconcile the file, are you sure?','Adjustment settlement confirmation changed');
       h.assert(sql.value(`SELECT status FROM raheader WHERE raheader_no=${adjustmentId}`)==='S','Adjustment RA did not settle');
       const adjustedHeader=header(adjustmentId),adjustedDetails=details(adjustmentId);
-      const repeat=await base.uploadMohFile(s,admin,adjustmentName,adjustment,'/servlet/io.github.carlos_emr.DocumentUploadServlet');
+      const repeat=await base.uploadMohFile(s,admin,adjustmentName,adjustment,'/billing/CA/ON/RaUpload');
       h.assert(repeat.status===200&&sql.value(`SELECT COUNT(*) FROM raheader WHERE filename=${q(adjustmentName)}`)==='1'&&header(adjustmentId)===adjustedHeader&&details(adjustmentId)===adjustedDetails,'Adjustment re-import repeated or changed its remittance effect');
       h.assert(finances()===settledFinancial&&source.statuses()==='S|B'&&header(raNo)===originalHeader&&details(raNo)===originalDetails,'Adjustment settlement/replay changed original/rejected/control financial state');
       h.assert(sql.value(`SELECT COUNT(*) FROM billing_on_payment WHERE billing_no IN (${claimIds})`)==='0','OHIP RA processing unexpectedly wrote private payment rows');

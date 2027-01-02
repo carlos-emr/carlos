@@ -62,6 +62,7 @@ const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
 const { openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
 const print = require('./lib/gap-clinical-print');
 const { squash } = require('./lib/export-content-helpers');
+const { isNotePost, noteAddress } = require('./lib/chart-note-addresses');
 
 const TIMEOUT = 20000;
 const A_WEIGHT = '61.2';
@@ -290,9 +291,7 @@ async function saveCurrentChartNote(chart, sql, patient, noteText) {
   const previousId = await chart.locator('#caseManagementEntryForm [name="noteId"]').inputValue();
   await chart.locator('#saveImg').first().click({trial: true, timeout: TIMEOUT});
   const [saved, activated] = await Promise.all([
-    chart.waitForResponse(response => response.request().method() === 'POST'
-      && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-      && new URLSearchParams(response.request().postData() || '').get('method') === 'save', {timeout: TIMEOUT}),
+    chart.waitForResponse(response => isNotePost(response.request(), 'save'), {timeout: TIMEOUT}),
     // The native Save cancels any in-flight autosave. Activate its actual control in
     // the same browser turn that observes the editor idle so no timer can start between them.
     chart.waitForFunction(() => {
@@ -335,7 +334,7 @@ async function saveCurrentChartNote(chart, sql, patient, noteText) {
 // Use the same chart scope as the application when observing the browser's native request.
 function noteLockEndpoint(baseUrl, chartContext) {
   const query = chartContext ? '?chartContext=' + encodeURIComponent(chartContext) : '';
-  return h.appUrl(baseUrl, '/CaseManagementEntry' + query);
+  return h.appUrl(baseUrl, noteAddress('releaseNoteLock') + query);
 }
 
 // Enter through the actual clinician controller with the editor's authenticated cookies.
@@ -364,7 +363,7 @@ async function enterChartInSession(chart, baseUrl, patient, entryProvider, ownNa
 // and routing a pagehide beacon may cancel its delivery. Observe its native arguments in place.
 function observeNoteLockBeacon({endpoint, receiptKey, patient, noteId, provider}) {
   const owned = new WeakSet();
-  const identity = [['method', 'releaseNoteLock'], ['demographicNo', patient], ['noteId', noteId], ['providerNo', provider]];
+  const identity = [['demographicNo', patient], ['noteId', noteId], ['providerNo', provider]];
   window.Blob = new Proxy(window.Blob, {
     construct(target, args, newTarget) {
       const blob = Reflect.construct(target, args, newTarget);
@@ -394,9 +393,8 @@ function observeNoteLockBeacon({endpoint, receiptKey, patient, noteId, provider}
 
 function isOwnedLockRelease(request, patient, noteId, provider) {
   const data = new URLSearchParams(request.postData() || '');
-  return request.method() === 'POST' && request.resourceType() === 'ping'
-    && new URL(request.url()).pathname.endsWith('/CaseManagementEntry')
-    && [['method', 'releaseNoteLock'], ['demographicNo', patient], ['noteId', noteId], ['providerNo', provider]]
+  return isNotePost(request, 'releaseNoteLock') && request.resourceType() === 'ping'
+    && [['demographicNo', patient], ['noteId', noteId], ['providerNo', provider]]
       .every(([name, value]) => data.getAll(name).length === 1 && data.get(name) === String(value));
 }
 
@@ -587,7 +585,7 @@ async function run(s) {
 
   // ---- Page helpers ----------------------------------------------------------------------------
   const moduleText = async (chart, id) => norm(await chart.locator(`#${id}`).innerText());
-  const weightLink = chart => chart.locator('#measurements a[onclick*="SetupDisplayHistory?type=WT"]').first();
+  const weightLink = chart => chart.locator('#measurements a[data-nav-action*="SetupDisplayHistory?type=WT"]').first();
   const ownerLabel = owner => (owner === String(A) ? 'A' : owner === String(B) ? 'B' : 'another patient');
   const idsLabel = ids => ids.map(id => (id === weight.a ? 'A' : id === weight.b ? 'B' : 'another patient')).join('+');
 
@@ -608,7 +606,7 @@ async function run(s) {
       timeout: TIMEOUT,
     });
     rendered.catch(() => {});
-    await history.locator('input[onclick*="GraphMeasurements"]').click();
+    await history.locator('input[data-popup-url*="GraphMeasurements"]').click();
     const response = await rendered;
     h.assert(new URL(response.url()).searchParams.get('demographic_no') === expectedPatient,
       'The Plot control requested another patient');
@@ -670,8 +668,12 @@ async function run(s) {
 
   /** The Add Form links of the Forms module: the demographic number each carries. */
   async function formLinkOwners(chart) {
-    const handlers = await chart.locator(FORM_MENU_ITEMS).evaluateAll(els => els.map(e => e.getAttribute('onclick') || ''));
-    return handlers.map(onclick => (onclick.match(/demographic(?:_no|No)=(\d+)/) || [])[1]);
+    const urls = await chart.locator(FORM_MENU_ITEMS).evaluateAll(els => els.map(e => {
+      const formUrl = e.getAttribute('data-encounter-form-url');
+      if (formUrl) return formUrl;
+      try { return JSON.parse(e.getAttribute('data-nav-action') || '{}').url || ''; } catch { return ''; }
+    }));
+    return urls.map(url => (url.match(/demographic(?:_no|No)=(\d+)/) || [])[1]);
   }
 
   /**
@@ -933,7 +935,7 @@ async function run(s) {
       const patientField = group.locator('input[name="demographicNo"]');
       await patientField.waitFor({state: 'attached'});
       h.assert(await patientField.inputValue() === d.patient, 'Vitals More opened from another patient\'s entry form');
-      const more = group.locator('[onclick*="SetupDisplayHistory?type=BP"]');
+      const more = group.locator('[data-popup-url*="SetupDisplayHistory?type=BP"]');
       await more.waitFor({state: 'visible', timeout: TIMEOUT});
       h.assert(await more.count() === 1, 'Vitals must offer exactly one BP history control');
       await activateOther(d.otherChart);
@@ -953,11 +955,12 @@ async function run(s) {
     await isolatedWrite(d, 'Dx Add', async () => {
       try {
         const code = d.label === 'A' ? '250' : '401';
-        const plus = d.chart.locator('#Dx a[onclick*="setupDxResearch"]').filter({hasText: '+'}).first();
-        const popupProvider = ((await plus.getAttribute('onclick')) || '').match(/providerNo=([0-9]+)/)?.[1];
+        const plus = d.chart.locator('#Dx a[data-nav-action*="setupDxResearch"]').filter({hasText: '+'}).first();
+        const navAction = JSON.parse((await plus.getAttribute('data-nav-action')) || '{}');
+        const popupProvider = (navAction.url || '').match(/providerNo=([0-9]+)/)?.[1];
         h.assert(popupProvider === provider, 'The native Dx link does not match its preference fixture provider');
         const registry = await s.popup(d.chart, plus, `${d.label}-dx`);
-        const form = registry.locator('form[action*="/oscarResearch/oscarDxResearch/dxResearch"]');
+        const form = registry.locator('form[action$="/oscarResearch/oscarDxResearch/dxResearch"]');
         await form.locator('input[name="demographicNo"]').waitFor({state: 'attached'});
         h.assert(await form.locator('input[name="demographicNo"]').inputValue() === d.patient, 'Dx opened for another patient');
         await form.locator('select[name="selectedCodingSystem"]').selectOption('icd9');
@@ -1000,7 +1003,7 @@ async function run(s) {
 
     await isolatedWrite(d, 'prevention entry', async () => {
       const date = d.label === 'A' ? '2026-01-05' : '2026-01-06';
-      const plus = () => d.chart.locator('#preventions a[onclick*="ViewPreventionIndex"]').filter({hasText: '+'}).first();
+      const plus = () => d.chart.locator('#preventions a[data-nav-action*="ViewPreventionIndex"]').filter({hasText: '+'}).first();
       const initial = await s.popup(d.chart, plus(), `${d.label}-prevention-reload`);
       await activateOther(d.otherChart);
       await closeAndAwaitModuleReload(d.chart, initial, 'preventions');
@@ -1015,7 +1018,7 @@ async function run(s) {
       await editor.locator('#prevDate').fill(date);
       await editor.locator('[name="comments"]').fill(`${marker}-${d.label}-prevention`);
       await activateOther(d.otherChart);
-      await editor.locator('input[type="submit"][name="action"]').first().click();
+      await editor.locator('#savePrevention').click();
       const owned = `prevention_type='Inf' AND deleted=0 AND DATE(prevention_date)=${q(date)} AND demographic_no IN (${patients})`;
       await expectValue(sql, `SELECT COUNT(*) FROM preventions WHERE ${owned}`, '1', 'The prevention was not saved exactly once');
       h.assert(sql.value(`SELECT demographic_no FROM preventions WHERE ${owned}`) === d.patient, 'Prevention crossed patients');
@@ -1053,7 +1056,8 @@ async function run(s) {
       ]);
       await saved.finished();
       const sent = new URLSearchParams(saved.request().postData() || '');
-      h.assert(saved.status() === 302 && sent.get('demographic_no') === d.patient && sent.get('submit') === 'save',
+      h.assert(saved.status() === 302 && sent.get('demographic_no') === d.patient
+        && sent.getAll('submit').length === 0,
         'Vascular Tracker Update did not submit its explicit patient and return its form redirect');
       const where = `demographic_no IN (${patients}) AND WTComments=${q(`${marker}-${d.label}-vt`)}`;
       await expectValue(sql, `SELECT COUNT(*) FROM formVTForm WHERE ${where}`, '1', 'Vascular Tracker was not saved exactly once');
@@ -1083,7 +1087,7 @@ async function run(s) {
       h.assert(await checkbox.count() === 1 && history.ids.join() === d.weightId, 'Delete history contains another patient\'s rows');
       await checkbox.check();
       await activateOther(d.otherChart);
-      await clickAndAwaitReload(history.popup, history.popup.locator('input[onclick="submit();"]'), {label: 'history Delete'});
+      await clickAndAwaitReload(history.popup, history.popup.locator('input[type="submit"][value="Delete"]'), {label: 'history Delete'});
       await expectValue(sql, `SELECT COUNT(*) FROM measurements WHERE id=${d.weightId}`, '0', 'The selected reading was not deleted');
       h.assert(sql.value(`SELECT COUNT(*) FROM measurementsDeleted WHERE originalId=${d.weightId} AND demographicNo=${d.patient}
         AND dataField=${q(d.ownWeight)}`) === '1', 'Delete did not archive the selected patient\'s reading intact');
@@ -1124,7 +1128,7 @@ async function run(s) {
       const deletion = new URLSearchParams({type: 'BP', demographicNo: d.patient, 'CSRF-TOKEN': token});
       deletion.append('deleteCheckbox', entered[d.label].bp);
       deletion.append('deleteCheckbox', entered[otherLabel].bp);
-      const refusedDelete = await context.request.post(h.appUrl(s.config.baseUrl, '/encounter/oscarMeasurements/DeleteData2'), {
+      const refusedDelete = await context.request.post(h.appUrl(s.config.baseUrl, '/encounter/oscarMeasurements/DeleteData'), {
         data: deletion.toString(), headers: {'Content-Type': 'application/x-www-form-urlencoded', 'CSRF-TOKEN': token},
         maxRedirects: 0, failOnStatusCode: false,
       });
@@ -1203,7 +1207,7 @@ async function run(s) {
     });
   }
 
-  // The legacy encounter editor (Index2.jsp) renders only with the CAISI module; its save action is
+  // The legacy encounter editor (Index2.jsp) renders only with the CAISI module; the address it saves at is
   // reachable in every configuration, so it is driven here with the editor's own form fields.
   const appointmentOf = {A: undefined, B: undefined};
   for (const [label, patient] of [['A', A], ['B', B]]) {
@@ -1393,7 +1397,7 @@ async function run(s) {
       const page = await context.newPage();
       const schedule = `SELECT ID,provider_no,immunizations FROM immunizations WHERE demographic_no=${d.patient} ORDER BY ID`;
       h.assert(sql.rows(schedule).length === 0, `${d.label} already has an immunization schedule`);
-      await h.gotoApp(page, s.config.baseUrl, `/encounter/immunization/initSchedule?demographic_no=${d.patient}`);
+      await h.gotoApp(page, s.config.baseUrl, `/encounter/immunization/loadSchedule?demographic_no=${d.patient}`);
       const chooser = page.locator('form[action$="/encounter/immunization/saveConfig"]');
       await chooser.waitFor({state: 'visible', timeout: TIMEOUT});
       const chooserText = norm(await page.locator('body').innerText());
@@ -1436,12 +1440,12 @@ async function run(s) {
       const doseText = norm(await dose.locator('body').innerText());
       h.assert(d.ownName(doseText) && !d.otherName(doseText),
         `${d.label}'s dose window names ${d.otherName(doseText) ? 'the other patient' : 'no patient'}`);
-      await dose.locator('input[name="chkStatus"][onclick*="changeStatus(1)"]').check();
+      await dose.locator('input[name="chkStatus"][data-status="1"]').check();
       h.assert(await dose.locator('#provider').inputValue() === provider,
         `${d.label}'s dose window does not offer the logged-in provider as the giver`);
       await dose.close();
       await activateOther(d.otherChart);
-      const deletion = page.locator('a[onclick*="submitScheduleMutation(\'delete\', 0)"]');
+      const deletion = page.locator('a[data-on-click="encounter.immunization.mutateSet"][data-mutation-kind="delete"][data-set-index="0"]');
       h.assert(await deletion.count() === 1, `${d.label}'s schedule does not offer exactly one set to delete`);
       const dialogs = await h.withExpectedDialogs(page, () => clickAndAwaitReload(page, deletion,
         {label: `${d.label} delete immunization set`}));
@@ -1460,9 +1464,9 @@ async function run(s) {
       const schedules = `SELECT ID,demographic_no,archived FROM immunizations WHERE demographic_no IN (${patients}) ORDER BY ID`;
       const schedulesBefore = JSON.stringify(sql.rows(schedules));
       for (const [route, fields] of [
-        ['/encounter/immunization/saveSchedule', [['hdnAction', 'Save'], ['scheduleVersion', version]]],
+        ['/encounter/immunization/saveSchedule', [['scheduleVersion', version]]],
         ['/encounter/immunization/saveConfig', [['chkSet', template[0]]]],
-        ['/encounter/immunization/deleteSchedule', [['method', 'restore'], ['tblSet', '0'], ['scheduleVersion', version]]],
+        ['/encounter/immunization/restoreScheduleSet', [['tblSet', '0'], ['scheduleVersion', version]]],
       ]) {
         for (const [label, parameters] of invalidPatientParameters(d.patient, d.other)) {
           const form = new URLSearchParams([...fields, ...parameters, ['CSRF-TOKEN', token]]);
@@ -1476,10 +1480,11 @@ async function run(s) {
         }
       }
       h.assert(JSON.stringify(sql.rows(schedules)) === schedulesBefore, 'A refused immunization schedule request wrote a schedule');
+      // The pages have no address of their own: only the actions that prepare them show them.
       for (const [route, expectedStatus] of [
-        ['/encounter/immunization/ViewSchedule', 400],
-        ['/encounter/immunization/ViewScheduleConfig', 400],
-        [`/encounter/immunization/ViewScheduleConfig?demographic_no=${d.patient}&demographicNo=${d.other}`, 403],
+        ['/encounter/immunization/ViewSchedule', 404],
+        ['/encounter/immunization/ViewScheduleConfig', 404],
+        [`/encounter/immunization/ViewScheduleEdit?node=0&demographic_no=${d.patient}&demographicNo=${d.other}`, 403],
       ]) {
         const refused = await read(route);
         h.assert(refused.status === expectedStatus,
@@ -1546,8 +1551,8 @@ async function run(s) {
       const before = snapshot(d.other);
       const token = await csrfTokenPresent(d.chart);
       // The chart's own notes loader (newCaseManagementView.js.jsp notesLoader) sends this request.
-      const response = await context.request.post(h.appUrl(s.config.baseUrl, '/CaseManagementView'), {
-        form: {method: 'viewNotesOpt', offset: '0', numToReturn: '50', demographicNo: d.patient, 'CSRF-TOKEN': token},
+      const response = await context.request.post(h.appUrl(s.config.baseUrl, '/CaseManagementViewNotesPage'), {
+        form: {offset: '0', numToReturn: '50', demographicNo: d.patient, 'CSRF-TOKEN': token},
         headers: {'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest'},
         maxRedirects: 0, failOnStatusCode: false,
       });
@@ -1603,7 +1608,7 @@ async function run(s) {
   }
 
   async function reopenVascularTracker(chart, label, expectedId) {
-    const item = chart.locator('#forms a[onclick*="forwardshortcutname"]').filter({hasText: 'Vascular Tracker'}).first();
+    const item = chart.locator('#forms a[data-nav-action*="forwardshortcutname"]').filter({hasText: 'Vascular Tracker'}).first();
     await item.waitFor({state: 'visible', timeout: TIMEOUT});
     const popup = await s.popup(chart, item, label);
     const form = popup.locator('form[action$="/form/SubmitForm"]');
@@ -1617,7 +1622,7 @@ async function run(s) {
   async function saveAndExitVascularTracker(popup, form, expectedId, {expectRecovery = false} = {}) {
     // An editable owning chart receives the reference. A navigated opener leaves it available to copy.
     const posted = popup.waitForResponse(response => response.request().method() === 'POST'
-      && new URL(response.url()).pathname.endsWith('/form/SubmitForm'), {timeout: TIMEOUT});
+      && new URL(response.url()).pathname.endsWith('/form/SubmitFormAndExit'), {timeout: TIMEOUT});
     const closed = expectRecovery ? null : popup.waitForEvent('close', {timeout: TIMEOUT});
     posted.catch(() => {}); closed?.catch(() => {});
     const dialogs = await h.withExpectedDialogs(popup, async () => {
@@ -1629,7 +1634,7 @@ async function run(s) {
     h.assert(response.status() === 200, 'Vascular Tracker Save & Exit did not return its completion page');
     const data = new URLSearchParams(response.request().postData() || '');
     assertRequestPatient(response.request(), A);
-    h.assert(data.get('submit') === 'exit' && data.get('value(formId)') === expectedId,
+    h.assert(data.getAll('submit').length === 0 && data.get('value(formId)') === expectedId,
       'Save & Exit did not submit the reopened A form through the native control');
     if (expectRecovery) {
       const reference = popup.locator('#encounterFormRecovery #encounterFormReference[readonly]');

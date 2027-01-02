@@ -15,6 +15,8 @@
  */
 package ca.ontario.health.edt;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 import jakarta.xml.bind.annotation.XmlElement;
@@ -24,8 +26,11 @@ import jakarta.xml.bind.annotation.XmlAccessorType;
 
 @XmlAccessorType(XmlAccessType.FIELD)
 @XmlType(name = "typeListData", propOrder = { "access", "descriptionEn", "descriptionFr", "groupRequired", "resourceType", "result", "csns" })
-public class TypeListData
+public class TypeListData implements Serializable
 {
+    @Serial
+    private static final long serialVersionUID = 1L;
+
     @XmlElement(required = true)
     protected ResourceAccess access;
     @XmlElement(required = true)

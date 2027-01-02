@@ -29,6 +29,7 @@ const h = require('./lib/playwright-harness');
 const {clickOpensPopupOrNavigates} = require('./lib/playwright-ui');
 const {revealAuditLink} = require('./lib/playwright-link-audit');
 const {runWorkflow} = require('./lib/workflow-session');
+const { isLeavingBeacon } = require('./lib/chart-note-addresses');
 
 const ROUTE = '/encounter/oscarMeasurements/';
 
@@ -40,7 +41,7 @@ function consumeUnloadBeacons(recorder, mark) {
   for (let i = recorder.requestFailures.length - 1; i >= mark; i--) {
     const entry = recorder.requestFailures[i];
     if (entry.resourceType === 'ping' && /ERR_ABORTED/.test(entry.errorText || '')
-        && new URL(entry.url).pathname.endsWith('/CaseManagementEntry')
+        && isLeavingBeacon(entry.url)
         && typeof entry.navigatedAway === 'function' && entry.navigatedAway()) {
       recorder.requestFailures.splice(i, 1);
     }
@@ -48,8 +49,7 @@ function consumeUnloadBeacons(recorder, mark) {
 }
 
 // Arms a wait for the popup's next document whose path ends with `route`, runs the
-// click, then waits for that document. Auto-submitting intermediate pages
-// (Process*MeasurementGroupAction) are skipped by the predicate.
+// click, then waits for that document, also behind a redirect.
 async function landOn(page, route, act) {
   const landed = page.waitForEvent('framenavigated', {
     timeout: 20000,
@@ -183,7 +183,7 @@ async function workflow(s) {
 
   await s.step('Modify Measurement Style opens the owned group without changing it', async () => {
     const popup = await open('Edit Measurement Group', 'measurement-group-style');
-    await landOn(popup, 'SelectMeasurementGroup', async () => (await selectGroup(popup, seededGroup, 'Modify Measurement Style')).click());
+    await landOn(popup, 'SelectMeasurementGroupStyle', async () => (await selectGroup(popup, seededGroup, 'Modify Measurement Style')).click());
     h.assert(await popup.locator('input[name="groupName"]').inputValue() === seededGroup, 'The style editor opened another group');
     h.assert(styles(seededGroup) === '1' && members(seededGroup).length === 1, 'Opening the style editor changed the group');
     await popup.close();
@@ -192,7 +192,7 @@ async function workflow(s) {
   await s.step('Delete in Edit Measurement Group removes the group after one confirmation', async () => {
     const popup = await open('Edit Measurement Group', 'delete-measurement-group');
     const button = await selectGroup(popup, seededGroup, 'Delete');
-    const dialogs = await h.withExpectedDialogs(popup, () => landOn(popup, 'SelectMeasurementGroup', () => button.click()));
+    const dialogs = await h.withExpectedDialogs(popup, () => landOn(popup, 'SetupGroupList', () => button.click()));
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm'
       && dialogs[0].text === `Are you sure you want to delete ${seededGroup} group?`, 'Group delete did not ask exactly once');
     h.assert(styles(seededGroup) === '0' && members(seededGroup).length === 0, 'The deleted group still has rows');
@@ -208,8 +208,7 @@ async function workflow(s) {
     await popup.close();
   });
 
-  // Every step from here needs an Add form or a Process*MeasurementGroupAction page; before
-  // #3335 each of those links answered 405.
+  // Every step from here needs an Add form; before #3335 each of those links answered 405.
   await s.step('Add Measurement Type saves the new type with its validation rule', async () => {
     const popup = await open('Add Measurement Type', 'add-measurement-type');
     await popup.locator('#type').fill(created.type.toLowerCase());
@@ -328,7 +327,7 @@ async function workflow(s) {
   await s.step('Delete in View All Measurement Types removes every owned type and records each row', async () => {
     const popup = await open('View All Measurement Types', 'delete-measurement-types');
     for (const t of types) for (const box of await listedType(popup, t).locator('input[name="deleteCheckbox"]').all()) await box.check();
-    await landOn(popup, 'DeleteMeasurementTypes', () => popup.getByRole('button', {name: 'Delete', exact: true}).click());
+    await landOn(popup, 'SetupDisplayMeasurementTypes', () => popup.getByRole('button', {name: 'Delete', exact: true}).click());
     h.assert(types.every(t => typeRows(t).length === 0), 'The owned measurement types were not deleted');
     const deleted = [...types.map(t => [t.type, t.display, t.instruction]), [created.type, created.display, instruction2]];
     h.assert(sql.value(`SELECT COUNT(*) FROM measurementTypeDeleted WHERE (type,typeDisplayName,measuringInstruction) IN
@@ -355,7 +354,7 @@ async function workflow(s) {
     await popup.close();
     const list = await open('View All Style Sheet', 'delete-style-sheet');
     await list.locator('tr.data').filter({hasText: cssName}).locator('input[name="deleteCheckbox"]').check();
-    await landOn(list, 'DeleteMeasurementStyleSheet', () => list.getByRole('button', {name: 'Delete', exact: true}).click());
+    await landOn(list, 'SetupDisplayMeasurementStyleSheet', () => list.getByRole('button', {name: 'Delete', exact: true}).click());
     h.assert(sql.value(`SELECT COUNT(*) FROM measurementCSSLocation WHERE location=${q(cssName)}`) === '0',
       'Delete did not remove the unused style sheet');
     // Upload copies without replacing, so a file left behind blocks re-adding the same name.

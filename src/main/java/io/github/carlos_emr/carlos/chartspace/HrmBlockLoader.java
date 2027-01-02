@@ -22,8 +22,8 @@
 package io.github.carlos_emr.carlos.chartspace;
 
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayHRM2Action;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayRequest;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,7 +38,7 @@ import java.util.regex.Pattern;
 
 /**
  * The ChartSpace HRM Documents box (#4349): the patient's Hospital Report Manager reports, as the
- * legacy box lists them ({@code EctDisplayHRM2Action}): duplicates filtered out, newest report date
+ * legacy box lists them ({@code EctDisplayHRMController}): duplicates filtered out, newest report date
  * first, unread ones marked. {@code HRMUtil} lists reports only in an Ontario billing region and
  * checks {@code _hrm} and the reader's access to the patient's reports again. A row opens the
  * report. Requires {@code _hrm} read.
@@ -109,7 +109,7 @@ public class HrmBlockLoader implements ChartSpaceBlockLoader {
             rows.add(new DatedRow(day.isEmpty() ? day(report.get("report_date_order")) : day,
                     new RowBlockDto.Row(name, "", date, name, "/hospitalReportManager/Display?id=" + id + "&segmentID=" + id
                     + "&demographicNo=" + demographicNo
-                    + EctDisplayHRM2Action.earlierVersionsParameter(report.get("duplicateLabIds")), flags)));
+                    + HrmReportDisplayRequest.earlierVersionsParameter(report.get("duplicateLabIds")), flags)));
         }
         // Newest report first, undated first (the legacy box's order).
         rows.sort(Comparator.comparing((DatedRow row) -> row.day().isEmpty() ? null : row.day(),

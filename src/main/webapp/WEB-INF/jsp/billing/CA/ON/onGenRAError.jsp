@@ -23,25 +23,20 @@
 <%--
   Purpose: Supports onGenRAError in the Ontario billing workflow.
   Expected request model data includes: onGenRAErrorModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%
-    // Defensive top-of-page model resolver. The canonical entrypoint is
-    // billing/CA/ON/ViewOnGenRAError; any direct forward gets the privilege
-    // check + assembler re-run inline so the body can stay 100% EL.
-    %>
+<carlos:scriptPolicy/>
 <c:if test="${onGenRAErrorModel.valid}">
-<html>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
-    <link rel="stylesheet" type="text/css" href="billingON.css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:stylesheet href="/billing/CA/ON/billingON.css"/>
     <title>Billing Reconcilliation</title>
 </head>
 
@@ -71,9 +66,9 @@
                 </c:forEach>
             </select><input type=submit name='submit' value='Generate'> <input
                     type="hidden" name="rano" value="<carlos:encode value='${onGenRAErrorModel.raNo}' context='htmlAttribute'/>"> <input
-                    type='button' name='print' value='Print' onClick='window.print()'>
+                    type='button' name='print' value='Print' data-on-click="print-page">
                 <input type='button' name='close' value='Close'
-                       onClick='window.close()'></th>
+                       data-on-click="close-window"></th>
         </tr>
     </form>
 </table>

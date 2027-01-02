@@ -79,7 +79,14 @@ class PhsStarHandlerXmlBoundaryUnitTest extends CarlosUnitTestBase {
         providerDao = createAndRegisterMock(ProviderDao.class);
         programDao = createAndRegisterMock(ProgramDao.class);
         admissionDao = createAndRegisterMock(AdmissionDao.class);
-        handler = new PhsStarHandler();
+        handler = new PhsStarHandler(demographicDao, appointmentDao, appointmentArchiveDao, providerDao, programDao,
+                org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao.class));
     }
 
     @AfterEach
@@ -174,13 +181,15 @@ class PhsStarHandlerXmlBoundaryUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldPersistStructuredStaffPhonesAndTheFourthRepetition() throws Exception {
-        var tx = createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
+        var tx = org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class);
         org.mockito.Mockito.when(tx.getTransaction(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new org.springframework.transaction.support.SimpleTransactionStatus());
-        var dao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class);
+        var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class);
         var existing = new io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist(41);
         existing.setFaxNumber("416-555-0100");
         org.mockito.Mockito.when(dao.getByReferralNo("DUMMY")).thenReturn(existing);
+        org.springframework.test.util.ReflectionTestUtils.setField(handler, "transactionManager", tx);
+        org.springframework.test.util.ReflectionTestUtils.setField(handler, "professionalSpecialistDao", dao);
         var message = new ca.uhn.hl7v2.model.v25.message.MFN_M02();
         handler.t = new Terser(message);
         handler.t.set("/MF_STAFF/MFE-1", "MUP");
@@ -224,11 +233,15 @@ class PhsStarHandlerXmlBoundaryUnitTest extends CarlosUnitTestBase {
             org.mockito.Mockito.when(config.getProperty("DOCUMENT_DIR")).thenReturn("  ");
             var uploader = new io.github.carlos_emr.carlos.integration.hl7.handlers.upload.PhsStarHandler() {
                 @Override
-                protected void cleanUpload(int fileId) {
+                protected void cleanUpload(io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader messageUploader, int fileId) {
                     cleaned.set(fileId);
                 }
             };
-            assertThatThrownBy(() -> uploader.parse(null, "unit", source.toString(), 17, "127.0.0.1"))
+            var factory = org.mockito.Mockito.mock(PhsStarHandlerFactory.class);
+            org.mockito.Mockito.when(factory.create()).thenReturn(handler);
+            assertThatThrownBy(() -> uploader.parse(null, "unit", source.toString(), 17, "127.0.0.1",
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader.class),
+                    null, factory))
                     .isInstanceOf(SecurityException.class);
             reader.verifyNoInteractions();
             assertThat(cleaned.get()).isEqualTo(17);
@@ -244,16 +257,20 @@ class PhsStarHandlerXmlBoundaryUnitTest extends CarlosUnitTestBase {
         for (String written : java.util.List.of("windows-1252", "UTF-8")) {
             var source = java.nio.file.Files.writeString(dir.resolve("in.hl7"), message.replace("\n", "\r\n"),
                     java.nio.charset.Charset.forName(written));
-            try (var handlers = org.mockito.Mockito.mockConstruction(PhsStarHandler.class);
-                    var properties = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
+            var created = org.mockito.Mockito.mock(PhsStarHandler.class);
+            var factory = org.mockito.Mockito.mock(PhsStarHandlerFactory.class);
+            org.mockito.Mockito.when(factory.create()).thenReturn(created);
+            try (var properties = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
                 var config = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
                 properties.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(config);
                 org.mockito.Mockito.when(config.getProperty("DOCUMENT_DIR")).thenReturn(dir.toString());
 
                 assertThat(new io.github.carlos_emr.carlos.integration.hl7.handlers.upload.PhsStarHandler()
-                        .parse(null, "unit", source.toString(), 17, "127.0.0.1")).isEqualTo("success");
+                        .parse(null, "unit", source.toString(), 17, "127.0.0.1",
+                                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader.class),
+                                null, factory)).isEqualTo("success");
 
-                org.mockito.Mockito.verify(handlers.constructed().get(0)).init(message, null, "127.0.0.1");
+                org.mockito.Mockito.verify(created).init(message, null, "127.0.0.1");
             }
         }
     }

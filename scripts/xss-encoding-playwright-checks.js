@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const h = require('./lib/playwright-harness');
 const { csrfToken } = require('./lib/front-door-checks');
 const { runWorkflow } = require('./lib/workflow-session');
+const { noteAddress } = require('./lib/chart-note-addresses');
 
 const punctuation = "Notes: O'Brien & \"Sons\" <North>";
 const scriptText = "O'Brien \\ files\r\n2026";
@@ -19,6 +20,16 @@ async function fetchFragment(session, route, query) {
     const url = h.appUrl(session.config.baseUrl, withQuery(route, query));
     const response = await session.context.request.get(url, { maxRedirects: 0 });
     assert.equal(response.status(), 200, route);
+    return response.text();
+}
+
+/** A new note opens by POST only. */
+async function newNoteFragment(session, fields) {
+    const token = await csrfToken(session.schedule, session.config.baseUrl);
+    const response = await session.context.request.post(h.appUrl(session.config.baseUrl, noteAddress('edit')), {
+        form: { ...fields, ajax: 'true', note_edit: 'new', 'CSRF-TOKEN': token }, maxRedirects: 0,
+    });
+    assert.equal(response.status(), 200, 'a new note');
     return response.text();
 }
 
@@ -104,7 +115,7 @@ async function workflow(session) {
     });
 
     await session.step('the note panel preserves the identifier through its attributes', async () => {
-        const markup = await fetchFragment(session, '/casemgmt/ViewNoteIssueList', {
+        const markup = await newNoteFragment(session, {
             demographicNo: patient, providerNo: provider, newNoteIdx: punctuation,
         });
         const ids = await readFragment(schedule, markup, { selector: '[id]', property: 'id' });
@@ -114,8 +125,8 @@ async function workflow(session) {
     });
 
     await session.step('the notes view renders a missing translation as literal text', async () => {
-        const markup = await fetchFragment(session, '/CaseManagementView', {
-            method: 'listNotes', demographicNo: patient, providerNo: provider,
+        const markup = await fetchFragment(session, '/CaseManagementViewListNotes', {
+            demographicNo: patient, providerNo: provider,
             issue_code: 'SocHistory', title: punctuation, cmd: 'divR1I1', hc: '996633',
         });
         const labels = await readFragment(schedule, markup, { selector: 'a', property: 'textContent' });
@@ -138,8 +149,8 @@ async function workflow(session) {
             sql.execute('DELETE FROM eform_groups WHERE id = ? AND group_name = ?', [groupId, group]);
             assert.equal(sql.value('SELECT COUNT(*) FROM eform_groups WHERE id = ?', [groupId]), '0');
         });
-        const markup = await fetchFragment(session, '/provider/UserPreference');
-        const selector = 'select[name="pref.favourite_eform_group"] option';
+        const markup = await fetchFragment(session, '/provider/ViewProviderPreference');
+        const selector = 'select[name="favourite_eform_group"] option';
         const labels = await readFragment(schedule, markup, { selector, property: 'textContent' });
         const values = await readFragment(schedule, markup, { selector, property: 'value' });
         assert.equal(labels.filter(label => label === group).length, 1);

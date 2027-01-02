@@ -45,8 +45,8 @@ import static org.mockito.Mockito.when;
  *
  * <p>The filter is intentionally narrow: it renders the public login GET/HEAD view and rejects
  * mutating methods for that route. The forced-reset view also gets a pre-CSRF method guard here,
- * but GET/HEAD still pass to Struts so token checks remain in the canonical action. Provider pages
- * should not be added here because they belong behind Struts gates.</p>
+ * but GET/HEAD still pass to its controller, which checks the token. Provider pages should not be
+ * added here, because their controllers check who may use them.</p>
  */
 @Tag("unit")
 @DisplayName("RootEntryRedirectFilter")
@@ -130,8 +130,8 @@ class RootEntryRedirectFilterUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
-    @DisplayName("should pass force password reset view methods through to Struts")
-    void shouldPassForcePasswordResetViewMethods_throughToStruts(String method) throws Exception {
+    @DisplayName("should pass force password reset view methods through to the page")
+    void shouldPassForcePasswordResetViewMethods_throughToThePage(String method) throws Exception {
         when(request.getContextPath()).thenReturn("/carlos");
         when(request.getRequestURI()).thenReturn("/carlos/forcepasswordreset");
         when(request.getMethod()).thenReturn(method);
@@ -160,9 +160,9 @@ class RootEntryRedirectFilterUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/closenreload", "/errorpage", "/failure", "/loginfailed", "/logoutPage", "/securityError"})
-    @DisplayName("should pass public utility pages through to Struts")
-    void shouldPassPublicUtilityPages_throughToStruts(String publicPath) throws Exception {
+    @ValueSource(strings = {"/errorpage", "/failure", "/loginfailed", "/logoutPage", "/securityError"})
+    @DisplayName("should pass public utility pages through to their controllers")
+    void shouldPassPublicUtilityPages_throughToTheirControllers(String publicPath) throws Exception {
         when(request.getContextPath()).thenReturn("/carlos");
         when(request.getRequestURI()).thenReturn("/carlos" + publicPath);
         when(request.getMethod()).thenReturn("GET");
@@ -174,9 +174,9 @@ class RootEntryRedirectFilterUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/closenreload", "/errorpage", "/failure", "/loginfailed", "/securityError"})
-    @DisplayName("should not enforce method guard for Struts-owned public utility pages")
-    void shouldNotEnforceMethodGuard_forStrutsOwnedPublicUtilityPages(String publicPath) throws Exception {
+    @ValueSource(strings = {"/errorpage", "/failure", "/loginfailed", "/securityError"})
+    @DisplayName("should leave the HTTP method of public utility pages to their controllers")
+    void shouldNotEnforceMethodGuard_forPublicUtilityPages(String publicPath) throws Exception {
         when(request.getContextPath()).thenReturn("/carlos");
         when(request.getRequestURI()).thenReturn("/carlos" + publicPath);
         when(request.getMethod()).thenReturn("POST");
@@ -190,8 +190,8 @@ class RootEntryRedirectFilterUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
-    @DisplayName("should pass logout page view methods through to Struts")
-    void shouldPassLogoutPageViewMethods_throughToStruts(String method) throws Exception {
+    @DisplayName("should pass logout page view methods through to the page")
+    void shouldPassLogoutPageViewMethods_throughToThePage(String method) throws Exception {
         when(request.getContextPath()).thenReturn("/carlos");
         when(request.getRequestURI()).thenReturn("/carlos/logoutPage");
         when(request.getMethod()).thenReturn(method);

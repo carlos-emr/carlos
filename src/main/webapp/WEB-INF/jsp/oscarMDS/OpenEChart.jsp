@@ -28,65 +28,26 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ page import="java.util.*" %>
-
-
+<%--
+    Redirects a validated laboratory patient link into the patient's E-Chart window.
+    The URL is prepared by LabPatientController#showChart.
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ page import="java.net.URLEncoder" %>
-<%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%
-    // Only a patient number (digits) opens the E-Chart
-    String demographicNo = request.getParameter("demographicNo");
-    if (demographicNo == null || !demographicNo.matches("\\d+")) {
-        // No patient matched, or not a patient number - redirect to patient search page
-        String labNo = request.getParameter("labNo");
-        String labType = request.getParameter("labType");
-        String keyword = request.getParameter("keyword");
-
-        String redirectURL = request.getContextPath() + "/oscarMDS/ViewPatientSearch?search_mode=search_name&limit1=0&limit2=10";
-        if (labNo != null) {
-            redirectURL += "&labNo=" + URLEncoder.encode(labNo, "UTF-8");
-        }
-        if (labType != null) {
-            redirectURL += "&labType=" + URLEncoder.encode(labType, "UTF-8");
-        }
-        if (keyword != null) {
-            redirectURL += "&keyword=" + URLEncoder.encode(keyword, "UTF-8");
-        }
-
-        response.sendRedirect(redirectURL);
-        return;
-    }
-%>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-    <title>E-Chart</title>
-
-    <script language="javascript">
-        <%
-
-        GregorianCalendar cal = new GregorianCalendar();
-        int curYear = cal.get(Calendar.YEAR);
-        int curMonth = (cal.get(Calendar.MONTH)+1);
-        int curDay = cal.get(Calendar.DAY_OF_MONTH);
-
-        %>
-
-        <c:set var="__enc_1"><carlos:encode value='<%= demographicNo %>' context="uriComponent"/></c:set>
-        location.href = '${pageContext.request.contextPath}/encounter/IncomingEncounter?demographicNo=<carlos:encode value='${__enc_1}' context="javaScript"/>&reason=Lab+Results-Notes&curDate=<%=curYear%>-<%=curMonth%>-<%=curDay%>&encType=<%=URLEncoder.encode("Lab Results","UTF-8")%>&status=';
-        window.resizeTo(980, 700);
-
-    </script>
-
+    <title>Patient E-Chart</title>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/mds/openEChart.js" defer="defer"/>
 </head>
 <body>
-
-<a
-        <c:set var="__enc_2"><carlos:encode value='<%= demographicNo %>' context="uriComponent"/></c:set>
-        href="javascript:popupPage(700, 980, '${pageContext.request.contextPath}/encounter/IncomingEncounter?demographicNo=<carlos:encode value='${__enc_2}' context="javaScriptAttribute"/>&reason=Lab+Results-Notes&curDate=<%=curYear%>-<%=curMonth%>-<%=curDay%>&encType=<%=URLEncoder.encode("Lab Results","UTF-8")%>&status=');window.close();">Please
-    click here to go to the patient's E-Chart.</a>
-
+<a href="${pageContext.request.contextPath}${carlos:forHtmlAttribute(page.chartUrl)}"
+   data-start="mds.openEChart"
+   data-on-click="mds.openEChart.popup"
+   data-chart-url="${pageContext.request.contextPath}${carlos:forHtmlAttribute(page.chartUrl)}">Please click here to go to the patient's E-Chart.</a>
 </body>
 </html>

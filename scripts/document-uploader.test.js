@@ -15,8 +15,9 @@ const ROOT = path.join(__dirname, '..');
 function labelsFor(locale) {
   const bundle = fs.readFileSync(path.join(ROOT, `src/main/resources/oscarResources_${locale}.properties`), 'utf8');
   return Object.fromEntries(bundle.split(/\r?\n/).map((line) => /^([\w.-]+)\s*[=:]\s*(.*)$/.exec(line))
-    .filter(Boolean).map(([, key, value]) => [key, value.replace(/\\u([a-fA-F0-9]{4})/g,
-      (_, code) => String.fromCharCode(parseInt(code, 16)))]));
+    .filter(Boolean).map(([, key, value]) => [key, value
+      .replace(/\\u([a-fA-F0-9]{4})/g, (_, code) => String.fromCharCode(parseInt(code, 16)))
+      .replace(/\\([:=#!])/g, '$1')]));
 }
 const STORED = { status: 200, body: (name) => JSON.stringify([{ name, size: 9 }]) };
 
@@ -32,6 +33,9 @@ function uploaderPage(locale) {
   };
   for (const [, key, name] of jsp.matchAll(/<fmt:message key="([^"]+)" var="([^"]+)"\/>/g)) values[name] = labels[key];
   const html = jsp.replace(/<fmt:message key="[^"]+" var="[^"]+"\/>|<fmt:setBundle[^>]*\/>/g, '')
+    .replace(/<carlos:scriptPolicy\s*\/>/g, '')
+    .replace(/<carlos:stylesheet\s+href="([^"]+)"\s*\/>/g, '<link rel="stylesheet" href="$1"/>')
+    .replace(/<carlos:script\s+src="([^"]+)"\s+defer="defer"\s*\/>/g, '<script src="$1" defer></script>')
     .replace(/<c:forEach var="q"[\s\S]*?<\/c:forEach>/, '<option value="1" selected>default</option>')
     .replace(/<c:forEach[\s\S]*?<\/c:forEach>/g, '').replace(/<c:if [\s\S]*?<\/c:if>/g, '')
     .replace(/<csrf:tokenname\/>/g, 'CSRF-TOKEN').replace(/<csrf:tokenvalue\/>/g, 'FAKE-TOKEN')
@@ -52,12 +56,25 @@ async function withUploader(steps, locale = 'en') {
   const context = await browser.newContext();
   const sent = [];
   const waiting = [];
+  const choices = [];
+  const choiceStatus = { next: 204 };
   const errors = [];
   try {
     await context.route('**/*', (route) => {
       const request = route.request();
       if (request.method() !== 'POST') {
+        const pathname = new URL(request.url()).pathname;
+        if (pathname === '/js/documentManager/documentUploader.js') {
+          return route.fulfill({
+            contentType: 'application/javascript; charset=UTF-8',
+            body: fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/documentManager/documentUploader.js'), 'utf8'),
+          });
+        }
         return route.fulfill(request.isNavigationRequest() ? { contentType: 'text/html', body: uploaderPage(locale) } : { status: 404 });
+      }
+      if (/\/SaveUpload/.test(request.url())) {
+        choices.push([new URL(request.url()).pathname, request.postData()]);
+        return route.fulfill({ status: choiceStatus.next });
       }
       sent.push(/filename="([^"]+)"/.exec(request.postDataBuffer().toString('latin1'))[1]);
       waiting.push(route);
@@ -70,7 +87,7 @@ async function withUploader(steps, locale = 'en') {
     const choose = (...names) => page.setInputFiles('#fileInput',
       names.map((name) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-FAKE') })));
     await steps({
-      page, sent, choose,
+      page, sent, choose, choices, choiceStatus,
       upload: () => page.click('#btnUpload'),
       remove: (row) => page.locator('#fileList .btn-remove').nth(row).click(),
       rows: () => page.locator('#fileList tr').allTextContents(),
@@ -213,3 +230,28 @@ for (const [what, body] of [['an error page', '<html>FAKE error page</html>'], [
     assert.deepEqual(await uploader.rows(), ['FAKE-1.pdf — Error: Upload failed, check the file']);
   }));
 }
+
+test('stores each choice at its address and says so when that fails', () => withUploader(async (uploader) => {
+  const { page, choices, choiceStatus } = uploader;
+  const message = () => page.textContent('#msg');
+  const choose = async (selector, value) => {
+    const answered = page.waitForResponse((response) => response.url().includes('/SaveUpload'));
+    await page.selectOption(selector, value);
+    await (await answered).finished();
+    await page.waitForTimeout(50);
+  };
+  await choose('#destinationDrop', 'incomingDocs');
+  assert.equal(await message(), '');
+  choiceStatus.next = 403;
+  await choose('#carlos-upload-folder-select', 'Fax');
+  assert.equal(await message(), labelsFor('en')['dms.documentUploader.choiceNotSaved']);
+  assert.equal(await page.inputValue('#destFolder'), 'Fax', 'the choice still holds for the files of this page');
+  choiceStatus.next = 204;
+  await choose('#carlos-upload-folder-select', 'File');
+  assert.equal(await message(), '');
+  assert.deepEqual(choices, [
+    ['/documentManager/SaveUploadDestination', 'destination=incomingDocs'],
+    ['/documentManager/SaveUploadIncomingFolder', 'destFolder=Fax'],
+    ['/documentManager/SaveUploadIncomingFolder', 'destFolder=File'],
+  ]);
+}));

@@ -32,8 +32,6 @@ const path = require('node:path');
 const test = require('node:test');
 
 const root = path.resolve(__dirname, '..');
-// Left empty when Struts 1 was removed. Nothing reads it.
-const unread = new Set(['src/main/webapp/WEB-INF/struts-config.xml']);
 
 const PARSER = `
 import sys, xml.parsers.expat as expat
@@ -55,15 +53,13 @@ function shippedXml() {
   return ['src/main/resources', 'src/main/webapp'].flatMap(base =>
     fs.readdirSync(path.join(root, base), {recursive: true})
       .filter(name => /\.(xml|tld)$/.test(name))
-      .map(name => path.posix.join(base, name.split(path.sep).join('/'))))
-    .filter(name => !unread.has(name));
+      .map(name => path.posix.join(base, name.split(path.sep).join('/'))));
 }
 
 test('shouldParseEveryXmlAndTagLibraryFile_inTheWar', () => {
   const files = shippedXml();
   for (const required of ['src/main/resources/applicationContext.xml', 'src/main/resources/applicationContextOneId.xml',
-    'src/main/webapp/WEB-INF/web.xml', 'src/main/webapp/WEB-INF/classes/struts.xml',
-    'src/main/webapp/WEB-INF/carlos-tag.tld']) {
+    'src/main/webapp/WEB-INF/web.xml', 'src/main/webapp/WEB-INF/carlos-tag.tld']) {
     assert.ok(files.includes(required), required + ' was not checked');
   }
   assert.deepEqual(malformed(root, files), []);

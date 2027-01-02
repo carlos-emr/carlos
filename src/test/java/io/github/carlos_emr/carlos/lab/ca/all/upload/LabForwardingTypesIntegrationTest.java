@@ -26,6 +26,7 @@ class LabForwardingTypesIntegrationTest extends CarlosTestBase {
     private static final String RECIPIENT = "983412";
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
     @Autowired private ProviderLabRoutingDao routes;
+    @Autowired private org.springframework.transaction.PlatformTransactionManager transactions;
     private IncomingLabRules rule;
 
     @BeforeEach
@@ -50,7 +51,7 @@ class LabForwardingTypesIntegrationTest extends CarlosTestBase {
     @ValueSource(strings = {"HL7", "MDS", "CML", "BCP", "DOC"})
     void shouldNotForwardOrFileReport_whenRuleIsRestrictedToHrm(String source) {
         saveRule("HRM");
-        new ProviderLabRouting().routeMagic(REPORT, MRP, source);
+        new ProviderLabRouting(routes, transactions).routeMagic(REPORT, MRP, source);
         assertThat(routes.findAllLabRoutingByIdandType(REPORT, source)).singleElement().satisfies(row -> {
             assertThat(row.getProviderNo()).isEqualTo(MRP);
             assertThat(row.getStatus()).isEqualTo("N");
@@ -61,7 +62,7 @@ class LabForwardingTypesIntegrationTest extends CarlosTestBase {
     @ValueSource(strings = {"HL7", "MDS", "CML", "BCP"})
     void shouldForwardLegacyLabSources_whenRuleIncludesLabs(String source) {
         saveRule("HL7");
-        new ProviderLabRouting().routeMagic(REPORT, MRP, source);
+        new ProviderLabRouting(routes, transactions).routeMagic(REPORT, MRP, source);
         assertThat(routes.findAllLabRoutingByIdandType(REPORT, source))
                 .extracting(ProviderLabRoutingModel::getProviderNo).containsExactlyInAnyOrder(MRP, RECIPIENT);
     }
@@ -75,7 +76,7 @@ class LabForwardingTypesIntegrationTest extends CarlosTestBase {
         em.flush();
         Integer originalId = removed.getId();
 
-        new ProviderLabRouting().routeMagic(REPORT, MRP, "HL7");
+        new ProviderLabRouting(routes, transactions).routeMagic(REPORT, MRP, "HL7");
         em.flush();
         em.clear();
 
@@ -99,7 +100,7 @@ class LabForwardingTypesIntegrationTest extends CarlosTestBase {
         routes.persist(existing);
         em.flush();
 
-        new ProviderLabRouting().routeMagic(REPORT, MRP, "HL7");
+        new ProviderLabRouting(routes, transactions).routeMagic(REPORT, MRP, "HL7");
         em.flush();
         em.clear();
 
@@ -114,7 +115,7 @@ class LabForwardingTypesIntegrationTest extends CarlosTestBase {
     @Test
     void shouldKeepLegacyForwarding_whenRuleHasNoTypeMetadata() {
         saveRule(null);
-        new ProviderLabRouting().routeMagic(REPORT, MRP, "HL7");
+        new ProviderLabRouting(routes, transactions).routeMagic(REPORT, MRP, "HL7");
         assertThat(routes.findAllLabRoutingByIdandType(REPORT, "HL7"))
                 .extracting(ProviderLabRoutingModel::getProviderNo).containsExactlyInAnyOrder(MRP, RECIPIENT);
     }
@@ -129,7 +130,7 @@ class LabForwardingTypesIntegrationTest extends CarlosTestBase {
         routes.persist(removedFirst ? active : removed);
         em.flush();
 
-        new ProviderLabRouting().routeMagic(REPORT, MRP, "HL7");
+        new ProviderLabRouting(routes, transactions).routeMagic(REPORT, MRP, "HL7");
         em.flush();
         em.clear();
 
@@ -157,7 +158,7 @@ class LabForwardingTypesIntegrationTest extends CarlosTestBase {
         routes.persist(second);
         em.flush();
 
-        new ProviderLabRouting().routeMagic(REPORT, MRP, "HL7");
+        new ProviderLabRouting(routes, transactions).routeMagic(REPORT, MRP, "HL7");
         em.flush();
         em.clear();
 
@@ -171,7 +172,7 @@ class LabForwardingTypesIntegrationTest extends CarlosTestBase {
     @Test
     void shouldRevokeAutomaticForwarding_whenRuleIsChangedToHrmOnly() {
         saveRule("HL7");
-        ProviderLabRouting router = new ProviderLabRouting();
+        ProviderLabRouting router = new ProviderLabRouting(routes, transactions);
         router.reconcileMrpRouting(REPORT, "HL7", 101, MRP);
         assertThat(routes.findAllLabRoutingByIdandType(REPORT, "HL7"))
                 .extracting(ProviderLabRoutingModel::getProviderNo).containsExactlyInAnyOrder(MRP, RECIPIENT);

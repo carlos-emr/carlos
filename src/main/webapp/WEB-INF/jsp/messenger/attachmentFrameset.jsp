@@ -28,70 +28,45 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
 <%--
-  attachmentFrameset.jsp - Hosts the Messenger PDF attachment chooser in a frame
-  
-  This JSP page hosts the Messenger attachment chooser for a specific patient
-  demographic in a single full-page iframe (the chooser and its PDF preview
-  replace each other in that frame). It was a one-frame frameset; HTML5 drops
-  framesets, and an iframe keeps the same "main" frame name and top/opener
-  behaviour the chooser and its close/refresh page rely on.
+  attachmentFrameset.jsp - Hosts the Messenger PDF attachment chooser in a full-page iframe.
 
-  Frame structure:
-  - main: the chooser (messenger/PreviewPDF); Preview streams the PDF into it
+  View model: AttachmentFramesetViewModel (request attribute "page") prepared by
+  MessageAttachmentController#showChooser.
 
-  There is no hidden source frame any more: items used to be loaded into one and
-  their HTML posted back for conversion; the server now renders them (#4133).
-  
-  Request parameters:
-  - demographic_no: Patient demographic ID for attachment retrieval
-  - attachmentKey: the key of the compose window that opened the chooser; the chooser posts it
-    so the PDFs are staged for that window's message only (issue #4673)
-  
-  Error handling:
-  - Displays message if no demographic is selected
-  
   @since 2003
 --%>
-
-
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachmentStaging" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <%
-// Retrieve the patient demographic number from request
-String demographic_no = request.getParameter("demographic_no");
-// The opening compose window's key, passed on only when well formed.
-String attachmentKey = request.getParameter(MsgAttachmentStaging.KEY_PARAMETER);
-String attachmentKeyQuery = MsgAttachmentStaging.isKey(attachmentKey)
-        ? "&" + MsgAttachmentStaging.KEY_PARAMETER + "=" + SafeEncode.forUriComponent(attachmentKey) : "";
-%>
-
     <title>CARLOS <fmt:message key="messenger.ViewMessage.msgAttachments"/></title>
-    <style>
-        html, body { height: 100%; margin: 0; }
-        iframe[name="main"] { display: block; width: 100%; height: 100%; border: 0; }
-    </style>
+    <carlos:stylesheet href="/css/messenger/attachmentFrameset.css"/>
 </head>
 <body>
-        <% if ( demographic_no != null ) { %>
-    <%-- Main frame: the chooser via the gated Struts action; Preview streams the PDF into it. --%>
-    <fmt:message key="messenger.ViewMessage.msgAttachments" var="attachmentsTitle"/>
-    <iframe name="main" title="${carlos:forHtmlAttribute(attachmentsTitle)}"
-            src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/messenger/PreviewPDF?demographic_no=<%= SafeEncode.forUriComponent(demographic_no) %><%= SafeEncode.forHtmlAttribute(attachmentKeyQuery) %>"></iframe>
-        <% } else { %>
-    <%-- Error message when no demographic selected --%>
-    Please select a demographic.
-        <% } %>
+<c:choose>
+    <c:when test="${page.demographicNo != null}">
+        <fmt:message key="messenger.ViewMessage.msgAttachments" var="attachmentsTitle"/>
+        <c:choose>
+            <c:when test="${not empty page.attachmentKey}">
+                <iframe name="main" title="${carlos:forHtmlAttribute(attachmentsTitle)}"
+                        src="${pageContext.request.contextPath}/messenger/PreviewPDF?demographic_no=${carlos:forUriComponent(page.demographicNo)}&amp;attachmentKey=${carlos:forUriComponent(page.attachmentKey)}"></iframe>
+            </c:when>
+            <c:otherwise>
+                <iframe name="main" title="${carlos:forHtmlAttribute(attachmentsTitle)}"
+                        src="${pageContext.request.contextPath}/messenger/PreviewPDF?demographic_no=${carlos:forUriComponent(page.demographicNo)}"></iframe>
+            </c:otherwise>
+        </c:choose>
+    </c:when>
+    <c:otherwise>
+        Please select a demographic.
+    </c:otherwise>
+</c:choose>
 </body>
 </html>

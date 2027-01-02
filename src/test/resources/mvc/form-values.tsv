@@ -1,0 +1,629 @@
+# SPDX-FileCopyrightText: 2026 CARLOS Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# What became of the texts of one request parameter, by the type of the form field.
+# Recorded from Struts 7.5.1 on 2026-12-28 with one setter per type; the last column is filled in
+# where CARLOS answers differently on purpose.
+# texts and result: several values are separated by |, <A0> and <202F> are the no-break spaces.
+# result: refused = field error, setter not called; unchanged = no error, setter not called.
+# type	language	texts	struts	carlos
+String	any		
+String	any	 	 
+String	any	  5 	  5 
+String	any	5	5
+String	any	abc	abc
+String	any	true	true
+String	any	 TRUE 	 TRUE 
+String	any	on	on
+String	any	1	1
+String	any	yes	yes
+String	any	0	0
+String	any	-5	-5
+String	any	+5	+5
+String	any	05	05
+String	any	1,234	1,234
+String	any	1 234	1 234
+String	any	1<A0>234	1<A0>234
+String	any	1<202F>234	1<202F>234
+String	any	12.5	12.5
+String	any	12,5	12,5
+String	any	1e3	1e3
+String	any	5abc	5abc
+String	any	2147483648	2147483648
+String	any	99999999999999999999	99999999999999999999
+String	any	5|6	5, 6
+String	any	|	, 
+String	any	5|	5, 
+String	any	a|b	a, b
+String	any	RED	RED
+String	any	2026-12-28	2026-12-28
+String	any	null	null
+boolean	any		false
+boolean	any	 	false
+boolean	any	  5 	false
+boolean	any	5	false
+boolean	any	abc	false
+boolean	any	true	true
+boolean	any	 TRUE 	true
+boolean	any	on	false
+boolean	any	1	false
+boolean	any	yes	false
+boolean	any	0	false
+boolean	any	-5	false
+boolean	any	+5	false
+boolean	any	05	false
+boolean	any	1,234	false
+boolean	any	1 234	false
+boolean	any	1<A0>234	false
+boolean	any	1<202F>234	false
+boolean	any	12.5	false
+boolean	any	12,5	false
+boolean	any	1e3	false
+boolean	any	5abc	false
+boolean	any	2147483648	false
+boolean	any	99999999999999999999	false
+boolean	any	5|6	false
+boolean	any	|	false
+boolean	any	5|	false
+boolean	any	a|b	false
+boolean	any	RED	false
+boolean	any	2026-12-28	false
+boolean	any	null	false
+Boolean	any		null
+Boolean	any	 	null
+Boolean	any	  5 	false
+Boolean	any	5	false
+Boolean	any	abc	false
+Boolean	any	true	true
+Boolean	any	 TRUE 	true
+Boolean	any	on	false
+Boolean	any	1	false
+Boolean	any	yes	false
+Boolean	any	0	false
+Boolean	any	-5	false
+Boolean	any	+5	false
+Boolean	any	05	false
+Boolean	any	1,234	false
+Boolean	any	1 234	false
+Boolean	any	1<A0>234	false
+Boolean	any	1<202F>234	false
+Boolean	any	12.5	false
+Boolean	any	12,5	false
+Boolean	any	1e3	false
+Boolean	any	5abc	false
+Boolean	any	2147483648	false
+Boolean	any	99999999999999999999	false
+Boolean	any	5|6	false
+Boolean	any	|	null
+Boolean	any	5|	false
+Boolean	any	a|b	false
+Boolean	any	RED	false
+Boolean	any	2026-12-28	false
+Boolean	any	null	false
+int	any		unchanged
+int	any	 	refused
+int	any	  5 	5
+int	any	5	5
+int	any	abc	refused
+int	any	true	refused
+int	any	 TRUE 	refused
+int	any	on	refused
+int	any	1	1
+int	any	yes	refused
+int	any	0	0
+int	any	-5	-5
+int	any	+5	5
+int	any	05	5
+int	any	1,234	refused
+int	any	1 234	refused
+int	any	1<A0>234	refused
+int	any	1<202F>234	refused
+int	any	12.5	refused
+int	any	12,5	refused
+int	any	1e3	refused
+int	any	5abc	refused
+int	any	2147483648	refused
+int	any	99999999999999999999	refused
+int	any	5|6	refused
+int	any	|	refused
+int	any	5|	refused
+int	any	a|b	refused
+int	any	RED	refused
+int	any	2026-12-28	refused
+int	any	null	refused
+Integer	en		null
+Integer	en	 	null
+Integer	en	  5 	5
+Integer	en	5	5
+Integer	en	abc	refused
+Integer	en	true	refused
+Integer	en	 TRUE 	refused
+Integer	en	on	refused
+Integer	en	1	1
+Integer	en	yes	refused
+Integer	en	0	0
+Integer	en	-5	-5
+Integer	en	+5	refused
+Integer	en	05	5
+Integer	en	1,234	1234
+Integer	en	1 234	refused
+Integer	en	1<A0>234	refused
+Integer	en	1<202F>234	refused
+Integer	en	12.5	refused
+Integer	en	12,5	125	refused
+Integer	en	1e3	refused
+Integer	en	5abc	refused
+Integer	en	2147483648	refused
+Integer	en	99999999999999999999	refused
+Integer	en	5|6	refused
+Integer	en	|	refused
+Integer	en	5|	refused
+Integer	en	a|b	refused
+Integer	en	RED	refused
+Integer	en	2026-12-28	refused
+Integer	en	null	refused
+long	any		unchanged
+long	any	 	refused
+long	any	  5 	5
+long	any	5	5
+long	any	abc	refused
+long	any	true	refused
+long	any	 TRUE 	refused
+long	any	on	refused
+long	any	1	1
+long	any	yes	refused
+long	any	0	0
+long	any	-5	-5
+long	any	+5	5
+long	any	05	5
+long	any	1,234	refused
+long	any	1 234	refused
+long	any	1<A0>234	refused
+long	any	1<202F>234	refused
+long	any	12.5	refused
+long	any	12,5	refused
+long	any	1e3	refused
+long	any	5abc	refused
+long	any	2147483648	2147483648
+long	any	99999999999999999999	refused
+long	any	5|6	refused
+long	any	|	refused
+long	any	5|	refused
+long	any	a|b	refused
+long	any	RED	refused
+long	any	2026-12-28	refused
+long	any	null	refused
+Long	en		null
+Long	en	 	null
+Long	en	  5 	5
+Long	en	5	5
+Long	en	abc	refused
+Long	en	true	refused
+Long	en	 TRUE 	refused
+Long	en	on	refused
+Long	en	1	1
+Long	en	yes	refused
+Long	en	0	0
+Long	en	-5	-5
+Long	en	+5	refused
+Long	en	05	5
+Long	en	1,234	1234
+Long	en	1 234	refused
+Long	en	1<A0>234	refused
+Long	en	1<202F>234	refused
+Long	en	12.5	refused
+Long	en	12,5	125	refused
+Long	en	1e3	refused
+Long	en	5abc	refused
+Long	en	2147483648	2147483648
+Long	en	99999999999999999999	refused
+Long	en	5|6	refused
+Long	en	|	refused
+Long	en	5|	refused
+Long	en	a|b	refused
+Long	en	RED	refused
+Long	en	2026-12-28	refused
+Long	en	null	refused
+BigDecimal	en		null
+BigDecimal	en	 	null
+BigDecimal	en	  5 	5
+BigDecimal	en	5	5
+BigDecimal	en	abc	refused
+BigDecimal	en	true	refused
+BigDecimal	en	 TRUE 	refused
+BigDecimal	en	on	refused
+BigDecimal	en	1	1
+BigDecimal	en	yes	refused
+BigDecimal	en	0	0
+BigDecimal	en	-5	-5
+BigDecimal	en	+5	refused
+BigDecimal	en	05	5
+BigDecimal	en	1,234	1234
+BigDecimal	en	1 234	refused
+BigDecimal	en	1<A0>234	refused
+BigDecimal	en	1<202F>234	refused
+BigDecimal	en	12.5	12.5
+BigDecimal	en	12,5	125	refused
+BigDecimal	en	1e3	refused
+BigDecimal	en	5abc	refused
+BigDecimal	en	2147483648	2147483648
+BigDecimal	en	99999999999999999999	99999999999999999999
+BigDecimal	en	5|6	refused
+BigDecimal	en	|	refused
+BigDecimal	en	5|	refused
+BigDecimal	en	a|b	refused
+BigDecimal	en	RED	refused
+BigDecimal	en	2026-12-28	refused
+BigDecimal	en	null	refused
+BigInteger	any		unchanged
+BigInteger	any	 	refused
+BigInteger	any	  5 	5
+BigInteger	any	5	5
+BigInteger	any	abc	refused
+BigInteger	any	true	refused
+BigInteger	any	 TRUE 	refused
+BigInteger	any	on	refused
+BigInteger	any	1	1
+BigInteger	any	yes	refused
+BigInteger	any	0	0
+BigInteger	any	-5	-5
+BigInteger	any	+5	5
+BigInteger	any	05	5
+BigInteger	any	1,234	refused
+BigInteger	any	1 234	refused
+BigInteger	any	1<A0>234	refused
+BigInteger	any	1<202F>234	refused
+BigInteger	any	12.5	refused
+BigInteger	any	12,5	refused
+BigInteger	any	1e3	refused
+BigInteger	any	5abc	refused
+BigInteger	any	2147483648	2147483648
+BigInteger	any	99999999999999999999	99999999999999999999
+BigInteger	any	5|6	refused
+BigInteger	any	|	refused
+BigInteger	any	5|	refused
+BigInteger	any	a|b	refused
+BigInteger	any	RED	refused
+BigInteger	any	2026-12-28	refused
+BigInteger	any	null	refused
+String[]	any		
+String[]	any	 	 
+String[]	any	  5 	  5 
+String[]	any	5	5
+String[]	any	abc	abc
+String[]	any	true	true
+String[]	any	 TRUE 	 TRUE 
+String[]	any	on	on
+String[]	any	1	1
+String[]	any	yes	yes
+String[]	any	0	0
+String[]	any	-5	-5
+String[]	any	+5	+5
+String[]	any	05	05
+String[]	any	1,234	1,234
+String[]	any	1 234	1 234
+String[]	any	1<A0>234	1<A0>234
+String[]	any	1<202F>234	1<202F>234
+String[]	any	12.5	12.5
+String[]	any	12,5	12,5
+String[]	any	1e3	1e3
+String[]	any	5abc	5abc
+String[]	any	2147483648	2147483648
+String[]	any	99999999999999999999	99999999999999999999
+String[]	any	5|6	5|6
+String[]	any	|	|
+String[]	any	5|	5|
+String[]	any	a|b	a|b
+String[]	any	RED	RED
+String[]	any	2026-12-28	2026-12-28
+String[]	any	null	null
+int[]	any		unchanged
+int[]	any	 	refused
+int[]	any	  5 	5
+int[]	any	5	5
+int[]	any	abc	refused
+int[]	any	true	refused
+int[]	any	 TRUE 	refused
+int[]	any	on	refused
+int[]	any	1	1
+int[]	any	yes	refused
+int[]	any	0	0
+int[]	any	-5	-5
+int[]	any	+5	5
+int[]	any	05	5
+int[]	any	1,234	refused
+int[]	any	1 234	refused
+int[]	any	1<A0>234	refused
+int[]	any	1<202F>234	refused
+int[]	any	12.5	refused
+int[]	any	12,5	refused
+int[]	any	1e3	refused
+int[]	any	5abc	refused
+int[]	any	2147483648	refused
+int[]	any	99999999999999999999	refused
+int[]	any	5|6	5|6
+int[]	any	|	refused
+int[]	any	5|	refused
+int[]	any	a|b	refused
+int[]	any	RED	refused
+int[]	any	2026-12-28	refused
+int[]	any	null	refused
+Integer	en_CA		null
+Integer	en_CA	 	null
+Integer	en_CA	  5 	5
+Integer	en_CA	5	5
+Integer	en_CA	abc	refused
+Integer	en_CA	true	refused
+Integer	en_CA	 TRUE 	refused
+Integer	en_CA	on	refused
+Integer	en_CA	1	1
+Integer	en_CA	yes	refused
+Integer	en_CA	0	0
+Integer	en_CA	-5	-5
+Integer	en_CA	+5	refused
+Integer	en_CA	05	5
+Integer	en_CA	1,234	1234
+Integer	en_CA	1 234	refused
+Integer	en_CA	1<A0>234	refused
+Integer	en_CA	1<202F>234	refused
+Integer	en_CA	12.5	refused
+Integer	en_CA	12,5	125	refused
+Integer	en_CA	1e3	refused
+Integer	en_CA	5abc	refused
+Integer	en_CA	2147483648	refused
+Integer	en_CA	99999999999999999999	refused
+Integer	en_CA	5|6	refused
+Integer	en_CA	|	refused
+Integer	en_CA	5|	refused
+Integer	en_CA	a|b	refused
+Integer	en_CA	RED	refused
+Integer	en_CA	2026-12-28	refused
+Integer	en_CA	null	refused
+Long	en_CA		null
+Long	en_CA	 	null
+Long	en_CA	  5 	5
+Long	en_CA	5	5
+Long	en_CA	abc	refused
+Long	en_CA	true	refused
+Long	en_CA	 TRUE 	refused
+Long	en_CA	on	refused
+Long	en_CA	1	1
+Long	en_CA	yes	refused
+Long	en_CA	0	0
+Long	en_CA	-5	-5
+Long	en_CA	+5	refused
+Long	en_CA	05	5
+Long	en_CA	1,234	1234
+Long	en_CA	1 234	refused
+Long	en_CA	1<A0>234	refused
+Long	en_CA	1<202F>234	refused
+Long	en_CA	12.5	refused
+Long	en_CA	12,5	125	refused
+Long	en_CA	1e3	refused
+Long	en_CA	5abc	refused
+Long	en_CA	2147483648	2147483648
+Long	en_CA	99999999999999999999	refused
+Long	en_CA	5|6	refused
+Long	en_CA	|	refused
+Long	en_CA	5|	refused
+Long	en_CA	a|b	refused
+Long	en_CA	RED	refused
+Long	en_CA	2026-12-28	refused
+Long	en_CA	null	refused
+BigDecimal	en_CA		null
+BigDecimal	en_CA	 	null
+BigDecimal	en_CA	  5 	5
+BigDecimal	en_CA	5	5
+BigDecimal	en_CA	abc	refused
+BigDecimal	en_CA	true	refused
+BigDecimal	en_CA	 TRUE 	refused
+BigDecimal	en_CA	on	refused
+BigDecimal	en_CA	1	1
+BigDecimal	en_CA	yes	refused
+BigDecimal	en_CA	0	0
+BigDecimal	en_CA	-5	-5
+BigDecimal	en_CA	+5	refused
+BigDecimal	en_CA	05	5
+BigDecimal	en_CA	1,234	1234
+BigDecimal	en_CA	1 234	refused
+BigDecimal	en_CA	1<A0>234	refused
+BigDecimal	en_CA	1<202F>234	refused
+BigDecimal	en_CA	12.5	12.5
+BigDecimal	en_CA	12,5	125	refused
+BigDecimal	en_CA	1e3	refused
+BigDecimal	en_CA	5abc	refused
+BigDecimal	en_CA	2147483648	2147483648
+BigDecimal	en_CA	99999999999999999999	99999999999999999999
+BigDecimal	en_CA	5|6	refused
+BigDecimal	en_CA	|	refused
+BigDecimal	en_CA	5|	refused
+BigDecimal	en_CA	a|b	refused
+BigDecimal	en_CA	RED	refused
+BigDecimal	en_CA	2026-12-28	refused
+BigDecimal	en_CA	null	refused
+Integer	fr		null
+Integer	fr	 	null
+Integer	fr	  5 	5
+Integer	fr	5	5
+Integer	fr	abc	refused
+Integer	fr	true	refused
+Integer	fr	 TRUE 	refused
+Integer	fr	on	refused
+Integer	fr	1	1
+Integer	fr	yes	refused
+Integer	fr	0	0
+Integer	fr	-5	-5
+Integer	fr	+5	refused
+Integer	fr	05	5
+Integer	fr	1,234	refused
+Integer	fr	1 234	refused	1234
+Integer	fr	1<A0>234	refused	1234
+Integer	fr	1<202F>234	1234
+Integer	fr	12.5	refused
+Integer	fr	12,5	refused
+Integer	fr	1e3	refused
+Integer	fr	5abc	refused
+Integer	fr	2147483648	refused
+Integer	fr	99999999999999999999	refused
+Integer	fr	5|6	refused
+Integer	fr	|	refused
+Integer	fr	5|	refused
+Integer	fr	a|b	refused
+Integer	fr	RED	refused
+Integer	fr	2026-12-28	refused
+Integer	fr	null	refused
+Long	fr		null
+Long	fr	 	null
+Long	fr	  5 	5
+Long	fr	5	5
+Long	fr	abc	refused
+Long	fr	true	refused
+Long	fr	 TRUE 	refused
+Long	fr	on	refused
+Long	fr	1	1
+Long	fr	yes	refused
+Long	fr	0	0
+Long	fr	-5	-5
+Long	fr	+5	refused
+Long	fr	05	5
+Long	fr	1,234	refused
+Long	fr	1 234	refused	1234
+Long	fr	1<A0>234	refused	1234
+Long	fr	1<202F>234	1234
+Long	fr	12.5	refused
+Long	fr	12,5	refused
+Long	fr	1e3	refused
+Long	fr	5abc	refused
+Long	fr	2147483648	2147483648
+Long	fr	99999999999999999999	refused
+Long	fr	5|6	refused
+Long	fr	|	refused
+Long	fr	5|	refused
+Long	fr	a|b	refused
+Long	fr	RED	refused
+Long	fr	2026-12-28	refused
+Long	fr	null	refused
+BigDecimal	fr		null
+BigDecimal	fr	 	null
+BigDecimal	fr	  5 	5
+BigDecimal	fr	5	5
+BigDecimal	fr	abc	refused
+BigDecimal	fr	true	refused
+BigDecimal	fr	 TRUE 	refused
+BigDecimal	fr	on	refused
+BigDecimal	fr	1	1
+BigDecimal	fr	yes	refused
+BigDecimal	fr	0	0
+BigDecimal	fr	-5	-5
+BigDecimal	fr	+5	refused
+BigDecimal	fr	05	5
+BigDecimal	fr	1,234	1.234
+BigDecimal	fr	1 234	refused	1234
+BigDecimal	fr	1<A0>234	refused	1234
+BigDecimal	fr	1<202F>234	1234
+BigDecimal	fr	12.5	refused
+BigDecimal	fr	12,5	12.5
+BigDecimal	fr	1e3	refused
+BigDecimal	fr	5abc	refused
+BigDecimal	fr	2147483648	2147483648
+BigDecimal	fr	99999999999999999999	99999999999999999999
+BigDecimal	fr	5|6	refused
+BigDecimal	fr	|	refused
+BigDecimal	fr	5|	refused
+BigDecimal	fr	a|b	refused
+BigDecimal	fr	RED	refused
+BigDecimal	fr	2026-12-28	refused
+BigDecimal	fr	null	refused
+Integer	fr_CA		null
+Integer	fr_CA	 	null
+Integer	fr_CA	  5 	5
+Integer	fr_CA	5	5
+Integer	fr_CA	abc	refused
+Integer	fr_CA	true	refused
+Integer	fr_CA	 TRUE 	refused
+Integer	fr_CA	on	refused
+Integer	fr_CA	1	1
+Integer	fr_CA	yes	refused
+Integer	fr_CA	0	0
+Integer	fr_CA	-5	-5
+Integer	fr_CA	+5	refused
+Integer	fr_CA	05	5
+Integer	fr_CA	1,234	refused
+Integer	fr_CA	1 234	refused	1234
+Integer	fr_CA	1<A0>234	1234
+Integer	fr_CA	1<202F>234	refused	1234
+Integer	fr_CA	12.5	refused
+Integer	fr_CA	12,5	refused
+Integer	fr_CA	1e3	refused
+Integer	fr_CA	5abc	refused
+Integer	fr_CA	2147483648	refused
+Integer	fr_CA	99999999999999999999	refused
+Integer	fr_CA	5|6	refused
+Integer	fr_CA	|	refused
+Integer	fr_CA	5|	refused
+Integer	fr_CA	a|b	refused
+Integer	fr_CA	RED	refused
+Integer	fr_CA	2026-12-28	refused
+Integer	fr_CA	null	refused
+Long	fr_CA		null
+Long	fr_CA	 	null
+Long	fr_CA	  5 	5
+Long	fr_CA	5	5
+Long	fr_CA	abc	refused
+Long	fr_CA	true	refused
+Long	fr_CA	 TRUE 	refused
+Long	fr_CA	on	refused
+Long	fr_CA	1	1
+Long	fr_CA	yes	refused
+Long	fr_CA	0	0
+Long	fr_CA	-5	-5
+Long	fr_CA	+5	refused
+Long	fr_CA	05	5
+Long	fr_CA	1,234	refused
+Long	fr_CA	1 234	refused	1234
+Long	fr_CA	1<A0>234	1234
+Long	fr_CA	1<202F>234	refused	1234
+Long	fr_CA	12.5	refused
+Long	fr_CA	12,5	refused
+Long	fr_CA	1e3	refused
+Long	fr_CA	5abc	refused
+Long	fr_CA	2147483648	2147483648
+Long	fr_CA	99999999999999999999	refused
+Long	fr_CA	5|6	refused
+Long	fr_CA	|	refused
+Long	fr_CA	5|	refused
+Long	fr_CA	a|b	refused
+Long	fr_CA	RED	refused
+Long	fr_CA	2026-12-28	refused
+Long	fr_CA	null	refused
+BigDecimal	fr_CA		null
+BigDecimal	fr_CA	 	null
+BigDecimal	fr_CA	  5 	5
+BigDecimal	fr_CA	5	5
+BigDecimal	fr_CA	abc	refused
+BigDecimal	fr_CA	true	refused
+BigDecimal	fr_CA	 TRUE 	refused
+BigDecimal	fr_CA	on	refused
+BigDecimal	fr_CA	1	1
+BigDecimal	fr_CA	yes	refused
+BigDecimal	fr_CA	0	0
+BigDecimal	fr_CA	-5	-5
+BigDecimal	fr_CA	+5	refused
+BigDecimal	fr_CA	05	5
+BigDecimal	fr_CA	1,234	1.234
+BigDecimal	fr_CA	1 234	1234
+BigDecimal	fr_CA	1<A0>234	1234
+BigDecimal	fr_CA	1<202F>234	refused	1234
+BigDecimal	fr_CA	12.5	refused
+BigDecimal	fr_CA	12,5	12.5
+BigDecimal	fr_CA	1e3	refused
+BigDecimal	fr_CA	5abc	refused
+BigDecimal	fr_CA	2147483648	2147483648
+BigDecimal	fr_CA	99999999999999999999	99999999999999999999
+BigDecimal	fr_CA	5|6	refused
+BigDecimal	fr_CA	|	refused
+BigDecimal	fr_CA	5|	refused
+BigDecimal	fr_CA	a|b	refused
+BigDecimal	fr_CA	RED	refused
+BigDecimal	fr_CA	2026-12-28	refused
+BigDecimal	fr_CA	null	refused

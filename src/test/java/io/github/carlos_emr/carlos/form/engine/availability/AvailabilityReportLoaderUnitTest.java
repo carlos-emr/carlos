@@ -247,7 +247,7 @@ class AvailabilityReportLoaderUnitTest {
         void shouldAcceptTheReaderOfCarlos_forARegisteredRelation() {
             site.describe("a");
             site.usage.put("a", SEVEN);
-            site.register("FAKE name", "../form/formalpha.jsp?demographic_no=", "form_a", 1);
+            site.register("FAKE name", "../form/formDischargeSummary.jsp?demographic_no=", "form_a", 1);
 
             assertThat(line(Kind.SOURCE)).extracting(Line::label, Line::state, Line::needsAttention).containsExactly("FAKE name", "BUILT_IN", false);
         }

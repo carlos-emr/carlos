@@ -3,11 +3,9 @@
  * Source tests for the pages that put what a user typed, a patient's name or a lab's test name
  * into a request without encoding it (issue #6991):
  *
- *  - WEB-INF/jsp/rx/ShowAllergies2.jsp: the allergy search posted its JSON as written.
+ *  - WEB-INF/jsp/rx/ShowAllergies2.jsp: the allergy search posted the typed text as written.
  *  - WEB-INF/jsp/rx/prescribe.jsp: the diagnosis-code lookup appended the typed keyword.
- *  - WEB-INF/jsp/oscarMDS/Search.jsp: the lab search appended names, health number and dates.
- *  - WEB-INF/jsp/oscarMDS/Index.jsp: the inbox the search opens repeated them in its own request
- *    for the list, so the search arrived and the list it asked for did not.
+ *  - WEB-INF/jsp/oscarMDS/Search.jsp: the lab search posts names, health number and dates to Inbox Hub.
  *  - share/javascript/oscarMDSIndex.js: the inbox preview sent the patient's name as stored.
  *  - WEB-INF/jsp/lab/CA/ON/CMLDisplay.jsp: the link to a test's history carried the test name.
  *
@@ -45,108 +43,103 @@ function slice(source, from, to, what) {
   return source.slice(start, end + to.length);
 }
 
-test('shouldEncodeTheSearchJson_whenTheAllergySearchIsSent', () => {
-  const page = read('rx', 'ShowAllergies2.jsp');
-  const script = slice(page, 'var form = $("#searchAllergy2");',
-    'sendSearchRequest(url, param, "#searchResultsContainer");', 'the allergy search request');
-  assert.ok(!script.includes('<%') && !script.includes('${'), 'the allergy search script must stay free of JSP');
+test('shouldLeaveTheEncodingToJQuery_whenTheAllergySearchIsSent', () => {
+  const allergyJs = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'rx', 'showAllergies.js'), 'utf8');
+  for (const [module, jsp] of [['rx', ['rx', 'ShowAllergies2.jsp']], ['carlosrx', ['carlosrx', 'allergyRecords.jspf']]]) {
+    assert.match(read(module, 'ShowAllergies2.jsp'), /\/js\/rx\/showAllergies\.js/);
+    assert.match(read(...jsp), /data-on-click="rx\.searchAllergies"/);
+    const script = slice(allergyJs, 'var form = $(\'#searchAllergy2\');',
+      '\'#searchResultsContainer\');', 'the allergy search request');
+    const sent = [];
+    vm.runInNewContext(script, {
+      $: (target) => (target === '#searchAllergy2'
+        ? { attr: () => `/carlos/${module}/searchAllergy`, serialize: () => 'the encoded form' }
+        : { addClass() {} }),
+      sendSearchRequest: (...request) => sent.push(request),
+    });
 
-  // The search form: the typed text, a ticked type box, the UI-only "select all" box and an unticked box.
-  const controls = [
-    { name: 'searchString', type: 'text', value: TYPED },
-    { name: 'type4', type: 'checkbox', checked: true },
-    { name: 'typeSelectAll', type: 'checkbox', checked: true },
-    { name: 'type3', type: 'checkbox', checked: false },
-  ];
-  const wrap = (el) => ({
-    attr: (key) => (key === 'name' ? el.name : el.type),
-    is: (selector) => (selector === ':checked' ? !!el.checked : selector === `:${el.type}`),
-    val: () => el.value,
-  });
-  const sent = [];
-  const context = {
-    $: (target) => {
-      if (target === '#searchAllergy2') {
-        return {
-          attr: () => '/carlos/rx/searchAllergy2',
-          find: () => ({ each(callback) { controls.forEach((el) => callback.call(el)); } }),
-        };
-      }
-      if (typeof target === 'string') { return { addClass() {} }; }
-      return wrap(target);
-    },
-    sendSearchRequest: (url, param, target) => sent.push({ url, param, target }),
-  };
-  vm.createContext(context);
-  vm.runInContext(script, context);
+    assert.deepEqual(sent, [[`/carlos/${module}/searchAllergy`, 'the encoded form', '#searchResultsContainer']]);
+  }
+});
 
-  assert.equal(sent.length, 1);
-  assertDecodable(sent[0].param, 'the allergy search');
-  // What the server reads: one jsonData parameter holding the whole search.
-  const received = new URLSearchParams(sent[0].param);
-  assert.deepEqual([...received.keys()], ['jsonData']);
-  assert.deepEqual(JSON.parse(received.get('jsonData')), { searchString: TYPED, type4: true, submit: 'Search' });
+test('shouldNameTheCheckedKindsAsTrue_inEverySearchForAnAllergen', () => {
+  // The server reads any other value of a box as "not checked" and would look among no allergens at all.
+  for (const page of [['rx', 'ShowAllergies2.jsp'], ['rx', 'ChooseAllergy2.jsp'],
+    ['carlosrx', 'allergyRecords.jspf'], ['carlosrx', 'ChooseAllergy2.jsp']]) {
+    const boxes = read(...page).match(/<input type="checkbox" name="type[1-4]"[^>]*>/g);
+    assert.equal(boxes.length, 4, page.join('/'));
+    for (const box of boxes) assert.match(box, /value="true"/, page.join('/'));
+  }
 });
 
 test('shouldEncodeTheKeyword_whenADiagnosisCodeIsLookedUp', () => {
-  const page = read('rx', 'prescribe.jsp');
-  const request = slice(page, "data: 'method=search'", 'dataType: "json"', 'the diagnosis-code lookup');
+  const prescribeCardsJs = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'rx', 'prescribeCards.js'), 'utf8');
+  const request = slice(prescribeCardsJs, "data: 'keyword='", "dataType: 'json'", 'the diagnosis-code lookup');
   const expression = request.slice('data:'.length, request.lastIndexOf(','));
 
   const context = {
-    idindex: '_2',
-    jQuery: (selector) => ({
-      find: () => ({ val: () => 'icd9' }),
-      val: () => (selector === '#jsonDxSearch_2' ? TYPED : undefined),
-    }),
+    request: { term: TYPED },
+    encodeURIComponent,
   };
   vm.createContext(context);
   const data = vm.runInContext(`(${expression})`, context);
 
   assertDecodable(data, 'the diagnosis-code lookup');
   const received = new URLSearchParams(data);
-  assert.equal(received.get('method'), 'searchICD9');
+  assert.deepEqual([...received.keys()], ['keyword']);
   assert.equal(received.get('keyword'), TYPED);
 });
 
-test('shouldEncodeEveryField_whenTheLabSearchBuildsItsAddress', () => {
+test('shouldPostFormDirectlyToInboxhub_whenTheLabSearchSubmits', () => {
   const page = read('oscarMDS', 'Search.jsp');
-  const script = slice(page, 'function onSubmitCheck() {', '$("#searchFrm").attr("action", url);', 'the lab search')
-    .replace('<%=request.getContextPath()%>', '/carlos')
-    .replace('<%= encodedProviderNo %>', '999998') + '\n}';
-  assert.ok(!script.includes('<%'), 'the lab search script has a JSP expression this test does not know');
+  assert.match(page, /<form id="searchFrm" method="POST" action="\$\{pageContext\.request\.contextPath\}\/web\/inboxhub\/Inboxhub"/);
+  assert.match(page, /data-on-submit="mds\.search\.check"/);
+  assert.match(page, /\/js\/mds\/search\.js/);
+  assert.ok(!page.includes('name="method"'), 'the lab search form must not send a method parameter');
 
-  const fields = {
-    '#provfind': TYPED, '#lname': 'O%Brien & Sons', '#fname': TYPED, '#hnum': '9999 999 99%',
-    '#startDate': '2026-01-01', '#endDate': '2026-12-31',
-    "input[name='searchProviderAll']": '-1', "input[name='searchProviderAll']:checked": '-1',
-    "input[name='status']": 'N', "input[name='status']:checked": 'N',
-  };
-  let action;
+  const script = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'mds', 'search.js'), 'utf8');
+  let provfind = TYPED;
+  let dateValid = true;
+  let submitHandler;
   const context = {
-    check_date: () => true,
-    $: (selector) => ({
-      val: () => fields[selector],
-      is: () => true,
-      attr: (name, value) => { action = value; },
-    }),
+    carlosPage: {
+      start() {},
+      on(type, handlers) {
+        if (type === 'submit') submitHandler = handlers['mds.search.check'];
+      },
+    },
+    window: {
+      check_date: () => dateValid,
+      jQuery: (selector) => ({
+        val: (...args) => {
+          if (selector === '#provfind') {
+            if (args.length) { provfind = args[0]; }
+            return provfind;
+          }
+          return undefined;
+        },
+      }),
+    },
   };
-  vm.createContext(context);
-  vm.runInContext(script, context);
-  vm.runInContext('onSubmitCheck()', context);
+  vm.runInNewContext(script, context);
+  assert.equal(typeof submitHandler, 'function');
 
-  const [route, query] = action.split('?');
-  assert.equal(route, '/carlos/documentManager/inboxManage');
-  assertDecodable(query, 'the lab search');
-  assert.deepEqual(Object.fromEntries(new URLSearchParams(query)), {
-    method: 'prepareForIndexPage', providerNo: '999998', searchProviderNo: TYPED,
-    lname: 'O%Brien & Sons', fname: TYPED, hnum: '9999 999 99%',
-    startDate: '2026-01-01', endDate: '2026-12-31', searchProviderAll: '-1', status: 'N',
-  });
+  let prevented = false;
+  submitHandler({}, { preventDefault() { prevented = true; } });
+  assert.equal(prevented, false);
+  assert.equal(provfind, TYPED);
+
+  provfind = '   ';
+  submitHandler({}, { preventDefault() { prevented = true; } });
+  assert.equal(prevented, false);
+  assert.equal(provfind, '-1');
+
+  dateValid = false;
+  submitHandler({}, { preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
 });
-
-// Clean-room oscarMDS/Index.jsp builds inbox requests via oscarMDSIndex.js (covered by
-// src/test/javascript/oscar-mds-index-cleanroom.test.js) rather than inline legacy scriptlets.
 
 test('shouldEncodeThePatientName_whenTheInboxPreviewLoadsAReport', () => {
   const source = fs.readFileSync(
@@ -174,21 +167,29 @@ test('shouldEncodeThePatientName_whenTheInboxPreviewLoadsAReport', () => {
 
 test('shouldEncodeTheTestName_whenALabPageLinksToItsHistory', () => {
   const page = read('lab', 'CA', 'ON', 'CMLDisplay.jsp');
-  const links = [...page.matchAll(/ViewLabValues\?testName=(<%=[^%]*%>)/g)].map((match) => match[1]);
+  assert.match(page, /<a href="\$\{carlos:forHtmlAttribute\(row\.testHistoryUrl\)\}"><carlos:encode value="\$\{row\.testName\}"\/><\/a>/);
+  assert.doesNotMatch(page, /ViewLabValues\?testName=/);
 
-  assert.ok(links.length >= 1, 'CMLDisplay.jsp no longer links a result to its history');
-  for (const expression of links) {
-    assert.match(expression, /^<%=\s*SafeEncode\.forUriComponent\(/, `${expression} writes the test name unencoded`);
-  }
-  assert.match(page, /<%@ page import="io\.github\.carlos_emr\.carlos\.utility\.SafeEncode" %>/);
+  const assembler = fs.readFileSync(path.join(
+    __dirname, '..', 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos',
+    'lab', 'pageUtil', 'CmlLabDisplayViewModelAssembler.java'), 'utf8');
+  assert.match(assembler, /LocalAddress\.of\(ctx \+ "\/lab\/CA\/ON\/ViewLabValues"\)\s*\.with\("testName", result\.testName\)\s*\.with\("demo", demographicNo\)\s*\.with\("labType", "CML"\)/);
+
+  const localAddress = fs.readFileSync(path.join(
+    __dirname, '..', 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos',
+    'app', 'mvc', 'LocalAddress.java'), 'utf8');
+  assert.match(localAddress, /URLEncoder\.encode\(value\.toString\(\), StandardCharsets\.UTF_8\)/);
 });
 
-test('shouldEncodeParametersAndRecoverOnFailure_whenBcBillingCodeIsSavedInline', () => {
+test('shouldEncodeParametersAndRecoverOnFailure_whenBcBillingCodeIsSavedInline', async () => {
   const page = read('billing', 'CA', 'BC', 'billingEditCode.jsp');
-  const fnStart = page.indexOf('function saveCode(');
-  const fnEnd = page.indexOf('</script>', fnStart);
-  assert.ok(fnStart >= 0 && fnEnd > fnStart, 'saveCode is present in billingEditCode.jsp');
-  const saveCodeScript = page.slice(fnStart, fnEnd);
+  assert.match(page, /<(?:carlos:)?script\b[^>]*\bsrc="\/js\/billing\/CA\/BC\/billingEditCode\.js"/);
+  assert.doesNotMatch(page, /<script(?![^>]*\bsrc=)/i, 'billingEditCode.jsp must not contain inline scripts');
+  assert.match(page, /data-on-click="billing\.bc\.fee\.save"/);
+
+  const script = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'billing', 'CA', 'BC', 'billingEditCode.js'), 'utf8');
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
 
   const elements = {
     save7: { style: { display: '' } },
@@ -200,62 +201,109 @@ test('shouldEncodeParametersAndRecoverOnFailure_whenBcBillingCodeIsSavedInline',
   };
   const requests = [];
   const alerts = [];
+  let clickHandlers = {};
+  let fetchImpl = () => Promise.reject(new Error('network error'));
   const context = {
     document: { getElementById: (id) => elements[id] },
+    carlosPage: {
+      on: (type, handlers) => {
+        if (type === 'click') clickHandlers = handlers;
+      },
+    },
+    window: {
+      CarlosCsrf: { token: async () => 'fake-csrf-token' },
+      fetch: (url, opts) => {
+        assert.equal(elements.save7.style.display, 'none');
+        assert.equal(elements.working7.style.display, '');
+        requests.push({ url, opts });
+        return fetchImpl(url, opts);
+      },
+      alert: (msg) => alerts.push(msg),
+    },
+    URLSearchParams,
     Math,
     JSON,
-    alert: (msg) => alerts.push(msg),
-    shownDate: (v) => String(v || ''),
-    CarlosAjax: { request: (url, opts) => requests.push({ url, opts }) },
   };
   vm.createContext(context);
-  vm.runInContext(saveCodeScript, context);
-  vm.runInContext("saveCode(7, '00100', '10.00', '2026-01-01', '')", context);
+  vm.runInContext(script, context);
+  const saveHandler = clickHandlers['billing.bc.fee.save'];
+  assert.equal(typeof saveHandler, 'function', 'billingEditCode.js registers billing.bc.fee.save');
 
+  // Verify encoded URLSearchParams POST and recovery on rejected fetch (network failure)
+  let prevented = false;
+  saveHandler({ dataset: { rowId: '7' } }, { preventDefault() { prevented = true; } });
+  await flush();
+
+  assert.equal(prevented, true);
   assert.equal(requests.length, 1);
-  assert.equal(typeof requests[0].opts.parameters, 'object', 'parameters must be an object encoded by CarlosAjax');
-  const encoded = new URLSearchParams(requests[0].opts.parameters).toString();
+  assert.equal(requests[0].url, 'billingEditCodeSave');
+  assert.equal(requests[0].opts.method, 'POST');
+  assert.equal(requests[0].opts.headers['CSRF-TOKEN'], 'fake-csrf-token');
+  assert.ok(requests[0].opts.body instanceof URLSearchParams, 'body must be URLSearchParams encoded for POST');
+  const encoded = requests[0].opts.body.toString();
   assertDecodable(encoded, 'BC billingEditCode saveCode');
-  assert.equal(new URLSearchParams(encoded).get('val'), '5% & +10');
-  assert.equal(typeof requests[0].opts.onFailure, 'function', 'onFailure handler must restore Save button');
-
-  // Verify onFailure restores save7 and hides working7
-  requests[0].opts.onFailure();
+  const received = new URLSearchParams(encoded);
+  assert.equal(received.get('codeId'), '100');
+  assert.equal(received.get('id'), '7');
+  assert.equal(received.get('val'), '5% & +10');
+  assert.equal(received.get('billService'), '2026-01-01');
+  assert.equal(received.get('termDate'), '2026-12-31');
   assert.equal(elements.working7.style.display, 'none');
   assert.equal(elements.save7.style.display, '');
   assert.equal(alerts.length, 1);
 
-  // Verify non-JSON response in onSuccess also restores Save button instead of throwing
+  // Verify non-JSON 200 response also restores Save button instead of throwing
   elements.save7.style.display = 'none';
   elements.working7.style.display = '';
-  requests[0].opts.onSuccess({ responseText: '<html>400 Bad Request</html>' });
+  fetchImpl = async () => ({ ok: true, text: async () => '<html>400 Bad Request</html>' });
+  saveHandler({ dataset: { rowId: '7' } }, { preventDefault() {} });
+  await flush();
+  assert.equal(requests.length, 2);
   assert.equal(elements.working7.style.display, 'none');
   assert.equal(elements.save7.style.display, '');
   assert.equal(alerts.length, 2);
+
+  // Verify non-OK response restores Save button and surfaces the JSON error reason
+  elements.save7.style.display = 'none';
+  elements.working7.style.display = '';
+  fetchImpl = async () => ({ ok: false, text: async () => JSON.stringify({ error: 'Refused fee' }) });
+  saveHandler({ dataset: { rowId: '7' } }, { preventDefault() {} });
+  await flush();
+  assert.equal(requests.length, 3);
+  assert.equal(elements.working7.style.display, 'none');
+  assert.equal(elements.save7.style.display, '');
+  assert.equal(alerts.length, 3);
+  assert.equal(alerts[2], 'Refused fee');
 });
 
 test('shouldEncodeEveryParameter_whenQueuedDocumentPreviewLoads', () => {
   const page = read('oscarMDS', 'documentsInQueues.jsp');
-  const loader = slice(page, 'function showDocLab(', 'function createNewElement(', 'documentsInQueues showDocLab')
-    .replaceAll('<%= request.getContextPath() %>', '/carlos');
-  const body = loader.slice(0, loader.lastIndexOf('function createNewElement('));
+  assert.match(page, /\/js\/mds\/documentsInQueues\.js/);
+  const script = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'mds', 'documentsInQueues.js'), 'utf8');
+  const loader = slice(script, 'function showDocLab(', '\n    function createNewElement(', 'documentsInQueues showDocLab');
+  const body = loader.slice(0, loader.lastIndexOf('\n    function createNewElement('));
 
   const calls = [];
+  const target = { appendChild() {} };
   const context = {
-    $: () => ({}),
+    URLSearchParams,
+    contextpath: '/carlos',
     checkType: () => 'DOC',
-    document: { getElementById: () => null },
+    byId: (id) => (id === 'docViews' ? target : null),
+    document: { createElement: () => ({}) },
     focusFirstDocLab: () => {},
-    CarlosAjax: { updater: (target, url, opts) => calls.push({ target, url, opts }) },
+    carlosPage: { load: (el, url) => { calls.push({ el, url }); return Promise.resolve(); } },
   };
   vm.createContext(context);
   vm.runInContext(body, context);
   vm.runInContext("showDocLab('docViews', '42', '999998', '-1', 'N', 'FAKE-O%Brien & Sons #2 +1', '10')", context);
 
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, '/carlos/documentManager/ViewShowDocument');
-  assertDecodable(calls[0].opts.parameters, 'documentsInQueues showDocLab');
-  assert.deepEqual(Object.fromEntries(new URLSearchParams(calls[0].opts.parameters)), {
+  const [route, query] = calls[0].url.split('?');
+  assert.equal(route, '/carlos/documentManager/ViewShowDocument');
+  assertDecodable(query, 'documentsInQueues showDocLab');
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(query)), {
     segmentID: '42',
     providerNo: '999998',
     searchProviderNo: '-1',
@@ -267,10 +315,39 @@ test('shouldEncodeEveryParameter_whenQueuedDocumentPreviewLoads', () => {
 
 test('shouldIncludeContextPathEncodeParamsAndUseWindowOpen_inBcPathNetSearchReports', () => {
   const page = read('lab', 'CA', 'BC', 'searchreports.jsp');
-  assert.match(page, /String url = request\.getContextPath\(\) \+ "\/lab\/CA\/BC\/ViewSearchReports\?cmd_search=search&provider_no="\s*\+\s*SafeEncode\.forUriComponent\(provider_no\)/);
-  assert.match(page, /url \+= "&start=" \+ SafeEncode\.forUriComponent\(startParam\)/);
-  assert.match(page, /url \+= "&end=" \+ SafeEncode\.forUriComponent\(endParam\)/);
+  assert.match(page, /\/js\/lab\/pathNetSearchReports\.js/);
+  assert.match(page, /href="\$\{carlos:forHtmlAttribute\(page\.reportBaseUrl\)\}\?pid=\$\{carlos:forUriComponent\(row\.pid\)\}"/);
+  assert.match(page, /data-on-click="lab\.pathNetSearch\.openReport"/);
+  assert.match(page, /data-report-url="\$\{carlos:forHtmlAttribute\(page\.reportBaseUrl\)\}\?pid=\$\{carlos:forUriComponent\(row\.pid\)\}"/);
   assert.doesNotMatch(page, /window\.opener\.open/);
-  assert.match(page, /labReport = window\.open\('<%= request\.getContextPath\(\) %>\/lab\/CA\/BC\/ViewReport\?pid=' \+ encodeURIComponent\(pid\)/);
-  assert.match(page, /if \(labReport\) \{\s*labReport\.focus\(\);\s*\}/);
+
+  const assembler = fs.readFileSync(path.join(
+    __dirname, '..', 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos',
+    'lab', 'pageUtil', 'PathNetSearchReportsViewModelAssembler.java'), 'utf8');
+  assert.match(assembler, /String base = ctx \+ "\/lab\/CA\/BC\/ViewSearchReports";/);
+  assert.match(assembler, /LocalAddress\.of\(base\)\s*\.with\("cmd_search", "search"\)\s*\.with\("provider_no", providerNo\)\s*\.withOptional\("start", startParam\)\s*\.withOptional\("end", endParam\)/);
+  assert.match(assembler, /ctx \+ "\/lab\/CA\/BC\/ViewReport"/);
+
+  const localAddress = fs.readFileSync(path.join(
+    __dirname, '..', 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos',
+    'app', 'mvc', 'LocalAddress.java'), 'utf8');
+  assert.match(localAddress, /URLEncoder\.encode\(value\.toString\(\), StandardCharsets\.UTF_8\)/);
+
+  const script = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'lab', 'pathNetSearchReports.js'), 'utf8');
+  assert.doesNotMatch(script, /window\.opener\.open/);
+  let openReport;
+  const opened = [];
+  let focused = 0;
+  vm.runInNewContext(script, {
+    carlosPage: { on(type, handlers) { if (type === 'click') openReport = handlers['lab.pathNetSearch.openReport']; } },
+    window: { open: (...args) => { opened.push(args); return { focus() { focused++; } }; } },
+  });
+  let prevented = false;
+  openReport({ dataset: { reportUrl: '/carlos/lab/CA/BC/ViewReport?pid=42%20test' } }, { preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0][0], '/carlos/lab/CA/BC/ViewReport?pid=42%20test');
+  assert.equal(opened[0][1], 'LabSearchReport');
+  assert.equal(focused, 1);
 });

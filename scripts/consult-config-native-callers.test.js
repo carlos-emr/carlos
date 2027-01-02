@@ -11,8 +11,10 @@ const forms = [
   ['AddService', 'AddService'], ['DeleteServices', 'DelService'],
   ['EnableRequestResponse', 'EnableConRequestResponse'],
   ['DisplayService', 'UpdateServiceSpecialists'], ['DisplayInstitution', 'UpdateInstitutionDepartment'],
-  ['AddSpecialist', 'AddSpecialist'], ['AddInstitution', 'AddInstitution'], ['AddDepartment', 'AddDepartment'],
-  ['EditSpecialists', 'EditSpecialists'], ['EditInstitutions', 'EditInstitutions'], ['EditDepartments', 'EditDepartments'],
+  ['AddSpecialist', 'AddSpecialist'], ['AddSpecialist', 'UpdateSpecialist'],
+  ['AddInstitution', 'AddInstitution'], ['AddInstitution', 'UpdateInstitution'],
+  ['AddDepartment', 'AddDepartment'], ['AddDepartment', 'UpdateDepartment'],
+  ['EditSpecialists', 'DeleteSpecialists'], ['EditInstitutions', 'DeleteInstitutions'], ['EditDepartments', 'DeleteDepartments'],
 ];
 
 // These are the actual native forms, rather than synthetic request builders. No GET write caller needs migration.
@@ -21,38 +23,51 @@ for (const [jsp, action] of forms) {
     const source = read(`${jspRoot}${jsp}.jsp`);
     const matching = [...source.matchAll(/<form\b[^>]*>/gi)]
       .map(([form]) => form)
-      .filter((form) => form.includes(`/encounter/${action}"`));
+      .filter((form) => new RegExp(`/encounter/${action}["']`).test(form));
     assert.equal(matching.length, 1, `${jsp} must have exactly one native ${action} form`);
     assert.match(matching[0], /\bmethod\s*=\s*"post"/i);
   });
 }
 
-for (const [editor, parameter] of [['Specialists', 'specId'], ['Institutions', 'id'], ['Departments', 'id']]) {
+const configJavaRoot = 'src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/';
+const writePrivilege = /@RequiresPrivilege\(value\s*=\s*\{"_admin",\s*"_admin\.consult"\},\s*level\s*=\s*SecurityInfoManager\.WRITE\)/;
+for (const [editor, parameter, rowVar, editController, classLevelPrivilege] of [
+  ['Specialists', 'specId', 'specialist', 'ConsultationSpecialistController', true],
+  ['Institutions', 'id', 'institution', 'ConsultationInstitutionController', false],
+  ['Departments', 'id', 'department', 'ConsultationInstitutionController', false],
+]) {
   test(`the ${editor} editor keeps its native GET prefill link`, () => {
     const source = read(`${jspRoot}Edit${editor}.jsp`);
-    assert.ok(source.includes(`"/encounter/Edit${editor}?${parameter}="`));
-    assert.match(source, /<a\s+href="<%=\s*url\s*%>"/);
-    assert.match(source, /objectName="_admin,_admin\.consult"\s+rights="w"/);
+    assert.match(source, new RegExp(`<a\\s+href="\\$\\{carlos:forHtmlAttribute\\(${rowVar}\\.editUrl\\)\\}">`));
+    const assembler = read(`${configJavaRoot}CarlosConsultationConfigViewModelAssembler.java`);
+    assert.match(assembler, new RegExp(`LocalAddress\\.of\\(contextPath \\+ "/encounter/Edit${editor}"\\)\\s*\\.with\\("${parameter}",`));
+    const directory = read(`${configJavaRoot}ConsultationDirectoryController.java`);
+    assert.match(directory, new RegExp(`@GetMapping\\("/encounter/oscarConsultationRequest/config/ViewEdit${editor}"\\)\\s*${writePrivilege.source}`));
+    const controller = read(`${configJavaRoot}${editController}.java`);
+    if (classLevelPrivilege) {
+      assert.match(controller, new RegExp(`${writePrivilege.source}\\s*public class ${editController}\\b`));
+      assert.match(controller, new RegExp(`@GetMapping\\(path = "/encounter/Edit${editor}", params = "!delete"\\)`));
+    } else {
+      assert.match(controller, new RegExp(`@GetMapping\\(path = "/encounter/Edit${editor}", params = "!delete"\\)\\s*${writePrivilege.source}`));
+    }
   });
 }
 
-test('native configuration POSTs remain behind CSRFGuard before Struts execution', () => {
+test('native configuration POSTs remain behind CSRFGuard', () => {
   const webXml = read('src/main/webapp/WEB-INF/web.xml');
   const mappings = [...webXml.matchAll(/<filter-mapping>([\s\S]*?)<\/filter-mapping>/g)]
     .map(([, text]) => text);
   const csrf = mappings.findIndex((text) => /<filter-name>CSRFGuard<\/filter-name>/.test(text));
-  const execution = mappings.findIndex((text) => /<filter-name>struts2-execute<\/filter-name>/.test(text));
-  assert.ok(csrf >= 0 && execution > csrf);
+  assert.ok(csrf >= 0);
   assert.match(mappings[csrf], /<url-pattern>\/\*<\/url-pattern>/);
   assert.doesNotMatch(mappings[csrf], /<dispatcher>/, 'default REQUEST validation must still apply');
   const injection = mappings.find((text) => /<filter-name>CsrfGuardScriptInjectionFilter<\/filter-name>/.test(text));
   assert.match(injection, /<dispatcher>FORWARD<\/dispatcher>/);
 });
 
-test('configuration privilege refusals use the existing HTTP 403 Struts result', () => {
-  const routes = read('src/main/webapp/WEB-INF/classes/struts-encounter.xml');
-  assert.match(routes, /<exception-mapping\s+exception="java\.lang\.SecurityException"\s+result="securityError"\s*\/>/);
-  assert.match(routes, /<result\s+name="securityError">\/WEB-INF\/jsp\/error\/securityError\.jsp<\/result>/);
+test('configuration privilege refusals show the HTTP 403 page', () => {
+  const failures = read('src/main/java/io/github/carlos_emr/carlos/app/mvc/PageExceptionResolver.java');
+  assert.ok(failures.includes('/WEB-INF/jsp/error/securityError.jsp'));
   assert.match(read('src/main/webapp/WEB-INF/jsp/error/securityError.jsp'), /response\.setStatus\(jakarta\.servlet\.http\.HttpServletResponse\.SC_FORBIDDEN\)/);
 });
 

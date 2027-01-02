@@ -6,7 +6,7 @@
  *
  * User path: Schedule ▸ Search ▸ Master Record ▸ Billing History (popup) ▸ Edit
  * (billingONCorrection) ▸ bill-to ▸ Save; Correction ▸ Payments List (billingON3rdPayments)
- * ▸ partial then full payment ▸ view (viewPayment_ext); Billing History ▸ Print
+ * ▸ partial then full payment ▸ view (billingON3rdPaymentsView); Billing History ▸ Print
  * (ViewBillingON3rdInv) ▸ Print PDF (BillingInvoicePrint); Schedule ▸ Administration ▸
  * Billing ▸ Invoice Reports ▸ Bill Patient ▸ tick ▸ Print (BillingInvoiceListPrint);
  * Correction ▸ Payer (ViewOnSearch3rdBillAddr) ▸ Add/Edit Address (OnAddEdit3rdAddr) ▸
@@ -226,7 +226,7 @@ async function openInvoiceReport(s, { date, statusId, billingProvider, billingCo
     ({ page: admin } = await ui.clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel, #admin2').first(),
       { context: s.context, recorder: s.recorder, label: 'billing-administration', timeout: 20000 }));
   }
-  const link = admin.locator('a[rel$="/billing/CA/ON/ViewBillStatus"]').first();
+  const link = admin.locator('a[rel$="/billing/CA/ON/ViewBillingONStatus"]').first();
   await link.waitFor({ state: 'attached', timeout: 20000 });
   await revealAuditLink(admin, link, 20000);
   await link.click();
@@ -358,7 +358,7 @@ async function workflow(s) {
 
   /** Enter one payment row and press Save, accepting the success alert and reload. */
   async function pay(payments, amount) {
-    h.assert(await payments.locator('input[name="itemId0"]').inputValue() === itemId, 'The payment form is not for the owned item');
+    h.assert(await payments.locator('input[name="itemId"]').inputValue() === itemId, 'The payment form is not for the owned item');
     await payments.locator('#sel0').selectOption('payment');
     await payments.locator('#payment0').fill(amount);
     await payments.locator('#payment0').dispatchEvent('change');
@@ -368,7 +368,7 @@ async function workflow(s) {
     const dialogs = await h.withExpectedDialogs(payments, async () => {
       const reloaded = payments.waitForEvent('load', { timeout: 20000 });
       [response] = await Promise.all([
-        awaitResponse(context, PAYMENTS),
+        awaitResponse(context, PAYMENTS + 'Save'),
         payments.locator('#saveBtn').click(),
       ]);
       await reloaded;
@@ -398,9 +398,9 @@ async function workflow(s) {
 
   await s.step('GET against the payment save is refused and writes nothing', async () => {
     const before = sql.value(`SELECT COUNT(*) FROM billing_on_payment WHERE billing_no=${headerId}`);
-    const probe = await authenticatedProbe({context, config: s.config}, h.appUrl(s.config.baseUrl, PAYMENTS), {
-      params: { method: 'savePayment', billingNo: headerId, size: '1', itemId0: itemId, sel0: 'payment',
-        payment0: '1.00', discount0: '0.00', paymentType: '1', paymentDate: date },
+    const probe = await authenticatedProbe({context, config: s.config}, h.appUrl(s.config.baseUrl, PAYMENTS + 'Save'), {
+      params: { billingNo: headerId, itemId, sel: 'payment', payment: '1.00', discount: '0.00', paymentType: '1',
+        paymentDate: date },
       maxRedirects: 0,
     });
     h.assert(probe.status() === 405, `A GET payment save answered HTTP ${probe.status()}, not 405`);
@@ -432,9 +432,7 @@ async function workflow(s) {
       (SELECT COUNT(*) FROM billing_on_item_payment WHERE ch1_id=${headerId}),
       (SELECT COUNT(*) FROM billing_on_transaction WHERE ch1_id=${headerId}))`);
     const before = rowsNow();
-    // Today's link calls onViewPayment(id); develop PR #4479 makes it a real href to the same route, so match both.
-    const link = payments.locator(`a[href*="onViewPayment('${paymentId}')"], `
-      + `a[href*="method=viewPayment_ext"][href$="billPaymentId=${paymentId}"]`);
+    const link = payments.locator(`a[href*="onViewPayment('${paymentId}')"]`);
     h.assert(await link.count() === 1, 'The payments list offers no view link for the first payment');
     const view = await s.popup(payments, link, 'third-party-view-payment');
     await view.locator('text=View payment details').waitFor({ state: 'visible' });
@@ -532,7 +530,7 @@ async function workflow(s) {
     await chooser.selectOption(company);
     await Promise.all([
       search.waitForNavigation({ waitUntil: 'domcontentloaded' }),
-      search.locator('input[type="submit"][name="action"]').click(),
+      search.locator('input[type="submit"][value=" Edit "]').click(),
     ]);
     const form = search.locator('body');
     h.assert((await search.locator('th').first().innerText()).includes('You can edit the name'),
@@ -559,7 +557,7 @@ async function workflow(s) {
       search.waitForNavigation({ waitUntil: 'domcontentloaded' }),
       search.locator('form[name="titlesearch"] input[type="submit"][value="Search"]').click(),
     ]);
-    const hit = search.locator('tr[onclick*="typeInData1"]').filter({ hasText: 'Claims Desk' });
+    const hit = search.locator('tr[data-on-click="billing.thirdPartySearch.pick"]').filter({ hasText: 'Claims Desk' });
     h.assert(await hit.count() === 1, 'The bill-to search did not list exactly the owned address');
     await Promise.all([
       search.waitForEvent('close', { timeout: 10000 }),

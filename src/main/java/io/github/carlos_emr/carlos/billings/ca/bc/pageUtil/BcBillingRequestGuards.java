@@ -12,9 +12,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import java.io.IOException;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -28,7 +25,7 @@ final class BcBillingRequestGuards {
     }
 
     /**
-     * Refuses unavailable pages before an action or its JSP queries BC-only tables.
+     * Refuses unavailable pages before a controller or its JSP queries BC-only tables.
      * Only the deployment property selects the schema; request parameters cannot override it.
      */
     // billregion is a two-letter deployment code; case-insensitive matching preserves configured BC values.
@@ -40,13 +37,5 @@ final class BcBillingRequestGuards {
         }
         response.sendError(HttpServletResponse.SC_NOT_FOUND);
         return false;
-    }
-
-    /** Recheck the stored invoice's patient on each step, even after the correction was staged. */
-    static void requireCorrectionAccess(SecurityInfoManager security, LoggedInInfo actor,
-                                        BillingCorrectionSubmitService service, Integer invoice) {
-        Integer patient = invoice == null ? null : service.invoicePatient(invoice);
-        if (patient == null || patient <= 0) throw new SecurityException("Invoice unavailable");
-        PatientRecordAccess.require(security, actor, patient.toString(), "_billing", "w");
     }
 }

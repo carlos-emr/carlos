@@ -17,16 +17,15 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * The BC private receipt posts its "Billing To" fields and its note back on "Update Invoice", and
  * opens Receive Payment for one line of the receipt (issue #6938, W2B-D14-01).
  *
- * <p>After the Struts tag conversion the fields rendered without their stored values, so the
- * receipt printed an empty recipient and an update saved the empty values. Every Receive Payment
- * link also named the receipt's first bill, which the payment action refuses for a line saved
- * under another bill, and a private bill is saved one bill per service line.</p>
+ * <p>A field without its stored value would print an empty recipient, and an update would save the
+ * empty value. A Receive Payment link has to name the bill of its own line: a private bill is saved
+ * as one bill per service line, and the payment page refuses a line saved under another bill.</p>
  */
 @Tag("unit")
 @Tag("billing")
@@ -40,14 +39,14 @@ class BillReceiptJspRegressionTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"recipientName", "recipientAddress", "recipientCity", "recipientProvince",
-            "recipientPostal"})
-    void shouldRenderTheStoredValue_forEachBillingToField(String field) throws IOException {
+    @CsvSource({"recipientName, name", "recipientAddress, address", "recipientCity, city", "recipientProvince, province",
+            "recipientPostal, postal"})
+    void shouldRenderTheStoredValue_forEachBillingToField(String field, String stored) throws IOException {
         Matcher input = Pattern.compile("<input[^>]*\\bname=\"" + field + "\"[^>]*>", Pattern.DOTALL).matcher(page());
 
         assertThat(input.find()).as("the %s input", field).isTrue();
         assertThat(input.group())
-                .contains("value=\"${carlos:forHtmlAttribute(billingViewForm." + field + ")}\"");
+                .contains("value=\"${carlos:forHtmlAttribute(billView.recipient." + stored + ")}\"");
     }
 
     @Test
@@ -57,7 +56,7 @@ class BillReceiptJspRegressionTest {
 
         assertThat(notes.find()).as("the messageNotes textarea").isTrue();
         // A literal &nbsp; here was posted back as the note on every update.
-        assertThat(notes.group(1)).isEqualTo("<carlos:encode value=\"${billingViewForm.messageNotes}\"/>");
+        assertThat(notes.group(1)).isEqualTo("<carlos:encode value=\"${billView.note}\"/>");
     }
 
     @Test
@@ -65,17 +64,11 @@ class BillReceiptJspRegressionTest {
         String page = page();
         int link = page.indexOf("viewReceivePaymentAction?lineNo=");
         assertThat(link).as("the Receive Payment link").isNotNegative();
-        int billNoSource = page.lastIndexOf("<c:set var=\"__enc_1\">", link);
-        assertThat(billNoSource).as("the link's bill number").isNotNegative();
-
-        assertThat(page.substring(billNoSource, link))
-                .contains("bi.getBillingNo()")
-                .as("the receipt's first bill is only the fallback for a line without its own")
-                .containsPattern("bi\\.getBillingNo\\(\\)\\s*!=\\s*null\\s*\\?\\s*bi\\.getBillingNo\\(\\)\\s*:\\s*bean\\.getBillingNo\\(\\)");
-
-        int linkEnd = page.indexOf('\n', link);
+        int linkEnd = page.indexOf('>', link);
         assertThat(page.substring(link, linkEnd))
-                .as("the link passes that value, not another bill number")
-                .contains("billNo=<carlos:encode value='${__enc_1}'");
+                .as("the link passes each line's own claim and invoice number")
+                .contains("lineNo=${carlos:forUriComponent(line.claimNo)}")
+                .contains("billNo=${carlos:forUriComponent(line.invoiceNo)}")
+                .contains("data-on-click=\"open-window\"");
     }
 }

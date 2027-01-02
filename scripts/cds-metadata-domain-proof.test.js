@@ -47,7 +47,7 @@ test('execution completion requires independently committed units, native patien
 test('metadata pages bind exact cursor and immutable diagnostic identities while permitting resolution',async()=>{
  const page={section:'diagnostics',afterKey:'',afterId:0,limit:50,rows:[{id:1,code:'SOURCE_WARNING',blocking:true,resolved:false}],nextCursor:1};
  const frame={locator(){return{async evaluateAll(){return[['1','SOURCE_WARNING / PREFLIGHT','protected detail','RESOLVED']];}};}};
- const read=async()=>({status:200,body:{ok:true,rows:[{...page.rows[0],resolved:true}],nextCursor:1}});
+ const read=async(_frame,route)=>{assert.equal(route,'cdsImportListDiagnostics');return{status:200,body:{ok:true,rows:[{...page.rows[0],resolved:true}],nextCursor:1}};};
  await verifyMetadataPage({runId:id,page},frame,read);
  await assert.rejects(verifyMetadataPage({runId:id,page},frame,async()=>({status:200,body:{ok:true,rows:[{...page.rows[0],id:2}],nextCursor:2}})),/page identities differ/);
  await assert.rejects(verifyMetadataPage({runId:id,page},frame,async()=>({status:200,body:{ok:true,rows:[page.rows[0]],nextCursor:2}})),/cursor differs/);
@@ -56,7 +56,7 @@ test('chunk pages require exact journal hashes and represented verified prefix w
  const row={index:0,offset:0,bytes:65536,sha256:'a'.repeat(64)};
  const page={section:'chunks',afterKey:'',afterId:0,limit:50,rows:[row],nextCursor:null};
  const frame={locator(){return{async evaluate(){return 65536;}};}};
- await verifyMetadataPage({uploadId:id,page},frame,async()=>({status:200,body:{ok:true,rows:[row]}}));
+ await verifyMetadataPage({uploadId:id,page},frame,async(_frame,route)=>{assert.equal(route,'cdsUploadListChunks');return{status:200,body:{ok:true,rows:[row]}};});
  await assert.rejects(verifyMetadataPage({uploadId:id,page},frame,async()=>({status:200,body:{ok:true,rows:[{...row,sha256:'b'.repeat(64)}]}})),/Immutable bounded-page content changed/);
 });
 
@@ -88,7 +88,7 @@ function liveUploadPageFixture() {
   }
  };
  const readApi=async(_frame,route,params)=>{
-  assert.equal(route,'cdsImportStatus');assert.deepEqual(params,{section:'uploads',limit:50,afterKey:''});
+  assert.equal(route,'cdsUploadList');assert.deepEqual(params,{limit:50,afterKey:''});
   const rows=pageRows();return{status:200,body:{ok:true,rows,nextCursor:rows.at(-1)?.id ?? null}};
  };
  const receipt=()=>{const rows=pageRows();return{owner,uploadIds:rows.map(value=>value.id),

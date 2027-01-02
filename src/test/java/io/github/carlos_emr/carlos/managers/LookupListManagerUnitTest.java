@@ -198,6 +198,46 @@ class LookupListManagerUnitTest extends CarlosUnitTestBase {
     }
 
     // -----------------------------------------------------------------------
+    // addLookupListItem (list, label)
+    // -----------------------------------------------------------------------
+
+    @Nested
+    @DisplayName("addLookupListItem to a list")
+    class AddItemToList {
+
+        private LookupListItem add() {
+            when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+            return manager.addLookupListItem(loggedInInfo, 9, "N & <role>");
+        }
+
+        @Test
+        @DisplayName("should store the text as an active entry of its own")
+        void shouldStoreAnActiveEntry_withAValueOfItsOwn() {
+            LookupListItem item = add();
+
+            verify(mockLookupListItemDao).persist(item);
+            assertThat(item.getLookupListId()).isEqualTo(9);
+            assertThat(item.getLabel()).isEqualTo("N & <role>");
+            assertThat(item.isActive()).isTrue();
+            assertThat(item.getDisplayOrder()).isEqualTo(1);
+            assertThat(item.getCreatedBy()).isEqualTo("999998");
+            assertThat(java.util.UUID.fromString(item.getValue())).hasToString(item.getValue());
+        }
+
+        @Test
+        @DisplayName("should put the entry behind the last one")
+        void shouldPutTheEntryLast_whenTheListHasEntries() {
+            LookupListItem first = new LookupListItem();
+            first.setDisplayOrder(3);
+            LookupListItem last = new LookupListItem();
+            last.setDisplayOrder(8);
+            when(mockLookupListItemDao.findActiveByLookupListId(9)).thenReturn(List.of(first, last));
+
+            assertThat(add().getDisplayOrder()).isEqualTo(9);
+        }
+    }
+
+    // -----------------------------------------------------------------------
     // findLookupListItemsByLookupListId
     // -----------------------------------------------------------------------
 

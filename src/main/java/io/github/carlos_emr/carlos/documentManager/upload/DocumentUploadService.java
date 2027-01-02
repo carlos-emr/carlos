@@ -26,9 +26,6 @@ package io.github.carlos_emr.carlos.documentManager.upload;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
-import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
-import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
@@ -53,105 +50,62 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Clean-room service handling multipart document intake (standard pending documents
- * and incoming-folder PDFs) and authenticated provider upload preference persistence.
+ * and incoming-folder PDFs).
  *
  * @since 2026-12-19
  */
 @Service
 public class DocumentUploadService {
 
-    /** Exact allowlist of incoming document subfolders. */
-    public static final Set<String> ALLOWED_INCOMING_FOLDERS = Set.of("Fax", "Mail", "File", "Refile");
+    /** In the session: number of the queue that took the last upload. The document uploader opens with it. */
+    public static final String PREFERRED_QUEUE = "preferredQueue";
 
-    /** Exact allowlist of document upload destinations. */
-    public static final Set<String> ALLOWED_DESTINATIONS =
-            Set.of(UserProperty.PENDINGDOCS, UserProperty.INCOMINGDOCS);
-
-    private static final String PREFERRED_QUEUE_ATTR = "preferredQueue";
     private static final String PDF_SUFFIX = ".pdf";
     private static final String PDF_CONTENT_TYPE = "application/pdf";
-    private static final String LAB_TYPE_DOC = "DOC";
+    private static final String DEFAULT_CONTENT_TYPE = "application/octet-stream";
+    private static final byte[] PDF_HEADER = {'%', 'P', 'D', 'F', '-'};
+    private static final int MAX_SOURCE_LENGTH = 60;
+    private static final int MAX_CONTENT_TYPE_LENGTH = 255;
     private static final Pattern SIGNED_INTEGER_PATTERN = Pattern.compile("^-?\\d+$");
+    private static final Pattern SAFE_CONTENT_TYPE = Pattern.compile(
+            "^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$");
+    private static final Set<String> DANGEROUS_CONTENT_TYPES = Set.of(
+            "text/html",
+            "application/xhtml+xml",
+            "image/svg+xml",
+            "text/xml",
+            "application/xml",
+            "text/javascript",
+            "application/javascript",
+            "application/x-javascript",
+            "application/ecmascript",
+            "text/ecmascript");
     private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
     private static final Pattern DISALLOWED_INCOMING_CHARS = Pattern.compile("[^\\p{L}\\p{M}\\p{N}._-]");
 
     private static final Logger logger = MiscUtils.getLogger();
 
     private final SecurityInfoManager securityInfoManager;
-    private final UserPropertyDAO userPropertyDao;
-    private final ProviderInboxRoutingDao providerInboxRoutingDao;
-    private final QueueDocumentLinkDao queueDocumentLinkDao;
+    private final UploadedDocumentPersister documents;
     private final ProgramManager2 programManager2;
 
-    /**
-     * Creates the service with Spring-injected collaborators.
-     *
-     * @param securityInfoManager security privilege checker
-     * @param userPropertyDao provider preference repository
-     * @param providerInboxRoutingDao provider inbox routing repository
-     * @param queueDocumentLinkDao queue-to-document link repository
-     * @param programManager2 program domain manager
-     */
-    @Autowired
-    public DocumentUploadService(
-            SecurityInfoManager securityInfoManager,
-            UserPropertyDAO userPropertyDao,
-            ProviderInboxRoutingDao providerInboxRoutingDao,
-            QueueDocumentLinkDao queueDocumentLinkDao,
+    public DocumentUploadService(SecurityInfoManager securityInfoManager, UploadedDocumentPersister documents,
             ProgramManager2 programManager2) {
         this.securityInfoManager = securityInfoManager;
-        this.userPropertyDao = userPropertyDao;
-        this.providerInboxRoutingDao = providerInboxRoutingDao;
-        this.queueDocumentLinkDao = queueDocumentLinkDao;
+        this.documents = documents;
         this.programManager2 = programManager2;
-    }
-
-    /**
-     * Persists the authenticated provider's upload destination when valid and changed.
-     *
-     * @param loggedInInfo authenticated session context
-     * @param destination target destination value
-     * @return {@code true} when accepted; {@code false} when destination or provider is invalid
-     */
-    public boolean saveUploadDestination(LoggedInInfo loggedInInfo, String destination) {
-        if (loggedInInfo == null || destination == null || !ALLOWED_DESTINATIONS.contains(destination)) {
-            return false;
-        }
-        String providerNo = loggedInInfo.getLoggedInProviderNo();
-        if (providerNo == null || providerNo.isBlank()) {
-            return false;
-        }
-        saveUserPropertyIfChanged(providerNo, UserProperty.UPLOAD_DOCUMENT_DESTINATION, destination);
-        return true;
-    }
-
-    /**
-     * Persists the authenticated provider's incoming document folder when valid and changed.
-     *
-     * @param loggedInInfo authenticated session context
-     * @param destFolder target incoming folder name
-     * @return {@code true} when accepted; {@code false} when folder or provider is invalid
-     */
-    public boolean saveIncomingDocumentFolder(LoggedInInfo loggedInInfo, String destFolder) {
-        if (loggedInInfo == null || destFolder == null || !ALLOWED_INCOMING_FOLDERS.contains(destFolder)) {
-            return false;
-        }
-        String providerNo = loggedInInfo.getLoggedInProviderNo();
-        if (providerNo == null || providerNo.isBlank()) {
-            return false;
-        }
-        saveUserPropertyIfChanged(providerNo, UserProperty.UPLOAD_INCOMING_DOCUMENT_FOLDER, destFolder);
-        return true;
     }
 
     /**
@@ -166,18 +120,10 @@ public class DocumentUploadService {
             return new DocumentUploadOutcome.Rejected(bundle.getString("dms.error.uploadError"));
         }
 
-        File validatedTemp;
-        try {
-            validatedTemp = PathValidationUtils.validateUpload(command.uploadedFile());
-        } catch (SecurityException ex) {
-            logger.warn("Rejected upload temporary file outside approved location");
-            return new DocumentUploadOutcome.Rejected(bundle.getString("dms.error.uploadError"));
-        }
-
         if (UserProperty.INCOMINGDOCS.equals(command.destination())) {
-            return storeIncomingDocument(command, validatedTemp, bundle);
+            return storeIncomingDocument(command, bundle);
         }
-        return storeStandardDocument(command, validatedTemp, bundle);
+        return storeStandardDocument(command, bundle);
     }
 
     /**
@@ -212,11 +158,11 @@ public class DocumentUploadService {
             justification = "Target folder is resolved by IncomingDocUtil.getAndCreateIncomingDocumentFilePath "
                     + "against INCOMINGDOCUMENT_DIR and child filename is validated via PathValidationUtils")
     private DocumentUploadOutcome storeIncomingDocument(
-            DocumentUploadCommand command, File validatedTemp, ResourceBundle bundle) {
+            DocumentUploadCommand command, ResourceBundle bundle) {
         String cleanFilename;
         try {
-            cleanFilename = sanitizeIncomingFilename(command.originalFilename());
-        } catch (FileValidationException ex) {
+            cleanFilename = sanitizeIncomingFilename(command.uploadedFile().getOriginalFilename());
+        } catch (FileValidationException _) {
             return new DocumentUploadOutcome.Rejected(bundle.getString("dms.error.invalidFilename"));
         }
 
@@ -224,14 +170,7 @@ public class DocumentUploadService {
             return new DocumentUploadOutcome.Rejected(bundle.getString("dms.documentUpload.onlyPdf"));
         }
 
-        long fileSize;
-        try {
-            fileSize = Files.size(validatedTemp.toPath());
-        } catch (IOException ex) {
-            logger.error("Failed reading uploaded incoming file size: {}", LogSafe.exceptionTrace(ex));
-            return new DocumentUploadOutcome.Rejected(bundle.getString("dms.addDocument.errorNoWrite"));
-        }
-        if (fileSize <= 0L) {
+        if (command.uploadedFile().isEmpty()) {
             return new DocumentUploadOutcome.Rejected(bundle.getString("dms.addDocument.errorZeroSize"));
         }
 
@@ -239,14 +178,18 @@ public class DocumentUploadService {
         try {
             IncomingDocumentCapacityResponse.requireQueueAccess(
                     securityInfoManager, command.loggedInInfo(), trimmedQueue);
-        } catch (SecurityException ex) {
+        } catch (SecurityException _) {
             logger.warn("Incoming document upload denied by queue authorization");
             return new DocumentUploadOutcome.Forbidden(bundle.getString("dms.error.queueAccessDenied"));
         }
 
         String destFolder = command.destFolder();
-        if (destFolder == null || !ALLOWED_INCOMING_FOLDERS.contains(destFolder)) {
+        if (!DocumentUploadPreferencesService.isIncomingFolder(destFolder)) {
             return new DocumentUploadOutcome.Rejected(bundle.getString("dms.error.uploadError"));
+        }
+
+        if (!hasPdfHeader(command.uploadedFile())) {
+            return new DocumentUploadOutcome.Rejected(bundle.getString("dms.documentUpload.onlyPdf"));
         }
 
         File incomingRoot;
@@ -263,7 +206,7 @@ public class DocumentUploadService {
             String dirPath = IncomingDocUtil.getAndCreateIncomingDocumentFilePath(trimmedQueue, destFolder);
             File targetDir = PathValidationUtils.validateExistingPath(new File(dirPath), incomingRoot);
             targetFile = PathValidationUtils.validateGeneratedChildPath(cleanFilename, targetDir);
-        } catch (SecurityException ex) {
+        } catch (SecurityException _) {
             logger.warn("Incoming document target path denied");
             return new DocumentUploadOutcome.Forbidden(bundle.getString("dms.addDocument.errorNoWrite"));
         } catch (RuntimeException ex) {
@@ -273,8 +216,8 @@ public class DocumentUploadService {
 
         long bytesWritten;
         try {
-            bytesWritten = writeExclusiveCopy(validatedTemp.toPath(), targetFile.toPath());
-        } catch (FileAlreadyExistsException ex) {
+            bytesWritten = writeNewFile(command.uploadedFile(), targetFile.toPath());
+        } catch (FileAlreadyExistsException _) {
             logger.warn("Incoming document upload rejected due to existing filename");
             return new DocumentUploadOutcome.Rejected(
                     cleanFilename + " " + bundle.getString("dms.documentUpload.alreadyExists"));
@@ -288,44 +231,49 @@ public class DocumentUploadService {
     }
 
     private DocumentUploadOutcome storeStandardDocument(
-            DocumentUploadCommand command, File validatedTemp, ResourceBundle bundle) {
+            DocumentUploadCommand command, ResourceBundle bundle) {
         String validatedFileName;
         try {
-            validatedFileName = PathValidationUtils.validateFileName(command.originalFilename());
-        } catch (FileValidationException ex) {
+            validatedFileName = PathValidationUtils.validateFileName(command.uploadedFile().getOriginalFilename());
+        } catch (FileValidationException _) {
             return new DocumentUploadOutcome.Rejected(bundle.getString("dms.error.invalidFilename"));
         }
 
         // Pre-write queue validation & authorization BEFORE writing any bytes to DOCUMENT_DIR.
         Integer validatedQueueId = null;
         String trimmedQueue = command.queueId() == null ? "" : command.queueId().trim();
-        if (!trimmedQueue.isEmpty() && !"-1".equals(trimmedQueue) && SIGNED_INTEGER_PATTERN.matcher(trimmedQueue).matches()) {
-            if (!IncomingDocumentCapacityResponse.positiveId(trimmedQueue)) {
+        if (!trimmedQueue.isEmpty() && !"-1".equals(trimmedQueue)) {
+            if (!SIGNED_INTEGER_PATTERN.matcher(trimmedQueue).matches()
+                    || !IncomingDocumentCapacityResponse.positiveId(trimmedQueue)) {
                 return new DocumentUploadOutcome.Rejected(bundle.getString("dms.error.uploadError"));
             }
             try {
                 IncomingDocumentCapacityResponse.requireQueueAccess(
                         securityInfoManager, command.loggedInInfo(), trimmedQueue);
-            } catch (SecurityException ex) {
+            } catch (SecurityException _) {
                 logger.warn("Standard document upload denied by queue authorization");
                 return new DocumentUploadOutcome.Forbidden(bundle.getString("dms.error.queueAccessDenied"));
             }
             validatedQueueId = Integer.valueOf(trimmedQueue);
         }
 
-        long fileSize;
-        try {
-            fileSize = Files.size(validatedTemp.toPath());
-        } catch (IOException ex) {
-            logger.error("Failed reading uploaded file size: {}", LogSafe.exceptionTrace(ex));
-            return new DocumentUploadOutcome.Rejected(bundle.getString("dms.addDocument.errorNoWrite"));
-        }
-        if (fileSize <= 0L) {
+        if (command.uploadedFile().isEmpty()) {
             return new DocumentUploadOutcome.Rejected(bundle.getString("dms.addDocument.errorZeroSize"));
         }
 
+        boolean isPdf = validatedFileName.toLowerCase(Locale.ROOT).endsWith(PDF_SUFFIX);
+        String normalizedContentType = isPdf
+                ? PDF_CONTENT_TYPE
+                : normalizeContentType(command.uploadedFile().getContentType());
+        if (isPdf && !hasPdfHeader(command.uploadedFile())) {
+            return new DocumentUploadOutcome.Rejected(bundle.getString("dms.error.uploadError"));
+        }
+        if (!isPdf && PDF_CONTENT_TYPE.equals(normalizedContentType) && !hasPdfHeader(command.uploadedFile())) {
+            normalizedContentType = DEFAULT_CONTENT_TYPE;
+        }
+
         String providerUser = command.loggedInInfo().getLoggedInProviderNo();
-        String safeSource = command.source() == null ? "" : command.source();
+        String safeSource = boundSource(command.source());
         EDoc newDoc = new EDoc(
                 "",
                 "",
@@ -344,12 +292,7 @@ public class DocumentUploadService {
         newDoc.setDocPublic("0");
         assignActiveProgram(newDoc, command.loggedInInfo());
 
-        boolean isPdf = validatedFileName.toLowerCase(Locale.ROOT).endsWith(PDF_SUFFIX);
-        if (isPdf) {
-            newDoc.setContentType(PDF_CONTENT_TYPE);
-        } else if (command.contentType() != null && !command.contentType().isBlank()) {
-            newDoc.setContentType(command.contentType());
-        }
+        newDoc.setContentType(normalizedContentType);
 
         File documentDir;
         File targetFile;
@@ -357,7 +300,7 @@ public class DocumentUploadService {
             documentDir = PathValidationUtils.validateConfiguredDirectory(
                     CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"), "DOCUMENT_DIR");
             targetFile = PathValidationUtils.validatePath(newDoc.getFileName(), documentDir);
-        } catch (SecurityException ex) {
+        } catch (SecurityException _) {
             logger.warn("Document storage path validation denied");
             return new DocumentUploadOutcome.Forbidden(bundle.getString("dms.addDocument.errorNoWrite"));
         } catch (RuntimeException ex) {
@@ -367,8 +310,8 @@ public class DocumentUploadService {
 
         long bytesWritten;
         try {
-            bytesWritten = writeExclusiveCopy(validatedTemp.toPath(), targetFile.toPath());
-        } catch (FileAlreadyExistsException ex) {
+            bytesWritten = writeNewFile(command.uploadedFile(), targetFile.toPath());
+        } catch (FileAlreadyExistsException _) {
             // PHI-safe constant warning: never log filename, path, or exception message.
             logger.warn("Document upload rejected due to filename collision in document store");
             return new DocumentUploadOutcome.Rejected(bundle.getString("dms.addDocument.errorDuplicate"));
@@ -382,18 +325,12 @@ public class DocumentUploadService {
             newDoc.setNumberOfPages(EDocUtil.getPDFPageCount(newDoc.getFileName()));
         }
 
-        String docNo;
+        int docNo;
         try {
-            docNo = EDocUtil.addDocumentSQL(newDoc);
+            docNo = documents.store(newDoc);
         } catch (RuntimeException ex) {
             removeOrphanedFile(targetFile.toPath());
             logger.error("Failed persisting uploaded document metadata: {}", LogSafe.exceptionTrace(ex));
-            return new DocumentUploadOutcome.Rejected(bundle.getString("dms.addDocument.errorNoWrite"));
-        }
-
-        if (docNo == null || docNo.isBlank()) {
-            removeOrphanedFile(targetFile.toPath());
-            logger.error("Document metadata persistence returned no document identifier");
             return new DocumentUploadOutcome.Rejected(bundle.getString("dms.addDocument.errorNoWrite"));
         }
 
@@ -406,55 +343,37 @@ public class DocumentUploadService {
     }
 
     private boolean runPostSaveFollowUp(
-            DocumentUploadCommand command, String providerUser, String docNo, Integer validatedQueueId) {
+            DocumentUploadCommand command, String providerUser, int docNo, Integer validatedQueueId) {
         try {
-            LogAction.addLog(providerUser, LogConst.ADD, LogConst.CON_DOCUMENT, docNo, command.remoteAddr());
+            LogAction.addLog(providerUser, LogConst.ADD, LogConst.CON_DOCUMENT, String.valueOf(docNo), command.remoteAddr());
         } catch (Exception auditEx) {
             logger.warn("Audit logging failed for uploaded document {}: {}", docNo, LogSafe.exceptionTrace(auditEx));
         }
         try {
-            int numericDocNo = Integer.parseInt(docNo);
-            if (command.providerNo() != null && !command.providerNo().isBlank() && providerInboxRoutingDao != null) {
-                providerInboxRoutingDao.addToProviderInbox(command.providerNo().trim(), numericDocNo, LAB_TYPE_DOC);
-            }
-            if (validatedQueueId != null) {
-                if (queueDocumentLinkDao != null) {
-                    queueDocumentLinkDao.addActiveQueueDocumentLink(validatedQueueId, numericDocNo);
-                }
-                if (command.session() != null) {
-                    command.session().setAttribute(PREFERRED_QUEUE_ATTR, String.valueOf(validatedQueueId));
-                }
-            } else if (command.session() != null) {
-                command.session().removeAttribute(PREFERRED_QUEUE_ATTR);
-            }
-            return true;
-        } catch (Exception routingEx) {
+            documents.route(docNo, StringUtils.trimToNull(command.providerNo()), validatedQueueId);
+        } catch (RuntimeException routingEx) {
             logger.error("Post-save routing failed for document {}: {}", docNo, LogSafe.exceptionTrace(routingEx));
             return false;
+        }
+        rememberQueue(command.session(), validatedQueueId);
+        return true;
+    }
+
+    private static void rememberQueue(HttpSession session, Integer queueId) {
+        if (session == null) {
+            return;
+        }
+        if (queueId == null) {
+            session.removeAttribute(PREFERRED_QUEUE);
+        } else {
+            session.setAttribute(PREFERRED_QUEUE, String.valueOf(queueId));
         }
     }
 
     private void assignActiveProgram(EDoc newDoc, LoggedInInfo loggedInInfo) {
-        if (programManager2 == null) {
-            return;
-        }
         ProgramProvider currentProgram = programManager2.getCurrentProgramInDomain(loggedInInfo);
         if (currentProgram != null && currentProgram.getProgramId() != null) {
             newDoc.setProgramId(currentProgram.getProgramId().intValue());
-        }
-    }
-
-    private void saveUserPropertyIfChanged(String providerNo, String propertyName, String newValue) {
-        UserProperty existing = userPropertyDao.getProp(providerNo, propertyName);
-        if (existing == null) {
-            UserProperty prop = new UserProperty();
-            prop.setProviderNo(providerNo);
-            prop.setName(propertyName);
-            prop.setValue(newValue);
-            userPropertyDao.saveProp(prop);
-        } else if (!newValue.equals(existing.getValue())) {
-            existing.setValue(newValue);
-            userPropertyDao.saveProp(existing);
         }
     }
 
@@ -463,17 +382,25 @@ public class DocumentUploadService {
             return;
         }
         if (IncomingDocumentCapacityResponse.positiveId(trimmedQueue)) {
-            session.setAttribute(PREFERRED_QUEUE_ATTR, trimmedQueue);
+            session.setAttribute(PREFERRED_QUEUE, trimmedQueue);
         } else {
             logger.warn("Skipped updating preferredQueue session attribute for non-positive queue parameter");
         }
     }
 
-    private long writeExclusiveCopy(Path sourcePath, Path destinationPath) throws IOException {
-        try (InputStream in = Files.newInputStream(sourcePath);
-                OutputStream out = Files.newOutputStream(
-                        destinationPath, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
-            return in.transferTo(out);
+    /**
+     * Never overwrites a file. After a failure the part that was written is gone: in the folder of incoming documents
+     * it would look like a document, and the next attempt would find the name taken.
+     */
+    private long writeNewFile(MultipartFile source, Path target) throws IOException {
+        try (InputStream in = source.getInputStream()) {
+            OutputStream out = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+            try (out) {
+                return in.transferTo(out);
+            } catch (IOException failure) {
+                removeOrphanedFile(target);
+                throw failure;
+            }
         }
     }
 
@@ -481,8 +408,49 @@ public class DocumentUploadService {
         try {
             Files.deleteIfExists(path);
         } catch (IOException cleanupEx) {
-            logger.warn("Could not remove orphaned uploaded file after database failure");
+            logger.warn("Could not remove the file of a failed upload: {}", LogSafe.exceptionTrace(cleanupEx));
         }
+    }
+
+    private static boolean hasPdfHeader(MultipartFile file) {
+        try (InputStream in = file.getInputStream()) {
+            byte[] header = in.readNBytes(PDF_HEADER.length);
+            return Arrays.equals(header, PDF_HEADER);
+        } catch (IOException ex) {
+            logger.warn("Failed reading uploaded file header for PDF validation: {}", LogSafe.exceptionTrace(ex));
+            return false;
+        }
+    }
+
+    private static String boundSource(String rawSource) {
+        if (rawSource == null) {
+            return "";
+        }
+        String trimmed = rawSource.trim();
+        if (trimmed.codePointCount(0, trimmed.length()) <= MAX_SOURCE_LENGTH) {
+            return trimmed;
+        }
+        return trimmed.substring(0, trimmed.offsetByCodePoints(0, MAX_SOURCE_LENGTH));
+    }
+
+    private static String normalizeContentType(String rawContentType) {
+        if (rawContentType == null || rawContentType.isBlank()) {
+            return DEFAULT_CONTENT_TYPE;
+        }
+        String trimmed = rawContentType.trim();
+        if (trimmed.indexOf('\r') >= 0 || trimmed.indexOf('\n') >= 0) {
+            return DEFAULT_CONTENT_TYPE;
+        }
+        int semicolon = trimmed.indexOf(';');
+        String mediaType = (semicolon >= 0 ? trimmed.substring(0, semicolon) : trimmed)
+                .trim().toLowerCase(Locale.ROOT);
+        if (mediaType.length() > MAX_CONTENT_TYPE_LENGTH
+                || !SAFE_CONTENT_TYPE.matcher(mediaType).matches()
+                || DANGEROUS_CONTENT_TYPES.contains(mediaType)
+                || mediaType.endsWith("+xml")) {
+            return DEFAULT_CONTENT_TYPE;
+        }
+        return mediaType;
     }
 
     private ResourceBundle resolveBundle(Locale locale) {

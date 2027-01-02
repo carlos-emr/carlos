@@ -27,58 +27,28 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
-
-<%@ page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.MyGroupDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.MyGroup" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ReportProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.ReportProvider" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin.reporting" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin.reporting");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%
-    MyGroupDao myGroupDao = SpringUtils.getBean(MyGroupDao.class);
-    ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-    ReportProviderDao reportProviderDao = SpringUtils.getBean(ReportProviderDao.class);
-%>
-<%
-
-    GregorianCalendar now = new GregorianCalendar();
-    int curYear = now.get(Calendar.YEAR);
-    int curMonth = (now.get(Calendar.MONTH) + 1);
-    int curDay = now.get(Calendar.DAY_OF_MONTH);
-
-    String nowDate = String.valueOf(curYear) + "-" + String.valueOf(curMonth) + "-" + String.valueOf(curDay);
-    int dob_yy = 0, dob_dd = 0, dob_mm = 0, age = 0;
-    String demo_no = "", demo_sex = "", provider_no = "", roster = "", patient_status = "", status = "";
-    String demographic_dob = "1800";
-    String action = request.getParameter("action");
-    String last_name = "", first_name = "", mygroup = "";
-%>
+<%--
+    manageProvider.jsp
+    Purpose: Lists provider group memberships so authorized users can select providers
+             for a report action and submit the updated list to DbManageProvider.
+    Data (from ReportProvidersController):
+    - page (ReportProviderListViewModel): action, headingAction, and checklist rows.
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<html>
+<fmt:message key="oscarReport.manageProvider.btnSubmit" var="submitLabel"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
         <title><fmt:message key="oscarReport.manageProvider.title"/></title>
     </head>
@@ -92,9 +62,9 @@
                     <path d="M7 14s-1 0-1-1 1-4 5-4 5 3 5 4-1 1-1 1zm4-6a3 3 0 1 0 0-6 3 3 0 0 0 0 6m-5.784 6A2.24 2.24 0 0 1 5 13c0-1.355.68-2.75 1.936-3.72A6.3 6.3 0 0 0 5 9c-4 0-5 3-5 4s1 1 1 1zM4.5 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5"/>
                 </svg>
                 &nbsp;<fmt:message key="oscarReport.manageProvider.msgManageProvider"/>
-                <span class="text-info"><carlos:encode value='<%= action != null ? action.toUpperCase() : "" %>' context="html"/></span>
+                <span class="text-info">${carlos:forHtmlContent(page.headingAction)}</span>
             </h4>
-            </div>
+        </div>
 
         <form name="form1" action="DbManageProvider" method="post">
             <table class="table table-hover table-sm table-striped">
@@ -106,46 +76,25 @@
                 </tr>
                 </thead>
                 <tbody>
-                <%
-                    int count1 = 0;
-
-                    for (String myGroup : myGroupDao.getGroups()) {
-                        for (MyGroup mg : myGroupDao.getGroupByGroupNo(myGroup)) {
-                            Provider p = providerDao.getProvider(mg.getId().getProviderNo());
-                            status = "";
-                            if (p != null) {
-                                for (ReportProvider rp : reportProviderDao.findByProviderNoTeamAndAction(p.getProviderNo(), mg.getId().getMyGroupNo(), action)) {
-                                    status = rp.getStatus();
-                                }
-                            } else {
-                                continue;
-                            }
-
-                %>
-                <tr>
-                    <td><carlos:encode value='<%= mg.getId().getMyGroupNo() %>' context="html"/></td>
-                    <td><carlos:encode value='<%= p.getLastName() + ", " + p.getFirstName() %>' context="html"/></td>
-                    <td>
-                        <input type="checkbox"
-                               name="provider<%=count1%>"
-                               value="<carlos:encode value='<%= p.getProviderNo() + "|" + mg.getId().getMyGroupNo() %>' context="htmlAttribute"/>"
-                                <%=status.equals("A")?"checked":""%>>
-                    </td>
-                </tr>
-                <%
-                            count1 = count1 + 1;
-                        }
-
-                    }
-
-                %>
+                <c:forEach var="row" items="${page.rows}">
+                    <tr>
+                        <td>${carlos:forHtmlContent(row.team)}</td>
+                        <td>${carlos:forHtmlContent(row.providerName)}</td>
+                        <td>
+                            <input type="checkbox"
+                                   name="provider"
+                                   value="${carlos:forHtmlAttribute(row.checkboxValue)}"
+                                   <c:if test="${row.checked}">checked</c:if>>
+                        </td>
+                    </tr>
+                </c:forEach>
                 </tbody>
             </table>
 
-            <input type="hidden" name="submit" value="Submit">
-            <input type="hidden" name="action" value="<carlos:encode value='<%= action != null ? action : "" %>' context="htmlAttribute"/>">
-            <input type="hidden" name="count" value="<%=count1%>">
-            <input class="btn btn-sm btn-primary" type="submit" value="<fmt:message key="oscarReport.manageProvider.btnSubmit"/>">
+            <%-- A browser sends nothing for a box without a tick. This field says that the list was sent. --%>
+            <input type="hidden" name="provider" value="">
+            <input type="hidden" name="action" value="${carlos:forHtmlAttribute(page.action)}">
+            <input class="btn btn-sm btn-primary" type="submit" value="${carlos:forHtmlAttribute(submitLabel)}">
         </form>
 
     </div>

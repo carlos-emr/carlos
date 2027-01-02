@@ -90,7 +90,7 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
     private static SecurityRecordUpdateCommand form(String version, int expireSet, boolean forceReset,
                                                     String password, String pin) {
         return new SecurityRecordUpdateCommand(SECURITY_NO, "pwlogin", "700123", expireSet, "2100-01-01",
-                true, "1", "1", password, pin, forceReset, false, version);
+                true, 1, 1, password, pin, forceReset, false, version);
     }
 
     /** Another administrator's save between rendering and posting: Force password reset turned on. */
@@ -281,12 +281,12 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
         // Username rename revokes
         SecurityRecordUpdateCommand rename = new SecurityRecordUpdateCommand(
                 SECURITY_NO, "renamedlogin", "700123", 0, "2100-01-01",
-                true, "1", "1", UNCHANGED, "****", false, false, null);
+                true, 1, 1, UNCHANGED, "****", false, false, null);
         assertThat(service.update(clinicAdmin, rename).revokesAccess()).isTrue();
         // Provider re-pointing revokes and reports previous providerNo
         SecurityRecordUpdateCommand repoint = new SecurityRecordUpdateCommand(
                 SECURITY_NO, "renamedlogin", "700999", 0, "2100-01-01",
-                true, "1", "1", UNCHANGED, "****", false, false, null);
+                true, 1, 1, UNCHANGED, "****", false, false, null);
         SecurityRecordUpdateService.UpdateResult repointResult = service.update(clinicAdmin, repoint);
         assertThat(repointResult.revokesAccess()).isTrue();
         assertThat(repointResult.providerNoBefore()).isEqualTo("700123");
@@ -311,7 +311,7 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
     void shouldNotFlagRevocation_whenOnlyFutureExpiryOrLockFlagsChange() {
         SecurityRecordUpdateCommand nonRevoking = new SecurityRecordUpdateCommand(
                 SECURITY_NO, "pwlogin", "700123", 1, "2100-06-01",
-                true, "0", "0", UNCHANGED, "****", false, false, null);
+                true, 0, 0, UNCHANGED, "****", false, false, null);
 
         SecurityRecordUpdateService.UpdateResult result = service.update(clinicAdmin, nonRevoking);
 
@@ -327,7 +327,7 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
         when(targetValidator.isSuperAdmin(delegatedAdmin)).thenReturn(false);
         SecurityRecordUpdateCommand rebind = new SecurityRecordUpdateCommand(
                 SECURITY_NO, "pwlogin", "999998", 0, "2100-01-01",
-                true, "1", "1", UNCHANGED, "****", false, false, SecurityEditVersion.of(login));
+                true, 1, 1, UNCHANGED, "****", false, false, SecurityEditVersion.of(login));
 
         assertThatThrownBy(() -> service.update(delegatedAdmin, rebind))
                 .isInstanceOf(SecurityException.class)
@@ -345,7 +345,7 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
         when(targetValidator.isSuperAdmin(superAdmin)).thenReturn(true);
         SecurityRecordUpdateCommand rebind = new SecurityRecordUpdateCommand(
                 SECURITY_NO, "pwlogin", "700999", 0, "2100-01-01",
-                true, "1", "1", UNCHANGED, "****", false, false, SecurityEditVersion.of(login));
+                true, 1, 1, UNCHANGED, "****", false, false, SecurityEditVersion.of(login));
 
         Outcome outcome = service.update(superAdmin, rebind).outcome();
 
@@ -367,7 +367,7 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
         // Null actor cannot rebind providerNo
         SecurityRecordUpdateCommand rebind = new SecurityRecordUpdateCommand(
                 SECURITY_NO, "pwlogin", "700999", 0, "2100-01-01",
-                true, "1", "1", UNCHANGED, "****", false, false, SecurityEditVersion.of(login));
+                true, 1, 1, UNCHANGED, "****", false, false, SecurityEditVersion.of(login));
         assertThatThrownBy(() -> service.update(null, rebind))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);

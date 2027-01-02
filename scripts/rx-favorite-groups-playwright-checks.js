@@ -17,7 +17,7 @@ async function workflow(s) {
   await page.locator('a[href*="/rx/favoriteGroups?"]').first().click();
   await page.getByRole('heading',{name:'Favourite groups',exact:true}).waitFor();
   async function create(name) {
-    const form=page.locator('form').filter({has:page.locator('input[name="command"][value="create"]')});
+    const form=page.locator('form[action$="/rx/createFavoriteGroup"]');
     await form.locator('input[name="name"]').fill(name);
     await Promise.all([page.waitForURL(/favoriteGroups\?/, {waitUntil:'networkidle'}),form.getByRole('button',{name:'Create group',exact:true}).click()]);
     await page.locator('details summary').filter({hasText:name}).waitFor();
@@ -45,14 +45,14 @@ async function workflow(s) {
   });
   await s.step('ownership, method and CSRF boundaries refuse forged group changes before writes',async()=>{
     const csrf=await page.locator('input[name="CSRF-TOKEN"]').first().inputValue();
-    const url=`${config.baseUrl}/rx/favoriteGroups`;
-    for(const [command,extra] of [['assign',{favoriteId:favorite,groupIds:foreignGroup}],['delete',{groupId:foreignGroup}]]) {
-      const result=await s.context.request.post(url,{form:{command,demographicNo:patient,...extra},headers:{'CSRF-TOKEN':csrf,'X-Requested-With':'XMLHttpRequest'}});
+    const removal=`${config.baseUrl}/rx/deleteFavoriteGroup`;
+    for(const [operation,extra] of [['assignFavoriteGroups',{favoriteId:favorite,groupIds:foreignGroup}],['deleteFavoriteGroup',{groupId:foreignGroup}]]) {
+      const result=await s.context.request.post(`${config.baseUrl}/rx/${operation}`,{form:{demographicNo:patient,...extra},headers:{'CSRF-TOKEN':csrf,'X-Requested-With':'XMLHttpRequest'}});
       h.assert(result.status()===404,`A foreign group was not refused (HTTP ${result.status()})`);
     }
-    const get=await s.context.request.get(url,{params:{demographicNo:patient,command:'delete',groupId:first}});
+    const get=await s.context.request.get(removal,{params:{demographicNo:patient,groupId:first}});
     h.assert(get.status()===405,'A GET changed groups');
-    const csrfRefusal=await s.context.request.post(url,{form:{demographicNo:patient,command:'delete',groupId:first}});
+    const csrfRefusal=await s.context.request.post(removal,{form:{demographicNo:patient,groupId:first}});
     h.assert(csrfRefusal.status()===403,'Group changes without CSRF were accepted');
     h.assert(sql.value(`SELECT COUNT(*) FROM rx_favorite_group_member WHERE favorite_id=${favorite}`)==='2','Rejected changes altered memberships');
   });

@@ -28,50 +28,33 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
+<%--
+    Purpose: Result page for Delete a Security Record (/admin/SecurityDelete, POST only).
+    Access is enforced by LoginRecordController#delete (_admin or _admin.userAdmin write).
+    @since 2001
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>"
-                   objectName="_admin,_admin.userAdmin" rights="w"
-                   reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.userAdmin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%
-    // Delete logic is handled by SecurityDelete2Action; this JSP only displays results.
-    String msg = (String) request.getAttribute("msg");
-    if (msg == null) msg = "";
-%>
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
-        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
+        <title><fmt:message key="admin.securitydelete.description"/></title>
+        <carlos:stylesheet href="/web.css"/>
     </head>
-    <body topmargin="0" leftmargin="0" rightmargin="0">
-    <center>
-        <table border="0" cellspacing="0" cellpadding="0" width="100%">
-            <tr bgcolor="#486ebd">
-                <th align="CENTER"><font face="Helvetica" color="#FFFFFF">
-                    <fmt:message key="admin.securitydelete.description"/></font></th>
+    <body style="margin-top: 0; margin-left: 0; margin-right: 0;">
+    <div style="text-align: center;">
+        <table style="border: 0; border-spacing: 0; width: 100%;" role="presentation">
+            <tr style="background-color: #486ebd;">
+                <th style="padding: 0; text-align: center;"><span style="font-family: Helvetica, Arial, sans-serif; color: #FFFFFF;">
+                    <fmt:message key="admin.securitydelete.description"/></span></th>
             </tr>
         </table>
-        <p>
-        <h2><carlos:encode value='<%= msg %>' context="html"/></h2>
-        <p></p>
-
-    </center>
+        <h2><carlos:encode value="${msg}" context="html"/></h2>
+    </div>
     </body>
 </html>

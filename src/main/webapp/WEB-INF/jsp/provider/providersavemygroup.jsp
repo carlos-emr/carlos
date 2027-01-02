@@ -29,66 +29,17 @@
 
 --%>
 
-<%
-    if (session.getAttribute("user") == null) {
-        response.sendRedirect(request.getContextPath() + "/logout.htm");
-        return;
-    }
-%>
-<%@ page import="java.util.*" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.MyGroup" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.MyGroupPrimaryKey" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.MyGroupDao" %>
-<%--
-    Reached only through provider/SaveMyGroup (SaveMyGroup2Action: POST only, _admin write), which
-    providernewgroup.jsp's form posts to directly. The rows are saved before any markup is written
-    so the redirect back to the group list can still replace this response. When the page was
-    reached through provider/providercontrol's server-side include the container ignored that
-    redirect and the user was left on a blank page (#4515).
---%>
-<%
-    MyGroupDao myGroupDao = SpringUtils.getBean(MyGroupDao.class);
-
-    int rowsAffected = 0;
-    // A missing group name saves nothing and falls through to the failure notice below.
-    String groupNo = request.getParameter("mygroup_no");
-    Enumeration<String> parameterNames = groupNo == null || groupNo.isEmpty()
-            ? Collections.<String>emptyEnumeration() : request.getParameterNames();
-
-    while (parameterNames.hasMoreElements()) {
-        String parameterName = parameterNames.nextElement();
-        // Only the provider checkboxes (data1, data2, ...) select a row. Any other field, the
-        // CSRFGuard token included, is skipped rather than parsed as a row number.
-        if (!parameterName.matches("data[0-9]+")) continue;
-        String rowNumber = request.getParameter(parameterName);
-        String providerNo = rowNumber == null ? null : request.getParameter("provider_no" + rowNumber);
-        if (providerNo == null || providerNo.isEmpty()) continue;
-        MyGroup myGroup = new MyGroup();
-        myGroup.setId(new MyGroupPrimaryKey());
-        myGroup.getId().setMyGroupNo(groupNo);
-        myGroup.getId().setProviderNo(providerNo);
-        myGroup.setFirstName(request.getParameter("first_name" + rowNumber));
-        myGroup.setLastName(request.getParameter("last_name" + rowNumber));
-        if (myGroupDao.find(myGroup.getId()) == null) {
-            myGroupDao.persist(myGroup);
-        }
-        rowsAffected = 1;
-    }
-
-    if (rowsAffected == 1) {
-        response.sendRedirect(request.getContextPath() + "/provider/ViewProviderDisplayMyGroup");
-        return;
-    }
-%>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
         <title><fmt:message key="provider.providersavemygroup.msgTitle"/></title>
     </head>
     <body>
@@ -96,7 +47,7 @@
 
         <div class="page-header-bar">
             <h4 class="page-header-title">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" class="page-header-icon">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" class="page-header-icon" aria-hidden="true">
                     <path d="M7 14s-1 0-1-1 1-4 5-4 5 3 5 4-1 1-1 1zm4-6a3 3 0 1 0 0-6 3 3 0 0 0 0 6m-5.784 6A2.24 2.24 0 0 1 5 13c0-1.355.68-2.75 1.936-3.72A6.3 6.3 0 0 0 5 9c-4 0-5 3-5 4s1 1 1 1zM4.5 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5"/>
                 </svg>
                 &nbsp;<fmt:message key="provider.providersavemygroup.msgTitle"/>
@@ -109,7 +60,7 @@
 
         <input type="button" class="btn btn-secondary btn-sm"
                value="<fmt:message key="global.btnBack"/>"
-               onClick="window.history.go(-1);return false;">
+               data-on-click="go-back">
     </div>
     </body>
 </html>

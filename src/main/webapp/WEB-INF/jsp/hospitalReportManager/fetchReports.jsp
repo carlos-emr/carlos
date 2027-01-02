@@ -24,17 +24,16 @@
         Lets anyone who may read hospital reports fetch them from HRM at once, and tells how it ended.
 
     Parameters:
-        Reads only the "hrmFetchReports" request attribute (HrmFetchReportsViewModel) set by
-        ViewFetchHrmReports2Action, which checks the _hrm right.
+        Reads only the "hrmFetchReports" request attribute (HrmFetchReportsViewModel) of HrmFetchController.
 
     @since 2026-12-25
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <c:set var="model" value="${requestScope.hrmFetchReports}"/>
 <!DOCTYPE html>
@@ -43,6 +42,8 @@
     <meta charset="UTF-8"/>
     <title><fmt:message key="hrm.fetch.title"/></title>
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/hospitalReportManager/fetchReports.js" defer="defer"/>
 </head>
 <body class="bg-light">
 <main class="container py-3">
@@ -50,22 +51,25 @@
 
     <c:choose>
         <c:when test="${model.outcome() eq 'FETCHED' and model.newReports() eq 0}">
+            <fmt:message key="hrm.fetch.outcome.none" var="fetchOutcomeText"><fmt:param value="${model.fetchedAt()}"/></fmt:message>
             <div id="hrmFetchOutcome" class="alert alert-success" role="status">
-                <fmt:message key="hrm.fetch.outcome.none"><fmt:param value="${model.fetchedAt()}"/></fmt:message>
+                <carlos:encode value="${fetchOutcomeText}"/>
             </div>
         </c:when>
         <c:when test="${model.outcome() eq 'FETCHED'}">
+            <fmt:message key="hrm.fetch.outcome.new" var="fetchOutcomeText">
+                <fmt:param value="${model.fetchedAt()}"/><fmt:param value="${model.newReports()}"/>
+            </fmt:message>
             <div id="hrmFetchOutcome" class="alert alert-success" role="status">
-                <fmt:message key="hrm.fetch.outcome.new">
-                    <fmt:param value="${model.fetchedAt()}"/><fmt:param value="${model.newReports()}"/>
-                </fmt:message>
+                <carlos:encode value="${fetchOutcomeText}"/>
             </div>
         </c:when>
         <c:when test="${model.outcome() eq 'INCOMPLETE'}">
+            <fmt:message key="hrm.fetch.outcome.incomplete" var="fetchOutcomeText">
+                <fmt:param value="${model.fetchedAt()}"/><fmt:param value="${model.newReports()}"/>
+            </fmt:message>
             <div id="hrmFetchOutcome" class="alert alert-warning" role="alert">
-                <fmt:message key="hrm.fetch.outcome.incomplete">
-                    <fmt:param value="${model.fetchedAt()}"/><fmt:param value="${model.newReports()}"/>
-                </fmt:message>
+                <carlos:encode value="${fetchOutcomeText}"/>
             </div>
         </c:when>
         <c:when test="${model.outcome() eq 'FAILED'}">
@@ -86,26 +90,29 @@
         </c:when>
         <c:otherwise>
             <p>
-                <fmt:message key="hrm.fetch.explanation"><fmt:param value="${model.intervalMinutes()}"/></fmt:message>
+                <fmt:message key="hrm.fetch.explanation" var="fetchExplanationText"><fmt:param value="${model.intervalMinutes()}"/></fmt:message>
+                <carlos:encode value="${fetchExplanationText}"/>
                 <c:if test="${not empty model.lastSuccessAt()}">
-                    <br/><fmt:message key="hrm.fetch.lastSuccess"><fmt:param value="${model.lastSuccessAt()}"/></fmt:message>
+                    <fmt:message key="hrm.fetch.lastSuccess" var="fetchLastSuccessText"><fmt:param value="${model.lastSuccessAt()}"/></fmt:message>
+                    <br/><carlos:encode value="${fetchLastSuccessText}"/>
                 </c:if>
             </p>
             <c:choose>
                 <c:when test="${empty model.nextFetchAt()}">
                     <form id="hrmFetchForm" method="post" action="${carlos:forHtmlAttribute(ctx)}/hospitalReportManager/FetchReports"
-                          onsubmit="document.getElementById('hrmFetchButton').disabled = true; document.getElementById('hrmFetchRunning').hidden = false;">
+                          data-on-submit="hrm.fetch.submit">
                         <button id="hrmFetchButton" type="submit" class="btn btn-primary"><fmt:message key="hrm.fetch.button"/></button>
                         <p id="hrmFetchRunning" class="mt-2" role="status" hidden><fmt:message key="hrm.fetch.running"/></p>
                     </form>
                 </c:when>
                 <c:otherwise>
-                    <p id="hrmFetchNext"><fmt:message key="hrm.fetch.next"><fmt:param value="${model.nextFetchAt()}"/></fmt:message></p>
+                    <fmt:message key="hrm.fetch.next" var="fetchNextText"><fmt:param value="${model.nextFetchAt()}"/></fmt:message>
+                    <p id="hrmFetchNext"><carlos:encode value="${fetchNextText}"/></p>
                 </c:otherwise>
             </c:choose>
         </c:otherwise>
     </c:choose>
-    <button type="button" class="btn btn-secondary btn-sm mt-2" onclick="window.close();"><fmt:message key="global.btnClose"/></button>
+    <button type="button" class="btn btn-secondary btn-sm mt-2" data-on-click="close-window"><fmt:message key="global.btnClose"/></button>
 </main>
 </body>
 </html>

@@ -195,12 +195,10 @@ done
      the replaced login row in `SecurityArchive`, which is the history that rule reads.
 
 3. **A provider's own password change**:
-   - Both Preferences entry points apply the same `PasswordPolicy` on the server before anything
-     is stored: the Change Password popup (`provider/ViewProviderUpdatePassword`, enforced by its
-     gate action before the update page runs) and the general preferences save
-     (`provider/UserPreference`). The forms' JavaScript check is feedback only.
+   - The Change Password window (`provider/ViewProviderUpdatePassword`) applies the `PasswordPolicy`
+     on the server before the update page runs. The form's JavaScript check is feedback only.
    - A refused request stores nothing and returns the form's own message for the broken rule.
-     The popup also refuses a new PIN shorter than `password_pin_min_length`.
+     The window also refuses a new PIN shorter than `password_pin_min_length`.
    - The administrator's Security Records add and edit pages apply the password policy on the
      server too; their PIN length is checked in the browser only.
 

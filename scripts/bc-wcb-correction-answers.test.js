@@ -18,13 +18,15 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const PAGE = path.join(__dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'billing', 'CA', 'BC', 'billingTeleplanCorrectionWCB.jsp');
+const SCRIPT = path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'billing', 'CA', 'BC', 'billingTeleplanCorrectionWCB.js');
 const SOURCE = fs.readFileSync(PAGE, 'utf8');
+const SCRIPT_SOURCE = fs.readFileSync(SCRIPT, 'utf8');
 
 /** Runs the page's own script over the four list boxes with these saved answers. */
 function openPage(answers) {
-  const start = SOURCE.indexOf('function requireAnswerAfterYes(');
-  const end = SOURCE.indexOf('</script>', start);
-  assert.ok(start > 0 && end > start, 'the page no longer has requireAnswerAfterYes()');
+  const start = SCRIPT_SOURCE.indexOf('function requireAnswerAfterYes(');
+  const end = SCRIPT_SOURCE.indexOf('function initCalendar(', start);
+  assert.ok(start > 0 && end > start, 'billingTeleplanCorrectionWCB.js no longer has requireAnswerAfterYes()');
   const boxes = {};
   for (const id of ['w_rphysician', 'w_duration', 'w_rehab', 'w_rehabtype']) {
     assert.ok(SOURCE.includes(`<select name="${id}" id="${id}"`), `the page has no list box ${id}`);
@@ -42,7 +44,9 @@ function openPage(answers) {
       },
     };
   }
-  vm.runInNewContext(SOURCE.slice(start, end), { document: { getElementById: (id) => boxes[id] } });
+  const setup = SCRIPT_SOURCE.slice(start, end)
+    + "\nrequireAnswerAfterYes('w_rphysician', 'w_duration');\nrequireAnswerAfterYes('w_rehab', 'w_rehabtype');";
+  vm.runInNewContext(setup, { document: { getElementById: (id) => boxes[id] } });
   return boxes;
 }
 

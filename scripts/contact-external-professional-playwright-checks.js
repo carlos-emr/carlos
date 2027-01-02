@@ -32,7 +32,7 @@ async function workflow(s) {
   const open = async () => {
     // A popup with the same window name is reused, not reopened.
     if (editor && !editor.isClosed()) await editor.close();
-    editor = await s.popup(s.master, masterRecordLink(s.master, 'Contact?method=manage').first(), 'contacts');
+    editor = await s.popup(s.master, masterRecordLink(s.master, '/demographic/Contact?demographic_no=').first(), 'contacts');
   };
   const pro = (name, row = 1) => editor.locator(`[name="procontact_${row}.${name}"]`);
   const save = () => clickAndAwaitClose(editor, editor.locator('input[type="submit"]'));
@@ -78,9 +78,9 @@ async function workflow(s) {
     const search = await openExternalSearch();
     await search.getByRole('link', { name: 'Add/Edit Professional Contact' }).click();
     await search.locator('#addEditProfessionalForm').waitFor();
-    await search.locator('[id="pcontact.lastName"]').fill(lastName);
-    await search.locator('[id="pcontact.firstName"]').fill('External');
-    await search.locator('[id="pcontact.workPhone"]').fill('613-555-0100');
+    await search.locator('[id="lastName"]').fill(lastName);
+    await search.locator('[id="firstName"]').fill('External');
+    await search.locator('[id="workPhone"]').fill('613-555-0100');
     await clickAndAwaitClose(search, search.locator('input[name="submitbtn"]'));
     assert(sql.value(contactRows()) === '1', 'The External Add did not create one external professional contact');
     assert(sql.value(specialistRows()) === '0', 'The External Add created a professional specialist');
@@ -100,7 +100,7 @@ async function workflow(s) {
     // The patient's saved association is row 1; the new row is row 2.
     await editor.locator('a[onclick="addProContact();"]').click();
     const search = await openExternalSearch(2);
-    const result = search.locator('tr[onclick]').filter({ hasText: 'External' });
+    const result = search.locator('tr[data-on-click="procontact-search.select"]').filter({ hasText: 'External' });
     assert(await result.count() === 1, 'The External search did not list the contact that was just added');
     await clickAndAwaitClose(search, result);
     assert(await pro('contactName', 2).inputValue() === `${lastName},External`, 'The listed contact could not be chosen');
@@ -114,9 +114,9 @@ async function workflow(s) {
     const search = await openExternalSearch(2);
     await search.getByRole('link', { name: 'Add/Edit Professional Contact' }).click();
     await search.locator('#addEditProfessionalForm').waitFor();
-    await search.locator('[id="pcontact.lastName"]').fill(lastName);
-    await search.locator('[id="pcontact.firstName"]').fill('Retyped');
-    await search.locator('[id="pcontact.workPhone"]').fill('613-555-0102');
+    await search.locator('[id="lastName"]').fill(lastName);
+    await search.locator('[id="firstName"]').fill('Retyped');
+    await search.locator('[id="workPhone"]').fill('613-555-0102');
     await pro('type', 2).selectOption('0');
     const saveContact = search.locator('input[name="submitbtn"]');
     await clickAndAwaitReload(search, saveContact);
@@ -127,9 +127,9 @@ async function workflow(s) {
     const savedId = sql.value(`SELECT id FROM Contact WHERE type='ProfessionalContact' AND lastName=${sqlString(lastName)}
       AND firstName='Retyped'`);
     assert(/^[1-9]\d*$/.test(savedId), 'The saved professional contact has no valid identifier');
-    const hiddenId = search.locator('input[name="pcontact.id"]');
+    const hiddenId = search.locator('input[name="id"]');
     assert(await hiddenId.inputValue() === savedId, 'The open professional editor lost the saved contact ID');
-    await search.locator('[id="pcontact.firstName"]').fill('Corrected');
+    await search.locator('[id="firstName"]').fill('Corrected');
     await clickAndAwaitReload(search, saveContact);
     assert(await hiddenId.inputValue() === savedId, 'Editing the professional contact changed its ID');
     assert(sql.value(`SELECT COUNT(*) FROM Contact WHERE type='ProfessionalContact' AND lastName=${sqlString(lastName)}
@@ -154,9 +154,9 @@ async function workflow(s) {
     assert(href.searchParams.get('contactType') === SPECIALIST, 'The Health Care Team Add link no longer asks for a specialist');
     await add.click();
     await search.locator('#addEditProfessionalForm').waitFor();
-    await search.locator('[id="pcontact.lastName"]').fill(lastName);
-    await search.locator('[id="pcontact.firstName"]').fill('Team');
-    await search.locator('[id="pcontact.workPhone"]').fill('613-555-0101');
+    await search.locator('[id="lastName"]').fill(lastName);
+    await search.locator('[id="firstName"]').fill('Team');
+    await search.locator('[id="workPhone"]').fill('613-555-0101');
     await search.locator('input[name="submitbtn"]').click();
     // The panel's popUpData hands the contact to its own AJAX save and the popup stays open; wait on the rows.
     await expectValue(sql, `SELECT COUNT(*) FROM professionalSpecialists WHERE lName=${sqlString(lastName)} AND fName='Team'`, '1',

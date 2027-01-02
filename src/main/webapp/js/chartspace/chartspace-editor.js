@@ -43,7 +43,7 @@
  *    boxes fit there once it is taller); "Page sizes" sets them as numbers, with
  *    how many boxes sit side by side above the notes.
  *  - Every change shows at once and is saved to the provider's own layout
- *    (encounter/chartspace/layout, POST with the CSRF token); "Reset my layout"
+ *    (encounter/chartspace/layoutSave, POST with the CSRF token); "Reset my layout"
  *    removes it, and an administrator can save it as the clinic default or reset
  *    the clinic default to the built-in layout (both ask first).
  *
@@ -71,7 +71,7 @@
    * answer's versions the page takes is for the caller, who knows what the page goes on to show.
    */
   function layoutClient(doc, contextPath) {
-    var url = contextPath + '/encounter/chartspace/layout';
+    var base = contextPath + '/encounter/chartspace/';
 
     /**
      * The CSRF token for a layout request. The page's own token request (csrf-token.jspf) is waited
@@ -91,11 +91,15 @@
       });
     }
 
-    /** POSTs to the layout endpoint; resolves with its JSON answer, rejects on any other answer. */
-    function post(params) {
+    /**
+     * POSTs one operation; resolves with its JSON answer, rejects on any other answer.
+     *
+     * @param {string} operation  the last part of its address, for example 'layoutSave'
+     */
+    function post(operation, params) {
       var body = new root.URLSearchParams(params);
       return csrfToken().then(function (token) {
-        return send(body, token);
+        return send(base + operation, body, token);
       }).catch(function (error) {
         if (error && !error.conflict) {
           // No usable answer: whether the server stored this is unknown (a lost response, say).
@@ -105,7 +109,7 @@
       });
     }
 
-    function send(body, token) {
+    function send(url, body, token) {
       return root.fetch(url, {
         method: 'POST',
         credentials: 'same-origin',
@@ -191,25 +195,28 @@
       }
     }
 
-    /** A write's parameters, with the version(s) it is based on when the page has them. */
-    function versioned(params) {
-      var confirmed = params.scope === 'clinic' && clinicConfirmed !== null
-        && clinicConfirmed.reset === (params.method === 'reset');
-      var basis = confirmed ? clinicConfirmed.version : versions[params.scope];
+    /** A write's parameters, with the version it is based on when the page has one. */
+    function versioned(params, basis) {
       if (typeof basis === 'string') {
         params.basedOn = basis;
-      }
-      if (params.scope === 'provider' && params.method === 'save' && typeof versions.clinic === 'string') {
-        params.clinicBasedOn = versions.clinic;
       }
       return params;
     }
 
-    function saveParams(scope, layout) {
-      return versioned({ method: 'save', scope: scope, layout: layout });
+    function saveOwn(layout) {
+      var params = versioned({ layout: layout }, versions.provider);
+      if (typeof versions.clinic === 'string') {
+        params.clinicBasedOn = versions.clinic;
+      }
+      return post('layoutSave', params);
     }
-    // The template editor (ViewChartSpaceTemplateAction). Opened from a chart (from=echart), its
-    // changes are for that chart only: the server checks each one (method=check) and stores nothing,
+
+    /** The version a clinic save or reset is based on: the one confirmed after its refusal, else the page's. */
+    function clinicBasis(reset) {
+      return clinicConfirmed !== null && clinicConfirmed.reset === reset ? clinicConfirmed.version : versions.clinic;
+    }
+    // The template editor (ViewChartSpaceTemplateController). Opened from a chart (from=echart), its
+    // changes are for that chart only: the server checks each one (layoutCheck) and stores nothing,
     // the chart shows it (its ChartSpace.applyLayout) until it opens another patient, and "Save"
     // stores it as the provider's own layout.
     var template = options.template && typeof options.template === 'object' ? options.template : null;
@@ -307,7 +314,7 @@
      * A provider save always creates a customised provider layout. Another window can reset to
      * an identical clinic layout or preset, so check the source before comparing layouts.
      * If the server filled in defaults or cleaned titles, ask it to normalise the sent layout
-     * without storing it (method=check). Only a match allows a retry with the returned version.
+     * without storing it (layoutCheck). Only a match allows a retry with the returned version.
      *
      * @return {Promise<boolean>} never rejects
      */
@@ -326,7 +333,7 @@
       if (sameLayout(mine, answer.layout)) {
         return Promise.resolve(true);
       }
-      return post({ method: 'check', scope: 'provider', layout: sent }).then(function (checked) {
+      return post('layoutCheck', { layout: sent }).then(function (checked) {
         return !!checked && sameLayout(checked.layout, answer.layout);
       }, function () {
         return false;
@@ -434,7 +441,7 @@
         // The opening window may have navigated away.
       }
       if (forChart && !saved) {
-        // method=check stores nothing. Keep the edit available for Save or Discard.
+        // layoutCheck stores nothing. Keep the edit available for Save or Discard.
         throw new Error('chart could not receive the layout');
       }
     }
@@ -481,12 +488,12 @@
      */
     function store(layout, sent) {
       if (!forChart) {
-        return post(saveParams('provider', JSON.stringify(layout))).then(function (answer) {
+        return saveOwn(JSON.stringify(layout)).then(function (answer) {
           adopt(answer, 'provider', false);
           return answer;
         });
       }
-      return post({ method: 'check', scope: 'provider', layout: JSON.stringify(layout) }).then(function (answer) {
+      return post('layoutCheck', { layout: JSON.stringify(layout) }).then(function (answer) {
         if (sent === revision) {
           tellChart(answer.layout, false, answer.widgetKeys);
         }
@@ -705,7 +712,7 @@
         var kept = JSON.stringify(page.layout());
         keeping++;
         var handled = queue(function () {
-          return post(saveParams('provider', kept));
+          return saveOwn(kept);
         }, 'provider', 'provider').then(function (answer) {
           setSaved(answer);
           adopt(answer, 'provider', false);
@@ -790,7 +797,7 @@
         var mine = revision;
         say(t.saving);
         queue(function () {
-          return post(versioned({ method: 'reset', scope: 'provider' }));
+          return post('layoutReset', versioned({}, versions.provider));
         }, 'replacement', 'provider').then(function (answer) {
           adopt(answer, 'provider', mine === revision);
           if (mine !== revision) {
@@ -832,7 +839,7 @@
         say(t.saving);
         keeping++;
         queue(function () {
-          return post(versioned({ method: 'reset', scope: 'clinic' })).then(function (answer) {
+          return post('layoutClinicReset', versioned({}, clinicBasis(true))).then(function (answer) {
             // Reset as asked: an earlier clinic refusal is resolved, so Done need not stop for it.
             clinicConflicted = false;
             adopt(answer, 'clinic', false);
@@ -904,12 +911,12 @@
         // Sent after a save in flight, which would otherwise land on top of the preset.
         var asked = queue(function () {
           return forChart
-            ? post({ method: 'check', scope: 'provider', preset: next }).then(function (answer) {
+            ? post('layoutCheck', { preset: next }).then(function (answer) {
               if (mine === revision) {
                 tellChart(answer.layout, false, answer.widgetKeys);
               }
             })
-            : post(versioned({ method: 'preset', scope: 'provider', preset: next })).then(function (answer) {
+            : post('layoutPreset', versioned({ preset: next }, versions.provider)).then(function (answer) {
               adopt(answer, 'provider', false);
             });
         }, 'replacement', forChart ? null : 'provider');
@@ -1008,7 +1015,7 @@
         var snapshot = JSON.stringify(page.layout());
         keeping++;
         queue(function () {
-          return post(saveParams('clinic', snapshot)).then(function (answer) {
+          return post('layoutClinicSave', versioned({ layout: snapshot }, clinicBasis(false))).then(function (answer) {
             // Saved as asked: an earlier clinic refusal is resolved, so Done need not stop for it.
             clinicConflicted = false;
             adopt(answer, 'clinic', false);
@@ -1490,10 +1497,15 @@
     body.appendChild(adder);
     var optionCache = {};
 
-    /** The choices for one list, fetched once per page from encounter/chartspace/widgetOptions. */
+    var optionAddresses = {
+      measurements: '/encounter/chartspace/widgetOptionsMeasurements',
+      eforms: '/encounter/chartspace/widgetOptionsEforms'
+    };
+
+    /** The choices for one list, fetched once per page. */
     function choicesFor(list) {
       if (!optionCache[list]) {
-        optionCache[list] = root.fetch(options.contextPath + '/encounter/chartspace/widgetOptions?list=' + list, {
+        optionCache[list] = root.fetch(options.contextPath + optionAddresses[list], {
           credentials: 'same-origin'
         }).then(function (response) {
           var type = response.headers.get('Content-Type') || '';

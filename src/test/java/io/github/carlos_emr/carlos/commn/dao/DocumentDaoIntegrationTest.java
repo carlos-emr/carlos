@@ -93,6 +93,9 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
     @Autowired
     private DocumentDao documentDao;
 
+    @Autowired
+    private DemographicDao demographicDao;
+
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
@@ -232,6 +235,7 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
                 .setParameter("date", new java.sql.Timestamp(0)).setParameter("id", earlier.getDocumentNo()).executeUpdate();
         var merged = new DocumentMergeDemographicDAOImpl();
         merged.entityManager = entityManager;
+        merged.setDemographicDao(demographicDao);
         assertThat(merged.findDocuments("demographic", String.valueOf(head), "lab", false, false, true,
                 EDocSort.DATE, new Date(1000))).extracting(row -> (Document) row[1]).containsExactly(clinical);
         assertThat(merged.findDocuments("provider", String.valueOf(head), "lab", false, false, true,

@@ -6,22 +6,14 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 test('loading OHIP simulation initializes its own form without hijacking shell navigation', () => {
-  const source = fs.readFileSync(path.join(__dirname,
+  const jsp = fs.readFileSync(path.join(__dirname,
     '../src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingOHIPsimulation.jsp'), 'utf8');
-  const marker = "registerFormSubmit('serviceform'";
-  const markerAt = source.indexOf(marker);
-  const openingTag = '<script type="text/javascript">';
-  // extracts trusted repository JSP code for a mocked VM regression, not application-user input.
-  // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag
-  const start = source.lastIndexOf(openingTag, markerAt);
-  const end = source.indexOf('</script>', markerAt);
-  assert.ok(markerAt >= 0 && start >= 0 && end > markerAt,
-    'The billing simulation initialization script was not found');
-  // extracts trusted repository JSP code for a mocked VM regression, not application-user input.
-  // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag
-  const script = source.slice(start + openingTag.length, end);
+  assert.match(jsp, /<carlos:script\s+src="\/js\/billing\/CA\/ON\/billingOHIPsimulation\.js"/);
+  const script = fs.readFileSync(path.join(__dirname,
+    '../src/main/webapp/js/billing/CA/ON/billingOHIPsimulation.js'), 'utf8');
   const registered = [], dates = [], listeners = [];
   vm.runInNewContext(script, {
+    window: {},
     registerFormSubmit: (...args) => registered.push(args),
     flatpickr: selector => dates.push(selector),
     document: { querySelectorAll: () => [{addEventListener: (...args) => listeners.push(args)}] },
@@ -53,10 +45,17 @@ test('the calculators drop-down sits beside Filter and exposes no patient attrib
   assert.match(menu, /<button type="button" role="menuitem"/, 'Menu entries must be buttons');
   assert.doesNotMatch(menu, /<a\b|href=/, 'Menu entries must not expose a followable URL');
   assert.match(menu, /data-note-action="calculator"/);
-  assert.match(menu, /carlos:forHtmlAttribute\(calculator\.url\(/,
+  assert.match(menu, /data-url="\$\{carlos:forHtmlAttribute\(calculator\.url\)\}"/,
     'The calculator address must be HTML-attribute encoded');
-  assert.match(menu, /data-external="\$\{calculator\.external\}"/,
+  assert.match(menu, /data-external="\$\{carlos:forHtmlAttribute\(calculator\.external\)\}"/,
     'Each entry must tell the chart script whether it opens an outside site');
+  const viewModel = fs.readFileSync(path.join(__dirname,
+    '../src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ChartNotesViewModel.java'), 'utf8');
+  assert.match(viewModel, /calculator\.url\(ctx,\s*patientSex,\s*patientAge\)/);
+  const calculatorEnum = fs.readFileSync(path.join(__dirname,
+    '../src/main/java/io/github/carlos_emr/carlos/encounter/display/EchartCalculator.java'), 'utf8');
+  assert.match(calculatorEnum, /SafeEncode\.forUriComponent\(sex\)/);
+  assert.match(calculatorEnum, /SafeEncode\.forUriComponent\(age\)/);
 });
 
 test('the calculators drop-down opens and closes from the chart script', () => {

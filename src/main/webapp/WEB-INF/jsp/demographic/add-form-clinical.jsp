@@ -29,658 +29,460 @@
 
 --%>
 <%-- Modifications by CARLOS Contributors, 2026. --%>
-<%-- add-form-clinical.jsp: Care team, roster, consent, submit (from demographicaddarecordhtm.jsp lines 1878-2490) --%>
-<%--
-  Purpose: Clinical section of the demographic registration form included by add.jsp.
-  Features: Care-team selection, roster status and dates, patient status, consent,
-  waiting-list controls, and registration submission. Optional roster,
-  joined and end dates start blank; add.jsp synchronizes their hidden date parts.
-  Inputs: DemographicAdd2Action request attributes supply configuration, provincial
-  defaults, provider lists and lookup services. The authenticated session supplies
-  user and role context; search_mode and keyword preserve the originating search.
-  This fragment completes markup opened in add-form-personal.jsp and depends on
-  the parent form and JavaScript in add.jsp.
-  @since 2026-10-04 (date-field submission correction, issue #4155)
+<%-- add-form-clinical.jsp: Care team, roster, consent, submit.
+  Completes markup opened in add-form-personal.jsp and depends on the parent form in add.jsp.
 --%>
-<%@ page import="java.util.*" %>
-
-
-
-<%@ page import="io.github.carlos_emr.AppointmentMainBean" %>
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@ page import="io.github.carlos_emr.Misc" %>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.*" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.*" %>
-<%@ page import="io.github.carlos_emr.carlos.demographic.data.ProvinceNames" %>
-
-<%@ page import="io.github.carlos_emr.carlos.managers.LookupListManager" %>
-
-<%@ page import="io.github.carlos_emr.carlos.managers.ProgramManager2" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.service.ProgramManager" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SessionConstants" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.waitinglist.WaitingList" %>
-
-
-
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<c:set var="ctx" value="${ pageContext.request.contextPath }"/>
+<fmt:message key="yyyy-mm-dd" var="datePlaceholder"/>
+<fmt:message key="demographic.demographicaddrecordhtm.AddNewRosterStatus" var="addRosterStatusLabel"/>
+<fmt:message key="demographic.demographicaddrecordhtm.AddNewPatient" var="addPatientStatusLabel"/>
+<fmt:message key="demographic.demographicaddrecordhtm.clear" var="clearConsentLabel"/>
+<fmt:message key="demographic.demographicaddrecordhtm.btnAddRecord" var="btnAddRecordLabel"/>
+<fmt:message key="demographic.demographicaddrecordhtm.btnSwipeCard" var="btnSwipeCardLabel"/>
+<fmt:message key="demographic.demographicaddrecordhtm.btnCancel" var="btnCancelLabel"/>
 
-<%-- Retrieve variables from request attributes (set by DemographicAdd2Action) --%>
-<%
-    String curUser_no = (String) request.getAttribute("curUser_no");
-    CarlosProperties oscarProps = (CarlosProperties) request.getAttribute("oscarProps");
-    String prov = (String) request.getAttribute("prov");
-    String curYear = (String) request.getAttribute("curYear");
-    String curMonth = (String) request.getAttribute("curMonth");
-    String curDay = (String) request.getAttribute("curDay");
-    String billingCentre = (String) request.getAttribute("billingCentre");
-    String defaultCity = (String) request.getAttribute("defaultCity");
-    UserPropertyDAO userPropertyDAO = (UserPropertyDAO) request.getAttribute("userPropertyDAO");
-    String HCType = (String) request.getAttribute("HCType");
-    String defaultProvince = (String) request.getAttribute("defaultProvince");
-    ProvinceNames pNames = (ProvinceNames) request.getAttribute("pNames");
-    boolean privateConsentEnabled = Boolean.TRUE.equals(request.getAttribute("privateConsentEnabled"));
-    String today = (String) request.getAttribute("today");
-    List<Provider> doctors = (List<Provider>) request.getAttribute("doctors");
-    List<Provider> nurses = (List<Provider>) request.getAttribute("nurses");
-    List<Provider> midwifes = (List<Provider>) request.getAttribute("midwifes");
-    ProviderDao providerDao = (ProviderDao) request.getAttribute("providerDao");
-    DemographicDao demographicDao = (DemographicDao) request.getAttribute("demographicDao");
-    WaitingListNameDao waitingListNameDao = (WaitingListNameDao) request.getAttribute("waitingListNameDao");
-    EFormDao eformDao = (EFormDao) request.getAttribute("eformDao");
-    ProgramManager pm = (ProgramManager) request.getAttribute("programManager");
-    ProgramManager2 programManager2 = (ProgramManager2) request.getAttribute("programManager2");
-    ProfessionalSpecialistDao professionalSpecialistDao = (ProfessionalSpecialistDao) request.getAttribute("professionalSpecialistDao");
-
-    boolean useReferralDoctorList = "true".equals(oscarProps.getProperty("isMRefDocSelectList", ""));
-    String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    int nStrShowLen = 20;
-    CarlosProperties props = oscarProps;
-    String chartNoVal = "";
-    java.util.Properties oscarVariables = oscarProps;
-    java.util.Locale vLocale = request.getLocale();
-    String searchMode = request.getParameter("search_mode");
-    String keyWord = request.getParameter("keyword");
-%>
-<jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
-<jsp:useBean id="apptMainBean" class="io.github.carlos_emr.AppointmentMainBean" scope="session"/>
-
-<%-- === Original content === --%>
 <%-- Completes the cross-file row opened at the end of add-form-personal.jsp --%>
-                            <div class="col-sm-2 text-end" id="demoDoctorLbl">
-                                <label class="fw-bold col-form-label py-0">
-                                    <% if (oscarProps.getProperty("demographicLabelDoctor") != null) {
-                                         out.print(SafeEncode.forHtml(oscarProps.getProperty("demographicLabelDoctor", "")));
-                                    } else { %>
-                                    <fmt:message key="demographic.demographicaddrecordhtm.formDoctor"/>
-                                    <% } %>:
-                                </label>
-                            </div>
-                            <div class="col-sm-4" id="demoDoctorCell">
-                                <select name="staff" class="form-select">
-                                    <option value=""></option>
-                                    <%
-                                        for (Provider p : providerDao.getActiveProvidersByRole("doctor")) {
-                                            String docProviderNo = p.getProviderNo();
-                                    %>
-                                    <option id="doc<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(docProviderNo) %>" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(docProviderNo) %>"><carlos:encode value='<%= p.getFormattedName() %>' context="html"/></option>                                    <%
-                                        }
-                                    %>
+        <div class="col-sm-2 text-end" id="demoDoctorLbl">
+            <label class="fw-bold col-form-label py-0">
+                <c:choose>
+                    <c:when test="${not empty addPage.customDoctorLabel}"><carlos:encode value="${addPage.customDoctorLabel}"/></c:when>
+                    <c:otherwise><fmt:message key="demographic.demographicaddrecordhtm.formDoctor"/></c:otherwise>
+                </c:choose>:
+            </label>
+        </div>
+        <div class="col-sm-4" id="demoDoctorCell">
+            <select name="staff" class="form-select">
+                <option value=""></option>
+                <c:forEach items="${addPage.doctorOptions}" var="option">
+                    <option id="doc${carlos:forHtmlAttribute(option.value)}" value="${carlos:forHtmlAttribute(option.value)}"><carlos:encode value="${option.label}"/></option>
+                </c:forEach>
+            </select>
+        </div>
+        <div class="col-sm-2 text-end" id="nurseLbl">
+            <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formNurse"/>:</label>
+        </div>
+        <div class="col-sm-4" id="nurseCell">
+            <select name="cust1" class="form-select">
+                <option value=""></option>
+                <c:forEach items="${addPage.nurseOptions}" var="option">
+                    <option value="${carlos:forHtmlAttribute(option.value)}"><carlos:encode value="${option.label}"/></option>
+                </c:forEach>
+            </select>
+        </div>
+    </div><%-- end cross-file row --%>
 
-                                </select>
-                            </div>
-                            <div class="col-sm-2 text-end" id="nurseLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formNurse"/>:</label>
-                            </div>
-                            <div class="col-sm-4" id="nurseCell">
-                                <select name="cust1" class="form-select">
-                                    <option value=""></option>
-                                    <%
-                                        for (Provider p : providerDao.getActiveProvidersByRole("nurse")) {
-                                    %>
-                                    <option value="<%= SafeEncode.forHtmlAttribute(p.getProviderNo()) %>"><carlos:encode value='<%= p.getFormattedName() %>' context="html"/></option>
-                                    <%
-                                        }
-                                    %>
-                                </select>
-                            </div>
-                        </div><%-- end cross-file row --%>
+    <div class="row mb-2 align-items-center">
+        <div class="col-sm-2 text-end" id="midwifeLbl">
+            <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formMidwife"/>:</label>
+        </div>
+        <div class="col-sm-4" id="midwifeCell">
+            <select name="cust4" class="form-select">
+                <option value=""></option>
+                <c:forEach items="${addPage.midwifeOptions}" var="option">
+                    <option value="${carlos:forHtmlAttribute(option.value)}"><carlos:encode value="${option.label}"/></option>
+                </c:forEach>
+            </select>
+        </div>
+        <div class="col-sm-2 text-end" id="residentLbl">
+            <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formResident"/>:</label>
+        </div>
+        <div class="col-sm-4" id="residentCell">
+            <select name="cust2" class="form-select">
+                <option value=""></option>
+                <c:forEach items="${addPage.doctorOptions}" var="option">
+                    <option value="${carlos:forHtmlAttribute(option.value)}"><carlos:encode value="${option.label}"/></option>
+                </c:forEach>
+            </select>
+        </div>
+    </div>
 
-                        <div class="row mb-2 align-items-center">
-                            <div class="col-sm-2 text-end" id="midwifeLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formMidwife"/>:</label>
-                            </div>
-                            <div class="col-sm-4" id="midwifeCell">
-                                <select name="cust4" class="form-select">
-                                    <option value=""></option>
-                                    <%
-                                        for (Provider p : providerDao.getActiveProvidersByRole("midwife")) {
-                                    %>
-                                    <option value="<%= SafeEncode.forHtmlAttribute(p.getProviderNo()) %>"><carlos:encode value='<%= p.getFormattedName() %>' context="html"/></option>
-                                    <%
-                                        }
-                                    %>
-                                </select>
-                            </div>
-                            <div class="col-sm-2 text-end" id="residentLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formResident"/>:</label>
-                            </div>
-                            <div class="col-sm-4" id="residentCell">
-                                <select name="cust2" class="form-select">
-                                    <option value=""></option>
-                                    <%
-                                        for (Provider p : providerDao.getActiveProvidersByRole("doctor")) {
-                                    %>
-                                    <option value="<%= SafeEncode.forHtmlAttribute(p.getProviderNo()) %>"><carlos:encode value='<%= p.getFormattedName() %>' context="html"/></option>
-                                    <%
-                                        }
-                                    %>
-                                </select>
-                            </div>
+    <div class="row mb-2 align-items-center" id="rowWithReferralDoc">
+        <div class="col-sm-2 text-end" id="referralDocLbl">
+            <c:choose>
+                <c:when test="${addPage.useReferralDoctorList}">
+                    <label for="r_doctor_list" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formReferalDoctor"/>:</label>
+                </c:when>
+                <c:otherwise>
+                    <label for="r_doctor" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formReferalDoctor"/>:</label>
+                </c:otherwise>
+            </c:choose>
+        </div>
+        <div class="col-sm-4" id="referralDocCell">
+            <c:choose>
+                <c:when test="${addPage.useReferralDoctorList}">
+                    <select name="r_doctor" id="r_doctor_list" data-record-change="referral" class="form-select">
+                        <option value=""></option>
+                        <c:forEach items="${addPage.referralDoctorOptions}" var="option">
+                            <option value="${carlos:forHtmlAttribute(option.value)}"
+                                    data-referral-no="${carlos:forHtmlAttribute(option.referralNo)}"><carlos:encode value="${option.label}"/></option>
+                        </c:forEach>
+                    </select>
+                </c:when>
+                <c:otherwise>
+                    <input type="text" name="r_doctor" id="r_doctor" maxlength="40" class="form-control" value="">
+                </c:otherwise>
+            </c:choose>
+        </div>
+        <div class="col-sm-2 text-end" id="referralDocNoLbl">
+            <label for="r_doctor_ohip" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formReferalDoctorN"/>:</label>
+        </div>
+        <div class="col-sm-4" id="referralDocNoCell">
+            <div class="d-flex gap-1 align-items-center">
+                <input type="text" name="r_doctor_ohip" id="r_doctor_ohip" maxlength="6" class="form-control">
+                <c:if test="${addPage.ontario}">
+                    <a href="#" data-record-click="referral-search"><fmt:message key="demographic.demographiceditdemographic.btnSearch"/> #</a>
+                </c:if>
+            </div>
+        </div>
+    </div>
+
+    <h2 class="record-heading"><i class="fa-solid fa-hospital" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgClinicStatus"/></h2>
+    <div class="row mb-2 align-items-center">
+        <div class="col-sm-2 text-end" id="rosterStatusLbl">
+            <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPCNRosterStatus"/>:</label>
+        </div>
+        <div class="col-sm-4" id="rosterStatus">
+            <div class="d-flex gap-1 align-items-center">
+                <select id="roster_status" name="roster_status" class="form-select">
+                    <option value=""></option>
+                    <option value="RO"><fmt:message key="demographic.demographicaddrecordhtm.RO-rostered"/></option>
+                    <option value="FS"><fmt:message key="demographic.demographicaddrecordhtm.FS-feeforservice"/></option>
+                    <c:forEach items="${addPage.rosterStatuses}" var="status">
+                        <option value="${carlos:forHtmlAttribute(status)}"><carlos:encode value="${status}"/></option>
+                    </c:forEach>
+                </select>
+                <input type="button" data-record-click="new-status1" class="btn btn-outline-secondary btn-sm"
+                       value="${carlos:forHtmlAttribute(addRosterStatusLabel)}"/>
+            </div>
+        </div>
+        <div class="col-sm-2 text-end" id="rosterDateLbl">
+            <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPCNDateJoined"/>:</label>
+        </div>
+        <div class="col-sm-4">
+            <div class="d-flex gap-1 align-items-center">
+                <input type="text" placeholder="${carlos:forHtmlAttribute(datePlaceholder)}"
+                       name="roster_date" id="roster_date" class="form-control" value="" size="12"
+                       data-record-change="date" data-field="roster_date">
+                <img src="${pageContext.request.contextPath}/images/cal.gif" id="roster_date_cal" alt="">
+                <input type="hidden" name="roster_date_year">
+                <input type="hidden" name="roster_date_month">
+                <input type="hidden" name="roster_date_date">
+            </div>
+        </div>
+    </div>
+
+    <div class="row mb-2 align-items-center">
+        <div class="col-sm-2 text-end" id="rosterEnrolledToLbl">
+            <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formRosterEnrolledTo"/>:</label>
+        </div>
+        <div class="col-sm-4" id="rosterEnrolledTo">
+            <select id="roster_enrolled_to" name="roster_enrolled_to" class="form-select">
+                <option value=""></option>
+                <c:forEach items="${addPage.doctorOptions}" var="option">
+                    <option id="${carlos:forHtmlAttribute(option.value)}" value="${carlos:forHtmlAttribute(option.value)}"><carlos:encode value="${option.label}"/></option>
+                </c:forEach>
+                <option value=""></option>
+            </select>
+        </div>
+        <div class="col-sm-2 text-end" id="chartNoLbl">
+            <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formChartNo"/>:</label>
+        </div>
+        <div class="col-sm-4" id="chartNo">
+            <input type="text" id="chart_no" name="chart_no" class="form-control" value="${carlos:forHtmlAttribute(addPage.chartNoVal)}">
+        </div>
+    </div>
+
+    <div class="row mb-2 align-items-center">
+        <div class="col-sm-2 text-end" id="ptStatusLbl">
+            <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPatientStatus"/>:</label>
+        </div>
+        <div class="col-sm-4" id="ptStatusCell">
+            <div class="d-flex gap-1 align-items-center">
+                <select id="patient_status" name="patient_status" class="form-select">
+                    <option value="AC"><fmt:message key="demographic.demographicaddrecordhtm.AC-Active"/></option>
+                    <option value="IN"><fmt:message key="demographic.demographicaddrecordhtm.IN-InActive"/></option>
+                    <option value="DE"><fmt:message key="demographic.demographicaddrecordhtm.DE-Deceased"/></option>
+                    <option value="MO"><fmt:message key="demographic.demographicaddrecordhtm.MO-Moved"/></option>
+                    <option value="FI"><fmt:message key="demographic.demographicaddrecordhtm.FI-Fired"/></option>
+                    <c:forEach items="${addPage.patientStatuses}" var="status">
+                        <option value="${carlos:forHtmlAttribute(status)}"><carlos:encode value="${status}"/></option>
+                    </c:forEach>
+                </select>
+                <input type="button" data-record-click="new-status" class="btn btn-outline-secondary btn-sm"
+                       value="${carlos:forHtmlAttribute(addPatientStatusLabel)}">
+            </div>
+        </div>
+        <div class="col-sm-2 text-end">
+            <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.addFormClinical.labelPatientStatusDate"/>:</label>
+        </div>
+        <div class="col-sm-4">
+            <div class="d-flex gap-1 align-items-center">
+                <input type="text" placeholder="${carlos:forHtmlAttribute(datePlaceholder)}"
+                       name="patient_status_date" id="patient_status_date" class="form-control"
+                       value="${carlos:forHtmlAttribute(addPage.today)}" size="12">
+                <img src="${pageContext.request.contextPath}/images/cal.gif" id="patient_status_date_cal" alt="">
+            </div>
+        </div>
+    </div>
+
+    <div class="row mb-2 align-items-center">
+        <div class="col-sm-2 text-end" id="joinDateLbl">
+            <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formDateJoined"/>:</label>
+        </div>
+        <div class="col-sm-4" id="joinDateCell">
+            <div class="d-flex gap-1 align-items-center">
+                <input type="text" placeholder="${carlos:forHtmlAttribute(datePlaceholder)}"
+                       name="date_joined" id="date_joined" class="form-control" value="" size="12"
+                       data-record-change="date" data-field="date_joined">
+                <img src="${pageContext.request.contextPath}/images/cal.gif" id="date_joined_cal" alt="">
+                <input type="hidden" name="date_joined_year">
+                <input type="hidden" name="date_joined_month">
+                <input type="hidden" name="date_joined_date">
+            </div>
+        </div>
+        <div class="col-sm-2 text-end" id="endDateLbl">
+            <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formEndDate"/>:</label>
+        </div>
+        <div class="col-sm-4" id="endDateCell">
+            <div class="d-flex gap-1 align-items-center">
+                <input type="text" placeholder="${carlos:forHtmlAttribute(datePlaceholder)}"
+                       name="end_date" id="end_date" class="form-control" value="" size="12"
+                       data-record-change="date" data-field="end_date">
+                <img src="${pageContext.request.contextPath}/images/cal.gif" id="end_date_cal" alt="">
+                <input type="hidden" name="end_date_year">
+                <input type="hidden" name="end_date_month">
+                <input type="hidden" name="end_date_date">
+            </div>
+        </div>
+    </div>
+
+    <div class="row mb-2 align-items-center">
+        <div class="col-sm-2 text-end" id="phuLbl">
+            <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPHU"/>:</label>
+        </div>
+        <div class="col-sm-4" id="phuLblCell">
+            <select id="PHU" name="PHU" class="form-select">
+                <option value=""><fmt:message key="demographic.demographicaddrecordhtm.optSelectBelow"/></option>
+                <c:choose>
+                    <c:when test="${addPage.phuListAvailable}">
+                        <c:forEach items="${addPage.phuOptions}" var="item">
+                            <option value="${carlos:forHtmlAttribute(item.value)}" ${item.selected ? 'selected="selected"' : ''}><carlos:encode value="${item.label}"/></option>
+                        </c:forEach>
+                    </c:when>
+                    <c:otherwise>
+                        <option value=""><fmt:message key="demographic.demographicaddrecordhtm.optNoneAvailable"/></option>
+                    </c:otherwise>
+                </c:choose>
+            </select>
+        </div>
+    </div>
+
+    <c:if test="${addPage.showPrimaryCarePhysicianCheck or addPage.showEmploymentStatus}">
+        <div class="row mb-2 align-items-center">
+            <c:if test="${addPage.showPrimaryCarePhysicianCheck}">
+                <div class="col-sm-2 text-end">
+                    <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.addFormClinical.labelHasPrimaryCarePhy"/>:</label>
+                </div>
+                <div class="col-sm-4">
+                    <select name="HasPrimaryCarePhysician" class="form-select">
+                        <option value="N/A" selected><fmt:message key="demographic.addFormClinical.optNA"/></option>
+                        <option value="Yes"><fmt:message key="demographic.addFormClinical.optYes"/></option>
+                        <option value="No"><fmt:message key="demographic.addFormClinical.optNo"/></option>
+                    </select>
+                </div>
+            </c:if>
+            <c:if test="${addPage.showEmploymentStatus}">
+                <div class="col-sm-2 text-end">
+                    <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.addFormClinical.labelEmploymentStatus"/>:</label>
+                </div>
+                <div class="col-sm-4">
+                    <select name="EmploymentStatus" class="form-select">
+                        <option value="N/A" selected><fmt:message key="demographic.addFormClinical.optNA"/></option>
+                        <option value="FULL TIME"><fmt:message key="demographic.addFormClinical.optFullTime"/></option>
+                        <option value="ODSP"><fmt:message key="demographic.addFormClinical.optODSP"/></option>
+                        <option value="OW"><fmt:message key="demographic.addFormClinical.optOW"/></option>
+                        <option value="PART TIME"><fmt:message key="demographic.addFormClinical.optPartTime"/></option>
+                        <option value="UNEMPLOYED"><fmt:message key="demographic.addFormClinical.optUnemployed"/></option>
+                    </select>
+                </div>
+            </c:if>
+        </div>
+    </c:if>
+
+    <c:if test="${not empty addPage.customFieldRows}">
+        <c:set var="customFieldCss" value="form-control"/>
+        <h2 class="record-heading"><i class="fa-solid fa-sliders" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgCustom"/></h2>
+        <c:forEach items="${addPage.customFieldRows}" var="row">
+            <div class="row mb-2 align-items-center record-custom">
+                <div class="col-sm-2 text-end"><label class="fw-bold col-form-label py-0"><carlos:encode value="${row.first.label}"/>:</label></div>
+                <div class="col-sm-4">
+                    <c:set var="customField" value="${row.first}"/>
+                    <%@ include file="record-custom-field.jspf" %>
+                </div>
+                <div class="col-sm-2 text-end">
+                    <c:choose>
+                        <c:when test="${row.hasSecond}"><label class="fw-bold col-form-label py-0"><carlos:encode value="${row.second.label}"/>:</label></c:when>
+                        <c:otherwise>&nbsp;</c:otherwise>
+                    </c:choose>
+                </div>
+                <div class="col-sm-4">
+                    <c:choose>
+                        <c:when test="${row.hasSecond}">
+                            <c:set var="customField" value="${row.second}"/>
+                            <%@ include file="record-custom-field.jspf" %>
+                        </c:when>
+                        <c:otherwise>&nbsp;</c:otherwise>
+                    </c:choose>
+                </div>
+            </div>
+        </c:forEach>
+    </c:if>
+    <%@ include file="record-extension.jspf" %>
+
+    <h2 class="record-heading"><i class="fa-solid fa-clock" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgWaitList"/></h2>
+    <div class="row mb-2">
+        <div class="col-12" id="waitListTbl">
+            <div>
+                <div class="row mb-2 align-items-center">
+                    <div class="col-sm-2 text-end">
+                        <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddarecordhtm.msgWaitList"/>:</label>
+                    </div>
+                    <div class="col-sm-4">
+                        <select id="name_list_id" name="list_id" class="form-select">
+                            <c:choose>
+                                <c:when test="${addPage.waitingListAvailable}">
+                                    <option value="0"><fmt:message key="demographic.addFormClinical.optSelectWaitList"/></option>
+                                </c:when>
+                                <c:otherwise>
+                                    <option value="0"><fmt:message key="demographic.demographicaddarecordhtm.optCreateWaitList"/></option>
+                                </c:otherwise>
+                            </c:choose>
+                            <c:forEach items="${addPage.waitingLists}" var="wln">
+                                <option value="${carlos:forHtmlAttribute(wln.value)}"><carlos:encode value="${wln.label}"/></option>
+                            </c:forEach>
+                        </select>
+                    </div>
+                    <div class="col-sm-2 text-end">
+                        <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddarecordhtm.msgWaitListNote"/>:</label>
+                    </div>
+                    <div class="col-sm-4">
+                        <input type="text" id="waiting_list_note" name="waiting_list_note" class="form-control" ${addPage.waitingListAvailable ? '' : 'readonly'}>
+                    </div>
+                </div>
+                <div class="row mb-2 align-items-center">
+                    <div class="col-sm-2 text-end">
+                        <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddarecordhtm.msgDateOfReq"/>:</label>
+                    </div>
+                    <div class="col-sm-4">
+                        <div class="d-flex gap-1 align-items-center">
+                            <input type="text" placeholder="${carlos:forHtmlAttribute(datePlaceholder)}"
+                                   name="waiting_list_referral_date" id="waiting_list_referral_date"
+                                   class="form-control" value="" size="12" ${addPage.waitingListAvailable ? '' : 'readonly'}>
+                            <img src="${pageContext.request.contextPath}/images/cal.gif" id="referral_date_cal" alt="">
                         </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 
-                        <div class="row mb-2 align-items-center" id="rowWithReferralDoc">
-                            <div class="col-sm-2 text-end" id="referralDocLbl">
-                                <% if (useReferralDoctorList) { %>
-                                <label for="r_doctor_list" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formReferalDoctor"/>:</label>
-                                <% } else { %>
-                                <label for="r_doctor" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formReferalDoctor"/>:</label>
-                                <% } %>
-                            </div>
-                            <div class="col-sm-4" id="referralDocCell">
-                                <% if (useReferralDoctorList) {
-                                    // drop down list
-                                    Properties prop = null;
-                                    Vector vecRef = new Vector();
+    <c:if test="${addPage.privateConsentEnabled}">
+        <c:if test="${addPage.showProgramConsents}">
+            <div class="row mb-2">
+                <div class="col-12">
+                    <div class="form-check">
+                        <input type="checkbox" name="privacyConsent" value="yes" class="form-check-input" id="privacyConsentChk">
+                        <label class="form-check-label fw-bold" for="privacyConsentChk"><fmt:message key="demographic.addFormClinical.optPrivacyConsentObtained"/></label>
+                    </div>
+                    <div class="form-check">
+                        <input type="checkbox" name="informedConsent" value="yes" class="form-check-input" id="informedConsentChk">
+                        <label class="form-check-label fw-bold" for="informedConsentChk"><fmt:message key="demographic.addFormClinical.optInformedConsentObtained"/></label>
+                    </div>
+                </div>
+            </div>
+        </c:if>
 
-                                    List<ProfessionalSpecialist> specialists = professionalSpecialistDao.findAll();
-                                    for (ProfessionalSpecialist specialist : specialists) {
-                                        if (specialist != null && specialist.getReferralNo() != null && !specialist.getReferralNo().equals("")) {
-                                            prop = new Properties();
-                                            prop.setProperty("referral_no", specialist.getReferralNo());
-                                            prop.setProperty("last_name", specialist.getLastName());
-                                            prop.setProperty("first_name", specialist.getFirstName());
-                                            vecRef.add(prop);
-                                        }
-                                    }
-                                %>
-                                <select name="r_doctor" id="r_doctor_list" data-record-change="referral" class="form-select">
-                                    <option value=""></option>
-                                    <% for (int k = 0; k < vecRef.size(); k++) {
-                                        prop = (Properties) vecRef.get(k);
-                                    %>
-                                    <option
-                                            value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(prop.getProperty("last_name") + "," + prop.getProperty("first_name")) %>"
-                                            data-referral-no="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(prop.getProperty("referral_no", "")) %>">
-                                      <%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtml(Misc.getShortStr((prop.getProperty("last_name") + "," + prop.getProperty("first_name")), "", nStrShowLen)) %>
-                                    </option>
-                                    <% } %>
-                                </select>
-
-                                <% } else { %>
-                                <input type="text" name="r_doctor" id="r_doctor" maxlength="40" class="form-control" value="">
-                                <% } %>
-                            </div>
-                            <div class="col-sm-2 text-end" id="referralDocNoLbl">
-                                <label for="r_doctor_ohip" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formReferalDoctorN"/>:</label>
-                            </div>
-                            <div class="col-sm-4" id="referralDocNoCell">
-                                <div class="d-flex gap-1 align-items-center">
-                                    <input type="text" name="r_doctor_ohip" id="r_doctor_ohip" maxlength="6" class="form-control">
-                                    <% if ("ON".equals(prov)) { %>
-                                    <a href="#" data-record-click="referral-search"><fmt:message key="demographic.demographiceditdemographic.btnSearch"/> #</a>
-                                    <% } %>
-                                </div>
-                            </div>
+        <c:if test="${addPage.useNewPatientConsentModule}">
+            <c:forEach items="${consentTypes}" var="consentType" varStatus="count">
+                <c:set var="stableConsentKey" value="consent_${consentType.id}"/>
+                <div class="row mb-2 align-items-start privacyConsentRow" id="privacyConsentRow_${count.index}">
+                    <div class="col-sm-2 text-end">
+                        <span class="fw-bold" id="consentName_${count.index}">${carlos:forHtml(consentType.name)}</span>
+                    </div>
+                    <div class="col-sm-6">
+                        ${carlos:forHtml(consentType.description)}
+                    </div>
+                    <fieldset class="col-sm-4">
+                        <legend class="visually-hidden">${carlos:forHtml(consentType.name)}</legend>
+                        <div class="form-check form-check-inline">
+                            <input type="radio" name="${carlos:forHtmlAttribute(consentType.type)}" id="optin_${carlos:forHtmlAttribute(stableConsentKey)}" value="0" class="form-check-input"/>
+                            <label class="form-check-label" for="optin_${carlos:forHtmlAttribute(stableConsentKey)}"><fmt:message key="demographic.demographicaddrecordhtm.optIn"/></label>
                         </div>
-
-                        <h2 class="record-heading"><i class="fa-solid fa-hospital" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgClinicStatus"/></h2>
-                        <div class="row mb-2 align-items-center">
-                            <div class="col-sm-2 text-end" id="rosterStatusLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPCNRosterStatus"/>:</label>
-                            </div>
-                            <div class="col-sm-4" id="rosterStatus">
-                                <div class="d-flex gap-1 align-items-center">
-                                    <select id="roster_status" name="roster_status" class="form-select">
-                                        <option value=""></option>
-                                        <option value="RO"><fmt:message key="demographic.demographicaddrecordhtm.RO-rostered"/></option>
-                                        <option value="FS"><fmt:message key="demographic.demographicaddrecordhtm.FS-feeforservice"/></option>
-                                        <%
-                                            for (String status : demographicDao.getRosterStatuses()) {%>
-                                        <option value="<%= SafeEncode.forHtmlAttribute(status) %>"><%= SafeEncode.forHtml(status) %></option>
-                                        <% } // end while %>
-                                    </select>
-                                    <input type="button" data-record-click="new-status1" class="btn btn-outline-secondary btn-sm"
-                                           value="<fmt:message key="demographic.demographicaddrecordhtm.AddNewRosterStatus"/>"/>
-                                </div>
-                            </div>
-                            <div class="col-sm-2 text-end" id="rosterDateLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPCNDateJoined"/>:</label>
-                            </div>
-                            <div class="col-sm-4">
-                                <div class="d-flex gap-1 align-items-center">
-                                    <input type="text" placeholder="<fmt:message key="yyyy-mm-dd"/>"
-                                           name="roster_date" id="roster_date"
-                                           class="form-control"
-                                           value="" size="12"
-                                           data-record-change="date" data-field="roster_date">
-                                    <img src="<%= request.getContextPath() %>/images/cal.gif" id="roster_date_cal">
-                                    <input type="hidden" name="roster_date_year">
-                                    <input type="hidden" name="roster_date_month">
-                                    <input type="hidden" name="roster_date_date">
-                                </div>
-                            </div>
+                        <div class="form-check form-check-inline">
+                            <input type="radio" name="${carlos:forHtmlAttribute(consentType.type)}" id="optout_${carlos:forHtmlAttribute(stableConsentKey)}" value="1" class="form-check-input"/>
+                            <label class="form-check-label" for="optout_${carlos:forHtmlAttribute(stableConsentKey)}"><fmt:message key="demographic.demographicaddrecordhtm.optOut"/></label>
                         </div>
+                        <input type="button" class="btn btn-outline-secondary btn-sm"
+                               name="clearRadio_${carlos:forHtmlAttribute(stableConsentKey)}_btn"
+                               data-record-click="clear-consent" data-consent="${carlos:forHtmlAttribute(consentType.type)}"
+                               value="${carlos:forHtmlAttribute(clearConsentLabel)}"/>
+                    </fieldset>
+                </div>
+            </c:forEach>
+        </c:if>
+    </c:if>
 
-                        <div class="row mb-2 align-items-center">
-                            <div class="col-sm-2 text-end" id="rosterEnrolledToLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formRosterEnrolledTo"/>:</label>
-                            </div>
-                            <div class="col-sm-4" id="rosterEnrolledTo">
-                                <select id="roster_enrolled_to" name="roster_enrolled_to" class="form-select">
-                                    <option value=""></option>
-                                    <%
-                                        for (Provider p : providerDao.getActiveProvidersByRole("doctor")) {
-                                            String docProviderNo = p.getProviderNo();
-                                    %>
-                                    <option id="<%= SafeEncode.forHtmlAttribute(docProviderNo) %>" value="<%= SafeEncode.forHtmlAttribute(docProviderNo) %>"><%= SafeEncode.forHtml(p.getFormattedName()) %></option>
-                                    <%
-                                        }
-                                    %>
-                                    <option value=""></option>
-                                </select>
-                            </div>
-                            <div class="col-sm-2 text-end" id="chartNoLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formChartNo"/>:</label>
-                            </div>
-                            <div class="col-sm-4" id="chartNo">
-                                <input type="text" id="chart_no" name="chart_no" class="form-control"
-                                       value="<carlos:encode value='<%= chartNoVal %>' context="htmlAttribute"/>">
-                            </div>
-                        </div>
+    <h2 class="record-heading"><i class="fa-solid fa-note-sticky" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.patientNotes"/></h2>
+    <div class="row mb-2">
+        <div class="col-12">
+            <div class="row mb-2 align-items-center">
+                <div class="col-sm-1 text-end" id="alertLbl">
+                    <label class="fw-bold col-form-label py-0 text-danger"><fmt:message key="demographic.demographicaddrecordhtm.formAlert"/>:</label>
+                </div>
+                <div class="col-sm-11" id="alertCell">
+                    <textarea id="cust3" name="cust3" class="form-control" rows="2"></textarea>
+                </div>
+            </div>
+            <div class="row mb-2 align-items-center">
+                <div class="col-sm-1 text-end" id="notesLbl">
+                    <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formNotes"/>:</label>
+                </div>
+                <div class="col-sm-11" id="notesCell">
+                    <textarea id="content" name="content" class="form-control" rows="2"></textarea>
+                </div>
+            </div>
+        </div>
+    </div>
 
-                        <div class="row mb-2 align-items-center">
-                            <div class="col-sm-2 text-end" id="ptStatusLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPatientStatus"/>:</label>
-                            </div>
-                            <div class="col-sm-4" id="ptStatusCell">
-                                <div class="d-flex gap-1 align-items-center">
-                                    <select id="patient_status" name="patient_status" class="form-select">
-                                        <option value="AC"><fmt:message key="demographic.demographicaddrecordhtm.AC-Active"/></option>
-                                        <option value="IN"><fmt:message key="demographic.demographicaddrecordhtm.IN-InActive"/></option>
-                                        <option value="DE"><fmt:message key="demographic.demographicaddrecordhtm.DE-Deceased"/></option>
-                                        <option value="MO"><fmt:message key="demographic.demographicaddrecordhtm.MO-Moved"/></option>
-                                        <option value="FI"><fmt:message key="demographic.demographicaddrecordhtm.FI-Fired"/></option>
-                                        <%
-                                            for (String status : demographicDao.search_ptstatus()) { %>
-                                        <option value="<%= SafeEncode.forHtmlAttribute(status) %>"><%= SafeEncode.forHtml(status) %></option>
-                                        <% } // end while %>
-                                    </select>
-                                    <input type="button" data-record-click="new-status" class="btn btn-outline-secondary btn-sm"
-                                           value="<fmt:message key="demographic.demographicaddrecordhtm.AddNewPatient"/>">
-                                </div>
-                            </div>
-                            <div class="col-sm-2 text-end">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.addFormClinical.labelPatientStatusDate"/>:</label>
-                            </div>
-                            <div class="col-sm-4">
-                                <div class="d-flex gap-1 align-items-center">
-                                    <input type="text" placeholder="<fmt:message key="yyyy-mm-dd"/>"
-                                           name="patient_status_date" id="patient_status_date"
-                                           class="form-control"
-                                           value="<%=today %>" size="12">
-                                    <img src="<%= request.getContextPath() %>/images/cal.gif" id="patient_status_date_cal">
-                                </div>
-                            </div>
-                        </div>
+    <c:if test="${not empty addPage.registrationIntakeEformId and addPage.registrationIntakeEformId ge 0}">
+        <fmt:message key="demographic.demographiceditdemographic.btnEForm" var="eformTitle"/>
+        <div class="row mb-2">
+            <div class="col-12">
+                <iframe id="eform_iframe" name="eform_iframe" class="record-intake-frame"
+                        title="${carlos:forHtmlAttribute(eformTitle)}"
+                        src="${pageContext.request.contextPath}/eform/efmshowform_data?fid=${carlos:forUriComponent(addPage.registrationIntakeEformId)}"
+                        data-record-load="resize-frame"></iframe>
+            </div>
+        </div>
+    </c:if>
 
-                        <div class="row mb-2 align-items-center">
-                            <div class="col-sm-2 text-end" id="joinDateLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formDateJoined"/>:</label>
-                            </div>
-                            <div class="col-sm-4" id="joinDateCell">
-                                <div class="d-flex gap-1 align-items-center">
-                                    <input type="text" placeholder="<fmt:message key="yyyy-mm-dd"/>"
-                                           name="date_joined" id="date_joined"
-                                           class="form-control"
-                                           value="" size="12"
-                                           data-record-change="date" data-field="date_joined">
-                                    <img src="<%= request.getContextPath() %>/images/cal.gif" id="date_joined_cal">
-                                    <input type="hidden" name="date_joined_year">
-                                    <input type="hidden" name="date_joined_month">
-                                    <input type="hidden" name="date_joined_date">
-                                </div>
-                            </div>
-                            <div class="col-sm-2 text-end" id="endDateLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formEndDate"/>:</label>
-                            </div>
-                            <div class="col-sm-4" id="endDateCell">
-                                <div class="d-flex gap-1 align-items-center">
-                                    <input type="text" placeholder="<fmt:message key="yyyy-mm-dd"/>"
-                                           name="end_date" id="end_date"
-                                           class="form-control"
-                                           value="" size="12"
-                                           data-record-change="date" data-field="end_date">
-                                    <img src="<%= request.getContextPath() %>/images/cal.gif" id="end_date_cal">
-                                    <input type="hidden" name="end_date_year">
-                                    <input type="hidden" name="end_date_month">
-                                    <input type="hidden" name="end_date_date">
-                                </div>
-                            </div>
-                        </div>
+    <div class="row record-submit">
+        <div class="col-12">
+            <input type="hidden" name="dboperation" value="add_record">
+            <input type="hidden" name="displaymode" value="Add Record">
+            <input type="submit" id="btnAddRecord" name="btnAddRecord" class="btn btn-primary"
+                   value="${carlos:forHtmlAttribute(btnAddRecordLabel)}"/>
+            <input type="button" id="btnSwipeCard" name="Button" class="btn btn-secondary"
+                   value="${carlos:forHtmlAttribute(btnSwipeCardLabel)}"
+                   data-record-click="swipe" data-url="${pageContext.request.contextPath}/demographic/ViewZdemographicSwipe">
+            <input type="button" name="closeButton" class="btn btn-secondary"
+                   value="${carlos:forHtmlAttribute(btnCancelLabel)}"
+                   data-record-click="close">
+        </div>
+    </div>
 
-                        <div class="row mb-2 align-items-center">
-                            <div class="col-sm-2 text-end" id="phuLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPHU"/>:</label>
-                            </div>
-                            <div class="col-sm-4" id="phuLblCell">
-                                <select id="PHU" name="PHU" class="form-select">
-                                    <option value=""><fmt:message key="demographic.demographicaddrecordhtm.optSelectBelow"/></option>
-                                    <%
-                                        String defaultPhu = CarlosProperties.getInstance().getProperty("default_phu");
-
-                                        LookupListManager lookupListManager = SpringUtils.getBean(LookupListManager.class);
-                                        LookupList ll = lookupListManager.findLookupListByName(LoggedInInfo.getLoggedInInfoFromSession(request), "phu");
-                                        if (ll != null) {
-                                            for (LookupListItem llItem : ll.getItems()) {
-                                                if (llItem.isActive()) {
-                                                    String selected = "";
-                                                    if (llItem.getValue().equals(defaultPhu)) {
-                                                        selected = " selected=\"selected\" ";
-                                                    }
-                                    %>
-                                    <option value="<%= SafeEncode.forHtmlAttribute(llItem.getValue()) %>" <%=selected%>><%= SafeEncode.forHtmlContent(llItem.getLabel()) %></option>
-                                    <%
-                                            }
-                                        }
-                                    } else {
-                                    %>
-                                    <option value=""><fmt:message key="demographic.demographicaddrecordhtm.optNoneAvailable"/></option>
-                                    <%
-                                        }
-                                    %>
-                                </select>
-                            </div>
-                        </div>
-
-                        <% //"Has Primary Care Physician" & "Employment Status" fields
-                            final String hasPrimary = "Has Primary Care Physician";
-                            final String empStatus = "Employment Status";
-                            boolean hasHasPrimary = oscarProps.isPropertyActive("showPrimaryCarePhysicianCheck");
-                            boolean hasEmpStatus = oscarProps.isPropertyActive("showEmploymentStatus");
-                            String hasPrimaryCarePhysician = "N/A";
-                            String employmentStatus = "N/A";
-
-                            if (hasHasPrimary || hasEmpStatus) {
-                        %>
-                        <div class="row mb-2 align-items-center">
-                            <% if (hasHasPrimary) { %>
-                            <div class="col-sm-2 text-end">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.addFormClinical.labelHasPrimaryCarePhy"/>:</label>
-                            </div>
-                            <div class="col-sm-4">
-                                <select name="<%=hasPrimary.replace(" ", "")%>" class="form-select">
-                                    <option value="N/A" <%="N/A".equals(hasPrimaryCarePhysician) ? "selected" : ""%>><fmt:message key="demographic.addFormClinical.optNA"/></option>
-                                    <option value="Yes" <%="Yes".equals(hasPrimaryCarePhysician) ? "selected" : ""%>><fmt:message key="demographic.addFormClinical.optYes"/></option>
-                                    <option value="No" <%="No".equals(hasPrimaryCarePhysician) ? "selected" : ""%>><fmt:message key="demographic.addFormClinical.optNo"/></option>
-                                </select>
-                            </div>
-                            <% }
-                                if (hasEmpStatus) {
-                            %>
-                            <div class="col-sm-2 text-end">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.addFormClinical.labelEmploymentStatus"/>:</label>
-                            </div>
-                            <div class="col-sm-4">
-                                <select name="<%=empStatus.replace(" ", "")%>" class="form-select">
-                                    <option value="N/A" <%="N/A".equals(employmentStatus) ? "selected" : ""%>><fmt:message key="demographic.addFormClinical.optNA"/></option>
-                                    <option value="FULL TIME" <%="FULL TIME".equals(employmentStatus) ? "selected" : ""%>><fmt:message key="demographic.addFormClinical.optFullTime"/></option>
-                                    <option value="ODSP" <%="ODSP".equals(employmentStatus) ? "selected" : ""%>><fmt:message key="demographic.addFormClinical.optODSP"/></option>
-                                    <option value="OW" <%="OW".equals(employmentStatus) ? "selected" : ""%>><fmt:message key="demographic.addFormClinical.optOW"/></option>
-                                    <option value="PART TIME" <%="PART TIME".equals(employmentStatus) ? "selected" : ""%>><fmt:message key="demographic.addFormClinical.optPartTime"/></option>
-                                    <option value="UNEMPLOYED" <%="UNEMPLOYED".equals(employmentStatus) ? "selected" : ""%>><fmt:message key="demographic.addFormClinical.optUnemployed"/></option>
-                                </select>
-                            </div>
-                        </div>
-                        <% }
-                        }
-
-                        //customized key
-                            if (oscarVariables.getProperty("demographicExt") != null) {
-                                boolean bExtForm = oscarVariables.getProperty("demographicExtForm") != null ? true : false;
-                                String[] propDemoExtForm = bExtForm ? (oscarVariables.getProperty("demographicExtForm", "").split("\\|")) : null;
-                                String[] propDemoExt = oscarVariables.getProperty("demographicExt", "").split("\\|");
-                                %>
-                                <h2 class="record-heading"><i class="fa-solid fa-sliders" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgCustom"/></h2>
-                                <%
-                                for (int k = 0; k < propDemoExt.length; k = k + 2) {
-                        %>
-                        <div class="row mb-2 align-items-center record-custom">
-                            <div class="col-sm-2 text-end"><label class="fw-bold col-form-label py-0"><%= SafeEncode.forHtmlContent(propDemoExt[k]) %>:</label></div>
-                            <div class="col-sm-4">
-                                <% if (bExtForm) {
-                                    out.println(propDemoExtForm[k]); //do not encode as you will break HTML field templates
-                                } else { %>
-                                <input type="text" name="<%= SafeEncode.forHtmlAttribute(propDemoExt[k].replace(' ', '_')) %>" class="form-control" value="">
-                                <% } %>
-                            </div>
-                            <div class="col-sm-2 text-end"><%=(k + 1) < propDemoExt.length ? ("<label class=\"fw-bold col-form-label py-0\">" + SafeEncode.forHtmlContent(propDemoExt[k + 1]) + ":</label>") : "&nbsp;" %></div>
-                            <div class="col-sm-4">
-                                <% if (bExtForm && (k + 1) < propDemoExt.length) {
-                                    out.println(propDemoExtForm[k + 1]); //do not encode as you will break HTML field templates
-                                } else { %> <%=(k + 1) < propDemoExt.length ? "<input type=\"text\" name=\"" + SafeEncode.forHtmlAttribute(propDemoExt[k + 1].replace(' ', '_')) + "\" class=\"form-control\" value=''>" : "&nbsp;" %>
-                                <% } %>
-                            </div>
-                        </div>
-                        <% }
-                        }
-                        %>
-                        <%@ include file="record-extension.jspf" %>
-
-                        <%
-                            if (oscarProps.getProperty("EXTRA_DEMO_FIELDS") != null) {
-                                String fieldJSP = oscarProps.getProperty("EXTRA_DEMO_FIELDS");
-                                fieldJSP += ".jsp";
-                        %>
-                        <div class="row mb-2">
-                            <div class="col-12">
-                                <jsp:include page="<%=fieldJSP%>"/>
-                            </div>
-                        </div>
-                        <% } %>
-
-                        <%
-                            String wLReadonly = "";
-                            WaitingList wL = WaitingList.getInstance();
-                            if (!wL.getFound()) {
-                                wLReadonly = "readonly";
-                            }
-                        %>
-                        <h2 class="record-heading"><i class="fa-solid fa-clock" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgWaitList"/></h2>
-                        <div class="row mb-2">
-                            <div class="col-12" id="waitListTbl">
-                                <div>
-                                    <div class="row mb-2 align-items-center">
-                                        <div class="col-sm-2 text-end">
-                                            <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddarecordhtm.msgWaitList"/>:</label>
-                                        </div>
-                                        <div class="col-sm-4">
-                                            <select id="name_list_id" name="list_id" class="form-select">
-                                                <% if (wLReadonly.equals("")) { %>
-                                                <option value="0"><fmt:message key="demographic.addFormClinical.optSelectWaitList"/></option>
-                                                <%} else { %>
-                                                <option value="0"><fmt:message key="demographic.demographicaddarecordhtm.optCreateWaitList"/></option>
-                                                <%} %>
-                                                <%
-                                                    for (WaitingListName wln : waitingListNameDao.findCurrentByGroup(((ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE)).getMyGroupNo())) {
-                                                %>
-                                                <option value="<%= SafeEncode.forHtmlAttribute(wln.getId().toString()) %>"><%= SafeEncode.forHtml(wln.getName()) %></option>
-                                                <%
-                                                    }
-                                                %>
-                                            </select>
-                                        </div>
-                                        <div class="col-sm-2 text-end">
-                                            <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddarecordhtm.msgWaitListNote"/>:</label>
-                                        </div>
-                                        <div class="col-sm-4">
-                                            <input type="text" id="waiting_list_note" name="waiting_list_note" class="form-control" <%=wLReadonly%>>
-                                        </div>
-                                    </div>
-                                    <div class="row mb-2 align-items-center">
-                                        <div class="col-sm-2 text-end">
-                                            <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddarecordhtm.msgDateOfReq"/>:</label>
-                                        </div>
-                                        <div class="col-sm-4">
-                                            <div class="d-flex gap-1 align-items-center">
-                                                <input type="text" placeholder="<fmt:message key="yyyy-mm-dd"/>"
-                                                       name="waiting_list_referral_date"
-                                                       id="waiting_list_referral_date"
-                                                       class="form-control"
-                                                       value="" size="12" <%=wLReadonly%>>
-                                                <img src="<%= request.getContextPath() %>/images/cal.gif" id="referral_date_cal">
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <%-- TOGGLE PRIVACY CONSENT MODULE --%>
-                        <oscar:oscarPropertiesCheck property="privateConsentEnabled" value="true">
-                            <%
-                                String[] privateConsentPrograms2 = CarlosProperties.getInstance().getProperty("privateConsentPrograms", "").split(",");
-                                ProgramProvider pp3 = programManager2.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
-                                boolean showConsents = false;
-                                if (pp3 != null) {
-                                    for (int x = 0; x < privateConsentPrograms2.length; x++) {
-                                        if (privateConsentPrograms2[x].equals(pp3.getProgramId().toString())) {
-                                            showConsents = true;
-                                        }
-                                    }
-                                }
-
-                                if (showConsents) { %>
-                            <%-- consents --%>
-                            <div class="row mb-2">
-                                <div class="col-12">
-                                    <div class="form-check">
-                                        <input type="checkbox" name="privacyConsent" value="yes" class="form-check-input" id="privacyConsentChk">
-                                        <label class="form-check-label fw-bold" for="privacyConsentChk"><fmt:message key="demographic.addFormClinical.optPrivacyConsentObtained"/></label>
-                                    </div>
-                                    <div class="form-check">
-                                        <input type="checkbox" name="informedConsent" value="yes" class="form-check-input" id="informedConsentChk">
-                                        <label class="form-check-label fw-bold" for="informedConsentChk"><fmt:message key="demographic.addFormClinical.optInformedConsentObtained"/></label>
-                                    </div>
-                                </div>
-                            </div>
-                            <% } %>
-
-                            <oscar:oscarPropertiesCheck property="USE_NEW_PATIENT_CONSENT_MODULE" value="true">
-                                <c:forEach items="${ consentTypes }" var="consentType" varStatus="count">
-                                    <c:set var="patientConsent" value=""/>
-                                    <c:forEach items="${ patientConsents }" var="consent">
-                                        <c:if test="${ consent.consentType.id eq consentType.id }">
-                                            <c:set var="patientConsent" value="${ consent }"/>
-                                        </c:if>
-                                    </c:forEach>
-                                     <c:set var="stableConsentKey" value="consent_${consentType.id}"/>
-                                    <div class="row mb-2 align-items-start privacyConsentRow" id="privacyConsentRow_${count.index}">
-                                        <div class="col-sm-2 text-end">
-                                            <span class="fw-bold" id="consentName_${count.index}">${carlos:forHtml(consentType.name)}</span>
-                                        </div>
-                                        <div class="col-sm-6">
-                                            ${carlos:forHtml(consentType.description)}
-                                        </div>
-                                        <fieldset class="col-sm-4">
-                                            <legend class="visually-hidden">${carlos:forHtml(consentType.name)}</legend>
-                                            <div class="form-check form-check-inline">
-                                                 <input type="radio" name="${carlos:forHtmlAttribute(consentType.type)}" id="optin_${stableConsentKey}" value="0" class="form-check-input"/>
-                                                 <label class="form-check-label" for="optin_${stableConsentKey}"><fmt:message key="demographic.demographicaddrecordhtm.optIn"/></label>
-                                            </div>
-                                            <div class="form-check form-check-inline">
-                                                 <input type="radio" name="${carlos:forHtmlAttribute(consentType.type)}" id="optout_${stableConsentKey}" value="1" class="form-check-input"/>
-                                                 <label class="form-check-label" for="optout_${stableConsentKey}"><fmt:message key="demographic.demographicaddrecordhtm.optOut"/></label>
-                                            </div>
-                                            <input type="button" class="btn btn-outline-secondary btn-sm"
-                                                    name="clearRadio_${stableConsentKey}_btn"
-                                                    data-record-click="clear-consent" data-consent="${carlos:forHtmlAttribute(consentType.type)}" value="<fmt:message key='demographic.demographicaddrecordhtm.clear'/>"/>
-                                        </fieldset>
-                                    </div>
-                                </c:forEach>
-                            </oscar:oscarPropertiesCheck>
-                        </oscar:oscarPropertiesCheck>
-                        <h2 class="record-heading"><i class="fa-solid fa-note-sticky" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.patientNotes"/></h2>
-                        <div class="row mb-2">
-                            <div class="col-12">
-                                <div class="row mb-2 align-items-center">
-                                    <div class="col-sm-1 text-end" id="alertLbl">
-                                        <label class="fw-bold col-form-label py-0 text-danger"><fmt:message key="demographic.demographicaddrecordhtm.formAlert"/>:</label>
-                                    </div>
-                                    <div class="col-sm-11" id="alertCell">
-                                        <textarea id="cust3" name="cust3" class="form-control" rows="2"></textarea>
-                                    </div>
-                                </div>
-                                <div class="row mb-2 align-items-center">
-                                    <div class="col-sm-1 text-end" id="notesLbl">
-                                        <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formNotes"/>:</label>
-                                    </div>
-                                    <div class="col-sm-11" id="notesCell">
-                                        <textarea id="content" name="content" class="form-control" rows="2"></textarea>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="row mb-2">
-                            <div class="col-12">
-                                <div>
-                                    <%
-                                        Integer fid = null;
-                                        if (fid == null || fid < 0) {
-                                            List<EForm> eforms = eformDao.getEfromInGroupByGroupName("Registration Intake");
-                                            if (eforms != null && eforms.size() == 1) fid = eforms.get(0).getId();
-                                        }
-                                        if (fid != null && fid >= 0) {
-                                    %>
-                                    <iframe scrolling="no" id="eform_iframe" name="eform_iframe" frameborder="0"
-                                            src="<%= request.getContextPath() %>/eform/efmshowform_data?fid=<%=fid%>"
-                                            data-record-load="resize-frame"
-                                            width="100%"></iframe>
-                                    <%}%>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="row record-submit">
-                            <div class="col-12">
-                                <input type="hidden" name="dboperation" value="add_record">
-                                <input type="hidden" name="displaymode" value="Add Record">
-                                <input type="submit" id="btnAddRecord" name="btnAddRecord"
-                                       class="btn btn-primary"
-                                       value="<fmt:message key="demographic.demographicaddrecordhtm.btnAddRecord"/>"/>
-                                <input type="button" id="btnSwipeCard" name="Button"
-                                       class="btn btn-secondary"
-                                       value="<fmt:message key="demographic.demographicaddrecordhtm.btnSwipeCard"/>"
-                                       data-record-click="swipe" data-url="${pageContext.request.contextPath}/demographic/ViewZdemographicSwipe">
-                                <input type="button" name="closeButton"
-                                       class="btn btn-secondary"
-                                       value="<fmt:message key="demographic.demographicaddrecordhtm.btnCancel"/>"
-                                       data-record-click="close">
-                            </div>
-                        </div>
-
-                    </div><%-- /#addDemographicTbl --%>
-                </form>
+</div><%-- /#addDemographicTbl --%>
+</form>

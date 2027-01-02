@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import io.github.carlos_emr.carlos.commn.dao.LogLettersDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ReportLetters;
@@ -27,6 +28,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prevention.reports.FollowupManagement;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterPdfService;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterRenderException;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateService;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -78,8 +80,6 @@ class PatientLetterBatchServiceIntegrationTest extends CarlosUnitTestBase {
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         when(security.hasPrivilege(eq(info), anyString(), anyString(), nullable(String.class))).thenReturn(true);
         when(demographics.getDemographic(eq(info), anyString())).thenReturn(new Demographic());
-        registerMock(ReportLettersDao.class, reports);
-        registerMock(LogLettersDao.class, logs);
         var dataSource = new DriverManagerDataSource("jdbc:h2:mem:letters-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "");
         transactions = new DataSourceTransactionManager(dataSource) {
             @Override protected void doCleanupAfterCompletion(Object transaction) {
@@ -149,7 +149,9 @@ class PatientLetterBatchServiceIntegrationTest extends CarlosUnitTestBase {
                 return super.render(letterHtml);
             }
         };
-        return new PatientLetterBatchService(security, demographics, reports, programs, transactions, tokenLoader, pdfService) {
+        return new PatientLetterBatchService(security, demographics,
+                new PatientLetterTemplateService(reports, logs, tokenLoader), programs, transactions, tokenLoader,
+                pdfService, mock(MeasurementDao.class)) {
             @Override Path documentDirectory() { return failFile ? directory.resolve("missing") : directory; }
             @Override byte[] merge(List<Path> files) {
                 if (failMerge) throw new IllegalStateException("injected merge failure");

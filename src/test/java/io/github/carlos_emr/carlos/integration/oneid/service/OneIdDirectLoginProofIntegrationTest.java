@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.integration.oneid.service;
 
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
@@ -24,8 +26,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
-import io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallenge2Action;
-import io.github.carlos_emr.carlos.integration.oneid.web.OneIdWebActionFactory;
+import io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeController;
 import io.github.carlos_emr.carlos.login.LoginList;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.MfaManagerImpl;
@@ -38,7 +39,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.apache.commons.codec.binary.Base32;
-import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -82,6 +82,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -504,17 +505,17 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
     private String postPassword(OneIdProfileRuntimeLoader loader, String password) throws Exception {
         MockHttpServletRequest post = new MockHttpServletRequest("POST", "/carlos/oneId/directChallenge");
         post.setContextPath("/carlos");
+        post.setServletPath("/oneId/directChallenge");
         post.setRemoteAddr(REMOTE_IP);
         post.setSession(request.getSession());
-        OneIdDirectChallenge2Action action = OneIdWebActionFactory.directChallenge(
-                loader, service, mock(PrimarySessionCompletionService.class));
-        action.setLocalPassword(password);
-        ActionContext.of(new HashMap<>())
-                .withServletRequest(post).withServletResponse(new MockHttpServletResponse()).bind();
-        try {
-            return action.execute();
-        } finally {
-            ActionContext.clear();
+        post.setParameter("localPassword", password);
+        try (PageServletFixture pages = PageServletFixture.with(mock(SecurityInfoManager.class),
+                OneIdDirectChallengeController.class, () -> new OneIdDirectChallengeController(
+                        new OneIdFeatureAvailability(() -> "ON"), providerOf(loader), providerOf(service),
+                        providerOf(mock(PrimarySessionCompletionService.class))))) {
+            MockHttpServletResponse answer = pages.send(post);
+            assertThat(answer.getStatus()).isLessThan(400);
+            return answer.getForwardedUrl();
         }
     }
 

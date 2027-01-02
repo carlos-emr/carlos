@@ -5,7 +5,10 @@
 <!--            <Log4j1XmlLayout />-->
 <!--        </File>-->
         <Console name="Console" target="SYSTEM_OUT">
-            <PatternLayout pattern="%d %-5p %C{2} (%F:%L) - %notEmpty{[lab-upload %X{labUploadReference}] }%m%n"/>
+            <!-- An event of a request ends with the number of the request (RequestNumber), which an error page
+                 shows to the user. In a message of several lines, such as one with a trace, it is moved to the end
+                 of the first line. Programs that read the log find all the rest where it is without the number. -->
+            <PatternLayout pattern="%d %-5p %C{2} (%F:%L) - %notEmpty{[lab-upload %X{labUploadReference}] }%replace{%m%notEmpty{ [request %X{requestNumber}]}}{(?s)^([^\n]*?)(\r?\n.*)( \[request \S+\])$}{$1$3$2}%n"/>
         </Console>
 <!--        <RollingFile name="rollingFile"-->
 <!--                     fileName="logs/openo.log" filePattern="logs/oscar-%d{yyyy-MM-dd-HH-mm}-%i.log">-->
@@ -19,7 +22,7 @@
         <RollingFile name="CsrfFile" fileName="${sys:catalina.base:-${sys:java.io.tmpdir}}/logs/csrf.log"
                      filePattern="${sys:catalina.base:-${sys:java.io.tmpdir}}/logs/csrf-%d{yyyy-MM-dd}-%i.log.gz"
                      append="true">
-            <PatternLayout pattern="%d{yyyy-MM-dd HH:mm:ss} %-5p %replace{%m}{[\r\n\t]}{_}%n"/>
+            <PatternLayout pattern="%d{yyyy-MM-dd HH:mm:ss} %-5p %replace{%m}{[\r\n\t]}{_}%notEmpty{ [request %X{requestNumber}]}%n"/>
             <Policies>
                 <SizeBasedTriggeringPolicy size="10 MB"/>
                 <TimeBasedTriggeringPolicy interval="1" modulate="true"/>
@@ -29,10 +32,23 @@
         <RollingFile name="WafFile" fileName="${sys:catalina.base:-${sys:java.io.tmpdir}}/logs/waf.log"
                      filePattern="${sys:catalina.base:-${sys:java.io.tmpdir}}/logs/waf-%d{yyyy-MM-dd}-%i.log.gz"
                      append="true">
-            <PatternLayout pattern="%d{yyyy-MM-dd HH:mm:ss} %-5p %replace{%m}{[\r\n\t]}{_}%n"/>
+            <PatternLayout pattern="%d{yyyy-MM-dd HH:mm:ss} %-5p %replace{%m}{[\r\n\t]}{_}%notEmpty{ [request %X{requestNumber}]}%n"/>
             <Policies>
                 <SizeBasedTriggeringPolicy size="10 MB"/>
                 <TimeBasedTriggeringPolicy interval="1" modulate="true"/>
+            </Policies>
+            <DefaultRolloverStrategy max="7"/>
+        </RollingFile>
+        <!-- One line for each address every hour, see RequestTimings. They are for whoever looks into the speed of
+             a server or into errors, and would push the messages of a day out of sight on the console.
+             Seven files hold about a year of a normal clinic. Their names have no date: "max" counts only the files
+             of one date and would keep all of the others. -->
+        <RollingFile name="RequestsFile" fileName="${sys:catalina.base:-${sys:java.io.tmpdir}}/logs/requests.log"
+                     filePattern="${sys:catalina.base:-${sys:java.io.tmpdir}}/logs/requests-%i.log.gz"
+                     append="true">
+            <PatternLayout pattern="%d{yyyy-MM-dd HH:mm:ss} %m%n"/>
+            <Policies>
+                <SizeBasedTriggeringPolicy size="4 MB"/>
             </Policies>
             <DefaultRolloverStrategy max="7"/>
         </RollingFile>
@@ -45,6 +61,9 @@
         <Logger name="waf.ratelimit" level="warn" additivity="false">
             <AppenderRef ref="WafFile"/>
             <AppenderRef ref="Console"/>
+        </Logger>
+        <Logger name="io.github.carlos_emr.carlos.app.tracing.RequestTimings" level="info" additivity="false">
+            <AppenderRef ref="RequestsFile"/>
         </Logger>
         <!-- The eForm render browser reports its startup probe at INFO ("eForm browser
              renderer startup check passed.") and its failures at WARN. The root logger
@@ -83,22 +102,21 @@
              this one category at ERROR is what lets the Root default below be WARN without the
              journal opening on a wall of the same line; raise it while doing that migration. -->
         <Logger name="org.hibernate.orm.deprecation" level="error"/>
-        <!-- Struts' Dispatcher answers a request that matches no action with a 404 and logs
-             "Could not find action or result: <request URI>?<query string>" at WARN with a stack
-             trace (struts2-core 7.1.1, devMode off). The query string is caller-controlled and a
-             stale bookmark or mistyped chart link carries demographic_no, names and health
-             numbers, so the line puts PHI in the journal (issue #4570, finding 204). The page the
-             user sees is a clean 404; this drops only that one framework message, whatever
-             LOG_VERBOSITY is set to. Other Dispatcher output (real failures) is untouched, and
-             the 404 itself stays visible in the Tomcat access log, which does not record the
-             query string by default. The pattern is matched against the formatted message, (?s)
-             so an encoded line break in the URI cannot slip past a '.'.
+        <!-- At DEBUG, Spring's servlets write the address of every request with its query string,
+             the values they read from it, and the values they hand to a page after a failure. All of
+             these carry demographic_no, names and health numbers (issue #4570). They also read the
+             request's parameters to do so, which would use up the body that the ONE ID callback
+             checks itself. So these stay at WARN, whatever LOG_VERBOSITY is set to.
+             Spring writes such lines in the name of the class that extends its own. Several classes
+             of app.mvc do, so that package is held as a whole; its own lines are WARN or ERROR.
              A log4j.override.configuration file REPLACES this whole configuration
              (MiscUtils.addLoggingOverrideConfiguration), so an operator's override must carry
-             this filter too or the query string returns to the journal. -->
-        <Logger name="org.apache.struts2.dispatcher.Dispatcher">
-            <RegexFilter regex="(?s)Could not find action or result.*" onMatch="DENY" onMismatch="NEUTRAL"/>
-        </Logger>
+             these lines too. -->
+        <Logger name="org.springframework.web" level="warn"/>
+        <Logger name="org.springframework.beans" level="warn"/>
+        <Logger name="org.springframework.validation" level="warn"/>
+        <Logger name="io.github.carlos_emr.carlos.app.mvc" level="warn"/>
+        <Logger name="io.github.carlos_emr.carlos.webserv.rest.RestApplication$RestDispatcherServlet" level="warn"/>
         <!-- Flying Saucer, the HTML-to-PDF renderer, can log the text it is printing: with
              xr.renderer.replace-missing-characters on, every line that has a character missing from
              its font is logged at INFO. The documents are patients' records. CARLOS never sets that

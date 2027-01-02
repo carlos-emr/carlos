@@ -35,6 +35,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:setBundle basename="cdsImportMessages" var="cds"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
 <head>
@@ -42,8 +43,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="title" bundle="${cds}"/></title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico">
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css">
-    <script src="${pageContext.request.contextPath}/js/demographic/cds-import.js" defer></script>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:script src="/js/demographic/cds-import.js" defer="defer"/>
 </head>
 <body>
 <main id="cdsImport" class="container-fluid p-3"
@@ -53,11 +54,9 @@
       data-chunk-stall-millis="${carlos:forHtmlAttribute(model.chunkStallMillis)}">
     <h1 class="h3"><fmt:message key="title" bundle="${cds}"/></h1>
     <p><fmt:message key="intro" bundle="${cds}"/></p>
-<% if (io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportWebService.mayOpen(
-        io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
-        io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class))) { %>
+<c:if test="${mayOpenExport}">
     <p><a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/cdsExport"><fmt:message key="exportLink" bundle="${cds}"/></a></p>
-<% } %>
+</c:if>
     <c:if test="${not model.enabled}">
         <div class="alert alert-warning" role="status"><fmt:message key="disabled" bundle="${cds}"/></div>
     </c:if>
@@ -202,7 +201,7 @@
             <pre id="diagnosticEvidence" class="text-wrap text-break"></pre>
         </details>
     </section>
-    <form id="cdsReviewForm" method="POST" action="${pageContext.request.contextPath}/form/cdsImportControl" class="border rounded p-3" hidden>
+    <form id="cdsReviewForm" method="POST" action="${pageContext.request.contextPath}/form/cdsImportReview" class="border rounded p-3" hidden>
         <h2 class="h5"><fmt:message key="review" bundle="${cds}"/></h2>
         <p><fmt:message key="reviewHelp" bundle="${cds}"/></p>
         <p class="form-text"><fmt:message key="revisionHelp" bundle="${cds}"/></p>

@@ -28,23 +28,21 @@
         <fmt:message key="mobile.denied.msgMismatch" var="deniedMessage"/>
     </c:otherwise>
 </c:choose>
+<carlos:scriptPolicy/>
 <!doctype html>
 <html lang="${carlos:forHtmlAttribute(pageLocale.language)}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><carlos:encode value="${deniedTitle}"/></title>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/mobile/denied.js" defer="defer"/>
 </head>
 <body>
-<main>
+<main data-start="mobile.denied">
     <h1><carlos:encode value="${deniedTitle}"/></h1>
     <p><carlos:encode value="${deniedMessage}"/></p>
     <a id="return-to-client" href="${carlos:forHtmlAttribute(mobileDeniedReturn)}" rel="noreferrer"><fmt:message key="mobile.denied.linkReturn"/></a>
 </main>
-<script>
-    // Complete the denial from this page outside the staff form redirect chain.
-    // The same registered link remains usable when scripting is disabled.
-    window.location.replace(document.getElementById("return-to-client").href);
-</script>
 </body>
 </html>

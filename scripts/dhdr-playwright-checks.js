@@ -426,6 +426,18 @@ function renderNodes(nodes, scope) {
       case 'carlos:encode':
         out += encoders[a.context || 'html'](attributeValue(a.value, scope));
         break;
+      case 'carlos:scriptPolicy':
+        break;
+      case 'carlos:stylesheet':
+        out += `<link rel="stylesheet" href="${encoders.htmlAttribute(CONTEXT + a.href)}"/>`;
+        break;
+      case 'carlos:script': {
+        const deferAttr = a.defer ? ` defer="${encoders.htmlAttribute(a.defer)}"` : '';
+        const nonceAttr = scope.requestScope && scope.requestScope.cspNonce
+          ? ` nonce="${encoders.htmlAttribute(scope.requestScope.cspNonce)}"` : '';
+        out += `<script src="${encoders.htmlAttribute(CONTEXT + a.src)}"${deferAttr}${nonceAttr}></script>`;
+        break;
+      }
       default:
         throw new Error(`<${node.name}> is not a tag this check renders`);
     }
@@ -630,7 +642,7 @@ const STEP_HTTP_STATUS = (() => {
 })();
 
 /**
- * Sends a consent route's answer: a step, sent with the HTTP status the action gives it; a
+ * Sends a consent route's answer: a step, sent with the HTTP status the server gives it; a
  * Reply; or a function that answers by itself.
  */
 function answer(response, value) {
@@ -643,16 +655,16 @@ function answer(response, value) {
   }
 }
 
-/** DhdrConsentReplies.writeInvalid and writeInternalError, read from its source. */
+/** What DhdrConsentController answers to values it does not accept and to a failure, read from its source. */
 function consentFailure(kind) {
-  const source = javaSource('web/DhdrConsentReplies.java');
+  const source = javaSource('web/DhdrConsentController.java');
   const shapes = {INVALID: {code: 'SC_BAD_REQUEST', status: 400, rest: {errors: []}},
     INTERNAL_ERROR: {code: 'SC_SERVICE_UNAVAILABLE', status: 503, rest: {}}};
   const shape = shapes[kind];
   assert(shape, `no consent failure ${kind}`);
   for (const literal of [`HttpServletResponse.${shape.code}, Map.of(`, `"status", ${kind},`,
-    `"message", DhdrText.get(bundle, "dhdr.history.consent.msg.${kind}")`]) {
-    assert(source.includes(literal), `DhdrConsentReplies no longer answers ${kind} as this check does: ${literal}`);
+    `"message", DhdrText.get(asked.texts(), "dhdr.history.consent.msg.${kind}")`]) {
+    assert(source.includes(literal), `DhdrConsentController no longer answers ${kind} as this check does: ${literal}`);
   }
   return new Reply(shape.status, {status: kind, message: label(`dhdr.history.consent.msg.${kind}`), ...shape.rest});
 }

@@ -61,6 +61,7 @@ import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.core5.util.Timeout;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanResponseLogDao;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -109,27 +110,29 @@ public class TeleplanAPI {
     private HttpClientContext httpContext = null;
     /** How long a request may take before it is cancelled, or {@code null} for no limit beyond the client's timeouts. */
     private final Duration exchangeDeadline;
+    private final TeleplanResponseLogDao responseLogDao;
 
     /**
-     * Creates a new instance of TeleplanAPI
+     * Creates a new instance of TeleplanAPI backed by the supplied response log DAO.
+     *
+     * @param responseLogDao TeleplanResponseLogDao used to record Teleplan broker replies
      */
-    public TeleplanAPI() {
+    public TeleplanAPI(TeleplanResponseLogDao responseLogDao) {
         this.exchangeDeadline = null;
+        this.responseLogDao = responseLogDao;
         getClient();
-    }
-
-    public TeleplanAPI(String username, String password) {
-        this.exchangeDeadline = null;
-        getClient();
-
     }
 
     /**
      * A client each of whose requests is cancelled once {@code exchangeDeadline} has passed; a Send's client takes
      * {@link #SEND_EXCHANGE_DEADLINE} ({@link TeleplanService#getTeleplanAPIForSend}).
+     *
+     * @param exchangeDeadline Duration per-request deadline
+     * @param responseLogDao TeleplanResponseLogDao used to record Teleplan broker replies
      */
-    TeleplanAPI(Duration exchangeDeadline) {
+    TeleplanAPI(Duration exchangeDeadline, TeleplanResponseLogDao responseLogDao) {
         this.exchangeDeadline = Objects.requireNonNull(exchangeDeadline, "exchangeDeadline");
+        this.responseLogDao = responseLogDao;
         getClient();
     }
 
@@ -202,14 +205,14 @@ public class TeleplanAPI {
      * answered by what was read before it. Every reply read is logged ({@link TeleplanResponseDAO}), with or without a
      * result; a failure to log it is logged and does not change the answer.
      */
-    private static TeleplanResponse readReply(CloseableHttpResponse response) throws IOException {
+    private TeleplanResponse readReply(CloseableHttpResponse response) throws IOException {
         if (isRedirect(response)) {
             return null;
         }
         TeleplanResponse reply = new TeleplanResponse();
         reply.processResponseStream(response.getEntity().getContent());
         try {
-            new TeleplanResponseDAO().save(reply);
+            new TeleplanResponseDAO(responseLogDao).save(reply);
         } catch (RuntimeException e) {
             MiscUtils.getLogger().error("Teleplan's reply could not be logged", e);
         }

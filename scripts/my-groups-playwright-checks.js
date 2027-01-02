@@ -5,8 +5,8 @@
  *
  * User path: Schedule ▸ Administration ▸ Schedule Management ▸ Add a Group (admin shell
  * #myFrame: admin/AdminNewGroup → admin/AdminSaveMyGroup) ▸ Search/Edit/Delete Groups
- * (admin/ViewAdminDisplayMyGroup); day sheet ▸ Group dropdown (providercontrol
- * updatepreference → ProviderPreference.myGroupNo) ▸ All; Preferences popup ▸ My Group
+ * (admin/ViewAdminDisplayMyGroup); day sheet ▸ Group dropdown
+ * (ViewProviderUpdatePreference → ProviderPreference.myGroupNo) ▸ All; Preferences popup ▸ My Group
  * field ▸ View groups (provider/ViewProviderDisplayMyGroup ▸ New Group/Add a Member ▸
  * provider/SaveMyGroup ▸ Delete); Ontario only: Add/Edit Group Preferences
  * (admin/GroupPreference); finally Search/Edit/Delete Groups ▸ Delete.
@@ -18,7 +18,7 @@
  * used to leave a blank providercontrol page), that Search/Edit/Delete Groups ▸ Delete
  * removes the ticked rows and shows its notice (#4515: it answered 500 on the CSRF
  * token), and that GET cannot reach AdminSaveMyGroup / SaveMyGroup / DeleteMyGroupMembers
- * / the AdminNewGroup delete branch. Fixtures: one group named from the run marker (10-char limit) holding
+ * / AdminNewGroupDeleteMembers. Fixtures: one group named from the run marker (10-char limit) holding
  * the test provider and one or two active demo providers; the group preference is
  * snapshotted and restored through the UI and again by cleanup SQL; cleanup deletes only
  * rows carrying the group name and asserts they are gone.
@@ -195,8 +195,7 @@ async function workflow(s) {
     await expectValue(sql, `SELECT COUNT(*) FROM mygroup WHERE mygroup_no=${group} AND provider_no=${h.sqlString(demo2)}`, '1',
       'provider/SaveMyGroup did not add the member');
     h.assert(groupRows() === '3', 'Adding a member changed other group rows');
-    // #4515: Save ran inside providercontrol.jsp's include, which ignored its redirect and
-    // left a blank page. It now posts to provider/SaveMyGroup and redirects to the list.
+    // Save leads back to the list, not to a blank page (#4515).
     await assertOnProviderGroupList(groups, 'Save');
     h.assert(await groups.locator(`input[name="${groupName}${demo2}"]`).count() === 1, 'The group list does not show the new member');
     const rejected = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/provider/SaveMyGroup'), {maxRedirects: 0});
@@ -221,6 +220,12 @@ async function workflow(s) {
     await frameNavigation(admin, pref, () => pref.locator('input[name="Submit"]').click());
     h.assert(sql.value(`SELECT COUNT(*) FROM mygroup WHERE mygroup_no=${group} AND default_billing_form=${h.sqlString(forms[0])}`) === '2',
       'The default billing form did not reach every group row');
+    const box = pref.locator(`input[name="data"][value="${groupName}"]`);
+    h.assert(await box.isChecked(), 'The page after Save does not show the group as assigned');
+    await box.uncheck();
+    await frameNavigation(admin, pref, () => pref.locator('input[name="Submit"]').click());
+    h.assert(sql.value(`SELECT COUNT(*) FROM mygroup WHERE mygroup_no=${group} AND default_billing_form IS NULL`) === '2',
+      'Taking the tick away did not take the default billing form away from every group row');
   });
   await s.step('day sheet restores the previous group selection', async () => {
     await selectScheduleGroup(s, originalOption);
@@ -232,9 +237,9 @@ async function workflow(s) {
   await s.step('GET cannot delete or save a group; Search/Edit/Delete Groups ▸ Delete removes the ticked members', async () => {
     const getSave = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/admin/AdminSaveMyGroup'), {maxRedirects: 0});
     h.assert(getSave.status() === 405, 'GET on admin/AdminSaveMyGroup was not rejected');
-    const getDelete = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/admin/AdminNewGroup'),
-      {params: {submit: 'Delete', [`${groupName}${provider}`]: groupName}, maxRedirects: 0});
-    h.assert(getDelete.status() === 405, 'GET on the AdminNewGroup delete branch was not rejected');
+    const getDelete = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/admin/AdminNewGroupDeleteMembers'),
+      {params: {[`${groupName}${provider}`]: groupName}, maxRedirects: 0});
+    h.assert(getDelete.status() === 405, 'GET on admin/AdminNewGroupDeleteMembers was not rejected');
     h.assert(groupRows() === '2', 'A rejected GET changed group rows');
     // #4515: this Delete answered HTTP 500. adminnewgroup.jsp read every posted parameter
     // as "<group><provider>", so the CSRFGuard token CSRFGuard injects into this form hit
@@ -250,8 +255,8 @@ async function workflow(s) {
     h.assert(listed.includes(provider), 'Search/Edit/Delete Groups does not list the signed-in provider in the group');
     for (const member of listed) await memberBox(member).check();
     // The list lives in the shell's iframe; the shell page sees its requests.
-    const deleted = await captureRequest(admin, url => url.pathname.endsWith('/admin/AdminNewGroup'),
-      () => frameNavigation(admin, list, () => list.locator('input[name="submit"].btn-danger').click()));
+    const deleted = await captureRequest(admin, url => url.pathname.endsWith('/admin/AdminNewGroupDeleteMembers'),
+      () => frameNavigation(admin, list, () => list.locator('input[type="submit"].btn-danger').click()));
     h.assert(deleted.params.has('CSRF-TOKEN'), 'The Delete post carried no CSRF token, so it does not exercise #4515');
     h.assert(deleted.status === 200, `Search/Edit/Delete Groups ▸ Delete answered HTTP ${deleted.status}`);
     await h.assertNotErrorPage(list, 'Search/Edit/Delete Groups ▸ Delete');

@@ -15,6 +15,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withDataset } = require('./lib/dataset-double');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
 
 const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
@@ -48,18 +49,18 @@ function harness(heartbeat = valid) {
   const toolbar = ['saveImg', 'signSaveImg', 'signVerifyImg', 'billImg', 'attachImg']
     .map(id => ({ id, type: 'image', disabled: false }));
   const entryForm = {
-    method: {}, ajax: {}, chain: {}, includeIssue: {}, elements, attrs: {},
+    action: '/carlos/CaseManagementEntrySave', ajax: {}, chain: {}, includeIssue: {}, elements, attrs: {},
     querySelectorAll: selector => (selector === 'input[type="image"]' ? toolbar : []),
     get sign() { return elements.sign; }, get verify() { return elements.verify; }, get toBill() { return elements.toBill; },
     setAttribute(name, value) { this.attrs[name] = value; },
     removeAttribute(name) { delete this.attrs[name]; },
     submit() {
-      effects.push({ submit: Object.fromEntries(elements.filter(e => !e.disabled).map(e => [e.name, e.value])) });
+      effects.push({ address: this.action, submit: Object.fromEntries(elements.filter(e => !e.disabled).map(e => [e.name, e.value])) });
       editor.value = '';
     },
   };
   const fields = {
-    editor1: editor, autosaveTime: { textContent: 'previous status', setAttribute(name, value) { this[name] = value; } },
+    editor1: editor, autosaveTime: withDataset({ textContent: 'previous status', setAttribute(name, value) { this[name] = value; } }),
     notCPP: { update: html => { replaced.push(html); editor.value = ''; } },
   };
   const context = {
@@ -67,13 +68,13 @@ function harness(heartbeat = valid) {
     caisiEnabled: false, savingNoteError: 'save failed', invalidObservationDateError: 'invalid date',
     chartSettings: { sessionEndedNotSavedText: SIGNED_OUT, facilitySelectionPendingNotSavedText: FACILITY_PENDING,
       noteSavingLabel: 'Saving', noteChangedDuringSignLabel: 'Review the changes before signing' },
-    lostNoteLock: false,
+    lostNoteLock: false, measurementDraftPending: null,
     draftSaveConflictMessage: 'Draft conflict',
     askToReplaceGroupNoteCopies: () => false, noteLockLostError: 'Your note lock has been lost; copy your text and reopen the chart.',
     // The notes-pane check a saved response passes (it carries #encMainDiv).
     sessionExpiredError: 'session expired',
     DOMParser: class { parseFromString(text) { return { getElementById: id => (text.includes(`id="${id}"`) ? {} : null) }; } },
-    URL, AbortController, window: { location: { href: `${ORIGIN}/carlos/CaseManagementEntry?method=edit` } },
+    URL, AbortController, window: { location: { href: `${ORIGIN}/carlos/CaseManagementEntrySetUpMainEncounter` } },
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
     clearTimeout: id => { timers[id - 1].cleared = true; },
     document: {
@@ -113,7 +114,7 @@ const settled = () => new Promise(resolve => setImmediate(resolve));
 for (const [name, landing] of [['the sign-in page', '/carlos/logoutPage'], ['facility selection', '/carlos/select_facility']]) {
   test(`Save redirected to ${name} keeps the editor and its text`, () => {
     const h = harness();
-    assert.equal(h.context.saveNoteAjax('save', 'list'), false);
+    h.context.saveNoteAjax('save', 'list');
     assert.equal(h.requests.length, 1);
     assert.equal(h.editor.disabled, true);
     const response = { status: 200, responseText: '<form id="loginForm">sign in</form>', responseURL: `${ORIGIN}${landing}` };
@@ -170,7 +171,7 @@ for (const signed of [false, true]) {
     assert.equal(h.effects.includes('resume autosave'), false);
     assert.equal(h.fields.autosaveTime['data-autosave-state'], 'conflict');
     assert.equal(h.fields.autosaveTime.textContent, h.context.draftSaveConflictMessage);
-    assert.equal(h.context.saveNoteAjax('save', 'list'), false);
+    h.context.saveNoteAjax('save', 'list');
     assert.equal(h.requests.length, 1, 'Another toolbar click must keep the draft without a second POST');
   });
 }
@@ -248,7 +249,7 @@ for (const [index, label, expected] of [
     const clickToolbar = h => require('./lib/chart-notes-test').install(h.context)(fullFormHandlers[index]);
     const blocked = harness();
     blocked.context.lostNoteLock = true;
-    assert.equal(clickToolbar(blocked), false);
+    clickToolbar(blocked);
     assert.equal(blocked.fetches.length, 0);
     assert.deepEqual(blocked.submits(), []);
     assert.equal(blocked.editor.value, TYPED);
@@ -256,7 +257,7 @@ for (const [index, label, expected] of [
     assert.deepEqual(flags.map(flag => blocked.entryForm.elements[flag].value), ['off', 'off', 'false']);
 
     const allowed = harness();
-    assert.equal(clickToolbar(allowed), false);
+    clickToolbar(allowed);
     await settled();
     assert.deepEqual(allowed.submits().map(fields => flags.map(flag => fields[flag])), [expected]);
   });
@@ -305,7 +306,7 @@ test('an issue refresh keeps the signing choice only for the queued save that ma
 
 test('Sign & Save asks the session heartbeat without following a redirect, then submits once', async () => {
   const h = harness();
-  assert.equal(signAndSave(h), false);
+  signAndSave(h);
   assert.deepEqual(h.submits(), [], 'nothing is submitted before the answer');
   await settled();
   assert.equal(h.fetches.length, 1);
@@ -315,7 +316,8 @@ test('Sign & Save asks the session heartbeat without following a redirect, then 
   assert.ok(h.fetches[0].options.signal, 'the check can be cut short');
   assert.deepEqual(h.submits().map(fields => [fields.caseNote_note, fields.sign]), [[TYPED, 'on']],
     'the submission carries every control, re-enabled, with the typed note');
-  assert.equal(h.entryForm.method.value, 'saveAndExit');
+  assert.deepEqual(h.effects.filter(effect => effect.submit).map(effect => effect.address), ['/carlos/CaseManagementEntrySaveAndExit']);
+  assert.equal(h.entryForm.action, '/carlos/CaseManagementEntrySave', 'only that submission goes to the other address');
   assert.equal(h.timers[0].cleared, true);
   assert.deepEqual(h.alerts, []);
 });
@@ -345,7 +347,7 @@ test('while the sign-in check runs, autosave is paused and the note controls and
   assert.deepEqual(h.toolbar.filter(button => !button.disabled).map(button => button.id), [],
     'every toolbar image button is held');
   assert.equal(h.fields.autosaveTime.textContent, h.context.noteSavingMessage);
-  assert.equal(h.context.saveNoteAjax('save', 'list'), false);
+  h.context.saveNoteAjax('save', 'list');
   assert.equal(h.requests.length, 0, 'no Save request during the check');
   assert.deepEqual(h.alerts, [h.context.noteSavingMessage], 'Save during the check says the note is saving');
   answer({ type: 'basic', status: 200, ok: true, json: async () => ({ valid: true }) });
@@ -654,7 +656,7 @@ test('Save made while a late release of the note\'s lock settles is sent once, a
   const h = harness();
   h.editor.parentNode = { id: 'n42' };
   const lockSettled = h.context.noteLockSettling('42');
-  assert.equal(h.context.saveNoteAjax('save', 'list'), false);
+  h.context.saveNoteAjax('save', 'list');
   assert.equal(h.requests.length, 0, 'nothing is sent while the release may still remove the lock');
   assert.equal(h.editor.disabled, true, 'the controls show the save meanwhile');
   h.context.saveNoteAjax('save', 'list'); // a second click waits for the first
@@ -670,7 +672,7 @@ test('Sign & Save made while a late release of the note\'s lock settles checks t
   const h = harness();
   h.editor.parentNode = { id: 'n42' };
   const lockSettled = h.context.noteLockSettling('42');
-  assert.equal(signAndSave(h), false);
+  signAndSave(h);
   await settled();
   assert.equal(h.fetches.length, 0, 'the sign-in check waits too');
   assert.deepEqual(h.submits(), []);

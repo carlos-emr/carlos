@@ -49,7 +49,7 @@ import org.junit.jupiter.api.io.TempDir;
  * CdsCareImportService} stores for each CareElements child (the measurement and its
  * cdsCareElement, date_precision, cdsSourceDate, cdsSourcePath and unit extensions) beside the
  * parent's retained source fields. A clinician corrects an imported value as {@code
- * EctDeleteData2Action} does: the measurement row moves to {@code measurementsDeleted} with its
+ * MeasurementHistoryController} does: the measurement row moves to {@code measurementsDeleted} with its
  * {@code originalId} and its extensions stay behind; the correction is a new native measurement.
  * The export runs the imported-parent assembly of {@link CdsExportCareOccurrenceService} and
  * renders the result through the receiving schema.
@@ -115,7 +115,7 @@ class CdsExportCareImportedDeletionUnitTest {
     @Test
     void shouldLeaveADeletedImportedValueOut_andExportTheCorrectionAsANativeValue()
             throws Exception {
-        // EctDeleteData2Action on the imported weight, then a corrected weight saved natively.
+        // MeasurementHistoryController on the imported weight, then a corrected weight saved natively.
         delete(WEIGHT, 7, 40);
         var correction = row(Plan.MEASUREMENTS_CURRENT, 9, measurement(9, "WT", "72", "in kg"));
         current.put("measurements:9", correction);
@@ -282,7 +282,7 @@ class CdsExportCareImportedDeletionUnitTest {
                 new HashSet<>(), new HashSet<>(), new HashSet<>(), new HashSet<>());
     }
 
-    /** EctDeleteData2Action: the row moves to measurementsDeleted; its extensions stay behind. */
+    /** MeasurementHistoryController: the row moves to measurementsDeleted; its extensions stay behind. */
     private void delete(String unit, int id, int deletedId) {
         var original = current.remove("measurements:" + id);
         exact.remove("measurements:" + id);

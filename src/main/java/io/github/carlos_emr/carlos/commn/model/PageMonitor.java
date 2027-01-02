@@ -36,7 +36,6 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
-import jakarta.persistence.Transient;
 
 @Entity
 public class PageMonitor extends AbstractModel<Integer> {
@@ -62,9 +61,6 @@ public class PageMonitor extends AbstractModel<Integer> {
     private String providerNo;
 
     private String providerName;
-
-    @Transient
-    private boolean self;
 
     public Integer getId() {
         return id;
@@ -145,14 +141,4 @@ public class PageMonitor extends AbstractModel<Integer> {
     public void setProviderName(String providerName) {
         this.providerName = providerName;
     }
-
-    public boolean isSelf() {
-        return self;
-    }
-
-    public void setSelf(boolean self) {
-        this.self = self;
-    }
-
-
 }

@@ -18,8 +18,7 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * Renders the Disease Registry quick-list editor, the view of
  * {@code oscarResearch/oscarDxResearch/dxResearchLoadQuickListItems}
- * ({@link dxResearchLoadQuickListItems2Action}), with the quick-list name that action keeps in the
- * session. 72fedd972c50 (#6305) changed the heading's dash from the raw UTF-8 bytes of an em dash,
+ * ({@link DxQuickListController}). 72fedd972c50 (#6305) changed the heading's dash from the raw UTF-8 bytes of an em dash,
  * which Jasper misread in this encoding-less page as U+00E2 U+0080 U+0094, to {@code &#8212;}: the
  * heading must read as an em dash (U+2014) and then the list's name. Before #6336 the packaged
  * dx-registry-quicklist check read the heading for the name only, and
@@ -51,7 +50,7 @@ class DxResearchEditQuickListJspIntegrationTest {
     @Test
     void shouldShowAnEmDashBeforeTheListName_inTheEditorHeading() throws Exception {
         JspRenderServer.RenderedPage page = server.render(PAGE,
-                request -> request.getSession().setAttribute("quickListName", QUICK_LIST)).assertOk();
+                request -> request.setAttribute("quickListName", QUICK_LIST)).assertOk();
 
         assertThat(page.header("Content-Type").orElse("")).containsIgnoringCase("charset=UTF-8");
         Element heading = page.document().selectFirst("h4.page-header-title");
@@ -61,5 +60,15 @@ class DxResearchEditQuickListJspIntegrationTest {
         assertThat(page.body()).doesNotContain(MISREAD_EM_DASH, "\uFFFD");
         // The editor posts the same list back.
         assertThat(page.document().selectFirst("form input[name=quickListName]").val()).isEqualTo(QUICK_LIST);
+    }
+
+    @Test
+    void shouldSendTheFormToTheAddressOfTheButton_forAddAndRemove() throws Exception {
+        JspRenderServer.RenderedPage page = server.render(PAGE,
+                request -> request.setAttribute("quickListName", QUICK_LIST)).assertOk();
+
+        assertThat(page.document().selectFirst("form").attr("action")).endsWith("/dxResearchAddQuickListItems");
+        assertThat(page.document().select("input[type=submit]").eachAttr("formaction")).singleElement()
+                .asString().endsWith("/dxResearchRemoveQuickListItems");
     }
 }

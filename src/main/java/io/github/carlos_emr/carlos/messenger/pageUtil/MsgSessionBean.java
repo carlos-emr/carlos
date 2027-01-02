@@ -29,9 +29,6 @@
 
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.commons.text.StringEscapeUtils;
 
 /**
@@ -46,7 +43,7 @@ import org.apache.commons.text.StringEscapeUtils;
  * one window put on it went out with the message another window sent (issue #4673). Each compose
  * window now stages its attachments under its own key in {@link MsgAttachmentStaging}. The
  * attachment methods below remain as the builder of the stored chart-PDF record format, used on
- * a scratch instance by {@link MsgAttachPDF2Action}.</p>
+ * a scratch instance by {@link MsgAttachPDFController}.</p>
  * 
  * <p>Key responsibilities:
  * <ul>
@@ -63,7 +60,7 @@ import org.apache.commons.text.StringEscapeUtils;
  * 
  * @version 1.0
  * @since 2002
- * @see MsgCreateMessage2Action
+ * @see MessageComposeController
  */
 public class MsgSessionBean implements java.io.Serializable {
 
@@ -150,22 +147,6 @@ public class MsgSessionBean implements java.io.Serializable {
 
     public void setUserName(String RHS) {
         this.userName = RHS;
-    }
-
-    /**
-     * Establishes the username by looking up the provider's full name from the database.
-     * 
-     * <p>This method queries the provider database using the stored provider number
-     * and sets the userName field to the provider's full name.</p>
-     * 
-     * <p>Note: Method name "estUserName" is shortened from "establishUserName"</p>
-     */
-    public void estUserName() {
-        ProviderDao dao = SpringUtils.getBean(ProviderDao.class);
-        Provider p = dao.getProvider(providerNo);
-        if (p != null) {
-            userName = p.getFullName();
-        }
     }
 
     public String getAttachment() {

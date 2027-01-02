@@ -38,8 +38,8 @@
 //   Loading: Two-tier priority via WorkFlowDSFactory:
 //     1. Filesystem path from WORKFLOW_DS_DIRECTORY property in carlos.properties
 //     2. Classpath fallback: /oscar/oscarWorkflow/rules/Rh_workflow.drl (this file)
-//   UI: Linked from RH Form via forwardshortcutname.do?formname=RH Form
-//   Struts: FrmFormAddRHWorkFlow2Action handles form submission
+//   UI: the RH Form, /form/forwardshortcutname?formname=RH Form, which saves to
+//     /form/AddRHWorkFlow
 //
 // CLINICAL CONTEXT:
 //   Rh-negative mothers carrying Rh-positive fetuses risk developing anti-D

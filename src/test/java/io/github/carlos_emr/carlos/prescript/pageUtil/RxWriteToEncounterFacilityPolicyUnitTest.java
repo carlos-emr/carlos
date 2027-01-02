@@ -23,8 +23,6 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.PMmodule.dao.DefaultRoleAccessDAO;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
@@ -39,10 +37,7 @@ import io.github.carlos_emr.carlos.casemgmt.dao.RoleProgramAccessDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManagerImpl;
-import io.github.carlos_emr.carlos.commn.dao.CaisiAccessTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementTmpSaveDao;
-import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
-import io.github.carlos_emr.carlos.daos.security.SecroleDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -50,7 +45,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import org.apache.struts2.ServletActionContext;
+import io.github.carlos_emr.carlos.prescript.service.RxEncounterNoteResolver;
+import io.github.carlos_emr.carlos.prescript.service.RxEncounterNoteService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -64,6 +60,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+
 /**
  * Uses the real candidate, role and facility filters at the automatic Rx writer boundary.
  * @since 2026-10-25
@@ -76,26 +73,23 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private LoggedInInfo login;
+    private SecurityInfoManager security;
+    private ProgramManagerImpl programs;
     private CaseManagementManagerImpl manager;
     private CaseManagementNoteDAO noteDao;
     private CaseManagementTmpSaveDao drafts;
     private ProgramProviderDAO memberships;
     private CarlosProperties settings;
     private CaseManagementNote original;
-    private MockedStatic<RoleCache> roles;
-    private MockedStatic<ProgramAccessCache> access;
+    private RoleCache roles;
+    private ProgramAccessCache access;
     private MockedStatic<CarlosProperties> properties;
-    private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
 
     @BeforeEach
     void setUp() {
-        createAndRegisterMock(SecroleDao.class);
-        createAndRegisterMock(DefaultRoleAccessDAO.class);
-        createAndRegisterMock(CaisiAccessTypeDao.class);
-        createAndRegisterMock(ProgramAccessDAO.class);
-        roles = mockStatic(RoleCache.class);
-        access = mockStatic(ProgramAccessCache.class);
+        roles = mock(RoleCache.class);
+        access = mock(ProgramAccessCache.class);
         properties = mockStatic(CarlosProperties.class);
         settings = mock(CarlosProperties.class);
         properties.when(CarlosProperties::getInstance).thenReturn(settings);
@@ -113,12 +107,12 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
         login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
 
-        var security = createAndRegisterMock(SecurityInfoManager.class);
+        security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(login), anyString(), eq("w"), nullable(String.class))).thenReturn(true);
         when(security.hasPrivilege(eq(login), eq("_rx"), eq("w"), eq(42))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(login, 42)).thenReturn(true);
         drafts = createAndRegisterMock(CaseManagementTmpSaveDao.class);
-        var programs = new ProgramManagerImpl();
+        programs = new ProgramManagerImpl();
         var programDao = mock(ProgramDao.class);
         programs.setProgramDao(programDao);
         var chartProgram = new Program();
@@ -135,10 +129,12 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
         membership.setRole(role);
         when(memberships.getProgramProviderByProviderProgramId(PROVIDER, 7L)).thenReturn(List.of(membership));
         when(memberships.getProgramProvider(PROVIDER, 7L)).thenReturn(membership);
-        roles.when(() -> RoleCache.getRole(1L)).thenReturn(role);
-        access.when(() -> ProgramAccessCache.getAccessMap(7L)).thenReturn(Map.of());
+        when(roles.getRole(1L)).thenReturn(role);
+        when(access.getAccessMap(7L)).thenReturn(Map.of());
 
         manager = spy(new CaseManagementManagerImpl());
+        manager.setRoleCache(roles);
+        manager.setProgramAccessCache(access);
         manager.setProgramManager(programs);
         manager.setProgramProviderDao(memberships);
         manager.setRoleProgramAccessDAO(mock(RoleProgramAccessDAO.class));
@@ -162,27 +158,27 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
         original.setUpdate_date(new Date(0));
         when(noteDao.getUnsignedRawNoteInfoMapByDemographic(PATIENT)).thenReturn(List.of(rawNote()));
         when(noteDao.getNote(77L)).thenReturn(original);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
+    }
+
+    private void send() {
+        new RxWriteToEncounterController(security, manager, new RxEncounterNoteResolver(manager, drafts),
+                new RxEncounterNoteService(manager, drafts, programs))
+                .append(PATIENT, request.getParameter("body"), null, login, request, response);
     }
 
     @AfterEach
     void closeStatics() {
         if (loggedIn != null) loggedIn.close();
-        if (servlet != null) servlet.close();
         if (properties != null) properties.close();
-        if (access != null) access.close();
-        if (roles != null) roles.close();
     }
 
     @Test
     void shouldReuseAutomaticNote_whenCandidateIsVisible() throws Exception {
         assertThat(manager.filterNotes(login, PROVIDER, List.of(original), "7")).containsExactly(original);
 
-        new RxWriteToEncounter2Action().execute();
+        send();
 
         assertAppendedRevision();
     }
@@ -191,7 +187,7 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
     void shouldCreateFreshOwnedNote_whenNoUnsignedCandidateExists() throws Exception {
         when(noteDao.getUnsignedRawNoteInfoMapByDemographic(PATIENT)).thenReturn(List.of());
 
-        new RxWriteToEncounter2Action().execute();
+        send();
 
         verify(manager, never()).saveNoteRevisionSimple(any());
         assertFreshNote();
@@ -210,7 +206,7 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
         assertThat(manager.getLastSaved("0", PATIENT, PROVIDER)).isSameAs(original);
         assertThat(manager.filterNotes(login, PROVIDER, List.of(original), "0")).isEmpty();
 
-        new RxWriteToEncounter2Action().execute();
+        send();
 
         assertAppendedRevision();
     }

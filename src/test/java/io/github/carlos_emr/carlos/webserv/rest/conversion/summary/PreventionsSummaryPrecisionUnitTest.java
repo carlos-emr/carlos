@@ -51,7 +51,8 @@ class PreventionsSummaryPrecisionUnitTest {
         prevention.setPreventionDate(Date.valueOf("2019-01-01"));
         when(manager.getPreventionsByDemographicNo(actor, 7)).thenReturn(List.of(prevention));
         when(dates.getFormat(4, 41, 7)).thenReturn("YYYY");
-        var summary = new PreventionsSummary(manager, new PreventionDateService(dates));
+        var summary = new PreventionsSummary(manager, new PreventionDateService(dates),
+                mock(io.github.carlos_emr.carlos.prevention.PreventionDS.class));
         RestHttpException error = catchThrowableOfType(
                 () -> summary.getSummary(actor, 7, "preventions"), RestHttpException.class);
         assertThat(error).isNotNull();

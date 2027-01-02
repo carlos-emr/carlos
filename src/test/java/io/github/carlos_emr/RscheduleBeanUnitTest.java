@@ -25,8 +25,13 @@ package io.github.carlos_emr;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import java.time.LocalDate;
+import java.util.Calendar;
 import java.util.GregorianCalendar;
+import java.util.Locale;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
@@ -104,5 +109,72 @@ class RscheduleBeanUnitTest {
         bean.provider_no = "";
 
         assertThat(bean.getSiteAvail(ANY_DATE)).isEmpty();
+    }
+
+    private static RscheduleBean alternating(LocalDate first) {
+        return new RscheduleBean("999997", first.toString(), "2099-12-31", "A", "2 |3 ", "<TUE>FAKE B</TUE>", "<MON>FAKE A</MON>",
+                "FAKE,Creator");
+    }
+
+    private static boolean firstWeek(RscheduleBean rule, LocalDate date) {
+        return rule.getEvenWeek(new GregorianCalendar(date.getYear(), date.getMonthValue() - 1, date.getDayOfMonth()));
+    }
+
+    /** The number of the week in the year, as a calendar on the wall counts it in Canada. */
+    private static int weekOfTheYear(LocalDate date) {
+        Calendar calendar = new GregorianCalendar(Locale.CANADA);
+        calendar.set(date.getYear(), date.getMonthValue() - 1, date.getDayOfMonth());
+        return calendar.get(Calendar.WEEK_OF_YEAR);
+    }
+
+    /** The numbers 1 to 52 change between odd and even without a break; only a week 53 is followed by another odd one. */
+    @ParameterizedTest
+    @CsvSource({"2020-01-01,2022-12-31", "2021-11-03,2022-12-31", "2023-01-01,2028-12-30", "2024-12-30,2028-12-30",
+            "2026-12-27,2028-12-30", "2028-02-29,2028-12-30"})
+    void shouldAlternateLikeTheNumbersOfTheWeeks_untilAYearHasAWeekFiftyThree(LocalDate first, LocalDate last) {
+        RscheduleBean rule = alternating(first);
+
+        assertThat(first.datesUntil(last.plusDays(1))).allSatisfy(date -> assertThat(firstWeek(rule, date)).as("%s", date)
+                .isEqualTo((weekOfTheYear(date) - weekOfTheYear(first)) % 2 == 0));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2028-12-04", "2033-12-07", "2022-12-10", "2026-01-01"})
+    void shouldAlternateEveryWeek_overEveryNewYear(LocalDate first) {
+        RscheduleBean rule = alternating(first);
+
+        assertThat(first.datesUntil(first.plusYears(10))).allSatisfy(date ->
+                assertThat(firstWeek(rule, date)).as("%s", date).isNotEqualTo(firstWeek(rule, date.plusWeeks(1))));
+    }
+
+    /** A week goes from Sunday to Saturday, whatever the language of the server is. */
+    @ParameterizedTest
+    @CsvSource({"en-CA", "fr-CA", "fr-FR"})
+    void shouldChangeOnSundays_inEveryLanguageOfTheServer(String language) {
+        Locale before = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag(language));
+        try {
+            RscheduleBean rule = alternating(LocalDate.of(2028, 12, 20));
+
+            assertThat(LocalDate.of(2028, 12, 20).datesUntil(LocalDate.of(2029, 1, 14)).filter(date -> firstWeek(rule, date)))
+                    .containsExactly(LocalDate.of(2028, 12, 20), LocalDate.of(2028, 12, 21), LocalDate.of(2028, 12, 22),
+                            LocalDate.of(2028, 12, 23), LocalDate.of(2028, 12, 31), LocalDate.of(2029, 1, 1),
+                            LocalDate.of(2029, 1, 2), LocalDate.of(2029, 1, 3), LocalDate.of(2029, 1, 4),
+                            LocalDate.of(2029, 1, 5), LocalDate.of(2029, 1, 6));
+        } finally {
+            Locale.setDefault(before);
+        }
+    }
+
+    @Test
+    void shouldGiveTheTemplateOfTheWeek_onBothSidesOfTheNewYear() {
+        RscheduleBean rule = alternating(LocalDate.of(2028, 12, 18));
+
+        assertThat(rule.getDateAvailHour("2028-12-18")).isEqualTo("FAKE A");
+        assertThat(rule.getDateAvailHour("2028-12-26")).isEqualTo("FAKE B");
+        assertThat(rule.getDateAvailHour("2029-01-01")).isEqualTo("FAKE A");
+        assertThat(rule.getDateAvailHour("2029-01-09")).isEqualTo("FAKE B");
+        assertThat(rule.getDateAvail("2029-01-01")).isTrue();
+        assertThat(rule.getDateAvail("2029-01-02")).isFalse();
     }
 }

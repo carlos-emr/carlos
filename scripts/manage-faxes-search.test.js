@@ -39,15 +39,16 @@ async function openPage(t, answer) {
       return route.fulfill({ contentType: 'text/javascript', body: read('js/manageFaxes.js') });
     }
     if (pathname === '/demographic/SearchDemographic') return route.fulfill({ json: PATIENTS });
-    if (pathname !== '/admin/ManageFaxes') return route.fulfill({ contentType: 'text/html', body: '<!DOCTYPE html>' });
-    const form = Object.fromEntries(new URLSearchParams(route.request().postData()));
+    const operation = pathname.match(/^\/admin\/ManageFaxes([A-Z]\w+)$/)?.[1];
+    if (!operation) return route.fulfill({ contentType: 'text/html', body: '<!DOCTYPE html>' });
+    const form = { ...Object.fromEntries(new URLSearchParams(route.request().postData())), operation };
     state.requests.push(form);
     const reply = answer(form);
     return reply === 'unreachable' ? route.abort('connectionrefused') : route.fulfill(reply);
   });
   await page.goto('http://faxes.test/');
   await page.setContent(`<div id="oscar-spinner-screen"></div><div id="oscar-spinner"></div>
-    <form id="reportForm" action="/admin/ManageFaxes"><input type="hidden" name="method" value="fetchFaxStatus">
+    <form id="reportForm" action="/admin/ManageFaxesSearch" method="post">
       <input id="dateBegin" name="dateBegin"><input id="dateEnd" name="dateEnd">
       <input id="autocompletedemo">${patientNumber[0]}
       <input type="submit" id="fetch" value="Fetch"><input type="button" id="resetFaxes" value="Reset"></form>
@@ -143,12 +144,12 @@ for (const [failure, reply] of failures) {
     assert.equal(await faxes.page.locator('#results tr').count(), 1);
   });
 
-  for (const [action, button, method, message, prompt] of [
-    ['resend', '#resend_7003', 'ResendFax', 'resendUnconfirmed', 'resendPrompt'],
-    ['resolve', '#complete_7003', 'SetCompleted', 'completeUnconfirmed', 'completeConfirm'],
+  for (const [action, button, operation, message, prompt] of [
+    ['resend', '#resend_7003', 'Resend', 'resendUnconfirmed', 'resendPrompt'],
+    ['resolve', '#complete_7003', 'Resolve', 'completeUnconfirmed', 'completeConfirm'],
   ]) test(`a ${action} is reported as unconfirmed and the list is loaded again when the server ${failure}`, async t => {
     let enabledWhileReloading;
-    const faxes = await openPage(t, form => form.method === method ? reply : { contentType: 'text/html', body: row });
+    const faxes = await openPage(t, form => form.operation === operation ? reply : { contentType: 'text/html', body: row });
     await faxes.search();
     await faxes.page.evaluate(() => {
       const post = $.post;
@@ -160,7 +161,7 @@ for (const [failure, reply] of failures) {
     await faxes.page.locator(button).click();
     await faxes.page.waitForFunction(() => $.active === 0);
     assert.deepEqual(faxes.dialogs, [prompt, message]);
-    assert.deepEqual(faxes.requests.map(form => form.method), ['fetchFaxStatus', method, 'fetchFaxStatus']);
+    assert.deepEqual(faxes.requests.map(form => form.operation), ['Search', operation, 'Search']);
     enabledWhileReloading = await faxes.page.evaluate(() => window.enabledWhileReloading);
     assert.equal(enabledWhileReloading, 0, 'The old buttons must stay off, because the fax may be queued already');
     assert.equal(await faxes.page.locator('#results button:enabled').count(), 3);
@@ -178,13 +179,13 @@ test('the old buttons are gone when the list cannot be loaded again after a fail
   await faxes.page.locator('#resend_7003').click();
   await faxes.page.locator('#results [role=alert]').waitFor({ timeout: 5000 });
   assert.equal(await faxes.page.locator('#results button').count(), 0);
-  assert.equal(faxes.requests.filter(form => form.method === 'ResendFax').length, 1);
+  assert.equal(faxes.requests.filter(form => form.operation === 'Resend').length, 1);
 });
 
 test('an accepted resend and an accepted resolve change the row and load nothing again', async t => {
   for (const [button, label] of [['#resend_7003', 'resentStatusLabel'], ['#complete_7003', 'resolvedStatusLabel']]) {
-    const faxes = await openPage(t, form => form.method === 'fetchFaxStatus' ? { contentType: 'text/html', body: row }
-      : form.method === 'ResendFax' ? { json: { success: true } } : { status: 200, body: '' });
+    const faxes = await openPage(t, form => form.operation === 'Search' ? { contentType: 'text/html', body: row }
+      : form.operation === 'Resend' ? { json: { success: true } } : { status: 200, body: '' });
     await faxes.search();
     await faxes.page.locator(button).click();
     await faxes.page.waitForFunction(() => $.active === 0);
@@ -199,22 +200,22 @@ test('a refused cancel displays the server message and falls back when none is r
     [{ json: { success: false, message: 'FAKE remote provider refused cancel' } }, 'FAKE remote provider refused cancel'],
     [{ json: { success: false } }, 'cancelFailed'],
   ]) {
-    const faxes = await openPage(t, form => form.method === 'CancelFax' ? reply : { contentType: 'text/html', body: cancelRow });
+    const faxes = await openPage(t, form => form.operation === 'Cancel' ? reply : { contentType: 'text/html', body: cancelRow });
     await faxes.search();
     await faxes.page.locator('#cancel_7003').click();
     await faxes.page.waitForFunction(() => $.active === 0);
     assert.deepEqual(faxes.dialogs, ['cancelConfirm', expectedAlert]);
-    assert.deepEqual(faxes.requests.map(form => form.method), ['fetchFaxStatus', 'CancelFax']);
+    assert.deepEqual(faxes.requests.map(form => form.operation), ['Search', 'Cancel']);
     assert.equal(await faxes.page.locator('#cancel_7003').innerText(), 'errorLabel');
   }
 });
 
 test('a cancel AJAX error reports unconfirmed and reloads the fax list', async t => {
-  const faxes = await openPage(t, form => form.method === 'CancelFax'
+  const faxes = await openPage(t, form => form.operation === 'Cancel'
     ? { status: 500, body: '' } : { contentType: 'text/html', body: cancelRow });
   await faxes.search();
   await faxes.page.locator('#cancel_7003').click();
   await faxes.page.waitForFunction(() => $.active === 0);
   assert.deepEqual(faxes.dialogs, ['cancelConfirm', 'cancelFailed']);
-  assert.deepEqual(faxes.requests.map(form => form.method), ['fetchFaxStatus', 'CancelFax', 'fetchFaxStatus']);
+  assert.deepEqual(faxes.requests.map(form => form.operation), ['Search', 'Cancel', 'Search']);
 });

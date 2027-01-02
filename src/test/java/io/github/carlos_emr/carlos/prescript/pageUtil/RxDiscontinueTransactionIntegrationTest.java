@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
@@ -9,29 +10,31 @@ import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
-import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.RxManager;
+import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.service.RxSavedDrugService;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.context.WebApplicationContext;
-import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import java.util.Date;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -40,7 +43,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-/** Real archive, note and link writes exercise the action's transaction boundary and recovery. */
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
+/** Real archive, note and link writes exercise the transaction of {@link RxSavedDrugService} and its recovery. */
 @Tag("integration")
 @Tag("prescript")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -104,35 +109,27 @@ class RxDiscontinueTransactionIntegrationTest extends CarlosTestBase {
             if (fail.get() && "note".equals(failure)) throw new IllegalStateException("Injected note failure");
             return noteId;
         });
-        WebApplicationContext context = mock(WebApplicationContext.class);
-        when(context.getBean(CaseManagementManager.class)).thenReturn(notes);
+        CaseManagementNoteLinkDAO links = mock(CaseManagementNoteLinkDAO.class);
+        doAnswer(invocation -> {
+            // The production DAO writes the row before the failure, so it has to be rolled back too.
+            productionLinks.save(invocation.<CaseManagementNoteLink>getArgument(0));
+            entityManager.flush();
+            if (fail.get()) throw new IllegalStateException("Injected link failure");
+            return null;
+        }).when(links).save(any());
+        ProxyFactory service = new ProxyFactory(new RxSavedDrugService(mock(RxManager.class),
+                mock(RxSourceVersionValidator.class), drugs, notes, links, roles));
+        service.setProxyTargetClass(true);
+        service.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
         try (var spring = mockStatic(SpringUtils.class);
-             var servlet = mockStatic(ServletActionContext.class);
              var loggedIn = mockStatic(LoggedInInfo.class);
-             var contexts = mockStatic(WebApplicationContextUtils.class);
              var programs = mockConstruction(EctProgram.class, (program, construction) -> when(program.getProgram("999998")).thenReturn("1"));
-             var documents = mockStatic(EDocUtil.class);
              var audit = mockStatic(LogAction.class)) {
-            spring.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(drugs);
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            spring.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
-            spring.when(() -> SpringUtils.getBean(SecRoleDao.class)).thenReturn(roles);
-            spring.when(() -> SpringUtils.getBean(CaseManagementNoteLinkDAO.class)).thenReturn(productionLinks);
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
-            contexts.when(() -> WebApplicationContextUtils.getRequiredWebApplicationContext(any())).thenReturn(context);
-            documents.when(EDocUtil::getDmsDateTimeAsDate).thenAnswer(invocation -> new Date());
-            documents.when(() -> EDocUtil.addCaseMgmtNoteLink(any())).thenAnswer(invocation -> {
-                // Call EDocUtil and the production Spring-proxied link DAO before
-                // flushing and failing, so both production write paths must roll back.
-                invocation.callRealMethod();
-                entityManager.flush();
-                if (fail.get()) throw new IllegalStateException("Injected link failure");
-                return null;
-            });
+            var controller = newController(RxSavedDrugController.class, service.getProxy());
 
-            new RxDeleteRx2Action().Discontinue();
+            PageRequests.answer(controller, "discontinueDrug", security, request, response);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(drugs.find(id).isArchived()).isFalse();
             assertThat(noteCount(patient)).isZero();
@@ -141,7 +138,7 @@ class RxDiscontinueTransactionIntegrationTest extends CarlosTestBase {
 
             fail.set(false);
             response.reset();
-            new RxDeleteRx2Action().Discontinue();
+            PageRequests.answer(controller, "discontinueDrug", security, request, response);
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(drugs.find(id).isArchived()).isTrue();
             assertThat(noteCount(patient)).isEqualTo(1);
@@ -151,7 +148,7 @@ class RxDiscontinueTransactionIntegrationTest extends CarlosTestBase {
                     eq(String.valueOf(id)), any(), eq(String.valueOf(patient)), any()));
 
             response.reset();
-            new RxDeleteRx2Action().Discontinue();
+            PageRequests.answer(controller, "discontinueDrug", security, request, response);
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(noteCount(patient)).isEqualTo(1);
             assertThat(linkCount(id)).isEqualTo(1);

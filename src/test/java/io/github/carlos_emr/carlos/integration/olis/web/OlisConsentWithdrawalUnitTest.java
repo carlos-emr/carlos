@@ -15,28 +15,25 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisDecryptedSoapCredentials;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisHl7GatewayHarness;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+
 
 /** A refusal after an override over HL7: OLIS has to end its override too (R01.33, 10.2.4.8.8). */
 @Tag("unit")
@@ -71,13 +68,6 @@ class OlisConsentWithdrawalUnitTest {
         request.setParameter("decision", "REFUSE");
         request.setParameter("transactionLogId", "77");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(true), login);
-        ActionContext.of(new HashMap<>()).bind();
-        ServletActionContext.setRequest(request);
-    }
-
-    @AfterEach
-    void tearDown() {
-        ActionContext.clear();
     }
 
     /** The decision may stand at a prompt of the FHIR search; the override over HL7 ends all the same. */
@@ -206,12 +196,10 @@ class OlisConsentWithdrawalUnitTest {
     }
 
     private JsonNode decide() throws Exception {
-        response = new MockHttpServletResponse();
-        ServletActionContext.setResponse(response);
         OlisConfigDao settings = mock(OlisConfigDao.class);
         when(settings.findSingleton()).thenReturn(Optional.of(config));
-        new RecordOlisConsentDecision2Action(
-                olis.rights, olis.availability, settings, olis.coordinator, charts, olis.gateway).execute();
+        response = IntegrationPages.of(OlisConsentController.class, olis.rights, olis.availability, settings,
+                olis.coordinator, charts, olis.gateway).send("/olis/consentDecision", request);
         return new ObjectMapper().readTree(response.getContentAsString());
     }
 }

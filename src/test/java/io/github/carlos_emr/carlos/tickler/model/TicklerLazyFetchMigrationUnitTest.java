@@ -160,7 +160,9 @@ class TicklerLazyFetchMigrationUnitTest extends CarlosUnitTestBase {
         when(ticklerManager.getTicklers(any(), any(CustomFilter.class))).thenReturn(List.of(tickler));
 
         try (OscarChartPrinter printer = new OscarChartPrinter(mock(jakarta.servlet.http.HttpServletRequest.class),
-                new ByteArrayOutputStream())) {
+                new ByteArrayOutputStream(),
+                new OscarChartPrinter.Collaborators(providerDao, null, null, null, null, null,
+                        ticklerManager, null, null, () -> null, () -> null))) {
             printer.setDemographic(demographic);
             printer.printTicklers(null);
         }
@@ -265,7 +267,7 @@ class TicklerLazyFetchMigrationUnitTest extends CarlosUnitTestBase {
         when(demographicDao.getDemographicById(123)).thenReturn(demographic);
         when(providerDao.getProvidersByIds(List.of("101"))).thenReturn(List.of(provider));
 
-        TicklerConverter converter = new TicklerConverter();
+        TicklerConverter converter = new TicklerConverter(providerDao, demographicDao, null, null, null, null);
         converter.setIncludeComments(true);
         converter.setIncludeUpdates(true);
 

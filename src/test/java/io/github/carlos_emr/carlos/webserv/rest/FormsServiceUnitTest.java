@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.managers.FormsManager;
@@ -110,6 +111,22 @@ class FormsServiceUnitTest extends CarlosUnitTestBase {
     }
 
     // --- eForm endpoints: _eform ---
+
+    /** The page with the preferences stores the choice "None" as an empty text. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @Tag("read")
+    void shouldAnswerNoGroup_whenNoFavouriteIsChosen(String stored) {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_eform"), eq("r"), any())).thenReturn(true);
+        UserPropertyDAO preferences = mock(UserPropertyDAO.class);
+        when(preferences.getStringValue("101", "favourite_eform_group")).thenReturn(stored);
+        registerMock(UserPropertyDAO.class, preferences);
+        ReflectionTestUtils.setField(service, "userPropertyDAO", preferences);
+
+        assertThat(service.getFavouriteFormGroups()).isNull();
+
+        org.mockito.Mockito.verifyNoInteractions(mockFormsManager);
+    }
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(ints = {0, -1})

@@ -30,24 +30,25 @@ async function workflow(s) {
   }
   await openManager();
   async function mutate(button,method) {
-    const [response]=await Promise.all([admin.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/admin/clinicNbrManage')),button.click()]);
+    const address=method==='add'?'/admin/clinicNbrManageAdd':'/admin/clinicNbrManageRemove';
+    const [response]=await Promise.all([admin.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith(address)),button.click()]);
     h.assert(response.ok(),'Clinic NBR POST failed');const json=await response.json();h.assert(json.success&&json.method===method,'Clinic NBR operation was refused');return json;
   }
   async function add(description) {
     await frame.locator('#nbr_value').fill(code);await frame.locator('#nbr_string').fill(description);
-    const json=await mutate(frame.locator('input[onclick*="addCode"]'),'add');h.assert(/^[1-9]\d*$/.test(String(json.id)),'Add returned no clinic NBR row ID');id=String(json.id);
+    const json=await mutate(frame.locator('#clinicNbrAddForm input[type="submit"]'),'add');h.assert(/^[1-9]\d*$/.test(String(json.id)),'Add returned no clinic NBR row ID');id=String(json.id);
     await expectValue(sql,`SELECT CONCAT(nbr_value,'|',nbr_string) FROM clinic_nbr WHERE nbr_id=${id}`,code+'|'+description,'Clinic NBR was not stored exactly');
     await frame.locator(`#xml_p_nbr option[value="${id}"]`).waitFor({state:'attached'});
   }
   async function remove() {
     const others=JSON.stringify(sql.rows(`SELECT * FROM clinic_nbr WHERE nbr_id<>${id} ORDER BY nbr_id`));
-    await frame.locator('#xml_p_nbr').selectOption(id);await mutate(frame.locator('input[onclick*="removeCode"]'),'remove');
+    await frame.locator('#xml_p_nbr').selectOption(id);await mutate(frame.locator('#clinicNbrRemoveForm input[type="submit"]'),'remove');
     await expectValue(sql,`SELECT nbr_status FROM clinic_nbr WHERE nbr_id=${id}`,'D','Removed clinic NBR remains active');
     h.assert(JSON.stringify(sql.rows(`SELECT * FROM clinic_nbr WHERE nbr_id<>${id} ORDER BY nbr_id`))===others,'Remove Selected changed a non-owned clinic NBR');
   }
   await s.step('native Add stores a clinic NBR and GET cannot replace it',async()=>{
     await add(descriptions[0]);const before=sql.value(`SELECT COUNT(*) FROM clinic_nbr WHERE nbr_id=${id}`);
-    const response=await authenticatedProbe(s,h.appUrl(s.config.baseUrl,`/admin/clinicNbrManage?method=remove&nbr=${id}`));
+    const response=await authenticatedProbe(s,h.appUrl(s.config.baseUrl,`/admin/clinicNbrManageRemove?nbr=${id}`));
     await h.assertRefused(s,{response,table:'clinic_nbr',where:`nbr_id=${id}`,before,label:'Clinic NBR remove GET'});
   });
   await s.step('the offered replacement operation removes and re-adds the description',async()=>{

@@ -52,7 +52,7 @@ for (const launchFails of [false, true]) {
 
 const reprintHelper = source.slice(source.indexOf('async function postReprintSession('),
   source.indexOf('async function checkEmptyPrescriptionPrint('));
-for (const status of [200, 409]) {
+for (const status of [204, 409]) {
   test(`signature reprint setup binds its configured patient and preserves CSRF for HTTP ${status}`, async () => {
     const requests = [];
     const context = {
@@ -63,11 +63,11 @@ for (const status of [200, 409]) {
     };
     vm.runInNewContext(reprintHelper, context);
     const page = { async evaluate(body, parameters) { return body(parameters); } };
-    if (status === 200) await context.postReprintSession(page);
+    if (status === 204) await context.postReprintSession(page);
     else await assert.rejects(context.postReprintSession(page), /HTTP 409/);
     assert.equal(requests.length, 1);
     const { url, options } = requests[0];
-    assert.equal(url, '/carlos/rx/rePrescribe2?method=reprint2');
+    assert.equal(url, '/carlos/rx/reprintPrescription');
     assert.equal(options.method, 'POST');
     assert.equal(options.credentials, 'same-origin');
     assert.equal(options.body.get('scriptNo'), '45');

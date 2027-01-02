@@ -25,91 +25,81 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReceivePayment2Action" %>
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
-<%@taglib uri="jakarta.tags.core" prefix="c" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_billing" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_billing");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<html xmlns="http://www.w3.org/1999/xhtml">
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-    <title><fmt:message key="oscar.billing.CA.BC.title"/></title>
-    <script type="javascript">
-        function refreshParent() {
-            opener.window.location.href = opener.window.location.href;
-        }
-    </script>
-    <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+    <fmt:message key="oscar.billing.CA.BC.title" var="receivePaymentTitle"/>
+    <fmt:message key="oscar.billing.CA.BC.received" var="receivedLabel"/>
+    <fmt:message key="oscar.billing.CA.BC.credit" var="creditLabel"/>
+    <fmt:message key="oscar.billing.CA.BC.invoice" var="invoiceLabel"/>
+    <fmt:message key="oscar.billing.CA.BC.lineNo" var="lineNoLabel"/>
+    <fmt:message key="oscar.billing.CA.BC.amount" var="amountLabel"/>
+    <fmt:message key="oscar.billing.CA.BC.method" var="methodLabel"/>
+    <fmt:message key="global.btnClose" var="closeLabel"/>
+    <fmt:message key="global.btnSubmit" var="submitLabel"/>
+    <title><carlos:encode value="${receivePaymentTitle}"/></title>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/BC/receivePayment.js" defer="defer"/>
 </head>
 <body>
-<c:if test="${receivePaymentActionForm.paymentReceived}">
+<c:if test="${not empty receivePaymentForm.received}">
     <fieldset>
-        <legend><fmt:message key="oscar.billing.CA.BC.received"/></legend>
+        <legend><carlos:encode value="${receivedLabel}"/></legend>
         <div class="msgDisplay">
-            <%
-                ReceivePayment2Action frm = (ReceivePayment2Action) request.getAttribute("receivePaymentActionForm");
-            %> <%=java.text.NumberFormat.getCurrencyInstance().format(new Double(frm.getAmountReceived()))%>
-            <fmt:message key="oscar.billing.CA.BC.credit"/> &nbsp; <fmt:message key="oscar.billing.CA.BC.invoice"/> 
-            ${carlos:forHtmlContent(receivePaymentActionForm.billNo)} &nbsp; <fmt:message key="oscar.billing.CA.BC.lineNo"/> 
-            ${carlos:forHtmlContent(receivePaymentActionForm.billingmasterNo)}</div>
+            <carlos:encode value="${receivePaymentForm.received}"/>
+            <carlos:encode value="${creditLabel}"/> &nbsp; <carlos:encode value="${invoiceLabel}"/>
+            <carlos:encode value="${receivePaymentForm.billNo}"/> &nbsp; <carlos:encode value="${lineNoLabel}"/>
+            <carlos:encode value="${receivePaymentForm.billingmasterNo}"/>
+        </div>
         <div align="center">
-            <button
-                    onclick="opener.window.location.reload();self.close();return false;">Close
+            <button type="button" data-on-click="billing.receivePayment.closeAndRefresh">
+                <carlos:encode value="${closeLabel}"/>
             </button>
         </div>
     </fieldset>
 </c:if>
-<c:if test="${not receivePaymentActionForm.paymentReceived}">
+<c:if test="${empty receivePaymentForm.received}">
     <form action="${pageContext.request.contextPath}/billing/CA/BC/receivePaymentAction" method="post">
         <input type="hidden" name="carlosFormSubmission"
-               value="<carlos:encode value='${formSubmissionToken}' context='htmlAttribute'/>"/>
+               value="${carlos:forHtmlAttribute(formSubmissionToken)}"/>
         <input type="hidden" name="billingmasterNo" id="billingmasterNo"
-               value="<carlos:encode value='${receivePaymentActionForm.billingmasterNo}' context="htmlAttribute"/>"/>
+               value="${carlos:forHtmlAttribute(receivePaymentForm.billingmasterNo)}"/>
         <input type="hidden" name="billNo" id="billNo"
-               value="<carlos:encode value='${receivePaymentActionForm.billNo}' context="htmlAttribute"/>"/>
+               value="${carlos:forHtmlAttribute(receivePaymentForm.billNo)}"/>
 
         <fieldset>
-            <legend><fmt:message key="oscar.billing.CA.BC.title"/></legend>
-            <c:forEach var="err" items="${receivePaymentActionForm.actionErrors}">
+            <legend><carlos:encode value="${receivePaymentTitle}"/></legend>
+            <c:forEach var="err" items="${actionErrors}">
                 <p class="msgDisplay" id="receivePaymentError"><carlos:encode value="${err}"/></p>
             </c:forEach>
             <div class="msgDisplay">
-                <p><fmt:message key="oscar.billing.CA.BC.invoice"/> 
-                    ${carlos:forHtmlContent(receivePaymentActionForm.billNo)}</p>
-                <p><fmt:message key="oscar.billing.CA.BC.lineNo"/> 
-                    ${carlos:forHtmlContent(receivePaymentActionForm.billingmasterNo)}</p>
+                <p><carlos:encode value="${invoiceLabel}"/>
+                    <carlos:encode value="${receivePaymentForm.billNo}"/></p>
+                <p><carlos:encode value="${lineNoLabel}"/>
+                    <carlos:encode value="${receivePaymentForm.billingmasterNo}"/></p>
             </div>
-            <p><label> <fmt:message key="oscar.billing.CA.BC.amount"/>
-                <input type="text" maxlength="7" name="amountReceived" /><!--&nbsp;<input type="checkbox" name="isRefund" value="true"/>-->
+            <p><label><carlos:encode value="${amountLabel}"/>
+                <input type="text" maxlength="7" name="amountReceived"/>
             </label></p>
             <p>
-                <label> <fmt:message key="oscar.billing.CA.BC.method"/>
+                <label><carlos:encode value="${methodLabel}"/>
                     <select name="paymentMethod" id="paymentMethod">
-                        <c:forEach var="method" items="${receivePaymentActionForm.paymentMethodList}">
-                            <option value="<carlos:encode value='${method.id}' context="htmlAttribute"/>"><carlos:encode value="${method.paymentType}"/></option>
+                        <c:forEach var="method" items="${paymentMethodList}">
+                            <option value="${carlos:forHtmlAttribute(method.id)}"><carlos:encode value="${method.paymentType}"/></option>
                         </c:forEach>
                     </select>
                 </label>
             </p>
-            <p><input type="submit" value="Submit"/></p>
+            <p><input type="submit" value="${carlos:forHtmlAttribute(submitLabel)}"/></p>
         </fieldset>
     </form>
 </c:if>

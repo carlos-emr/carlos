@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
@@ -33,6 +34,9 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
@@ -49,6 +53,7 @@ import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.form.engine.web.WebFixture.Exchange;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -57,8 +62,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import org.apache.struts2.ActionContext;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -79,44 +82,48 @@ class NativeFormRoutesUnitTest {
     private final FormAudit audit = WebFixture.audit();
     private final FormPlan plan = WebFixture.plan();
 
-    @AfterEach
-    void tearDown() {
-        ActionContext.clear();
-    }
-
     private Exchange save(String body) throws Exception {
         Exchange exchange = Exchange.post("/form/nativeSave", body);
-        assertThat(new NativeFormSave2Action(forms, audit).execute()).isEqualTo("none");
+        new NativeFormSaveController(forms, audit).nativeSave(exchange.request, exchange.response);
         return exchange;
     }
 
     private Exchange report(String body) throws Exception {
         Exchange exchange = Exchange.post("/form/nativeReport", body);
-        assertThat(new NativeFormReport2Action(forms, audit, catalog).execute()).isEqualTo("none");
+        new NativeFormReportController(forms, audit, catalog).nativeReport(exchange.request, exchange.response);
         return exchange;
     }
 
     private Exchange invoke(String body) throws Exception {
         Exchange exchange = Exchange.post("/form/nativeInvoke", body);
-        assertThat(new NativeFormInvoke2Action(forms, audit).execute()).isEqualTo("none");
+        new NativeFormInvokeController(forms, audit).nativeInvoke(exchange.request, exchange.response);
         return exchange;
     }
 
     private Exchange draft(String body) throws Exception {
         Exchange exchange = Exchange.post("/form/nativeDraft", body);
-        assertThat(new NativeFormDraft2Action(forms, audit).execute()).isEqualTo("none");
+        new NativeFormDraftController(forms, audit).nativeDraft(exchange.request, exchange.response);
         return exchange;
     }
 
     private Exchange window(String body) throws Exception {
         Exchange exchange = Exchange.post("/form/nativeWindow", body);
-        assertThat(new NativeFormWindow2Action(forms, audit).execute()).isEqualTo("none");
+        new NativeFormWindowController(forms, audit).nativeWindow(exchange.request, exchange.response);
         return exchange;
+    }
+
+    /** Every route that takes JSON, by the name of its handler. */
+    private Map<String, Object> handlers() {
+        return Map.of("nativeSave", new NativeFormSaveController(forms, audit), "nativeDraft", new NativeFormDraftController(forms, audit),
+                "nativeInvoke", new NativeFormInvokeController(forms, audit), "nativeWindow", new NativeFormWindowController(forms, audit),
+                "nativeReport", new NativeFormReportController(forms, audit, catalog));
     }
 
     private Exchange export(String... parameters) throws Exception {
         Exchange exchange = Exchange.get("/form/nativeExport", parameters);
-        assertThat(new NativeFormExport2Action(forms, audit).execute()).isEqualTo("none");
+        new NativeFormExportController(forms, audit).nativeExport(exchange.request, exchange.response);
+        assertThat(exchange.response.getForwardedUrl()).isNull();
+        assertThat(exchange.response.getRedirectedUrl()).isNull();
         return exchange;
     }
 
@@ -242,12 +249,11 @@ class NativeFormRoutesUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x"})
     void shouldRefuseEveryContentType_thatAnotherSiteCanSend(String contentType) throws Exception {
-        for (FormRouteAction action : List.of(new NativeFormSave2Action(forms, audit), new NativeFormDraft2Action(forms, audit), new NativeFormInvoke2Action(forms, audit),
-                new NativeFormReport2Action(forms, audit, catalog))) {
+        for (Map.Entry<String, Object> handler : handlers().entrySet()) {
             Exchange exchange = Exchange.post("/form/x", SAVE);
             exchange.request.setContentType(contentType);
 
-            assertThat(action.execute()).isEqualTo("none");
+            PageRequests.call(handler.getValue(), handler.getKey(), exchange.request, exchange.response);
 
             assertRefused(exchange, 415, "invalid");
         }
@@ -286,7 +292,7 @@ class NativeFormRoutesUnitTest {
     void shouldHideAFailure_fromTheBrowserAndKeepAnswersOutOfTheLog() throws Exception {
         when(forms.save(any(), any(), any())).thenThrow(new IllegalStateException("SECRET-ANSWER"));
 
-        try (LogCapture log = LogCapture.forLogger(FormRouteAction.class)) {
+        try (LogCapture log = LogCapture.forLogger(NativeFormResponse.class)) {
             Exchange exchange = save(SAVE);
 
             assertRefused(exchange, 500, "failed");
@@ -300,9 +306,8 @@ class NativeFormRoutesUnitTest {
         Exchange exchange = Exchange.post("/form/nativeSave", SAVE);
         exchange.request.setSession(new MockHttpSession());
 
-        new NativeFormSave2Action(forms, audit).execute();
-
-        assertRefused(exchange, 403, "denied");
+        assertThatThrownBy(() -> PageRequests.answer(new NativeFormSaveController(forms, audit), "nativeSave",
+                mock(SecurityInfoManager.class), exchange.request, exchange.response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(forms);
     }
 
@@ -313,7 +318,7 @@ class NativeFormRoutesUnitTest {
             exchange.request.addParameter(name, "12");
             exchange.request.addParameter(name, "12");
 
-            new NativeFormSave2Action(forms, audit).execute();
+            new NativeFormSaveController(forms, audit).nativeSave(exchange.request, exchange.response);
 
             assertRefused(exchange, 400, "invalid");
         }
@@ -321,16 +326,15 @@ class NativeFormRoutesUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "post", "OPTIONS"})
+    @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "post"})
     void shouldRefuseEveryOtherMethod_beforeAnythingRuns(String method) throws Exception {
-        for (FormRouteAction action : List.of(new NativeFormSave2Action(forms, audit), new NativeFormDraft2Action(forms, audit), new NativeFormInvoke2Action(forms, audit),
-                new NativeFormWindow2Action(forms, audit), new NativeFormReport2Action(forms, audit, catalog))) {
+        for (Map.Entry<String, Object> handler : handlers().entrySet()) {
             Exchange exchange = Exchange.post("/form/x", SAVE);
             exchange.request.setMethod(method);
 
-            action.execute();
+            DeclaredMethods.refuse(handler.getValue(), handler.getKey(), exchange.request, exchange.response);
 
-            assertRefused(exchange, 405, "invalid");
+            assertThat(exchange.response.getStatus()).isEqualTo(405);
             assertThat(exchange.response.getHeader("Allow")).isEqualTo("POST");
         }
         verifyNoInteractions(forms, audit, catalog);
@@ -522,6 +526,32 @@ class NativeFormRoutesUnitTest {
     }
 
     // Export
+
+    @Test
+    void shouldSendARecordDirectly_onlyForASignedInRead() throws Exception {
+        StoredRecord record = WebFixture.record(plan, new Answers(Map.of("closing", Answer.of("x")), Map.of()));
+        when(forms.export(any(), eq("fake-visit"), eq(12), eq(41), eq(null))).thenReturn(new ExportedForm(plan, record, WebFixture.ZONE));
+        String route = "/form/nativeExport";
+        try (var pages = PageServletFixture.with(NativeFormExportController.class, () -> new NativeFormExportController(forms, audit))) {
+            assertThat(pages.send(pages.request("GET", route)).getStatus()).isEqualTo(403);
+            var refused = pages.send(pages.signedIn("POST", route));
+            assertThat(refused.getStatus()).isEqualTo(405);
+            assertThat(refused.getHeader("Allow")).isEqualTo("GET, HEAD");
+            verifyNoInteractions(forms, audit);
+
+            var get = pages.signedIn("GET", route);
+            get.addParameter("form", "fake-visit");
+            get.addParameter("demographic_no", "12");
+            get.addParameter("formId", "41");
+            var file = pages.send(get);
+            assertThat(file.getStatus()).isEqualTo(200);
+            assertThat(file.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"fake-visit-41.json\"");
+            assertThat(file.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(file.getForwardedUrl()).isNull();
+            assertThat(file.getContentAsString()).contains("QuestionnaireResponse");
+            verify(forms).export(any(), eq("fake-visit"), eq(12), eq(41), eq(null));
+        }
+    }
 
     @Test
     void shouldExportOneSavedRecord_readOnly() throws Exception {

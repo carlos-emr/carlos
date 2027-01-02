@@ -38,7 +38,6 @@ import io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateXML;
 import io.github.carlos_emr.carlos.dashboard.query.Parameter;
 import io.github.carlos_emr.carlos.dashboard.query.RangeInterface;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Builds IndicatorBeans with executed query results
@@ -48,7 +47,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 public class IndicatorBeanFactory {
 
     private static Logger logger = MiscUtils.getLogger();
-    private IndicatorQueryHandler indicatorQueryHandler = SpringUtils.getBean(IndicatorQueryHandler.class);
+    private final IndicatorQueryHandler indicatorQueryHandler;
 
     private IndicatorTemplateXML indicatorTemplateXML;
     private IndicatorBean indicatorBean;
@@ -56,7 +55,15 @@ public class IndicatorBeanFactory {
     private List<RangeInterface> ranges;
     private String indicatorQuery;
 
-    public IndicatorBeanFactory(IndicatorTemplateXML indicatorTemplateXML) {
+    /**
+     * Builds an indicator bean from the parsed template XML using the supplied per-request query handler.
+     *
+     * @param indicatorTemplateXML IndicatorTemplateXML the parsed indicator template
+     * @param indicatorQueryHandler IndicatorQueryHandler prototype query handler for this request
+     */
+    public IndicatorBeanFactory(IndicatorTemplateXML indicatorTemplateXML,
+                                IndicatorQueryHandler indicatorQueryHandler) {
+        this.indicatorQueryHandler = indicatorQueryHandler;
 
         logger.info("Thread " + Thread.currentThread().getName() + "[" + Thread.currentThread().getId()
                 + "] Building Indicator ID: " + indicatorTemplateXML.getId() + " - " + indicatorTemplateXML.getName());

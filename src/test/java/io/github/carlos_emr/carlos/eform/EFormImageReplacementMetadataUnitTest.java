@@ -4,7 +4,7 @@
  */
 package io.github.carlos_emr.carlos.eform;
 
-import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
+import io.github.carlos_emr.carlos.eform.service.EFormImageLibraryService;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.ByteBuffer;
@@ -33,7 +33,7 @@ class EFormImageReplacementMetadataUnitTest {
     private final Set<PosixFilePermission> permissions=PosixFilePermissions.fromString("rw-r-----");
 
     private void preserve(boolean posix,boolean linux) throws Exception {
-        var method=ImageUpload2Action.class.getDeclaredMethod("preserveReplacementMetadata",
+        var method=EFormImageLibraryService.class.getDeclaredMethod("preserveReplacementMetadata",
                 Path.class,Path.class,FileStore.class,boolean.class,boolean.class);
         method.setAccessible(true);
         try {method.invoke(null,existing,staged,store,posix,linux);}
@@ -168,7 +168,7 @@ class EFormImageReplacementMetadataUnitTest {
             if(mode.equals("unavailable"))when(builder.start()).thenThrow(startFailure);
             else when(builder.start()).thenReturn(process);
         })) {
-            var method=ImageUpload2Action.class.getDeclaredMethod("copyLinuxMetadata",Path.class,Path.class);method.setAccessible(true);
+            var method=EFormImageLibraryService.class.getDeclaredMethod("copyLinuxMetadata",Path.class,Path.class);method.setAccessible(true);
             if(mode.equals("success"))assertDoesNotThrow(()->method.invoke(null,existing,staged));
             else {
                 var failure=assertThrows(InvocationTargetException.class,()->method.invoke(null,existing,staged));

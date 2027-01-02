@@ -5,8 +5,8 @@
  * macro through the editor; document-viewer-macro(s) seed the macros by SQL; nothing deleted one or used Show macro JSON.
  *
  * User path (as the shared test login): Schedule ▸ Preferences (provider/ViewProviderPreference popup) ▸ the Lab section ▸
- * Lab Recall Macros ▸ Lab Macros (setProviderStaleDate?method=viewLabMacroPrefs, a new window) ▸ Delete ▸ Save; Show macro JSON ▸
- * edit ▸ the Save under it (POST setProviderStaleDate, method=saveLabMacroPrefs). Then the E-Chart's document viewer's Macros menu.
+ * Lab Recall Macros ▸ Lab Macros (viewLabMacroPreferences, a new window) ▸ Delete ▸ Save; Show macro JSON ▸
+ * edit ▸ the Save under it (POST saveLabMacroPreferences). Then the E-Chart's document viewer's Macros menu.
  *
  * Asserted, on owned macros (named with the run marker) only:
  *   1. The editor lists the two owned macros with their comment, tickler message, assignee and date.
@@ -91,7 +91,7 @@ async function workflow(s) {
   /** Save with `button`, and the editor once it has loaded the save's answer. */
   async function save(button = saveButton()) {
     const [response] = await Promise.all([
-      editor.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/setProviderStaleDate'),
+      editor.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/saveLabMacroPreferences'),
         { timeout: TIMEOUT }),
       editor.waitForEvent('load', { timeout: TIMEOUT }),
       button.click(),
@@ -106,7 +106,7 @@ async function workflow(s) {
     // The link sits in the Lab section, which the page opens collapsed.
     await prefs.locator('[data-bs-target="#secLab"]').click();
     await prefs.locator('#secLab.show').waitFor({ state: 'visible', timeout: TIMEOUT });
-    editor = await s.popup(prefs, prefs.locator('#secLab a[href*="setProviderStaleDate?method=viewLabMacroPrefs"]').first(), 'lab-macro-prefs');
+    editor = await s.popup(prefs, prefs.locator('#secLab a[href$="/viewLabMacroPreferences"]').first(), 'lab-macro-prefs');
     await editor.locator('#macro_new').waitFor({ state: 'attached', timeout: TIMEOUT });
     const macros = await listed();
     h.assert(JSON.stringify(macros) === JSON.stringify([
@@ -156,7 +156,7 @@ async function workflow(s) {
   });
 
   await s.step(STEP.raw, async () => {
-    await editor.locator('a[onclick*="toggleMe"]').click();
+    await editor.locator('button[data-on-click="provider.toggleLabMacroRaw"]').click();
     await editor.locator('#macroJSON').waitFor({ state: 'visible' });
     await editor.locator('#macroJSON').fill(typed);
     await save(rawSaveButton());
@@ -166,7 +166,7 @@ async function workflow(s) {
     h.assert(macros.length === 1 && macros[0].name === `${marker} typed` && macros[0].comment === 'FAKE typed macro',
       `After the typed save the editor lists ${JSON.stringify(macros)}`);
 
-    await editor.locator('a[onclick*="toggleMe"]').click();
+    await editor.locator('button[data-on-click="provider.toggleLabMacroRaw"]').click();
     await editor.locator('#macroJSON').fill(broken);
     await save(rawSaveButton());
     h.assert(await editor.locator('.alert-danger').count() === 1 && await editor.locator('.alert-success').count() === 0,

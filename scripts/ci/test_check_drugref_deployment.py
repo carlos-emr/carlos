@@ -348,6 +348,20 @@ class DatabaseSettingsTest(ScriptTestCase):
         self.assertEqual(status, 0, result.stderr)
         self.assertRegex(result.stdout.splitlines()[0], r'^mariadb:\S+$')
 
+    def test_database_image_uses_the_final_stage_after_training_data_generation(self):
+        recipe = self.fake_dir / 'Dockerfile'
+        recipe.write_text('FROM debian:trixie-slim AS training\nFROM mariadb:11.8.8 AS db\n')
+        status, _, result = self.call('database_image "$1"', str(recipe))
+        self.assertEqual(status, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines()[0], 'mariadb:11.8.8')
+
+    def test_database_image_rejects_a_builder_without_a_mariadb_runtime(self):
+        recipe = self.fake_dir / 'Dockerfile'
+        recipe.write_text('FROM mariadb:11.8.8 AS tools\nFROM debian:trixie-slim\n')
+        status, _, result = self.call('database_image "$1"', str(recipe))
+        self.assertEqual(status, 1)
+        self.assertIn('Expected a MariaDB final stage', result.stderr)
+
 
 class ContainerStartTest(ScriptTestCase):
     def test_a_container_that_cannot_start_is_reported(self):

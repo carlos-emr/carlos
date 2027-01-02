@@ -72,7 +72,7 @@ Date-only, partial and missing source note timestamps remain unknown in native e
 
 ## MVC and memory boundaries
 
-- Prototype actions enforce HTTP methods, reauthorize, bind a bounded command and delegate. No action chooses an arbitrary server input or report path.
+- Controllers enforce HTTP methods, reauthorize, bind a bounded command and delegate. No controller chooses an arbitrary server input or report path.
 - `CdsImportViewModelAssembler` and `CdsSourceFieldsViewModelAssembler` build immutable bounded presentation models. JSPs render encoded model values and perform no DAO work.
 - `CdsUploadService` owns durable byte checkpoints, reservation bookkeeping and payload retirement. No upload size, total or count is refused: each chunk is checked against the upload store's free-disk reserve before it is written (`UPLOAD_DISK_RESERVE_REFUSED`, HTTP 507), and any number of uploads may wait for their runs' snapshots. Body transfer occurs outside database transactions; short row-locked transactions seal completed chunks.
 - `CdsImportService` owns durable job operations. Focused native demographic/history/appointment writers load bounded hash-bound DTOs prepared outside the clinical transaction. Unbounded source metadata scans do not run under a clinical unit's database locks.
@@ -96,9 +96,9 @@ A file of any size, and any number of files, is uploaded: `cds.import.upload.max
 `maxTotalBytes` and `maxFiles` are retired and ignored (see the
 [configuration reference](cds-import-configuration.md#retired-settings)).
 
-Live JSON requests use the explicit browser contract `apiVersion=2`; successful JSON responses include numeric `apiVersion: 2` and `X-CARLOS-CDS-API-Version: 2`. A missing, duplicated or unsupported mutator version requires a refresh before reading a raw chunk or reserving upload quota. Durable report and original-field downloads remain separately authorized, versionless immutable files, including JSON completion receipts. The foreground CLI protocol is independent.
+Live JSON requests use the explicit browser contract `apiVersion=3`; successful JSON responses include numeric `apiVersion: 3` and `X-CARLOS-CDS-API-Version: 3`. Each operation has its own address; only a raw piece of a file is sent to `/form/cdsUpload` with `operation=chunk`. A missing, duplicated or unsupported mutator version requires a refresh before reading a raw chunk or reserving upload quota. Durable report and original-field downloads remain separately authorized, versionless immutable files, including JSON completion receipts. The foreground CLI protocol is independent.
 
-All mutators require authenticated CSRF-protected POST. GET/HEAD on upload, submit or control returns 405 before mutation dependencies. A stale synchronous POST to `/form/importUpload` returns 409 and requires a refresh. Old temporary-basename log URLs return an explicit expired-link response.
+All mutators require authenticated CSRF-protected POST. GET/HEAD on an upload step, submit, cancel, resume or review returns 405 before mutation dependencies. A stale synchronous POST to `/form/importUpload` returns 409 and requires a refresh. Old temporary-basename log URLs return an explicit expired-link response.
 
 Read routes return bounded authorized status/patient/diagnostic/upload/chunk pages, or stream a selected durable report by run ID. Clinical source routes accept an exact patient/category and opaque field ID. They accept no caller-controlled storage path.
 

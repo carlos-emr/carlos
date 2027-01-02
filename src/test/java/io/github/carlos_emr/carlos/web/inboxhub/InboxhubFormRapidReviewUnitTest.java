@@ -41,7 +41,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class InboxhubFormRapidReviewUnitTest {
 
     private static final Path INBOXHUB_FORM =
-            Path.of("src", "main", "webapp", "WEB-INF", "jsp", "web", "inboxhub", "InboxhubForm.jsp");
+            Path.of("src", "main", "webapp", "js", "inboxhub", "inboxhubForm.js");
 
     @Test
     @DisplayName("should open the row that followed the acknowledged one, not the first row of the table")
@@ -165,9 +165,9 @@ class InboxhubFormRapidReviewUnitTest {
                 .contains("following.before(entry.card);")
                 .contains("container.append(entry.card);")
                 .as("the page's scripts are not executed; the end-of-results flag is read off the parsed "
-                        + "script elements only, never off rendered content")
-                .contains("Array.prototype.some.call(parsed.querySelectorAll('script'),")
-                .contains("return /hasMoreData\\s*=\\s*false/.test(script.textContent || '');")
+                        + "template marker only, never off rendered content")
+                .contains("Array.prototype.some.call(parsed.querySelectorAll('template[data-inbox-has-more]'),")
+                .contains("return marker.dataset.inboxHasMore === 'false';")
                 .doesNotContain(".test(data)");
         assertThat(extractFunction(jsp, "resetDataPageCount"))
                 .as("a new result set invalidates any boundary answer still in flight")
@@ -181,7 +181,7 @@ class InboxhubFormRapidReviewUnitTest {
         String toggleAcknowledged = extractToggleAcknowledged(jsp);
 
         assertThat(toggleAcknowledged)
-                .contains("changeValueElementByName('query.status', checked ? 'A' : 'N');")
+                .contains("changeValueElementByName('status', checked ? 'A' : 'N');")
                 .contains("fetchInboxhubData();")
                 .doesNotContain("startDate")
                 .doesNotContain("_flatpickr")
@@ -194,8 +194,8 @@ class InboxhubFormRapidReviewUnitTest {
         String jsp = Files.readString(INBOXHUB_FORM);
 
         assertThat(jsp)
-                .contains("source: inboxContextPath + \"/provider/SearchProvider?method=labSearch\"")
-                .doesNotContain("source: contextPath + \"/provider/SearchProvider?method=labSearch\"");
+                .contains("source: inboxContextPath + \"/provider/SearchProviderForLab\"")
+                .doesNotContain("source: contextPath + \"/provider/SearchProviderForLab\"");
     }
 
     /**

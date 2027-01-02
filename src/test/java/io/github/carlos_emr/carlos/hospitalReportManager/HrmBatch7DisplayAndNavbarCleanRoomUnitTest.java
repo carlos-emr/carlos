@@ -31,7 +31,6 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProvid
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
-import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplay2Action;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayRequest;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel.HrmDocumentListRow;
@@ -93,7 +92,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             JspRenderServer.RenderedPage page = server.render(DISPLAY_JSP, req -> {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
-                req.setAttribute(HrmReportDisplay2Action.VIEW_MODEL_ATTR, vm);
+                req.setAttribute("hrmReportViewModel", vm);
             }).assertOk();
             Document html = page.document();
 
@@ -130,8 +129,8 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             assertThat(descField.hasAttr("size")).isFalse();
             assertThat(descField.hasAttr("maxlength")).isFalse();
 
-            // Exact detached-delete onclick on provider remove link
-            assertThat(html.select("#assignedProviders88 a[onclick=\"removeProvFromHrm('301', '88'); return false;\"]"))
+            // Delegated remove action on provider remove link
+            assertThat(html.select("#assignedProviders88 a[data-on-click='hrm.removeProvider'][data-mapping-id='301'][data-report-id='88']"))
                     .hasSize(1);
 
             // PDF renders via same-origin iframe with disposition=inline, zero object/embed
@@ -172,7 +171,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             JspRenderServer.RenderedPage page = server.render(DISPLAY_JSP, req -> {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
-                req.setAttribute(HrmReportDisplay2Action.VIEW_MODEL_ATTR, vm);
+                req.setAttribute("hrmReportViewModel", vm);
             }).assertOk();
             Document html = page.document();
 
@@ -300,8 +299,10 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             // An assignment does not always settle the recipient, so the notice must name the button as well.
             assertThat(notice.text()).contains("addressed this report to " + named + ". ")
                     .contains("If this message is still here afterwards, select the button below.");
-            assertThat(notice.selectFirst("button").attr("onclick"))
-                    .isEqualTo("carlosHrmDismissUnknownRecipient('88'); return false;");
+            assertThat(notice.selectFirst("button").attr("data-on-click"))
+                    .isEqualTo("hrm.dismissUnknownRecipient");
+            assertThat(notice.selectFirst("button").attr("data-report-id"))
+                    .isEqualTo("88");
             assertThat(notice.selectFirst("button").hasAttr("hidden")).isEqualTo(withoutProvider);
         }
     }
@@ -336,7 +337,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             Document html = server.render(DISPLAY_JSP, req -> {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
-                req.setAttribute(HrmReportDisplay2Action.VIEW_MODEL_ATTR, vm);
+                req.setAttribute("hrmReportViewModel", vm);
             }).assertOk().document();
 
             assertThat(html.select("#hrmReportContent .hrm-text-body").text()).isEqualTo("FAKE first part");
@@ -467,14 +468,14 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             JspRenderServer.RenderedPage page = server.render(DISPLAY_JSP, req -> {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
-                req.setAttribute(HrmReportDisplay2Action.VIEW_MODEL_ATTR, inlineVm);
+                req.setAttribute("hrmReportViewModel", inlineVm);
             }).assertOk();
             String rawBody = page.body();
 
             assertThat(rawBody).doesNotContain("<!DOCTYPE");
             assertThat(rawBody).doesNotContain("<html");
             assertThat(rawBody).doesNotContain("<form");
-            assertThat(rawBody).contains("carlosHrmPrintReport('88')");
+            assertThat(rawBody).contains("data-on-click=\"hrm.print\"").contains("data-report-id=\"88\"");
 
             Document html = page.document();
             assertThat(html.getElementById("msgBtn_88").hasAttr("disabled")).isTrue();
@@ -498,7 +499,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             Document html = server.render(DISPLAY_JSP, req -> {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
-                req.setAttribute(HrmReportDisplay2Action.VIEW_MODEL_ATTR, vm);
+                req.setAttribute("hrmReportViewModel", vm);
             }).assertOk().document();
 
             assertThat(html.select("#carlos-hrm-action-bar [value=Print]")).isEmpty();
@@ -519,7 +520,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             Document html = server.render(DISPLAY_JSP, req -> {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
-                req.setAttribute(HrmReportDisplay2Action.VIEW_MODEL_ATTR, refused);
+                req.setAttribute("hrmReportViewModel", refused);
             }).assertOk().document();
 
             assertThat(html.select("div.hrm-report-refused[role=alert]")).hasSize(1);
@@ -539,7 +540,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             Document html = server.render(DISPLAY_JSP, req -> {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
-                req.setAttribute(HrmReportDisplay2Action.VIEW_MODEL_ATTR, HrmReportDisplayViewModel.unparseable(88, false, true));
+                req.setAttribute("hrmReportViewModel", HrmReportDisplayViewModel.unparseable(88, false, true));
                 req.setAttribute("hrmReportTooLarge", tooLarge);
             }).assertOk().document();
 
@@ -580,7 +581,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             Document html = server.render(DISPLAY_JSP, req -> {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
-                req.setAttribute(HrmReportDisplay2Action.VIEW_MODEL_ATTR, vm);
+                req.setAttribute("hrmReportViewModel", vm);
                 req.setAttribute("hrmStatusBanner", HrmReportStatusBanner.classify(status));
             }).assertOk().document();
 
@@ -649,7 +650,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
         return server.render(DISPLAY_JSP, req -> {
             req.getSession().setAttribute("userrole", "doctor");
             req.getSession().setAttribute("user", "999998");
-            req.setAttribute(HrmReportDisplay2Action.VIEW_MODEL_ATTR, vm);
+            req.setAttribute("hrmReportViewModel", vm);
         }).assertOk().document();
     }
 
@@ -682,11 +683,13 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             Document html = server.render(DISPLAY_JSP, req -> {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
-                req.setAttribute(HrmReportDisplay2Action.VIEW_MODEL_ATTR, vm);
+                req.setAttribute("hrmReportViewModel", vm);
             }).assertOk().document();
 
-            assertThat(html.select("#carlos-hrm-similar-notice88 button").eachAttr("onclick"))
-                    .containsExactly("carlosHrmDetachReport('88'); return false;");
+            assertThat(html.select("#carlos-hrm-similar-notice88 button").eachAttr("data-on-click"))
+                    .containsExactly("hrm.detachReport");
+            assertThat(html.select("#carlos-hrm-similar-notice88 button").eachAttr("data-report-id"))
+                    .containsExactly("88");
             assertThat(html.select("#carlos-hrm-similar-notice88 li")).hasSize(linked ? 2 : 0);
         }
     }
@@ -710,7 +713,8 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
 
             assertThat(notice.text()).contains(text);
             assertThat(notice.select("button")).hasSize(chart.isEmpty() ? 0 : 1).allSatisfy(button -> {
-                assertThat(button.attr("onclick")).isEqualTo("carlosHrmFileWithOtherVersion('88', this); return false;");
+                assertThat(button.attr("data-on-click")).isEqualTo("hrm.fileWithOtherVersion");
+                assertThat(button.attr("data-report-id")).isEqualTo("88");
                 assertThat(button.attr("data-demographic-no")).isEqualTo(chart);
                 assertThat(button.attr("data-demographic-name")).isEqualTo(name);
             });

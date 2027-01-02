@@ -19,39 +19,28 @@
 
     CARLOS EMR Project
     https://github.com/carlos-emr/carlos
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
 <%--
-    emailComposeDraftExpired.jsp — the eForm email window whose draft is gone.
-
-    Purpose:
-      Shown by EmailCompose2Action.prepareComposeEFormMailer, with HTTP 410, when the window's
-      one-time draft key finds no usable draft: it is missing, unknown, already used, or was dropped
-      for a newer save (#4101). The eForm error page needs an eForm to show anything, so without one
-      this window used to stay blank.
-
-    Behaviour:
-      Static text from the bundle and a Close button. It names no patient, eForm or draft key.
-
-    Access control:
-      Reached only as an internal forward from EmailCompose2Action, which requires the _email write
-      privilege before it looks for a draft.
+    The eForm email window whose draft is gone: its one-time key is missing, unknown or used up, or newer
+    drafts have pushed it out (#4101). Names no patient, eForm or key.
 
     @since 2026-10-08
 --%>
-<%@ page contentType="text/html; charset=UTF-8" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
 <head>
     <meta charset="UTF-8">
     <title><fmt:message key="email.compose.draftExpired.title"/></title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css">
-    <style>
-        body { padding: 2rem; }
-        .draft-expired-card { max-width: 640px; margin: 0 auto; }
-    </style>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/email/emailComposeDraftExpired.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
 </head>
 <body>
 <div class="card draft-expired-card">
@@ -60,7 +49,7 @@
     </div>
     <div class="card-body">
         <p id="draftExpiredMessage" role="alert"><fmt:message key="email.compose.draftExpired.message"/></p>
-        <button type="button" class="btn btn-secondary" onclick="window.close()">
+        <button type="button" class="btn btn-secondary" data-on-click="close-window">
             <fmt:message key="global.btnClose"/>
         </button>
     </div>

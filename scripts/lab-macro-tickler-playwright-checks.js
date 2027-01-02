@@ -220,7 +220,7 @@ legacyHarness.runLegacyCheck('lab-macro-tickler',async({cancellation})=>{
     const prefs = await context.newPage();
     cancellation?.throwIfCancelled();
     wirePage(prefs, 'macro-prefs', recorder);
-    await gotoApp(prefs, config.baseUrl, '/setProviderStaleDate?method=viewLabMacroPrefs');
+    await gotoApp(prefs, config.baseUrl, '/viewLabMacroPreferences');
     cancellation?.throwIfCancelled();
     await prefs.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     cancellation?.throwIfCancelled();
@@ -239,7 +239,7 @@ legacyHarness.runLegacyCheck('lab-macro-tickler',async({cancellation})=>{
     await prefs.locator('#timeUnits_new').selectOption('7');
     cancellation?.throwIfCancelled();
     const [prefsSave] = await Promise.all([
-      prefs.waitForResponse((response) => response.request().method() === 'POST' && /\/setProviderStaleDate/.test(response.url()), { timeout: 30000 }),
+      prefs.waitForResponse((response) => response.request().method() === 'POST' && /\/saveLabMacroPreferences/.test(response.url()), { timeout: 30000 }),
       prefs.locator('form[name="labMacroPrefsForm"] input[type="submit"][value="Save"]').first().click(),
     ]);
     cancellation?.throwIfCancelled();

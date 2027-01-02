@@ -20,10 +20,10 @@ async function workflow(s) {
   const index = await s.popup(chart, chart.locator('a[onclick*="ViewPreventionIndex"]').first(), 'prevention-index');
   let editor;
   let id;
-  const link = () => index.locator(`[onclick*="ViewAddPreventionData"][onclick*="id=${id}"]`).first();
+  const link = () => index.locator(`button[data-url*="ViewAddPreventionData"][data-url*="id=${id}"], [onclick*="ViewAddPreventionData"][onclick*="id=${id}"]`).first();
   const status = () => `SELECT CONCAT(refused,'|',deleted,'|',DATE(prevention_date)) FROM preventions WHERE id=${id} AND demographic_no=${patient}`;
   async function save() {
-    await editor.locator('input[type="submit"][name="action"]').first().click();
+    await editor.locator('#savePrevention').click();
     if (!editor.isClosed()) await editor.waitForEvent('close');
   }
   async function replacement(previous, previousStatus) {
@@ -69,7 +69,7 @@ async function workflow(s) {
     await expectValue(sql, status(), '2|0|2026-01-02', 'Ineligible status did not persist');
     await open();
     assert(await editor.locator('[name="given"][value="ineligible"]').isChecked(), 'Ineligible status did not reopen');
-    await editor.locator('input[name="delete"]').click();
+    await editor.locator('#deletePrevention').click();
     await expectValue(sql, status(), '2|1|2026-01-02', 'Delete lost the prevention or failed to archive it');
     await link().waitFor({ state: 'detached' });
   });

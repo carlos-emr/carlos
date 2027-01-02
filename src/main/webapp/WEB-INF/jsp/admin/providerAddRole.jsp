@@ -29,168 +29,69 @@
 
 --%>
 
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.userAdmin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.userAdmin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<!DOCTYPE HTML>
-<html>
+<fmt:message key="admin.provideraddrole.msgyoumusttype" var="msgTypeRole"/>
+<fmt:message key="admin.provideraddrole.confirmSave" var="msgConfirmSave"/>
+<c:set var="ctx" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <meta charset="UTF-8">
+        <link rel="icon" href="${ctx}/images/favicon.ico"/>
         <title><fmt:message key="admin.admin.addRole"/></title>
-        <script src="${pageContext.request.contextPath}/js/global.js"></script>
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-        <!-- Bootstrap -->
-
-        <link href="${pageContext.request.contextPath}/library/jquery/jquery-ui-1.14.2.min.css" rel="stylesheet">
-
-        <script src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="${pageContext.request.contextPath}/library/jquery/jquery-compat.js"></script>
-        <script src="${pageContext.request.contextPath}/library/jquery/jquery-ui-1.14.2.min.js"></script>
-
-        <script type="text/javascript" language="JavaScript">
-            <!--
-            function setfocus() {
-                this.focus();
-                document.forms[0].role_name.focus();
-                document.forms[0].role_name.select();
-            }
-
-            function onSearch() {
-                //document.forms[0].submit.value="Search";
-                var ret = checkreferral_no();
-                return ret;
-            }
-
-            function onSave() {
-                //document.forms[0].submit.value="Save";
-                var ret = checkreferral_no();
-                if (ret == true) {
-                    //ret = checkAllFields();
-                }
-                if (ret == true) {
-                    ret = confirm("<fmt:message key='admin.provideraddrole.confirmSave'/>");
-                }
-                return ret;
-            }
-
-            function checkreferral_no() {
-                var b = true;
-                if (document.forms[0].role_name.value.length < 2) {
-                    b = false;
-                    alert("<fmt:message key="admin.provideraddrole.msgyoumusttype"/>");
-                }
-                return b;
-            }
-
-            function isreferral_no(s) {
-                // temp for 0.
-                if (s.length == 0) return true;
-                if (s.length != 6) return false;
-                var i;
-                for (i = 0; i < s.length; i++) {
-                    // Check that current character is number.
-                    var c = s.charAt(i);
-                    if (((c < "0") || (c > "9"))) return false;
-                }
-                return true;
-            }
-
-            function checkAllFields() {
-                var b = true;
-                if (document.forms[0].last_name.value.length <= 0) {
-                    b = false;
-                    alert("<fmt:message key='admin.provideraddrole.lastNameEmpty'/>");
-                } else if (document.forms[0].first_name.value.length <= 0) {
-                    b = false;
-                    alert("<fmt:message key='admin.provideraddrole.firstNameEmpty'/>");
-                }
-                return b;
-            }
-
-            function isNumber(s) {
-                var i;
-                for (i = 0; i < s.length; i++) {
-                    // Check that current character is number.
-                    var c = s.charAt(i);
-                    if (c == ".") continue;
-                    if (((c < "0") || (c > "9"))) return false;
-                }
-                // All characters are numbers.
-                return true;
-            }
-
-            //-->
-
-            $(document).ready(function () {
-                var currentRoles = [
-                    <c:forEach items="${requestScope.roleNames}" var="role">
-                    "<carlos:encode value="${role}" context="javaScriptBlock"/>",
-                    </c:forEach>
-                    ""
-                ];
-                $("#role_name").autocomplete({
-                        source: currentRoles,
-                        minLength: 2
-                    }
-                );
-
-
-            });
-        </script>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css"/>
+        <carlos:stylesheet href="/css/admin/providerAddRole.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-ui-1.14.2.min.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/admin/providerAddRole.js" defer="defer"/>
     </head>
-    <body onLoad="setfocus()">
-    <h4><fmt:message key="admin.admin.addRole"/></h4>
+    <body>
+    <div data-start="admin.providerAddRole"
+         data-roles="${carlos:forJsonAttribute(rolePage.names)}"
+         data-msg-type-role="${carlos:forHtmlAttribute(msgTypeRole)}"
+         data-msg-confirm-save="${carlos:forHtmlAttribute(msgConfirmSave)}">
+        <h4><fmt:message key="admin.admin.addRole"/></h4>
 
-    <span style="display: inline-block; width:100%; margin:auto; text-align:center;" class="alert">
-        <c:if test="${requestScope.roleSaved}"><c:out value="${requestScope.roleName}"/> </c:if>
-        <fmt:message key="${requestScope.roleMessage}"/>
-        <c:if test="${requestScope.roleSaved}"><br><fmt:message key="admin.provideraddrole.title2"/></c:if>
-    </span>
-    <br><br>
-    <div class="card card-body bg-body-tertiary">
-        <form method="post" name="baseurl" action="${pageContext.request.contextPath}/admin/ProviderAddRole" class="">
-            <div class="mb-3">
-                <label class="form-label" for="role_name"><fmt:message key="admin.provideraddrole.rolename"/></label>
-                <div>
-                    <input type="text" name="role_name" id="role_name"
-                           value="<carlos:encode value="${requestScope.roleName}" context="htmlAttribute"/>"
-                           maxlength='30'>
-                    <%-- The posted value stays "Search" in every language: the action compares it.
-                         Only the label is translated (issue #5140). --%>
-                    <button type="submit" name="submit" value="Search" class="btn btn-secondary"
-                            onclick="javascript:return onSearch();"><fmt:message key="admin.provideraddrole.search"/></button>
+        <span class="alert provider-add-role-alert">
+            <c:if test="${rolePage.saved}"><carlos:encode value="${rolePage.name}"/> </c:if>
+            <fmt:message key="${rolePage.message}"/>
+            <c:if test="${rolePage.saved}"><br><fmt:message key="admin.provideraddrole.title2"/></c:if>
+        </span>
+        <br><br>
+        <div class="card card-body bg-body-tertiary">
+            <form method="post" name="baseurl" action="${ctx}/admin/ProviderAddRoleSearch">
+                <div class="mb-3">
+                    <label class="form-label" for="role_name"><fmt:message key="admin.provideraddrole.rolename"/></label>
+                    <div>
+                        <input type="text" name="role_name" id="role_name"
+                               value="${carlos:forHtmlAttribute(rolePage.name)}"
+                               maxlength="30">
+                        <%-- The first button of the form: Enter in the field searches. --%>
+                        <button type="submit" class="btn btn-secondary search-role"
+                                data-on-click="admin.providerAddRole.search"><fmt:message key="admin.provideraddrole.search"/></button>
+                    </div>
                 </div>
-            </div>
-            <div class="mb-3">
-                <div>
-                    <input type="hidden" name="action" value='<carlos:encode value="${requestScope.roleOperation}" context="htmlAttribute"/>'/>
-                    <c:if test="${requestScope.roleOperation ne 'search' and requestScope.canSaveRole}">
-                    <button type="submit" name="submit" value="Save" class="btn btn-primary"
-                            onclick="javascript:return onSave();"><fmt:message key="admin.resourcebaseurl.btnSave"/></button>
-                    </c:if>
+                <div class="mb-3">
+                    <div>
+                        <c:if test="${rolePage.addable or rolePage.renamable}">
+                        <input type="hidden" name="searchedName" value="${carlos:forHtmlAttribute(rolePage.name)}"/>
+                        <button type="submit" class="btn btn-primary save-role"
+                                formaction="${ctx}/admin/${rolePage.addable ? 'ProviderAddRoleAdd' : 'ProviderAddRoleSave'}"
+                                data-on-click="admin.providerAddRole.save"><fmt:message key="admin.resourcebaseurl.btnSave"/></button>
+                        </c:if>
+                    </div>
                 </div>
-            </div>
-        </form>
+            </form>
+        </div>
     </div>
-
     </body>
 </html>

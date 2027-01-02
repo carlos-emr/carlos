@@ -31,12 +31,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockHttpSession;
-
-import java.util.Optional;
+import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -50,8 +47,8 @@ import static org.mockito.Mockito.when;
 
 /**
  * Unit tests for {@link ChartSpaceRequestValidator}. They pin the check order
- * shared by every ChartSpace action: method, session, parameter, privilege,
- * record access, program domain.
+ * shared by every ChartSpace controller: parameter, privilege, record access,
+ * program domain.
  *
  * <p>{@link Isolated}: the tests mutate the process-wide {@code CarlosProperties}
  * singleton, and Surefire runs test classes in parallel.</p>
@@ -62,11 +59,6 @@ import static org.mockito.Mockito.when;
 @Isolated
 class ChartSpaceRequestValidatorUnitTest {
 
-    private static final String SESSION_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
-
-    private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
-    private MockHttpSession session;
     private LoggedInInfo info;
     private SecurityInfoManager securityInfoManager;
     private CaseManagementManager caseManagementManager;
@@ -79,13 +71,7 @@ class ChartSpaceRequestValidatorUnitTest {
 
     @BeforeEach
     void setUp() {
-        request = new MockHttpServletRequest();
-        response = new MockHttpServletResponse();
-        session = new MockHttpSession();
-        request.setSession(session);
-        request.setMethod("GET");
         info = mock(LoggedInInfo.class);
-        session.setAttribute(SESSION_KEY, info);
         securityInfoManager = mock(SecurityInfoManager.class);
         caseManagementManager = mock(CaseManagementManager.class);
         validator = new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager);
@@ -112,89 +98,40 @@ class ChartSpaceRequestValidatorUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"POST", "PUT", "DELETE", "PATCH"})
-    void shouldWrite405_forNonGetMethods(String method) throws Exception {
-        request.setMethod(method);
-        request.setParameter("demographicNo", "2");
-
-        Optional<ChartSpaceRequestValidator.Validated> result = validator.validate(request, response);
-
-        assertThat(result).isEmpty();
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
+    @NullSource
+    @ValueSource(strings = {"", "abc", "0", "2,2"})
+    void shouldAnswerBadRequest_whenNoPatientIsNamed(String demographicNo) {
+        assertThatThrownBy(() -> validator.validate(info, demographicNo))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode().value()).isEqualTo(400));
         verifyNoInteractions(securityInfoManager, caseManagementManager);
     }
 
     @Test
-    void shouldThrowSecurityException_whenNoLoggedInInfo() {
-        session.removeAttribute(SESSION_KEY);
-        request.setParameter("demographicNo", "2");
-
-        assertThatThrownBy(() -> validator.validate(request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing session");
-        verifyNoInteractions(securityInfoManager);
-    }
-
-    @Test
-    void shouldWrite400_whenDemographicNoInvalid() throws Exception {
-        request.setParameter("demographicNo", "abc");
-
-        Optional<ChartSpaceRequestValidator.Validated> result = validator.validate(request, response);
-
-        assertThat(result).isEmpty();
-        assertThat(response.getStatus()).isEqualTo(400);
-        verifyNoInteractions(securityInfoManager);
-    }
-
-    @Test
     void shouldThrowSecurityException_whenEChartReadMissing() {
-        request.setParameter("demographicNo", "2");
 
-        assertThatThrownBy(() -> validator.validate(request, response))
+        assertThatThrownBy(() -> validator.validate(info, "2"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_eChart)");
     }
 
     @Test
-    void shouldReturnValidated_whenEverythingChecksOut() throws Exception {
-        request.setParameter("demographicNo", "2");
+    void shouldReturnValidated_whenEverythingChecksOut() {
         allowAll();
 
-        Optional<ChartSpaceRequestValidator.Validated> result = validator.validate(request, response);
+        ChartSpaceRequestValidator.Validated result = validator.validate(info, "2");
 
-        assertThat(result).isPresent();
-        assertThat(result.get().demographicNo()).isEqualTo(2);
-        assertThat(result.get().loggedInInfo()).isSameAs(info);
+        assertThat(result.demographicNo()).isEqualTo(2);
+        assertThat(result.loggedInInfo()).isSameAs(info);
         verify(securityInfoManager).hasPrivilege(info, "_eChart", "r", "2");
     }
 
     @Test
-    void shouldAccept_forHead() throws Exception {
-        request.setMethod("HEAD");
-        request.setParameter("demographicNo", "2");
-        allowAll();
-
-        assertThat(validator.validate(request, response)).isPresent();
-    }
-
-    @Test
-    void shouldNotTouchSecurity_whenMethodInvalid() throws Exception {
-        request.setMethod("POST");
-        request.setParameter("demographicNo", "2");
-
-        assertThat(validator.validate(request, response)).isEmpty();
-
-        verifyNoInteractions(securityInfoManager, caseManagementManager);
-    }
-
-    @Test
     void shouldThrow_whenDemographicReadMissing() {
-        request.setParameter("demographicNo", "2");
         allowAll();
         when(securityInfoManager.hasPrivilege(eq(info), eq("_demographic"), eq("r"), any())).thenReturn(false);
 
-        assertThatThrownBy(() -> validator.validate(request, response))
+        assertThatThrownBy(() -> validator.validate(info, "2"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
         verifyNoInteractions(caseManagementManager);
@@ -202,11 +139,10 @@ class ChartSpaceRequestValidatorUnitTest {
 
     @Test
     void shouldThrow_whenPatientRecordLocked() {
-        request.setParameter("demographicNo", "2");
         allowAll();
         when(securityInfoManager.isAllowedAccessToPatientRecord(info, 2)).thenReturn(false);
 
-        assertThatThrownBy(() -> validator.validate(request, response))
+        assertThatThrownBy(() -> validator.validate(info, "2"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("patient record access denied");
         verifyNoInteractions(caseManagementManager);
@@ -214,49 +150,42 @@ class ChartSpaceRequestValidatorUnitTest {
 
     @Test
     void shouldThrow_whenPatientOutsideProgramDomain() {
-        request.setParameter("demographicNo", "2");
         allowAll();
         when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(false);
 
-        assertThatThrownBy(() -> validator.validate(request, response))
+        assertThatThrownBy(() -> validator.validate(info, "2"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("patient outside program domain");
     }
 
     @Test
-    void shouldPass_whenPatientInProgramDomain() throws Exception {
-        request.setParameter("demographicNo", "2");
+    void shouldPass_whenPatientInProgramDomain() {
         allowAll();
         when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(true);
 
-        assertThat(validator.validate(request, response)).isPresent();
+        assertThat(validator.validate(info, "2")).isNotNull();
     }
 
-
     @Test
-    void shouldSkipDomainCheck_whenShowEChartPropertyTrue() throws Exception {
-        request.setParameter("demographicNo", "2");
+    void shouldSkipDomainCheck_whenShowEChartPropertyTrue() {
         allowAll();
         CarlosProperties.getInstance().setProperty(DOMAIN_KEY, "true");
 
-        assertThat(validator.validate(request, response)).isPresent();
+        assertThat(validator.validate(info, "2")).isNotNull();
 
         verifyNoInteractions(caseManagementManager);
     }
 
     @Test
-    void shouldRefuseNotes_whenShowEChartLetsTheChartOpenOutsideTheDomain() throws Exception {
-        request.setMethod("POST");
-        request.setParameter("demographicNo", "2");
+    void shouldRefuseNotes_whenShowEChartLetsTheChartOpenOutsideTheDomain() {
         allowAll();
         CarlosProperties.getInstance().setProperty(DOMAIN_KEY, "true");
         when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(false);
 
-        ChartSpaceRequestValidator.Validated validated = validator.validatePostedRead(request, response).orElseThrow();
+        ChartSpaceRequestValidator.Validated validated = validator.validate(info, "2");
 
         assertThatThrownBy(() -> validator.requireNotesInProgramDomain(validated))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("patient outside program domain");
     }
-
 }

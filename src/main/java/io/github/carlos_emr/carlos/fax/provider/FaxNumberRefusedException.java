@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.phone.PhoneRefusal;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import java.text.MessageFormat;
+import java.util.Locale;
 
 /** A send-time refusal carries a bundle key and a digit count, never the submitted text. */
 public final class FaxNumberRefusedException extends IllegalArgumentException {
@@ -38,7 +39,11 @@ public final class FaxNumberRefusedException extends IllegalArgumentException {
 
     /** Render the refusal in the browser's locale. A fax dialog has no contact-notes box. */
     public String userMessage(HttpServletRequest request) {
-        var locale = LocaleUtils.resolveBundleLocale(request);
+        return userMessage(LocaleUtils.resolveBundleLocale(request));
+    }
+
+    /** @param locale the language of the page */
+    public String userMessage(Locale locale) {
         String key = PhoneRefusal.NOTE_BESIDE_NUMBER.messageKey().equals(getMessage())
                 ? "phone.error.noteNoNotesBox" : getMessage();
         return new MessageFormat(LocaleUtils.getMessage(locale, key), locale).format(new Object[]{digitCount});

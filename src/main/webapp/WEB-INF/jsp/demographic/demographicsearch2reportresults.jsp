@@ -21,303 +21,136 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    Modifications by CARLOS Contributors, 2026.
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
-
+<!DOCTYPE html>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_search" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_search");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-
-<%@ taglib uri="carlos" prefix="carlos" %>
-
-<%
-    String curProvider_no = request.getParameter("provider_no");
-
-    String strOffset = "0";
-    String strLimit = "10";
-    StringBuilder bufChart = null, bufName = null, bufNo = null, bufDoctorNo = null;
-
-    String keyword = request.getParameter("keyword");
-    if (request.getParameter("limit1") != null) strOffset = request.getParameter("limit1");
-    if (request.getParameter("limit2") != null) strLimit = request.getParameter("limit2");
-
-    int limit;
-    try {
-        limit = Integer.parseInt(strLimit);
-    } catch (NumberFormatException e) {
-        limit = 10;
-    }
-    int offset;
-    try {
-        offset = Integer.parseInt(strOffset);
-    } catch (NumberFormatException e) {
-        offset = 0;
-    }
-    // Sanitize: replace raw request strings with parsed integer values to prevent XSS
-    strLimit = String.valueOf(limit);
-    strOffset = String.valueOf(offset);
-
-    boolean caisi = Boolean.valueOf(request.getParameter("caisi")).booleanValue();
-
-    // Validate originalpage to prevent open redirect: must be a relative URL.
-    // Note: getParameter() auto-decodes URL-encoded values, so %2F%2F decodes to // and is
-    // caught by startsWith("//"). Backslash bypass (/\) is also rejected explicitly.
-    String originalpage = request.getParameter("originalpage");
-    if (originalpage == null || originalpage.isEmpty() || !originalpage.startsWith("/") || originalpage.startsWith("//") || originalpage.startsWith("/\\")) {
-        originalpage = request.getContextPath() + "/appointment/addappointment";
-    }
-
-%>
-
-<%@ page import="java.util.*, java.net.*, io.github.carlos_emr.*" %>
-
-
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
-
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.Misc" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="global.btnBack" var="backLabel"/>
 
-<%@ page import="io.github.carlos_emr.carlos.providers.ProviderNameResolver" %>
-
-<%
-    List<Demographic> demoList = null;
-    DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
-
-    String[] statusArray = {"IN", "DE", "IC", "ID", "MO", "FI"};
-    List<String> statusList = Arrays.asList(statusArray);
-    String statusString = "'IN','DE','IC','ID','MO','FI'";
-
-%>
-
-<html>
+<html lang="${pageContext.request.locale.language}">
 <head>
+    <carlos:scriptPolicy/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-    <title><fmt:message key="demographic.demographicsearch2apptresults.title"/>(demographicsearch2reportresults)</title>
-
-    <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+    <title><fmt:message key="demographic.demographicsearch2apptresults.title"/></title>
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:stylesheet href="/css/demographic/demographicsearch2reportresults.css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/demographic/demographicsearch2reportresults.js" defer="defer"/>
 </head>
-<body style="background-color: white; background-attachment: fixed; margin: 0">
+<body class="report-picker-body">
+<div data-start="demographic.report-picker"
+     data-original-page="${carlos:forHtmlAttribute(picker.originalPage)}"
+     data-caisi="${picker.caisi ? 'true' : 'false'}"
+     data-form-name="${carlos:forHtmlAttribute(picker.formName)}"
+     data-element-name="${carlos:forHtmlAttribute(picker.elementName)}"
+     data-element-id="${carlos:forHtmlAttribute(picker.elementId)}">
 
-<table border="0" cellspacing="0" cellpadding="0" width="100%">
-    <tr class="subject">
-        <th><fmt:message key="demographic.demographicsearch2apptresults.patientsRecord"/></th>
-    </tr>
-</table>
-<table border="0" cellpadding="1" cellspacing="0" width="100%"
-       bgcolor="#CCCCFF">
-</table>
-
-<table width="95%" border="0">
-    <tr>
-        <td align="left"><fmt:message key="demographic.demographicsearch2apptresults.msgKeywords"/> <carlos:encode value='<%= StringUtils.noNull(request.getParameter("keyword")) %>' context="html"/>
-        </td>
-    </tr>
-</table>
-
-<script language="JavaScript">
-
-    var fullname = "";
-    <%-- RJ 07/10/2006 Need to pass doctor of patient back to referrer --%>
-
-    function addName(demographic_no, lastname, firstname, chartno, messageID, doctorNo) {
-        fullname = decodeURIComponent(lastname) + "," + decodeURIComponent(firstname);
-        const form = document.forms.namedItem("addform");
-        form.action = "<carlos:encode value='<%= originalpage %>' context="javaScript"/>";
-        form.elements.namedItem("demographic_no").value = demographic_no;
-        form.elements.namedItem("chart_no").value = decodeURIComponent(chartno);
-        form.elements.namedItem("demographicNoParam").value = demographic_no;
-        form.elements.namedItem("firstNameParam").value = decodeURIComponent(firstname);
-        form.elements.namedItem("lastNameParam").value = decodeURIComponent(lastname);
-        form.submit();
-        return true;
-    }
-
-    <%if(caisi) {%>
-
-    function addNameCaisi(demographic_no, lastname, firstname, chartno, messageID) {
-        fullname = decodeURIComponent(lastname) + "," + decodeURIComponent(firstname);
-        if (opener.document['<carlos:encode value='<%= StringUtils.noNull(request.getParameter("formName")) %>' context="javaScriptBlock"/>'] != null) {
-            if (opener.document['<carlos:encode value='<%= StringUtils.noNull(request.getParameter("formName")) %>' context="javaScriptBlock"/>'].
-            elements['<carlos:encode value='<%= StringUtils.noNull(request.getParameter("elementName")) %>' context="javaScriptBlock"/>'] != null
-        )
-            opener.document
-        ['<carlos:encode value='<%= StringUtils.noNull(request.getParameter("formName")) %>' context="javaScriptBlock"/>'].
-            elements['<carlos:encode value='<%= StringUtils.noNull(request.getParameter("elementName")) %>' context="javaScriptBlock"/>'].value = fullname;
-            if (opener.document['<carlos:encode value='<%= StringUtils.noNull(request.getParameter("formName")) %>' context="javaScriptBlock"/>'].
-            elements['<carlos:encode value='<%= StringUtils.noNull(request.getParameter("elementId")) %>' context="javaScriptBlock"/>'] != null
-        )
-            opener.document
-        ['<carlos:encode value='<%= StringUtils.noNull(request.getParameter("formName")) %>' context="javaScriptBlock"/>'].
-            elements['<carlos:encode value='<%= StringUtils.noNull(request.getParameter("elementId")) %>' context="javaScriptBlock"/>'].value = demographic_no;
-        }
-        self.close();
-    }
-
-    <%}%>
-</SCRIPT>
-
-<CENTER>
-    <form method="post" name="addform" action="<%= request.getContextPath() %>/appointment/addappointment">
-<input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
-<input type="hidden" name="demographic_no" value=""/>
-<input type="hidden" name="chart_no" value=""/>
-<input type="hidden" name="demographicNoParam" value=""/>
-<input type="hidden" name="firstNameParam" value=""/>
-<input type="hidden" name="lastNameParam" value=""/>
-
-    <table width="100%" border="0" cellpadding="0" cellspacing="1" bgcolor="#C0C0C0">
-            <tr class="title">
-                <TH width="20%"><b><fmt:message key="demographic.demographicsearch2apptresults.demographicId"/></b></TH>
-                <TH width="20%"><b><fmt:message key="demographic.demographicsearch2apptresults.lastName"/></b></TH>
-                <TH width="20%"><b><fmt:message key="demographic.demographicsearch2apptresults.firstName"/></b></TH>
-                <TH width="5%"><b><fmt:message key="demographic.demographicsearch2apptresults.age"/></b></TH>
-                <TH width="10%"><b><fmt:message key="demographic.demographicsearch2apptresults.rosterStatus"/></b></TH>
-                <TH width="5%"><b><fmt:message key="demographic.demographicsearch2apptresults.sex"/></B></TH>
-                <TH width="10%"><b><fmt:message key="demographic.demographicsearch2apptresults.DOB"/></B></TH>
-                <TH width="10%"><b><fmt:message key="demographic.demographicsearch2apptresults.doctor"/></B></TH>
-            </tr>
-
-            <%
-
-                boolean toggleLine = false;
-                int nItems = 0;
-
-                demoList = demographicDao.searchDemographicByNameAndNotStatus(keyword, statusList, limit, offset, curProvider_no, true);
-                int dSize = demoList.size();
-
-
-                if (demoList == null) {
-                    out.println("failed!!!");
-                } else {
-
-                    ProviderNameResolver providerNames = ProviderNameResolver.forPage(request);
-                    for (Demographic demo : demoList) {
-
-                        toggleLine = !toggleLine;
-                        nItems++; //to calculate if it is the end of records
-
-
-                        String bgColor = toggleLine ? "#EEEEFF" : "white";
-            %>
-            <c:set var="__enc_1"><carlos:encode value='<%= StringUtils.noNull(demo.getLastName()) %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_2"><carlos:encode value='<%= StringUtils.noNull(demo.getFirstName()) %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_3"><carlos:encode value='<%= StringUtils.noNull(demo.getChartNo()) %>' context="uriComponent"/></c:set>
-
-            <tr bgcolor="<%=bgColor%>" align="center"
-                onMouseOver="this.style.cursor='hand';this.style.backgroundColor='pink';"
-                onMouseout="this.style.backgroundColor='<%=bgColor%>';"
-                onClick="<% if(caisi) { out.print("addNameCaisi");}
-						else { out.print("addName");} %>('<%=demo.getDemographicNo()%>','<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>','<carlos:encode value='${__enc_2}' context="javaScriptAttribute"/>','<carlos:encode value='${__enc_3}' context="javaScriptAttribute"/>','<carlos:encode value='<%= StringUtils.noNull(request.getParameter("messageId")) %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= StringUtils.noNull(demo.getProviderNo()) %>' context="javaScriptAttribute"/>')">
-
-                <c:set var="__enc_4"><carlos:encode value='<%= StringUtils.noNull(demo.getLastName()) %>' context="uriComponent"/></c:set>
-                <c:set var="__enc_5"><carlos:encode value='<%= StringUtils.noNull(demo.getFirstName()) %>' context="uriComponent"/></c:set>
-                <c:set var="__enc_6"><carlos:encode value='<%= StringUtils.noNull(demo.getChartNo()) %>' context="uriComponent"/></c:set>
-                <td><input type="button" class="mbttn" name="pick_demographic" value="<%=demo.getDemographicNo()%>"
-                           onClick="event.stopPropagation(); <% if(caisi) {out.print("addNameCaisi");}
-					else { out.print("addName");} %>('<%=demo.getDemographicNo()%>','<carlos:encode value='${__enc_4}' context="javaScriptAttribute"/>','<carlos:encode value='${__enc_5}' context="javaScriptAttribute"/>','<carlos:encode value='${__enc_6}' context="javaScriptAttribute"/>','<carlos:encode value='<%= StringUtils.noNull(request.getParameter("messageId")) %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= StringUtils.noNull(demo.getProviderNo()) %>' context="javaScriptAttribute"/>')">
-                </td>
-                <td><carlos:encode value='<%= Misc.toUpperLowerCase(demo.getLastName()) %>' context="html"/>
-                </td>
-                <td><carlos:encode value='<%= Misc.toUpperLowerCase(demo.getFirstName()) %>' context="html"/>
-                </td>
-                <td><carlos:encode value='<%= demo.getAge() == null ? "" : String.valueOf(demo.getAge()) %>' context="html"/>
-                </td>
-                <td><carlos:encode value='<%= demo.getRosterStatus() == null ? "" : demo.getRosterStatus() %>' context="html"/>
-                </td>
-                <td><carlos:encode value='<%= demo.getSex() == null ? "" : demo.getSex() %>' context="html"/>
-                </td>
-                <td><carlos:encode value='<%= demo.getFormattedDob() == null ? "" : demo.getFormattedDob() %>' context="html"/>
-                </td>
-                <td><carlos:encode value='<%= providerNames.label(demo.getProviderNo()) %>' context="html"/>
-                </td>
-            </tr>
-            <%
-                        bufName = new StringBuilder(demo.getLastName() + "," + demo.getFirstName());
-                        bufNo = new StringBuilder(demo.getDemographicNo());
-                        bufChart = new StringBuilder(StringUtils.noNull(demo.getChartNo()));
-                        bufDoctorNo = new StringBuilder(StringUtils.noNull(demo.getProviderNo()));
-                    }
-                }
-            %>
-            <%
-                String temp = null;
-                for (Enumeration e = request.getParameterNames(); e.hasMoreElements(); ) {
-                    temp = e.nextElement().toString();
-                    if (temp.equals("keyword") || temp.equals("dboperation") || temp.equals("displaymode") || temp.equals("submit")
-                            || temp.equals(org.owasp.csrfguard.CsrfGuard.getInstance().getTokenName())
-                            || java.util.Set.of("demographic_no", "chart_no", "demographicNoParam", "firstNameParam", "lastNameParam").contains(temp))
-                        continue;
-                    out.println("<input type='hidden' name='" + SafeEncode.forHtmlAttribute(temp) + "' value='" + SafeEncode.forHtmlAttribute(StringUtils.noNull(request.getParameter(temp))) + "'>");
-                }
-
-                //should close the pipe connected to the database here!!!
-            %>
+    <table role="presentation" class="report-picker-header-table">
+        <tr class="subject">
+            <td class="heading-cell"><fmt:message key="demographic.demographicsearch2apptresults.patientsRecord"/></td>
+        </tr>
     </table>
-    </form>
-    <%
-        int nLastPage = 0, nNextPage = 0;
-        nNextPage = Integer.parseInt(strLimit) + Integer.parseInt(strOffset);
-        nLastPage = Integer.parseInt(strOffset) - Integer.parseInt(strLimit);
-    %>
+    <div class="report-picker-divider"></div>
 
-    <%
-        if (nItems == 0 && nLastPage <= 0) {
-    %>
-    <fmt:message key="demographic.search.noResultsWereFound"/>
-    <form method="post" action="${pageContext.request.contextPath}/demographic/ViewDemographicAddARecordHtm">
-<input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
-<c:forTokens var="searchField" items="search_mode,keyword" delims=",">
-        <input type="hidden" name="${carlos:forHtmlAttribute(searchField)}" value="${carlos:forHtmlAttribute(param[searchField])}"/>
-    </c:forTokens>
-<button type="submit" class="btn btn-link p-0"><fmt:message key="demographic.search.btnCreateNew"/></button>
-</form>
- <%
-    }
-%>
+    <div class="report-picker-keywords">
+        <fmt:message key="demographic.demographicsearch2apptresults.msgKeywords"/> <carlos:encode value="${picker.keyword}"/>
+    </div>
 
+    <div class="report-picker-center">
+        <form method="post" name="addform" action="${pageContext.request.contextPath}/appointment/addappointment">
+            <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
+            <input type="hidden" name="demographic_no" value=""/>
+            <input type="hidden" name="chart_no" value=""/>
+            <input type="hidden" name="demographicNoParam" value=""/>
+            <input type="hidden" name="firstNameParam" value=""/>
+            <input type="hidden" name="lastNameParam" value=""/>
 
-    <form method="post" name="nextform" action="<%= request.getContextPath() %>/demographic/ViewDemographicSearch2ReportResults">
-<input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
-<input type="hidden" name="limit2" value="<%= strLimit %>"/>
-        <%
-            if (nLastPage >= 0) {
-        %> <button type="submit" class="btn btn-secondary" id="prevPageButton" name="limit1" value="<%=nLastPage%>"><fmt:message key="demographic.demographicsearch2apptresults.btnPrevPage"/></button> <%
-        }
-        if (nItems == Integer.parseInt(strLimit)) {
-    %> <button type="submit" class="btn btn-secondary" id="nextPageButton" name="limit1" value="<%=nNextPage%>"><fmt:message key="demographic.demographicsearch2apptresults.btnNextPage"/></button> <%
-        }
-    %> <%
-        for (Enumeration e = request.getParameterNames(); e.hasMoreElements(); ) {
-            temp = e.nextElement().toString();
-            if (temp.equals("limit1") || temp.equals("limit2") || temp.equals(org.owasp.csrfguard.CsrfGuard.getInstance().getTokenName()) || temp.equals("submit") || temp.equals("chart_no")) continue;
-            out.println("<input type='hidden' name='" + SafeEncode.forHtmlAttribute(temp) + "' value='" + SafeEncode.forHtmlAttribute(StringUtils.noNull(request.getParameter(temp))) + "'>");
+            <c:forEach items="${picker.addFormHiddenFields}" var="field">
+                <input type="hidden" name="${carlos:forHtmlAttribute(field.name)}" value="${carlos:forHtmlAttribute(field.value)}"/>
+            </c:forEach>
 
-        }
-    %>
-    </form>
-</CENTER>
-<a href="#" onClick="history.go(-1);return false;">
-    <img src="<%= request.getContextPath() %>/images/leftarrow.gif" border="0" width="25" height="20" align="absmiddle"> Back
-</a>
+            <table class="report-picker-table">
+                <thead>
+                <tr class="title">
+                    <th scope="col" class="report-picker-col-id"><fmt:message key="demographic.demographicsearch2apptresults.demographicId"/></th>
+                    <th scope="col" class="report-picker-col-last"><fmt:message key="demographic.demographicsearch2apptresults.lastName"/></th>
+                    <th scope="col" class="report-picker-col-first"><fmt:message key="demographic.demographicsearch2apptresults.firstName"/></th>
+                    <th scope="col" class="report-picker-col-age"><fmt:message key="demographic.demographicsearch2apptresults.age"/></th>
+                    <th scope="col" class="report-picker-col-roster"><fmt:message key="demographic.demographicsearch2apptresults.rosterStatus"/></th>
+                    <th scope="col" class="report-picker-col-sex"><fmt:message key="demographic.demographicsearch2apptresults.sex"/></th>
+                    <th scope="col" class="report-picker-col-dob"><fmt:message key="demographic.demographicsearch2apptresults.DOB"/></th>
+                    <th scope="col" class="report-picker-col-doctor"><fmt:message key="demographic.demographicsearch2apptresults.doctor"/></th>
+                </tr>
+                </thead>
+                <tbody>
+                <c:if test="${picker.hasNoResults}">
+                    <tr>
+                        <td colspan="8"><fmt:message key="demographic.search.noResultsWereFound"/></td>
+                    </tr>
+                </c:if>
+                <c:forEach items="${picker.rows}" var="row">
+                    <tr class="${row.alternateRow ? 'report-picker-row-alt' : 'report-picker-row'}"
+                        data-on-click="report-picker.select-row"
+                        data-demographic-no="${carlos:forHtmlAttribute(row.demographicNo)}"
+                        data-last-name="${carlos:forHtmlAttribute(row.encodedLastName)}"
+                        data-first-name="${carlos:forHtmlAttribute(row.encodedFirstName)}"
+                        data-chart-no="${carlos:forHtmlAttribute(row.encodedChartNo)}">
+                        <td>
+                            <input type="button" class="mbttn" name="pick_demographic"
+                                   value="${carlos:forHtmlAttribute(row.demographicNo)}"
+                                   data-on-click="report-picker.select-button"/>
+                        </td>
+                        <td><carlos:encode value="${row.displayLastName}"/></td>
+                        <td><carlos:encode value="${row.displayFirstName}"/></td>
+                        <td><carlos:encode value="${row.age}"/></td>
+                        <td><carlos:encode value="${row.rosterStatus}"/></td>
+                        <td><carlos:encode value="${row.sex}"/></td>
+                        <td><carlos:encode value="${row.dob}"/></td>
+                        <td><carlos:encode value="${row.doctor}"/></td>
+                    </tr>
+                </c:forEach>
+                </tbody>
+            </table>
+        </form>
+
+        <c:if test="${picker.showCreateNew}">
+            <fmt:message key="demographic.search.noResultsWereFound"/>
+            <form method="post" action="${pageContext.request.contextPath}/demographic/ViewDemographicAddARecordHtm">
+                <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
+                <c:forEach items="${picker.createNewFields}" var="field">
+                    <input type="hidden" name="${carlos:forHtmlAttribute(field.name)}" value="${carlos:forHtmlAttribute(field.value)}"/>
+                </c:forEach>
+                <button type="submit" class="btn btn-link p-0"><fmt:message key="demographic.search.btnCreateNew"/></button>
+            </form>
+        </c:if>
+
+        <form method="post" name="nextform" action="${pageContext.request.contextPath}/demographic/ViewDemographicSearch2ReportResults">
+            <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
+            <input type="hidden" name="limit2" value="${carlos:forHtmlAttribute(picker.limit)}"/>
+            <c:if test="${picker.hasPrevPage}">
+                <button type="submit" class="btn btn-secondary" id="prevPageButton" name="limit1" value="${carlos:forHtmlAttribute(picker.prevOffset)}"><fmt:message key="demographic.demographicsearch2apptresults.btnPrevPage"/></button>
+            </c:if>
+            <c:if test="${picker.hasNextPage}">
+                <button type="submit" class="btn btn-secondary" id="nextPageButton" name="limit1" value="${carlos:forHtmlAttribute(picker.nextOffset)}"><fmt:message key="demographic.demographicsearch2apptresults.btnNextPage"/></button>
+            </c:if>
+            <c:forEach items="${picker.nextHiddenFields}" var="field">
+                <input type="hidden" name="${carlos:forHtmlAttribute(field.name)}" value="${carlos:forHtmlAttribute(field.value)}"/>
+            </c:forEach>
+        </form>
+    </div>
+
+    <button type="button" class="plain-button" data-on-click="report-picker.back">
+        <img src="${pageContext.request.contextPath}/images/leftarrow.gif" alt="" class="report-picker-back-icon"/>
+        <carlos:encode value="${backLabel}"/>
+    </button>
+</div>
 </body>
 </html>

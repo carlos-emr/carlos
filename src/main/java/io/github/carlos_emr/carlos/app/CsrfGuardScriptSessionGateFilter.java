@@ -34,7 +34,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService;
-import io.github.carlos_emr.carlos.login.Login2Action;
+import io.github.carlos_emr.carlos.login.LoginCredentialCache;
 import io.github.carlos_emr.carlos.login.PendingMfaChallenges;
 
 /**
@@ -67,7 +67,7 @@ public final class CsrfGuardScriptSessionGateFilter extends HttpFilter {
     /** Session attributes that show login is complete or under way. */
     private static final List<String> LOGIN_STATE_ATTRIBUTES = List.of(
             "user",
-            Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR,
+            LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR,
             PendingMfaChallenges.AUTH_ATTR,
             PendingMfaChallenges.TOKEN_ATTR,
             PendingMfaChallenges.PROVIDER_NO_ATTR,

@@ -72,7 +72,7 @@ behavior from H2. Run the physical test with the same environment as the
 `mariadb-dao-tests` CI job, selecting
 `-Dtest=LegacyJdbcJpaDaoIntegrationTest`.
 
-`RequestBoundaryFilterOrderIntegrationTest` still runs real Struts/JSP/servlet
+`RequestBoundaryFilterOrderIntegrationTest` still runs real page/JSP/servlet
 paths in embedded Tomcat, including failure paths, the old-order leak control
 and a transaction that must survive intermediate legacy-resource release. It
 now leaks only the two connection kinds that still exist. Shutdown and filter

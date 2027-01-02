@@ -152,7 +152,7 @@ item 8 in #4678. The Vascular Tracker's remaining unencoded output of stored tex
 2. **Vascular Tracker validation:** the validation flag is overwritten for each
    measurement and again by visit-date validation. An earlier invalid field can
    be masked by a later valid field.
-3. **Old encounter save endpoint:** `EctSaveEncounter2Action` took patient
+3. **Old encounter save endpoint:** `EctSaveEncounterController` took patient
    and revision identity from the login-wide `EctSessionBean` and `eChartID`.
    **Fixed in #4673** with the other remaining readers: the save binds patient,
    revision and appointment to its own request and checks them under the patient's
@@ -184,12 +184,12 @@ item 8 in #4678. The Vascular Tracker's remaining unencoded output of stored tex
    appends the context again. That entry path can therefore produce
    `/carlos/carlos/billing`. This existing base-URL composition needs separate
    validation for local and external legacy deployments; it was not live-tested here.
-8. **Started-form item link:** `EctDisplayForm2Action` shows one started item per
+8. **Started-form item link:** `EctDisplayFormController` shows one started item per
    form (not a list of historical rows), dated from the most recently *created* row,
    but links it to `formId=latest`, which resolves by edit time. For a form updated in
    place, the item could show one row's date and open another. **Fixed in #4678:** the
    item keeps its `formId=latest` link and is now dated from the row that link opens
    (`EctFormData.getShortcutLatestPatientForm`, ordered as the shortcut orders,
    `formEdited DESC, ID DESC`). Pinned by `EctFormDataShortcutLatestIntegrationTest`,
-   `EctDisplayForm2ActionUnitTest` and the `echart-forms-latest-item` browser check,
+   `EctDisplayFormControllerUnitTest` and the `echart-forms-latest-item` browser check,
    which clicks patient A's item with patient B's chart open.

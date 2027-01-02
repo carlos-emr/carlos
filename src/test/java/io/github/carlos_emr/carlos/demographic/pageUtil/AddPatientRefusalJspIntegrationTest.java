@@ -143,6 +143,17 @@ class AddPatientRefusalJspIntegrationTest {
     }
 
     @Test
+    void shouldShowTheRequiredFieldsAndKeepTheEntries_whenRegistrationIsIncomplete() throws Exception {
+        Document page = refused(request -> {
+            request.setAttribute("missingRegistrationName", Boolean.TRUE);
+            request.setAttribute("missingRegistrationSex", Boolean.TRUE);
+        });
+
+        assertThat(refusal(page).text()).contains("Last Name, First Name", "You must select a Sex.");
+        assertKeepsTheEntries(page);
+    }
+
+    @Test
     void shouldAskForAConsentChoiceAndKeepTheEntries_whenTheConsentIsInvalid() throws Exception {
         Document page = refused(request -> request.setAttribute("invalidConsent", Boolean.TRUE));
 
@@ -171,6 +182,7 @@ class AddPatientRefusalJspIntegrationTest {
                     .render(attributes -> {
                         prepare(attributes);
                         attributes.setAttribute("phoneMessagesByInput", Map.of());
+                        attachAddPage(attributes);
                     }).assertOk().document();
 
             Element list = page.getElementById("province");
@@ -263,10 +275,43 @@ class AddPatientRefusalJspIntegrationTest {
             prepare(attributes);
             attributes.setAttribute("phoneMessagesByInput", Map.of());
             reason.accept(attributes);
+            attachAddPage(attributes);
         }).assertOk().document();
     }
 
-    /** The session a doctor's login leaves, and what DemographicAdd2Action sets for the page. */
+    private static void attachAddPage(HttpServletRequest request) {
+        SecurityInfoManager searchSecurity = mock(SecurityInfoManager.class);
+        when(searchSecurity.hasPrivilege(any(), org.mockito.ArgumentMatchers.eq("_search"),
+                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.isNull()))
+                .thenAnswer(call -> "doctor".equals(request.getSession().getAttribute("userrole")));
+        DemographicDao demographics = (DemographicDao) request.getAttribute("demographicDao");
+        DemographicAddViewModelAssembler assembler = new DemographicAddViewModelAssembler(
+                searchSecurity,
+                demographics,
+                (WaitingListNameDao) request.getAttribute("waitingListNameDao"),
+                (EFormDao) request.getAttribute("eformDao"),
+                (ProgramManager2) request.getAttribute("programManager2"),
+                (ProfessionalSpecialistDao) request.getAttribute("professionalSpecialistDao"),
+                mock(LookupListManager.class));
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        CarlosProperties properties = (CarlosProperties) request.getAttribute("oscarProps");
+        request.setAttribute("addPage", assembler.assemble(
+                request,
+                login,
+                properties,
+                "ON",
+                "",
+                "ON",
+                "ON",
+                "",
+                "905-",
+                "2026-12-24",
+                List.of(),
+                List.of(),
+                List.of()));
+    }
+
+    /** The session a doctor's login leaves, and what DemographicAddController sets for the page. */
     private static void prepare(HttpServletRequest request) {
         var session = request.getSession();
         session.setAttribute("userrole", "doctor");

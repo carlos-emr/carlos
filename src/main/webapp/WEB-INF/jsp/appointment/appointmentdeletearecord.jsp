@@ -29,25 +29,33 @@
 
 --%>
 <%--
-    View for AppointmentDeleteRecord2Action.
+    View for AppointmentChangeController.
     Renders the result of an appointment deletion.
 
-    Request attributes (set by action):
+    Request attributes (set by the controller):
         success  (Boolean) - true when appointment was deleted
 
     @since 2026-04-05
 --%>
-<%@ page contentType="text/html;charset=UTF-8" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/appointment/appointmentResult.js" defer="defer"/>
+        <c:if test="${success}">
+            <carlos:script src="/js/appointment/refreshScheduleAndClose.js" defer="defer"/>
+        </c:if>
     </head>
-    <body onload="start()">
-    <center>
+    <body>
+    <center data-start="appointment.focusWindow">
         <table border="0" cellspacing="0" cellpadding="0" width="90%">
             <tr bgcolor="#486ebd">
                 <th align="CENTER"><font face="Helvetica" color="#FFFFFF">
@@ -59,9 +67,6 @@
             <c:when test="${success}">
                 <p>
                 <h1><fmt:message key="appointment.appointmentdeletearecord.msgDeleteSuccess"/></h1>
-                <script language="JavaScript">
-                    <%@ include file="refreshScheduleAndClose.jspf" %>
-                </script>
             </c:when>
             <c:otherwise>
                 <p>
@@ -72,7 +77,7 @@
         <p></p>
         <hr width="90%"/>
         <form>
-            <input type="button" value="<fmt:message key="global.btnClose"/>" onClick="closeit()">
+            <input type="button" value="<fmt:message key="global.btnClose"/>" data-on-click="appointment.refreshAndClose">
         </form>
     </center>
     </body>

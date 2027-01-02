@@ -98,10 +98,9 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
         when(diagnoses.findActiveCdmPatients(anyList())).thenReturn(patients);
         try (MockedStatic<SpringUtils> beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
             beans.when(() -> SpringUtils.getBean(BillingCdmServiceCodesDao.class)).thenReturn(codes);
-            beans.when(() -> SpringUtils.getBean(DxresearchDAO.class)).thenReturn(diagnoses);
             beans.when(() -> SpringUtils.getBean(BillingmasterDAO.class)).thenReturn(bills);
-            beans.when(() -> SpringUtils.getBean(TicklerManager.class)).thenReturn(ticklers);
-            new CDMReminderHlp().manageCDMTicklers(system, "-1", configuredCodes);
+            new CDMReminderHlp(diagnoses, new io.github.carlos_emr.carlos.tickler.TicklerCreator(ticklers))
+                    .manageCDMTicklers(system, "-1", configuredCodes);
         }
         entityManager.flush();
         entityManager.clear();

@@ -34,8 +34,8 @@ registered or published, and the Import tab says which form and which file
 
 | The form asks for | Answered by |
 |---|---|
-| `../eform/efmOpenEformByName.do?eform_name=…` after Sign & Save | `OpenEFormByName2Action` |
-| `../eform/efmPrintPDF.do?submit=graph` (growth chart buttons) | `PrintPDF2Action`, then `EFormPDFServlet` |
+| `../eform/efmOpenEformByName.do?eform_name=…` after Sign & Save | `OpenEFormByNameController` |
+| `../eform/efmPrintPDF.do?submit=graph` (growth chart buttons) | `PrintPDFController`, then `EFormPDFServlet` |
 | A page by its OSCAR 19 `.jsp` address | `LegacyPageRedirectFilter` |
 | `../js/jquery-1.9.1.min.js`, `../share/javascript/prototype.js` | `EForm` script aliases: current jQuery with `jquery-compat.js`, and `prototype-compat.js` |
 | `<familyhistory>`, `<riskfactors>`, `<tickler>` in its save template | `EFormUtil.writeEformTemplate` |
@@ -49,8 +49,8 @@ the clinician's language what was asked for, why it was not done, and what to do
 
 | Case | Status | Decided in |
 |---|---|---|
-| Follow-up form of that name is not installed | 404 | `OpenEFormByName2Action` |
-| No form name, or no patient, on the request | 400 | `OpenEFormByName2Action` |
+| Follow-up form of that name is not installed | 404 | `OpenEFormByNameController` |
+| No form name, or no patient, on the request | 400 | `OpenEFormByNameController` |
 | Chart PDF or layout file is not in the image library | 404 | `EFormPDFServlet` |
 | Patient's record has no complete date of birth | 409 | `EFormPrintPDFUtil.getFrmRourkeGraph` |
 | Form could not choose the boys' or the girls' chart | 409 | `EFormPrintPDFUtil.getFrmRourkeGraph` |
@@ -67,8 +67,8 @@ line out; the heading and message still say what was not done. The page's
 `lang` and its text come from one locale, `LocaleUtils.resolveBundleLocale`, so a
 browser whose first language has no wording (German, then French) gets French text
 under `lang="fr"`, not `lang="de"`. Add a case by calling
-`EFormNotice.describe` (Struts result mapped to the page) or `EFormNotice.forward`
-(servlet, or an action that returns `NONE`), with resource keys present in all five
+`EFormNotice.describe` (when a controller shows the notice page) or `EFormNotice.forward`
+(servlet, or a handler that then returns `null`), with resource keys present in all five
 `oscarResources_*.properties` files. Set the status with `setStatus`; `sendError`
 hands the response to the container's error page and the explanation is lost.
 
@@ -188,7 +188,7 @@ in `release/`.
 ## The "legacy timer" advisory
 
 `eform-runtime-compat.js` warns when an enforced Content-Security-Policy stops a
-timer script. CARLOS also sends Struts' report-only nonce policy on every page, and a
+timer script. CARLOS also sends a report-only nonce policy on every page, and a
 report-only violation blocks nothing, so the shim ignores events whose `disposition`
 is `report`. Counting them had put the advisory on every eForm that has an inline
 event handler (`scripts/eform-timer-compat-report-only.test.js`).
@@ -264,10 +264,10 @@ and check page breaks in the actual PDF before migration.
 
 `LegacyPageRedirectFilter` redirects GET and HEAD requests for a closed list of
 OSCAR 19 `.jsp` pages to the CARLOS route, keeping the query string. `.jsp` paths
-never reach Struts, so without it the links are a 404. To add a page, add one entry
+never reach the page servlet, so without it the links are a 404. To add a page, add one entry
 to `LEGACY_PAGES`; `LegacyPageRedirectFilterUnitTest` fails unless the target is a
-mapped Struts action. Never turn the list into a pattern: a rule that maps any
-`x.jsp` to a route would expose views that have no gate action.
+page address. Never turn the list into a pattern: a rule that maps any
+`x.jsp` to a route would expose views that have no controller to check the rights.
 
 The consultation request page reads `service` (a service name) or `serviceId`, and
 `specialist`, from a new-request link, as OSCAR 19 did, and preselects them

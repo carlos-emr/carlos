@@ -37,6 +37,13 @@ import io.github.carlos_emr.carlos.commn.model.Prescription;
 
 public interface PrescriptionDao extends AbstractDao<Prescription>, CdsExportPatientTableReadDao {
 
+    /**
+     * Reads a prescription and locks its row until the transaction ends.
+     *
+     * @return {@code null} if there is no such prescription
+     */
+    Prescription findForUpdate(int scriptNo);
+
     public List<Prescription> findByDemographicId(Integer demographicId);
 
     public List<Prescription> findByDemographicIdUpdatedAfterDate(
@@ -44,17 +51,6 @@ public interface PrescriptionDao extends AbstractDao<Prescription>, CdsExportPat
 
     public List<Prescription> findByDemographicIdUpdatedAfterDateExclusive(
             Integer demographicId, Date afterThisDate);
-
-    public int updatePrescriptionsByScriptNo(Integer scriptNo, String comment);
-
-    /**
-     * Reads scalar database text rather than a potentially stale managed entity.
-     * Comparison is literal, including case and whitespace, independent of database collation.
-     * @param scriptNo prescription identifier
-     * @param comment exact expected comment; null is supported
-     * @return true only when the row exists and its comment equals the supplied value
-     */
-    boolean hasExactComments(Integer scriptNo, String comment);
 
     public List<Prescription> findByUpdateDate(
             Date updatedAfterThisDateExclusive, int itemsToReturn);

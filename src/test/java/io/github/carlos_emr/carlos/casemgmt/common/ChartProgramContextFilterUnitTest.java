@@ -40,7 +40,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-/** Verifies rejection before a supplied chart context reaches an action. */
+/** Verifies rejection before a supplied chart context reaches a controller. */
 @Tag("unit")
 @Tag("security")
 class ChartProgramContextFilterUnitTest extends CarlosUnitTestBase {
@@ -184,13 +184,13 @@ class ChartProgramContextFilterUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "not-a-context", "00000000-0000-0000-0000-000000000000"})
-    void shouldRejectInvalidOrUnknownContexts_beforeInvokingTheAction(String supplied) throws Exception {
+    void shouldRejectInvalidOrUnknownContexts_beforeInvokingTheController(String supplied) throws Exception {
         MockHttpServletRequest request = request(authenticatedSession(), supplied);
         assertDenied(request);
     }
 
     @Test
-    void shouldRejectTamperedContexts_beforeInvokingTheAction() throws Exception {
+    void shouldRejectTamperedContexts_beforeInvokingTheController() throws Exception {
         MockHttpSession session = authenticatedSession();
         String token = token(session, "101", "11");
         String forged = (token.charAt(0) == 'A' ? "B" : "A") + token.substring(1);
@@ -198,7 +198,7 @@ class ChartProgramContextFilterUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectAnotherLoginsContext_beforeInvokingTheAction() throws Exception {
+    void shouldRejectAnotherLoginsContext_beforeInvokingTheController() throws Exception {
         String otherLoginToken = token(authenticatedSession(), "101", "11");
         MockHttpSession currentLogin = authenticatedSession();
         token(currentLogin, "101", "22");
@@ -206,7 +206,7 @@ class ChartProgramContextFilterUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectAmbiguousContexts_beforeInvokingTheAction() throws Exception {
+    void shouldRejectAmbiguousContexts_beforeInvokingTheController() throws Exception {
         MockHttpSession session = authenticatedSession();
         String first = token(session, "101", "11");
         String second = token(session, "101", "22");
@@ -216,7 +216,7 @@ class ChartProgramContextFilterUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectAnEmptyContextArray_beforeInvokingTheAction() throws Exception {
+    void shouldRejectAnEmptyContextArray_beforeInvokingTheController() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setSession(authenticatedSession());
         request.setParameter(ChartProgramContext.PARAMETER, new String[0]);
@@ -224,7 +224,7 @@ class ChartProgramContextFilterUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectMismatchedPatients_beforeInvokingTheAction() throws Exception {
+    void shouldRejectMismatchedPatients_beforeInvokingTheController() throws Exception {
         MockHttpSession session = authenticatedSession();
         MockHttpServletRequest request = request(session, token(session, "101", "11"));
         request.setParameter("demographicNo", "202");
@@ -232,7 +232,7 @@ class ChartProgramContextFilterUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectConflictingPatientAliases_beforeInvokingTheAction() throws Exception {
+    void shouldRejectConflictingPatientAliases_beforeInvokingTheController() throws Exception {
         MockHttpSession session = authenticatedSession();
         MockHttpServletRequest request = request(session, token(session, "101", "11"));
         request.setParameter("demographicNo", "101");
@@ -242,7 +242,7 @@ class ChartProgramContextFilterUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "0", "-1", "not-a-patient", "2147483648"})
-    void shouldRejectMalformedPatientAliases_beforeInvokingTheAction(String patient) throws Exception {
+    void shouldRejectMalformedPatientAliases_beforeInvokingTheController(String patient) throws Exception {
         MockHttpSession session = authenticatedSession();
         MockHttpServletRequest request = request(session, token(session, "101", "11"));
         request.setParameter("demographic_no", patient);

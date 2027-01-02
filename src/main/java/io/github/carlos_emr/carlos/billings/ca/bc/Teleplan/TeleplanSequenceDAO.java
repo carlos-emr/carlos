@@ -36,7 +36,6 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Deals with storing the teleplan sequence #
@@ -45,13 +44,15 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  */
 public class TeleplanSequenceDAO {
     static Logger log = MiscUtils.getLogger();
-    private PropertyDao propertyDao = SpringUtils.getBean(PropertyDao.class);
-
+    private final PropertyDao propertyDao;
 
     /**
-     * Creates a new instance of TeleplanSequenceDAO
+     * Creates a new instance of TeleplanSequenceDAO backed by the supplied property DAO.
+     *
+     * @param propertyDao PropertyDao used to read and persist the Teleplan sequence property
      */
-    public TeleplanSequenceDAO() {
+    public TeleplanSequenceDAO(PropertyDao propertyDao) {
+        this.propertyDao = propertyDao;
     }
 
     private void setSequence(int sequenceNum) {

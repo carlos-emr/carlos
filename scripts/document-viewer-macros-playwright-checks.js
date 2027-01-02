@@ -88,8 +88,8 @@ async function workflow(s) {
     const dialogs = await h.withExpectedDialogs(viewer, async () => {
       [lookup, run] = await Promise.all([
         viewer.waitForResponse((response) => response.request().method() === 'POST'
-          && new URL(response.url()).pathname.endsWith('/documentManager/inboxManage')
-          && new URLSearchParams(response.request().postData() || '').get('method') === 'isDocumentLinkedToDemographic',
+          && new URL(response.url()).pathname.endsWith('/documentManager/InboxManageDocumentPatient')
+          && !new URLSearchParams(response.request().postData() || '').has('method'),
         { timeout: TIMEOUT }),
         viewer.waitForResponse((response) => response.request().method() === 'POST'
           && new URL(response.url()).pathname.endsWith('/oscarMDS/RunMacro'), { timeout: TIMEOUT }),

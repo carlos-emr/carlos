@@ -74,7 +74,7 @@ test('pregnancy redirect assertion distinguishes refusal, rendering and unsafe d
     assert.throws(() => assertPregnancyRedirect(response(status, saved), target, '101'), /save is not established/);
   }
   for (const location of [undefined, 'https://other.invalid' + saved, saved.replace('101', '202'),
-    saved.replace('Pregnancy', 'Other'), saved + '&method=create', saved.replace('saved=true', 'saved=false')]) {
+    saved.replace('Pregnancy', 'Other'), saved + '&code=1', saved.replace('saved=true', 'saved=false')]) {
     assert.throws(() => assertPregnancyRedirect(response(302, location), target, '101'), /Location|read-only history/);
   }
 });
@@ -106,13 +106,13 @@ test('failed activation still has cleanup registered before its first write', ()
   assert.doesNotThrow(s.restore);
   assert.equal(s.rows.size, 0);
 });
-test('native response matcher binds the action, method, operation and patient', () => {
+test('native response matcher binds the address of the operation, the HTTP method and the patient', () => {
   const response = (url, verb, body) => ({url: () => url, request: () => ({method: () => verb, postData: () => body})});
   const url = 'http://localhost/carlos/Pregnancy';
-  assert.equal(isPregnancyPost(response(url, 'POST', 'demographicNo=101&method=create'), url, '101', 'create'), true);
-  for (const [route, verb, body] of [[url, 'GET', 'demographicNo=101&method=create'],
-    [url, 'POST', 'demographicNo=202&method=create'], [url, 'POST', 'demographicNo=101&method=complete'],
-    ['http://localhost/carlos/Episode', 'POST', 'demographicNo=101&method=create']]) {
+  assert.equal(isPregnancyPost(response(`${url}Create`, 'POST', 'demographicNo=101'), url, '101', 'create'), true);
+  for (const [route, verb, body] of [[`${url}Create`, 'GET', 'demographicNo=101'],
+    [`${url}Create`, 'POST', 'demographicNo=202'], [`${url}Complete`, 'POST', 'demographicNo=101'],
+    [url, 'POST', 'demographicNo=101&method=create'], ['http://localhost/carlos/Episode', 'POST', 'demographicNo=101']]) {
     assert.equal(isPregnancyPost(response(route, verb, body), url, '101', 'create'), false);
   }
 });

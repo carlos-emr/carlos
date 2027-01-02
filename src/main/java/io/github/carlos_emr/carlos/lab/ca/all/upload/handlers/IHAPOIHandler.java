@@ -60,7 +60,9 @@ import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
 
+import io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.carlos.lab.ca.all.util.LabFileText;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -99,6 +101,13 @@ public class IHAPOIHandler implements MessageHandler {
      */
     @Override
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
+        throw new IllegalStateException("MessageUploader must be supplied");
+    }
+
+    @Override
+    public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr,
+                        MessageUploader messageUploader, RepeatedLabReport repeatedLabReport,
+                        PhsStarHandlerFactory phsStarHandlerFactory) {
         rejectionReason = "Invalid IHAPOI file.";
 
         Map<String, String> hl7BodyMap;
@@ -127,7 +136,7 @@ public class IHAPOIHandler implements MessageHandler {
             for (Map.Entry<String, String> message : hl7BodyMap.entrySet()) {
                 count++;
                 rejectionReason = "IHAPOI message " + count + " could not be imported.";
-                String audit = MessageUploader.routeReport(loggedInInfo, serviceName, HL7_FORMAT, message.getValue(), fileId);
+                String audit = messageUploader.routeReport(loggedInInfo, serviceName, HL7_FORMAT, message.getValue(), fileId);
                 if (audit == null || audit.isEmpty()) {
                     logger.error("IHAPOI message {} was not stored; rejecting the file", count);
                     return null;

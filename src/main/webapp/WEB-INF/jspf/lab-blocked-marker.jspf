@@ -5,5 +5,5 @@
 <%--
     The consent mark behind the value of a result that the patient has blocked, as the full lab viewer
     (labDisplay.jsp) shows it. Statically included in every value cell of labDisplayAjax.jsp; reads the
-    page's handler and its loop counters j (request) and k (result).
---%><% if (handler.isTestResultBlocked(j, k)) { %> <a href="#" onclick="return false;" title="Do Not Disclose Without Explicit Patient Consent">(BLOCKED)</a><% } %>
+    page-scope labResultBlocked flag prepared by the including page.
+--%><%@ taglib uri="jakarta.tags.core" prefix="c" %><c:if test="${labResultBlocked}"> <a title="Do Not Disclose Without Explicit Patient Consent">(BLOCKED)</a></c:if>

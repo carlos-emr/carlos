@@ -34,10 +34,13 @@ import java.util.function.BiFunction;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctViewConsultationRequestsUtil;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayConsult2Action;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.ConsultationWarningPeriod;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -45,7 +48,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 /**
  * Data logic of the ChartSpace Consultations block (#4349).
  *
- * <p>Lists what the legacy eChart's Consultations box lists ({@link EctDisplayConsult2Action}): the
+ * <p>Lists what the legacy eChart's Consultations box lists ({@code EctDisplayConsultController}): the
  * patient's consultation requests in that box's order, each labelled "Service - Specialist" and
  * dated by its referral date. A request older than the provider's warning period
  * ({@link UserProperty#CONSULTATION_TIME_PERIOD_WARNING}) that is not completed is flagged
@@ -67,9 +70,14 @@ public class ConsultationBlockLoader implements ChartSpaceBlockLoader {
     private final BiFunction<LoggedInInfo, Integer, EctViewConsultationRequestsUtil> requests;
 
     @Autowired
-    public ConsultationBlockLoader(SecurityInfoManager securityInfoManager, UserPropertyDAO userPropertyDao) {
+    public ConsultationBlockLoader(SecurityInfoManager securityInfoManager, UserPropertyDAO userPropertyDao,
+                                   ConsultationRequestDao consultationRequestDao,
+                                   DemographicManager demographicManager,
+                                   ProviderDao providerDao,
+                                   ConsultationRequestExtDao consultationRequestExtDao) {
         this(securityInfoManager, userPropertyDao, (info, demographicNo) -> {
-            EctViewConsultationRequestsUtil util = new EctViewConsultationRequestsUtil();
+            EctViewConsultationRequestsUtil util = new EctViewConsultationRequestsUtil(
+                    consultationRequestDao, demographicManager, providerDao, consultationRequestExtDao);
             // false only when the read failed (loadFailed): the box says so rather than show none.
             return util.estConsultationVecByDemographic(info, String.valueOf(demographicNo)) ? util : null;
         });
@@ -109,7 +117,7 @@ public class ConsultationBlockLoader implements ChartSpaceBlockLoader {
             String path = "/encounter/ViewRequest?de=" + demographicNo + "&requestId="
                     + URLEncoder.encode(at(found.ids, idx), StandardCharsets.UTF_8);
             rows.add(new RowBlockDto.Row(
-                    EctDisplayConsult2Action.buildReferralLabel(at(found.service, idx), at(found.vSpecialist, idx)),
+                    EctViewConsultationRequestsUtil.referralLabel(at(found.service, idx), at(found.vSpecialist, idx)),
                     "", RowBlockDto.isoDay(date), "", path, flags, List.of(
                             new RowBlockDto.Detail("service", at(found.service, idx)),
                             new RowBlockDto.Detail("consultant", at(found.vSpecialist, idx)),

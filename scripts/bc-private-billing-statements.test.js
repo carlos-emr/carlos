@@ -163,7 +163,7 @@ test('the provider filter still opens the list by its address', () => {
 
 test('both pages load the script that sends a form with the CSRF token first', () => {
   for (const name of ['viewStatement.jsp', 'printPreview.jsp']) {
-    const sources = [...fs.readFileSync(path.join(PAGES, name), 'utf8').matchAll(/<script\b[^>]*\bsrc="([^"]*)"/g)]
+    const sources = [...fs.readFileSync(path.join(PAGES, name), 'utf8').matchAll(/<(?:carlos:)?script\b[^>]*\bsrc="([^"]*)"/g)]
       .map((match) => match[1]);
     const helper = sources.findIndex((src) => src.endsWith('/share/javascript/carlosCsrfForm.js'));
     const own = sources.findIndex((src) => src.endsWith('/js/bc-private-billing-statements.js'));

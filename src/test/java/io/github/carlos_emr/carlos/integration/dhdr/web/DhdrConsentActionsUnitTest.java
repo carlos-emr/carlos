@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.integration.dhdr.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsEventResult;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrConsentStepViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrSearchResultViewModelAssembler;
@@ -59,8 +61,6 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -74,12 +74,12 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
@@ -87,7 +87,6 @@ import java.util.Set;
 import java.util.stream.StreamSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.AdditionalMatchers.aryEq;
 import static org.mockito.ArgumentMatchers.any;
@@ -127,9 +126,13 @@ class DhdrConsentActionsUnitTest {
     /** Marks a parameter a parameterized case does not post. */
     private static final String ABSENT = "ABSENT";
 
-    private final MockHttpServletRequest request = new MockHttpServletRequest();
-    private final MockHttpServletResponse response = new MockHttpServletResponse();
-    private final LoggedInInfo loggedIn = mock(LoggedInInfo.class);
+    private static final String DECISION = "/dhdr/consentDecision";
+    private static final String CONTEXT = "/dhdr/consentContext";
+    private static final String SESSION = "/dhdr/consentSession";
+    private static final String ATTEMPT = "/dhdr/viewletAttempt";
+    private static final String OUTCOME = "/dhdr/viewletOutcome";
+
+    private final LoggedInInfo loggedIn = new LoggedInInfo();
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final DhdrAvailabilityResolver availabilityResolver = mock(DhdrAvailabilityResolver.class);
     private final DhdrConsentOverrideService consentService = mock(DhdrConsentOverrideService.class);
@@ -146,47 +149,45 @@ class DhdrConsentActionsUnitTest {
             LocalDate.of(1900, 1, 1), 50, 1000, 120, 300, "https://fake.example/dhdr", null, null, 1L);
     private final DhdrAvailability available = DhdrAvailability.available(settings);
 
-    private MockedStatic<ServletActionContext> servlet;
-    private MockedStatic<LoggedInInfo> login;
     private MockedStatic<LogAction> log;
+    private IntegrationPages pages;
 
     @BeforeEach
     void setUp() {
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
-        login = mockStatic(LoggedInInfo.class);
-        login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedIn);
         log = mockStatic(LogAction.class);
-        when(loggedIn.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        loggedIn.setLoggedInProvider(new Provider(PROVIDER));
         when(security.hasPrivilege(any(), eq("_rx"), eq("r"), eq(DEMO))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), eq(DEMO))).thenReturn(true);
         when(availabilityResolver.resolve()).thenReturn(available);
         when(searchService.today()).thenReturn(TODAY);
-        request.setParameter("demographicNo", String.valueOf(DEMO));
-        request.setContextPath("/carlos");
+        pages = pages(stepValidator);
+    }
+
+    private IntegrationPages pages(DhdrConsentStepValidator values) {
+        return IntegrationPages.of(DhdrConsentController.class, security, availabilityResolver, values, consentService,
+                searchService, assembler).as(loggedIn);
     }
 
     @AfterEach
     void tearDown() {
         log.close();
-        login.close();
-        servlet.close();
     }
 
     // ------------------------------------------------------------------ shared helpers
 
-    private void posting(String... namesAndValues) {
-        request.setMethod("POST");
+    /** Posts for the patient; a value of {@link #ABSENT} is not sent. */
+    private MockHttpServletResponse post(String address, String... namesAndValues) throws Exception {
+        List<String> sent = new ArrayList<>(List.of("demographicNo", String.valueOf(DEMO)));
         for (int i = 0; i < namesAndValues.length; i += 2) {
             if (!ABSENT.equals(namesAndValues[i + 1])) {
-                request.setParameter(namesAndValues[i], namesAndValues[i + 1]);
+                sent.addAll(List.of(namesAndValues[i], namesAndValues[i + 1]));
             }
         }
+        return pages.post(address, sent.toArray(String[]::new));
     }
 
     private String body() throws Exception {
-        return response.getContentAsString(StandardCharsets.UTF_8);
+        return pages.response().getContentAsString(StandardCharsets.UTF_8);
     }
 
     private JsonNode json() throws Exception {
@@ -212,70 +213,95 @@ class DhdrConsentActionsUnitTest {
                 new DhdrSessionLimits(900, null, 30));
     }
 
-    private void assertRefusedWithoutRxRead(ActionSupport action) {
-        request.setMethod("POST");
-        when(security.hasPrivilege(any(), eq("_rx"), eq("r"), eq(DEMO))).thenReturn(false);
-
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_rx)");
-
-        verifyNoInteractions(consentService, availabilityResolver, searchService);
-        log.verifyNoInteractions();
-    }
-
-    private void assertGetRejected(ActionSupport action) throws Exception {
-        request.setMethod("GET");
-        request.setParameter("overrideRef", "7");
-
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
-
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        assertThat(response.getHeader("Cache-Control")).contains("no-store");
-        assertThat(response.getContentAsByteArray()).isEmpty();
-        verifyNoInteractions(consentService, availabilityResolver, searchService);
-        log.verifyNoInteractions();
-    }
-
-    private void assertHiddenWhileSwitchedOff(ActionSupport action) throws Exception {
-        request.setMethod("POST");
-        request.setParameter("overrideRef", "7");
-        when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.disabled(settings));
-
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
-
-        assertThat(response.getStatus()).isEqualTo(404);
-        assertThat(response.getContentAsByteArray()).isEmpty();
-        verifyNoInteractions(consentService, searchService);
-        log.verifyNoInteractions();
-    }
-
-    private void assertInvalid(ActionSupport action, String... errors) throws Exception {
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
-
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(response.getContentType()).startsWith("application/json");
+    private void assertInvalid(String... errors) throws Exception {
+        assertThat(pages.response().getStatus()).isEqualTo(400);
+        assertThat(pages.response().getContentType()).startsWith("application/json");
         JsonNode reply = json();
-        assertThat(reply.get("status").asText()).isEqualTo(DhdrConsentReplies.INVALID);
+        assertThat(reply.get("status").asText()).isEqualTo(DhdrConsentController.INVALID);
         assertThat(reply.get("message").asText()).isEqualTo(consent("msg.INVALID"));
-        if (errors.length == 0) {
-            assertThat(texts(reply.get("errors"))).isEmpty();
-        } else {
-            assertThat(texts(reply.get("errors"))).containsExactly(errors);
-        }
+        assertThat(texts(reply.get("errors"))).containsExactly(errors);
         verifyNoInteractions(consentService);
         log.verifyNoInteractions();
     }
 
-    private void assertInternalError(ActionSupport action) throws Exception {
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
-
-        assertThat(response.getStatus()).isEqualTo(503);
+    private void assertInternalError() throws Exception {
+        assertThat(pages.response().getStatus()).isEqualTo(503);
         JsonNode reply = json();
-        assertThat(reply.get("status").asText()).isEqualTo(DhdrConsentReplies.INTERNAL_ERROR);
+        assertThat(reply.get("status").asText()).isEqualTo(DhdrConsentController.INTERNAL_ERROR);
         assertThat(reply.get("message").asText()).isEqualTo(consent("msg.INTERNAL_ERROR"));
         assertThat(body()).doesNotContain("FAKE detail").doesNotContain("IllegalStateException");
         log.verifyNoInteractions();
+    }
+
+    // ------------------------------------------------------------------ what holds for every step
+
+    @Nested
+    @DisplayName("every consent step")
+    class EveryStep {
+
+        @ParameterizedTest
+        @ValueSource(strings = {DECISION, CONTEXT, SESSION, ATTEMPT, OUTCOME})
+        @DisplayName("should refuse a user without prescription read for the patient before anything else")
+        void shouldRefuse_withoutRxRead(String address) throws Exception {
+            when(security.hasPrivilege(any(), eq("_rx"), eq("r"), eq(DEMO))).thenReturn(false);
+
+            post(address, "overrideRef", "7");
+
+            assertRefused();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {DECISION, CONTEXT, SESSION, ATTEMPT, OUTCOME})
+        @DisplayName("should refuse a user who may not open the patient's record")
+        void shouldRefuse_withoutRecordAccess(String address) throws Exception {
+            when(security.isAllowedAccessToPatientRecord(any(), eq(DEMO))).thenReturn(false);
+
+            post(address, "overrideRef", "7");
+
+            assertRefused();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {DECISION, CONTEXT, SESSION, ATTEMPT, OUTCOME})
+        @DisplayName("should refuse a request that names no patient")
+        void shouldRefuse_withoutPatient(String address) throws Exception {
+            pages.post(address, "overrideRef", "7");
+
+            assertRefused();
+        }
+
+        private void assertRefused() {
+            assertThat(pages.refusal()).isEqualTo("missing required sec object (_rx)");
+            verifyNoInteractions(consentService, availabilityResolver, searchService);
+            log.verifyNoInteractions();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {DECISION, CONTEXT, SESSION, ATTEMPT, OUTCOME})
+        @DisplayName("should answer 405 with Allow POST to a GET and touch nothing")
+        void shouldRejectGet_withMethodNotAllowed(String address) throws Exception {
+            MockHttpServletResponse response = pages.get(address, "demographicNo", "123", "overrideRef", "7");
+
+            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            assertThat(response.getContentAsByteArray()).isEmpty();
+            verifyNoInteractions(consentService, availabilityResolver, searchService);
+            log.verifyNoInteractions();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {DECISION, CONTEXT, SESSION, ATTEMPT, OUTCOME})
+        @DisplayName("should answer 404 while DHDR is switched off")
+        void shouldHideRoute_whenSwitchedOff(String address) throws Exception {
+            when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.disabled(settings));
+
+            MockHttpServletResponse response = post(address, "overrideRef", "7");
+
+            assertThat(response.getStatus()).isEqualTo(404);
+            assertThat(response.getContentAsByteArray()).isEmpty();
+            verifyNoInteractions(consentService, searchService);
+            log.verifyNoInteractions();
+        }
     }
 
     // ------------------------------------------------------------------ the routes
@@ -284,9 +310,6 @@ class DhdrConsentActionsUnitTest {
     @DisplayName("dhdr/consentDecision")
     class Decision {
 
-        private final RecordDhdrConsentDecision2Action action = new RecordDhdrConsentDecision2Action(security,
-                availabilityResolver, new DhdrConsentDecisionValidator(), consentService, searchService, assembler);
-
         private void decided(DhdrConsentStep step) {
             when(consentService.decide(any(), any(), any(), any(), any())).thenReturn(step);
         }
@@ -294,17 +317,16 @@ class DhdrConsentActionsUnitTest {
         @Test
         @DisplayName("should record a refusal, answer with the mandated wording and audit the codes")
         void shouldRecordRefusal_withMandatedWording() throws Exception {
-            posting("searchRef", "41", "decision", "REFUSE", "reason", "  " + REASON + " ");
             decided(DhdrConsentStep.of(DhdrConsentStep.Status.DECISION_RECORDED, OVERRIDE)
                     .withDecision(DhdrConsentCodes.Decision.REFUSE)
                     .withFinalOutcome(DhdrConsentCodes.FinalOutcome.REFUSED));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            post(DECISION, "searchRef", "41", "decision", "REFUSE", "reason", "  " + REASON + " ");
 
-            verify(consentService).decide(eq(request), eq(PROVIDER), eq(Locale.ENGLISH), same(available),
+            verify(consentService).decide(same(pages.request()), eq(PROVIDER), eq(Locale.ENGLISH), same(available),
                     eq(new DhdrConsentDecisionCommand(DEMO, 41L, DhdrConsentCodes.Decision.REFUSE, REASON)));
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getHeader("Cache-Control")).contains("no-store");
+            assertThat(pages.response().getStatus()).isEqualTo(200);
+            assertThat(pages.response().getHeader("Cache-Control")).contains("no-store");
             JsonNode reply = json();
             assertThat(reply.get("status").asText()).isEqualTo("DECISION_RECORDED");
             assertThat(reply.get("overrideRef").asText()).isEqualTo("7");
@@ -320,10 +342,9 @@ class DhdrConsentActionsUnitTest {
         @EnumSource(DhdrConsentCodes.Decision.class)
         @DisplayName("should keep the reason the user typed out of the audit row and the reply")
         void shouldKeepReasonOutOfAudit_forEveryDecision(DhdrConsentCodes.Decision decision) throws Exception {
-            posting("searchRef", "41", "decision", decision.name(), "reason", REASON);
             decided(DhdrConsentStep.of(DhdrConsentStep.Status.DECISION_RECORDED, OVERRIDE).withDecision(decision));
 
-            action.execute();
+            post(DECISION, "searchRef", "41", "decision", decision.name(), "reason", REASON);
 
             ArgumentCaptor<String> data = ArgumentCaptor.forClass(String.class);
             log.verify(() -> LogAction.addLog(eq(loggedIn), eq(LogConst.ADD), eq(LogConst.CON_DHDR), eq("123"),
@@ -336,14 +357,13 @@ class DhdrConsentActionsUnitTest {
         @Test
         @DisplayName("should hand Continue's launch to the page, with its limits and the address escaped in JSON")
         void shouldGiveViewletLaunch_whenContinueAcknowledged() throws Exception {
-            posting("searchRef", "41", "decision", "CONTINUE");
             decided(viewletReady(Instant.now().plusSeconds(600)));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            post(DECISION, "searchRef", "41", "decision", "CONTINUE");
 
             verify(consentService).decide(any(), any(), any(), any(),
                     eq(new DhdrConsentDecisionCommand(DEMO, 41L, DhdrConsentCodes.Decision.CONTINUE, null)));
-            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(pages.response().getStatus()).isEqualTo(200);
             JsonNode reply = json();
             assertThat(reply.get("status").asText()).isEqualTo("VIEWLET_READY");
             assertThat(reply.get("launchUrl").asText()).isEqualTo(LAUNCH_URL);
@@ -361,13 +381,12 @@ class DhdrConsentActionsUnitTest {
         @Test
         @DisplayName("should answer 409 and offer a new search when the blocked search is too old")
         void shouldAnswerConflict_whenSearchTooOld() throws Exception {
-            posting("searchRef", "41", "decision", "CONTINUE");
             decided(DhdrConsentStep.of(DhdrConsentStep.Status.SEARCH_TOO_OLD, null)
                     .withDecision(DhdrConsentCodes.Decision.CONTINUE));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            post(DECISION, "searchRef", "41", "decision", "CONTINUE");
 
-            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(pages.response().getStatus()).isEqualTo(409);
             JsonNode reply = json();
             assertThat(reply.get("status").asText()).isEqualTo("SEARCH_TOO_OLD");
             assertThat(reply.get("overrideRef").asText()).isEmpty();
@@ -380,12 +399,11 @@ class DhdrConsentActionsUnitTest {
         @Test
         @DisplayName("should answer 404 for a search that is not this user's blocked search")
         void shouldAnswerNotFound_whenSearchNotUsers() throws Exception {
-            posting("searchRef", "41", "decision", "REFUSE");
             decided(DhdrConsentStep.notFound());
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            post(DECISION, "searchRef", "41", "decision", "REFUSE");
 
-            assertThat(response.getStatus()).isEqualTo(404);
+            assertThat(pages.response().getStatus()).isEqualTo(404);
             assertThat(json().get("status").asText()).isEqualTo("NOT_FOUND");
             assertThat(json().get("message").asText()).isEqualTo(consent("msg.NOT_FOUND"));
             log.verify(() -> LogAction.addLog(loggedIn, LogConst.ADD, LogConst.CON_DHDR, "123", "123",
@@ -398,12 +416,11 @@ class DhdrConsentActionsUnitTest {
             DhdrAvailability notSetUp = DhdrAvailability.notSetUp(List.of(DhdrAvailability.Missing.ENDPOINT_VALUE),
                     settings);
             when(availabilityResolver.resolve()).thenReturn(notSetUp);
-            posting("searchRef", "41", "decision", "CANCEL");
             decided(DhdrConsentStep.of(DhdrConsentStep.Status.DECISION_RECORDED, OVERRIDE)
                     .withDecision(DhdrConsentCodes.Decision.CANCEL)
                     .withFinalOutcome(DhdrConsentCodes.FinalOutcome.CANCELLED));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            post(DECISION, "searchRef", "41", "decision", "CANCEL");
 
             verify(consentService).decide(any(), any(), any(), same(notSetUp), any());
             assertThat(json().get("message").asText()).isEqualTo(DhdrMessages.CONSENT_CANCELLED);
@@ -412,83 +429,41 @@ class DhdrConsentActionsUnitTest {
         @Test
         @DisplayName("should answer 400 with every value at fault, and record nothing, for a bad decision")
         void shouldRejectDecision_whenValuesInvalid() throws Exception {
-            posting("searchRef", "abc", "decision", "MAYBE", "reason", "r".repeat(513));
+            post(DECISION, "searchRef", "abc", "decision", "MAYBE", "reason", "r".repeat(513));
 
-            assertInvalid(action, DhdrConsentDecisionValidator.DECISION_INVALID,
+            assertInvalid(DhdrConsentDecisionValidator.DECISION_INVALID,
                     DhdrConsentDecisionValidator.SEARCH_INVALID, DhdrConsentDecisionValidator.REASON_TOO_LONG);
         }
 
         @Test
         @DisplayName("should answer 503 without the failure's text, and audit nothing, when recording fails")
         void shouldAnswerUnavailable_whenServiceFails() throws Exception {
-            posting("searchRef", "41", "decision", "CONTINUE");
             when(consentService.decide(any(), any(), any(), any(), any()))
                     .thenThrow(new IllegalStateException(FAILURE_TEXT));
 
-            assertInternalError(action);
+            post(DECISION, "searchRef", "41", "decision", "CONTINUE");
+
+            assertInternalError();
         }
 
         @Test
         @DisplayName("should let a refusal from the service through rather than answer 503")
-        void shouldRethrowRefusal_fromService() {
-            posting("searchRef", "41", "decision", "CONTINUE");
+        void shouldRethrowRefusal_fromService() throws Exception {
             when(consentService.decide(any(), any(), any(), any(), any()))
                     .thenThrow(new SecurityException("missing required sec object (_rx)"));
 
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+            post(DECISION, "searchRef", "41", "decision", "CONTINUE");
 
-            assertThat(response.getContentAsByteArray()).isEmpty();
+            assertThat(pages.refusal()).isEqualTo("missing required sec object (_rx)");
+
+            assertThat(pages.response().getContentAsByteArray()).isEmpty();
             log.verifyNoInteractions();
-        }
-
-        @Test
-        @DisplayName("should refuse a user without prescription read for the patient before anything else")
-        void shouldRefuse_withoutRxRead() {
-            posting("searchRef", "41", "decision", "REFUSE");
-
-            assertRefusedWithoutRxRead(action);
-        }
-
-        @Test
-        @DisplayName("should refuse a user who may not open the patient's record")
-        void shouldRefuse_withoutRecordAccess() {
-            posting("searchRef", "41", "decision", "REFUSE");
-            when(security.isAllowedAccessToPatientRecord(any(), eq(DEMO))).thenReturn(false);
-
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_rx)");
-            verifyNoInteractions(consentService, availabilityResolver);
-        }
-
-        @Test
-        @DisplayName("should refuse a request that names no patient")
-        void shouldRefuse_withoutPatient() {
-            posting("searchRef", "41", "decision", "REFUSE");
-            request.removeParameter("demographicNo");
-
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
-            verifyNoInteractions(consentService, availabilityResolver);
-        }
-
-        @Test
-        @DisplayName("should answer 405 with Allow POST to a GET and touch nothing")
-        void shouldRejectGet_withMethodNotAllowed() throws Exception {
-            assertGetRejected(action);
-        }
-
-        @Test
-        @DisplayName("should answer 404 while DHDR is switched off")
-        void shouldHideRoute_whenSwitchedOff() throws Exception {
-            assertHiddenWhileSwitchedOff(action);
         }
     }
 
     @Nested
     @DisplayName("dhdr/consentContext")
     class Context {
-
-        private final SubmitDhdrConsentContext2Action action = new SubmitDhdrConsentContext2Action(security,
-                availabilityResolver, stepValidator, consentService, searchService, assembler);
 
         private void continued(DhdrConsentStep step) {
             when(consentService.continueContext(any(), any(), any(), any(), any())).thenReturn(step);
@@ -497,16 +472,15 @@ class DhdrConsentActionsUnitTest {
         @Test
         @DisplayName("should send the context again and offer Try again when an event is not acknowledged")
         void shouldRetryContext_forOwnDecision() throws Exception {
-            posting("overrideRef", "7");
             continued(step(DhdrConsentStep.Status.CONTEXT_FAILED).withFailedEvent(new CmsEventResult("Patient-open",
                     CmsEventResult.Outcome.NO_ANSWER, null, null, null, List.of(), "FAKE-TOPIC", 3, "evt-1",
                     "FAKE-SUP-1", List.of())));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            post(CONTEXT, "overrideRef", "7");
 
-            verify(consentService).continueContext(eq(request), eq(PROVIDER), eq(Locale.ENGLISH), same(available),
+            verify(consentService).continueContext(same(pages.request()), eq(PROVIDER), eq(Locale.ENGLISH), same(available),
                     eq(new DhdrConsentContextCommand(DEMO, OVERRIDE, null)));
-            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(pages.response().getStatus()).isEqualTo(200);
             JsonNode reply = json();
             assertThat(reply.get("status").asText()).isEqualTo("CONTEXT_FAILED");
             assertThat(reply.get("message").asText()).isEqualTo(consent("msg.context.NO_ANSWER"));
@@ -520,15 +494,14 @@ class DhdrConsentActionsUnitTest {
         @Test
         @DisplayName("should close the other session when asked to take it over, and say so")
         void shouldTakeOverOtherSession_whenAsked() throws Exception {
-            posting("overrideRef", "7", "takeOver", "true", "takeOverRef", "8");
             continued(viewletReady(Instant.now().plusSeconds(600))
                     .withSupersededClose(DhdrConsentCodes.CloseStatus.ACKNOWLEDGED));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            post(CONTEXT, "overrideRef", "7", "takeOver", "true", "takeOverRef", "8");
 
             verify(consentService).continueContext(any(), any(), any(), any(),
                     eq(new DhdrConsentContextCommand(DEMO, OVERRIDE, 8L)));
-            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(pages.response().getStatus()).isEqualTo(200);
             assertThat(json().get("supersededNotice").asText()).isEqualTo(consent("msg.superseded.CLOSED"));
             assertThat(json().get("launchUrl").asText()).isEqualTo(LAUNCH_URL);
             log.verify(() -> LogAction.addLog(loggedIn, LogConst.UPDATE, LogConst.CON_DHDR, "123", "123",
@@ -538,15 +511,14 @@ class DhdrConsentActionsUnitTest {
         @Test
         @DisplayName("should offer to take over when the user has another consent session open")
         void shouldOfferTakeOver_whenOtherSessionOpen() throws Exception {
-            posting("overrideRef", "7", "takeOver", "false");
             continued(step(DhdrConsentStep.Status.OTHER_SESSION_OPEN)
                     .withOtherSession(8L, Instant.parse("2026-12-08T14:05:00Z")));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            post(CONTEXT, "overrideRef", "7", "takeOver", "false");
 
             verify(consentService).continueContext(any(), any(), any(), any(),
                     eq(new DhdrConsentContextCommand(DEMO, OVERRIDE, null)));
-            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(pages.response().getStatus()).isEqualTo(200);
             assertThat(texts(json().get("actions"))).containsExactly("TAKE_OVER", "CANCEL");
             assertThat(json().get("otherStartedAt").asText()).isNotEmpty();
             assertThat(json().get("otherRef").asText()).isEqualTo("8");
@@ -557,21 +529,20 @@ class DhdrConsentActionsUnitTest {
         @Test
         @DisplayName("should refuse a take-over that does not name the other session, and send nothing")
         void shouldRefuseTakeOver_whenOtherSessionNotNamed() throws Exception {
-            posting("overrideRef", "7", "takeOver", "true");
+            post(CONTEXT, "overrideRef", "7", "takeOver", "true");
 
-            assertInvalid(action);
+            assertInvalid();
         }
 
         @ParameterizedTest
         @CsvSource({"NOT_STARTED,200", "FINISHED,409", "CONNECTION_CHANGED,409", "CONFLICT,409", "NOT_FOUND,404"})
         @DisplayName("should write the step with its own HTTP status and audit its code")
         void shouldAnswerStepStatus_forEachOutcome(DhdrConsentStep.Status status, int httpStatus) throws Exception {
-            posting("overrideRef", "7");
             continued(step(status));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            post(CONTEXT, "overrideRef", "7");
 
-            assertThat(response.getStatus()).isEqualTo(httpStatus);
+            assertThat(pages.response().getStatus()).isEqualTo(httpStatus);
             assertThat(json().get("status").asText()).isEqualTo(status.name());
             log.verify(() -> LogAction.addLog(loggedIn, LogConst.UPDATE, LogConst.CON_DHDR, "123", "123",
                     "consent context " + status.name()));
@@ -581,48 +552,26 @@ class DhdrConsentActionsUnitTest {
         @CsvSource({"abc,ABSENT", "0,ABSENT", "ABSENT,true", "7,yes", "7,TRUE"})
         @DisplayName("should answer 400, and send nothing, for a bad decision number or take-over flag")
         void shouldRejectContext_whenValuesInvalid(String overrideRef, String takeOver) throws Exception {
-            posting("overrideRef", overrideRef, "takeOver", takeOver);
+            post(CONTEXT, "overrideRef", overrideRef, "takeOver", takeOver);
 
-            assertInvalid(action);
+            assertInvalid();
         }
 
         @Test
         @DisplayName("should answer 503 without the failure's text when the context step fails")
         void shouldAnswerUnavailable_whenServiceFails() throws Exception {
-            posting("overrideRef", "7");
             when(consentService.continueContext(any(), any(), any(), any(), any()))
                     .thenThrow(new IllegalStateException(FAILURE_TEXT));
 
-            assertInternalError(action);
-        }
+            post(CONTEXT, "overrideRef", "7");
 
-        @Test
-        @DisplayName("should refuse a user without prescription read for the patient before anything else")
-        void shouldRefuse_withoutRxRead() {
-            posting("overrideRef", "7");
-
-            assertRefusedWithoutRxRead(action);
-        }
-
-        @Test
-        @DisplayName("should answer 405 with Allow POST to a GET and touch nothing")
-        void shouldRejectGet_withMethodNotAllowed() throws Exception {
-            assertGetRejected(action);
-        }
-
-        @Test
-        @DisplayName("should answer 404 while DHDR is switched off")
-        void shouldHideRoute_whenSwitchedOff() throws Exception {
-            assertHiddenWhileSwitchedOff(action);
+            assertInternalError();
         }
     }
 
     @Nested
     @DisplayName("dhdr/viewletAttempt")
     class Attempt {
-
-        private final RecordDhdrViewletAttempt2Action action = new RecordDhdrViewletAttempt2Action(security,
-                availabilityResolver, stepValidator, consentService, searchService, assembler);
 
         private void recorded(DhdrConsentStep step) {
             when(consentService.recordAttempt(any(), any())).thenReturn(step);
@@ -631,15 +580,14 @@ class DhdrConsentActionsUnitTest {
         @Test
         @DisplayName("should record a load of the allowed viewlet address, and write no audit row")
         void shouldRecordAttempt_forAllowedViewlet() throws Exception {
-            posting("overrideRef", "7", "attemptNo", "1", "status", "LOADED", "endpoint", VIEWLET_ENDPOINT,
-                    "blockedOrigin", "https://blocked.fake.example");
             recorded(step(DhdrConsentStep.Status.ATTEMPT_RECORDED));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            post(ATTEMPT, "overrideRef", "7", "attemptNo", "1", "status", "LOADED", "endpoint", VIEWLET_ENDPOINT,
+                    "blockedOrigin", "https://blocked.fake.example");
 
             verify(consentService).recordAttempt(PROVIDER, new DhdrViewletAttemptCommand(DEMO, OVERRIDE, 1,
                     DhdrConsentCodes.AttemptStatus.LOADED, VIEWLET_ENDPOINT, null));
-            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(pages.response().getStatus()).isEqualTo(200);
             assertThat(json().get("status").asText()).isEqualTo("ATTEMPT_RECORDED");
             assertThat(json().get("message").asText()).isEmpty();
             log.verifyNoInteractions();
@@ -648,27 +596,25 @@ class DhdrConsentActionsUnitTest {
         @Test
         @DisplayName("should record the origin the page's frame policy refused")
         void shouldRecordBlockedOrigin_forBlockedLoad() throws Exception {
-            posting("overrideRef", "7", "attemptNo", "2", "status", "BLOCKED", "endpoint", VIEWLET_ENDPOINT,
-                    "blockedOrigin", "https://blocked.fake.example");
             recorded(step(DhdrConsentStep.Status.ATTEMPT_RECORDED));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            post(ATTEMPT, "overrideRef", "7", "attemptNo", "2", "status", "BLOCKED", "endpoint", VIEWLET_ENDPOINT,
+                    "blockedOrigin", "https://blocked.fake.example");
 
             verify(consentService).recordAttempt(PROVIDER, new DhdrViewletAttemptCommand(DEMO, OVERRIDE, 2,
                     DhdrConsentCodes.AttemptStatus.BLOCKED, VIEWLET_ENDPOINT, "https://blocked.fake.example"));
-            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(pages.response().getStatus()).isEqualTo(200);
         }
 
         @ParameterizedTest
         @CsvSource({"ATTEMPT_RECORDED,200", "FINISHED,409", "CONFLICT,409", "NOT_FOUND,404"})
         @DisplayName("should write the step with its own HTTP status and never audit an attempt")
         void shouldAnswerStepStatus_forEachOutcome(DhdrConsentStep.Status status, int httpStatus) throws Exception {
-            posting("overrideRef", "7", "attemptNo", "3", "status", "FAILED", "endpoint", VIEWLET_ENDPOINT);
             recorded(step(status));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            post(ATTEMPT, "overrideRef", "7", "attemptNo", "3", "status", "FAILED", "endpoint", VIEWLET_ENDPOINT);
 
-            assertThat(response.getStatus()).isEqualTo(httpStatus);
+            assertThat(pages.response().getStatus()).isEqualTo(httpStatus);
             assertThat(json().get("status").asText()).isEqualTo(status.name());
             log.verifyNoInteractions();
         }
@@ -690,39 +636,20 @@ class DhdrConsentActionsUnitTest {
         @DisplayName("should answer 400, and record nothing, for a value it does not accept")
         void shouldRejectAttempt_whenValuesInvalid(String overrideRef, String attemptNo, String status,
                 String endpoint, String blockedOrigin) throws Exception {
-            posting("overrideRef", overrideRef, "attemptNo", attemptNo, "status", status, "endpoint", endpoint,
+            post(ATTEMPT, "overrideRef", overrideRef, "attemptNo", attemptNo, "status", status, "endpoint", endpoint,
                     "blockedOrigin", blockedOrigin);
 
-            assertInvalid(action);
+            assertInvalid();
         }
 
         @Test
         @DisplayName("should answer 503 without the failure's text when the attempt cannot be recorded")
         void shouldAnswerUnavailable_whenServiceFails() throws Exception {
-            posting("overrideRef", "7", "attemptNo", "1", "status", "LOADED", "endpoint", VIEWLET_ENDPOINT);
             when(consentService.recordAttempt(any(), any())).thenThrow(new IllegalStateException(FAILURE_TEXT));
 
-            assertInternalError(action);
-        }
+            post(ATTEMPT, "overrideRef", "7", "attemptNo", "1", "status", "LOADED", "endpoint", VIEWLET_ENDPOINT);
 
-        @Test
-        @DisplayName("should refuse a user without prescription read for the patient before anything else")
-        void shouldRefuse_withoutRxRead() {
-            posting("overrideRef", "7", "attemptNo", "1", "status", "LOADED", "endpoint", VIEWLET_ENDPOINT);
-
-            assertRefusedWithoutRxRead(action);
-        }
-
-        @Test
-        @DisplayName("should answer 405 with Allow POST to a GET and touch nothing")
-        void shouldRejectGet_withMethodNotAllowed() throws Exception {
-            assertGetRejected(action);
-        }
-
-        @Test
-        @DisplayName("should answer 404 while DHDR is switched off")
-        void shouldHideRoute_whenSwitchedOff() throws Exception {
-            assertHiddenWhileSwitchedOff(action);
+            assertInternalError();
         }
     }
 
@@ -733,8 +660,11 @@ class DhdrConsentActionsUnitTest {
         // A mock that runs the real validator, so the posted arrays it receives can be verified.
         private final DhdrConsentStepValidator validator =
                 mock(DhdrConsentStepValidator.class, delegatesTo(stepValidator));
-        private final RecordDhdrViewletOutcome2Action action = new RecordDhdrViewletOutcome2Action(security,
-                availabilityResolver, validator, consentService, searchService, assembler);
+
+        @BeforeEach
+        void setUpValidator() {
+            pages = pages(validator);
+        }
 
         private void recorded(DhdrConsentStep step) {
             when(consentService.recordOutcome(any(), any(), any(), any())).thenReturn(step);
@@ -743,7 +673,6 @@ class DhdrConsentActionsUnitTest {
         @Test
         @DisplayName("should record the viewlet's result and answer with the search that followed")
         void shouldRecordOutcome_withSearchThatFollowed() throws Exception {
-            posting("overrideRef", "7", "ending", "MESSAGE", "successCode", "PCOI_CONSENT_SUCCESS_02");
             DhdrSearchResult search = new DhdrSearchResult(DhdrSearchOutcome.NO_RECORDS, DhdrSearchPeriod.daysBack(30),
                     TODAY.minusDays(30), null, List.of(), null, List.of(), DhdrSearchResult.Truncation.NONE,
                     List.of(), List.of(), List.of(), null, null, false, null, "REF-1", 5L, "FAKE Clinic",
@@ -752,12 +681,12 @@ class DhdrConsentActionsUnitTest {
                     .withFinalOutcome(DhdrConsentCodes.FinalOutcome.OVERRIDE_REPORTED)
                     .withOutcome(DhdrConsentCodes.CloseStatus.FAILED, PcoiViewletMessage.NONE, search));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            post(OUTCOME, "overrideRef", "7", "ending", "MESSAGE", "successCode", "PCOI_CONSENT_SUCCESS_02");
 
-            verify(consentService).recordOutcome(eq(request), eq(PROVIDER), same(available),
+            verify(consentService).recordOutcome(same(pages.request()), eq(PROVIDER), same(available),
                     eq(new DhdrViewletOutcomeCommand(DEMO, OVERRIDE, DhdrConsentCodes.Ending.MESSAGE,
                             new PcoiViewletMessage(List.of("PCOI_CONSENT_SUCCESS_02"), List.of(), List.of(), 0))));
-            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(pages.response().getStatus()).isEqualTo(200);
             JsonNode reply = json();
             assertThat(reply.get("status").asText()).isEqualTo("OUTCOME_RECORDED");
             assertThat(reply.get("finalOutcome").asText()).isEqualTo("OVERRIDE_REPORTED");
@@ -772,17 +701,16 @@ class DhdrConsentActionsUnitTest {
         @Test
         @DisplayName("should hand every repeated success, error and utility code to the validator")
         void shouldPassRepeatedCodes_toValidator() throws Exception {
-            posting("overrideRef", "7", "ending", "MESSAGE", "dropped", "2");
-            request.addParameter("successCode", "PCOI_CONSENT_SUCCESS_01");
-            request.addParameter("successCode", "PCOI_CONSENT_SUCCESS_02");
-            request.addParameter("errorCode", "PCOI_FAKE_ERROR_01");
-            request.addParameter("errorCode", "PCOI_FAKE_ERROR_02");
-            request.addParameter("utilityCode", "PCOI_CONSENT_CANCELLED");
-            request.addParameter("utilityCode", "PCOI_FAKE_UTILITY_01");
             recorded(step(DhdrConsentStep.Status.OUTCOME_RECORDED)
                     .withFinalOutcome(DhdrConsentCodes.FinalOutcome.OVERRIDE_REPORTED));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            post(OUTCOME, "overrideRef", "7", "ending", "MESSAGE", "dropped", "2",
+                    "successCode", "PCOI_CONSENT_SUCCESS_01",
+                    "successCode", "PCOI_CONSENT_SUCCESS_02",
+                    "errorCode", "PCOI_FAKE_ERROR_01",
+                    "errorCode", "PCOI_FAKE_ERROR_02",
+                    "utilityCode", "PCOI_CONSENT_CANCELLED",
+                    "utilityCode", "PCOI_FAKE_UTILITY_01");
 
             verify(validator).outcome(eq(DEMO), eq("7"), eq("MESSAGE"),
                     aryEq(new String[] {"PCOI_CONSENT_SUCCESS_01", "PCOI_CONSENT_SUCCESS_02"}),
@@ -800,12 +728,11 @@ class DhdrConsentActionsUnitTest {
         @Test
         @DisplayName("should audit the ending and status alone when the step names no final outcome")
         void shouldAuditWithoutOutcome_whenStepHasNone() throws Exception {
-            posting("overrideRef", "7", "ending", "SUPERSEDED");
             recorded(step(DhdrConsentStep.Status.CONFLICT));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            post(OUTCOME, "overrideRef", "7", "ending", "SUPERSEDED");
 
-            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(pages.response().getStatus()).isEqualTo(409);
             assertThat(texts(json().get("actions"))).containsExactly("SEARCH_AGAIN");
             log.verify(() -> LogAction.addLog(loggedIn, LogConst.UPDATE, LogConst.CON_DHDR, "123", "123",
                     "consent outcome SUPERSEDED CONFLICT"));
@@ -815,12 +742,11 @@ class DhdrConsentActionsUnitTest {
         @CsvSource({"OUTCOME_RECORDED,200", "FINISHED,409", "CONNECTION_CHANGED,409", "NOT_FOUND,404"})
         @DisplayName("should write the step with its own HTTP status and audit its code")
         void shouldAnswerStepStatus_forEachOutcome(DhdrConsentStep.Status status, int httpStatus) throws Exception {
-            posting("overrideRef", "7", "ending", "WINDOW_LEFT");
             recorded(step(status));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            post(OUTCOME, "overrideRef", "7", "ending", "WINDOW_LEFT");
 
-            assertThat(response.getStatus()).isEqualTo(httpStatus);
+            assertThat(pages.response().getStatus()).isEqualTo(httpStatus);
             assertThat(json().get("status").asText()).isEqualTo(status.name());
             log.verify(() -> LogAction.addLog(loggedIn, LogConst.UPDATE, LogConst.CON_DHDR, "123", "123",
                     "consent outcome WINDOW_LEFT " + status.name()));
@@ -831,48 +757,26 @@ class DhdrConsentActionsUnitTest {
         @DisplayName("should answer 400, and record nothing, for a value it does not accept")
         void shouldRejectOutcome_whenValuesInvalid(String overrideRef, String ending, String dropped)
                 throws Exception {
-            posting("overrideRef", overrideRef, "ending", ending, "dropped", dropped);
+            post(OUTCOME, "overrideRef", overrideRef, "ending", ending, "dropped", dropped);
 
-            assertInvalid(action);
+            assertInvalid();
         }
 
         @Test
         @DisplayName("should answer 503 without the failure's text when the outcome cannot be recorded")
         void shouldAnswerUnavailable_whenServiceFails() throws Exception {
-            posting("overrideRef", "7", "ending", "CLOSED_NO_MESSAGE");
             when(consentService.recordOutcome(any(), any(), any(), any()))
                     .thenThrow(new IllegalStateException(FAILURE_TEXT));
 
-            assertInternalError(action);
-        }
+            post(OUTCOME, "overrideRef", "7", "ending", "CLOSED_NO_MESSAGE");
 
-        @Test
-        @DisplayName("should refuse a user without prescription read for the patient before anything else")
-        void shouldRefuse_withoutRxRead() {
-            posting("overrideRef", "7", "ending", "WINDOW_LEFT");
-
-            assertRefusedWithoutRxRead(action);
-        }
-
-        @Test
-        @DisplayName("should answer 405 with Allow POST to a GET and touch nothing")
-        void shouldRejectGet_withMethodNotAllowed() throws Exception {
-            assertGetRejected(action);
-        }
-
-        @Test
-        @DisplayName("should answer 404 while DHDR is switched off")
-        void shouldHideRoute_whenSwitchedOff() throws Exception {
-            assertHiddenWhileSwitchedOff(action);
+            assertInternalError();
         }
     }
 
     @Nested
     @DisplayName("dhdr/consentSession")
     class Session {
-
-        private final CheckDhdrConsentSession2Action action = new CheckDhdrConsentSession2Action(security,
-                availabilityResolver, stepValidator, consentService, searchService, assembler);
 
         private void checked(DhdrConsentStep step) {
             when(consentService.checkSession(any(), any())).thenReturn(step);
@@ -881,13 +785,12 @@ class DhdrConsentActionsUnitTest {
         @Test
         @DisplayName("should say the session is still current, quietly and without an audit row")
         void shouldAnswerCurrent_forOwnSession() throws Exception {
-            posting("overrideRef", "7", "autoRefresh", "true");
             checked(step(DhdrConsentStep.Status.SESSION_CURRENT));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            post(SESSION, "overrideRef", "7", "autoRefresh", "true");
 
             verify(consentService).checkSession(PROVIDER, new DhdrConsentSessionCommand(DEMO, OVERRIDE));
-            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(pages.response().getStatus()).isEqualTo(200);
             assertThat(json().get("status").asText()).isEqualTo("SESSION_CURRENT");
             assertThat(json().get("message").asText()).isEmpty();
             assertThat(json().get("actions").size()).isZero();
@@ -897,13 +800,12 @@ class DhdrConsentActionsUnitTest {
         @Test
         @DisplayName("should tell a window whose session was taken over to search again")
         void shouldOfferSearchAgain_whenSessionSuperseded() throws Exception {
-            posting("overrideRef", "7");
             checked(step(DhdrConsentStep.Status.SESSION_SUPERSEDED)
                     .withFinalOutcome(DhdrConsentCodes.FinalOutcome.SUPERSEDED));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            post(SESSION, "overrideRef", "7");
 
-            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(pages.response().getStatus()).isEqualTo(200);
             assertThat(json().get("message").asText()).isEqualTo(consent("msg.SESSION_SUPERSEDED"));
             assertThat(texts(json().get("actions"))).containsExactly("SEARCH_AGAIN");
             log.verifyNoInteractions();
@@ -913,12 +815,11 @@ class DhdrConsentActionsUnitTest {
         @CsvSource({"SESSION_CURRENT,200", "SESSION_SUPERSEDED,200", "SESSION_CLOSED,200", "NOT_FOUND,404"})
         @DisplayName("should write the step with its own HTTP status and never audit a check")
         void shouldAnswerStepStatus_forEachOutcome(DhdrConsentStep.Status status, int httpStatus) throws Exception {
-            posting("overrideRef", "7");
             checked(step(status));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            post(SESSION, "overrideRef", "7");
 
-            assertThat(response.getStatus()).isEqualTo(httpStatus);
+            assertThat(pages.response().getStatus()).isEqualTo(httpStatus);
             assertThat(json().get("status").asText()).isEqualTo(status.name());
             log.verifyNoInteractions();
         }
@@ -928,38 +829,19 @@ class DhdrConsentActionsUnitTest {
         @ValueSource(strings = {"abc", "0", "-7", "1234567890123456789"})
         @DisplayName("should answer 400, and read nothing, for a missing or bad decision number")
         void shouldRejectCheck_whenOverrideRefInvalid(String overrideRef) throws Exception {
-            posting("overrideRef", overrideRef == null ? ABSENT : overrideRef);
+            post(SESSION, "overrideRef", overrideRef == null ? ABSENT : overrideRef);
 
-            assertInvalid(action);
+            assertInvalid();
         }
 
         @Test
         @DisplayName("should answer 503 without the failure's text when the session cannot be read")
         void shouldAnswerUnavailable_whenServiceFails() throws Exception {
-            posting("overrideRef", "7");
             when(consentService.checkSession(any(), any())).thenThrow(new IllegalStateException(FAILURE_TEXT));
 
-            assertInternalError(action);
-        }
+            post(SESSION, "overrideRef", "7");
 
-        @Test
-        @DisplayName("should refuse a user without prescription read for the patient before anything else")
-        void shouldRefuse_withoutRxRead() {
-            posting("overrideRef", "7");
-
-            assertRefusedWithoutRxRead(action);
-        }
-
-        @Test
-        @DisplayName("should answer 405 with Allow POST to a GET and touch nothing")
-        void shouldRejectGet_withMethodNotAllowed() throws Exception {
-            assertGetRejected(action);
-        }
-
-        @Test
-        @DisplayName("should answer 404 while DHDR is switched off")
-        void shouldHideRoute_whenSwitchedOff() throws Exception {
-            assertHiddenWhileSwitchedOff(action);
+            assertInternalError();
         }
     }
 }

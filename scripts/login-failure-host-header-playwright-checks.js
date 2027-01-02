@@ -28,7 +28,7 @@
  * on the document, so a spoofed Host turned an app-local page into one that
  * resolved its relative references against a host of the attacker's choosing.
  * That matters more here than on a typical page for two reasons: this page is
- * reachable PRE-AUTHENTICATION (/loginfailed is a public gate action), and it
+ * reachable PRE-AUTHENTICATION (/loginfailed is a public page), and it
  * is the page a user is looking at when they are already about to retype a
  * username and password.
  *
@@ -289,7 +289,7 @@ legacyHarness.runLegacyCheck('login-failure-host-header',async({cancellation})=>
       honest.status === 200,
       `GET ${pathname} with a legitimate Host returned ${honest.status}, not 200. The failed-login `
         + 'page did not render, so nothing below was actually exercised. Check that /loginfailed is '
-        + 'still mapped to the public gate action in struts-login.xml.',
+        + 'still an address of ViewPublicPageController.',
     );
 
     // Establish the layer this run actually covered before asserting anything about it.

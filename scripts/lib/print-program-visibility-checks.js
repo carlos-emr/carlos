@@ -9,6 +9,7 @@ const { signIn } = require('./authz-read-probe');
 const { waitForNavbars } = require('../echart-navbar-modules-playwright-checks');
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
 const { checkChartProgramStartup } = require('./chart-program-startup-checks');
+const { noteAddress } = require('./chart-note-addresses');
 const q = h.sqlString;
 
 // Programs are forced off since #7199 (CarlosProperties answers program=off whatever is configured): every
@@ -290,8 +291,8 @@ async function checkPrintProgramVisibility(s, { fixture }) {
     h.assert(sql.value(`SELECT COUNT(*) FROM program_access WHERE program_id IN (${programs.join(',')})`) === '0',
       `${label}: a program policy was changed`);
   };
-  const address = (extra = {}, route = '/CaseManagementEntry') => h.appUrl(config.baseUrl, `${route}?${new URLSearchParams({
-    ...(route === '/CaseManagementEntry' ? { method: 'print', notes2print: 'ALL_NOTES', printCPP: 'false', printRx: 'false' } : {}),
+  const address = (extra = {}, route = '/CaseManagementEntryPrint') => h.appUrl(config.baseUrl, `${route}?${new URLSearchParams({
+    ...(route === '/CaseManagementEntryPrint' ? { notes2print: 'ALL_NOTES', printCPP: 'false', printRx: 'false' } : {}),
     demographicNo: patient, chartContext: token, ...extra,
   })}`);
   const printArtifactDir = fs.mkdtempSync('/tmp/carlos-role-print-evidence-');
@@ -364,8 +365,9 @@ async function checkPrintProgramVisibility(s, { fixture }) {
       ['other-role note under origin', hidden, token, 200, 'HIDDEN'],
       ['other-role note under the second window', hidden, otherToken, 200, 'HIDDEN'],
     ]) {
-      const response = await reader.context.request.get(address({ method: 'viewNote', noteId: selected,
-        raw: 'true', chartContext: context, 'CSRF-TOKEN': csrf }, '/CaseManagementView'), { maxRedirects: 0 });
+      const response = await reader.context.request.post(address({ noteId: selected, raw: 'true',
+        chartContext: context }, '/CaseManagementViewNote'), { maxRedirects: 0,
+        headers: { 'CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' } });
       try {
         const bytes = await response.body();
         const body = bytes.toString('utf8');
@@ -509,8 +511,8 @@ async function checkPrintProgramVisibility(s, { fixture }) {
           sessionLockScopeVerified: true, permittedLockIds: [...allowed] });
         save();
         const response = await reader.context.request.post(h.appUrl(config.baseUrl,
-          `/CaseManagementEntry?${new URLSearchParams({ chartContext: form.token })}`), {
-          form: { method: 'releaseNoteLock', demographicNo: patient, providerNo: login.providerNo,
+          `${noteAddress('releaseNoteLock')}?${new URLSearchParams({ chartContext: form.token })}`), {
+          form: { demographicNo: patient, providerNo: login.providerNo,
             noteId: form.note, 'CSRF-TOKEN': form.csrf }, maxRedirects: 0, timeout: 15000,
         });
         try {

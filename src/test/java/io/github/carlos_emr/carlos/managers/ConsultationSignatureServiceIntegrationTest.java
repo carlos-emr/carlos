@@ -110,7 +110,7 @@ class ConsultationSignatureServiceIntegrationTest extends CarlosTestBase {
 
         DigitalSignatureManagerImpl digitalSignatureManager = new DigitalSignatureManagerImpl(digitalSignatureDao);
         ConsultationSignatureService service = new ConsultationSignatureService(
-                digitalSignatureManager, mock(SecurityInfoManager.class), mock(ConsultationRequestDao.class));
+                digitalSignatureManager, mock(SecurityInfoManager.class), mock(ConsultationRequestDao.class), prefsDao);
 
         ConsultationStampOutcome outcome = service.saveConsultationStamp(loggedInInfo("999998"), "999998", 123);
         digitalSignatureDao.flush();

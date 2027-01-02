@@ -41,21 +41,20 @@ package io.github.carlos_emr.carlos.lab.ca.all.upload.handlers;
 import java.util.ArrayList;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
+import io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.RouteReportResults;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 
 public class CMLHandler implements MessageHandler {
 
     Logger logger = MiscUtils.getLogger();
-    Hl7TextInfoDao hl7TextInfoDao = (Hl7TextInfoDao) SpringUtils.getBean(Hl7TextInfoDao.class);
 
     private Integer labNo = null;
 
@@ -64,7 +63,15 @@ public class CMLHandler implements MessageHandler {
         return labNo;
     }
 
+    @Override
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
+        throw new IllegalStateException("MessageUploader must be supplied");
+    }
+
+    @Override
+    public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr,
+                        MessageUploader messageUploader, RepeatedLabReport repeatedLabReport,
+                        PhsStarHandlerFactory phsStarHandlerFactory) {
 
         labNo = null;
         int i = 0;
@@ -81,11 +88,11 @@ public class CMLHandler implements MessageHandler {
 				}*/
 
                 routeResults = new RouteReportResults();
-                MessageUploader.routeReport(loggedInInfo, serviceName, "CML", msg, fileId, routeResults);
+                messageUploader.routeReport(loggedInInfo, serviceName, "CML", msg, fileId, routeResults);
 
                 io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler msgHandler = Factory.getHandler(String.valueOf(routeResults.segmentId));
                 if (msgHandler == null) {
-                    MessageUploader.clean(fileId);
+                    messageUploader.clean(fileId);
                     logger.error("Saved lab but could not parse base64 value");
                     return null;
                 }
@@ -93,7 +100,7 @@ public class CMLHandler implements MessageHandler {
                 labNo = routeResults.segmentId;
             }
         } catch (Exception e) {
-            MessageUploader.clean(fileId);
+            messageUploader.clean(fileId);
             logger.error("Could not upload message: {}", LogSafe.exceptionTrace(e));
             return null;
         }

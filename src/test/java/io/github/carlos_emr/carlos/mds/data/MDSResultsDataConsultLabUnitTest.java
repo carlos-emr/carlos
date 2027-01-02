@@ -86,6 +86,18 @@ class MDSResultsDataConsultLabUnitTest extends CarlosUnitTestBase {
         registerMock(OscarLogDao.class, mock(OscarLogDao.class));
     }
 
+    private MDSResultsData newMdsResultsData() {
+        return new MDSResultsData(
+                consultDocsDao,
+                mock(ConsultResponseDocDao.class),
+                labPatientPhysicianInfoDao,
+                patientLabRoutingDao,
+                mock(EFormDocsDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class));
+    }
+
     /** Lab {@code labNo} is attached, and findLabs joins it to these routings of {@code labNo}. */
     private void attach(int labNo, PatientLabRouting... routings) {
         List<Object[]> attachedRows = new ArrayList<>();
@@ -109,8 +121,8 @@ class MDSResultsDataConsultLabUnitTest extends CarlosUnitTestBase {
         attach(30, typedRouting(9001, 30, "CML", 123));
         cmlRoutings();
 
-        List<LabResultData> attached = new MDSResultsData().populateCMLResultsData(DEMOGRAPHIC_NO, CONSULT_ID, true);
-        List<LabResultData> notAttached = new MDSResultsData().populateCMLResultsData(DEMOGRAPHIC_NO, CONSULT_ID, false);
+        List<LabResultData> attached = newMdsResultsData().populateCMLResultsData(DEMOGRAPHIC_NO, CONSULT_ID, true);
+        List<LabResultData> notAttached = newMdsResultsData().populateCMLResultsData(DEMOGRAPHIC_NO, CONSULT_ID, false);
 
         assertThat(attached).extracting(LabResultData::getSegmentID).containsExactly("30");
         assertThat(notAttached).extracting(LabResultData::getSegmentID).containsExactly("31");
@@ -125,7 +137,7 @@ class MDSResultsDataConsultLabUnitTest extends CarlosUnitTestBase {
         routings.add(mdsRow(30, 31));
         when(patientLabRoutingDao.findResultsByDemographicAndLabType(123, "MDS")).thenReturn(routings);
 
-        List<LabResultData> attached = new MDSResultsData().populateMDSResultsData(DEMOGRAPHIC_NO, CONSULT_ID, true);
+        List<LabResultData> attached = newMdsResultsData().populateMDSResultsData(DEMOGRAPHIC_NO, CONSULT_ID, true);
 
         assertThat(attached).extracting(LabResultData::getSegmentID).containsExactly("30");
     }
@@ -136,7 +148,7 @@ class MDSResultsDataConsultLabUnitTest extends CarlosUnitTestBase {
         attach(30, typedRouting(7001, 30, "MDS", 123));
         cmlRoutings();
 
-        assertThat(new MDSResultsData().populateCMLResultsData(DEMOGRAPHIC_NO, CONSULT_ID, true)).isEmpty();
+        assertThat(newMdsResultsData().populateCMLResultsData(DEMOGRAPHIC_NO, CONSULT_ID, true)).isEmpty();
     }
 
     @Test
@@ -145,7 +157,7 @@ class MDSResultsDataConsultLabUnitTest extends CarlosUnitTestBase {
         attach(30, typedRouting(9001, 30, "CML", 123), typedRouting(7001, 30, "MDS", 123));
         cmlRoutings();
 
-        assertThat(new MDSResultsData().populateCMLResultsData(DEMOGRAPHIC_NO, CONSULT_ID, true)).isEmpty();
+        assertThat(newMdsResultsData().populateCMLResultsData(DEMOGRAPHIC_NO, CONSULT_ID, true)).isEmpty();
     }
 
     @Test
@@ -155,7 +167,7 @@ class MDSResultsDataConsultLabUnitTest extends CarlosUnitTestBase {
                 typedRouting(6001, 30, "DOC", 123));
         cmlRoutings();
 
-        assertThat(new MDSResultsData().populateCMLResultsData(DEMOGRAPHIC_NO, CONSULT_ID, true))
+        assertThat(newMdsResultsData().populateCMLResultsData(DEMOGRAPHIC_NO, CONSULT_ID, true))
                 .extracting(LabResultData::getSegmentID).containsExactly("30");
     }
 

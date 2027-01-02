@@ -40,11 +40,14 @@ import java.util.stream.Collectors;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
+import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.tickler.TicklerCreator;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.LegacyReadResult;
+import org.springframework.stereotype.Service;
 
+@Service
 public class CDMReminderHlp {
 
     /**
@@ -57,7 +60,18 @@ public class CDMReminderHlp {
     /** The services are paid once in twelve months, so a reminder that a user completed is made again after a year. */
     private static final int DAYS_OF_A_PERIOD = 365;
 
-    public CDMReminderHlp() {
+    private final DxresearchDAO dxresearchDao;
+    private final TicklerCreator ticklerCreator;
+
+    /**
+     * Creates the chronic-disease reminder helper with its required collaborators.
+     *
+     * @param dxresearchDao DxresearchDAO DAO for active chronic-disease patient lookups
+     * @param ticklerCreator TicklerCreator helper for creating and resolving reminder ticklers
+     */
+    public CDMReminderHlp(DxresearchDAO dxresearchDao, TicklerCreator ticklerCreator) {
+        this.dxresearchDao = dxresearchDao;
+        this.ticklerCreator = ticklerCreator;
     }
 
     private record PatientService(String patientNo, String serviceCode) {}
@@ -92,7 +106,7 @@ public class CDMReminderHlp {
      */
     public void manageCDMTicklers(LoggedInInfo loggedInInfo, String providerNo, String[] alertCodes) throws Exception {
         //get all demographics with a problem that falls within CDM category
-        TicklerCreator crt = new TicklerCreator();
+        TicklerCreator crt = this.ticklerCreator;
         ServiceCodeValidationLogic lgc = new ServiceCodeValidationLogic();
         List cdmServiceCodes = lgc.getCDMCodes();
         Set<String> configuredCodes = Arrays.stream(alertCodes).map(String::trim).collect(Collectors.toSet());
@@ -175,8 +189,7 @@ public class CDMReminderHlp {
      * @return ArrayList
      */
     private List<String[]> getCDMPatients(String[] codes) {
-        var rows = LegacyReadResult.orNull(() -> io.github.carlos_emr.carlos.utility.SpringUtils
-                .getBean(io.github.carlos_emr.carlos.commn.dao.DxresearchDAO.class).findActiveCdmPatients(java.util.Arrays.asList(codes)));
+        var rows = LegacyReadResult.orNull(() -> dxresearchDao.findActiveCdmPatients(Arrays.asList(codes)));
         return rows == null ? new ArrayList<>() : rows.stream().map(row -> new String[]{
                 row.demographicNo(), row.providerNo(), row.diagnosisCode()}).toList();
     }

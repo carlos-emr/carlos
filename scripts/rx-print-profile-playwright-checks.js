@@ -69,6 +69,7 @@ const { sessionToken } = require('./lib/mutation-replay');
 const { waitUntil, failureMark, consumeExpectedFailure } = require('./lib/concurrency-support');
 const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
 const { checkNoteBrowserProgramContext, requireNoteBrowserDocuments } = require('./lib/note-browser-program-context-checks');
+const { isNotePost, noteAddress, noteOperation } = require('./lib/chart-note-addresses');
 
 const isEncounterWrite = response => response.request().method() === 'POST'
   && /\/rx\/WriteToEncounter(?:\?|$)/.test(h.pathOnly(response.url()));
@@ -83,8 +84,7 @@ async function saveRenewalForPrint(page, drugId) {
     .waitFor({ state: 'attached' });
   const [saved] = await Promise.all([
     page.waitForResponse(response => response.request().method() === 'POST'
-      && h.pathOnly(response.url()).endsWith('/rx/WriteScript')
-      && new URL(response.url()).searchParams.get('parameterValue') === 'updateSaveAllDrugs'),
+      && h.pathOnly(response.url()).endsWith('/rx/writeScriptSaveAllDrugs')),
     page.locator('#saveButton').click(),
   ]);
   h.assert(saved.status() === 200 && /^[1-9]\d*$/.test(String((await saved.json()).scriptId)),
@@ -116,9 +116,7 @@ async function editSharedNote(page, link) {
   let edited;
   const dialogs = await h.withExpectedDialogs(page, async () => {
     [edited] = await Promise.all([
-      page.waitForResponse(response => response.request().method() === 'POST'
-        && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-        && new URLSearchParams(response.request().postData() || '').get('method') === 'edit'),
+      page.waitForResponse(response => isNotePost(response.request(), 'edit')),
       link.click(),
     ]);
     await edited.finished();
@@ -193,14 +191,14 @@ async function verifyEncounterWriteRefusals(s, context, request, tokens, referen
     h.assert(response.status() === status, `${label}: expected HTTP ${status}, got ${response.status()}`);
     if (status === 403) {
       // Production error pages intentionally omit sendError's internal message.
-      // The same CSRF carrier must also reach the action's explicit 409 controls below.
+      // The same CSRF carrier must also reach the controller's explicit 409 controls below.
       const refusalBody = await response.text();
       h.assert(Object.hasOwn(response.headers(), h.APPLICATION_HEADER)
         && !h.isWafPage(response.status(), refusalBody),
       `${label}: the refusal did not come from the application`);
     } else {
       h.assert(response.headers()['x-carlos-encounter-write'] === 'not-written',
-        `${label}: the action did not acknowledge that it refused before writing`);
+        `${label}: the server did not acknowledge that it refused before writing`);
     }
     h.assert(snapshot() === before, `${label}: a refused paste changed a note, draft or prescription`);
     await response.dispose();
@@ -219,7 +217,7 @@ async function verifyEncounterWriteRefusals(s, context, request, tokens, referen
         data: original.toString(), headers: baseHeaders, maxRedirects: 0, failOnStatusCode: false,
       });
       h.assert(response.status() === 409 && response.headers()['x-carlos-encounter-write'] === 'not-written',
-        `${label}: the action did not refuse before writing or consuming the draft`);
+        `${label}: the server did not refuse before writing or consuming the draft`);
       h.assert(snapshot() === before, `${label}: a refused paste changed either patient's note or the original draft`);
       await response.dispose();
     } finally {
@@ -759,10 +757,10 @@ async function workflow(s) {
       const chartRequests = [];
       const observeChartRequest = request => {
         const target = new URL(request.url());
-        if (!target.pathname.endsWith('/CaseManagementEntry')) return;
+        if (!noteOperation(target.href)) return;
         const body = new URLSearchParams(request.postData() || '');
         const contextToken = target.searchParams.get('chartContext') || body.get('chartContext');
-        chartRequests.push({ method: body.get('method') || target.searchParams.get('method'),
+        chartRequests.push({ operation: noteOperation(target.href),
           program: body.get('programId'), chart: tokens.indexOf(contextToken),
           noteId: body.get('note_id') || body.get('noteId'),
           noteLength: (body.get('note') || body.get('caseNote_note') || '').length });
@@ -773,9 +771,7 @@ async function workflow(s) {
           && window.issueUpdatesPending === 0);
         await page.evaluate(() => clearAutoSaveTimer());
         await editor(page).fill(text);
-        const pending = page.waitForResponse(response => response.request().method() === 'POST'
-          && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-          && new URLSearchParams(response.request().postData() || '').get('method') === 'autosave');
+        const pending = page.waitForResponse(response => isNotePost(response.request(), 'saveDraft'));
         await page.evaluate(() => autoSave());
         const saved = await pending;
         await saved.finished();
@@ -838,9 +834,7 @@ async function workflow(s) {
         });
       });
       const [saved] = await Promise.all([
-        defaultChartAfterPaste.waitForResponse(response => response.request().method() === 'POST'
-          && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-          && new URLSearchParams(response.request().postData() || '').get('method') === 'save'),
+        defaultChartAfterPaste.waitForResponse(response => isNotePost(response.request(), 'save')),
         defaultChartAfterPaste.locator('#saveImg').first().click(),
       ]);
       await saved.finished();
@@ -923,6 +917,8 @@ async function workflow(s) {
       const failedPingRequests = [];
       const reloadPings = [];
       const nativeBeacons = [];
+      const beaconPaths = Object.fromEntries(['releaseNoteLock', 'releaseEditor'].map(operation =>
+        [operation, new URL(h.appUrl(s.config.baseUrl, noteAddress(operation))).pathname]));
       const beaconPrefix = `owned-rx-beacon-${marker}:`;
       const observeNativeBeacon = message => {
         if (message.type() === 'debug' && message.text().startsWith(beaconPrefix)) {
@@ -937,7 +933,7 @@ async function workflow(s) {
           const values = [...query.getAll(name), ...body.getAll(name)];
           return values.length && values.every(value => value === values[0]) ? values[0] : null;
         };
-        return { method: param('method'), provider: param('providerNo'), patient: param('demographicNo'),
+        return { provider: param('providerNo'), patient: param('demographicNo'),
           noteId: param('noteId'), editor: param('encounterDraftEditor'), chart: tokens.indexOf(param('chartContext')),
           csrfPresent: Boolean(param('CSRF-TOKEN')) };
       };
@@ -1022,9 +1018,7 @@ async function workflow(s) {
         await page.evaluate(() => clearAutoSaveTimer());
         const text = `${await editor().inputValue()}\n${marker}-originating-program-only-edit H&P + = & / # ?`;
         await editor().fill(text);
-        const pendingDraft = page.waitForResponse(response => response.request().method() === 'POST'
-          && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-          && new URLSearchParams(response.request().postData() || '').get('method') === 'autosave');
+        const pendingDraft = page.waitForResponse(response => isNotePost(response.request(), 'saveDraft'));
         await page.evaluate(() => autoSave());
         const draft = await pendingDraft;
         await draft.finished();
@@ -1040,9 +1034,7 @@ async function workflow(s) {
           await page.locator(`[name="${durationNames[index]}"]`).fill(savedDurations[index]);
         }
         const [saved] = await Promise.all([
-          page.waitForResponse(response => response.request().method() === 'POST'
-            && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-            && new URLSearchParams(response.request().postData() || '').get('method') === 'save'),
+          page.waitForResponse(response => isNotePost(response.request(), 'save')),
           page.locator('#saveImg').first().click(),
         ]);
         await saved.finished();
@@ -1076,7 +1068,7 @@ async function workflow(s) {
         // Chromium omits sendBeacon Blob bodies from Playwright and CDP. Observe
         // this outgoing document's native arguments while forwarding them unchanged.
         // Only normalized identity/acknowledgment metadata leaves the page.
-        await page.evaluate(({ prefix, token }) => {
+        await page.evaluate(({ prefix, token, operations }) => {
           const NativeBlob = window.Blob;
           const nativeBeacon = navigator.sendBeacon;
           const payloads = new WeakMap();
@@ -1090,7 +1082,8 @@ async function workflow(s) {
           navigator.sendBeacon = function observedBeacon(url, blob) {
             const accepted = nativeBeacon.call(this, url, blob);
             const target = new URL(url, location.href);
-            if (target.pathname.endsWith('/CaseManagementEntry')) {
+            const operation = operations.find(([, path]) => target.pathname === path)?.[0];
+            if (operation) {
               // The lock release is a Blob; the pagehide cleanup (#7301) passes URLSearchParams.
               const form = blob instanceof URLSearchParams;
               const body = new URLSearchParams(form ? blob.toString() : payloads.get(blob) || '');
@@ -1099,13 +1092,13 @@ async function workflow(s) {
                 return values.length && values.every(value => value === values[0]) ? values[0] : null;
               };
               console.debug(prefix + JSON.stringify({ path: target.pathname,
-                bodyKnown: form || payloads.has(blob), method: param('method'), provider: param('providerNo'),
+                bodyKnown: form || payloads.has(blob), operation, provider: param('providerNo'),
                 patient: param('demographicNo'), noteId: param('noteId'), editor: param('encounterDraftEditor'),
                 chartMatches: param('chartContext') === token, csrfPresent: Boolean(param('CSRF-TOKEN')), accepted }));
             }
             return accepted;
           };
-        }, { prefix: beaconPrefix, token: tokens[1] });
+        }, { prefix: beaconPrefix, token: tokens[1], operations: Object.entries(beaconPaths) });
         const departingEditor = await page.locator('#caseManagementEntryForm [name="encounterDraftEditor"]').inputValue();
         h.assert(departingEditor, 'The Y-only chart editor has no server form identity');
         departurePhases.set(page, 'owned-Y-reload');
@@ -1157,18 +1150,17 @@ async function workflow(s) {
         h.assert(otherDrafts() === draftsBefore && providerAndPatients() === identitiesBefore,
           'The Y-only readback changed other drafts, provider or patient rows');
         // The layout calls onClosing from beforeunload and pagehide, so one or two owned releases.
-        // Since fbda1e1fa64 (#7301) pagehide also sends this unchanged editor's own method=cleanup,
+        // Since fbda1e1fa64 (#7301) pagehide also releases this unchanged editor's own server form,
         // naming only its encounterDraftEditor; that is the one other beacon allowed.
-        const releaseBeacons = nativeBeacons.filter(beacon => beacon.method === 'releaseNoteLock');
-        const cleanupBeacons = nativeBeacons.filter(beacon => beacon.method === 'cleanup');
-        const isCleanupPing = ping => ping.method === 'cleanup' && ping.patient === patient
+        const releaseBeacons = nativeBeacons.filter(beacon => beacon.operation === 'releaseNoteLock');
+        const cleanupBeacons = nativeBeacons.filter(beacon => beacon.operation === 'releaseEditor');
+        const isCleanupPing = ping => ping.path === beaconPaths.releaseEditor && ping.patient === patient
           && ping.editor === departingEditor && ping.provider === null && ping.noteId === null;
         h.assert(failedPingRequests.length <= 2
           && failedPingRequests.filter(({ ping }) => isCleanupPing(ping)).length <= 1
           && failedPingRequests.filter(({ ping }) => !isCleanupPing(ping)).length <= 1,
         'More than one release or cleanup ping failed during the owned window departures');
-        // The release and the cleanup share one signed URL, so their recorder entries are told
-        // apart only by being this reload's own: count them together, then consume one per ping.
+        // Every recorder entry has to be this reload's own: count them together, then consume one per ping.
         const reloadFailures = s.recorder.requestFailures.filter(entry => !failuresBeforeReload.has(entry)
           && entry.label === 'rx-program-isolation' && entry.resourceType === 'ping' && entry.errorText === 'net::ERR_ABORTED'
           && failedPingRequests.some(({ request }) => request.url() === entry.url));
@@ -1181,13 +1173,13 @@ async function workflow(s) {
             && releaseBeacons.length >= 1 && releaseBeacons.length <= 2 && cleanupBeacons.length <= 1
             && releaseBeacons.length + cleanupBeacons.length === nativeBeacons.length
             && (isCleanupPing(ping) ? cleanupBeacons.length === 1 && ping.csrfPresent
-              : ping.method === null || ping.method === 'releaseNoteLock')
+              : ping.path === beaconPaths.releaseNoteLock)
             && reloadPings.includes(request) && reloadPings.length <= nativeBeacons.length
             && releaseBeacons.every(beacon => beacon.bodyKnown
-              && beacon.path === ping.path && beacon.provider === login.providerNo && beacon.patient === patient
+              && beacon.path === beaconPaths.releaseNoteLock && beacon.provider === login.providerNo && beacon.patient === patient
               && beacon.noteId === revision && beacon.chartMatches && beacon.csrfPresent && beacon.accepted)
             && cleanupBeacons.every(beacon => beacon.bodyKnown
-              && beacon.path === ping.path && beacon.provider === null && beacon.patient === patient
+              && beacon.path === beaconPaths.releaseEditor && beacon.provider === null && beacon.patient === patient
               && beacon.noteId === null && beacon.editor === departingEditor
               && beacon.chartMatches && beacon.csrfPresent && beacon.accepted),
           `The failed ping is not an exact owned reload lock-release or cleanup beacon: ${JSON.stringify({
@@ -1218,9 +1210,7 @@ async function workflow(s) {
             && origCaseNote === document.getElementById(caseNote).value
             && origObservationDate === document.getElementById('observationDate').value),
           'Changing only the native duration inputs did not mark the note for a save-on-switch');
-          const pendingDraft = page.waitForResponse(response => response.request().method() === 'POST'
-            && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-            && new URLSearchParams(response.request().postData() || '').get('method') === 'autosave');
+          const pendingDraft = page.waitForResponse(response => isNotePost(response.request(), 'saveDraft'));
           await page.evaluate(() => autoSave());
           const compactDraft = await pendingDraft;
           await compactDraft.finished();
@@ -1254,9 +1244,8 @@ async function workflow(s) {
           const originalIssues = JSON.stringify(issueRows());
           const isCompactSave = response => {
             const request = response.request();
-            const body = new URLSearchParams(request.postData() || '');
-            return request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/CaseManagementEntry')
-              && body.get('method') === 'ajaxsave' && body.get('nId') === revision;
+            return isNotePost(request, 'saveBeforeSwitch')
+              && new URLSearchParams(request.postData() || '').get('nId') === revision;
           };
           const compactRequestEvidence = request => {
             const body = new URLSearchParams(request.postData() || '');
@@ -1268,11 +1257,10 @@ async function workflow(s) {
               charts: [...query.getAll('chartContext'), ...body.getAll('chartContext')].map(token => tokens.indexOf(token)),
               csrfPresent: body.has('CSRF-TOKEN'), expected: { patient, revision, capturedProgram, defaultProgram, writerRole } };
           };
-          const actionPath = url => url.pathname.endsWith('/CaseManagementEntry');
+          const actionPath = url => noteOperation(url.href) === 'saveBeforeSwitch';
           const invalidAck = async route => {
             const request = route.request();
             const body = new URLSearchParams(request.postData() || '');
-            if (body.get('method') !== 'ajaxsave') return route.fallback();
             h.assert(request.method() === 'POST' && body.get('nId') === revision
               && body.get('noteTxt') === compactText && hasChartContext(request, tokens[1]),
             'The false-ack probe did not intercept the exact owned compact save');
@@ -1401,7 +1389,7 @@ DELIMITER ;`);
           h.assert(resourceDiagnostics.length <= 1,
             'The owned compact rollback emitted duplicate resource-error diagnostics');
           consumeExpectedFailure(s.recorder, serverFailureMark,
-            { status: 500, method: 'POST', path: /\/CaseManagementEntry$/ });
+            { status: 500, method: 'POST', path: /\/CaseManagementEntrySaveBeforeSwitch$/ });
           const realResponse = page.waitForResponse(isCompactSave);
           const retryDialogs = await h.withExpectedDialogs(page, async () => {
             await page.locator('#newNoteImg').click();
@@ -1523,9 +1511,7 @@ DELIMITER ;`);
               await page.locator(`[name="${durationNames[index]}"]`).fill(durations[index]);
             }
             if (beforeSave) await beforeSave();
-            const response = page.waitForResponse(result => result.request().method() === 'POST'
-              && new URL(result.url()).pathname.endsWith('/CaseManagementEntry')
-              && new URLSearchParams(result.request().postData() || '').get('method') === 'save');
+            const response = page.waitForResponse(result => isNotePost(result.request(), 'save'));
             await page.locator('#saveImg').first().click();
             const saved = await response;
             await saved.finished();
@@ -1605,9 +1591,7 @@ DELIMITER ;`);
               { inputMode: 'fill', option: inlineDescription, hidden: '#newIssueId', timeout: 30000 });
             h.assert(selected === inlineLookupId, 'The native autocomplete did not select the owned inline issue');
             const [assigned] = await Promise.all([
-              page.waitForResponse(response => response.request().method() === 'POST'
-                && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-                && new URLSearchParams(response.request().postData() || '').get('method') === 'makeIssue'),
+              page.waitForResponse(response => isNotePost(response.request(), 'issueAssign')),
               page.locator('#asgnIssues').click(),
             ]);
             await assigned.finished();
@@ -1692,8 +1676,7 @@ DELIMITER ;`);
             }
             const body = new URLSearchParams(new FormData(form));
             if (!body.get('chartContext')) throw new Error('The rendered issue form has no chart context');
-            body.set('method', 'issueChange');
-            body.set('caseIssueId', checkbox.dataset.issueId);
+            body.set('caseIssueId', `${checkbox.dataset.issueId}:${checkbox.dataset.catalogIssueId}`);
             body.set('ajax', 'true');
             body.set('issueCertain', radio.value);
             body.set('CSRF-TOKEN', csrf);
@@ -1705,7 +1688,7 @@ DELIMITER ;`);
             && durationNames.every((name, index) => changePost.has(name)
               && changePost.getAll(name).every(value => value === stagedDurations[index])),
           'The rendered issue status request omitted its chart context or staged duration inputs');
-          const changed = await context.request.post(h.appUrl(s.config.baseUrl, '/CaseManagementEntry'), {
+          const changed = await context.request.post(h.appUrl(s.config.baseUrl, noteAddress('issueChange')), {
             data: submitted.body, headers: {'Content-Type': 'application/x-www-form-urlencoded', 'CSRF-TOKEN': submitted.csrf},
             maxRedirects: 0,
           });

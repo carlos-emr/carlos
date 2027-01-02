@@ -5,9 +5,8 @@
  * Manage eForms (library in #dynamic-content) ▸ the owned form's pencil ▸ edit the HTML ▸
  * Save (multipart POST eform/editForm).
  *
- * HtmlEdit2Action (eform/editForm) binds fid/formName/formSubject/formHtml through Struts
- * setters, which the params interceptor fills from a query string as readily as from a
- * multipart body. Before #5637, it had no POST check or filter/contract entry, so a GET
+ * EFormEditorController (eform/editForm) binds fid/formName/formSubject/formHtml through
+ * setters, which Spring fills from a query string as readily as from a multipart body. Before #5637, it had no POST check or filter/contract entry, so a GET
  * replaced any eForm template's HTML (or, with an empty fid, created a new template) --
  * markup every clinician then renders. The check saves through
  * the page, asserts eform.form_html, then replays the captured fields as GET/HEAD with a
@@ -87,7 +86,7 @@ async function workflow(s) {
   });
 
   await s.step('the editor save replayed as GET/HEAD with a different template text is recorded', async () => {
-    await ledger.probe(s, { label: 'eform/editForm (HtmlEdit2Action)', path: saved.path,
+    await ledger.probe(s, { label: 'eform/editForm (EFormEditorController)', path: saved.path,
       params: replayParams(saved.params, { formHtml: `${marker} template text replaced by GET` }),
       snapshot: savedHtml, expect405: true, expectAllow: 'POST' });
   });

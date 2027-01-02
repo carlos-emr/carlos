@@ -28,153 +28,91 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
 <%--
-  SentMessage.jsp - Message sent confirmation page
+  SentMessage.jsp - Message sent confirmation page.
 
-  This JSP page displays a confirmation message after successfully sending
-  a message through the messaging system. It provides feedback to the user
-  and offers navigation options to continue working.
-
-  Main features:
-  - Displays success confirmation via Bootstrap alert
-  - Shows sent confirmation with OWASP-encoded recipient list
-  - Provides navigation options (compose new, inbox, exit)
-  - Parent window notification on exit (via callRefreshTabAlerts)
-
-  Security:
-  - Requires "_msg" object with read ("r") permissions
-  - Session validation through msgSessionBean (redirects to index.jsp if invalid)
-  - OWASP encoding on recipient list output
-
-  Session dependencies:
-  - msgSessionBean: Must be valid for page access
-  - SentMessageProvs: Request attribute containing comma-separated recipient names
-
-  Frontend Dependencies:
-  - Bootstrap 5.3.3 (alert component, button styling)
-  - Font Awesome 3.x (compose, inbox, exit icons)
-  - global.js (popupPage utility)
+  View model: SentMessageViewModel (request attribute "page") prepared by
+  MessageComposeController#send.
 
   @since 2002-11-08
 --%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    // Build role string for security validation
-    String userrole = (String) session.getAttribute("userrole");
-    String user = (String) session.getAttribute("user");
-    String roleName$ = (userrole != null ? userrole : "") + "," + (user != null ? user : "");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_msg" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_msg");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-<%@ include file="messengerScheduleNav.jspf" %>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
-    <head>
+<html lang="${pageContext.response.locale.language}">
+<head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-<script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-<link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-<%-- global.css: CARLOS color overrides for Bootstrap (messenger pages don't use global-head.jspf) --%>
-<link rel="stylesheet" href="<%=request.getContextPath() %>/share/css/global.css">
-<link rel="stylesheet" href="<%=request.getContextPath() %>/css/fontawesome-all.min.css">
-<% if (showScheduleNav) { %>
-<link rel="stylesheet" href="<%=request.getContextPath()%>/css/topnav.css">
-<% } %>
-
-        <c:if test="${empty msgSessionBean}">
-            <c:redirect url="/index"/>
-        </c:if>
-        <c:if test="${not empty msgSessionBean}">
-            <c:if test="${msgSessionBean.valid == false}">
-                <c:redirect url="/index"/>
-            </c:if>
-        </c:if>
-        <title><fmt:message key="messenger.SentMessage.title"/></title>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/messenger/messenger-common.js"></script>
-
-        <style>
-            .TopStatusBar {
-                width: 100% !important;
-                height: 100% !important;
-            }
-
-        </style>
-
-    </head>
-
- <body class="BodyStyle" >
-<% if (showScheduleNav) { %>
-<jsp:include page="/WEB-INF/jsp/provider/mainMenu.jsp"/>
-<% } %>
-<table class="MainTable" id="scrollNumber1" style="width:100%; margin-top: 10px;">
-	<tr class="MainTableTopRow">
-		<td class="MainTableTopRowLeftColumn"><h4>&nbsp;<i class="fa-solid fa-envelope" title='<fmt:message key="messenger.DisplayMessages.msgMessenger"/>'></i>&nbsp;<fmt:message
-			key="messenger.SentMessage.msgMessenger" />: <fmt:message
-					key="messenger.SentMessage.msgMessageSent" /></h4></td>
-		<td class="MainTableTopRowRightColumn" >
-		<table class="TopStatusBar" style="width:100%;">
-			<tr>
-				<td style="text-align: right;">
-            <i class="fa-solid fa-circle-question"></i>
-            <a href="javascript:void(0)" onClick ="popupPage(700,960,''+'Messenger sent')"><fmt:message key="app.top1"/></a>
-            <i class="fa-solid fa-circle-info" style="margin-left:10px;"></i>
-            <a href="javascript:void(0)"  onClick="window.open('<%=request.getContextPath()%>/encounter/ViewAbout','About CARLOS','scrollbars=1,resizable=1,width=800,height=600,left=0,top=0')" ><fmt:message key="global.about" /></a>
+    <title><fmt:message key="messenger.SentMessage.title"/></title>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/share/css/global.css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:stylesheet href="/css/messenger/messengerCommon.css"/>
+    <c:if test="${page.scheduleNav.showScheduleNav}">
+        <carlos:stylesheet href="/css/topnav.css"/>
+    </c:if>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/messenger/messengerCommon.js" defer="defer"/>
+</head>
+<body class="BodyStyle">
+<%@ include file="messengerScheduleNav.jspf" %>
+<table class="MainTable msg-full-table" id="scrollNumber1" role="presentation">
+    <tr class="MainTableTopRow">
+        <td class="MainTableTopRowLeftColumn">
+            <h4>&nbsp;<i class="fa-solid fa-envelope" title="<fmt:message key="messenger.DisplayMessages.msgMessenger"/>"></i>&nbsp;<fmt:message key="messenger.SentMessage.msgMessenger"/>: <fmt:message key="messenger.SentMessage.msgMessageSent"/></h4>
         </td>
-			</tr>
-		</table>
-		</td>
-	</tr>
+        <td class="MainTableTopRowRightColumn">
+            <table class="TopStatusBar" role="presentation">
+                <tr>
+                    <td class="align-right">
+                        <i class="fa-solid fa-circle-info msg-icon-gap"></i>
+                        <a href="${pageContext.request.contextPath}/encounter/ViewAbout"
+                           data-on-click="open-window"
+                           data-window="About CARLOS"
+                           data-window-size="800x600"><fmt:message key="global.about"/></a>
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
 </table>
-<div class="alert alert-success" role="alert" style="margin-left:20px; margin-right:20px; margin-top: 20px;">
-    <fmt:message
-					key="messenger.SentMessage.msgMessageSentTo" /> <carlos:encode value='<%= request.getAttribute("SentMessageProvs") != null ? request.getAttribute("SentMessageProvs").toString() : "" %>' context="html"/>
+<div class="alert alert-success msg-sent-alert" role="alert">
+    <fmt:message key="messenger.SentMessage.msgMessageSentTo"/> <carlos:encode value="${page.sentTo}" context="html"/>
 </div>
 <%-- A ticked recipient who is no longer an active provider was left out (#6934); the line above names who received it. --%>
-<c:if test="${recipientsNotReached}">
-<div class="alert alert-warning" role="alert" data-carlos-recipients-not-reached="true" style="margin-left:20px; margin-right:20px;">
-    <fmt:message key="messenger.SentMessage.recipientsNotReached"/>
-</div>
+<c:if test="${page.recipientsNotReached}">
+    <div class="alert alert-warning msg-sent-warning" role="alert" data-carlos-recipients-not-reached="true">
+        <fmt:message key="messenger.SentMessage.recipientsNotReached"/>
+    </div>
 </c:if>
-<c:if test="${patientLinkAfterSendFailed}">
-<div class="alert alert-warning" role="alert" data-carlos-patient-link-after-send-failed="true" style="margin-left:20px; margin-right:20px;">
-    <fmt:message key="messenger.SentMessage.patientLinkFailed"/>
-</div>
+<c:if test="${page.patientLinkAfterSendFailed}">
+    <div class="alert alert-warning msg-sent-warning" role="alert" data-carlos-patient-link-after-send-failed="true">
+        <fmt:message key="messenger.SentMessage.patientLinkFailed"/>
+    </div>
 </c:if>
-<c:if test="${attachmentsAfterSendFailed}">
-<div class="alert alert-warning" role="alert" data-carlos-attachments-after-send-failed="true" style="margin-left:20px; margin-right:20px;">
-    <fmt:message key="messenger.SentMessage.attachmentCleanupFailed"/>
-</div>
+<c:if test="${page.attachmentsAfterSendFailed}">
+    <div class="alert alert-warning msg-sent-warning" role="alert" data-carlos-attachments-after-send-failed="true">
+        <fmt:message key="messenger.SentMessage.attachmentCleanupFailed"/>
+    </div>
 </c:if>
-<%-- Send and Archive (#6042): the reply went out, but the message replied to is still in the inbox: archiving it failed, or the reply did not reach every recipient (#6934). --%>
-<c:if test="${archiveAfterSendFailed}">
-<div class="alert alert-warning" role="alert" data-carlos-archive-after-send-failed="true" style="margin-left:20px; margin-right:20px;">
-    <fmt:message key="messenger.SentMessage.archiveFailed"/>
-</div>
+<%-- Send and Archive (#6042): the reply went out, but the message replied to is still in the inbox. --%>
+<c:if test="${page.archiveAfterSendFailed}">
+    <div class="alert alert-warning msg-sent-warning" role="alert" data-carlos-archive-after-send-failed="true">
+        <fmt:message key="messenger.SentMessage.archiveFailed"/>
+    </div>
 </c:if>
-<div style="width:100%; margin-left:10px; margin-top: 50px;">
-<a class="btn btn-outline-secondary" href="${pageContext.request.contextPath}/messenger/ViewCreateMessage<%=scheduleNavFirstQuerySuffix%>">
-    <i class="fa-solid fa-pencil"></i>&nbsp;<fmt:message key="messenger.DisplayMessages.btnCompose"/></a>
-<a class="btn btn-primary" href="${pageContext.request.contextPath}/messenger/DisplayMessages<%=scheduleNavFirstQuerySuffix%>">
-    <i class="fa-solid fa-inbox"></i>&nbsp;<fmt:message key="messenger.SentMessagebtnBack" /></a>
-<% if (showMessengerExitButton) { %>
-<a class="btn btn-outline-secondary" href="javascript:BackToCarlos()">
-    <i class="fa-solid fa-right-from-bracket"></i>&nbsp;<fmt:message key="messenger.SentMessage.btnExit" /></a>
-<% } %>
+<div class="msg-sent-actions">
+    <a class="btn btn-outline-secondary" href="${carlos:forHtmlAttribute(page.composeUrl)}">
+        <i class="fa-solid fa-pencil"></i>&nbsp;<fmt:message key="messenger.DisplayMessages.btnCompose"/></a>
+    <a class="btn btn-primary" href="${carlos:forHtmlAttribute(page.inboxUrl)}">
+        <i class="fa-solid fa-inbox"></i>&nbsp;<fmt:message key="messenger.SentMessagebtnBack"/></a>
+    <c:if test="${page.scheduleNav.showExitButton}">
+        <button type="button" class="btn btn-outline-secondary" data-on-click="messenger.exit">
+            <i class="fa-solid fa-right-from-bracket"></i>&nbsp;<fmt:message key="messenger.SentMessage.btnExit"/></button>
+    </c:if>
 </div>
 </body>
 </html>

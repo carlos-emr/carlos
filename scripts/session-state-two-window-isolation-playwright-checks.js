@@ -77,8 +77,7 @@
  * Cleanup removes every owned row by key and asserts it gone.
  *
  * Not driven here: the BC bill and invoice receipt (BC installs only; billing-bc-two-window-isolation
- * drives them), the PMM "attach note to client" popup (pmm-attach-note-two-window-isolation drives
- * it) and the prescription pages (rx-drug-pick-patient-isolation, rx-stash-patient-isolation and the
+ * drives them) and the prescription pages (rx-drug-pick-patient-isolation, rx-stash-patient-isolation and the
  * other Rx checks with DrugRef; rx-preview-visit-site-isolation, the multisite print window, without).
  */
 const { authenticatedProbe } = require('./lib/authenticated-probe');
@@ -249,7 +248,7 @@ async function healthTrackerVisits(s, A, B) {
 
   /** Schedule ▸ M: opens the Master Record and records the appointment as the patient's visit. */
   async function openFromDaySheet(label, patient) {
-    const link = daySheet.locator(`a.masterBtn[onclick*="appointment=${appointmentOf[label]}'"]`).first();
+    const link = daySheet.locator(`a.masterBtn[onclick*="appointment=${appointmentOf[label]}'"], a.masterBtn[data-appt-no="${appointmentOf[label]}"]`).first();
     await link.waitFor({ state: 'visible', timeout: TIMEOUT });
     const [stored, master] = await Promise.all([
       daySheet.waitForResponse(r => r.request().method() === 'POST'
@@ -886,10 +885,11 @@ async function saveViewAttachments(s, view, label) {
 
 /** Reply, Reply All or Forward: the view's own form opens the compose page in its window. */
 async function composeFromView(view, label, button) {
+  const address = { reply: '/messenger/ReplyToSender', replyAll: '/messenger/ReplyToAll', forward: '/messenger/ForwardMessage' }[button];
   const [opened] = await Promise.all([
     view.waitForResponse(r => r.request().isNavigationRequest()
-      && new URL(r.url()).pathname.endsWith('/messenger/HandleMessages'), { timeout: TIMEOUT }),
-    view.locator(`button[name="${button}"]`).click(),
+      && new URL(r.url()).pathname.endsWith(address), { timeout: TIMEOUT }),
+    view.locator(`button[formaction$="${address}"]`).click(),
   ]);
   h.assert(opened.status() === 200, `${button} in the ${label} message view answered HTTP ${opened.status()}`);
   await settle(view, `${button} from the ${label} message view`);

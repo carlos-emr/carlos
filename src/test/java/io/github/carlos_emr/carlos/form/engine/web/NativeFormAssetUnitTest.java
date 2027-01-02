@@ -26,6 +26,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.web.WebFixture.Exchange;
@@ -41,8 +42,6 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Optional;
-import org.apache.struts2.ActionContext;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -76,11 +75,6 @@ class NativeFormAssetUnitTest {
         when(security.hasPrivilege(WebFixture.USER, "_form", "r", null)).thenReturn(true);
     }
 
-    @AfterEach
-    void tearDown() {
-        ActionContext.clear();
-    }
-
     private static String digest(byte[] content) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
     }
@@ -88,7 +82,7 @@ class NativeFormAssetUnitTest {
     private Exchange request(String manifest, String path, String etag) throws Exception {
         Exchange exchange = Exchange.get("/form/nativeAsset", "manifest", manifest, "path", path);
         if (etag != null) exchange.request.addHeader("If-None-Match", etag);
-        assertThat(new NativeFormAsset2Action(audit, catalog, security).execute()).isEqualTo("none");
+        new NativeFormAssetController(audit, catalog, security).nativeAsset(exchange.request, exchange.response);
         return exchange;
     }
 
@@ -267,7 +261,8 @@ class NativeFormAssetUnitTest {
         Exchange exchange = Exchange.get("/form/nativeAsset", "manifest", WebFixture.MANIFEST, "path", "assets/body.svg");
         exchange.request.setMethod("POST");
 
-        new NativeFormAsset2Action(audit, catalog, security).execute();
+        DeclaredMethods.refuse(new NativeFormAssetController(audit, catalog, security), "nativeAsset",
+                exchange.request, exchange.response);
 
         assertThat(exchange.response.getStatus()).isEqualTo(405);
         assertThat(exchange.response.getHeader("Allow")).isEqualTo("GET, HEAD");

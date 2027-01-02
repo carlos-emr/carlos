@@ -581,6 +581,8 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
         injectDependency(measurementManager, "measurementMapDao", mockMeasurementMapDao);
         injectDependency(measurementManager, "measurementsExtDao", mockMeasurementsExtDao);
         injectDependency(measurementManager, "securityInfoManager", mockSecurityInfoManager);
+        injectDependency(measurementManager, "propertyDao", mockPropertyDao);
+        injectDependency(measurementManager, "measurementGroupStyleDao", mockMeasurementGroupStyleDao);
         measurementManager.setDemographicDao(mockDemographicDao);
     }
 
@@ -935,16 +937,6 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
                     org.mockito.ArgumentMatchers.eq("4321"),
                     org.mockito.ArgumentMatchers.eq("id=77")));
             assertThat(result).isSameAs(measurement);
-        }
-
-        @Test
-        void shouldResolveStaticPropertyLookup_forMissingAndConfiguredValues() {
-            when(mockPropertyDao.checkByName("clinical.default")).thenReturn(null);
-            assertThat(MeasurementManager.getPropertyValue("clinical.default")).isNull();
-            Property configured = new Property();
-            configured.setValue("mmHg");
-            when(mockPropertyDao.checkByName("clinical.default")).thenReturn(configured);
-            assertThat(MeasurementManager.getPropertyValue("clinical.default")).isEqualTo("mmHg");
         }
 
         @Test

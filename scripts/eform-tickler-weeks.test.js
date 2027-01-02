@@ -50,7 +50,7 @@ test('sends the weeks the clinician chose on a visual eForm whose box has no nam
 });
 
 test('sends the weeks a saved form shows when it is sent again', async () => {
-  // AddEForm2Action keeps the chosen number in the stored form, also in a box that has no name.
+  // AddEFormController keeps the chosen number in the stored form, also in a box that has no name.
   const fields = await sent(`<input type="number" id="tickler_weeks" value="3">${VISUAL}`);
   assert.deepEqual(fields, ['tickler_weeks=3', 'tickler_send_to=900001', 'tickler_patient_id=123']);
 });

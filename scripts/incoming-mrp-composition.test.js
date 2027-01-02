@@ -149,6 +149,7 @@ test('changed owned provider fingerprint blocks MRP deletion and dependent progr
 const webapp = path.join(scripts, '../src/main/webapp');
 const read = file => fs.readFileSync(path.join(webapp, file), 'utf8');
 const incomingDocs = read('WEB-INF/jsp/documentManager/incomingDocs.jsp');
+const incomingDocsJs = read('js/documentManager/incomingDocs.js');
 const patientA = {demographicNo: '1', name: 'FAKE, Adam', providerNo: '101', providerName: 'FAKE, Doctor A'};
 const patientB = {demographicNo: '2', name: 'FAKE, Beth', providerNo: '102', providerName: 'FAKE, Doctor B'};
 const patientC = {demographicNo: '3', name: 'FAKE, Carl', providerNo: '', providerName: ''};
@@ -173,13 +174,13 @@ function pageDocument() {
 }
 const flaggedOn = list => list.children.map(row => row.children.find(child => child.name === 'flagproviders').value);
 
-/** One function of the page, with its messages in place of their tags. */
+/** One function of incomingDocs.js, with its brace body matched. */
 function pageFunction(name) {
-  const start = incomingDocs.indexOf(`function ${name}(`);
+  const start = incomingDocsJs.indexOf(`function ${name}(`);
   if (start < 0) return '';
-  let depth = 0, end = incomingDocs.indexOf('{', start);
-  do {depth += {'{': 1, '}': -1}[incomingDocs[end++]] || 0;} while (depth);
-  return incomingDocs.slice(start, end).replace(/<fmt:message key="([^"]+)"\/>/g, '$1');
+  let depth = 0, end = incomingDocsJs.indexOf('{', start);
+  do {depth += {'{': 1, '}': -1}[incomingDocsJs[end++]] || 0;} while (depth);
+  return incomingDocsJs.slice(start, end);
 }
 
 function incomingPage(folder) {
@@ -187,22 +188,26 @@ function incomingPage(folder) {
   for (const id of ['demofind', 'MRPNo', 'MRPName', 'autocompletedemo', 'save', 'save-disabled-help', 'providerList', 'provfind', 'autocompleteprov', 'autocomplete_choices']) document.node(id);
   document.getElementById('demofind').value = '-1';
   document.PdfInfoForm = {pdfDir: {value: folder}};
-  const context = vm.createContext({document, selectedDemos: [], alert: text => alerts.push(text),
-    initDemographicAutocomplete: (input, root, fn) => {callbacks.patient = fn;}, initProviderAutocomplete: (input, root, fn) => {callbacks.provider = fn;}});
-  const names = [...incomingDocs.matchAll(/^ +function (\w*(?:MRP|Patient|flagprovider|SaveTooltip))\(/gm)].map(match => match[1]);
+  const context = vm.createContext({
+    document, selectedDemos: [],
+    settings: {contextPath: ''},
+    msgs: {noMrp: 'dms.incomingDocs.noMRP', selectDemographicFirst: 'dms.incomingDocs.selectPatientFirst',
+      saveDisabledHelp: 'dms.incomingDocs.saveDisabledHelp'},
+    alert: text => alerts.push(text),
+    initDemographicAutocomplete: (input, root, fn) => {callbacks.patient = fn;},
+    initProviderAutocomplete: (input, root, fn) => {callbacks.provider = fn;},
+  });
+  const names = [...incomingDocsJs.matchAll(/^ +function (\w*(?:MRP|Patient|flagprovider|SaveTooltip))\(/gm)].map(match => match[1]);
   vm.runInContext(names.map(pageFunction).join('\n'), context);
-  const start = incomingDocs.indexOf('initProviderAutocomplete("#autocompleteprov"');
-  vm.runInContext(incomingDocs.slice(start, incomingDocs.indexOf('</script>', start))
-    .replace(/<%=[^%]*%>/g, '').replace(/<fmt:message key="([^"]+)"\/>/g, '$1'), context);
-  const recentButton = /onclick="(choosePatient\([\s\S]*?\))"\/>/.exec(incomingDocs)[1];
+  const start = incomingDocsJs.indexOf('initProviderAutocomplete("#autocompleteprov"');
+  vm.runInContext(incomingDocsJs.slice(start, incomingDocsJs.indexOf('showPageImg(', start)), context);
+  assert.match(incomingDocs, /data-on-click="documentManager\.incomingDocs\.choosePatient"/);
   return {alerts, field: id => document.getElementById(id).value, flagged: () => flaggedOn(document.getElementById('providerList')),
     search(patient) {callbacks.patient(patient.demographicNo, patient.name, '2000-01-01', 'AC', patient);},
     pickProvider(number) {callbacks.provider(number, 'FAKE', 'Picked');},
     pressMRP() {vm.runInContext('addMRP()', context);},
     recent(patient) {
-      const answers = {valueid: patient.demographicNo, 'demo.getProviderNo()': patient.providerNo, 'mrp == null ? "" : mrp.getFormattedName()': patient.providerName};
-      vm.runInContext(recentButton.replace(/<carlos:encode value='<%= ([\s\S]*?) %>' context="javaScriptAttribute"\/>/g,
-        (tag, expression) => answers[expression] ?? patient.name), context);
+      context.choosePatient(patient.demographicNo, patient.name, patient.providerNo, patient.providerName);
     }};
 }
 
@@ -239,7 +244,7 @@ for (const choose of ['search', 'recent']) {
   });
 }
 
-for (const [host, file] of [['Inbox', 'share/javascript/oscarMDSIndex.js'], ['Pending Docs', 'WEB-INF/jsp/oscarMDS/documentsInQueues.jsp']]) {
+for (const [host, file] of [['Inbox', 'share/javascript/oscarMDSIndex.js'], ['Pending Docs', 'js/mds/documentsInQueues.js']]) {
   test(`${host} document viewer: another patient replaces only the previous patient's MRP`, async () => {
     const document = pageDocument();
     for (const id of ['autocompletedemo7', 'autocomplete_choices7', 'providerList7']) document.node(id);
@@ -250,8 +255,17 @@ for (const [host, file] of [['Inbox', 'share/javascript/oscarMDSIndex.js'], ['Pe
     const context = vm.createContext({document, URLSearchParams, AbortController, console, getCsrfToken: () => 'token',
       $: id => document.getElementById(id), fetch: async () => ({ok: true, json: async () => found})});
     vm.runInContext(read('documentManager/showDocument.js'), context);
-    const source = read(file), start = source.indexOf('function addDocToList('), next = source.indexOf('\n' + (/( *)$/.exec(source.slice(0, start))[1]) + '}', start);
-    vm.runInContext(source.slice(start, next) + '\n}', context);
+    const source = read(file), sliceFn = name => {
+      const fnStart = source.indexOf(`function ${name}(`);
+      if (fnStart < 0) return '';
+      const indent = /( *)$/.exec(source.slice(0, fnStart))[1];
+      const fnEnd = source.indexOf('\n' + indent + '}', fnStart);
+      assert.ok(fnEnd > fnStart, `Closing brace for function ${name} not found in ${file}`);
+      return source.slice(fnStart, fnEnd) + '\n' + indent + '}\n';
+    };
+    const addDocSource = sliceFn('addDocToList');
+    assert.ok(addDocSource, `function addDocToList not found in ${file}`);
+    vm.runInContext(sliceFn('byId') + addDocSource, context);
     vm.runInContext("setupDemoAutoCompletion('7', '/carlos')", context);
     async function choose(patient) {
       found = [{label: patient.name, value: patient.demographicNo, formattedName: patient.name, providerNo: patient.providerNo, provider: patient.providerName}];

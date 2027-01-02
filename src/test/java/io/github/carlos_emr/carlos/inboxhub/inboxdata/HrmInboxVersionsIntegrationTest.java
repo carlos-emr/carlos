@@ -17,11 +17,13 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
+import io.github.carlos_emr.carlos.commn.dao.InboxResultsDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
@@ -29,6 +31,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService;
+import io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxResultsLoader.InboxPage;
 import io.github.carlos_emr.carlos.inboxhub.query.InboxhubQuery;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -45,7 +48,6 @@ import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -55,7 +57,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -163,7 +164,7 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
                     .containsExactly(third, newer, older);
         }
         assertThat(count(PROVIDER, NEW)).isEqualTo(3);
-        LabResultData row = page(PROVIDER, NEW, 1, 1).get(0);
+        LabResultData row = page(PROVIDER, NEW, 1, 1).results().get(0);
         assertThat(row.getSegmentID()).isEqualTo(String.valueOf(third));
         assertThat(row.getDuplicateLabIds()).as("the earlier versions the viewer can open")
                 .containsExactly(second, first);
@@ -186,20 +187,18 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
 
         List<Integer> listed = new ArrayList<>();
         List<Object> onlyHidden = new ArrayList<>();
-        try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS);
-             var struts = mockStatic(ServletActionContext.class)) {
+        try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
             beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             for (int number = 1; number <= 3; number++) {
-                MockHttpServletRequest request = new MockHttpServletRequest();
-                struts.when(ServletActionContext::getRequest).thenReturn(request);
-                page(PROVIDER, NEW, number, 2).forEach(row -> listed.add(Integer.valueOf(row.getSegmentID())));
-                onlyHidden.add(request.getAttribute("inboxPageFiltered"));
+                InboxPage page = page(PROVIDER, NEW, number, 2);
+                page.results().forEach(row -> listed.add(Integer.valueOf(row.getSegmentID())));
+                onlyHidden.add(page.filtered());
             }
         }
 
         assertThat(listed).containsExactly(readable);
         assertThat(onlyHidden).as("only the first page was full of hidden reports; the third is the end")
-                .containsExactly(true, null, null);
+                .containsExactly(true, false, false);
     }
 
     @Test
@@ -240,7 +239,7 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
         route(original, COLLEAGUE, 0);
         route(cancellation, COLLEAGUE, 0);
         route(unlinked, COLLEAGUE, 0);
-        LabResultData row = page(PROVIDER, NEW, 1, 20).get(0);
+        LabResultData row = page(PROVIDER, NEW, 1, 20).results().get(0);
         assertThat(rows(PROVIDER, NEW)).containsExactly(cancellation);
         assertThat(row.getDuplicateLabIds()).as("the original the viewer can open").containsExactly(original);
 
@@ -312,7 +311,7 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
         route(original, PROVIDER, 0);
         route(cancellation, PROVIDER, 0);
 
-        LabResultData row = page(PROVIDER, NEW, 1, 20).get(0);
+        LabResultData row = page(PROVIDER, NEW, 1, 20).results().get(0);
 
         assertThat(rows(PROVIDER, NEW)).containsExactly(cancellation);
         assertThat(row.isReportCancelled()).isTrue();
@@ -334,7 +333,7 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
         route(cancelledEarlier, PROVIDER, 0);
         route(dated, PROVIDER, 0);
 
-        assertThat(page(PROVIDER, NEW, 1, 20)).extracting(row -> row.getLabel().startsWith("(A version was cancelled) "))
+        assertThat(page(PROVIDER, NEW, 1, 20).results()).extracting(row -> row.getLabel().startsWith("(A version was cancelled) "))
                 .as("the dates show that the last report was sent after the cancellation")
                 .containsExactly(false, true, true);
     }
@@ -386,13 +385,13 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
         query.setStartDate(start);
         query.setEndDate(end);
 
-        List<LabResultData> rows = new LabDataController().getLabData(new LoggedInInfo(), query);
+        List<LabResultData> rows = loader().loadPage(new LoggedInInfo(), query).results();
 
         assertThat(rows).extracting(row -> row.getSegmentID() + " " + row.getDateTime())
                 .as("list from %s to %s", start, end).containsExactly(expected);
         assertThat(rows).allSatisfy(row ->
                 assertThat(row.getDateObj()).hasSameTimeAs(Timestamp.valueOf(row.getDateTime())));
-        var counts = new LabDataController().getCategoryData(query);
+        var counts = loader().loadPatients(null, query);
         assertThat(counts.getMatchedHRMCount()).as("count from %s to %s", start, end).isEqualTo(expected.length);
     }
 
@@ -453,7 +452,7 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
     private List<Integer> rows(String provider, String status, int pageSize) {
         List<Integer> ids = new ArrayList<>();
         for (int number = 1; number <= 20; number++) {
-            List<LabResultData> page = page(provider, status, number, pageSize);
+            List<LabResultData> page = page(provider, status, number, pageSize).results();
             if (page.isEmpty()) {
                 return ids;
             }
@@ -462,15 +461,31 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
         throw new AssertionError("The Inbox never reached an empty page");
     }
 
-    private List<LabResultData> page(String provider, String status, int number, int pageSize) {
+    private static InboxResultsLoader loader() {
+        InboxResultsLoader loader = new InboxResultsLoader(SpringUtils.getBean(InboxResultsDao.class),
+                SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(HrmVersionService.class));
+        ReflectionTestUtils.setField(loader, "demographicManager",
+                SpringUtils.getBean(io.github.carlos_emr.carlos.managers.DemographicManager.class));
+        ReflectionTestUtils.setField(loader, "hrmDocumentToProviderDao",
+                SpringUtils.getBean(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao.class));
+        ReflectionTestUtils.setField(loader, "hrmDocumentToDemographicDao",
+                SpringUtils.getBean(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class));
+        ReflectionTestUtils.setField(loader, "hrmDocumentDao",
+                SpringUtils.getBean(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class));
+        ReflectionTestUtils.setField(loader, "inboxDateSearchTypeResolver",
+                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver.class));
+        return loader;
+    }
+
+    private InboxPage page(String provider, String status, int number, int pageSize) {
         InboxhubQuery query = query(provider, status);
         query.setPage(number);
         query.setPageSize(pageSize);
-        return new LabDataController().getLabData(new LoggedInInfo(), query);
+        return loader().loadPage(new LoggedInInfo(), query);
     }
 
     private int count(String provider, String status) {
-        var counts = new LabDataController().getCategoryData(query(provider, status));
+        var counts = loader().loadPatients(null, query(provider, status));
         return counts.getMatchedHRMCount() + counts.getUnmatchedHRMCount();
     }
 

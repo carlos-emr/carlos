@@ -42,12 +42,14 @@ import java.util.List;
 /**
  * Test helper: the documents under {@code src/test/resources/htmlpdf} and the web root they are printed
  * against. A fixture is the HTML a caller hands to the render service; the web root is a temporary
- * directory that holds what the document links to ({@code form/annualStyle.css} and {@code form/print.css},
- * copied from the application so that a change to them is tested too, and any images a test generates).
+ * directory that holds what the document links to ({@code form/annualStyle.css} from the test fixtures
+ * and {@code form/print.css} from the application so that a change to it is tested too, and any images a
+ * test generates).
  */
 public final class HtmlPdfFixtures {
 
     private static final Path APPLICATION_FORM_DIRECTORY = Path.of("src/main/webapp/form");
+    private static final Path ANNUAL_FIXTURE_DIRECTORY = Path.of("src/test/resources/htmlpdf/annual");
 
     private HtmlPdfFixtures() {
     }
@@ -78,9 +80,10 @@ public final class HtmlPdfFixtures {
     public static Path webRoot(Path directory) {
         try {
             Path form = Files.createDirectories(directory.resolve("form"));
-            for (String name : List.of("annualStyle.css", "print.css")) {
-                Files.copy(APPLICATION_FORM_DIRECTORY.resolve(name), form.resolve(name), StandardCopyOption.REPLACE_EXISTING);
-            }
+            Files.copy(ANNUAL_FIXTURE_DIRECTORY.resolve("annualStyle.css"), form.resolve("annualStyle.css"),
+                    StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(APPLICATION_FORM_DIRECTORY.resolve("print.css"), form.resolve("print.css"),
+                    StandardCopyOption.REPLACE_EXISTING);
             return directory.toAbsolutePath().normalize();
         } catch (IOException e) {
             throw new UncheckedIOException(e);

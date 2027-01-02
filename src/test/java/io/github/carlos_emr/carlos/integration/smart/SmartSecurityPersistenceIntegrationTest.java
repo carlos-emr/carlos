@@ -541,10 +541,9 @@ class SmartSecurityPersistenceIntegrationTest {
         assertThat(signingKeyDao.findByKid("FAKE-kid-1").orElseThrow().getRetiredAt()).isEqualTo(T0.plusSeconds(60));
         assertThat(signingKeyDao.findByKid("FAKE-kid-2").orElseThrow().getRetiredAt()).isNull();
 
-        // HIGH-9: Emergency deactivation of primary k2 while retired k1 is STILL active in its grace window
+        // HIGH-9: Withdrawal of primary k2 while retired k1 is STILL active in its grace window
         // MUST NOT resurrect retired k1 as the primary signing key, while k1 remains in findActiveKeys() for JWKS!
-        assertThat(inTx(em1, () -> signingKeyDao.deactivateByKid("FAKE-kid-2", "999998", T0.plusSeconds(90))))
-                .isEqualTo(1);
+        assertThat(inTx(em1, () -> signingKeyDao.withdraw("FAKE-kid-2", "999998", T0.plusSeconds(90)))).isTrue();
         em1.clear();
         assertThat(signingKeyDao.findPrimaryActiveKey()).isEmpty();
         assertThat(signingKeyDao.findActiveKeys()).extracting(SmartSigningKey::getKid).containsExactly("FAKE-kid-1");

@@ -61,6 +61,9 @@ public class AllergyDaoIntegrationTest extends CarlosTestBase {
     @Autowired
     private AllergyDao allergyDao;
 
+    @Autowired
+    private DemographicDao demographicDao;
+
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
@@ -109,6 +112,7 @@ public class AllergyDaoIntegrationTest extends CarlosTestBase {
         entityManager.flush();
         var merged = new AllergyMergedDemographicDaoImpl();
         merged.entityManager = entityManager;
+        merged.setDemographicDao(demographicDao);
         assertThat(merged.findAllergies(DEMO_1)).containsExactly(severe, mild, archived);
         assertThat(merged.findActiveAllergies(DEMO_1)).containsExactly(severe, mild);
     }
@@ -122,6 +126,7 @@ public class AllergyDaoIntegrationTest extends CarlosTestBase {
         entityManager.flush();
         var merged = new AllergyMergedDemographicDaoImpl();
         merged.entityManager = entityManager;
+        merged.setDemographicDao(demographicDao);
         assertThat(merged.findByDemographicIdUpdatedAfterDate(DEMO_1, new Date(0)))
                 .containsExactlyInAnyOrder(first, second);
     }
@@ -349,6 +354,22 @@ public class AllergyDaoIntegrationTest extends CarlosTestBase {
         @DisplayName("should archive nothing for an id that does not exist")
         void shouldReturnZero_whenAllergyDoesNotExist() {
             assertThat(allergyDao.archiveIfActive(Integer.MAX_VALUE, DEMO_1)).isZero();
+        }
+
+        @Test
+        @Tag("update")
+        @DisplayName("should put an archived allergy of the patient back once and leave its text alone")
+        void shouldActivateOnce_whenTheAllergyIsArchived() {
+            Allergy allergy = createAllergy(DEMO_1, true);
+            String description = allergy.getDescription();
+
+            assertThat(allergyDao.activateIfArchived(allergy.getId(), DEMO_2)).isZero();
+            assertThat(allergyDao.activateIfArchived(allergy.getId(), DEMO_1)).isEqualTo(1);
+            assertThat(allergyDao.activateIfArchived(allergy.getId(), DEMO_1)).isZero();
+
+            Allergy reloaded = reload(allergy.getId());
+            assertThat(reloaded.getArchived()).isFalse();
+            assertThat(reloaded.getDescription()).isEqualTo(description);
         }
     }
 

@@ -34,7 +34,6 @@ $(document).ready(function () {
         var url = "/web/dashboard/display/DrilldownDisplay";
         var data = new Object();
         data.indicatorTemplateId = (this.id).split("_")[1];
-        data.method = (this.id).split("_")[0];
 
         sendData(url, data, null);
     });
@@ -44,16 +43,7 @@ $(document).ready(function () {
         var url = "/web/dashboard/display/DrilldownDisplay";
         var data = new Object();
         data.indicatorTemplateId = (this.id).split("_")[1];
-        data.method = "getDrilldown";
 
-        sendData(url, data, null);
-    });
-
-    // get the dashboard manager page
-    $(".dashboardManagerBtn").on('click', function (event) {
-        event.preventDefault();
-        var url = "/web/dashboard/admin/DashboardManager";
-        var data = "dashboardId=" + this.id;
         sendData(url, data, null);
     });
 
@@ -63,14 +53,12 @@ $(document).ready(function () {
         var url = "/web/dashboard/display/DashboardDisplay";
         var data = new Object();
         data.dashboardId = (this.id).split("_")[1];
-        data.method = (this.id).split("_")[0];
 
         sendData(url, data, null);
     });
 
     $(".indicatorWrapper").each(function () {
         var data = new Object();
-        data.method = "getIndicator";
         data.indicatorId = this.id.split("_")[1];
 
         sendData("/web/dashboard/display/DisplayIndicator", data, this.id.split("_")[0]);
@@ -217,6 +205,13 @@ function findCsrfToken() {
     return single?.value || '';
 }
 
+function getCtx() {
+    if (typeof ctx === 'string') {
+        return ctx;
+    }
+    return document.body?.dataset?.contextPath || '';
+}
+
 function resolveCsrfToken() {
     var existing = findCsrfToken();
     if (existing) {
@@ -235,7 +230,7 @@ function resolveCsrfToken() {
             if (typeof fetchCsrfToken !== 'function') {
                 throw new Error('CSRF token unavailable');
             }
-            return fetchCsrfToken(ctx);
+            return fetchCsrfToken(getCtx());
         })
         .then(function (resolved) {
             var token = (typeof resolved === 'string' && resolved) ? resolved : findCsrfToken();
@@ -257,7 +252,7 @@ function sendData(path, param, target) {
     if (target === "indicatorId") {
         // AJAX load for indicator panels — sanitize HTML before DOM insertion
         $.ajax({
-            url: dashboardProviderUrl(ctx + path),
+            url: dashboardProviderUrl(getCtx() + path),
             type: 'POST',
             data: param,
             dataType: 'html',
@@ -283,7 +278,7 @@ function sendData(path, param, target) {
             }
             var form = document.createElement('form');
             form.method = 'POST';
-            form.action = dashboardProviderUrl(ctx + path);
+            form.action = dashboardProviderUrl(getCtx() + path);
             if (typeof param === 'string') {
                 param.split('&').forEach(function(pair) {
                     var parts = pair.split('=', 2);

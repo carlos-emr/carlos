@@ -56,6 +56,8 @@ import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 @Tag("unit")
@@ -452,7 +454,8 @@ class RptByExampleDataUnitTest {
     void shouldNotUseApplicationAccount_whenReportingAccountIsNotConfigured() {
         try (MockedStatic<LegacyJdbcQuery> legacy = mockStatic(LegacyJdbcQuery.class,
                 org.mockito.Mockito.CALLS_REAL_METHODS)) {
-            assertThatThrownBy(() -> new RptByExampleData().execute(
+            assertThatThrownBy(() -> new RptByExampleData(mock(LoggedInInfo.class), mock(SecurityInfoManager.class),
+                    mock(ReportCohortAccessResolver.class)).execute(
                     "select demographic_no from demographic", properties, "999998"))
                     .isInstanceOf(ReportingAccountUnavailableException.class);
 

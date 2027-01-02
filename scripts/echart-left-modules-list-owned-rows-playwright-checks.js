@@ -124,7 +124,7 @@ async function steps(s, { second, subject, docDescription, messageId, documentNo
     h.assert(await row.getAttribute('title') === `${docDescription}${documentDate}`, 'The document row has the wrong full title');
     // (The red "not reviewed" colour is only applied with the inbox flag on, so it is not asserted.)
     // The row opens the viewer (ViewShowDocument, segmentID = the document number); the other
-    // branches of EctDisplayDocs2Action name it doc_no, or the file (inbox manager on).
+    // branches of EctDisplayDocsController name it doc_no, or the file (inbox manager on).
     const onclick = await row.getAttribute('onclick') || '';
     h.assert(/ViewShowDocument\?[^']*\bsegmentID=(\d+)/.exec(onclick)?.[1] === documentNo || onclick.includes(`doc_no=${documentNo}`)
       || onclick.includes(`name=${marker}.pdf`),

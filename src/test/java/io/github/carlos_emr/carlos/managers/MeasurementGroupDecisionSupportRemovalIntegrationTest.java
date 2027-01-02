@@ -58,7 +58,9 @@ class MeasurementGroupDecisionSupportRemovalIntegrationTest extends CarlosTestBa
         persist("mgroup.ds.html.14", "<p>overlapping save</p>");
         persist("mgroup.ds.html.15", "<p>another group</p>");
 
-        new MeasurementManagerImpl().removeMeasurementGroupDS("mgroup.ds.html.14");
+        MeasurementManagerImpl manager = new MeasurementManagerImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(manager, "propertyDao", propertyDao);
+        manager.removeMeasurementGroupDS("mgroup.ds.html.14");
         entityManager.flush();
         entityManager.clear();
 
@@ -73,7 +75,9 @@ class MeasurementGroupDecisionSupportRemovalIntegrationTest extends CarlosTestBa
     void shouldDoNothing_whenTheKeyHasNoRows() {
         persist("mgroup.ds.html.15", "<p>another group</p>");
 
-        new MeasurementManagerImpl().removeMeasurementGroupDS("mgroup.ds.html.14");
+        MeasurementManagerImpl manager = new MeasurementManagerImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(manager, "propertyDao", propertyDao);
+        manager.removeMeasurementGroupDS("mgroup.ds.html.14");
         entityManager.flush();
 
         assertThat(propertyDao.findByName("mgroup.ds.html.15")).hasSize(1);

@@ -492,7 +492,11 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
         try (var ctx = new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
             FixedJasperReportDao dao = mock(FixedJasperReportDao.class);
             ctx.getBeanFactory().registerSingleton("fixedJasperReportDao", dao);
-            ctx.register(FixedDaySheetReportService.class);
+            ctx.getBeanFactory().registerSingleton("securityInfoManager", securityInfoManager);
+            ctx.getBeanFactory().registerSingleton("providerDataDao", providerDataDao);
+            ctx.getBeanFactory().registerSingleton("demographicDao", demographicDao);
+            ctx.getBeanFactory().registerSingleton("siteDao", siteDao);
+            ctx.register(ReportCohortAccessResolver.class, FixedDaySheetReportService.class);
             ctx.refresh();
             assertThat(ctx.getBean(FixedDaySheetReportService.class)).isNotNull();
         }
@@ -547,9 +551,8 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
             ReportCohortAccessResolver resolver = org.mockito.Mockito.spy(new ReportCohortAccessResolver(
                     securityInfoManager, providerDataDao, demographicDao, siteDao, () -> false));
 
-            RptByExampleData data = new RptByExampleData(props -> DriverManager.getConnection(url, "sa", ""));
-            data.setLoggedInInfo(loggedInInfo);
-            data.setCohortAccessResolver(resolver);
+            RptByExampleData data = new RptByExampleData(props -> DriverManager.getConnection(url, "sa", ""),
+                    loggedInInfo, securityInfoManager, resolver);
 
             Properties props = new Properties();
             props.setProperty("db_name", "testdb");
@@ -620,9 +623,8 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
             when(snapshot.isAllowedAccessToPatientRecord(102)).thenReturn(false);
 
             var resolver = new ReportCohortAccessResolver(securityInfoManager, providerDataDao, demographicDao, siteDao, () -> false);
-            var data = new RptByExampleData(props -> DriverManager.getConnection(url, "sa", ""));
-            data.setLoggedInInfo(loggedInInfo);
-            data.setCohortAccessResolver(resolver);
+            var data = new RptByExampleData(props -> DriverManager.getConnection(url, "sa", ""),
+                    loggedInInfo, securityInfoManager, resolver);
             var properties = new Properties();
             properties.setProperty("db_name", "testdb");
 
@@ -655,9 +657,8 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
 
             ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
                     securityInfoManager, providerDataDao, demographicDao, siteDao, () -> true);
-            RptByExampleData data = new RptByExampleData(props -> DriverManager.getConnection(url, "sa", ""));
-            data.setLoggedInInfo(loggedInInfo);
-            data.setCohortAccessResolver(resolver);
+            RptByExampleData data = new RptByExampleData(props -> DriverManager.getConnection(url, "sa", ""),
+                    loggedInInfo, securityInfoManager, resolver);
 
             Properties props = new Properties();
             props.setProperty("db_name", "testdb");
@@ -708,11 +709,11 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
         return demographic;
     }
 
-    private static FixedDaySheetReportService createDaySheetService(
+    private FixedDaySheetReportService createDaySheetService(
             FixedJasperReportDao dao, ReportCohortAccessResolver resolver) throws Exception {
         var ctor = FixedDaySheetReportService.class.getDeclaredConstructor(
-                FixedJasperReportDao.class, ReportCohortAccessResolver.class);
+                FixedJasperReportDao.class, SecurityInfoManager.class, ReportCohortAccessResolver.class);
         ctor.setAccessible(true);
-        return ctor.newInstance(dao, resolver);
+        return ctor.newInstance(dao, securityInfoManager, resolver);
     }
 }

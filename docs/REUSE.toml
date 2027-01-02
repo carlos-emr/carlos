@@ -99,11 +99,9 @@ path = [
   "soap-*.md",
   "specs/SplitDocument2Action_java.md",
   "spreadsheet-exports.md",
-  "spring-method-security-poc.md",
   "startup-encryption-key.md",
   "static-analysis-workflows.md",
   "stored-times-of-day.md",
-  "struts-web-endpoints.md",
   "superpowers/**/*.md",
   "test/endpoint-*.md",
   "test/hibernate-mariadb-regressions.md",
@@ -148,6 +146,7 @@ path = [
   "unused-*.md",
   "upgrade-2026.08-java-api.md",
   "waf-standards-alignment.md",
+  "web-pages.md",
   "wiki-api-coverage-plan.md",
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
@@ -300,3 +299,30 @@ path = [
 ]
 SPDX-FileCopyrightText = "2026 Magenta Health"
 SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# The working papers of the change from Struts to Spring MVC. The Markdown files there stay covered by the CC-BY-4.0
+# superpowers/**/*.md entry above. The archives hold drafts and patches with code of GPL files; the tables are new work.
+[[annotations]]
+path = [
+  "superpowers/handoff/2026-12-29-spring-mvc-migration/resume.tar.xz",
+  "superpowers/handoff/2026-12-29-spring-mvc-migration/work.tar.xz",
+]
+SPDX-FileCopyrightText = [
+  "2001-2002 Department of Family Medicine, McMaster University",
+  "2005-2012 Centre for Research on Inner City Health, St. Michael's Hospital, Toronto",
+  "2006 OSCARservice, OpenSoft System",
+  "2012 Centre de Medecine Integree",
+  "2013-2015 Department of Computer Science, University of Victoria",
+  "2014-2015 KAI Innovations Inc.",
+  "2023-2025 Magenta Health",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = [
+  "superpowers/handoff/2026-12-29-spring-mvc-migration/apply-order.txt",
+  "superpowers/handoff/2026-12-29-spring-mvc-migration/tables/**",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"

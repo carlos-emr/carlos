@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.commn.dao.OscarCommLocationsDao;
 import io.github.carlos_emr.carlos.commn.model.Groups;
 import io.github.carlos_emr.carlos.commn.model.OscarCommLocations;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
@@ -67,12 +66,28 @@ import io.github.carlos_emr.carlos.messenger.docxfer.util.MsgCommxml;
  * 
  * @version 1.0
  * @since 2002
- * @see MsgAddressBook
  * @see Groups
  * @see GroupMembersDao
  */
 public class MsgAddressBookMaker {
-    private OscarCommLocationsDao oscarCommLocationsDao = SpringUtils.getBean(OscarCommLocationsDao.class);
+    private final OscarCommLocationsDao oscarCommLocationsDao;
+    private final GroupsDao groupsDao;
+    private final GroupMembersDao groupMembersDao;
+
+    /**
+     * Creates an address book builder backed by the messaging location and group DAOs.
+     *
+     * @param oscarCommLocationsDao OscarCommLocationsDao used to read and update active communication locations
+     * @param groupsDao GroupsDao used to traverse the group hierarchy
+     * @param groupMembersDao GroupMembersDao used to load provider members for each group
+     */
+    public MsgAddressBookMaker(OscarCommLocationsDao oscarCommLocationsDao,
+                               GroupsDao groupsDao,
+                               GroupMembersDao groupMembersDao) {
+        this.oscarCommLocationsDao = oscarCommLocationsDao;
+        this.groupsDao = groupsDao;
+        this.groupMembersDao = groupMembersDao;
+    }
 
 
     /**
@@ -140,8 +155,7 @@ public class MsgAddressBookMaker {
         }
 
         // Recursively add all child groups
-        GroupsDao dao = SpringUtils.getBean(GroupsDao.class);
-        for (Groups g : dao.findByParentId(groupId)) {
+        for (Groups g : groupsDao.findByParentId(groupId)) {
             Element subGrp = getChildren(doc, g.getId(), g.getGroupDesc());
 
             // Only add non-empty subgroups
@@ -151,9 +165,8 @@ public class MsgAddressBookMaker {
         }
 
         // Add all provider members of this group
-        GroupMembersDao gDao = SpringUtils.getBean(GroupMembersDao.class);
         Set<String> recipients = new HashSet<>();
-        for (Object[] g : gDao.findMembersByGroupId(groupId)) {
+        for (Object[] g : groupMembersDao.findMembersByGroupId(groupId)) {
             Provider p = (Provider) g[1];
             String providerNo = p.getProviderNo();
             if (providerNo == null || providerNo.isEmpty() || providerNo.startsWith("-")

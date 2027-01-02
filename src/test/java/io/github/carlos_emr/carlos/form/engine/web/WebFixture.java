@@ -50,8 +50,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -196,7 +194,7 @@ final class WebFixture {
         };
     }
 
-    /** One request to an action, with its response. */
+    /** One request to a controller, with its response. */
     static final class Exchange {
         final MockHttpServletRequest request;
         final MockHttpServletResponse response = new MockHttpServletResponse();
@@ -208,9 +206,6 @@ final class WebFixture {
             var session = new MockHttpSession();
             LoggedInInfo.setLoggedInInfoIntoSession(session, USER);
             request.setSession(session);
-            ActionContext.of().bind();
-            ServletActionContext.setRequest(request);
-            ServletActionContext.setResponse(response);
         }
 
         static Exchange get(String path, String... parameters) {

@@ -28,96 +28,25 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<!DOCTYPE html>
-
-
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-
-
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    Provider provider = loggedInInfo.getLoggedInProvider();
-%>
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <meta charset="UTF-8">
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title>Flowsheet Editor</title>
-        <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-        <script src="<%=request.getContextPath() %>/js/global.js"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-        <script src="<%=request.getContextPath() %>/share/javascript/Oscar.js"></script>
-
-
-        <%
-            String flowsheetId = request.getParameter("flowsheetId");
-            String measurementType = request.getParameter("measurementType");
-        %>
-        <script>
-            document.addEventListener('DOMContentLoaded', function () {
-                loadIndicators();
-            });
-
-            function loadIndicators() {
-                <c:set var="__enc_1"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=getIndicators&flowsheetId=<carlos:encode value='${__enc_1}' context="javaScript"/>", {},
-                    function (xml) {
-                        var arr = new Array();
-                        if (xml.indicators instanceof Array) {
-                            arr = xml.indicators;
-                        } else {
-                            arr[0] = xml.indicators;
-                        }
-
-                        for (var i = 0; i < arr.length; i++) {
-                            $('#indicator').append($('<option>', {
-                                value: arr[i].key,
-                                text: arr[i].key
-                            }));
-                        }
-
-                    });
-            }
-
-
-            function saveItem() {
-                jQuery.post('<%=request.getContextPath()%>/admin/Flowsheet?method=saveFlowsheetItemTarget',
-                    jQuery('#theForm').serialize(),
-                    function (data) {
-                                                <c:set var="__enc_2"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
-                        <c:set var="__enc_3"><carlos:encode value='<%= measurementType %>' context="uriComponent"/></c:set>
-location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetItemEditor?flowsheetId=<carlos:encode value='${__enc_2}' context="javaScript"/>&measurementType=<carlos:encode value='${__enc_3}' context="javaScript"/>';
-                    }).fail(function () {
-                        document.getElementById('rule-save-error').hidden = false;
-                    });
-            }
-
-        </script>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+        <carlos:script src="/share/javascript/Oscar.js" defer="defer"/>
+        <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/encounter/flowsheet/carlosFlowsheetAddTarget.js" defer="defer"/>
     </head>
 
     <!--
@@ -126,13 +55,14 @@ location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/admin
     <condition type="isMale" value="true" />
     </rule>
     -->
-    <body>
+    <body data-start="encounter.flowsheetAddTarget" data-settings="${carlos:forJsonAttribute(page.settings())}">
     <h2>Flowsheet Target Editor</h2>
     <br/>
     <p id="rule-save-error" role="alert" hidden><fmt:message key="flowsheet.ruleSaveError"/></p>
     <form name="theForm" id="theForm">
-        <input type="hidden" name="flowsheetId" value="<carlos:encode value='<%= flowsheetId %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="measurementType" value="<carlos:encode value='<%= measurementType %>' context="htmlAttribute"/>"/>
+        <input type="hidden" name="flowsheetId" value="${carlos:forHtmlAttribute(page.flowsheetId())}"/>
+        <input type="hidden" name="kind" value="${carlos:forHtmlAttribute(page.kind())}"/>
+        <input type="hidden" name="measurementType" value="${carlos:forHtmlAttribute(page.measurementType())}"/>
 
         <table style="width:20%">
             <tr>
@@ -164,7 +94,7 @@ location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/admin
             </tr>
             <tr>
                 <td colspan="2">
-                    <input type="button" value="Save" class="btn btn-primary" onClick="saveItem()"/>
+                    <input type="button" value="Save" class="btn btn-primary" data-on-click="encounter.flowsheetAddTarget.save"/>
                 </td>
             </tr>
         </table>

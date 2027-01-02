@@ -51,7 +51,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DxRegistedPTInfo;
 import io.github.carlos_emr.carlos.commn.model.Dxresearch;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
 import io.github.carlos_emr.carlos.dxresearch.bean.dxCodeSearchBean;
@@ -118,13 +118,41 @@ public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements Dx
     }
     private static final Logger logger = MiscUtils.getLogger();
 
+    private DemographicDao demographicDao;
+    private QuickListDao quickListDao;
+    private CodeSystemDaoResolver codeSystemDaoResolver;
+
     public DxresearchDAOImpl() {
         super(Dxresearch.class);
+    }
+
+    @Autowired(required = false)
+    public void setDemographicDao(DemographicDao demographicDao) {
+        this.demographicDao = demographicDao;
+    }
+
+    @Autowired(required = false)
+    public void setQuickListDao(QuickListDao quickListDao) {
+        this.quickListDao = quickListDao;
+    }
+
+    @Autowired(required = false)
+    public void setCodeSystemDaos(Icd9Dao icd9Dao, Icd10Dao icd10Dao, IchppccodeDao ichppccodeDao,
+                                  DiagnosticCodeDao diagnosticCodeDao, SnomedCoreDao snomedCoreDao) {
+        this.codeSystemDaoResolver = new CodeSystemDaoResolver(
+                icd9Dao, icd10Dao, ichppccodeDao, diagnosticCodeDao, snomedCoreDao);
+    }
+
+    void setCodeSystemDaoResolver(CodeSystemDaoResolver codeSystemDaoResolver) {
+        this.codeSystemDaoResolver = codeSystemDaoResolver;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public List<DxRegistedPTInfo> getPatientRegisted(List<Dxresearch> dList, List<String> doctorList) {
+        if (demographicDao == null) {
+            throw new IllegalStateException("DemographicDao is required for getPatientRegisted");
+        }
 
         List<DxRegistedPTInfo> rList = new ArrayList<DxRegistedPTInfo>();
         SimpleDateFormat startDateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
@@ -137,7 +165,6 @@ public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements Dx
             Dxresearch dxres = i.next();
             Integer demographicNo = dxres.getDemographicNo();
 
-            DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
             Demographic demo = demographicDao.getClientByDemographicNo(demographicNo);
 
             if (demo != null) {
@@ -346,9 +373,12 @@ public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements Dx
     }
 
     public List<dxCodeSearchBean> getQuickListItems(String quickListName) {
+        if (quickListDao == null) {
+            throw new IllegalStateException("QuickListDao is required");
+        }
 
         List<dxCodeSearchBean> listItems = new ArrayList<dxCodeSearchBean>();
-        listItems.addAll(new dxQuickListItemsHandler(quickListName).getDxQuickListItemsVector());
+        listItems.addAll(new dxQuickListItemsHandler(quickListDao, quickListName).getDxQuickListItemsVector());
         return listItems;
     }
 
@@ -550,6 +580,16 @@ public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements Dx
         return query.getResultList();
     }
 
+    @Override
+    public Dxresearch findForUpdate(Integer id) {
+        Dxresearch entry = entityManager.find(Dxresearch.class, id);
+        if (entry != null) {
+            // Under REPEATABLE READ a plain read answers from the first read of the transaction. This one does not.
+            entityManager.refresh(entry, LockModeType.PESSIMISTIC_WRITE);
+        }
+        return entry;
+    }
+
     public List<Object[]> getDataForInrReport(Date fromDate, Date toDate) {
         String sql = "SELECT d, m, dx FROM Demographic d, Measurement m, Dxresearch dx WHERE m.demographicId = dx.demographicNo AND dx.status != 'D' AND dx.codingSystem = 'icd9' AND (dx.dxresearchCode = '42731' OR dx.dxresearchCode = 'V5861' OR dx.dxresearchCode = 'V1251') AND m.demographicId = d.demographicNo AND m.type = 'INR' AND m.dateObserved >= ?1 AND m.dateObserved <= ?2 ORDER BY d.lastName, d.firstName, m.dateObserved";
         Query q = entityManager.createQuery(sql);
@@ -655,11 +695,13 @@ public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements Dx
     }
 
     public String getDescription(String codingSystem, String code) {
+        if (codeSystemDaoResolver == null) {
+            return null;
+        }
         String description = null;
         try {
             Class<?> daoClass = AbstractCodeSystemDao.getDaoName(AbstractCodeSystemDaoImpl.codingSystem.valueOf(codingSystem));
-            @SuppressWarnings("unchecked")
-            AbstractCodeSystemDao<AbstractCodeSystemModel<?>> csDao = (AbstractCodeSystemDao<AbstractCodeSystemModel<?>>) SpringUtils.getBean(daoClass);
+            AbstractCodeSystemDao<AbstractCodeSystemModel<?>> csDao = codeSystemDaoResolver.resolve(daoClass);
 
             if (code != null && !code.isEmpty()) {
                 AbstractCodeSystemModel<?> codingSystemEntity = csDao.findByCode(code);

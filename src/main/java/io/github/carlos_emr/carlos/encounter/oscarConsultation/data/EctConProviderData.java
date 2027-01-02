@@ -31,18 +31,24 @@ package io.github.carlos_emr.carlos.encounter.oscarConsultation.data;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 public class EctConProviderData {
 
-    public EctConProviderData() {
+    private final ProviderDao providerDao;
+
+    /**
+     * Creates a consultation provider reader backed by the supplied DAO.
+     *
+     * @param providerDao ProviderDao used to look up provider team assignments
+     */
+    public EctConProviderData(ProviderDao providerDao) {
+        this.providerDao = providerDao;
     }
 
     public String getTeam(String proNo) {
         String team = null;
 
-        ProviderDao dao = SpringUtils.getBean(ProviderDao.class);
-        Provider provider = dao.getProvider(proNo);
+        Provider provider = providerDao.getProvider(proNo);
 
         if (provider != null) {
             team = provider.getTeam();

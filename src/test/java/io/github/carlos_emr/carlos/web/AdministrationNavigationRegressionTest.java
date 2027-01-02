@@ -22,22 +22,36 @@
  */
 package io.github.carlos_emr.carlos.web;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.admin.web.AdminMenuViewModel;
+import io.github.carlos_emr.carlos.admin.web.AdminMenuViewModelAssembler;
+import io.github.carlos_emr.carlos.admin.web.AdministrationIndexViewModel;
+import io.github.carlos_emr.carlos.admin.web.AdministrationIndexViewModelAssembler;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.regex.Matcher;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Regression coverage for Administration navigation entries that should not be
@@ -48,6 +62,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Administration navigation regression tests")
 @Tag("unit")
 @Tag("admin")
+@ResourceLock("io.github.carlos_emr.CarlosProperties")
 class AdministrationNavigationRegressionTest {
 
     private static final Path LEFT_NAV = Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf");
@@ -72,11 +87,18 @@ class AdministrationNavigationRegressionTest {
     void shouldRequireBillingWritePrivilege_forOntarioBillingAdminLinks() throws IOException {
         for (Path navFile : ADMIN_NAV_FILES) {
             String jsp = Files.readString(navFile);
+            String regionGuard = navFile.equals(LEFT_NAV) ? "${page.billRegionOn}" : "${page.onBilling}";
 
             for (String link : ADMIN_BILLING_WRITE_LINKS) {
-                assertLinkGuardedBy(jsp, link, "_admin.billing", "w");
+                assertLinkInsideCondition(jsp, link, regionGuard, "${page.canWriteAdminBilling}");
             }
         }
+        assertThat(assembleLeftNav(rightsWith("_admin.billing:w")).canWriteAdminBilling()).isTrue();
+        assertThat(assembleLeftNav(rightsWith("_admin.billing:r")).canWriteAdminBilling()).isFalse();
+        assertThat(assembleLeftNav(rightsWith("_admin:w")).canWriteAdminBilling()).isFalse();
+        assertThat(assembleAdminMenu(rightsWith("_admin.billing:w")).canWriteAdminBilling()).isTrue();
+        assertThat(assembleAdminMenu(rightsWith("_admin.billing:r")).canWriteAdminBilling()).isFalse();
+        assertThat(assembleAdminMenu(rightsWith("_admin:w")).canWriteAdminBilling()).isFalse();
     }
 
     @Test
@@ -90,11 +112,29 @@ class AdministrationNavigationRegressionTest {
     }
 
     @Test
+    @DisplayName("Administration navigation should link only to the MCEDT Mailbox route")
+    void shouldLinkOnlyMcedtMailbox_inAdministrationNavigation() throws IOException {
+        for (Path navFile : ADMIN_NAV_FILES) {
+            assertThat(Files.readString(navFile))
+                    .as("%s must link to /mcedt/kaimcedt without the retired /mcedt/mcedt toggle", navFile)
+                    .contains("/mcedt/kaimcedt")
+                    .doesNotContain("/mcedt/mcedt")
+                    .doesNotContain("mcedtMailboxEnabled");
+        }
+    }
+
+    @Test
     @DisplayName("Lab forwarding link should require lab write privilege")
     void shouldRequireLabWritePrivilege_forLabForwardingLink() throws IOException {
         for (Path navFile : ADMIN_NAV_FILES) {
-            assertLinkGuardedBy(Files.readString(navFile), "/admin/labForwardingRules", "_lab", "w");
+            assertLinkInsideCondition(Files.readString(navFile), "/admin/labForwardingRules", "${page.canWriteLab}");
         }
+        assertThat(assembleLeftNav(rightsWith("_lab:w")).canWriteLab()).isTrue();
+        assertThat(assembleLeftNav(rightsWith("_lab:r")).canWriteLab()).isFalse();
+        assertThat(assembleLeftNav(rightsWith("_admin:w")).canWriteLab()).isFalse();
+        assertThat(assembleAdminMenu(rightsWith("_lab:w")).canWriteLab()).isTrue();
+        assertThat(assembleAdminMenu(rightsWith("_lab:r")).canWriteLab()).isFalse();
+        assertThat(assembleAdminMenu(rightsWith("_admin:w")).canWriteLab()).isFalse();
     }
 
     @Test
@@ -102,35 +142,65 @@ class AdministrationNavigationRegressionTest {
     void shouldGuardBothExportLinks_withTheCdsExportPageCheck() throws IOException {
         for (Path navFile : ADMIN_NAV_FILES) {
             String jsp = Files.readString(navFile);
+            String sectionGuard = navFile.equals(LEFT_NAV)
+                    ? "${page.canSeeDataManagement}"
+                    : "${page.showDataManagement}";
             assertThat(jsp).as(navFile.toString()).doesNotContain("/demographic/DemographicExport", "/demographic/eRourkeExport");
-            int guard = jsp.indexOf("<% if (CdsExportWebService.mayOpen(");
+            String openTag = "<c:if test=\"${page.canOpenCdsExport}\">";
+            int guard = jsp.indexOf(openTag);
             assertThat(guard).as("The export links require the same rights as their destinations").isNotNegative();
-            int end = jsp.indexOf("<% } %>", guard);
+            int end = findMatchingCIfClose(jsp, guard + openTag.length());
             assertThat(end).isGreaterThan(guard);
             for (String link : List.of("/form/cdsExport", "/form/exportForms")) {
                 assertThat(jsp).as(navFile.toString()).containsOnlyOnce(link);
-                assertLinkGuardedBy(jsp, link, "_admin,_admin.backup", "r");
+                assertLinkInsideCondition(jsp, link, sectionGuard, "${page.canOpenCdsExport}");
                 assertThat(jsp.substring(guard, end)).contains(link);
             }
         }
+        assertThat(assembleLeftNav(rightsWith("_admin:r")).canSeeDataManagement()).isTrue();
+        assertThat(assembleLeftNav(rightsWith("_admin.backup:r")).canSeeDataManagement()).isTrue();
+        assertThat(assembleLeftNav(rightsWith()).canSeeDataManagement()).isFalse();
+        assertThat(assembleLeftNav(rightsWith("_admin:r")).canOpenCdsExport()).isFalse();
+        assertThat(assembleLeftNav(rightsWith("_demographic:r", "_admin:r")).canOpenCdsExport()).isFalse();
+        assertThat(assembleLeftNav(rightsWith("_admin:w")).canOpenCdsExport()).isFalse();
+        assertThat(assembleLeftNav(rightsWith("_demographic:r", "_admin:w")).canOpenCdsExport()).isTrue();
+        assertThat(assembleLeftNav(rightsWith("_demographic:r", "_cds_export:w")).canOpenCdsExport()).isTrue();
+
+        assertThat(assembleAdminMenu(rightsWith("_admin:r")).showDataManagement()).isTrue();
+        assertThat(assembleAdminMenu(rightsWith("_admin.backup:r")).showDataManagement()).isTrue();
+        assertThat(assembleAdminMenu(rightsWith()).showDataManagement()).isFalse();
+        assertThat(assembleAdminMenu(rightsWith("_admin:r")).canOpenCdsExport()).isFalse();
+        assertThat(assembleAdminMenu(rightsWith("_demographic:r", "_admin:r")).canOpenCdsExport()).isFalse();
+        assertThat(assembleAdminMenu(rightsWith("_admin:w")).canOpenCdsExport()).isFalse();
+        assertThat(assembleAdminMenu(rightsWith("_demographic:r", "_admin:w")).canOpenCdsExport()).isTrue();
+        assertThat(assembleAdminMenu(rightsWith("_demographic:r", "_cds_export:w")).canOpenCdsExport()).isTrue();
     }
 
     @Test
     @DisplayName("Both chart toolbars open only the authorized CDS page and preselect via a fragment")
     void shouldOfferOnlyCds_forChartExports() throws IOException {
+        var assembler = Path.of("src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil",
+                "MasterRecordViewModelAssembler.java");
+        assertThat(Files.readString(assembler))
+                .containsOnlyOnce("CdsExportWebService.maySubmitFromChart(login, access, exports::submissionEnabled)");
+        String link = "${pageContext.request.contextPath}/form/cdsExport#patient="
+                + "${carlos:forUriComponent(editPage.demographicNo)}";
+        String button = "data-url=\"${carlos:forHtmlAttribute(cdsExportUrl)}\"";
         for (String name : List.of("edit.jsp", "edit-form-clinical.jsp")) {
             String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/demographic", name));
-            String link = "/form/cdsExport#patient=<%=SafeEncode.forUriComponent(demographic.getDemographicNo().toString())%>";
-            assertThat(jsp).as(name).containsOnlyOnce(link).doesNotContain("/demographic/DemographicExport", "/demographic/eRourkeExport");
-            int start = jsp.indexOf("CdsExportWebService.maySubmitFromChart(");
+            assertThat(jsp).as(name).containsOnlyOnce(link).containsOnlyOnce(button)
+                    .doesNotContain("/demographic/DemographicExport", "/demographic/eRourkeExport");
+            int start = jsp.indexOf("<c:if test=\"${requestScope.masterRecord.cdsExportVisible}\">");
             assertThat(start).as(name).isNotNegative();
-            assertThat(jsp.substring(start, jsp.indexOf("<% } %>", start))).contains(".submissionEnabled()", link);
+            int end = jsp.indexOf("</c:if>", start);
+            assertThat(end).as(name).isGreaterThan(start);
+            assertThat(jsp.substring(start, end)).as(name).containsSubsequence("var=\"cdsExportUrl\"", link, button);
         }
     }
 
     @Test
-    @DisplayName("Group preference link should use mapped Struts route")
-    void shouldUseMappedStrutsRoute_forGroupPreferenceLink() throws IOException {
+    @DisplayName("Group preference link should use an existing address")
+    void shouldUseExistingAddress_forGroupPreferenceLink() throws IOException {
         for (Path navFile : ADMIN_NAV_FILES) {
             String jsp = Files.readString(navFile);
 
@@ -140,19 +210,25 @@ class AdministrationNavigationRegressionTest {
                     .contains("/admin/GroupPreference");
         }
 
-        assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-scheduling.xml")))
-                .contains("name=\"admin/GroupPreference\"");
+        assertThat(PageRoutes.has("/admin/GroupPreference")).isTrue();
     }
 
     @Test
     @DisplayName("Group preference link should be offered only to the _admin writers its action admits")
     void shouldOfferGroupPreferenceLink_onlyToAdminWriters() throws IOException {
-        for (Path navFile : ADMIN_NAV_FILES) {
-            assertLinkGuardedBy(Files.readString(navFile), "/admin/GroupPreference", "_admin", "w");
-        }
-        assertThat(Files.readString(Path.of(
-                "src/main/java/io/github/carlos_emr/carlos/commn/web/GroupPreference2Action.java")))
-                .contains("hasPrivilege(loggedInInfo, \"_admin\", \"w\", null)");
+        assertLinkInsideCondition(Files.readString(LEFT_NAV), "/admin/GroupPreference",
+                "${page.billRegionOn and page.canWriteAdmin}");
+        assertLinkInsideCondition(Files.readString(ADMIN_NAV_FILES.get(1)), "/admin/GroupPreference",
+                "${page.canWriteAdmin}");
+        assertThat(assembleLeftNav(rightsWith("_admin:w")).canWriteAdmin()).isTrue();
+        assertThat(assembleLeftNav(rightsWith("_admin:r")).canWriteAdmin()).isFalse();
+        assertThat(assembleLeftNav(rightsWith("_admin.schedule:w")).canWriteAdmin()).isFalse();
+        assertThat(assembleAdminMenu(rightsWith("_admin:w")).canWriteAdmin()).isTrue();
+        assertThat(assembleAdminMenu(rightsWith("_admin:r")).canWriteAdmin()).isFalse();
+        assertThat(assembleAdminMenu(rightsWith("_admin.schedule:w")).canWriteAdmin()).isFalse();
+        withBillRegion("ON", () -> assertThat(assembleLeftNav(rightsWith("_admin:w")).billRegionOn()).isTrue());
+        withBillRegion("BC", () -> assertThat(assembleLeftNav(rightsWith("_admin:w")).billRegionOn()).isFalse());
+        assertThat(PageRoutes.of("/admin/GroupPreference").flags()).contains("right:_admin:w");
     }
 
     @Test
@@ -161,39 +237,27 @@ class AdministrationNavigationRegressionTest {
         String role = "roleName=\"${sessionScope.userrole},${sessionScope.user}\"";
 
         String nav = Files.readString(LEFT_NAV);
+        String navAssembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/admin/web/AdministrationIndexViewModelAssembler.java"));
         int navLink = nav.indexOf("/appointment/appointmentTypeAction");
-        int navTest = nav.lastIndexOf("<c:if test=\"${canEditAppointmentTypes}\">", navLink);
-        int navReset = nav.lastIndexOf("<c:set var=\"canEditAppointmentTypes\" value=\"${false}\" />", navTest);
-        assertThat(navReset).as("leftNav.jspf should reset the flag before its checks").isNotNegative();
-        assertThat(navTest).as("leftNav.jspf should test the flag before the link").isGreaterThan(navReset);
+        int navTest = nav.lastIndexOf("<c:if test=\"${page.canEditAppointmentTypes}\">", navLink);
+        assertThat(navTest).as("leftNav.jspf should guard appointmentTypeAction with page.canEditAppointmentTypes").isNotNegative();
         assertThat(nav.indexOf("</c:if>", navLink)).as("leftNav.jspf should close the flag test after the link")
                 .isPositive();
-        assertThat(nav.substring(navReset, navTest))
-                .contains("<security:oscarSec " + role + " objectName=\"_admin.schedule\" rights=\"w\">"
-                        + "<c:set var=\"canEditAppointmentTypes\" value=\"${true}\" />")
-                .contains("<security:oscarSec " + role + " objectName=\"_admin\" rights=\"w\">"
-                        + "<c:set var=\"canEditAppointmentTypes\" value=\"${true}\" />")
-                .doesNotContainPattern("objectName=\"[^\"]*,");
-        assertThat(nav.substring(navReset, navTest).split("<security:oscarSec", -1)).hasSize(3);
+        assertThat(navAssembler)
+                .contains("boolean canEditAppointmentTypes = hasAny(user, SecurityInfoManager.WRITE, \"_admin.schedule\", \"_admin\");");
 
         String legacy = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/admin.jsp"));
+        String legacyAssembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/admin/web/AdminMenuViewModelAssembler.java"));
         int link = legacy.indexOf("/appointment/appointmentTypeAction");
-        int test = legacy.lastIndexOf("<% if (canEditAppointmentTypes) { %>", link);
-        int reset = legacy.lastIndexOf("<% boolean canEditAppointmentTypes = false; %>", test);
-        assertThat(reset).as("admin.jsp should reset the flag before its checks").isNotNegative();
-        assertThat(test).as("admin.jsp should test the flag before the link").isGreaterThan(reset);
-        assertThat(legacy.substring(reset, test))
-                .contains("<security:oscarSec " + role
-                        + " objectName=\"_admin.schedule\" rights=\"w\"><% canEditAppointmentTypes = true; %>")
-                .contains("<security:oscarSec " + role
-                        + " objectName=\"_admin\" rights=\"w\"><% canEditAppointmentTypes = true; %>")
-                .doesNotContainPattern("objectName=\"[^\"]*,");
-        assertThat(legacy.indexOf("<% } %>", link)).as("admin.jsp should close the flag test after the link")
+        int test = legacy.lastIndexOf("<c:if test=\"${page.canEditAppointmentTypes}\">", link);
+        assertThat(test).as("admin.jsp should guard appointmentTypeAction with page.canEditAppointmentTypes").isNotNegative();
+        assertThat(legacy.indexOf("</c:if>", link)).as("admin.jsp should close the flag test after the link")
                 .isPositive();
-        assertThat(Files.readString(Path.of(
-                "src/main/java/io/github/carlos_emr/carlos/appt/web/AppointmentType2Action.java")))
-                .contains("hasPrivilege(loggedInInfo, \"_admin.schedule\", \"w\", null)")
-                .contains("hasPrivilege(loggedInInfo, \"_admin\", \"w\", null)");
+        assertThat(legacyAssembler)
+                .contains("hasAny(rights, user, SecurityInfoManager.WRITE, \"_admin.schedule\", \"_admin\")");
+        assertThat(PageRoutes.of("/appointment/appointmentTypeAction").flags()).contains("right:_admin.schedule,_admin:w");
     }
 
     @Test
@@ -241,104 +305,145 @@ class AdministrationNavigationRegressionTest {
     @DisplayName("Ontario workqueue navigation should admit either consultation or eReferral readers")
     void shouldOfferOntarioWorkqueue_forEitherClinicalReadPrivilege() throws IOException {
         String nav = Files.readString(LEFT_NAV);
-        String allow = "<c:set var=\"canViewEReferralWorkqueue\" value=\"${true}\" />";
-        assertThat(nav).containsOnlyOnce("/ereferral/viewWorkqueue").containsSubsequence(
-                "<c:set var=\"canViewEReferralWorkqueue\" value=\"${false}\" />",
-                "<oscar:oscarPropertiesCheck property=\"billregion\" value=\"ON\">",
-                "objectName=\"_con\" rights=\"r\">" + allow + "</security:oscarSec>",
-                "objectName=\"_ereferral\" rights=\"r\">" + allow + "</security:oscarSec>",
-                "</oscar:oscarPropertiesCheck>",
-                "<c:if test=\"${canSeeEReferralNav or canViewEReferralWorkqueue}\">",
-                "<c:if test=\"${ontarioReferralNav}\">",
-                "<c:if test=\"${canViewEReferralWorkqueue}\">",
-                "/ereferral/viewWorkqueue", "</c:if>");
+        assertThat(nav).containsOnlyOnce("/ereferral/viewWorkqueue");
+        assertLinkInsideCondition(nav, "/ereferral/viewWorkqueue",
+                "${page.canSeeEReferralSection}",
+                "${page.ontarioReferralNav}",
+                "${page.canViewEReferralWorkqueue}");
+        withBillRegion("ON", () -> {
+            AdministrationIndexViewModel con = assembleLeftNav(rightsWith("_con:r"));
+            assertThat(con.ontarioReferralNav()).isTrue();
+            assertThat(con.canViewEReferralWorkqueue()).isTrue();
+            assertThat(con.canSeeEReferralSection()).isTrue();
+
+            AdministrationIndexViewModel eref = assembleLeftNav(rightsWith("_ereferral:r"));
+            assertThat(eref.ontarioReferralNav()).isTrue();
+            assertThat(eref.canViewEReferralWorkqueue()).isTrue();
+            assertThat(eref.canSeeEReferralSection()).isTrue();
+
+            AdministrationIndexViewModel none = assembleLeftNav(rightsWith());
+            assertThat(none.canViewEReferralWorkqueue()).isFalse();
+            assertThat(none.canSeeEReferralSection()).isFalse();
+        });
+        withBillRegion("BC", () -> {
+            AdministrationIndexViewModel bc = assembleLeftNav(rightsWith("_con:r", "_ereferral:r"));
+            assertThat(bc.ontarioReferralNav()).isFalse();
+            assertThat(bc.canViewEReferralWorkqueue()).isFalse();
+            assertThat(bc.canSeeEReferralSection()).isFalse();
+        });
     }
 
     @Test
     @DisplayName("Manage Flowsheets link should follow the action's per-object read gate")
     void shouldGuardManageFlowsheetsLink_withPerObjectReadChecks() throws IOException {
-        // ManageFlowsheets2Action opens the list for read on any of these (issue #4623); the page
+        // ManageFlowsheetsController opens the list for read on any of these (issue #4623); the page
         // itself offers enable/disable and upload only to a writer.
-        assertEntryGuardedByEachObject(Files.readString(LEFT_NAV), "/admin/ManageFlowsheets",
-                "canViewFlowsheets", "r", "_admin", "_admin.misc", "_admin.flowsheet");
+        assertLinkInsideCondition(Files.readString(LEFT_NAV), "/admin/ManageFlowsheets", "${page.canViewFlowsheets}");
+        for (String objectName : List.of("_admin", "_admin.misc", "_admin.flowsheet")) {
+            assertThat(assembleLeftNav(rightsWith(objectName + ":r")).canViewFlowsheets())
+                    .as("canViewFlowsheets for %s read", objectName)
+                    .isTrue();
+        }
+        assertThat(assembleLeftNav(rightsWith()).canViewFlowsheets()).isFalse();
+        assertThat(assembleLeftNav(rightsWith("_admin.document:r")).canViewFlowsheets()).isFalse();
     }
 
     @Test
     @DisplayName("Assign Role/Rights to Object entries should follow the action's per-object write gate")
     void shouldGuardRoleRightsEntries_withPerObjectWriteChecks() throws IOException {
-        assertEntryGuardedByEachObject(Files.readString(LEFT_NAV), "/admin/ProviderPrivilege",
-                "canManageRoleRights", "w", "_admin", "_admin.userAdmin");
-        assertEntryGuardedByEachObject(Files.readString(ADMIN_HOME), "/admin/ProviderPrivilege",
-                "canAssignRoleRights", "w", "_admin", "_admin.userAdmin");
+        assertLinkInsideCondition(Files.readString(LEFT_NAV), "/admin/ProviderPrivilege",
+                "${page.canAssignRoleRights}");
+        assertLinkInsideCondition(Files.readString(ADMIN_HOME), "/admin/ProviderPrivilege",
+                "${page.canAssignRoleRights}");
+        for (String objectName : List.of("_admin", "_admin.userAdmin")) {
+            assertThat(assembleLeftNav(rightsWith(objectName + ":w")).canAssignRoleRights())
+                    .as("canAssignRoleRights for %s write", objectName)
+                    .isTrue();
+        }
+        assertThat(assembleLeftNav(rightsWith("_admin:r", "_admin.userAdmin:r")).canAssignRoleRights()).isFalse();
+        assertThat(assembleLeftNav(rightsWith()).canAssignRoleRights()).isFalse();
     }
 
     @Test
     @DisplayName("Document Description Template link should follow the page gate's per-object read rule")
     void shouldGuardDocumentDescriptionTemplateLink_withPerObjectReadChecks() throws IOException {
-        // DisplayDocumentDescriptionTemplate2Action opens the clinic-wide list for read on either
+        // DocumentDescriptionTemplateController opens the clinic-wide list for read on either
         // object (issue #5057); _admin.document gates nothing else, so the menu offers it alone too.
-        assertEntryGuardedByEachObject(Files.readString(LEFT_NAV), "/admin/DisplayDocumentDescriptionTemplate?setDefault=true",
-                "canOpenDocumentDescriptionTemplates", "r", "_admin", "_admin.document");
+        assertLinkInsideCondition(Files.readString(LEFT_NAV),
+                "/admin/DisplayDocumentDescriptionTemplate?setDefault=true",
+                "${page.canOpenDocumentDescriptionTemplates}");
+        for (String objectName : List.of("_admin", "_admin.document")) {
+            assertThat(assembleLeftNav(rightsWith(objectName + ":r")).canOpenDocumentDescriptionTemplates())
+                    .as("canOpenDocumentDescriptionTemplates for %s read", objectName)
+                    .isTrue();
+        }
+        assertThat(assembleLeftNav(rightsWith()).canOpenDocumentDescriptionTemplates()).isFalse();
+        assertThat(assembleLeftNav(rightsWith("_admin.misc:r")).canOpenDocumentDescriptionTemplates()).isFalse();
     }
 
     @Test
     @DisplayName("System Management section should open for read on any of its objects, each checked alone")
     void shouldGateSystemManagementSection_withPerObjectReadChecks() throws IOException {
-        assertEntryGuardedByEachObject(Files.readString(LEFT_NAV), "admin.admin.SystemManagement",
-                "canSeeSystemManagement", "r", "_admin", "_admin.measurements", "_admin.document",
+        assertLinkInsideCondition(Files.readString(LEFT_NAV), "admin.admin.SystemManagement",
+                "${page.canSeeSystemManagement}");
+        for (String objectName : List.of("_admin", "_admin.measurements", "_admin.document",
                 "_admin.flowsheet", "_admin.misc", "_admin.userAdmin",
-                "_admin.systemMessage", "_admin.programs");
+                "_admin.systemMessage", "_admin.programs")) {
+            assertThat(assembleLeftNav(rightsWith(objectName + ":r")).canSeeSystemManagement())
+                    .as("canSeeSystemManagement for %s read", objectName)
+                    .isTrue();
+        }
+        for (String objectName : List.of("_admin", "_admin.flowsheet")) {
+            AdministrationIndexViewModel model = assembleLeftNav(rightsWith(objectName + ":w"));
+            assertThat(model.canCreateFlowsheet()).as("canCreateFlowsheet for %s write", objectName).isTrue();
+            assertThat(model.canSeeSystemManagement()).as("canSeeSystemManagement for %s write", objectName).isTrue();
+        }
+        assertThat(assembleLeftNav(rightsWith()).canSeeSystemManagement()).isFalse();
+        assertThat(assembleLeftNav(rightsWith("_admin.reporting:r")).canSeeSystemManagement()).isFalse();
     }
 
     @Test
-    @DisplayName("Assign Role/Rights to Object page should admit the same write grants as its action")
+    @DisplayName("Assign Role/Rights to Object page should leave access checks to its action")
     void shouldAdmitRoleRightsPage_forWriteOnEitherObject() throws IOException {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/providerPrivilege.jsp"));
-        String gate = jsp.substring(0, jsp.indexOf("if (!authed)"));
 
-        // Deny by default; each object's write grant admits on its own, as in ProviderPrivilege2Action.
-        assertThat(gate)
-                .contains("boolean authed = false;")
-                .contains("<security:oscarSec roleName=\"<%=roleName$%>\" objectName=\"_admin\" rights=\"w\">")
-                .contains("<security:oscarSec roleName=\"<%=roleName$%>\" objectName=\"_admin.userAdmin\" rights=\"w\">")
-                .doesNotContain("rights=\"*\"")
-                .doesNotContainPattern("objectName=\"[^\"]*,");
+        assertThat(stripJspCommentsAndDirectives(jsp)).doesNotContain("<%");
+        assertThat(jsp).doesNotContain("oscarSec", "securityError", "hasPrivilege");
+        assertThat(PageRoutes.of("/admin/ProviderPrivilege").flags())
+                .as("/admin/ProviderPrivilege should admit write on either object")
+                .contains("right:_admin,_admin.userAdmin:w");
     }
 
     /**
-     * The user search pages repeat their action's read check. Each once asked for the legacy
-     * {@code "*"} right on {@code _admin,_admin.userAdmin}, which only full access holds, so a
-     * delegated user administrator (for example {@code _admin.userAdmin} write) passed the action
-     * and the Administration menu and was then sent to the security error page.
+     * The user search pages leave access enforcement to their controllers so nothing in the view
+     * can repeat a narrower legacy {@code "*"} grant than the action accepts.
      */
     @ParameterizedTest(name = "{0}")
     @CsvSource({
-            "securitysearchrecordshtm.jsp, gate/ViewSecuritySearchRecordsHtm2Action.java",
-            "securitysearchresults.jsp, web/SecuritySearchResults2Action.java",
-            "providersearchrecordshtm.jsp, gate/ViewProviderSearchRecordsHtm2Action.java",
-            "providersearchresults.jsp, gate/ViewProviderSearchResults2Action.java"})
-    @DisplayName("User search pages should admit the same read grants as their actions")
-    void shouldAdmitUserSearchPage_forReadOnEitherObject(String page, String action) throws IOException {
+            "securitysearchrecordshtm.jsp, /admin/ViewSecuritySearchRecordsHtm",
+            "providersearchrecordshtm.jsp, /admin/ViewProviderSearchRecordsHtm",
+            "providersearchresults.jsp, /admin/ViewProviderSearchResults"})
+    @DisplayName("User search pages should leave read checks to their actions")
+    void shouldAdmitUserSearchPage_forReadOnEitherObject(String page, String address) throws IOException {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/" + page));
-        int check = jsp.indexOf("if (!authed)");
-        assertThat(check).as(page + " should end its page check with the authed test").isPositive();
-        String gate = jsp.substring(0, check);
 
-        // Deny by default; each object's read grant admits on its own, as in the action.
-        assertThat(gate)
-                .contains("boolean authed = false;")
-                .contains("<security:oscarSec roleName=\"<%=roleName$%>\" objectName=\"_admin\" rights=\"r\">")
-                .contains("<security:oscarSec roleName=\"<%=roleName$%>\" objectName=\"_admin.userAdmin\" rights=\"r\">")
-                .doesNotContainPattern("objectName=\"[^\"]*,");
-        assertThat(jsp.substring(check, jsp.indexOf("%>", check)))
-                .contains("response.sendRedirect(request.getContextPath() + \"/securityError?type=_admin&type=_admin.userAdmin\");")
-                .contains("return;");
+        assertThat(stripJspCommentsAndDirectives(jsp)).doesNotContain("<%");
+        assertThat(jsp).doesNotContain("oscarSec", "securityError", "hasPrivilege");
+        assertThat(PageRoutes.of(address).flags())
+                .as(address + " should admit read on either object")
+                .contains("right:_admin,_admin.userAdmin:r");
+    }
 
-        String java = Files.readString(Path.of("src/main/java/io/github/carlos_emr/carlos/admin/" + action));
-        assertThat(java)
-                .as(action + " should admit read on either object, the grants its page repeats")
-                .contains("hasPrivilege(loggedInInfo, \"_admin\", \"r\", null)")
-                .contains("hasPrivilege(loggedInInfo, \"_admin.userAdmin\", \"r\", null)");
+    /** A page that only draws has no check of its own, so nothing in it can be narrower than its action. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource("securitysearchresults.jsp, /admin/SecuritySearchResults")
+    @DisplayName("User search pages that only draw should leave the check to their actions")
+    void shouldLeaveTheCheckToTheAction_onAUserSearchPageThatOnlyDraws(String page, String address) throws IOException {
+        assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/" + page)))
+                .doesNotContain("oscarSec", "securityError", "hasPrivilege");
+        assertThat(PageRoutes.of(address).flags())
+                .as(address + " should admit read on either object")
+                .contains("right:_admin,_admin.userAdmin:r");
     }
 
     @Test
@@ -369,88 +474,173 @@ class AdministrationNavigationRegressionTest {
     @DisplayName("Schedule Administration link should check each admin object on its own")
     void shouldGateScheduleAdministrationLink_withPerObjectReadChecks() throws IOException {
         String gate = Files.readString(Path.of("src/main/webapp/WEB-INF/jspf/administration-menu-gate.jspf"));
-        String checks = gate.substring(gate.indexOf("<c:set var=\"canOpenAdministration\" value=\"${false}\" />"));
-        assertThat(checks).doesNotContainPattern("objectName=\"[^\"]*,");
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/provider/web/MainMenuViewModelAssembler.java"));
+        String mainMenu = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp"));
+        String mainMenuItems = Files.readString(Path.of("src/main/webapp/WEB-INF/tags/provider/mainMenuItems.tag"));
+        String apptDay = Files.readString(
+                Path.of("src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp"));
+
+        assertThat(gate).contains("<c:remove var=\"canOpenAdministration\" scope=\"page\"/>")
+                .contains("<jsp:include page=\"/provider/AdministrationMenuGate\"/>");
+        assertThat(mainMenu).contains("<jsp:include page=\"/provider/MainMenuFragment\"/>");
+        assertThat(assembler)
+                .contains("rights.hasPrivilege(user, objectName, SecurityInfoManager.READ, null)")
+                .doesNotContain("objectName=\"_admin,_admin.userAdmin,_admin.schedule");
 
         // Everyone the Administration shell admits must be offered the link that opens it.
-        String action = Files.readString(Path.of(
-                "src/main/java/io/github/carlos_emr/carlos/administration/gate/ViewAdministrationIndex2Action.java"));
-        String admitted = action.substring(action.indexOf("ADMIN_PRIVS = {"), action.indexOf("};", action.indexOf("ADMIN_PRIVS = {")));
-        Matcher objects = Pattern.compile("\"(_admin[^\"]*)\"").matcher(admitted);
-        int count = 0;
-        while (objects.find()) {
-            count++;
-            String objectName = objects.group(1);
-            assertThat(checks)
-                    .as("administration-menu-gate.jspf should check %s on its own", objectName)
-                    .containsPattern("<security:oscarSec roleName=\"(?:<%=roleName\\$%>|\\$\\{sessionScope\\.userrole\\},\\$\\{sessionScope\\.user\\})\" objectName=\""
-                            + Pattern.quote(objectName) + "\" rights=\"r\"><c:set var=\"canOpenAdministration\" value=\"\\$\\{true\\}\" />");
+        String right = PageRoutes.of("/administration").flags().stream().filter(flag -> flag.startsWith("right:")).findFirst().orElseThrow();
+        assertThat(right).endsWith(":r");
+        List<String> admitted = List.of(right.split(":")[1].split(","));
+        for (String objectName : admitted) {
+            assertThat(assembler)
+                    .as("MainMenuViewModelAssembler should check %s on its own", objectName)
+                    .contains("\"" + objectName + "\"");
         }
-        assertThat(count).as("objects admitted by ViewAdministrationIndex2Action").isPositive();
+        assertThat(admitted).as("objects admitted by AdministrationController").contains("_admin").hasSizeGreaterThan(1);
 
-        for (String page : List.of("src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp",
-                "src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp")) {
-            String jsp = Files.readString(Path.of(page));
-            int link = jsp.indexOf("id=\"admin-panel\"");
-            assertThat(link).as(page + " should offer the Administration link").isNotNegative();
-            int include = jsp.lastIndexOf("<%@ include file=\"/WEB-INF/jspf/administration-menu-gate.jspf\" %>", link);
-            int test = jsp.lastIndexOf("<c:if test=\"${canOpenAdministration}\">", link);
-            assertThat(include).as(page + " should include the per-object gate").isNotNegative();
-            assertThat(test).as(page + " should wrap the link in the gate's flag").isGreaterThan(include);
-            assertThat(jsp.indexOf("</c:if>", link)).as(page + " should close the gate after the link").isPositive();
-            assertThat(jsp).as(page + " should not keep the combined thirteen-object tag")
-                    .doesNotContain("objectName=\"_admin,_admin.userAdmin,_admin.schedule");
-        }
-    }
+        int menuLink = mainMenuItems.indexOf("id=\"admin-panel\"");
+        assertThat(menuLink).as("mainMenuItems.tag should offer the Administration link").isNotNegative();
+        int menuTest = mainMenuItems.lastIndexOf("<c:if test=\"${menu.canOpenAdministration}\">", menuLink);
+        assertThat(menuTest).isNotNegative();
+        assertThat(mainMenuItems.indexOf("</c:if>", menuLink)).isPositive();
 
-    /**
-     * Asserts that {@code entry} sits inside {@code <c:if test="${flag}">} and that the flag is set only
-     * by one single-object {@code oscarSec} check per object. A comma-separated objectName list keeps
-     * ONE privilege per role across its objects, so one object's row could mask another's grant.
-     */
-    private static void assertEntryGuardedByEachObject(String jsp, String entry, String flag, String rights,
-                                                       String... objectNames) {
-        int entryIndex = jsp.indexOf(entry);
-        assertThat(entryIndex).as(entry + " should be present").isNotNegative();
-        int reset = jsp.lastIndexOf("<c:set var=\"" + flag + "\" value=\"${false}\" />", entryIndex);
-        int test = jsp.lastIndexOf("<c:if test=\"${" + flag + "}\">", entryIndex);
-        assertThat(reset).as(entry + " should be preceded by a reset of " + flag).isNotNegative();
-        assertThat(test).as(entry + " should be inside <c:if test=\"${" + flag + "}\">").isGreaterThan(reset);
-        assertThat(jsp.indexOf("</c:if>", test)).as(entry + " should be inside the " + flag + " block")
-                .isGreaterThan(entryIndex);
-
-        String gate = jsp.substring(reset, test);
-        for (String objectName : objectNames) {
-            assertThat(gate)
-                    .as("%s gate should check %s on its own", flag, objectName)
-                    .containsPattern("<security:oscarSec roleName=\"(?:<%=roleName\\$%>|\\$\\{sessionScope\\.userrole\\},\\$\\{sessionScope\\.user\\})\" objectName=\""
-                            + Pattern.quote(objectName) + "\" rights=\"" + Pattern.quote(rights) + "\">");
-        }
-        assertThat(gate.split("<security:oscarSec", -1)).as(flag + " checks").hasSize(objectNames.length + 1);
-        assertThat(gate).doesNotContainPattern("objectName=\"[^\"]*,");
+        int apptLink = apptDay.indexOf("id=\"admin-panel\"");
+        assertThat(apptLink).as("appointmentprovideradminday.jsp should offer the Administration link").isNotNegative();
+        int apptTest = apptDay.lastIndexOf("<c:if test=\"${page.canOpenAdministration}\">", apptLink);
+        assertThat(apptTest).isNotNegative();
+        assertThat(apptDay.indexOf("</c:if>", apptLink)).isPositive();
+        assertThat(apptDay).doesNotContain("objectName=\"_admin,_admin.userAdmin,_admin.schedule");
+        String dayAssembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/provider/web/ScheduleDayViewModelAssembler.java"));
+        assertThat(dayAssembler).contains("mainMenuViewModelAssembler.assemble(request, user)");
     }
 
     @Test
     @DisplayName("the audit of eReferral and SMART applications should be offered to both administrators")
     void shouldOfferEReferralAuditLog_toThoseWhoMayReadIt() throws IOException {
-        assertLinkGuardedBy(Files.readString(LEFT_NAV), "/admin/ereferral/viewAuditLog",
-                "_admin.ereferral,_admin.smart", "r");
+        assertLinkInsideCondition(Files.readString(LEFT_NAV), "/admin/ereferral/viewAuditLog",
+                "${page.canSeeEReferralSection}",
+                "${page.ontarioReferralNav}",
+                "${page.canSeeEReferralAuditLog}");
 
-        assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-integration.xml")))
-                .contains("name=\"admin/ereferral/viewAuditLog\"");
+        withBillRegion("ON", () -> {
+            AdministrationIndexViewModel eref = assembleLeftNav(rightsWith("_admin.ereferral:r"));
+            assertThat(eref.canSeeEReferralAuditLog()).isTrue();
+            assertThat(eref.ontarioReferralNav()).isTrue();
+            assertThat(eref.canSeeEReferralSection()).isTrue();
+
+            AdministrationIndexViewModel smart = assembleLeftNav(rightsWith("_admin.smart:r"));
+            assertThat(smart.canSeeEReferralAuditLog()).isTrue();
+            assertThat(smart.ontarioReferralNav()).isTrue();
+            assertThat(smart.canSeeEReferralSection()).isTrue();
+
+            assertThat(assembleLeftNav(rightsWith()).canSeeEReferralAuditLog()).isFalse();
+        });
+        withBillRegion("BC", () -> {
+            AdministrationIndexViewModel bc = assembleLeftNav(rightsWith("_admin.ereferral:r", "_admin.smart:r"));
+            assertThat(bc.canSeeEReferralAuditLog()).isFalse();
+            assertThat(bc.ontarioReferralNav()).isFalse();
+        });
+
+        assertThat(PageRoutes.has("/admin/ereferral/viewAuditLog")).isTrue();
+        assertThat(PageRoutes.of("/admin/ereferral/viewAuditLog").flags())
+                .contains("right:_admin.ereferral,_admin.smart:r");
     }
 
-    private static void assertLinkGuardedBy(String jsp, String link, String objectName, String rights) {
+    private static SecurityInfoManager rightsWith(String... grants) {
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        Set<String> allowed = Set.of(grants);
+        when(rights.hasPrivilege(any(LoggedInInfo.class), any(String.class), any(String.class), isNull(String.class)))
+                .thenAnswer(invocation -> {
+                    String objectName = invocation.getArgument(1);
+                    String level = invocation.getArgument(2);
+                    assertThat(objectName)
+                            .as("navigation assemblers must check each security object on its own")
+                            .doesNotContain(",");
+                    return allowed.contains(objectName + ":" + level);
+                });
+        return rights;
+    }
+
+    private static AdministrationIndexViewModel assembleLeftNav(SecurityInfoManager rights) {
+        return new AdministrationIndexViewModelAssembler(rights)
+                .assemble(new MockHttpServletRequest(), new LoggedInInfo());
+    }
+
+    private static AdminMenuViewModel assembleAdminMenu(SecurityInfoManager rights) {
+        return AdminMenuViewModelAssembler.assemble(rights, new LoggedInInfo(), null, null);
+    }
+
+    private static void withBillRegion(String region, Runnable assertion) {
+        CarlosProperties props = CarlosProperties.getInstance();
+        String previous = props.getProperty("billregion");
+        props.setProperty("billregion", region);
+        try {
+            assertion.run();
+        } finally {
+            if (previous == null) {
+                props.remove("billregion");
+            } else {
+                props.setProperty("billregion", previous);
+            }
+        }
+    }
+
+    private static String stripJspCommentsAndDirectives(String jsp) {
+        return jsp.replaceAll("(?s)<%--.*?--%>", "")
+                .replaceAll("(?s)<%@\\s*(?:page|taglib|include)\\b[^%]*%>", "");
+    }
+
+    private static void assertLinkInsideCondition(String jsp, String link, String... requiredConditions) {
         int linkIndex = jsp.indexOf(link);
         assertThat(linkIndex).as(link + " should be present in the Administration navigation").isNotNegative();
+        for (String condition : requiredConditions) {
+            String openTag = "<c:if test=\"" + condition + "\">";
+            int found = -1;
+            int searchFrom = 0;
+            while (true) {
+                int candidate = jsp.indexOf(openTag, searchFrom);
+                if (candidate < 0 || candidate > linkIndex) {
+                    break;
+                }
+                int close = findMatchingCIfClose(jsp, candidate + openTag.length());
+                assertThat(close).as("unclosed %s in navigation JSP", openTag).isNotNegative();
+                if (linkIndex < close) {
+                    found = candidate;
+                    break;
+                }
+                searchFrom = candidate + openTag.length();
+            }
+            assertThat(found)
+                    .as("%s should be inside %s", link, openTag)
+                    .isNotNegative();
+        }
+    }
 
-        int guardStart = jsp.lastIndexOf("<security:oscarSec", linkIndex);
-        int guardEnd = jsp.indexOf("</security:oscarSec>", guardStart);
-
-        assertThat(guardStart).as(link + " should have a preceding security guard").isNotNegative();
-        assertThat(guardEnd).as(link + " should be inside a security guard").isGreaterThan(linkIndex);
-        assertThat(jsp.substring(guardStart, linkIndex))
-                .contains("objectName=\"" + objectName + "\"")
-                .contains("rights=\"" + rights + "\"");
+    private static int findMatchingCIfClose(String jsp, int bodyStart) {
+        int depth = 1;
+        int pos = bodyStart;
+        while (pos < jsp.length()) {
+            int nextOpen = jsp.indexOf("<c:if", pos);
+            int nextClose = jsp.indexOf("</c:if>", pos);
+            if (nextClose < 0) {
+                return -1;
+            }
+            if (nextOpen >= 0 && nextOpen < nextClose) {
+                char after = nextOpen + 5 < jsp.length() ? jsp.charAt(nextOpen + 5) : ' ';
+                if (Character.isWhitespace(after) || after == '>') {
+                    depth++;
+                }
+                pos = nextOpen + 5;
+            } else {
+                depth--;
+                if (depth == 0) {
+                    return nextClose;
+                }
+                pos = nextClose + "</c:if>".length();
+            }
+        }
+        return -1;
     }
 }

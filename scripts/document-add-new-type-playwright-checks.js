@@ -7,7 +7,7 @@
  * New Type only when the install has no document type at all, and asserts nothing about the type.
  *
  * User path: Schedule ▸ Search ▸ Master Record ▸ Documents (eDoc report popup) ▸ Add Document ▸
- * New Type ▸ prompt ▸ Add (POST documentManager/addEditDocument), then the report's type filter.
+ * New Type ▸ prompt ▸ Add (POST documentManager/addDocument), then the report's type filter.
  * Asserted:
  *   1. New Type dismissed adds no type and keeps the choice; left blank, it adds none and says
  *      "Invalid entry"; neither stores anything.
@@ -115,7 +115,7 @@ async function workflow(s) {
     h.assert(/^\d{4}-\d\d-\d\d$/.test(observed), `The Add Document form offers observation date "${observed}"`);
     const expectedReport = new URL(h.appUrl(s.config.baseUrl, '/documentManager/ViewDocumentReport')).pathname;
     const [post] = await Promise.all([
-      report.waitForResponse(response => new URL(response.url()).pathname.endsWith('/documentManager/addEditDocument')
+      report.waitForResponse(response => new URL(response.url()).pathname.endsWith('/documentManager/addDocument')
         && response.request().method() === 'POST'),
       report.waitForURL(url => url.pathname === expectedReport && url.searchParams.get('docerrors') === 'docerrors',
         { waitUntil: 'domcontentloaded' }),

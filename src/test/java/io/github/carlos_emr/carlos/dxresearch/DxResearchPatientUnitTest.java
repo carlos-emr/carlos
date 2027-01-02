@@ -1,118 +1,174 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.dxresearch;
 
-import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
-import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
-import io.github.carlos_emr.carlos.commn.model.Dxresearch;
-import io.github.carlos_emr.carlos.dxresearch.gate.ViewDxResearch2Action;
-import io.github.carlos_emr.carlos.dxresearch.pageUtil.dxResearchUpdate2Action;
-import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.dxresearch.gate.CurrentCodeListViewModel;
+import io.github.carlos_emr.carlos.dxresearch.gate.CurrentCodeListViewModelAssembler;
+import io.github.carlos_emr.carlos.dxresearch.gate.QuickCodeListViewModel;
+import io.github.carlos_emr.carlos.dxresearch.gate.QuickCodeListViewModelAssembler;
+import io.github.carlos_emr.carlos.dxresearch.gate.ViewDxResearchController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionContext;
-import org.junit.jupiter.api.AfterEach;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @Tag("unit")
 class DxResearchPatientUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
-    private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final LoggedInInfo actor = mock(LoggedInInfo.class);
     private SecurityInfoManager security;
+    private QuickCodeListViewModelAssembler quickCodeLists;
+    private CurrentCodeListViewModelAssembler currentCodeLists;
 
     @BeforeEach
     void prepare() {
         security = createAndRegisterMock(SecurityInfoManager.class);
+        quickCodeLists = createAndRegisterMock(QuickCodeListViewModelAssembler.class);
+        currentCodeLists = createAndRegisterMock(CurrentCodeListViewModelAssembler.class);
+        when(quickCodeLists.assemble(anyString())).thenReturn(QuickCodeListViewModel.empty());
+        when(currentCodeLists.assemble(anyString(), nullable(String.class)))
+                .thenReturn(CurrentCodeListViewModel.empty());
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
-        ActionContext.of().withServletRequest(request).withServletResponse(response)
-                .withActionName("ViewCurrentCodeList").bind();
-        request.setMethod("POST");
-        request.setParameter("did", "11");
+        request.setServletPath("/oscarResearch/oscarDxResearch/ViewCurrentCodeList");
         request.setParameter("demographicNo", "42");
-        request.setParameter("providerNo", "900");
-    }
-
-    @AfterEach
-    void cleanup() {
-        ActionContext.clear();
-    }
-
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"0", "042", "2147483648"})
-    void shouldRejectInvalidPatientBeforeRecordLookup(String patient) throws Exception {
-        createAndRegisterMock(PartialDateDao.class);
-        var dao = createAndRegisterMock(DxresearchDAO.class);
-        when(security.hasPrivilege(actor, "_dxresearch", "u", null)).thenReturn(true);
-        request.setParameter("demographicNo", patient);
-        assertEquals("none", new dxResearchUpdate2Action().execute());
-        assertEquals(400, response.getStatus());
-        verifyNoInteractions(dao);
     }
 
     @Test
-    void shouldCheckCodeListPatientBeforeRendering() throws Exception {
+    void shouldCheckCodeListPatientBeforeRendering() {
         when(security.hasPrivilege(actor, "_dxresearch", "r", null)).thenReturn(true);
         when(security.hasPrivilege(actor, "_dxresearch", "r", "42")).thenReturn(true);
-        var action = new ViewDxResearch2Action();
-        assertThrows(SecurityException.class, action::execute);
+        var action = newController(ViewDxResearchController.class);
+        var response = new MockHttpServletResponse();
+        var model = new ExtendedModelMap();
+        assertThrows(SecurityException.class, () -> action.viewCurrentCodeList(request, response, model));
         when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
-        assertEquals("success", action.execute());
+        assertEquals("oscarResearch/oscarDxResearch/currentCodeList", action.viewCurrentCodeList(request, response, model));
+        assertEquals(CurrentCodeListViewModel.empty(), model.getAttribute("page"));
         request.removeParameter("demographicNo");
-        assertEquals("none", action.execute());
+        assertNull(action.viewCurrentCodeList(request, response, model));
         request.setParameter("demographicNo", "");
-        assertEquals("none", action.execute());
+        assertNull(action.viewCurrentCodeList(request, response, model));
+        request.setParameter("demographicNo", "   ");
+        assertNull(action.viewCurrentCodeList(request, response, model));
     }
 
-    @Test
-    void shouldRejectMismatchedAndLockedRecordsBeforeSavingPartialDates() throws Exception {
-        var dates = createAndRegisterMock(PartialDateDao.class);
-        var dao = createAndRegisterMock(DxresearchDAO.class);
-        var row = mock(Dxresearch.class);
-        when(row.getDemographicNo()).thenReturn(43);
-        when(dao.find(Integer.valueOf(11))).thenReturn(row);
-        when(security.hasPrivilege(actor, "_dxresearch", "u", null)).thenReturn(true);
-        var action = new dxResearchUpdate2Action();
-        when(security.hasPrivilege(actor, "_dxresearch", "u", "42")).thenReturn(true);
-        assertThrows(SecurityException.class, action::execute);
-        verifyNoInteractions(dao);
-        when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
-        assertEquals("none", action.execute());
-        assertEquals(404, response.getStatus());
-        verifyNoInteractions(dates);
-        verify(dao, never()).merge(any());
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "/oscarResearch/oscarDxResearch/ViewCurrentCodeList",
+        "/oscarResearch/oscarDxResearch/ViewQuickCodeList"
+    })
+    void shouldReturnEmptyOkWithoutForward_whenCodeListDemographicNoIsMissingOrBlank(String address) throws Exception {
+        when(security.hasPrivilege(any(), eq("_dxresearch"), eq("r"), isNull())).thenReturn(true);
+        try (PageServletFixture pages = PageServletFixture.with(
+                security, ViewDxResearchController.class, () -> new ViewDxResearchController(security, quickCodeLists, currentCodeLists))) {
+            for (String method : List.of("GET", "POST")) {
+                MockHttpServletRequest missing = pages.signedIn(method, address);
+                MockHttpServletResponse missingResponse = pages.send(missing);
+                assertEquals(200, missingResponse.getStatus());
+                assertNull(missingResponse.getForwardedUrl());
+                assertEquals("", missingResponse.getContentAsString());
+
+                for (String blank : List.of("", "   ")) {
+                    MockHttpServletRequest blankRequest = pages.signedIn(method, address);
+                    blankRequest.setParameter("demographicNo", blank);
+                    MockHttpServletResponse blankResponse = pages.send(blankRequest);
+                    assertEquals(200, blankResponse.getStatus());
+                    assertNull(blankResponse.getForwardedUrl());
+                    assertEquals("", blankResponse.getContentAsString());
+                }
+            }
+        }
+        verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
 
-    /** The patient's Audit Information page selects log rows by patient number. */
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"A", "C", "D"})
-    void shouldLogThePatient_whenADiagnosisIsChanged(String status) throws Exception {
-        createAndRegisterMock(PartialDateDao.class);
-        var dao = createAndRegisterMock(DxresearchDAO.class);
-        var row = new Dxresearch();
-        row.setDxresearchNo(11);
-        row.setDemographicNo(42);
-        row.setStatus('A');
-        when(dao.find(Integer.valueOf(11))).thenReturn(row);
-        when(security.hasPrivilege(actor, "_dxresearch", "u", null)).thenReturn(true);
-        when(security.hasPrivilege(actor, "_dxresearch", "u", "42")).thenReturn(true);
-        when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
-        when(actor.getLoggedInProviderNo()).thenReturn("900");
-        request.setParameter("status", status);
-        request.setParameter("startdate", "");
+    @ParameterizedTest
+    @CsvSource({
+        "/oscarResearch/oscarDxResearch/ViewCurrentCodeList, /WEB-INF/jsp/oscarResearch/oscarDxResearch/currentCodeList.jsp",
+        "/oscarResearch/oscarDxResearch/ViewQuickCodeList, /WEB-INF/jsp/oscarResearch/oscarDxResearch/quickCodeList.jsp"
+    })
+    void shouldForwardToCodeList_whenPatientRecordAccessAllowed(String address, String expectedView) throws Exception {
+        when(security.hasPrivilege(any(), eq("_dxresearch"), eq("r"), isNull())).thenReturn(true);
+        when(security.hasPrivilege(any(), eq("_dxresearch"), eq("r"), eq("42"))).thenReturn(true);
+        try (PageServletFixture pages = PageServletFixture.with(
+                security, ViewDxResearchController.class, () -> new ViewDxResearchController(security, quickCodeLists, currentCodeLists))) {
+            MockHttpServletRequest deniedRequest = pages.signedIn("GET", address);
+            deniedRequest.setParameter("demographicNo", "42");
+            assertEquals(403, pages.send(deniedRequest).getStatus());
 
-        assertEquals("none", new dxResearchUpdate2Action().execute());
+            when(security.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
+            MockHttpServletRequest allowedRequest = pages.signedIn("GET", address);
+            allowedRequest.setParameter("demographicNo", "42");
+            MockHttpServletResponse allowedResponse = pages.send(allowedRequest);
+            assertEquals(200, allowedResponse.getStatus());
+            assertEquals(expectedView, allowedResponse.getForwardedUrl());
+        }
+    }
 
-        verify(dao).merge(row);
-        logActionMock.verify(() -> LogAction.addLog("900", LogConst.UPDATE, "DX", "11", request.getRemoteAddr(), "42"));
-        logActionMock.verifyNoMoreInteractions();
+    @ParameterizedTest
+    @CsvSource({
+        "/oscarResearch/oscarDxResearch/ViewDxResearchCustomization, /WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchCustomization.jsp",
+        "/oscarResearch/oscarDxResearch/ViewDxResearchNewQuickList, /WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchNewQuickList.jsp"
+    })
+    void shouldForwardToView_whenPatientFreeOrAuthorized(String address, String expectedView) throws Exception {
+        when(security.hasPrivilege(any(), eq("_dxresearch"), eq("r"), isNull())).thenReturn(true);
+        when(security.hasPrivilege(any(), eq("_dxresearch"), eq("r"), eq("42"))).thenReturn(true);
+        try (PageServletFixture pages = PageServletFixture.with(
+                security, ViewDxResearchController.class, () -> new ViewDxResearchController(security, quickCodeLists, currentCodeLists))) {
+            MockHttpServletResponse patientFree = pages.send(pages.signedIn("GET", address));
+            assertEquals(200, patientFree.getStatus());
+            assertEquals(expectedView, patientFree.getForwardedUrl());
+
+            MockHttpServletRequest deniedRequest = pages.signedIn("GET", address);
+            deniedRequest.setParameter("demographicNo", "42");
+            assertEquals(403, pages.send(deniedRequest).getStatus());
+
+            when(security.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
+            MockHttpServletRequest allowedRequest = pages.signedIn("GET", address);
+            allowedRequest.setParameter("demographicNo", "42");
+            MockHttpServletResponse allowedResponse = pages.send(allowedRequest);
+            assertEquals(200, allowedResponse.getStatus());
+            assertEquals(expectedView, allowedResponse.getForwardedUrl());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "/oscarResearch/oscarDxResearch/ViewDxResearchCustomization",
+        "/oscarResearch/oscarDxResearch/ViewDxResearchNewQuickList",
+        "/oscarResearch/oscarDxResearch/ViewCurrentCodeList",
+        "/oscarResearch/oscarDxResearch/ViewQuickCodeList"
+    })
+    void shouldDenyAccess_whenDxResearchReadPrivilegeMissing(String address) throws Exception {
+        try (PageServletFixture pages = PageServletFixture.with(
+                security, ViewDxResearchController.class, () -> new ViewDxResearchController(security, quickCodeLists, currentCodeLists))) {
+            MockHttpServletRequest requestWithPatient = pages.signedIn("GET", address);
+            requestWithPatient.setParameter("demographicNo", "42");
+            assertEquals(403, pages.send(requestWithPatient).getStatus());
+        }
+        verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
 }

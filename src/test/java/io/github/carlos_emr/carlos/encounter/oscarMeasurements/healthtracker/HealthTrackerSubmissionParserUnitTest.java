@@ -46,7 +46,7 @@ import static org.mockito.Mockito.when;
  * Unit tests for {@link HealthTrackerSubmissionParser}.
  *
  * <p>The parser is the join between what the Health Tracker JSP renders and what
- * the save action reads back, so these tests pin the field-name derivation as
+ * the save reads back, so these tests pin the field-name derivation as
  * hard as the behaviour that uses it.
  */
 @Tag("unit")
@@ -77,7 +77,7 @@ class HealthTrackerSubmissionParserUnitTest {
     @Test
     @DisplayName("should escape a type reversibly rather than stripping characters")
     void shouldEscapeField_forTypeWithPunctuation() {
-        // EctAddMeasurementType2Action accepts ^[\w\s,.?]*$, so an administrator can
+        // MeasurementTypeForm accepts ^[\w\s,.?]*$, so an administrator can
         // create all of these. Stripping would collapse them onto one field name and
         // one posted parameter; escaping keeps every type distinct.
         assertThat(HealthTrackerSubmissionParser.fieldNameFor("FOO BAR")).isEqualTo("FOO_0020BAR");

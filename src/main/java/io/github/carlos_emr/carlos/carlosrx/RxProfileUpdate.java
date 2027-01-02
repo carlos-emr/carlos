@@ -30,7 +30,8 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 /**
- * Protects renewals in either editor when a display-only change advances a drug's row version.
+ * Refuses a change of saved drugs while a card in either editor prescribes one of them again. Hiding or moving a drug
+ * does not advance its row version, so the save of that card would not notice the change.
  * The caller has already authorized the patient's record. No draft is opened or returned.
  */
 public final class RxProfileUpdate {

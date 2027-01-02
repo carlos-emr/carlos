@@ -17,6 +17,7 @@ import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisDecryptedSoapCredentials;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
@@ -33,16 +34,12 @@ import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -52,6 +49,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+
 
 /** The clinician's search over HL7 from the page to the message for OLIS and back. */
 @Tag("unit")
@@ -89,13 +87,6 @@ class OlisHl7SearchUnitTest {
         request.setParameter("transport", "HL7_SOAP");
         request.setParameter("startDate", "2026-12-01");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(true), login);
-        ActionContext.of(new HashMap<>()).bind();
-        ServletActionContext.setRequest(request);
-    }
-
-    @AfterEach
-    void tearDown() {
-        ActionContext.clear();
     }
 
     /** "Nothing found" and "not carried out" are different answers, and only OLIS knows why it did not (OLIS05.01). */
@@ -126,7 +117,7 @@ class OlisHl7SearchUnitTest {
         olis.olisAnswers(OlisHl7GatewayHarness.reply("AE", "AE", "109", 0)
                 .replace("FAKE-TEXT", "<b>FAKE\\T\\1</b> is not valid"));
 
-        try (LogCapture page = LogCapture.forLogger(ExecuteOlisQuery2Action.class);
+        try (LogCapture page = LogCapture.forLogger(OlisPatientSearchService.class);
                 LogCapture gateway = LogCapture.forLogger(OlisQueryGateway.class)) {
             assertThat(search().get("message").asText()).contains("<b>FAKE&1</b> is not valid (109)");
             assertThat(page.messages()).noneMatch(line -> line.contains("FAKE"));
@@ -550,12 +541,11 @@ class OlisHl7SearchUnitTest {
     }
 
     private JsonNode search() throws Exception {
-        response = new MockHttpServletResponse();
-        ServletActionContext.setResponse(response);
-        new ExecuteOlisQuery2Action(olis.rights, olis.availability, settings, charts, olis.gateway,
-                new OlisFhirBundleParser(), olis.coordinator, codeLists,
+        response = IntegrationPages.of(OlisQueryController.class, olis.rights, olis.availability, settings, charts,
+                olis.gateway, new OlisFhirBundleParser(), olis.coordinator, codeLists,
                 mock(OlisInboxIngestionService.class), new OlisPatientResolver(mock(LabRoutingLookupDao.class),
-                        charts, new DemographicMergeResolver(mock(DemographicMergedDao.class)))).execute();
+                        charts, new DemographicMergeResolver(mock(DemographicMergedDao.class))))
+                .send("/olis/query", request);
         return new ObjectMapper().readTree(response.getContentAsString());
     }
 }

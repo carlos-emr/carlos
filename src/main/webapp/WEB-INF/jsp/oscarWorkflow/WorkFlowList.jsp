@@ -31,202 +31,91 @@
 <%--
     Displays active RH workflow records and workflow help links.
     Features: workflow listing and About/License windows within the application context.
-    Parameters: no workflow-type request parameter is consumed; this page uses RH.
-    Authentication is enforced by the existing workflow entry point; each row links its patient.
+    Model attribute: page (WorkFlowListViewModel).
+    Authentication is enforced by WorkFlowListController; each row links its patient.
     @since 2026-09-19
 --%>
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
-"http://www.w3.org/TR/html4/loose.dtd">
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page
-        import="io.github.carlos_emr.carlos.demographic.data.*, java.util.*, io.github.carlos_emr.carlos.util.*, io.github.carlos_emr.carlos.workflow.*" %>
-<%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString" %>
-<%@ page import="io.github.carlos_emr.carlos.workflow.WorkFlowDS" %>
-<%@ page import="io.github.carlos_emr.carlos.workflow.WorkFlowFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.workflow.WorkFlowInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.workflow.WorkFlow" %>
-<%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
-
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-
-<%@ page import="io.github.carlos_emr.carlos.utility.TableSortValues" %>
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-<%
-
-    String provider = (String) session.getAttribute("user");
-
-
-%>
-
-
-<html>
-
-    <head>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title>WorkFlow</title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-
-        <link rel="stylesheet" type="text/css"
-              href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css">
-        <link rel="stylesheet" type="text/css" media="all"
-              href="<%= request.getContextPath() %>/share/calendar/calendar.css" title="win2k-cold-1"/>
-        <script language="javascript" type="text/javascript"
-                src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar.js"></script>
-        <script type="text/javascript"
-                src="<%= request.getContextPath() %>/share/calendar/lang/<fmt:message key="global.javascript.calendar"/>"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
-
-
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-
-        <script type="text/javascript">
-            var denominator_fields = new Array();
-            var denom_xtras;
-            denominator_fields[denominator_fields.length] = "denominator_provider_no";
-
-
-            function processExtraFields(t) {
-                var currentDenom = t.options[t.selectedIndex].value;
-                //Hide all extra denom fields
-                for (i = 0; i < denominator_fields.length; i++) {
-                    document.getElementById(denominator_fields[i]).style.display = 'none';
-                }
-                try {
-                    var fields_to_turn_on = denom_xtras[currentDenom];
-
-                    //get list of extra
-                    for (i = 0; i < fields_to_turn_on.length; i++) {
-                        document.getElementById(fields_to_turn_on[i]).style.display = '';
-                    }
-                } catch (e) {
-                    alert(e);
-                }
-
-
-            }
-        </script>
-
-        <%@ include file="/WEB-INF/jsp/common/carlosTableAssets.jspf" %>
-    </head>
-
-    <body class="BodyStyle" vlink="#0000FF">
-    <!-- -->
-    <table class="MainTable" id="scrollNumber1" name="encounterTable">
-        <tr class="MainTableTopRow">
-            <td class="MainTableTopRowLeftColumn" width="100">workFlow</td>
-            <td class="MainTableTopRowRightColumn">
-                <table class="TopStatusBar">
-                    <tr>
-                        <td><%=  request.getAttribute("name") != null ? request.getAttribute("name") : ""%>
-                        </td>
-                        <td>&nbsp;</td>
-                        <td style="text-align: right"><a
-                                href="${pageContext.request.contextPath}/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
-                                href="${pageContext.request.contextPath}/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
-                    </tr>
-                </table>
-            </td>
-        </tr>
-        <tr>
-            <td class="MainTableLeftColumn" valign="top">&nbsp;</td>
-            <td valign="top" class="MainTableRightColumn">
-
-                <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-
-                <%
-
-
-                    String workflowType = "RH";//request.getParameter("workflowType");
-                    //WorkFlowState workFlow = new WorkFlowState();
-                    WorkFlowFactory flowFactory = new WorkFlowFactory();
-                    WorkFlow flow = flowFactory.getWorkFlow(workflowType);
-                    ArrayList<Hashtable> activeList = flow.getActiveWorkFlowList();
-
-                    if (activeList != null && activeList.size() > 0) {
-                        DemographicNameAgeString deName = DemographicNameAgeString.getInstance();
-                        List<Hashtable> workList = deName.readableRows(LoggedInInfo.getLoggedInInfoFromSession(request), activeList, "demographic_no");
-                        if (workList.size() < activeList.size()) {
-                %>
-                <div class="alert alert-warning" role="status" id="restrictedPatientsOmitted">
-                    <fmt:message key="report.msgRestrictedPatientsOmitted"/>
-                </div>
-                <%      } %>
-
-                <table data-carlos-table class="carlos-sort-arrows tabular_list results" id="results_table">
-                    <thead>
-                    <tr>
-                        <th scope="col"><span data-table-sort>Type</span></th>
-                        <th scope="col"><span data-table-sort>Create Date</span></th>
-                        <th scope="col"><span data-table-sort>Demographic</span></th>
-                        <th scope="col"><span data-table-sort>EDD</span></th>
-                        <th scope="col"><span data-table-sort>State</span></th>
-                        <th scope="col"><span data-table-sort>Weeks</span></th>
-                        <th scope="col"><span data-table-sort>Next Appt</span></th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    <%
-                        WorkFlowDS wfDS = flow.getWorkFlowDS();
-
-                        for (int j = 0; j < workList.size(); j++) {
-                            Hashtable h = workList.get(j);
-                          Map<String, String> demoHash = deName.getNameAgeSexHashtable(LoggedInInfo.getLoggedInInfoFromSession(request), ""+h.get("demographic_no"));
-                            String colour = "";
-
-                            WorkFlowInfo wfi = flow.executeRules(wfDS, h);
-                            colour = wfi.getColour();
-                            Date dueDate = (Date) h.get("completion_date");
-                            String gestAge = dueDate == null ? "" : String.valueOf(UtilDateUtilities.calculateGestationAge(new Date(), dueDate));
-                    %>
-                    <tr style="background-color: <%=colour%>">
-                        <td><a
-                                href="<carlos:encode value='<%= request.getContextPath() + flow.getLink(""+h.get("demographic_no"),""+h.get("ID")) %>' context="htmlAttribute"/>"
-                                target="_blank"><%=h.get("workflow_type")%>
-                        </a></td>
-                        <td data-sort-type="date" data-sort-value="<carlos:encode value='<%= TableSortValues.value(h.get("create_date_time")) %>' context="htmlAttribute"/>"><%=h.get("create_date_time")%>
-                        </td>
-                        <td><a
-                                href="javascript: function myFunction() {return false; }"
-                                onclick="popup(700,1000,'<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=<%=(String) h.get("demographic_no")%>','master')"
-					title="Master File"> <carlos:encode value='<%= demoHash.get("lastName") %>' context="html"/>, <carlos:encode value='<%= demoHash.get("firstName") %>' context="html"/>
-                        </a></td>
-                        <td data-sort-type="date" data-sort-value="<carlos:encode value='<%= TableSortValues.value(dueDate) %>' context="htmlAttribute"/>"><%=h.get("completion_date")%>
-                        </td>
-                        <td><%=flow.getState("" + h.get("current_state"))%>
-                        </td>
-                        <td data-sort-type="number" data-sort-value="<carlos:encode value='<%= gestAge %>' context="htmlAttribute"/>"><%=gestAge%>
-                        </td>
-                        <c:set var="__enc_1"><carlos:encode value='<%= (String) h.get("demographic_no") %>' context="htmlAttribute"/></c:set>
-                        <c:set var="nextAppointment"><oscar:nextAppt demographicNo="${__enc_1}" /></c:set>
-                        <td data-sort-type="date" data-sort-value="<carlos:encode value='<%= TableSortValues.dateValue((String) pageContext.getAttribute("nextAppointment")) %>' context="htmlAttribute"/>">
-                            ${carlos:forHtml(nextAppointment)}
-                        </td>
-                    </tr>
-                    <%}%>
-                    </tbody>
-                </table>
-                <%} else {%>
-                <div>None in List</div>
-                <%}%>
-            </td>
-        </tr>
-        <tr>
-            <td class="MainTableBottomRowLeftColumn">&nbsp;</td>
-            <td class="MainTableBottomRowRightColumn" valign="top">&nbsp;</td>
-        </tr>
-    </table>
-
-    <script type="text/javascript">
-        //Calendar.setup( { inputField : "asOfDate", ifFormat : "%Y-%m-%d", showsTime :false, button : "date", singleClick : true, step : 1 } );
-
-
-    </script>
-    </body>
+    <title>WorkFlow</title>
+    <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/"/>
+    <carlos:stylesheet href="/share/css/OscarStandardLayout.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <%@ include file="/WEB-INF/jsp/common/carlosTableAssets.jspf" %>
+</head>
+<body class="BodyStyle" vlink="#0000FF">
+<table class="MainTable" id="scrollNumber1" name="encounterTable">
+    <tr class="MainTableTopRow">
+        <td class="MainTableTopRowLeftColumn" width="100">workFlow</td>
+        <td class="MainTableTopRowRightColumn">
+            <table class="TopStatusBar">
+                <tr>
+                    <td><carlos:encode value="${page.headerName}"/></td>
+                    <td>&nbsp;</td>
+                    <td style="text-align: right"><a
+                            href="${pageContext.request.contextPath}/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
+                            href="${pageContext.request.contextPath}/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+    <tr>
+        <td class="MainTableLeftColumn" valign="top">&nbsp;</td>
+        <td valign="top" class="MainTableRightColumn">
+            <c:choose>
+                <c:when test="${page.hasActiveRows}">
+                    <c:if test="${page.restrictedPatientsOmitted}">
+                        <div class="alert alert-warning" role="status" id="restrictedPatientsOmitted">
+                            <fmt:message key="report.msgRestrictedPatientsOmitted"/>
+                        </div>
+                    </c:if>
+                    <table data-carlos-table class="carlos-sort-arrows tabular_list results" id="results_table">
+                        <thead>
+                        <tr>
+                            <th scope="col"><span data-table-sort>Type</span></th>
+                            <th scope="col"><span data-table-sort>Create Date</span></th>
+                            <th scope="col"><span data-table-sort>Demographic</span></th>
+                            <th scope="col"><span data-table-sort>EDD</span></th>
+                            <th scope="col"><span data-table-sort>State</span></th>
+                            <th scope="col"><span data-table-sort>Weeks</span></th>
+                            <th scope="col"><span data-table-sort>Next Appt</span></th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <c:forEach items="${page.rows}" var="row">
+                            <tr style="background-color: ${carlos:forHtmlAttribute(row.colour)}">
+                                <td><a href="${carlos:forHtmlAttribute(row.workflowUrl)}" target="_blank" rel="noopener"><carlos:encode value="${row.workflowType}"/></a></td>
+                                <td data-sort-type="date" data-sort-value="${carlos:forHtmlAttribute(row.createDateSortValue)}"><carlos:encode value="${row.createDateText}"/></td>
+                                <td><c:choose><c:when test="${not empty row.masterFileUrl}"><a href="${carlos:forHtmlAttribute(row.masterFileUrl)}" data-on-click="open-window" data-window="master" data-window-size="1000x700" rel="noopener" title="Master File"><carlos:encode value="${row.lastName}"/>, <carlos:encode value="${row.firstName}"/></a></c:when><c:otherwise><carlos:encode value="${row.lastName}"/>, <carlos:encode value="${row.firstName}"/></c:otherwise></c:choose></td>
+                                <td data-sort-type="date" data-sort-value="${carlos:forHtmlAttribute(row.completionDateSortValue)}"><carlos:encode value="${row.completionDateText}"/></td>
+                                <td><carlos:encode value="${row.stateName}"/></td>
+                                <td data-sort-type="number" data-sort-value="${carlos:forHtmlAttribute(row.gestationAge)}"><carlos:encode value="${row.gestationAge}"/></td>
+                                <td data-sort-type="date" data-sort-value="${carlos:forHtmlAttribute(row.nextAppointmentSortValue)}"><carlos:encode value="${row.nextAppointment}"/></td>
+                            </tr>
+                        </c:forEach>
+                        </tbody>
+                    </table>
+                </c:when>
+                <c:otherwise>
+                    <div>None in List</div>
+                </c:otherwise>
+            </c:choose>
+        </td>
+    </tr>
+    <tr>
+        <td class="MainTableBottomRowLeftColumn">&nbsp;</td>
+        <td class="MainTableBottomRowRightColumn" valign="top">&nbsp;</td>
+    </tr>
+</table>
+</body>
 </html>

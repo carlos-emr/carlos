@@ -22,9 +22,9 @@ for(const status of [200,409,'transport failure'])test(`cancellation after a chu
     h:require('./lib/playwright-harness'),page:{},headers:{},url:new URL('https://127.0.0.1/carlos/form/cdsUpload'),
     save(){events.push('saved');},cancellation:{throwIfCancelled(){if(interrupted)throw cancelled;}},
     async importApi(_page,route,options){
-      events.push(options?.operation||route);
-      if(route==='cdsImportStatus')return {body:{upload:{receivedBytes:0,committedChunks:0,runId:null}}};
-      assert.equal(options.operation,'begin');return {status:200,body:{ok:true,upload:{id:'owned-upload-id',state:'OPEN',chunkBytes:65536}}};
+      events.push(route);
+      if(route==='cdsUploadStatus')return {body:{upload:{receivedBytes:0,committedChunks:0,runId:null}}};
+      assert.equal(route,'cdsUploadBegin');assert.equal(options.fileName,'synthetic-large.xml');return {status:200,body:{ok:true,upload:{id:'owned-upload-id',state:'OPEN',chunkBytes:65536}}};
     },async interruptPost(){return {};},async rawPost(){events.push('chunk settled');interrupted=true;
       if(status==='transport failure')throw new Error('injected transport failure');return {status};},
     assertMetadataVersion(){assert.fail('Cancellation must be observed before retrying or advancing the transfer');},
@@ -90,10 +90,10 @@ test('independent upload journal includes exact big-endian index, offset, byte c
 });
 
 test('typed raw metadata requires independent header and numeric body contract version',()=>{
-  const good={apiVersionHeader:'2',contentType:'application/json;charset=UTF-8',json:{apiVersion:2,ok:true}};
+  const good={apiVersionHeader:'3',contentType:'application/json;charset=UTF-8',json:{apiVersion:3,ok:true}};
   assert.doesNotThrow(()=>assertMetadataVersion(good));
-  for(const response of [{...good,apiVersionHeader:undefined},{...good,apiVersionHeader:'1'},
-    {...good,json:{apiVersion:'2',ok:true}},{...good,json:{ok:true}},
+  for(const response of [{...good,apiVersionHeader:undefined},{...good,apiVersionHeader:'2'},
+    {...good,json:{apiVersion:'3',ok:true}},{...good,json:{ok:true}},
     {...good,contentType:'text/html'}])assert.throws(()=>assertMetadataVersion(response));
 });
 

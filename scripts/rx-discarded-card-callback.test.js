@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { consumeDiscardedCallbackFailure: consume } = require('./rx-discarded-card-callback-playwright-checks');
-const callback = 'https://127.0.0.1/carlos/rx/UpdateScript?demographicNo=own';
+const callback = 'https://127.0.0.1/carlos/rx/writeScriptParseInstructions?demographicNo=own';
 const wrapper = 'https://127.0.0.1/carlos/csrfguard';
 const message = 'Failed to load resource: the server responded with a status of 409 ()';
 function setup(location = wrapper) {

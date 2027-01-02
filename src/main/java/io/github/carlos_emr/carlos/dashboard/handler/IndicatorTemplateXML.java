@@ -91,17 +91,30 @@ public class IndicatorTemplateXML {
     private String providerNo = null;
     private String sharedMetricLabel = null;
 
-    private ExcludeDemographicHandler excludeDemographicHandler = new ExcludeDemographicHandler();
+    private final ExcludeDemographicHandler excludeDemographicHandler;
 
-    public IndicatorTemplateXML(LoggedInInfo loggedInInfo, Document xmlDocument) {
-        this(xmlDocument);
-        this.loggedInInfo = loggedInInfo;
-    }
-
-    public IndicatorTemplateXML(Document xmlDocument) {
+    /**
+     * Parses an indicator template document with a user context and exclusion lookup handler.
+     *
+     * @param loggedInInfo LoggedInInfo the active user context, or {@code null} for unauthenticated parsing
+     * @param xmlDocument Document the parsed XML document
+     * @param excludeDemographicHandler ExcludeDemographicHandler handler for resolving excluded patients, or {@code null}
+     */
+    public IndicatorTemplateXML(LoggedInInfo loggedInInfo, Document xmlDocument,
+                                ExcludeDemographicHandler excludeDemographicHandler) {
         xmlDocument.getDocumentElement().normalize();
         setXmlDocument(xmlDocument);
         setRootChildren();
+        this.loggedInInfo = loggedInInfo;
+        this.excludeDemographicHandler = excludeDemographicHandler;
+    }
+
+    public IndicatorTemplateXML(LoggedInInfo loggedInInfo, Document xmlDocument) {
+        this(loggedInInfo, xmlDocument, null);
+    }
+
+    public IndicatorTemplateXML(Document xmlDocument) {
+        this(null, xmlDocument, null);
     }
 
     /**
@@ -605,10 +618,17 @@ public class IndicatorTemplateXML {
             if ((ExcludedPatientAlias.excludedpatient.name().equalsIgnoreCase(parameterId))) {
                 switch (ExcludedPatientAlias.valueOf(parameterValue.toLowerCase())) {
                     case excludedpatient:
+                        if (loggedInInfo == null) {
+                            parameterValue = "(-1)";
+                            break;
+                        }
+                        if (excludeDemographicHandler == null) {
+                            throw new IllegalStateException("ExcludeDemographicHandler is required to resolve excludedpatient");
+                        }
                         excludeDemographicHandler.setLoggedinInfo(loggedInInfo);
-                        String indicatorName = excludeDemographicHandler.getDrilldownIdentifier(this.getName(), this.getSubCategory(), this.getCategory());
+                        String indicatorName = ExcludeDemographicHandler.nameOf(getName(), getCategory(), getSubCategory());
                         List<Integer> demoNos = excludeDemographicHandler.getDemoIds(indicatorName);
-                        if (demoNos != null && !demoNos.isEmpty()) {
+                        if (!demoNos.isEmpty()) {
                             logger.info("excluding patients for " + indicatorName);
                             String result = "(";
                             for (Integer i : demoNos) {

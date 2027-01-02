@@ -81,10 +81,43 @@ class LegacyLabUploadDaoIntegrationTest extends CarlosTestBase {
                 + "\nC^Chemistry^^^Synthetic test^A^1^9^mmol/L^10^70^Y^\n";
     }
 
+    private ABCDParser newParser() {
+        var providerLabRoutingDao = applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class);
+        return new ABCDParser(
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.LabReportInformationDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao.class),
+                new io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting(providerLabRoutingDao, transactions));
+    }
+
+    private MessageUploader newUploader() {
+        return new MessageUploader(
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.RecycleBinDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.managers.DemographicManager.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.lab.service.MrpRoutingService.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao.class),
+                transactions,
+                new io.github.carlos_emr.carlos.utility.OscarAuditLogger(
+                        applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.OscarLogDao.class)));
+    }
+
     private FileUploadCheck.StoreOutcome upload(boolean fail) throws Exception {
         byte[] bytes = content().getBytes(StandardCharsets.UTF_8);
-        return FileUploadCheck.storeIfNew(filename, () -> new ByteArrayInputStream(bytes), "999998", checksumId -> {
-            ABCDParser parser = new ABCDParser();
+        return FileUploadCheck.storeIfNew(filename, () -> new ByteArrayInputStream(bytes), "999998",
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class),
+                transactions, checksumId -> {
+            ABCDParser parser = newParser();
             parser.parse(new BufferedReader(new StringReader(content())));
             parser.save();
             em.flush();
@@ -148,8 +181,10 @@ class LegacyLabUploadDaoIntegrationTest extends CarlosTestBase {
     void shouldRejectWholeFile_whenSecondPatientRecordIsMalformed() throws Exception {
         String malformed = content() + "B^truncated^\n";
         assertThatThrownBy(() -> FileUploadCheck.storeIfNew(filename,
-                () -> new ByteArrayInputStream(malformed.getBytes(StandardCharsets.UTF_8)), "999998", checksum -> {
-                    ABCDParser parser = new ABCDParser();
+                () -> new ByteArrayInputStream(malformed.getBytes(StandardCharsets.UTF_8)), "999998",
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class),
+                transactions, checksum -> {
+                    ABCDParser parser = newParser();
                     parser.parse(new BufferedReader(new StringReader(malformed)));
                     parser.save();
                     return true;
@@ -163,7 +198,9 @@ class LegacyLabUploadDaoIntegrationTest extends CarlosTestBase {
 
     private FileUploadCheck.StoreOutcome uploadHl7(boolean fail) throws Exception {
         byte[] bytes = ("synthetic HL7 transaction " + marker).getBytes(StandardCharsets.UTF_8);
-        return FileUploadCheck.storeIfNew(filename + "-hl7", () -> new ByteArrayInputStream(bytes), "999998", checksum -> {
+        return FileUploadCheck.storeIfNew(filename + "-hl7", () -> new ByteArrayInputStream(bytes), "999998",
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class),
+                transactions, checksum -> {
             var handler = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler.class);
             org.mockito.Mockito.when(handler.getFirstName()).thenReturn("Synthetic");
             org.mockito.Mockito.when(handler.getLastName()).thenReturn("Fixture");
@@ -177,7 +214,7 @@ class LegacyLabUploadDaoIntegrationTest extends CarlosTestBase {
             org.mockito.Mockito.when(handler.getDocNums()).thenReturn(new java.util.ArrayList<>(java.util.List.of("554899")));
             org.mockito.Mockito.when(handler.getHeaders()).thenReturn(new java.util.ArrayList<>(java.util.List.of("Synthetic")));
             var result = new io.github.carlos_emr.carlos.lab.ca.all.upload.RouteReportResults();
-            io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader.routeReport(null, "synthetic", handler,
+            newUploader().routeReport(null, "synthetic", handler,
                     new String(bytes, StandardCharsets.UTF_8), checksum, result, "HL7");
             hl7Segment = result.segmentId;
             em.flush();
@@ -233,9 +270,11 @@ class LegacyLabUploadDaoIntegrationTest extends CarlosTestBase {
     private FileUploadCheck.StoreOutcome uploadMatchedHl7(boolean fail) throws Exception {
         String message = matchedHl7();
         byte[] bytes = message.getBytes(StandardCharsets.UTF_8);
-        FileUploadCheck.StoreOutcome outcome = FileUploadCheck.storeIfNew(filename + "-hl7", () -> new ByteArrayInputStream(bytes), "999998", checksum -> {
+        FileUploadCheck.StoreOutcome outcome = FileUploadCheck.storeIfNew(filename + "-hl7", () -> new ByteArrayInputStream(bytes), "999998",
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class),
+                transactions, checksum -> {
             RouteReportResults result = new RouteReportResults();
-            assertThat(MessageUploader.routeReport(null, "synthetic", "GDML", message, checksum, result)).isEmpty();
+            assertThat(newUploader().routeReport(null, "synthetic", "GDML", message, checksum, result)).isEmpty();
             hl7Segment = result.segmentId;
             em.flush();
             assertThat(em.createNativeQuery("SELECT demographic_no FROM patientLabRouting WHERE lab_type='HL7' AND lab_no=?1")

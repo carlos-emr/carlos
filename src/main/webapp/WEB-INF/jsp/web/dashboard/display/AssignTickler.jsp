@@ -40,8 +40,7 @@
 <fmt:message key="tickler.time.invalid" var="timeError"/>
 <form name="ticklerAddForm" id="ticklerAddForm"
       data-date-error="${carlos:forHtmlAttribute(dateError)}" data-time-error="${carlos:forHtmlAttribute(timeError)}"
-      action="${ pageContext.request.contextPath }/web/dashboard/display/AssignTickler" method="POST" novalidate>
-    <input type="hidden" value="saveTickler" name="method"/>
+      action="${ pageContext.request.contextPath }/web/dashboard/display/AssignTicklerSave" method="POST" novalidate>
     <input type="hidden" name="ticklerSubmission" value="${carlos:forHtmlAttribute(ticklerSubmission)}"/>
     <div class="row">
         <div class="col-12">
@@ -62,8 +61,8 @@
     <div class="row">
         <div class="col-12">
             <div class="mb-3">
-                <label><fmt:message key="tickler.ticklerAdd.action"/></label>
-                <select class="form-select required" name="ticklerCategoryId">
+                <label for="assignTicklerCategory"><fmt:message key="tickler.ticklerAdd.action"/></label>
+                <select class="form-select required" name="ticklerCategoryId" id="assignTicklerCategory">
                     <c:forEach items="${ ticklerCategories }" var="ticklerCategory">
                         <option title="${carlos:forHtmlAttribute(ticklerCategory.description)}" value="${carlos:forHtmlAttribute(ticklerCategory.id)}">
                             ${carlos:forHtml(ticklerCategory.category)}
@@ -77,8 +76,8 @@
     <div class="row">
         <div class="col-6">
             <div class="mb-3">
-                <label><fmt:message key="tickler.ticklerAdd.assignTaskTo"/></label>
-                <select class="form-select required" name="taskAssignedTo">
+                <label for="assignTicklerProvider"><fmt:message key="tickler.ticklerAdd.assignTaskTo"/></label>
+                <select class="form-select required" name="taskAssignedTo" id="assignTicklerProvider">
                     <option value=""></option>
                     <c:forEach items="${ providers }" var="provider">
                         <option value="${carlos:forHtmlAttribute(provider.providerNo)}">
@@ -91,9 +90,9 @@
 
         <div class="col-6">
             <div class="mb-3">
-                <label><fmt:message key="tickler.ticklerEdit.priority"/></label>
+                <label for="assignTicklerPriority"><fmt:message key="tickler.ticklerEdit.priority"/></label>
 
-                <select class="form-select required" name="priority">
+                <select class="form-select required" name="priority" id="assignTicklerPriority">
                     <option value=""></option>
                     <option value="Low"><fmt:message key="tickler.ticklerMain.priority.low"/></option>
                     <option value="Normal"><fmt:message key="tickler.ticklerMain.priority.normal"/></option>
@@ -134,8 +133,8 @@
     <div class="row">
         <div class="col-12">
             <div class="mb-3">
-                <label><fmt:message key="tickler.ticklerAdd.message"/></label>
-                <select class="form-select" name="message">
+                <label for="assignTicklerMessage"><fmt:message key="tickler.ticklerAdd.message"/></label>
+                <select class="form-select" name="message" id="assignTicklerMessage">
                     <option value=""></option>
                     <c:forEach items="${ textSuggestions }" var="textSuggestion">
                         <option>
@@ -144,7 +143,7 @@
                     </c:forEach>
                 </select>
             </div>
-            <textarea name="messageAppend" class="form-control" rows="6" placeholder="${ticklerAdditionalMessage}"></textarea>
+            <textarea name="messageAppend" class="form-control" rows="6" aria-label="${carlos:forHtmlAttribute(ticklerAdditionalMessage)}" placeholder="${carlos:forHtmlAttribute(ticklerAdditionalMessage)}"></textarea>
         </div>
     </div>
 

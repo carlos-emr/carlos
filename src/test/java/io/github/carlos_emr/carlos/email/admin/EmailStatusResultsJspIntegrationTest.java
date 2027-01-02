@@ -36,12 +36,12 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** Renders {@code emailStatusResults.jspf}, the cards of Manage Emails, from stored email logs. */
+/** Renders {@code emailStatusResults.jsp}, the cards of Manage Emails, from stored email logs. */
 @Tag("integration")
 @Tag("email")
 @DisplayName("Manage Emails cards")
 class EmailStatusResultsJspIntegrationTest {
-    private static final Path CARDS = Path.of("src/main/webapp/WEB-INF/jsp/admin/emailStatusResults.jspf");
+    private static final Path CARDS = Path.of("src/main/webapp/WEB-INF/jsp/admin/emailStatusResults.jsp");
     private static final Path MANAGE_EMAILS = Path.of("src/main/webapp/WEB-INF/jsp/admin/manageEmails.jsp");
     private static final String PAGE = "/WEB-INF/jsp/test/emailStatusResults.jsp";
     private static final String STATUS_FILTER = "/WEB-INF/jsp/test/emailStatusFilter.jsp";

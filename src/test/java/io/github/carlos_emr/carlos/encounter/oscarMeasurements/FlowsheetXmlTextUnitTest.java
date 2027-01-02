@@ -7,7 +7,6 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
@@ -15,7 +14,6 @@ import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ExportMeasurementType;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportMeasurementTypes;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RecommendationCondition;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetCondition;
@@ -32,13 +30,11 @@ import java.util.List;
 import java.util.stream.Stream;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.mockito.MockedConstruction;
 
 /**
  * Freezes the XML text that flowsheet and measurement-type export produce (indented form) and how
@@ -61,30 +57,16 @@ class FlowsheetXmlTextUnitTest extends CarlosUnitTestBase {
             + "<condition type=\"isMale\"/></rule></ruleset></item>";
 
     private MeasurementTemplateFlowSheetConfig config;
-    private MockedConstruction<ImportMeasurementTypes> importMeasurementTypes;
-    private MockedConstruction<EctMeasurementTypeBeanHandler> measurementTypeLookups;
 
     @BeforeEach
     void createUnregisteredConfiguration() throws Exception {
         var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         config = constructor.newInstance();
+        config.setMeasurementTypeImportService(mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.class));
+        config.setMeasurementTypeBeanHandler(mock(EctMeasurementTypeBeanHandler.class));
+        config.setValidationsDao(mock(ValidationsDao.class));
         registerMock(DemographicManager.class, mock(DemographicManager.class));
-        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class);
-        measurementTypeLookups = mockConstruction(EctMeasurementTypeBeanHandler.class);
-    }
-
-    @AfterEach
-    void closeConstructionMocks() {
-        try {
-            if (measurementTypeLookups != null) {
-                measurementTypeLookups.close();
-            }
-        } finally {
-            if (importMeasurementTypes != null) {
-                importMeasurementTypes.close();
-            }
-        }
     }
 
     /** Adapter from the tree element a test receives as {@code Object} to its indented text. */
@@ -107,7 +89,7 @@ class FlowsheetXmlTextUnitTest extends CarlosUnitTestBase {
         return bean;
     }
 
-    private void registerValidations() {
+    private ValidationsDao registerValidations() {
         var validations = createAndRegisterMock(ValidationsDao.class);
         var full = new Validations();
         full.setName("FAKE full rule");
@@ -120,22 +102,23 @@ class FlowsheetXmlTextUnitTest extends CarlosUnitTestBase {
         full.setDate(false);
         when(validations.findByName("FAKE full rule")).thenReturn(List.of(full));
         when(validations.findByName("FAKE absent rule")).thenReturn(List.of());
+        return validations;
     }
 
     @Test
     void shouldExportMeasurementType_asIndentedXml() {
-        registerValidations();
+        var validations = registerValidations();
 
         XmlGoldens.assertMatches("measurement-export-full.xml",
-                new ExportMeasurementType().export(measurementType("FAKE full rule")));
+                new ExportMeasurementType(validations).export(measurementType("FAKE full rule")));
     }
 
     @Test
     void shouldExportMinimalMeasurementType_asIndentedXml() {
-        registerValidations();
+        var validations = registerValidations();
 
         XmlGoldens.assertMatches("measurement-export-minimal.xml",
-                new ExportMeasurementType().export(measurementType("FAKE absent rule")));
+                new ExportMeasurementType(validations).export(measurementType("FAKE absent rule")));
     }
 
     @Test

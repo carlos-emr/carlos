@@ -53,9 +53,8 @@ import static org.mockito.Mockito.when;
  * just as important — which they must not: patient identity on a consultation document has to come
  * from the record, never from the request that asked for the render.
  *
- * <p>Extends {@link CarlosUnitTestBase} because {@code EctConsultationFormRequestUtil}'s
- * constructor reaches for Spring beans through {@code SpringUtils}; the overlay itself needs no
- * container.</p>
+ * <p>Uses the unbacked {@code EctConsultationFormRequestUtil} no-arg constructor; the overlay
+ * itself reads and writes public fields without needing a Spring container.</p>
  *
  * @since 2026-09-25
  */
@@ -70,18 +69,10 @@ class ConsultationPreviewOverlayUnitTest extends CarlosUnitTestBase {
     private static final java.util.function.UnaryOperator<String> NO_LOOKUP = null;
 
     /**
-     * EctConsultationFormRequestUtil pulls seven collaborators in its field initializers, none of
-     * which the overlay touches. They are registered so the object can be constructed at all.
+     * Kept empty since EctConsultationFormRequestUtil no longer pulls collaborators from SpringUtils.
      */
     @BeforeEach
     void registerFormCollaborators() {
-        registerMock(ConsultationRequestDao.class, mock(ConsultationRequestDao.class));
-        registerMock(ConsultationRequestExtDao.class, mock(ConsultationRequestExtDao.class));
-        registerMock(ConsultationServiceDao.class, mock(ConsultationServiceDao.class));
-        registerMock(DemographicManager.class, mock(DemographicManager.class));
-        registerMock(ContactDao.class, mock(ContactDao.class));
-        registerMock(FaxJobDao.class, mock(FaxJobDao.class));
-        registerMock(FaxClientLogDao.class, mock(FaxClientLogDao.class));
     }
 
     /** A request that answers only the parameters given, as a real POST would. */

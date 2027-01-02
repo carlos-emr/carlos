@@ -32,10 +32,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 /**
- * The eChart print (Print, then the whole chart) printed the word "null" for empty patient fields: the page
- * title read "Documentation for null" for every patient, because its action sets no {@code demoName}, and the
- * patient information page printed "Health Insurance #: null", "HC Type: null" and so on for empty fields. An
- * empty field now prints as a blank after its label. All values are synthetic.
+ * The eChart print (Print, then the whole chart) prints a blank after the label of an empty patient field,
+ * never the word "null". The page title takes the patient's name from the record, because the controller sets no
+ * {@code demoName}. All values are synthetic.
  */
 @Tag("unit")
 @Tag("casemgmt")
@@ -44,21 +43,32 @@ class OscarChartPrinterBlankFieldsUnitTest extends CarlosUnitTestBase {
     private static final int PATIENT = 900301;
     private static final int RELATIVE = 900302;
 
+    private ProviderDao providerDao;
     private DemographicCustDao custs;
     private DemographicDao demographics;
+    private OscarAppointmentDao appointmentDao;
+    private PreventionDao preventionDao;
+    private DemographicExtDao demographicExtDao;
+    private TicklerManager ticklerManager;
     private RelationshipsDao relationships;
 
     @BeforeEach
     void registerPrinterDependencies() {
-        createAndRegisterMock(ProviderDao.class);
+        providerDao = createAndRegisterMock(ProviderDao.class);
         custs = createAndRegisterMock(DemographicCustDao.class);
         demographics = createAndRegisterMock(DemographicDao.class);
-        createAndRegisterMock(OscarAppointmentDao.class);
-        createAndRegisterMock(PreventionDao.class);
-        createAndRegisterMock(DemographicExtDao.class);
-        createAndRegisterMock(TicklerManager.class);
+        appointmentDao = createAndRegisterMock(OscarAppointmentDao.class);
+        preventionDao = createAndRegisterMock(PreventionDao.class);
+        demographicExtDao = createAndRegisterMock(DemographicExtDao.class);
+        ticklerManager = createAndRegisterMock(TicklerManager.class);
         createAndRegisterMock(ClinicDAO.class);
         relationships = createAndRegisterMock(RelationshipsDao.class);
+    }
+
+    private OscarChartPrinter.Collaborators collaborators() {
+        return new OscarChartPrinter.Collaborators(
+                providerDao, custs, demographics, appointmentDao, preventionDao, demographicExtDao,
+                ticklerManager, null, null, () -> null, () -> null);
     }
 
     /** A patient with nothing on file but a number: every other field is empty. */
@@ -88,7 +98,7 @@ class OscarChartPrinterBlankFieldsUnitTest extends CarlosUnitTestBase {
         dated.setNote("FAKE dated note");
         ByteArrayOutputStream output = new ByteArrayOutputStream();
 
-        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output)) {
+        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output, collaborators())) {
             printer.printNotes(List.of(undated, dated), compact);
         }
 
@@ -96,14 +106,14 @@ class OscarChartPrinterBlankFieldsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should name the printed patient in the title when the action sets no name")
+    @DisplayName("should name the printed patient in the title when the controller sets no name")
     void shouldTitleThePrintedPatient_whenNoNameIsSet() throws Exception {
         Demographic patient = emptyPatient();
         patient.setFirstName("FAKE-Ada");
         patient.setLastName("FAKE-Lovelace");
         ByteArrayOutputStream output = new ByteArrayOutputStream();
 
-        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output)) {
+        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output, collaborators())) {
             printer.setDemographic(patient);
             printer.printDocHeaderFooter();
         }
@@ -118,7 +128,7 @@ class OscarChartPrinterBlankFieldsUnitTest extends CarlosUnitTestBase {
         Demographic patient = emptyPatient();
         patient.setLastName("FAKE-Lovelace");
 
-        try (OscarChartPrinter printer = new OscarChartPrinter(request, new ByteArrayOutputStream())) {
+        try (OscarChartPrinter printer = new OscarChartPrinter(request, new ByteArrayOutputStream(), collaborators())) {
             printer.setDemographic(patient);
             assertThat(printer.headerName()).isEqualTo("FAKE-Lovelace");
 
@@ -149,7 +159,7 @@ class OscarChartPrinterBlankFieldsUnitTest extends CarlosUnitTestBase {
         when(demographics.getClientByDemographicNo(RELATIVE)).thenReturn(relative);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
 
-        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output)) {
+        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output, collaborators())) {
             printer.setDemographic(emptyPatient());
             printer.printMasterRecord();
         }
@@ -183,7 +193,7 @@ class OscarChartPrinterBlankFieldsUnitTest extends CarlosUnitTestBase {
         when(demographics.getClientByDemographicNo(RELATIVE)).thenReturn(relative);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
 
-        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output)) {
+        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output, collaborators())) {
             printer.setDemographic(emptyPatient());
             printer.printMasterRecord();
         }
@@ -204,7 +214,7 @@ class OscarChartPrinterBlankFieldsUnitTest extends CarlosUnitTestBase {
         when(custs.find((Object) Integer.valueOf(PATIENT))).thenReturn(cust);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
 
-        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output)) {
+        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output, collaborators())) {
             printer.setDemographic(emptyPatient());
             printer.printMasterRecord();
         }

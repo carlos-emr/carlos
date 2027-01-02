@@ -63,10 +63,6 @@ public class EctImmImmunizationData {
         return retval;
     }
 
-    public boolean saveImmunizations(String demographicNo, String providerNo, String immunizations, int expectedVersion) {
-        return dao.replaceCurrent(Integer.parseInt(demographicNo), providerNo, immunizations, expectedVersion);
-    }
-
     public String[] getProviders() {
         List<String> vRet = new ArrayList<String>();
         List<Provider> providers = providerDao.getActiveProviders();

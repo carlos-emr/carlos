@@ -7,8 +7,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/appointment/addappointment.jsp'), 'utf8');
-const match = jsp.match(/^([ \t]*)function updateBookingButtonVisibility\(locked\) \{[\s\S]*?^\1\}/m);
-assert.ok(match, 'Expected updateBookingButtonVisibility in addappointment.jsp');
+const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/appointment/addAppointment.js'), 'utf8');
+const match = script.match(/^([ \t]*)function updateBookingButtonVisibility\(locked\) \{[\s\S]*?^\1\}/m);
+assert.ok(match, 'Expected updateBookingButtonVisibility in addAppointment.js');
 const source = match[0];
 function form(ids = ['addButton', 'pasteButton', 'apptRepeatButton', 'groupButton']) {
     const buttons = Object.fromEntries(ids.map(id => [id, { style: { display: '' } }]));
@@ -43,17 +44,24 @@ test('restricted layouts without Add or Repeat controls still keep Paste hidden'
     assert.equal(f.buttons.pasteButton.style.display, 'none');
 });
 
-const localeMatch = jsp.match(/^([ \t]*)function locale\(\) \{[\s\S]*?^\1\}/m);
-assert.ok(localeMatch, 'Expected location styling initializer in addappointment.jsp');
-const onloadMatch = jsp.match(/<body onLoad="([^"]+)"/);
-assert.ok(onloadMatch, 'Expected Add Appointment onload handler');
+const localeMatch = script.match(/^([ \t]*)function locale\(\) \{[\s\S]*?^\1\}/m);
+assert.ok(localeMatch, 'Expected location styling initializer in addAppointment.js');
+assert.match(jsp, /data-start="appointment\.add"/, 'Expected Add Appointment start marker');
+const startMatch = script.match(/carlosPage\.start\('appointment\.add',\s*\(part\)\s*=>\s*\{([\s\S]*?)\n    \}\);/);
+assert.ok(startMatch, 'Expected Add Appointment start handler');
 function initializeLocation(location) {
     const called = [];
-    const context = vm.createContext({ document: { forms: { ADDAPPT: { location } } },
-        setfocus: () => called.push('focus'), moveAppt: () => called.push('move'),
-        updateTime: () => called.push('time') });
+    const context = vm.createContext({
+        document: { forms: { ADDAPPT: { location } } },
+        settings: { messages: {} },
+        part: { dataset: { settings: '{}' } },
+        initWidgets: () => {},
+        setfocus: () => called.push('focus'),
+        moveAppt: () => called.push('move'),
+        updateTime: () => called.push('time')
+    });
     vm.runInContext(localeMatch[0], context);
-    vm.runInContext(onloadMatch[1], context);
+    vm.runInContext(startMatch[1], context);
     return called;
 }
 

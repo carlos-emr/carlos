@@ -16,6 +16,10 @@ before it imports, so on OSCAR 19 a `409` is not proof of import; the tool takes
 only when `done/` holds an archive of the same bytes (its own record of an earlier import)
 and otherwise moves the file to `failed/` for a person to verify (see Operations).
 
+The same client works with both generations of CARLOS. Where its comments refer to
+`LabUpload2Action`, the Spring MVC handler is `SignedLabUploadController`. The address,
+multipart fields, upload limit and acknowledgement rules are unchanged.
+
 Files:
 
 | File | Role |
@@ -589,7 +593,7 @@ token before the first scheduled run.
   0600, exists only until the TLS context has read it (before the first connection is made),
   and is also deleted in a `finally` should the run fail before that point.
 - The upload envelope (AES-128-ECB payload, RSA PKCS#1 v1.5 wrapped key, MD5withRSA
-  signature) is the legacy format the EMR's `LabUpload2Action` decrypts. It is kept in one
+  signature) is the legacy format the EMR's `SignedLabMessage` decrypts. It is kept in one
   class, `LabUploadEnvelope`, so it can be swapped when CARLOS issue #3413 lands a modern
   format.
 - Server certificates are always verified. `ca_file` adds a trust anchor. The one exception
@@ -614,7 +618,7 @@ without it.
 
 - The EMR stand-ins in the tests encode the CARLOS and OSCAR 19 contracts as read from their
   source. A `--dry-run` against a real dev instance is the gate before production.
-- CARLOS refuses multipart uploads above 50 MiB (`struts.multipart.maxSize`); OSCAR 19 above
+- CARLOS refuses multipart uploads above 50 MiB (`MultipartParts.MAX_BODY_BYTES`); OSCAR 19 above
   100 MiB (`maxFileSize` on its Struts controller). A pull that would exceed the limit of the
   configured flavour is still acknowledged (it is safe on disk, and a negative acknowledgment
   would re-deliver the same oversized batch every run), but it is never sent: it goes straight

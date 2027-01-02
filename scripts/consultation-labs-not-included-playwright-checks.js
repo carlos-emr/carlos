@@ -37,8 +37,8 @@ const { runWorkflow } = require('./lib/workflow-session');
 
 const { insertId } = h;
 
-/** The action every consultation button posts to. */
-const CONSULT_POST = /\/encounter\/RequestConsultation(\?|$)/;
+/** The address the Print button posts to. */
+const PRINT_PREVIEW = /\/encounter\/RequestConsultationPrintPreview(\?|$)/;
 /** The MDS lab's report time, as the consultation listing prints it. */
 const MDS_DATE_TIME = '2024-03-05 10:22:00';
 const NOTICE_TITLE = 'Attachments not included';
@@ -196,7 +196,7 @@ async function workflow(s) {
     const dialogs = await h.withExpectedDialogs(page, async () => {
       // Armed before the click. The page downloads the PDF and then raises the reply's warning as an
       // alert; a missing alert is reported by the assertion below rather than as a timeout.
-      const previewArrived = page.waitForResponse(response => CONSULT_POST.test(response.url())
+      const previewArrived = page.waitForResponse(response => PRINT_PREVIEW.test(response.url())
         && response.request().method() === 'POST' && (response.headers()['content-type'] || '').includes('json'),
       { timeout: 60000 });
       const download = page.waitForEvent('download', { timeout: 60000 });

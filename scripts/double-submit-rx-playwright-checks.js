@@ -5,7 +5,7 @@
  * clinically significant).
  *
  * User path: Schedule > Search > Master Record > Prescriptions > drug search > staged card > Save
- * (#saveOnlyButton, rx/WriteScript updateSaveAllDrugs). For each rapid activation (dblclick(), two
+ * (#saveOnlyButton, rx/writeScriptSaveAllDrugs). For each rapid activation (dblclick(), two
  * back-to-back clicks, slow-response re-click; the instructions box is a textarea so there is no Enter
  * mode) the check stages ONE drug and asserts the owned patient's `drugs` table gains EXACTLY ONE row
  * (and one prescription row). Nothing is printed, faxed or sent (Save only).
@@ -28,13 +28,13 @@ const isPost = (route) => (response) => response.request().method() === 'POST' &
 async function stage(rx) {
   const before = await rx.locator('[id^="drugName_"]').count();
   await Promise.all([
-    rx.waitForResponse((r) => h.pathOnly(r.url()).endsWith('/rx/searchDrug') && r.request().method() === 'POST', { timeout: 60000 }),
+    rx.waitForResponse((r) => h.pathOnly(r.url()).endsWith('/rx/searchDrugSuggestions') && r.request().method() === 'POST', { timeout: 60000 }),
     rx.locator('#searchString').pressSequentially(DRUG_TERM, { delay: 60 }),
   ]);
   const option = rx.locator('ul.ui-autocomplete li.ui-menu-item').filter({ hasText: DRUG_NAME }).first();
   await option.waitFor({ state: 'visible' });
   const [staged] = await Promise.all([
-    rx.waitForResponse((r) => isPost('/rx/WriteScript')(r) && new URLSearchParams(r.request().postData() || '').get('parameterValue') === 'createNewRx'),
+    rx.waitForResponse((r) => isPost('/rx/writeScriptNewDrug')(r)),
     option.click(),
   ]);
   await rx.locator('[id^="drugName_"]').nth(before).waitFor({ state: 'attached' });
@@ -72,9 +72,9 @@ async function workflow(s) {
       await rx.waitForLoadState('networkidle');
       const card = await stage(rx);
       await rx.locator(`#instructions_${card}`).fill(INSTRUCTIONS);
-      await Promise.all([rx.waitForResponse(isPost('/rx/UpdateScript')), rx.locator(`label[for="jsonDxSearch_${card}"]`).click()]);
-      const route = /\/rx\/WriteScript\?[^#]*updateSaveAllDrugs/;
-      const posts = watchPosts(rx.context(), /\/rx\/WriteScript$/);
+      await Promise.all([rx.waitForResponse(isPost('/rx/writeScriptParseInstructions')), rx.locator(`label[for="jsonDxSearch_${card}"]`).click()]);
+      const route = /\/rx\/writeScriptSaveAllDrugs(?:\?|$)/;
+      const posts = watchPosts(rx.context(), /\/rx\/writeScriptSaveAllDrugs$/);
       const since = recorderMark(s.recorder);
       const disarm = mode.key === 'slowResubmit' ? await armSlowServer(s.context, route) : null;
       const before = posts.seen.length;
@@ -84,8 +84,8 @@ async function workflow(s) {
       posts.stop();
       const scripts = sql.value(`SELECT COUNT(*) FROM prescription WHERE demographic_no=${patient}`);
       await sleep(300);
-      forgiveAbortedSecondRequest(s.recorder, since, /\/rx\/WriteScript/);
-      console.log(`    (${posts.seen.length - before} WriteScript POST(s) after the save click; ${scripts} prescription row(s))`);
+      forgiveAbortedSecondRequest(s.recorder, since, /\/rx\/writeScriptSaveAllDrugs/);
+      console.log(`    (${posts.seen.length - before} save POST(s) after the save click; ${scripts} prescription row(s))`);
       v.record(mode.label, count, { exactly: 1 });
       // One save writes one prescription header for its drug; zero or several is a duplicate or lost write.
       v.record(`${mode.label} (prescription rows)`, Number(scripts), { exactly: 1 });

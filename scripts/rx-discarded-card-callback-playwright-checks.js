@@ -12,8 +12,8 @@ const { requiredRxServerLog, verifyActiveRxServerLog } = require('./lib/rx-serve
 
 const mode = process.env.RX_DISCARD_CALLBACK || 'quantity';
 const variants = {
-  quantity: { name: 'rx-quantity-delete-race', action: 'updateQty', field: 'quantity', value: '42' },
-  instructions: { name: 'rx-instructions-delete-race', action: 'parseInstructions', field: 'instructions', value: '1 tab PO BID x 14 days' },
+  quantity: { name: 'rx-quantity-delete-race', path: '/rx/writeScriptUpdateQuantity', field: 'quantity', value: '42' },
+  instructions: { name: 'rx-instructions-delete-race', path: '/rx/writeScriptParseInstructions', field: 'instructions', value: '1 tab PO BID x 14 days' },
 };
 
 /** Account for one asserted stale callback refusal, including Chromium's sync-XHR callsite. */
@@ -21,11 +21,11 @@ function consumeDiscardedCallbackFailure(recorder, mark, captured, response) {
   h.assert(response.request() === captured && captured.method() === 'POST' && response.status() === 409,
     'Only the captured discarded-card POST returning HTTP 409 can be expected');
   const callback = new URL(captured.url());
-  h.assert(/\/rx\/(WriteScript|UpdateScript)$/.test(callback.pathname), 'The captured refusal is not an Rx callback');
+  h.assert(/\/rx\/writeScript(UpdateQuantity|ParseInstructions)$/.test(callback.pathname), 'The captured refusal is not an Rx callback');
   const errors = recorder.badResponses.slice(mark.responses);
   h.assert(errors.length === 1 && errors[0].status === 409 && errors[0].method === 'POST'
     && errors[0].url === captured.url(), 'The expected callback must be the only failing response in its window');
-  const wrapperPath = callback.pathname.replace(/\/rx\/(WriteScript|UpdateScript)$/, '/csrfguard');
+  const wrapperPath = callback.pathname.replace(/\/rx\/writeScript(UpdateQuantity|ParseInstructions)$/, '/csrfguard');
   const expectedConsole = recorder.consoleIssues.slice(mark.console).filter(entry => {
     if (!/^Failed to load resource: the server responded with a status of 409 \([^\r\n)]*\)$/.test(entry.text)
         || !entry.location?.url) return false;
@@ -34,7 +34,7 @@ function consumeDiscardedCallbackFailure(recorder, mark, captured, response) {
     return location.origin === callback.origin && location.pathname === wrapperPath && !location.search && !location.hash;
   });
   h.assert(expectedConsole.length <= 1, 'One refused callback cannot account for multiple browser console failures');
-  consumeExpectedFailure(recorder, mark, { status: 409, path: /\/rx\/(WriteScript|UpdateScript)$/ });
+  consumeExpectedFailure(recorder, mark, { status: 409, path: /\/rx\/writeScript(UpdateQuantity|ParseInstructions)$/ });
   // Synchronous XHR is wrapped by CSRFGuard; Chromium may attribute its resource refusal
   // to that same-origin callsite. This is accepted only after the exact unique response above.
   for (const entry of expectedConsole) {
@@ -59,13 +59,12 @@ async function workflow(s) {
   await card.waitFor({ state: 'visible' });
   const isCallback = request => {
     const params = new URLSearchParams(request.postData() || '');
-    return request.method() === 'POST' && /\/rx\/(WriteScript|UpdateScript)$/.test(new URL(request.url()).pathname)
-      && params.get('parameterValue') === 'updateDrug' && params.get('action') === variant.action
+    return request.method() === 'POST' && new URL(request.url()).pathname.endsWith(variant.path)
       && params.get('randomId') === key;
   };
   let release, captured, response, blur, routingError;
   const held = new Promise(resolve => { release = resolve; });
-  const pattern = /\/rx\/(WriteScript|UpdateScript)(?:\?|$)/;
+  const pattern = /\/rx\/writeScript(UpdateQuantity|ParseInstructions)(?:\?|$)/;
   const handler = async route => {
     if (!isCallback(route.request())) return route.continue();
     captured = route.request();
@@ -89,7 +88,7 @@ async function workflow(s) {
         'The delayed callback does not name exactly its owned patient');
       const [deleted] = await Promise.all([
         deleting.waitForResponse(reply => reply.request().method() === 'POST'
-          && new URL(reply.url()).pathname.endsWith('/rx/rxStashDelete')
+          && new URL(reply.url()).pathname.endsWith('/rx/deleteStashCard')
           && new URLSearchParams(reply.request().postData()).get('randomId') === key),
         card.locator("a[onclick^='removePrescribingDrug']").first().click(),
       ]);
@@ -116,7 +115,7 @@ async function workflow(s) {
     await s.step('a discarded draft calculation is handled without a server exception', async () => {
       await new Promise(resolve => setTimeout(resolve, 2000));
       const errors = splitLogEvents(log.since(logMark))
-        .filter(event => /^(ERROR|FATAL)$/.test(event.level) && /RxWriteScript2Action/.test(event.text)
+        .filter(event => /^(ERROR|FATAL)$/.test(event.level) && /RxWriteScriptController/.test(event.text)
           && /NullPointerException/.test(event.text));
       h.assert(response.status() === 409 && errors.length === 0,
         `The discarded ${mode} callback answered HTTP ${response.status()} and logged ${errors.length} NullPointerException event(s)`);

@@ -22,11 +22,13 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.MessageList;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.commn.model.MsgDemoMap;
 import io.github.carlos_emr.carlos.commn.model.OscarCommLocations;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachmentAccess;
 import io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessagesBean;
 import io.github.carlos_emr.carlos.messenger.data.MsgDisplayMessage;
@@ -65,9 +67,21 @@ class MessageInboxLocalityIntegrationTest extends CarlosTestBase {
     @Autowired
     private MessageListDao recipients;
     @Autowired
+    private MessageTblDao messageTblDao;
+    @Autowired
+    private MsgDemoMapDao msgDemoMapDao;
+    @Autowired
     private OscarCommLocationsDao locations;
+    @Autowired
+    private FormsDao formsDao;
+    @Autowired
+    private SecurityInfoManager securityInfoManager;
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
+
+    private MsgAttachmentAccess attachmentAccess() {
+        return new MsgAttachmentAccess(messageTblDao, locations, recipients, msgDemoMapDao, securityInfoManager);
+    }
     private int sequence;
 
     @BeforeEach
@@ -159,9 +173,9 @@ class MessageInboxLocalityIntegrationTest extends CarlosTestBase {
         assertThat(recipients.searchAndReturnTotal(PROVIDER, status)).isEqualTo(1);
         assertThat(recipients.findByProviderAndStatus(PROVIDER, status)).extracting(MessageList::getId)
                 .containsExactly(local.getId());
-        assertThat(MsgAttachmentAccess.find(login(), (int) local.getMessage())).isNotNull()
+        assertThat(attachmentAccess().find(login(), (int) local.getMessage())).isNotNull()
                 .extracting(MessageTbl::getId).isEqualTo((int) local.getMessage());
-        assertThat(MsgAttachmentAccess.find(login(), (int) remote.getMessage())).isNull();
+        assertThat(attachmentAccess().find(login(), (int) remote.getMessage())).isNull();
         // Raw participant lookups still return every recipient for existing reply/mutation callers.
         assertThat(recipients.findByProviderNoAndMessageNo(PROVIDER, remote.getMessage()))
                 .extracting(MessageList::getId).containsExactly(remote.getId());
@@ -177,7 +191,7 @@ class MessageInboxLocalityIntegrationTest extends CarlosTestBase {
         sent.setSentByLocation(FIRST_LOCAL);
         entityManager.flush();
 
-        assertThat(MsgAttachmentAccess.find(login(), sent.getId())).isNotNull()
+        assertThat(attachmentAccess().find(login(), sent.getId())).isNotNull()
                 .extracting(MessageTbl::getId).isEqualTo(sent.getId());
         assertThat(recipients.search(PROVIDER, null, 0, 10)).isEmpty();
         assertThat(recipients.find(remoteRecipient.getId()).getStatus()).isEqualTo(MessageList.STATUS_NEW);
@@ -202,11 +216,13 @@ class MessageInboxLocalityIntegrationTest extends CarlosTestBase {
         ReflectionTestUtils.setField(page, "currentLocationId", Integer.toString(FIRST_LOCAL));
 
         boolean deleted = MessageList.STATUS_DELETED.equals(status);
-        List<MsgDisplayMessage> shown = deleted ? page.estDeletedInbox(null, 1) : page.estInbox(null, 1);
+        List<MsgDisplayMessage> shown = deleted
+                ? page.estDeletedInbox(locations, formsDao, null, 1)
+                : page.estInbox(locations, formsDao, null, 1);
 
         assertThat(shown).extracting(MsgDisplayMessage::getMessageId)
                 .containsExactly(Long.toString(nullable.getMessage()), Long.toString(first.getMessage()));
-        assertThat(page.getTotalMessages(deleted ? 2 : 0)).isEqualTo(2);
+        assertThat(page.getTotalMessages(locations, recipients, deleted ? 2 : 0)).isEqualTo(2);
         if (!deleted) {
             assertThat(recipients.findByProviderNoAndLocationNo(PROVIDER, FIRST_LOCAL))
                     .extracting(MessageList::getId).containsExactly(first.getId(), nullable.getId());
@@ -241,9 +257,9 @@ class MessageInboxLocalityIntegrationTest extends CarlosTestBase {
 
         for (String order : new String[]{null, "linked", "!linked"}) {
             List<MsgDisplayMessage> shown = switch (list) {
-                case "inbox" -> page.estInbox(order, 1);
-                case "archived" -> page.estDeletedInbox(order, 1);
-                default -> page.estSentItemsInbox(order, 1);
+                case "inbox" -> page.estInbox(locations, formsDao, order, 1);
+                case "archived" -> page.estDeletedInbox(locations, formsDao, order, 1);
+                default -> page.estSentItemsInbox(locations, formsDao, order, 1);
             };
 
             assertThat(shown).as("order %s", order).extracting(MsgDisplayMessage::getMessageId)
@@ -256,7 +272,7 @@ class MessageInboxLocalityIntegrationTest extends CarlosTestBase {
                     .extracting(MsgDisplayMessage::getDemographic_no).as("a linked message keeps one of its patients")
                     .allMatch(patient -> List.of("994451", "994452").contains(patient));
         }
-        assertThat(page.getTotalMessages(switch (list) { case "inbox" -> 0; case "archived" -> 2; default -> 1; })).isEqualTo(3);
+        assertThat(page.getTotalMessages(locations, recipients, switch (list) { case "inbox" -> 0; case "archived" -> 2; default -> 1; })).isEqualTo(3);
     }
 
     private void link(MessageList row, int patient) {

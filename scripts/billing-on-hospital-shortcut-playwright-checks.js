@@ -4,8 +4,9 @@
 /*
  * Ontario hospital (shortcut) billing, driven through its real opener (#5055).
  * User path: Master Record ▸ Billing ▸ Hospital Billing (popup, billingShortcutPg1View) ▸ service
- * date from the calendar, service code, dx, admission date ▸ Next (BillingShortcutPg2Save, the
- * Confirmation page) ▸ Back to Edit / Save / Save and Back.
+ * date from the calendar, service code, dx, admission date ▸ Next (billingShortcutPg2View, the
+ * Confirmation page) ▸ Back to Edit / Save (BillingShortcutPg2Save) / Save and Back
+ * (BillingShortcutPg2SaveAndBack).
  * Asserted: the Master Record offers the link for this patient on an Ontario install; it opens page 1
  * for that patient with a CSRF token in its form; the calendar writes the picked service date into
  * the read-only date box; Next shows the Confirmation with the schedule fee and writes nothing; Back
@@ -14,7 +15,7 @@
  * appointment 0, hospital visit type, admission date, total; item: service code, fee, unit, dx,
  * service date) and closes the window; page 1 reopened lists that claim in the patient's history;
  * Save and Back writes a second claim and returns the window to page 1 for the same patient; a
- * French (fr-CA) browser's page 1 shows a translated Next that still posts "Next", so its bill is
+ * French (fr-CA) browser's page 1 shows a translated Next, and its bill is
  * priced and saved; in America/Toronto, America/Vancouver and UTC the service days 4 and 7 December
  * 2026 survive two returns from the Confirmation, each followed by an unchanged open and close of the
  * calendar, where each return used to move them back one day (#7299); a third day added after the
@@ -64,7 +65,7 @@ const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
 const CODE = 'A007A';
 const DX = '250';
 const PAGE1 = /\/billing\/CA\/ON\/billingShortcutPg1View/;
-const SAVE_ROUTE = /\/billing\/CA\/ON\/BillingShortcutPg2Save/;
+const CONFIRMATION = /\/billing\/CA\/ON\/billingShortcutPg2View/;
 /** The label a window carries while its Save closes it (see h.excuseAbandonedScriptLoads). */
 const CLOSING_WINDOW = 'hospital-billing-closing';
 
@@ -148,7 +149,7 @@ async function reviewCharges(page) {
 
 /** The values of the Confirmation's Back to Edit, Save and Save and Back buttons that it shows. */
 async function confirmationButtons(page) {
-  return page.locator('input[type="submit"][name="button"]').evaluateAll(all => all.map(button => button.value));
+  return page.locator('input[type="submit"]').evaluateAll(all => all.map(button => button.value));
 }
 
 /** Fill page 1's bill and return the billing physician it will be sent with. */
@@ -170,9 +171,7 @@ async function fillBill(page, { admission, provider }) {
 }
 
 /**
- * Run `action` and wait for the page's next document. Not waitForURL: the Confirmation page is
- * already at the save route, and Back to Edit answers on that same URL, so the URL alone cannot
- * tell the new page from the old one.
+ * Run `action` and wait for the page's next document, then for the address `waitFor` if there is one.
  */
 async function navigation(page, action, waitFor) {
   const loaded = page.waitForEvent('framenavigated', { predicate: frame => frame === page.mainFrame() });
@@ -186,16 +185,16 @@ async function navigation(page, action, waitFor) {
 /** Press a Confirmation-page button, answer its confirm(), and wait for the page it loads. */
 async function confirmButton(page, value, waitFor) {
   const dialogs = await h.withExpectedDialogs(page, async () => {
-    await navigation(page, () => page.locator(`input[type="submit"][name="button"][value="${value}"]`).click(), waitFor);
+    await navigation(page, () => page.locator(`input[type="submit"][value="${value}"]`).click(), waitFor);
   });
   h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm' && dialogs[0].text === `Are you sure you want to ${value}?`,
     `${value} should ask "Are you sure you want to ${value}?" once; saw ${JSON.stringify(dialogs.map(d => d.text))}`);
 }
 
-const nextButton = page => page.locator('form[name="titlesearch"] [type="submit"][name="submit"]');
+const nextButton = page => page.locator('form[name="titlesearch"] [type="submit"]');
 
 async function next(page) {
-  await navigation(page, () => nextButton(page).click(), SAVE_ROUTE);
+  await navigation(page, () => nextButton(page).click(), CONFIRMATION);
   await h.assertNotErrorPage(page, 'shortcut confirmation');
 }
 
@@ -272,8 +271,8 @@ async function workflow(s) {
     h.assert(PAGE1.test(new URL(page1.url()).pathname), 'The popup is not the shortcut page-1 route');
     const form = page1.locator('form[name="titlesearch"]');
     await form.waitFor();
-    h.assert((await form.getAttribute('action')).endsWith('/billing/CA/ON/BillingShortcutPg2Save'),
-      'Page 1 does not post to the shortcut save route');
+    h.assert(CONFIRMATION.test(await form.getAttribute('action')),
+      'Page 1 does not post to the Confirmation');
     h.assert((await page1.locator('body').innerText()).includes(marker), 'Page 1 does not name the open patient');
     await ui.csrfTokenPresent(page1, { selector: 'form[name="titlesearch"] input[name="CSRF-TOKEN"]' });
   });
@@ -299,7 +298,7 @@ async function workflow(s) {
   });
 
   await s.step('Back to Edit returns to page 1 with the entries kept', async () => {
-    await confirmButton(page1, 'Back to Edit', SAVE_ROUTE);
+    await confirmButton(page1, 'Back to Edit', PAGE1);
     await h.assertNotErrorPage(page1, 'shortcut page 1 after Back to Edit');
     h.assert(await page1.locator('form[name="titlesearch"] input[name="serviceDate0"]').inputValue() === CODE,
       'Back to Edit lost the service code');
@@ -318,7 +317,7 @@ async function workflow(s) {
 
   await s.step('a GET to the save route writes nothing', async () => {
     const response = await page1.context().request.get(
-      h.appUrl(s.config.baseUrl, `/billing/CA/ON/BillingShortcutPg2Save?addition=Confirm&submit=Save&button=Save&demographic_no=${patient}`
+      h.appUrl(s.config.baseUrl, `/billing/CA/ON/BillingShortcutPg2Save?demographic_no=${patient}`
       + `&billDate=${today}&serviceDate0=${CODE}&serviceUnit0=1&dxCode=${DX}&xml_provider=${encodeURIComponent(physician)}`),
       { maxRedirects: 0, failOnStatusCode: false });
     h.assert(response.status() === 405, `A GET to the save route answered ${response.status()}, not 405`);
@@ -333,7 +332,7 @@ async function workflow(s) {
     h.relabelStrictPage(page1, CLOSING_WINDOW);
     const since = s.recorder.requestFailures.length;
     const dialogs = await h.withExpectedDialogs(page1, async () => {
-      await page1.locator('input[type="submit"][name="button"][value="Save"]').click({ noWaitAfter: true });
+      await page1.locator('input[type="submit"][value="Save"]').click({ noWaitAfter: true });
       await expectValue(sql, `SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no=${patient}`, '1',
         'Save did not write exactly one claim header for the patient');
     });
@@ -416,7 +415,7 @@ async function workflow(s) {
       h.relabelStrictPage(page, CLOSING_WINDOW);
       const since = s.recorder.requestFailures.length;
       await h.withExpectedDialogs(page, async () => {
-        await page.locator('input[type="submit"][name="button"][value="Save"]').click({ noWaitAfter: true });
+        await page.locator('input[type="submit"][value="Save"]').click({ noWaitAfter: true });
         await expectValue(sql, `SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no=${patient}`, '3',
           'Save from the French page did not write a claim');
       });
@@ -526,7 +525,7 @@ async function workflow(s) {
           await next(page);
           h.assert(JSON.stringify(await reviewDays(page)) === JSON.stringify(trip.days),
             `Review ${round} lists ${await reviewDays(page)}, not ${trip.days}`);
-          await confirmButton(page, 'Back to Edit', SAVE_ROUTE);
+          await confirmButton(page, 'Back to Edit', PAGE1);
           await h.assertNotErrorPage(page, `shortcut page 1 after return ${round} in ${trip.zone}`);
           h.assert(JSON.stringify(await boxDays(page)) === JSON.stringify(trip.days),
             `Return ${round} brought back ${await boxDays(page)}, not ${trip.days}`);
@@ -564,7 +563,7 @@ async function workflow(s) {
         h.relabelStrictPage(page, CLOSING_WINDOW);
         const since = s.recorder.requestFailures.length;
         await h.withExpectedDialogs(page, async () => {
-          await page.locator('input[type="submit"][name="button"][value="Save"]').click({ noWaitAfter: true });
+          await page.locator('input[type="submit"][value="Save"]').click({ noWaitAfter: true });
           await expectValue(sql, `SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no=${patient}`,
             String(before.length + all.length), `Save did not write one claim for each of ${all}`);
         });
@@ -643,14 +642,14 @@ async function workflow(s) {
       `The refused review charges ${JSON.stringify(shown)}, not ${JSON.stringify(priced)} (cents)`);
       h.assert(claims().length === 0, 'Next wrote a claim for a bill it cannot price');
 
-      // A Save sent without the button, as a replayed or crafted request is, is refused by the service too.
+      // A Save sent without the button, as a crafted request is, is refused by the service too.
       const fields = await page.evaluate(() => Array.from(document.forms.titlesearch.elements)
         .filter(field => field.name && field.type === 'hidden')
         .map(field => [field.name, field.name === 'submitType' ? 'Save' : field.value]));
       const token = (fields.find(([name]) => name === 'CSRF-TOKEN') || [])[1];
       h.assert(token, 'The Confirmation form carries no CSRF token to replay its Save with');
       const replay = await zone.request.post(h.appUrl(s.config.baseUrl, '/billing/CA/ON/BillingShortcutPg2Save'), {
-        data: new URLSearchParams([...fields, ['button', 'Save']]).toString(),
+        data: new URLSearchParams(fields).toString(),
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'CSRF-TOKEN': token },
         maxRedirects: 0,
         failOnStatusCode: false,
@@ -664,7 +663,7 @@ async function workflow(s) {
 
       // Moved to a day the code has a fee on, with a 0.00 code typed in lower case in row 4 below a
       // blank row 3, the bill saves every code, each day at its own fees.
-      await confirmButton(page, 'Back to Edit', SAVE_ROUTE);
+      await confirmButton(page, 'Back to Edit', PAGE1);
       await h.assertNotErrorPage(page, 'shortcut page 1 after a review it could not price');
       h.assert(JSON.stringify(await boxDays(page)) === JSON.stringify(days),
         `Back to Edit brought back ${await boxDays(page)}, not ${days}`);
@@ -704,7 +703,7 @@ async function workflow(s) {
       h.relabelStrictPage(page, CLOSING_WINDOW);
       const since = s.recorder.requestFailures.length;
       await h.withExpectedDialogs(page, async () => {
-        await page.locator('input[type="submit"][name="button"][value="Save"]').click({ noWaitAfter: true });
+        await page.locator('input[type="submit"][value="Save"]').click({ noWaitAfter: true });
         await expectValue(sql, `SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no=${patient}`, '2',
           'Save did not write one claim for each corrected day');
       });
@@ -770,7 +769,7 @@ async function workflow(s) {
       h.assert(claims().length === 0, 'Next wrote a claim for a bill it cannot price');
 
       // Untick the two the review named: the bill then saves each day at that day's fees.
-      await confirmButton(page, 'Back to Edit', SAVE_ROUTE);
+      await confirmButton(page, 'Back to Edit', PAGE1);
       await h.assertNotErrorPage(page, 'shortcut page 1 after a review of ticked codes');
       for (const code of [feeCode, unpricedCode, endedCode]) {
         h.assert(await tick(code).isChecked(), `Back to Edit lost the tick on ${code}`);
@@ -799,7 +798,7 @@ async function workflow(s) {
       h.relabelStrictPage(page, CLOSING_WINDOW);
       const since = s.recorder.requestFailures.length;
       await h.withExpectedDialogs(page, async () => {
-        await page.locator('input[type="submit"][name="button"][value="Save"]').click({ noWaitAfter: true });
+        await page.locator('input[type="submit"][value="Save"]').click({ noWaitAfter: true });
         await expectValue(sql, `SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no=${patient}`, '2',
           'Save did not write one claim for each day of the ticked bill');
       });
@@ -844,7 +843,7 @@ async function workflow(s) {
         'The Confirmation of a code with a blank fee offers a Save');
       h.assert(claims().length === 0, 'Next wrote a claim for a code with a blank fee');
 
-      await confirmButton(page, 'Back to Edit', SAVE_ROUTE);
+      await confirmButton(page, 'Back to Edit', PAGE1);
       await h.assertNotErrorPage(page, 'shortcut page 1 after a review of a blank fee');
       await page.locator('input[name="serviceDate1"]').fill('');
       await page.locator('input[name="serviceUnit1"]').fill('');
@@ -897,7 +896,7 @@ async function workflow(s) {
         'The Confirmation of a ticked percentage code it cannot price offers a Save');
       h.assert(claims().length === 0, 'Next wrote a claim for a percentage code it cannot price');
 
-      await confirmButton(page, 'Back to Edit', SAVE_ROUTE);
+      await confirmButton(page, 'Back to Edit', PAGE1);
       await h.assertNotErrorPage(page, 'shortcut page 1 after a review of a ticked percentage code');
       h.assert(await tickBox.isChecked(), `Back to Edit lost the tick on ${percentageCode}`);
       await mode.selectOption('allAboveCode');
@@ -924,7 +923,7 @@ async function workflow(s) {
       h.relabelStrictPage(page, CLOSING_WINDOW);
       const since = s.recorder.requestFailures.length;
       await h.withExpectedDialogs(page, async () => {
-        await page.locator('input[type="submit"][name="button"][value="Save"]').click({ noWaitAfter: true });
+        await page.locator('input[type="submit"][value="Save"]').click({ noWaitAfter: true });
         await expectValue(sql, `SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no=${patient}`, '1',
           'Save did not write the claim with the percentage code');
       });
@@ -960,7 +959,7 @@ async function workflow(s) {
       if (filled.physician !== physician) await page.locator('select[name="xml_provider"]').selectOption(physician);
       // Next's onsubmit alerts and returns false, so no request leaves page 1.
       const refused = async (what, alert) => {
-        const posted = page.waitForRequest(SAVE_ROUTE, { timeout: 2000 }).then(() => true, () => false);
+        const posted = page.waitForRequest(CONFIRMATION, { timeout: 2000 }).then(() => true, () => false);
         const dialogs = await h.withExpectedDialogs(page, () => nextButton(page).click());
         h.assert(dialogs.length === 1 && dialogs[0].type === 'alert' && dialogs[0].text === alert,
           `Next with ${what} should alert "${alert}" once; saw ${JSON.stringify(dialogs.map(d => d.text))}`);

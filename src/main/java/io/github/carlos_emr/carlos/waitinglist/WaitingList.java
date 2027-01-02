@@ -29,30 +29,28 @@
 
 package io.github.carlos_emr.carlos.waitinglist;
 
-import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import java.util.Objects;
 
-/*
- * This class is an interface with the file WEB-INF/classes
- * It is a singleton class. Do not instaciate it, use the method getInstance().
- * Every time that the properties file changes, tomcat must be restarted.
+import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
+
+/**
+ * Checks whether active waiting list names exist.
  */
 public class WaitingList {
 
-    private WaitingList() {
-
-    }
+    private final WaitingListNameDao waitingListNameDao;
 
     /**
-     * @return WaitingList the instance of WaitingList
+     * Creates a waiting list checker backed by the given DAO.
+     *
+     * @param waitingListNameDao WaitingListNameDao used to count active waiting list names
      */
-    public static WaitingList getInstance() {
-        return new WaitingList();
+    public WaitingList(WaitingListNameDao waitingListNameDao) {
+        this.waitingListNameDao = Objects.requireNonNull(waitingListNameDao, "WaitingListNameDao is required");
     }
 
     public boolean checkWaitingListTable() {
-        WaitingListNameDao dao = SpringUtils.getBean(WaitingListNameDao.class);
-        long count = dao.countActiveWatingListNames();
+        long count = waitingListNameDao.countActiveWatingListNames();
         return count > 0;
     }
 

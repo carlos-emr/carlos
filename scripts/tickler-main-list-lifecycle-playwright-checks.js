@@ -2,33 +2,34 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Provider-wide task list (tickler/ViewTicklerMain) status lifecycle, issue #4993:
+ *   0. Enter on a ticked task sends no POST: only the buttons change tasks.
  *   1. The footer follows the status filter in place. Active and Completed offer Complete and
  *      Delete; Deleted offers neither and has no erase action. The filter only reloads the DataTable,
  *      so the page cannot choose the buttons at render time.
  *   2. Reactivating a Completed task from its row pencil (tickler/ViewTicklerEdit popup) refreshes
  *      this list on its own: the popup broadcasts on the shared 'carlos_tickler_refresh_all'
  *      channel and the list reloads (a ListTicklers request) without Create Report.
- *   3. A legacy Erase Completely submission retains the Deleted task and its status history,
- *      and leaves an unticked deleted task alone.
+ *   3. The erase form of old pages finds no address and leaves the Deleted tasks and their status
+ *      history alone.
  * Fixtures: the synthetic patient from lib/workflow-session.js and four ticklers carrying the run
  * marker; every tickler row, comment, link, attachment and update row is removed and verified gone.
  */
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
-const { withTicklerConfirmations, dismissTicklerDelete } = require('./lib/tickler-confirmation');
+const { withTicklerConfirmations, dismissTicklerDelete, assertEraseHasNoAddress } = require('./lib/tickler-confirmation');
 
 const TIMEOUT = 30000;
 const FORM = 'form[name="ticklerform"]';
 // The buttons are told apart by what they post, not by their (translated) labels.
 const BUTTON = {
-  complete: `${FORM} input[type="button"][onclick*="submit_form.value='Complete'"]`,
-  delete: `${FORM} input[type="button"][onclick*="submit_form.value='Delete'"]`,
-  erase: `${FORM} input[type="button"][onclick*="submit_form.value='Erase Completely'"]`,
+  complete: `${FORM} input[type="button"][onclick*="action='CompleteTicklers'"]`,
+  delete: `${FORM} input[type="button"][onclick*="action='DeleteTicklers'"]`,
+  erase: `${FORM} input[type="button"][onclick*="Erase"]`,
 };
 
 /**
  * Drives the provider-wide task list through its Active, Completed and Deleted views against four
- * owned tasks, including the Delete confirmation (#5683), the reactivation refresh and a legacy erase
+ * owned tasks, including the Delete confirmation (#5683), the reactivation refresh and an old erase
  * submission. Every row it creates is removed and verified gone by the registered cleanup.
  *
  * @param {object} s the workflow session from lib/workflow-session.js (patient, marker, sql, steps)
@@ -112,22 +113,17 @@ async function workflow(s) {
       `The footer offers ${JSON.stringify(found)}; expected ${JSON.stringify(expected)}`);
   }
   /**
-   * Clicks one of the list's bulk actions (or posts the retired legacy erase form) and waits for the
-   * return to the task list. Delete raises one native confirmation that is accepted; Complete and the
-   * legacy erase raise none.
+   * Clicks one of the list's bulk actions and waits for the return to the task list. Delete raises one
+   * native confirmation that is accepted; Complete raises none.
    *
-   * @param {'complete'|'delete'|'legacyErase'} button the action to run
+   * @param {'complete'|'delete'} button the action to run
    */
   async function press(button) {
     // Only Delete asks for confirmation (#5683); the helper accepts it and fails if Delete stops asking
-    // or Complete / the legacy erase submission start to.
+    // or Complete starts to.
     await withTicklerConfirmations(list, button === 'delete' ? 1 : 0, () => Promise.all([
       list.waitForEvent('domcontentloaded', { timeout: TIMEOUT }),
-      button === 'legacyErase' ? list.evaluate(() => {
-        const form = document.forms['ticklerform'];
-        form.submit_form.value = 'Erase Completely';
-        form.submit();
-      }) : list.locator(BUTTON[button]).click(),
+      list.locator(BUTTON[button]).click(),
     ]));
     h.assert(new URL(list.url()).pathname.endsWith('/tickler/ViewTicklerMain'), 'The bulk action returned to an unexpected page');
     await h.assertNotErrorPage(list, `the task list after ${button}`);
@@ -140,6 +136,27 @@ async function workflow(s) {
     await openList();
     await lists({ first: true, second: true, third: true, fourth: true });
     await offers({ complete: true, delete: true, erase: false });
+  });
+
+  await s.step('Enter on a ticked task changes nothing', async () => {
+    await box('first').check();
+    const sent = [];
+    const watch = (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname.includes('/tickler/')) sent.push(request.url());
+    };
+    list.on('request', watch);
+    try {
+      await box('first').press('Enter');
+      // Firefox sends the form for this key, because it has no submit button and one text box. This is the same send.
+      await list.evaluate(() => document.forms.ticklerform.requestSubmit());
+      // A send of the form would have left the page, or its request would have been seen, before this answer.
+      await list.evaluate(() => fetch(location.href).then((response) => response.text()));
+    } finally {
+      list.off('request', watch);
+    }
+    h.assert(sent.length === 0, `Enter on a ticked task sent ${sent.join(', ')}`);
+    h.assert(await box('first').isChecked(), 'Enter on a ticked task left the list');
+    h.assert(statuses() === 'AAAA', `Enter on a ticked task left first..fourth as ${statuses()}`);
   });
 
   await s.step('Complete with two tasks ticked completes only those', async () => {
@@ -196,15 +213,14 @@ async function workflow(s) {
     await offers({ complete: false, delete: false, erase: false });
   });
 
-  await s.step('a legacy erase submission retains both Deleted tasks and their clinical history', async () => {
+  await s.step('the erase form of an old page has no address and leaves both Deleted tasks with their clinical history', async () => {
     const history = updateRows('third');
     const record = sql.rows(`SELECT * FROM tickler WHERE tickler_no=${tickler.third}`);
-    await box('third').check();
-    await press('legacyErase');
-    h.assert(statuses() === 'ACDD', `A legacy erase submission left first..fourth as ${statuses()}`);
+    await assertEraseHasNoAddress(s, 'DbTicklerMain', [tickler.third]);
+    h.assert(statuses() === 'ACDD', `An old erase form left first..fourth as ${statuses()}`);
     h.assert(JSON.stringify(sql.rows(`SELECT * FROM tickler WHERE tickler_no=${tickler.third}`)) === JSON.stringify(record),
-      'A legacy erase submission changed or removed the Deleted task');
-    h.assert(updateRows('third') === history && history !== '0', 'A legacy erase submission changed the task status history');
+      'An old erase form changed or removed the Deleted task');
+    h.assert(updateRows('third') === history && history !== '0', 'An old erase form changed the task status history');
     await filter('D');
     await lists({ first: false, second: false, third: true, fourth: true });
   });

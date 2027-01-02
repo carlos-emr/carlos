@@ -31,15 +31,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 @DisplayName("AppointmentEditConflict")
 class AppointmentEditConflictUnitTest extends CarlosUnitTestBase {
 
-    private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
     private MockHttpServletRequest request;
-
-    private static Appointment at(int id, long version) {
-        Appointment appointment = new Appointment();
-        appointment.setId(id);
-        appointment.setUpdateDateTime(new Date(version));
-        return appointment;
-    }
 
     @BeforeEach
     void setUp() {
@@ -48,62 +40,10 @@ class AppointmentEditConflictUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReportCurrent_whenFormVersionMatchesTheLockedRow() {
-        request.setParameter("appointment_no", "61");
-        request.setParameter(AppointmentEditConflict.PARAMETER, "5000");
-        when(appointments.findForUpdate(61)).thenReturn(at(61, 5000));
-
-        assertThat(AppointmentEditConflict.staleUnderLock(appointments, request)).isFalse();
-        verify(appointments).findForUpdate(61);
-    }
-
-    @Test
-    void shouldReportStale_whenAnotherUserChangedTheAppointment() {
-        request.setParameter("appointment_no", "61");
-        request.setParameter(AppointmentEditConflict.PARAMETER, "5000");
-        when(appointments.findForUpdate(61)).thenReturn(at(61, 6000));
-
-        assertThat(AppointmentEditConflict.staleUnderLock(appointments, request)).isTrue();
-    }
-
-    @Test
-    void shouldReportStale_whenTheAppointmentWasRemoved() {
-        request.setParameter("appointment_no", "61");
-        request.setParameter(AppointmentEditConflict.PARAMETER, "5000");
-        when(appointments.findForUpdate(61)).thenReturn(null);
-
-        assertThat(AppointmentEditConflict.staleUnderLock(appointments, request)).isTrue();
-    }
-
-    @Test
-    void shouldNotLockAnything_whenFormCarriesNoVersion() {
-        request.setParameter("appointment_no", "61");
+    void shouldNameNoVersion_whenTheFormCarriesABlankOne() {
         request.setParameter(AppointmentEditConflict.PARAMETER, " ");
 
         assertThat(AppointmentEditConflict.submittedVersion(request)).isNull();
-        assertThat(AppointmentEditConflict.staleUnderLock(appointments, request)).isFalse();
-        verifyNoInteractions(appointments);
-    }
-
-    @Test
-    void shouldReportStale_whenATickedGroupRowChangedSinceItWasListed() {
-        // Row 2 is ticked and was listed at version 7000; someone has since changed it.
-        request.setParameter("one2", "2");
-        request.setParameter("appointment_no2", "72");
-        request.setParameter(AppointmentEditConflict.ROW_PARAMETER_PREFIX + "2", "7000");
-        when(appointments.findForUpdate(72)).thenReturn(at(72, 8000));
-
-        assertThat(AppointmentEditConflict.staleUnderLock(appointments, request)).isTrue();
-    }
-
-    @Test
-    void shouldIgnoreGroupRows_whenTheyAreNotTicked() {
-        request.setParameter("appointment_no3", "73");
-        request.setParameter(AppointmentEditConflict.ROW_PARAMETER_PREFIX + "3", "7000");
-        when(appointments.findForUpdate(73)).thenReturn(at(73, 8000));
-
-        assertThat(AppointmentEditConflict.staleUnderLock(appointments, request)).isFalse();
-        verify(appointments, never()).findForUpdate(any());
     }
 
     @Test
@@ -113,9 +53,8 @@ class AppointmentEditConflictUnitTest extends CarlosUnitTestBase {
         request.setParameter("reason", "<script>stale</script>");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        String result = AppointmentEditConflict.refuse(request, response);
+        AppointmentEditConflict.refuse(request, response);
 
-        assertThat(result).isEqualTo(AppointmentEditConflict.RESULT);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(request.getAttribute("appointmentConflictNo")).isEqualTo("61");

@@ -460,7 +460,7 @@ public class CdsExportCareOccurrenceService implements CdsExportCategoryOccurren
                 checkpoint.run();
                 if (!childDone.add(child.getKey())) review();
                 // No UI edits a measurement in place; a clinician corrects an
-                // imported one by deleting it (EctDeleteData2Action moves the row
+                // imported one by deleting it (MeasurementHistoryController moves the row
                 // to measurementsDeleted) and records a new value. The deleted
                 // value is not exported, as a deleted native one is not; any
                 // other change to an imported observation is still unexplained.

@@ -21,130 +21,52 @@
     https://github.com/carlos-emr/carlos
 --%>
 <%--
-  Purpose: Supports batchBilling in the Ontario billing workflow.
-  Expected request model data includes: batchModel. After a refused submit the
-  action shows this form again with batchModel.refusalMessage, the ticked rows
-  (row.checked) and the rows refused (row.refused); nothing was billed.
-  Keep request setup in the paired action and use CARLOS encoding helpers
-  for dynamic output rendered by the page.
+  The batch billing list: the entries of a provider and a service code, to be billed for one service date or taken out of
+  the list. When nothing was billed or removed, the page comes back with the reason, the rows still ticked, and the
+  rows that were refused marked and not ticked.
 --%>
-<!DOCTYPE html>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script src="${ctx}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-    <script type="text/javascript" src="${ctx}/library/flatpickr/flatpickr.min.js"></script>
-
-    <link href="${ctx}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-    <link href="${ctx}/library/flatpickr/flatpickr.min.css" rel="stylesheet" type="text/css">
-    <link rel="stylesheet" href="${ctx}/css/fontawesome-all.min.css">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+    <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/batchBilling.js" defer="defer"/>
 
     <title><fmt:message key="admin.admin.btnBatchBilling"/></title>
-    <script type="text/javascript">
-        <!--
-
-        function askFirst(method) {
-            if (confirm('<fmt:message key="billing.batchbilling.msgConfirmDelete"/>')) {
-                setMethod(method);
-            }
-
-            return false;
-        }
-
-        function setMethod(val) {
-            var element = document.getElementById("method");
-            element.value = val;
-            document.forms["serviceform"].submit();
-        }
-
-        var selected = false;
-
-        // Ticks every row, or unticks every row. A row the last Generate refused (marked data-refused) is not ticked
-        // by it: ticked again, it would make the next Generate refuse the whole batch once more and bill nothing.
-        // It can still be ticked by hand.
-        function selectAll() {
-            var checkboxes = document.getElementsByName("bill");
-
-            for (var idx = 0; idx < checkboxes.length; ++idx) {
-                if (selected) {
-                    checkboxes[idx].checked = false;
-                } else if (!checkboxes[idx].hasAttribute("data-refused")) {
-                    checkboxes[idx].checked = true;
-                }
-            }
-
-            selected = !selected;
-        }
-
-        function jumpMenu(targ, provider) {
-            var servicecode = document.getElementById("service_code");
-            var service = servicecode.options[servicecode.selectedIndex].value;
-            var providerNo = provider.options[provider.selectedIndex].value;
-
-            if (providerNo != "#") {
-                var url = '${ctx}/billing/CA/ON/BatchBill?provider_no=' + encodeURIComponent(providerNo) + '&service_code=' + encodeURIComponent(service);
-                if (targ === 'window') {
-                    window.location = url;
-                } else {
-                    // Legacy contract supports targ="self" / "parent"; resolve
-                    // dynamically without using eval so we keep behavior parity
-                    // without an arbitrary-code-execution sink.
-                    var target = window[targ];
-                    if (target && typeof target.location !== 'undefined') {
-                        target.location = url;
-                    } else {
-                        window.location = url;
-                    }
-                }
-            }
-
-        }
-
-        function init() {
-            <c:if test="${batchModel.selectableRowsAvailable}">
-            Calendar.setup({
-                inputField: "BillDate",
-                ifFormat: "%Y-%m-%d",
-                showsTime: false,
-                button: "billDate_cal",
-                singleClick: true,
-                step: 1
-            });
-            </c:if>
-        }
-
-        //-->
-    </script>
 
 </head>
 
 <body>
 <h3><fmt:message key="admin.admin.btnBatchBilling"/></h3>
-<%-- A refused submit (rows already billed on the service date, a patient record not found, a failed save) comes
-     back to this form with nothing billed: the reason here, the rows ticked again and the refused rows marked and
-     unticked below, so a second submit bills the rest. --%>
-<c:if test="${not empty batchModel.refusalMessage}">
+<c:if test="${not empty actionErrors}">
 <div class="alert alert-warning" role="alert" id="batchBillingRefusal">
-    <carlos:encode value="${batchModel.refusalMessage}" context="html"/>
+    <carlos:messages value="${actionErrors}" cssClass="list-unstyled mb-0"/>
 </div>
 </c:if>
 
-<div class="container-fluid">
+<div class="container-fluid"
+     data-start="billing.batch"
+     data-list-url="${ctx}/billing/CA/ON/BatchBill"
+     data-flatpickr="${batchModel.selectableRowsAvailable ? 'true' : 'false'}">
 
     <div class="row card card-body bg-body-tertiary d-print-none">
 
-        <form name="serviceform" method="post" action="BatchBill" class="d-flex flex-wrap align-items-center gap-2">
-            <input type="hidden" id="method" name="method" value="">
-
+        <form name="serviceform" method="post" action="${ctx}/billing/CA/ON/BatchBillGenerate"
+              class="d-flex flex-wrap align-items-center gap-2">
             <div class="col-md-2">
-                <fmt:message key="billing.batchbilling.msgProvider"/><br>
-                <select name="providers" class="form-select" onChange="jumpMenu('window',this)">
+                <label for="providers"><fmt:message key="billing.batchbilling.msgProvider"/></label><br>
+                <select id="providers" name="providers" class="form-select" data-on-change="billing.batch.showProvider">
                     <option value="#"><b><fmt:message key="billing.batchbilling.msgProvider"/></b></option>
                     <option value="all" ${batchModel.providerView eq 'all' ? 'selected' : ''}><fmt:message key="billing.batchbilling.msgAllProvider"/></option>
                     <c:forEach var="__p" items="${batchModel.providers}">
@@ -157,7 +79,7 @@
             </div>
 
             <div class="col-md-3">
-                <fmt:message key="billing.batchbilling.serviceCode"/>:
+                <label for="service_code"><fmt:message key="billing.batchbilling.serviceCode"/></label>:
                 <select id="service_code" class="form-select" name="service_code">
                     <option value="all" ${batchModel.serviceCode eq 'all' ? 'selected' : ''}><fmt:message key="billing.batchbilling.msgAllServiceCode"/></option>
                     <c:forEach var="__sc" items="${batchModel.serviceCodes}">
@@ -168,8 +90,8 @@
             </div>
 
             <div class="col-md-4">
-                <fmt:message key="billing.batchbilling.msgClinicLocation"/>:
-                <select name="clinic_view" class="form-select">
+                <label for="clinic_view"><fmt:message key="billing.batchbilling.msgClinicLocation"/></label>:
+                <select id="clinic_view" name="clinic_view" class="form-select">
                     <c:forEach var="__cl" items="${batchModel.clinicLocations}">
                     <option value="${carlos:forHtmlAttribute(__cl.code)}"
                             ${batchModel.clinicView eq __cl.code ? 'selected' : ''}><carlos:encode value="${__cl.name}" context="html"/>
@@ -179,23 +101,19 @@
             </div>
     </div><!--row well-->
 
-    <div class="row">
-
-        <input type="hidden" name="verCode"
-               value="V03"> <input type="hidden" name="curUser"
-                                   value="${carlos:forHtmlAttribute(batchModel.userNo)}"> <input type="hidden" name="curDate"
-                                                                value="${carlos:forHtmlAttribute(batchModel.nowDate)}"> <input type="hidden"
-                                                                                             name="curTime"
-                                                                                             value="${carlos:forHtmlAttribute(batchModel.nowTime)}">
+    <%-- Enter in the date or on a box would press Generate, which bills the ticked rows. The form element ends with the
+         part above, so this part listens. --%>
+    <div class="row" data-on-keydown="billing.batch.blockEnter">
 
         <c:choose>
         <c:when test="${batchModel.rowsAvailable}">
 
-        <button class="btn float-end" type='button' name='print' value='Print' onClick='window.print()'><i
+        <button class="btn float-end" type='button' name='print' value='Print' data-on-click='print-page'><i
                 class="fa-solid fa-print"></i> Print
         </button>
         <c:if test="${batchModel.selectableRowsAvailable}">
-        <br/><input type="checkbox" onclick="selectAll();"><br/><br/>
+        <fmt:message key="encounter.oscarConsultationRequest.AttachDocPopup.selectAll" var="selectAllText"/>
+        <br/><input type="checkbox" aria-label="${carlos:forHtmlAttribute(selectAllText)}" data-on-click="billing.batch.selectAll"><br/><br/>
         </c:if>
 
         <table class="table table-striped table-hover table-sm">
@@ -216,10 +134,11 @@
             <c:forEach var="__row" items="${batchModel.rows}">
             <tr class="${__row.refused ? 'table-warning' : ''}">
                 <td><input type="checkbox"
-                           name="bill"
+                           name="bill" aria-label="${carlos:forHtmlAttribute(__row.demoName)}, ${carlos:forHtmlAttribute(__row.serviceCode)}"
                            value="${carlos:forHtmlAttribute(__row.checkboxValue)}"${__row.checked ? ' checked' : ''}${__row.refused ? ' data-refused="true"' : ''}${__row.removedSelectionNumber gt 0 ? ' disabled' : ''}>
                     <c:if test="${__row.removedSelectionNumber gt 0}">
-                    <fmt:message key="billing.batchbilling.submittedRow"><fmt:param value="${__row.removedSelectionNumber}"/></fmt:message>
+                    <fmt:message key="billing.batchbilling.submittedRow" var="submittedRowMsg"><fmt:param value="${__row.removedSelectionNumber}"/></fmt:message>
+                    <carlos:encode value="${submittedRowMsg}"/>
                     </c:if>
                     <c:if test="${__row.refused and not empty batchModel.refusedRowLabelKey}">
                     <span class="badge text-bg-warning batch-billing-refused"><fmt:message key="${batchModel.refusedRowLabelKey}"/></span>
@@ -243,7 +162,7 @@
             <tr>
                 <td colspan="7">
                     <div class="col-md-3">
-                        <fmt:message key="billing.batchbilling.serviceDate"/>
+                        <label for="BillDate"><fmt:message key="billing.batchbilling.serviceDate"/></label>
                         <div class="input-group">
                             <input type="text" class="form-control" name="BillDate" id="BillDate"
                                    value="${carlos:forHtmlAttribute(batchModel.defaultBillDate)}"
@@ -252,11 +171,15 @@
                         </div>
                     </div>
 
+                    <fmt:message key="billing.batchbilling.btnSubmit" var="generateText"/>
+                    <fmt:message key="billing.batchbilling.btnRemove" var="removeText"/>
+                    <fmt:message key="billing.batchbilling.msgConfirmDelete" var="removeQuestion"/>
                     <div class="col-md-4">
-                        <input type="button" class="btn btn-primary" onclick="return setMethod('doBatchBill');"
-                               value="<fmt:message key="billing.batchbilling.btnSubmit"/>">
-                        <input type="button" class="btn btn-secondary" onclick="return askFirst('remove');"
-                               value="<fmt:message key="billing.batchbilling.btnRemove"/>">
+                        <input type="submit" class="btn btn-primary" value="${carlos:forHtmlAttribute(generateText)}">
+                        <input type="submit" class="btn btn-secondary" value="${carlos:forHtmlAttribute(removeText)}"
+                               formaction="${ctx}/billing/CA/ON/BatchBillRemove"
+                               data-on-click="billing.batch.confirmRemove"
+                               data-confirm-message="${carlos:forHtmlAttribute(removeQuestion)}">
                     </div>
                 </td>
             </tr>
@@ -290,24 +213,5 @@
 
 </div>
 
-<script>
-    document.addEventListener('DOMContentLoaded', function () {
-        <c:if test="${batchModel.selectableRowsAvailable}">
-        flatpickr('#BillDate', {dateFormat: "Y-m-d", allowInput: true});
-        </c:if>
-        // Guard for standalone loads where the EMR-chrome resizeIframe
-        // wrapper isn't on parent.parent — see billingONCorrection.jsp
-        // for the same pattern.
-        try {
-            if (window.parent && window.parent.parent
-                    && typeof window.parent.parent.resizeIframe === 'function') {
-                window.parent.parent.resizeIframe(document.documentElement.scrollHeight + 300);
-            }
-        } catch (e) {
-            // Cross-origin or detached frame — nothing to size.
-        }
-    });
-
-</script>
 </body>
 </html>

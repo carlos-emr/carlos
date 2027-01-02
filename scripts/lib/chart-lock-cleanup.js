@@ -1,5 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const { appUrl, assert } = require('./playwright-harness');
+const { noteAddress, noteOperation } = require('./chart-note-addresses');
 
 function navigationContextError(error) {
   return /Execution context was destroyed(?:, most likely because of a navigation)?|Cannot find context with specified id|Target page, context or browser has been closed/.test(error?.message || '');
@@ -19,7 +20,6 @@ async function readChartLockForm(page, appRoot) {
         // This is final teardown, not the print-triggered pagehide suppression.
         if (!chart || !chart.elements.noteId) return null;
         return {
-          method: 'releaseNoteLock',
           demographicNo: String(globalThis.demographicNo),
           noteId: chart.elements.noteId.value,
           'CSRF-TOKEN': globalThis.CarlosAjax?.getCsrfToken(),
@@ -44,7 +44,7 @@ async function readChartLockForm(page, appRoot) {
 // before tearing down these test charts. Never force another lock,
 // delete drafts, or use this helper to test the application's unload behaviour.
 async function releaseChartLocks(context, baseUrl, pages = context.pages()) {
-  const endpoint = appUrl(baseUrl, '/CaseManagementEntry');
+  const endpoint = appUrl(baseUrl, noteAddress('releaseNoteLock'));
   const appRoot = endpoint.slice(0, endpoint.lastIndexOf('/') + 1);
   for (const page of pages) {
     const form = await readChartLockForm(page, appRoot);
@@ -60,6 +60,20 @@ async function releaseChartLocks(context, baseUrl, pages = context.pages()) {
   }
 }
 
+// An open editor renews its own note lock about once a minute (NoteLockLease, #6992). A check that compares whole
+// lock rows stops that first, as it stops the autosave timer: then only what it asks about can change them.
+async function pauseLockRenewal(pages) {
+  for (const page of pages) {
+    // Only charts are asked: the schedule beside them reloads itself, and can do so during the question.
+    if (page.isClosed() || noteOperation(page.url()) !== 'openChart') continue;
+    if (!await page.evaluate(() => typeof noteLockRenewalTimer !== 'undefined')) continue;
+    await page.evaluate(() => clearInterval(noteLockRenewalTimer));
+    // A renewal that has begun asks the session heartbeat before it touches the lock: give it the time to end.
+    // A document younger than one renewal period has not begun any.
+    await page.waitForFunction(() => performance.now() < NOTE_LOCK_RENEWAL_MS || Date.now() - noteLockRenewedAt > 10000);
+  }
+}
+
 async function closeBrowserWithChartCleanup(browser, baseUrl) {
   try {
     for (const context of browser.contexts()) await releaseChartLocks(context, baseUrl);
@@ -68,4 +82,4 @@ async function closeBrowserWithChartCleanup(browser, baseUrl) {
   }
 }
 
-module.exports = { releaseChartLocks, closeBrowserWithChartCleanup };
+module.exports = { releaseChartLocks, pauseLockRenewal, closeBrowserWithChartCleanup };

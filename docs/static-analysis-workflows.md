@@ -41,7 +41,8 @@ Use the narrowest control that preserves useful coverage:
 1. Fix real flows first, especially request data reaching HTML, filesystem, SQL, log, or response sinks.
 2. Add sanitizer-aware CARLOS rules under `.semgrep/` when a project utility is consistently safe but a built-in rule cannot model it.
 3. Disable exact built-in rules in Semgrep Cloud only when a CARLOS rule fully replaces their coverage. `.semgrep/README.md` lists the rules intended for policy disablement.
-4. For isolated already-safe findings from still-useful built-in rules, use rule-specific `nosemgrep: <rule-id>` comments at the finding site.
+4. Leave out a rule by its exact name in `semgrep.yml` only when it is about a product that CARLOS does not have, with a build check that keeps the product out. `.semgrep/README.md` lists these rules and their checks.
+5. For isolated already-safe findings from still-useful built-in rules, use rule-specific `nosemgrep: <rule-id>` comments at the finding site.
 
 Semgrep honors `nosemgrep` by treating those findings as ignored, but still includes them in SARIF with `result.suppressions`. GitHub Code Scanning creates PR alerts from uploaded SARIF results, so the workflow runs `scripts/filter_suppressed_sarif.py` separately on both `semgrep.sarif` and `semgrep-carlos.sarif` before their uploads. This removes only explicitly suppressed results; unsuppressed Cloud and CARLOS findings still appear in Code Scanning. Both filters also run when an earlier scan fails but produces a report.
 
@@ -85,7 +86,7 @@ this file. Do not exclude the entire test module or turn off these queries.
 
 | Alert | Disposition | Evidence and scope |
 | --- | --- | --- |
-| [27453](https://github.com/carlos-emr/carlos/security/code-scanning/27453) | False positive | `UploadTemplates2Action` gets the file from `UploadedFilesAware`; its setter is unannotated and Struts 7.1.1 requires parameter annotations. The read uses the canonical `validateUpload` result. This does not justify treating the one-argument helper as a general sanitizer for client-selected paths. |
+| [27453](https://github.com/carlos-emr/carlos/security/code-scanning/27453) | False positive | Reviewed when Struts passed the file to the class that is now `ReportTemplateLibraryController`: a request could not fill in the setter, and the read used the canonical `validateUpload` result. The file is a `MultipartFile` argument of the handler now. This does not justify treating the one-argument helper as a general sanitizer for client-selected paths. |
 | [27430](https://github.com/carlos-emr/carlos/security/code-scanning/27430) | False positive | `TempEnv.write_conf` writes placeholder credentials and generated test keys in a temporary fixture tree, not live secrets. |
 | [27431](https://github.com/carlos-emr/carlos/security/code-scanning/27431) | False positive | The sessionless OSCAR regression removes those placeholder credentials from its temporary configuration. |
 | [27421](https://github.com/carlos-emr/carlos/security/code-scanning/27421) | Used in tests | The envelope regression intentionally reproduces the legacy receiver's ECB decryption using generated keys and synthetic messages. |
@@ -181,8 +182,8 @@ Suppresses known false positives:
 | Exclusion | Reason |
 |-----------|--------|
 | Test classes | Not production code |
-| `SE_BAD_FIELD` / `SE_NO_SERIALVERSIONID` on `*Action` classes | Struts actions are not serialized |
-| `ST_WRITE_TO_STATIC_FROM_INSTANCE_METHOD` on `*2Action` | Intentional `SpringUtils.getBean()` pattern |
+| `SE_BAD_FIELD` / `SE_NO_SERIALVERSIONID` on `*Controller` and `*Action` classes | Controllers are not serialized |
+| `ST_WRITE_TO_STATIC_FROM_INSTANCE_METHOD` on `*Controller` | Intentional `SpringUtils.getBean()` pattern in older classes |
 | `URF_UNREAD_FIELD` on model classes | Fields set by Hibernate reflection |
 | HL7 / WS-Security vendor packages | Third-party code, not actionable |
 | `RV_RETURN_VALUE_OF_PUTIFABSENT_IGNORED` | Common in cache patterns, not a bug |
@@ -407,8 +408,8 @@ count. **Do not** reuse this rationale for Apache Commons `BeanUtils.populate(be
 those are genuine mass-assignment sinks.
 For generated-JSP sinks the suppression lives in `.github/spotbugs/spotbugs-exclude.xml` keyed to
 the generated `_jspService` class name — note that such entries silently stop matching if the JSP is
-renamed or migrated to a `2Action`, so prefer an in-source `@SuppressFBWarnings` once the sink moves
-to Java.
+renamed or its code moves to a controller, so prefer an in-source `@SuppressFBWarnings` once the sink
+moves to Java.
 
 ---
 
@@ -493,7 +494,7 @@ matched.
 2. Add an entry only for a report SonarCloud actually raised, on a file whose untrusted path is
    already validated by a containment helper. Name the file by its full package path with a leading
    `**/` (for example
-   `**/io/github/carlos_emr/carlos/eform/actions/DisplayImage2Action.java`). Put a one-line comment
+   `**/io/github/carlos_emr/carlos/eform/actions/DisplayImageController.java`). Put a one-line comment
    above it stating the source and the helper, and add its id to the list.
 3. Use SonarCloud's "False positive" status instead when only one issue in a file is a false
    positive and the file has other file operations worth keeping under the rule.
@@ -511,8 +512,8 @@ false positive.
 
 For reference, before this change SonarCloud reported no `S2083`, `S6549` or `S6096` issue anywhere
 in the project. That includes 17 files outside the excluded packages that pass request parameters
-through `PathValidationUtils` to file reads (for example `GenericDownload`, `OscarDownload`,
-`DocumentUploadServlet`), which suggests the scanner already accepts the canonical-path checks in
+through `PathValidationUtils` to file reads (for example
+`StoredFileDownload`), which suggests the scanner already accepts the canonical-path checks in
 `validatePath`.
 
 ---

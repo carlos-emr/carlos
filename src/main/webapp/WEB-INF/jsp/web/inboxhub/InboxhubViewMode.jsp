@@ -22,15 +22,15 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
-<% if (Boolean.TRUE.equals(request.getAttribute("inboxDocumentsIncomplete"))) { %>
-<div data-inbox-incomplete="true" role="alert" class="alert alert-warning"><%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(
-    io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale()).getString("inbox.documentsIncomplete")) %></div>
-<% } %>
 <fmt:setBundle basename="oscarResources"/>
+<c:if test="${inboxDocumentsIncomplete}">
+<div data-inbox-incomplete="true" role="alert" class="alert alert-warning"><fmt:message key="inbox.documentsIncomplete"/></div>
+</c:if>
 
 
 <c:if test="${page eq 1}">
-<div id="inboxViewItems" class="inbox-view-items pe-1">
+<carlos:script src="/js/inboxhub/inboxhubViewMode.js" defer="defer"/>
+<div id="inboxViewItems" class="inbox-view-items pe-1" data-start="inboxhub.view">
 </c:if>
     <c:if test="${page ge 1}">
     <c:forEach var="labResult" items="${labDocs}" varStatus="loopStatus">
@@ -55,21 +55,5 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
     </c:if>
 <c:if test="${page eq 1}">
 </div>
-<script>
-    jQuery(document).ready(function() {
-        // Scroll event handler to fetch more data when reaching the bottom
-        jQuery("#inboxViewItems").on('scroll', function() {
-            if (jQuery("#inboxViewItems").scrollTop() + jQuery("#inboxViewItems").innerHeight() >= jQuery("#inboxViewItems")[0].scrollHeight - 10) {
-                if (!isFetchingData) {
-                    fetchInboxhubViewData();
-                }
-            }
-        });
-    });
-</script>
 </c:if>
-<c:if test="${!hasMoreData}">
-<script>
-    hasMoreData = false;
-</script>
-</c:if>
+<template data-inbox-has-more="${hasMoreData ? 'true' : 'false'}"></template>

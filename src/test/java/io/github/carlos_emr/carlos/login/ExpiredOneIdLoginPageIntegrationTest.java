@@ -29,17 +29,18 @@ import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.service.AcceptableUseAgreementManager;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdProfileStatus;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdKeyring;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdProfileConfigDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
+import io.github.carlos_emr.carlos.integration.oneid.session.OneIdLaunchNonceValidator;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap;
-import io.github.carlos_emr.carlos.integration.oneid.web.OneIdLogin2Action;
+import io.github.carlos_emr.carlos.integration.oneid.web.OneIdLoginController;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ServletActionContext;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -50,13 +51,13 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.nio.file.Path;
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -70,6 +71,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
  * A workstation left on the login page past the ONE ID launch nonce lifetime. The shipped
@@ -173,11 +176,12 @@ class ExpiredOneIdLoginPageIntegrationTest {
         new CarlosCsrfGuardFilter().doFilter(request, response, chain);
 
         assertThat(chain.getRequest()).as("the shipped exemption must reach the action").isNotNull();
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn((HttpServletRequest) chain.getRequest());
-            struts.when(ServletActionContext::getResponse).thenReturn((HttpServletResponse) chain.getResponse());
-            new OneIdLogin2Action().execute();
-        }
+        OneIdDeploymentTrustRoots roots = mock(OneIdDeploymentTrustRoots.class);
+        when(roots.getDeploymentId()).thenReturn(DEPLOYMENT);
+        new OneIdLoginController(new OneIdFeatureAvailability(), providerOf(null),
+                providerOf(new OneIdLaunchNonceValidator(KEYRING, Clock.systemUTC())), providerOf(roots))
+                .start(chain.getRequest().getParameter(OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM),
+                        (HttpServletRequest) chain.getRequest(), (HttpServletResponse) chain.getResponse());
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
         assertThat(response.getHeader("Location")).isEqualTo("/index?login=oneIdExpired");
         assertThat(request.getSession(false)).isNull();

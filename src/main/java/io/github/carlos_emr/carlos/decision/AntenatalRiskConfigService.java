@@ -36,6 +36,7 @@ import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.transform.TransformerException;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Service;
 
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -64,6 +65,7 @@ import io.github.carlos_emr.carlos.utility.xml.DomXml;
  *
  * @since 2026-08-11
  */
+@Service
 public final class AntenatalRiskConfigService {
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -85,10 +87,8 @@ public final class AntenatalRiskConfigService {
     /**
      * Creates a service backed by the configured CARLOS document directory.
      *
-     * <p>{@code DOCUMENT_DIR} is read lazily, on save. Struts instantiates this
-     * action's collaborators per request, so resolving it here would turn a
-     * missing property into a construction failure — an error page for every
-     * request to the route, including the GET that should simply be a 405.
+     * <p>{@code DOCUMENT_DIR} is read lazily, on save: a missing property then
+     * fails the save with a storage error, and not the creation of this service.
      */
     public AntenatalRiskConfigService() {
         this(AntenatalRiskConfigService::configuredTarget, AntenatalRiskConfigService::moveAtomically);
@@ -127,7 +127,7 @@ public final class AntenatalRiskConfigService {
         // this the editor would accept a document it then refuses to save again,
         // stranding the administrator on a file they cannot edit.
         if (serialized.length > MAX_XML_BYTES) {
-            throw new InvalidConfigurationException("The risk-list XML exceeds the 1 MiB limit.");
+            throw new InvalidConfigurationException("The XML exceeds the 1 MiB limit.");
         }
         writeAtomically(serialized);
     }
@@ -170,10 +170,10 @@ public final class AntenatalRiskConfigService {
     @SuppressFBWarnings(value = "XXE_DOCUMENT", justification = "DocumentBuilder is created by XmlUtils.createSecureDocumentBuilderFactory(), which fails closed unless DOCTYPE declarations are disabled and also disables external entities")
     static Document parse(String submittedXml) throws InvalidConfigurationException {
         if (submittedXml == null || submittedXml.isBlank()) {
-            throw new InvalidConfigurationException("The risk-list XML cannot be empty.");
+            throw new InvalidConfigurationException("The XML cannot be empty.");
         }
         if (submittedXml.getBytes(StandardCharsets.UTF_8).length > MAX_XML_BYTES) {
-            throw new InvalidConfigurationException("The risk-list XML exceeds the 1 MiB limit.");
+            throw new InvalidConfigurationException("The XML exceeds the 1 MiB limit.");
         }
 
         try {
@@ -187,10 +187,10 @@ public final class AntenatalRiskConfigService {
             throw new InvalidConfigurationException("Secure XML parsing is unavailable.", e);
         } catch (SAXException e) {
             throw new InvalidConfigurationException(
-                    "The risk-list XML must be well-formed and cannot contain a DOCTYPE.", e);
+                    "The XML must be well-formed and cannot contain a DOCTYPE.", e);
         } catch (IOException e) {
             // StringReader does not perform I/O, but preserve a closed failure mode.
-            throw new InvalidConfigurationException("The risk-list XML could not be read.", e);
+            throw new InvalidConfigurationException("The XML could not be read.", e);
         }
     }
 
@@ -344,7 +344,7 @@ public final class AntenatalRiskConfigService {
         try {
             return DomXml.utf8(document, indent);
         } catch (TransformerException | IllegalArgumentException e) {
-            throw new InvalidConfigurationException("The validated risk-list XML could not be serialized safely.", e);
+            throw new InvalidConfigurationException("The validated XML could not be serialized safely.", e);
         }
     }
 
@@ -446,7 +446,7 @@ public final class AntenatalRiskConfigService {
         // Shared with the readers so the writer and the pages that display this file
         // cannot disagree about where it lives. Reported as an I/O failure so a
         // misconfigured install shows the editor's "could not be saved" banner
-        // instead of a Struts error page.
+        // instead of the general error page.
         return AntenatalConfigLocation.configuredPath(FILE_NAME);
     }
 

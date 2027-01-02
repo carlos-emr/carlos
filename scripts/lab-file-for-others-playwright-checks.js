@@ -52,12 +52,12 @@ async function workflow(s) {
   await s.step('HL7 preferences are reachable and offer filing can be enabled', async () => {
     const personal = await s.popup(s.schedule, s.schedule.getByTitle(/Edit your personal setting/i).first(), 'personal-preferences');
     await personal.locator('[data-bs-target="#secLab"]').click();
-    prefs = await s.popup(personal, personal.locator('a[href*="method=viewHl7LabResultPrefs"]'), 'hl7-preferences');
+    prefs = await s.popup(personal, personal.locator('a[href$="/viewHl7LabResultPreferences"]'), 'hl7-preferences');
     await prefs.waitForFunction(() => document.querySelector('input[name="CSRF-TOKEN"]')?.value);
     const toggle = prefs.locator('#offerFileForOthers');
     if (!await toggle.isChecked()) {
       const response = prefs.waitForResponse(r => r.request().method() === 'POST'
-        && r.url().includes('method=setOfferFileForOthersPref'));
+        && r.url().endsWith('/saveOfferFileForOthers'));
       response.catch(() => {});
       await toggle.check(); h.assert((await response).ok(), 'Offer preference was refused');
     }
@@ -79,7 +79,7 @@ async function workflow(s) {
   await inbox.locator('#statusNew').check(); await inbox.locator('#specificPatients').check();
   await inbox.locator('#inputLastName').fill(marker); await search(inbox);
   const row = inbox.locator(`tr[data-lab-type="HL7"][data-segment-id="${labNo}"]`).first();
-  const popup = await s.popup(inbox, row.locator('a[onclick*="reportWindow"]').first(), 'file-for-others-lab');
+  const popup = await s.popup(inbox, row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(), 'file-for-others-lab');
   const dialog = popup.locator(`#labFiling_${labNo}`);
   await popup.waitForFunction(() => Array.from(document.querySelectorAll('input[name="CSRF-TOKEN"]')).some(i => i.value));
   await s.step('crafted opt-out and unrouted requests are refused without partial filing', async () => {
@@ -130,14 +130,14 @@ async function workflow(s) {
     // actual acknowledgement must still belong to the authenticated reviewer.
     await popup.locator(`#acknowledgeForm_${labNo} input[name="providerNo"]`)
       .evaluate((input, otherProvider) => { input.value = otherProvider; }, allowed.providerNo);
-    await popup.locator('input[onclick*="openLabFilingDialog"][onclick*="true"]').first().click();
+    await popup.locator('[data-on-click="lab.file-for-others"], input[onclick*="openLabFilingDialog"][onclick*="true"]').first().click();
     await dialog.waitFor({state: 'visible'});
     h.assert(await dialog.locator('[data-filing-comment]').isVisible(), 'Combined dialog hides the acknowledgement comment');
     h.assert(await dialog.locator('details').getAttribute('open') !== null, 'Combined dialog filing section is collapsed');
     h.assert(await dialog.locator('textarea[name="comment"]').inputValue() === existing, 'Existing reviewer comment was hidden');
     await dialog.locator('textarea[name="comment"]').fill(reviewComment);
     await dialog.locator(`input[value="${denied.providerNo}"]`).check();
-    // The legacy action can answer an application failure with HTTP 200. It must not
+    // The server can answer an application failure with HTTP 200. It must not
     // close the dialog or remove the reviewer's outstanding routing row.
     await popup.route('**/oscarMDS/UpdateStatus', route => route.fulfill({status: 200, contentType: 'text/plain', body: 'failure'}));
     const filing = popup.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/oscarMDS/FileLabsOnBehalf'));

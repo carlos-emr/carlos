@@ -22,10 +22,12 @@
 package io.github.carlos_emr.carlos.utility;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
@@ -60,6 +62,29 @@ class JsonResponseWriterUnitTest {
         JsonResponseWriter.write(response, "{\"success\":true}");
 
         assertThat(response.getContentAsString()).isEqualTo("{\"success\":true}");
+    }
+
+    @Test
+    @DisplayName("writes the status with the answer")
+    void shouldSetStatus_withAnswer() throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        JsonResponseWriter.write(response, 409, Map.of("error", "stale"));
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentType()).isEqualTo(JsonResponseWriter.CONTENT_TYPE);
+        assertThat(response.getContentAsString()).isEqualTo("{\"error\":\"stale\"}");
+    }
+
+    @Test
+    @DisplayName("leaves the response alone when the object cannot be serialized")
+    void shouldLeaveResponseUnchanged_whenSerializationFails() {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThatThrownBy(() -> JsonResponseWriter.write(response, 409, new Object())).isInstanceOf(IOException.class);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).isNull();
     }
 
     @Test

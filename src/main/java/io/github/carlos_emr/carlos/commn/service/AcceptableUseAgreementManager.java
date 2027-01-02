@@ -125,7 +125,7 @@ public class AcceptableUseAgreementManager {
                         exists ? attributes.size() : -1,
                         exists ? attributes.fileKey() : null);
                 if (loadAttempted && version.equals(loadedVersion)) return;
-                // Also notice deployment/restoration changes outside the upload action.
+                // Also notice deployment/restoration changes outside the upload page.
                 // A missing file must never leave an old agreement active in memory.
                 auaText = exists ? Files.readString(path, StandardCharsets.UTF_8) : null;
                 auaHtml = auaText == null ? null : sanitizeForDisplay(auaText);

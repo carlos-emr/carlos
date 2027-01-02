@@ -35,7 +35,6 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MshDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Msh;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.Node;
 
@@ -47,7 +46,6 @@ import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.Node;
 public class MSH extends Node {
 
     private Logger _logger = MiscUtils.getLogger();
-    private Hl7MshDao dao = SpringUtils.getBean(Hl7MshDao.class);
 
     public Node Parse(String line) {
         super.Parse(line, 1, 1);
@@ -60,7 +58,7 @@ public class MSH extends Node {
 
 
     //This inserts a record into the hl7_msh returns a 0 if it worked and 1 if it failed
-    public int ToDatabase(int parent) throws SQLException {
+    public int ToDatabase(int parent, Hl7MshDao dao) throws SQLException {
         Hl7Msh h = new Hl7Msh();
         h.setMessageId(parent);
         h.setSeperator(get("seperator", ""));

@@ -55,7 +55,7 @@ import java.util.function.Function;
  * the claim-entry and review screens. Pairs with
  * {@link BillingOnClaimPersister} on the write side.
  *
- * <p>Web security is enforced at the action layer before invocation.</p>
+ * <p>This loader does not check rights: it trusts the controller to have done so.</p>
  */
 @org.springframework.stereotype.Service
 @org.springframework.transaction.annotation.Transactional(readOnly = true)

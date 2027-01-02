@@ -35,11 +35,14 @@ import java.net.InetAddress;
 
 /**
  * Shared loopback, context-path, session-lookup, entity-decoding, and guarded error helpers for
- * the eForm browser PDF rendering servlets and HTML pipeline.
+ * the eForm browser PDF rendering endpoints and HTML pipeline.
  *
  * @since 2026-12-19
  */
 final class EFormRenderLoopbackSupport {
+
+    /** Query parameter carrying the one-time bootstrap render token on loopback render-page requests. */
+    static final String RENDER_TOKEN_PARAM = "renderToken";
 
     private EFormRenderLoopbackSupport() {
     }

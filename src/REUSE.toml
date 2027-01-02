@@ -80,12 +80,10 @@ path = [
   "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeSourceReader.java",
   "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPreparationReader.java",
   "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSelectionService.java",
-  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportDownload2Action.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportDownloadController.java",
   "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebService.java",
-  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/SubmitCdsExport2Action.java",
-  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/ViewCdsExport2Action.java",
-  "main/webapp/WEB-INF/classes/struts-demographic.xml",
-  "main/webapp/WEB-INF/classes/struts-form.xml",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/SubmitCdsExportController.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/ViewCdsExportController.java",
   "main/webapp/WEB-INF/jsp/demographic/demographicCdsExport.jsp",
   "main/webapp/js/demographic/cds-export.js",
   "test/java/io/github/carlos_emr/carlos/commn/dao/DemographicSetsDaoIntegrationTest.java",
@@ -489,18 +487,6 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
-# The CAISI import added caisirole-tag.tld (88f2e8c0526) and SecurityAccess.java
-# (a1f2bdd9558) in 2006. The licence and attribution follow the handler's notice
-# in 447465f6151 and b1000fc7ac8. CARLOS updated the handler namespace in 2026.
-[[annotations]]
-path = "main/webapp/WEB-INF/caisirole-tag.tld"
-precedence = "aggregate"
-SPDX-FileCopyrightText = [
-  "2005-2012 Centre for Research on Inner City Health, St. Michael's Hospital, Toronto",
-  "2026 CARLOS Contributors",
-]
-SPDX-License-Identifier = "GPL-3.0-or-later"
-
 # Spring bean definitions inherited from OSCAR through OpenO. The original
 # definitions predate CARLOS (69c9d5578d6, e7b3410e905, 35e70db49f5,
 # 0c21373b36a and 29483e00657). Retain the GPL for the combined files.
@@ -634,6 +620,7 @@ path = [
   "test/resources/htmlpdf/messenger/letter.html",
   "test/resources/htmlpdf/scripts/all-scripts.html",
   "test/resources/jdbc/compatibility-server-cert.pem",
+  "test/resources/mvc/moved-operations.tsv",
   "test/resources/olis/conformance/fhir-chemistry-final.json",
   "test/resources/olis/conformance/fhir-comment-method-order.json",
   "test/resources/olis/conformance/fhir-consent-block-320.json",
@@ -894,12 +881,12 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 [[annotations]]
 path = [
   "main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java",
-  "main/java/io/github/carlos_emr/carlos/chartspace/ViewChartSpaceAction.java",
-  "main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAllergy2Action.java",
-  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteGroups2Action.java",
-  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacy2Action.java",
-  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxShowAllergy2Action.java",
-  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java",
+  "main/java/io/github/carlos_emr/carlos/chartspace/ViewChartSpaceController.java",
+  "main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAllergyController.java",
+  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxAllergyController.java",
+  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteGroupsController.java",
+  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPharmacyController.java",
+  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java",
   "main/java/io/github/carlos_emr/carlos/sec/UnauthenticatedRejectionResolver.java",
   "main/java/io/github/carlos_emr/carlos/webserv/rest/RecordUxService.java",
   "main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/AllergiesSummary.java",
@@ -1301,22 +1288,6 @@ SPDX-License-Identifier = "Apache-2.0 AND MIT AND BSD-3-Clause"
 path = "main/webapp/library/eforms/pdf/vendor/eng.traineddata.gz"
 SPDX-FileCopyrightText = "Tesseract OCR contributors"
 SPDX-License-Identifier = "Apache-2.0"
-
-# The unchanged historical tests run against a separate pre-cutover build.
-[[annotations]]
-precedence = "override"
-path = "test/legacy-export/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionEpisodeCodeUnitTest.java"
-SPDX-FileCopyrightText = "2026 CARLOS Contributors"
-SPDX-License-Identifier = "AGPL-3.0-or-later"
-
-[[annotations]]
-precedence = "aggregate"
-path = [
-  "test/legacy-export/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportActionUnitTestBase.java",
-  "test/legacy-export/java/io/github/carlos_emr/carlos/demographic/pageUtil/RourkeExport2ActionUnitTest.java",
-]
-SPDX-FileCopyrightText = "2026 CARLOS Contributors"
-SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
 precedence = "aggregate"

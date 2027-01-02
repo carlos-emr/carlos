@@ -51,6 +51,7 @@ class AddPreventionDataDisambiguateEncodingUnitTest {
 
         assertThat(jsp)
                 .doesNotContain("<%=nameage%>")
-                .contains("<carlos:encode value='<%= nameage %>' context=\"html\"/>");
+                .doesNotContain("<%=")
+                .contains("<carlos:encode value=\"${page.nameAge}\"/>");
     }
 }

@@ -476,7 +476,7 @@ async function batchHeaders(s) {
   const admin = await openAdministration(s);
   const page = await openBatchList(admin, batch.providerNo);
   for (const demo of batch.demos) await batchBox(page, demo).check();
-  await frameNavigation(admin, page, () => page.locator('input[type="button"].btn-primary').click());
+  await frameNavigation(admin, page, () => page.locator('input[type="submit"].btn-primary').click());
   const stored = s.sql.rows(`SELECT h.demographic_no,h.dob,h.sex,h.province,h.pay_program,h.total,
     (SELECT SUM(CAST(i.fee AS DECIMAL(14,2))) FROM billing_on_item i WHERE i.ch1_id=h.id)
     FROM billing_on_cheader1 h WHERE h.provider_no=? AND h.demographic_no IN (?,?)`, [batch.providerNo, ...batch.demos]);
@@ -493,9 +493,9 @@ async function removedBatchRow(s) {
   h.wireStrictPage(second, '7154-second-batch-tab', s.recorder);
   await second.goto(first.url());
   await batchBox(second, ordered[1]).check();
-  await h.withExpectedDialogs(second, () => second.locator('input[type="button"][value*="Remove"]').click());
+  await h.withExpectedDialogs(second, () => second.locator('input[type="submit"][value*="Remove"]').click());
   check(s.sql.value('SELECT COUNT(*) FROM batch_billing WHERE demographic_no=? AND billing_provider_no=?', [ordered[1], batch.providerNo]) === '0', 'The second tab did not remove the middle batch row');
-  await frameNavigation(admin, first, () => first.locator('input[type="button"].btn-primary').click());
+  await frameNavigation(admin, first, () => first.locator('input[type="submit"].btn-primary').click());
   const reason = await first.locator('#batchBillingRefusal').innerText();
   const counts = s.sql.value('SELECT COUNT(*) FROM billing_on_cheader1 WHERE provider_no=?', [batch.providerNo]);
   const gone = batchBox(first, ordered[1]);
@@ -819,7 +819,7 @@ async function inrUpdate(s) {
   // The acknowledged success page closes its window immediately, so observe the actual close
   // instead of trying to read the response body after Chromium has disposed of the document.
   const closed = page.waitForEvent('close', {timeout: 5000}).then(() => true, () => false);
-  const [answer] = await Promise.all([awaitResponse(s.context, '/billing/CA/ON/inr/DbUpdateINRbilling'), page.locator('input[name="inraction"][value="update"]').click({noWaitAfter: true})]);
+  const [answer] = await Promise.all([awaitResponse(s.context, '/billing/CA/ON/inr/DbUpdateINRbilling'), page.locator('input[type="submit"][value="update"]').click({noWaitAfter: true})]);
   const success = await closed;
   const actual = s.sql.rows('SELECT HEX(hin),HEX(dob) FROM billinginr WHERE billinginr_no=? AND demographic_no=?', [fixture.id, s.patient]);
   const posted = new URLSearchParams(answer.request().postData());
@@ -870,7 +870,7 @@ async function hospitalPremium(s) {
   await field(page, 'serviceDate1').fill(premium);
   await field(page, 'serviceUnit1').fill('3');
   const nextPage = page.waitForEvent('framenavigated', {predicate: frame => frame === page.mainFrame()});
-  await Promise.all([nextPage, page.locator('form[name="titlesearch"] [type=submit][name="submit"]').click()]);
+  await Promise.all([nextPage, page.locator('form[name="titlesearch"] [type=submit]').click()]);
   await page.waitForLoadState('domcontentloaded');
   const warned = (await text(page)).includes('is billed once; its unit count was ignored');
   const feeRows = await page.locator('td').evaluateAll(premiumConfirmationRows, premium);
@@ -878,7 +878,7 @@ async function hospitalPremium(s) {
   const amounts = feeRows[0].match(/\b\d+\.\d{2}\b/g) || [];
   check(amounts.length > 0, 'Confirmation did not show a percentage line fee');
   const shown = amounts.at(-1);
-  const [answer, dialogs] = await Promise.all([awaitResponse(s.context, '/billing/CA/ON/BillingShortcutPg2Save'), h.withExpectedDialogs(page, () => page.locator('input[type="submit"][name="button"][value="Save"]').click({
+  const [answer, dialogs] = await Promise.all([awaitResponse(s.context, '/billing/CA/ON/BillingShortcutPg2Save'), h.withExpectedDialogs(page, () => page.locator('input[type="submit"][value="Save"]').click({
     noWaitAfter: true
   }))]);
   await answer.finished();
@@ -1330,7 +1330,7 @@ async function creator(s) {
     service_amount: '7.00',
     service_unit: '1'
   });
-  await post('/billing/CA/ON/BatchBill?method=add', {
+  await post('/billing/CA/ON/BatchBillAdd', {
     demographic_no: patient,
     providers: billingProvider,
     xml_other1: code,

@@ -45,6 +45,12 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
+import org.springframework.web.filter.DelegatingFilterProxy;
+
+import io.github.carlos_emr.carlos.test.support.ApplicationBeans;
+
+import jakarta.servlet.Filter;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -159,8 +165,22 @@ class WebXmlSecurityConfigUnitTest {
                 .isLessThan(WebXmlFilterMappings.indexOf(mappings, "RootEntryRedirectFilter"))
                 .isLessThan(WebXmlFilterMappings.indexOf(mappings, "CSRFGuard"))
                 .isLessThan(WebXmlFilterMappings.indexOf(mappings, "HttpMethodGuardFilter"))
-                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "LoginFilter"))
-                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "struts2-prepare"));
+                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "LoginFilter"));
+    }
+
+    @Test
+    @DisplayName("should take a filter from Spring only when there is a bean of its name that Spring can build")
+    void shouldFindTheBean_ofEveryDelegatedFilter() throws Exception {
+        ApplicationBeans application = ApplicationBeans.read(WebXmlSecurityConfigUnitTest.class);
+        List<String> delegated = delegatedFilters();
+
+        assertThat(delegated).contains("LoginFilter", "CdsImportMaintenanceFilter", "OneIdGrantEnforcementFilter");
+        assertThat(delegated).allSatisfy(name -> {
+            Class<?> type = application.definitions().getType(name);
+            assertThat(type).isNotNull().isAssignableTo(Filter.class);
+            assertThat(application.problems(type)).isEmpty();
+        });
+        assertThat(initParam(filterNamed("LoginFilter"), "targetFilterLifecycle")).isEqualTo("true");
     }
 
     @Test
@@ -197,6 +217,18 @@ class WebXmlSecurityConfigUnitTest {
             }
         }
         return found;
+    }
+
+    private static List<String> delegatedFilters() {
+        NodeList filters = webXml.getElementsByTagNameNS("*", "filter");
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < filters.getLength(); i++) {
+            Element filter = (Element) filters.item(i);
+            if (DelegatingFilterProxy.class.getName().equals(text(only(filter, "filter-class")))) {
+                names.add(text(only(filter, "filter-name")));
+            }
+        }
+        return names;
     }
 
     private static Element filterNamed(String name) {

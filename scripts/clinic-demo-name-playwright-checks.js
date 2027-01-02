@@ -35,7 +35,7 @@ async function workflow(s) {
     await link.first().click();
     const frame = await (await admin.locator('#dynamic-content iframe').elementHandle()).contentFrame();
     h.assert(frame, 'Clinic administration did not open in the Administration iframe');
-    const field = frame.locator('#clinic\\.clinicName');
+    const field = frame.locator('#clinicName');
     await field.waitFor({ state: 'visible' });
     const shown = await field.inputValue();
     h.assert(shown === stored, `Administration > Clinic shows "${shown}" but the database stores "${stored}"`);

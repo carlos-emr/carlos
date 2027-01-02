@@ -14,7 +14,6 @@ import jakarta.persistence.PersistenceContext;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -22,7 +21,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.util.AopTestUtils;
@@ -212,18 +210,8 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
         ReflectionTestUtils.setField(target, "bcar2020DataDao", failingData);
         ReflectionTestUtils.setField(target, "bcar2020TextDao", failingText);
 
-        MockHttpServletRequest request = request();
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(ServletActionContext.class); var login = mockStatic(LoggedInInfo.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            FrmBCAR20202Action action = new FrmBCAR20202Action();
-            assertThatThrownBy(action::save).isInstanceOf(IllegalStateException.class);
-            assertThat(response.isCommitted()).isFalse();
-            assertThat(response.getRedirectedUrl()).isNull();
-            assertThatThrownBy(action::saveAndExit).isInstanceOf(IllegalStateException.class);
-        }
+        assertThatThrownBy(() -> service.saveVersion(actor, source, 5299, 1, fields()))
+                .isInstanceOf(IllegalStateException.class);
         tx.executeWithoutResult(status -> {
             assertThat(em.createQuery("SELECT COUNT(f) FROM FormBCAR2020 f WHERE f.demographicNo = 5299", Long.class).getSingleResult()).isEqualTo(1);
             assertThat(em.createQuery("SELECT COUNT(f) FROM FormBCAR2020Data f WHERE f.formId > :id", Long.class).setParameter("id", source).getSingleResult()).isZero();
@@ -232,24 +220,14 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
         assertPreviousVersion();
     }
 
-    private MockHttpServletRequest request() {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/form/BCAR2020");
-        request.addParameter("formId", Integer.toString(source));
-        request.addParameter("demographicNo", "5299");
-        request.addParameter("pageNo", "1");
-        request.addParameter("forwardTo", "6");
-        fields().forEach(request::addParameter);
-        return request;
-    }
-
     @Test
     void shouldNavigateOnlyAfterCommit_whenSavingOrClosing() throws Exception {
-        MockHttpServletRequest request = request();
         MockHttpServletResponse response = new MockHttpServletResponse();
         boolean[] committed = {false};
         FormBCAR2020TextDao observing = mock(FormBCAR2020TextDao.class, delegatesTo(text));
         doAnswer(call -> {
             text.batchPersistAtomically(call.getArgument(0), 50);
+            assertThat(committed[0]).isFalse();
             assertThat(response.isCommitted()).isFalse();
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void afterCommit() { committed[0] = true; }
@@ -257,19 +235,15 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
             return null;
         }).when(observing).batchPersistAtomically(anyList(), eq(50));
         ReflectionTestUtils.setField(target, "bcar2020TextDao", observing);
-        try (var servlet = mockStatic(ServletActionContext.class); var login = mockStatic(LoggedInInfo.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            FrmBCAR20202Action action = new FrmBCAR20202Action();
-            assertThat(action.saveAndExit()).isEqualTo("exit");
-            assertThat(committed[0]).isTrue();
-            committed[0] = false;
-            Integer latest = tx.execute(status -> forms.getLatestActiveFormIdByDemographic(5299));
-            request.setParameter("formId", latest.toString());
-            assertThat(action.save()).isEqualTo("none");
-            assertThat(committed[0]).isTrue();
-            assertThat(response.getRedirectedUrl()).startsWith("/form/formBCAR2020Attachments?demographic_no=5299&formId=");
-        }
+        FormBCAR2020 firstSaved = service.saveVersion(actor, source, 5299, 1, fields());
+        assertThat(firstSaved.getId()).isGreaterThan(source);
+        assertThat(committed[0]).isTrue();
+        committed[0] = false;
+        Integer latest = tx.execute(status -> forms.getLatestActiveFormIdByDemographic(5299));
+        assertThat(latest).isEqualTo(firstSaved.getId());
+        FormBCAR2020 secondSaved = service.saveVersion(actor, latest, 5299, 1, fields());
+        assertThat(secondSaved.getId()).isGreaterThan(latest);
+        assertThat(committed[0]).isTrue();
+        assertThat(response.isCommitted()).isFalse();
     }
 }

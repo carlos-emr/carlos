@@ -34,7 +34,6 @@ import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayMeasurements2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -42,7 +41,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * Data logic of the ChartSpace Measurements block (#4349).
  *
  * <p>Lists the measurement rows of the legacy eChart's Measurements box
- * ({@link EctDisplayMeasurements2Action}): the latest reading of each measurement type the patient
+ * ({@code EctDisplayMeasurementsController}): the latest reading of each measurement type the patient
  * has, its value and date (observed, else entered), undated first and then newest first, each
  * opening the legacy history of that type. Reads go through {@link EctMeasurementsDataBeanHandler},
  * as the legacy box's do.</p>

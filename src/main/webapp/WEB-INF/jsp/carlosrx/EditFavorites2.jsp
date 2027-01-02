@@ -1,9 +1,4 @@
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxDrugData" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxCodesData" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %><%--
+<%--
     SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
@@ -34,254 +29,66 @@
 
 --%>
 <%--
-    Edits the prescribing session provider's favorite medication templates.
-    The parameter-free GET renders this page. Saving posts favoriteId and the edited
-    dose, duration/unit, quantity, repeat and instruction fields to updateFavorite2.
-    Duration options retain the saved unit independently from its duration text.
-    All free-text medication fields are encoded for their HTML output context.
-    Each editable control has a row-specific id and an associated accessible label.
+    Edits the prescribing session provider's favorite medication templates using the page view
+    model prepared by RxEditFavoritesController.
 
     @since 2026-12-26
 --%>
-<!DOCTYPE html>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<c:set var="ctx" value="${pageContext.request.contextPath}"/>
-<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
+<fmt:setBundle basename="oscarResources"/>
+<c:if test="${not page.sessionValid}">
+    <c:redirect url="error.html"/>
+</c:if>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/carlosrx/js/rx.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title>Edit Favorites</title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-
-<%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
-<%-- No bean for the request's patient (none named and none open, a patient whose Rx is not open,
-     or a malformed/conflicting demographicNo): redirect and stop here, before any scriptlet below
-     dereferences the bean (#3908). --%>
-<% { RxSessionBean rxResolvedBean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r"); if (rxResolvedBean != null) { pageContext.setAttribute("RxSessionBean", rxResolvedBean); } else { response.sendRedirect("error.html"); return; } } %>
-        <c:if test="${empty RxSessionBean}">
-            <c:redirect url="error.html"/>
-        </c:if>
-        <c:if test="${not empty RxSessionBean}">
-            <c:set var="bean" value="${RxSessionBean}" scope="page"/>
-            <c:if test="${bean.valid == false}">
-                <c:redirect url="error.html"/>
-            </c:if>
-        </c:if>
-        <%
-            RxSessionBean bean = (RxSessionBean) pageContext.findAttribute("bean");
-        %>
-        <script src="${carlos:forHtmlAttribute(ctx)}/carlosrx/js/rx-patient-context.js"
-                data-demographic-no="${carlos:forHtmlAttribute(bean.demographicNo)}"
-                data-chart-context="<%= SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"></script>
-        <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/carlosrx/styles.css">
-        <style>
-            .rx-favorite-label-hidden {
-                position: absolute;
-                width: 1px;
-                height: 1px;
-                padding: 0;
-                margin: -1px;
-                overflow: hidden;
-                clip: rect(0, 0, 0, 0);
-                white-space: nowrap;
-                border: 0;
-            }
-        </style>
-
-
-        <%
-            RxPrescriptionData rxData = new RxPrescriptionData();
-            RxDrugData drugData = new RxDrugData();
-
-            RxPrescriptionData.Favorite[] favorites = rxData.getFavorites(bean.getProviderNo());
-            RxPrescriptionData.Favorite f;
-
-            RxCodesData.FrequencyCode[] freq = new RxCodesData().getFrequencyCodes();
-
-            int i, j;
-        %>
-
-
-        <script language=javascript>
-            function ajaxUpdateRow(rowId) {
-                var get = document.forms.DispForm;
-                var success = document.getElementById("saveSuccess_" + rowId);
-                success.style.display = "none";
-                var err = false;
-                var favoriteId = eval('get.fldFavoriteId' + rowId).value;
-                var favoriteName = eval('get.fldFavoriteName' + rowId).value;
-                var customName = eval('get.fldCustomName' + rowId).value;
-                var takeMinField = get['fldTakeMin' + rowId];
-                var takeMaxField = get['fldTakeMax' + rowId];
-                var takeMin = takeMinField.value;
-                var takeMax = takeMaxField.value;
-                function validDose(field) {
-                    const text = field.value.trim();
-                    const value = Number(text);
-                    return text !== '' && Number.isFinite(value)
-                        && (value >= 0 || (value === -1 && Number(field.defaultValue) === -1));
-                }
-                var frequencyCode = eval('get.fldFrequencyCode' + rowId).value;
-                var duration = eval('get.fldDuration' + rowId).value;
-                var durationUnit = eval('get.fldDurationUnit' + rowId).value;
-                var quantityField = eval('get.fldQuantity' + rowId);
-                var quantity = quantityField.value;
-                var repeatField = document.getElementById('fldRepeat' + rowId);
-                var repeat = repeatField.value;
-                var nosubs = eval('get.fldNosubs' + rowId).checked;
-                var prn = eval('get.fldPrn' + rowId).checked;
-                var customInstr = eval('get.customInstr' + rowId).checked;
-                var special = eval('get.fldSpecial' + rowId).value;
-                // URLSearchParams handles encoding automatically
-
-                if (favoriteName == null || favoriteName.length < 1) {
-                    alert('Please enter a favorite name.');
-                    err = true;
-                }
-                if (!validDose(takeMinField)) {
-                    alert('Incorrect entry in field Take Min.');
-                    err = true;
-                }
-                if (!validDose(takeMaxField)) {
-                    alert('Incorrect entry in field Take Max.');
-                    err = true;
-                }
-                if (quantity.length < 1) {
-                    alert('Incorrect entry in field Quantity.');
-                    err = true;
-                }
-                if (repeat === '' ? repeatField.defaultValue !== '' : !/^\d{1,4}$/.test(repeat)) {
-                    alert('Incorrect entry in field Repeat.');
-                    err = true;
-                }
-
-                if (err == false) {
-                    var params = new URLSearchParams();
-                    params.append('favoriteId', favoriteId);
-                    params.append('favoriteName', favoriteName);
-                    params.append('customName', customName);
-                    params.append('takeMin', takeMin);
-                    params.append('takeMax', takeMax);
-                    params.append('frequencyCode', frequencyCode);
-                    params.append('duration', duration);
-                    params.append('durationUnit', duration.trim() ? durationUnit : '');
-                    params.append('quantity', quantity);
-                    params.append('quantityIncludesUnit', 'true');
-                    params.append('repeat', repeat);
-                    params.append('nosubs', nosubs);
-                    params.append('prn', prn);
-                    params.append('customInstr', customInstr);
-                    params.append('special', special);
-                    var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
-                    if (csrfEl) params.append('CSRF-TOKEN', csrfEl.value);
-                    var url = "${carlos:forJavaScript(ctx)}" + "/carlosrx/updateFavorite2?method=ajaxEditFavorite";
-
-                    var csrfToken = csrfEl ? csrfEl.value : '';
-                    return fetch(url, {
-                        method: "post",
-                        credentials: 'same-origin',
-                        headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
-                            'X-Requested-With': 'XMLHttpRequest',
-                            'CSRF-TOKEN': csrfToken
-                        },
-                        body: params.toString(),
-                    })
-                        .then(async function (response) {
-                            // Fetch resolves at headers. Finish the response before
-                            // reporting success or allowing a subsequent navigation.
-                            await response.text();
-                            if (response.status === 204 && !response.redirected) {
-                                takeMinField.defaultValue = takeMin;
-                                takeMaxField.defaultValue = takeMax;
-                                repeatField.defaultValue = repeat;
-                                success.style.display = "block";
-                            } else {
-                                alert("Server Error " + response.status);
-                                success.style.display = "none";
-                            }
-                        })
-                        .catch(function () {
-                            success.style.display = "none";
-                            console.error('Failed to save favorite.');
-                            alert('An error occurred while saving. Please refresh and try again.');
-                        });
-
-                }
-            }
-
-
-            function deleteRow(rowId) {
-                var fId = eval('document.forms.DispForm.fldFavoriteId' + rowId).value;
-                var fName = eval('document.forms.DispForm.fldFavoriteName' + rowId).value;
-
-                if (confirm('Are you sure you want to delete favorite: \n' + fName + '?')) {
-                    document.forms.RxDeleteFavoriteForm.favoriteId.value = fId;
-                    document.forms.RxDeleteFavoriteForm.submit();
-                }
-            }
-
-        </script>
-
-
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/carlosrx/forms.css">
-</head>
-    <body>
-<p><a href="<%= request.getContextPath() %>/carlosrx/favoriteGroups?demographicNo=<%= bean.getDemographicNo() %>"><fmt:message key="oscarRx.groups.title"/></a></p>
-    <form action="${pageContext.request.contextPath}/carlosrx/updateFavorite2" method="post">
-        <input type="hidden" name="demographicNo" value="${bean.demographicNo}"/>
-        <input type="hidden" name="favoriteId"/>
-        <input type="hidden" name="favoriteName" id="favoriteName"/>
-        <input type="hidden" name="customName" id="customName"/>
-        <input type="hidden" name="takeMin" id="takeMin"/>
-        <input type="hidden" name="takeMax" id="takeMax"/>
-        <input type="hidden" name="frequencyCode" id="frequencyCode"/>
-        <input type="hidden" name="duration" id="duration"/>
-        <input type="hidden" name="durationUnit" id="durationUnit"/>
-        <input type="hidden" name="quantity" id="quantity"/>
-        <input type="hidden" name="repeat" id="repeat"/>
-        <input type="hidden" name="nosubs" id="nosubs"/>
-        <input type="hidden" name="prn" id="prn"/>
-        <input type="hidden" name="special" id="special"/>
-        <input type="hidden" name="customInstr" id="customInstr"/>
-    </form>
-
-    <form name="RxDeleteFavoriteForm" action="${pageContext.request.contextPath}/carlosrx/deleteFavorite2" method="post">
-        <input type="hidden" name="demographicNo" value="${bean.demographicNo}"/>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/carlosrx/styles.css"/>
+        <carlos:stylesheet href="/carlosrx/forms.css"/>
+        <carlos:stylesheet href="/css/rx/editFavorites.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/carlosrx/js/rx.js" defer="defer"/>
+        <carlos:script src="/carlosrx/js/rx-patient-context.js"
+                       data-demographic-no="${carlos:forHtmlAttribute(page.demographicNo)}"
+                       data-chart-context="${carlos:forHtmlAttribute(page.chartContext)}"
+                       defer="defer"/>
+        <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/rx/editFavorites.js" defer="defer"/>
+    </head>
+    <body data-start="rx.editFavorites"
+          data-settings="${carlos:forJsonAttribute(page.settings)}">
+    <p><a href="${carlos:forHtmlAttribute(page.favoriteGroupsUrl)}"><fmt:message key="oscarRx.groups.title"/></a></p>
+    <form name="RxDeleteFavoriteForm" action="${carlos:forHtmlAttribute(page.deleteFavoriteAction)}" method="post">
+        <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(page.demographicNo)}"/>
         <input type="hidden" name="favoriteId"/>
     </form>
 
-    <table role="presentation" style="width:100%;"
-           id="AutoNumber1">
+    <table role="presentation" class="rx-favorite-layout" id="AutoNumber1">
         <tr>
             <td>
                 <h1><fmt:message key="StaticScript.title.EditFavorites"/></h1>
             </td>
         </tr>
         <tr>
-
-            <td style="width:100%; height:100%; vertical-align:top">
-                <table role="presentation" style="width:100%; height:100%">
+            <td class="rx-favorite-fill">
+                <table role="presentation" class="rx-favorite-fill">
                     <tr>
-                        <td style="width:10%; vertical-align:top">
-                            <div class="DivCCBreadCrumbs"><a href="<%= request.getContextPath() %>/carlosrx/searchDrug?demographicNo=${bean.demographicNo}"> <fmt:message key="SearchDrug.title"/></a> > <b><fmt:message key="StaticScript.title.EditFavorites"/></b></div>
+                        <td class="rx-favorite-breadcrumbs-cell">
+                            <div class="DivCCBreadCrumbs"><a href="${carlos:forHtmlAttribute(page.searchDrugUrl)}"> <fmt:message key="SearchDrug.title"/></a> &gt; <b><fmt:message key="StaticScript.title.EditFavorites"/></b></div>
                         </td>
                     </tr>
 
-
-                    <!----Start new rows here-->
-
                     <tr>
                         <td>
-                            <div class=DivContentPadding>
-                                <a class="ControlPushButton" href="${carlos:forHtmlAttribute(ctx)}/carlosrx/searchDrug?demographicNo=${bean.demographicNo}">Back to Search For Drug</a>
+                            <div class="DivContentPadding">
+                                <a class="ControlPushButton" href="${carlos:forHtmlAttribute(page.searchDrugUrl)}">Back to Search For Drug</a>
                             </div>
                         </td>
                     </tr>
@@ -290,196 +97,132 @@
                         <td>
                             <div class="DivContentPadding">
                                 <form name="DispForm">
-                                    <table role="presentation" class="rx-padded">
-                                        <%
-                                            for (i = 0; i < favorites.length; i++) {
-                                                f = favorites[i];
-                                                boolean isCustom = f.usesCustomNameEditor();
-
-                                                pageContext.setAttribute("favoriteRow", i);
-                                        %>
-                                        <tr class=tblRow style="background-color:#F5F5F5" name="record${favoriteRow}Line1">
-                                            <td colspan=2><label for="fldFavoriteName${favoriteRow}"><b>Favorite Name:</b></label><input type=hidden
-                                                                                      name="fldFavoriteId${favoriteRow}"
-                                                                                      value="<%= f.getFavoriteId() %>"/>
-                                                <input type=text size="50" name="fldFavoriteName${favoriteRow}" id="fldFavoriteName${favoriteRow}"
-                                                       class=tblRow size=80 value="<%= SafeEncode.forHtmlAttribute(f.getFavoriteName()) %>"/>&nbsp;&nbsp;&nbsp;
-                                            </td>
-                                            <td>
-                                                <span id="saveSuccess_${favoriteRow}" style="display:none;color:red">Changes
-                                                    saved!</span>
-                                            </td>
-                                            <td colspan=5><button type="button" class="rx-link"
-                                                             onclick="javascript:ajaxUpdateRow(${favoriteRow});">Save
-                                                Changes</button>&nbsp;&nbsp;&nbsp; <button type="button" class="rx-link" onclick="deleteRow(${favoriteRow});">Delete
-                                                Favorite</button></td>
-                                        </tr>
-                                        <% if (!isCustom) { %>
-                                        <tr class=tblRow style="background-color:#F5F5F5" name="record${favoriteRow}Line2">
-                                            <td><b>Brand Name:</b><%= SafeEncode.forHtmlContent(f.getBN()) %>
-                                            </td>
-                                            <td colspan=5><b>Generic Name:</b><%= SafeEncode.forHtmlContent(f.getGN()) %>
-                                            </td>
-                                            <td colspan=1>&nbsp; <input type="hidden"
-                                                                        name="fldCustomName${favoriteRow}" value="<%= SafeEncode.forHtmlAttribute(f.getCustomName()) %>"/></td>
-                                        </tr>
-                                        <% } else { %>
-                                        <tr class=tblRow style="background-color:#F5F5F5" name="record${favoriteRow}Line2">
-                                            <td colspan=7><label for="fldCustomName${favoriteRow}"><b>Custom Drug Name:</b></label> <input type=text
-                                                                                          size="50"
-                                                                                          id="fldCustomName${favoriteRow}" name="fldCustomName${favoriteRow}"
-                                                                                          class=tblRow size=80
-                                                                                          value="<%= SafeEncode.forHtmlAttribute(f.getCustomName()) %>"/>
-                                            </td>
-                                        </tr>
-                                        <% } %>
-                                        <tr class=tblRow style="background-color:#F5F5F5" name="record${favoriteRow}Line3">
-                                            <td style="white-space: nowrap"><label for="fldTakeMin${favoriteRow}"><b>Take:</b></label> <input type=text
-                                                                           id="fldTakeMin${favoriteRow}" name="fldTakeMin${favoriteRow}" class=tblRow size=3
-                                                                           value="<%= SafeEncode.forHtmlAttribute(f.getTakeMinString()) %>"/>
-                                                <span>to</span> <label class="rx-favorite-label-hidden" for="fldTakeMax${favoriteRow}">Maximum dose</label><input
-                                                        type=text id="fldTakeMax${favoriteRow}" name="fldTakeMax${favoriteRow}" class=tblRow size=3
-                                                        value="<%= SafeEncode.forHtmlAttribute(f.getTakeMaxString()) %>"/>
-                                                <label class="rx-favorite-label-hidden" for="fldFrequencyCode${favoriteRow}">Frequency</label><select
-                                                        id="fldFrequencyCode${favoriteRow}" name="fldFrequencyCode${favoriteRow}" class=tblRow>
-                                                    <%
-                                                        String savedFrequency = f.getFrequencyCode();
-                                                        boolean catalogued = java.util.Arrays.stream(freq)
-                                                                .anyMatch(code -> code.getFreqCode().equals(savedFrequency));
-                                                        if (savedFrequency == null || savedFrequency.isBlank()) {
-                                                    %>
-                                                    <option value="" selected="selected"></option>
-                                                    <%
-                                                        } else if (!catalogued) {
-                                                    %>
-                                                    <option value="<%= SafeEncode.forHtmlAttribute(savedFrequency) %>" selected="selected"><%= SafeEncode.forHtmlContent(savedFrequency) %></option>
-                                                    <%
-                                                        }
-                                                        for (j = 0; j < freq.length; j++) {
-                                                    %>
-                                                    <option
-                                                            value="<%= SafeEncode.forHtmlAttribute(freq[j].getFreqCode()) %>"
-                                                            <%
-                                                                if (!freq[j].getFreqCode().isBlank() && freq[j].getFreqCode().equals(savedFrequency)) {
-                                                            %>
-                                                            selected="selected"
-                                                            <%
-                                                                }
-                                                            %>><%= SafeEncode.forHtmlContent(freq[j].getFreqCode()) %>
-                                                    </option>
-                                                    <%
-                                                        }
-
-                                                        String duration = f.getDuration() == null ? "" : f.getDuration();
-
-                                                    %>
-                                                </select> <label for="fldDuration${favoriteRow}"><b>Duration:</b></label> <input type=text id="fldDuration${favoriteRow}" name="fldDuration${favoriteRow}"
-                                                                             class=tblRow size=3
-                                                                             value="<%= SafeEncode.forHtmlAttribute(duration) %>"/>
-                                                <label class="rx-favorite-label-hidden" for="fldDurationUnit${favoriteRow}">Duration unit</label><select
-                                                        id="fldDurationUnit${favoriteRow}" name="fldDurationUnit${favoriteRow}" class=tblRow>
-                                                    <% if (!"D".equals(f.getDurationUnit()) && !"W".equals(f.getDurationUnit())
-                                                            && !"M".equals(f.getDurationUnit())) { %>
-                                                    <option selected value="<carlos:encode value='<%= f.getDurationUnit() %>' context="htmlAttribute"/>"><carlos:encode value='<%= f.getDurationUnit() %>' context="html"/></option>
-                                                    <% } %>
-                                                    <option
-                                                            <%
-                                                                if ("D".equals(f.getDurationUnit())) { %>
-                                                            selected="selected"
-                                                            <% }
-                                                            %>
-                                                            value="D">Day(s)
-                                                    </option>
-                                                    <option
-                                                            <%
-                                                                if ("W".equals(f.getDurationUnit())) { %>
-                                                            selected="selected"
-                                                            <% }
-                                                            %>
-                                                            value="W">Week(s)
-                                                    </option>
-                                                    <option
-                                                            <%
-                                                                if ("M".equals(f.getDurationUnit())) { %>
-                                                            selected="selected"
-                                                            <% }
-                                                            %>
-                                                            value="M">Month(s)
-                                                    </option>
-                                                </select></td>
-                                            <td></td>
-
-                                            <td style="white-space: nowrap"><label for="fldQuantity${favoriteRow}"><b>Quantity:</b></label> <input type=text
-                                                                               id="fldQuantity${favoriteRow}" name="fldQuantity${favoriteRow}" class=tblRow
-                                                                               data-has-dispense-unit="<%= io.github.carlos_emr.carlos.prescript.util.RxUtil.recordedDispenseUnit(f.getUnitName()) != null %>"
-                                                                               size=5
-                                                                               value="<%= SafeEncode.forHtmlAttribute(f.getQuantityWithUnit()) %>"/></td>
-                                            <td></td>
-                                            <td><label for="fldRepeat${favoriteRow}"><b>Repeats:</b></label><input type=text id="fldRepeat${favoriteRow}" name="fldRepeat${favoriteRow}"
-                                                                      class=tblRow size=3 value="<%= java.util.Objects.toString(f.getRecordedRepeat(), "") %>"/>
-                                            </td>
-
-                                            <td><label for="fldNosubs${favoriteRow}"><b>No Subs:</b></label><input type=checkbox
-                                                                      id="fldNosubs${favoriteRow}" name="fldNosubs${favoriteRow}" <% if (f.getNosubs() == true) { %>
-                                                                      checked
-                                                    <%} %> class=tblRow size=1 value="on"/></td>
-                                            <td><label for="fldPrn${favoriteRow}"><b>PRN:</b></label><input type=checkbox id="fldPrn${favoriteRow}" name="fldPrn${favoriteRow}"
-                                                    <% if (f.getPrn() == true) { %> checked <%} %> class=tblRow size=1
-                                                                  value="on"/></td>
-                                        </tr>
-                                        <tr style="background-color:#F5F5F5">
-                                            <td colspan=7>
-                                                <table role="presentation">
-                                                    <tr>
-                                                        <td><label for="fldSpecial${favoriteRow}"><b>Special Instructions:</b></label><br/>
-                                                            <label for="customInstr${favoriteRow}">Custom Instructions:</label>&nbsp;<input type="checkbox"
-                                                                                             id="customInstr${favoriteRow}" name="customInstr${favoriteRow}" <% if(f.getCustomInstr()) { %>
-                                                                                             checked
-                                                                    <%}%>></td>
-                                                        <td style="width: 100%">
-                                                            <%
-                                                                String s = f.getSpecial();
-                                                                if (s == null || s.equals("null"))
-                                                                    s = "";
-                                                            %>
-                                                            <textarea id="fldSpecial${favoriteRow}" name="fldSpecial${favoriteRow}" style="width: 100%"
-                                                                      rows=5><%=SafeEncode.forHtmlContent(s.trim())%></textarea></td>
+                                    <table role="presentation">
+                                        <c:forEach var="fav" items="${page.favorites}" varStatus="status">
+                                            <tr class="tblRow rx-favorite-row" name="record${status.index}Line1">
+                                                <td colspan="2">
+                                                    <label for="fldFavoriteName${status.index}"><b>Favorite Name:</b></label>
+                                                    <input type="hidden" name="fldFavoriteId${status.index}" value="${carlos:forHtmlAttribute(fav.favoriteId)}"/>
+                                                    <input type="text" size="50" name="fldFavoriteName${status.index}" id="fldFavoriteName${status.index}"
+                                                           class="tblRow" value="${carlos:forHtmlAttribute(fav.favoriteName)}"/>&nbsp;&nbsp;&nbsp;
+                                                </td>
+                                                <td>
+                                                    <span id="saveSuccess_${status.index}" class="rx-favorite-saved">Changes saved!</span>
+                                                </td>
+                                                <td colspan="5">
+                                                    <button type="button" class="rx-favorite-action-link"
+                                                            data-on-click="rx.editFavorites.save"
+                                                            data-row="${status.index}">Save Changes</button>&nbsp;&nbsp;&nbsp;
+                                                    <button type="button" class="rx-favorite-action-link"
+                                                            data-on-click="rx.editFavorites.delete"
+                                                            data-row="${status.index}">Delete Favorite</button>
+                                                </td>
+                                            </tr>
+                                            <c:choose>
+                                                <c:when test="${not fav.custom}">
+                                                    <tr class="tblRow rx-favorite-row" name="record${status.index}Line2">
+                                                        <td><b>Brand Name:</b><carlos:encode value="${fav.brandName}"/></td>
+                                                        <td colspan="5"><b>Generic Name:</b><carlos:encode value="${fav.genericName}"/></td>
+                                                        <td>&nbsp; <input type="hidden" name="fldCustomName${status.index}" value="${carlos:forHtmlAttribute(fav.customName)}"/></td>
                                                     </tr>
-                                                </table>
-                                            </td>
-                                        </tr>
-
-                                        <tr>
-                                            <td colspan=7>
-                                                <hr>
-                                            </td>
-                                        </tr>
-                                        <tr>
-                                            <td colspan="7"></td>
-                                        </tr>
-                                        <tr>
-                                            <td colspan="7"></td>
-                                        </tr>
-
-                                        <% } //for i %>
-
+                                                </c:when>
+                                                <c:otherwise>
+                                                    <tr class="tblRow rx-favorite-row" name="record${status.index}Line2">
+                                                        <td colspan="7">
+                                                            <label for="fldCustomName${status.index}"><b>Custom Drug Name:</b></label>
+                                                            <input type="text" size="50" id="fldCustomName${status.index}" name="fldCustomName${status.index}"
+                                                                   class="tblRow" value="${carlos:forHtmlAttribute(fav.customName)}"/>
+                                                        </td>
+                                                    </tr>
+                                                </c:otherwise>
+                                            </c:choose>
+                                            <tr class="tblRow rx-favorite-row" name="record${status.index}Line3">
+                                                <td class="rx-favorite-nowrap">
+                                                    <label for="fldTakeMin${status.index}"><b>Take:</b></label>
+                                                    <input type="text" id="fldTakeMin${status.index}" name="fldTakeMin${status.index}" class="tblRow" size="3"
+                                                           value="${carlos:forHtmlAttribute(fav.takeMin)}"/>
+                                                    <span>to</span>
+                                                    <label class="rx-favorite-label-hidden" for="fldTakeMax${status.index}">Maximum dose</label>
+                                                    <input type="text" id="fldTakeMax${status.index}" name="fldTakeMax${status.index}" class="tblRow" size="3"
+                                                           value="${carlos:forHtmlAttribute(fav.takeMax)}"/>
+                                                    <label class="rx-favorite-label-hidden" for="fldFrequencyCode${status.index}">Frequency</label>
+                                                    <select id="fldFrequencyCode${status.index}" name="fldFrequencyCode${status.index}" class="tblRow">
+                                                        <c:forEach var="opt" items="${fav.frequencyOptions}">
+                                                            <option value="${carlos:forHtmlAttribute(opt.value)}" ${opt.selected ? 'selected="selected"' : ''}><carlos:encode value="${opt.label}"/></option>
+                                                        </c:forEach>
+                                                    </select>
+                                                    <label for="fldDuration${status.index}"><b>Duration:</b></label>
+                                                    <input type="text" id="fldDuration${status.index}" name="fldDuration${status.index}" class="tblRow" size="3"
+                                                           value="${carlos:forHtmlAttribute(fav.duration)}"/>
+                                                    <label class="rx-favorite-label-hidden" for="fldDurationUnit${status.index}">Duration unit</label>
+                                                    <select id="fldDurationUnit${status.index}" name="fldDurationUnit${status.index}" class="tblRow">
+                                                        <c:forEach var="opt" items="${fav.durationUnitOptions}">
+                                                            <option value="${carlos:forHtmlAttribute(opt.value)}" ${opt.selected ? 'selected="selected"' : ''}><carlos:encode value="${opt.label}"/></option>
+                                                        </c:forEach>
+                                                    </select>
+                                                </td>
+                                                <td></td>
+                                                <td class="rx-favorite-nowrap">
+                                                    <label for="fldQuantity${status.index}"><b>Quantity:</b></label>
+                                                    <input type="text" id="fldQuantity${status.index}" name="fldQuantity${status.index}" class="tblRow"
+                                                           data-has-dispense-unit="${fav.hasDispenseUnit ? 'true' : 'false'}"
+                                                           size="5" value="${carlos:forHtmlAttribute(fav.quantityWithUnit)}"/>
+                                                </td>
+                                                <td></td>
+                                                <td>
+                                                    <label for="fldRepeat${status.index}"><b>Repeats:</b></label>
+                                                    <input type="text" id="fldRepeat${status.index}" name="fldRepeat${status.index}" class="tblRow" size="3"
+                                                           value="${carlos:forHtmlAttribute(fav.recordedRepeat)}"/>
+                                                </td>
+                                                <td>
+                                                    <label for="fldNosubs${status.index}"><b>No Subs:</b></label>
+                                                    <input type="checkbox" id="fldNosubs${status.index}" name="fldNosubs${status.index}"
+                                                           ${fav.nosubs ? 'checked' : ''} class="tblRow" value="on"/>
+                                                </td>
+                                                <td>
+                                                    <label for="fldPrn${status.index}"><b>PRN:</b></label>
+                                                    <input type="checkbox" id="fldPrn${status.index}" name="fldPrn${status.index}"
+                                                           ${fav.prn ? 'checked' : ''} class="tblRow" value="on"/>
+                                                </td>
+                                            </tr>
+                                            <tr class="rx-favorite-row">
+                                                <td colspan="7">
+                                                    <table role="presentation">
+                                                        <tr>
+                                                            <td>
+                                                                <label for="fldSpecial${status.index}"><b>Special Instructions:</b></label><br/>
+                                                                <label for="customInstr${status.index}">Custom Instructions:</label>&nbsp;<input type="checkbox"
+                                                                       id="customInstr${status.index}" name="customInstr${status.index}" ${fav.customInstr ? 'checked' : ''}/>
+                                                            </td>
+                                                            <td class="rx-favorite-special-cell">
+                                                                <textarea id="fldSpecial${status.index}" name="fldSpecial${status.index}" class="rx-favorite-special-input"
+                                                                          rows="5"><carlos:encode value="${fav.special}"/></textarea>
+                                                            </td>
+                                                        </tr>
+                                                    </table>
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td colspan="7"><hr/></td>
+                                            </tr>
+                                            <tr><td colspan="7"></td></tr>
+                                            <tr><td colspan="7"></td></tr>
+                                        </c:forEach>
                                     </table>
                                 </form>
-                        </td>
-                        </div>
-                    </tr>
-
-                    <tr>
-                        <td>
-                            <div class=DivContentPadding>
-                                <a class="ControlPushButton" href="${carlos:forHtmlAttribute(ctx)}/carlosrx/searchDrug?demographicNo=${bean.demographicNo}">Back to Search For Drug</a>
                             </div>
                         </td>
                     </tr>
 
-                    <!----End new rows here-->
+                    <tr>
+                        <td>
+                            <div class="DivContentPadding">
+                                <a class="ControlPushButton" href="${carlos:forHtmlAttribute(page.searchDrugUrl)}">Back to Search For Drug</a>
+                            </div>
+                        </td>
+                    </tr>
 
-                    <tr style="height: 100%">
+                    <tr class="rx-favorite-spacer">
                         <td></td>
                     </tr>
                 </table>

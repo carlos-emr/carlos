@@ -21,20 +21,18 @@
 --%>
 <%--
   Purpose: Supports billingValidationError in the Ontario billing workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%--
-  Purpose: Surface a BillingValidationException from any billing action as an
+  Purpose: Surface a BillingValidationException from any Ontario billing controller as an
   actionable message rather than the generic "CARLOS Error 500" page. The
   audit-trail integrity is preserved by the throw site's ERROR log; this
   view is purely user-facing guidance.
 
-  Wired via the package-level <global-exception-mappings> in struts-billing.xml,
-  so it covers ViewBillingOnReview2Action (addToPatientDx with non-numeric
-  demographic_no) and BillingCorrection2Action (unparseable
-  xml_appointment_date and unparseable bill admission/billing date) without
-  per-action duplication.
+  OntarioBillingFailures names it as the answer to that exception for every Ontario
+  billing controller, for example when a diagnosis is added for a demographic_no that is no
+  number, or when the dates of a corrected bill cannot be read.
 
   Only fixed public guidance is displayed. Original exception messages and causes
   can contain clinical values and are withheld, including container-error fallbacks.
@@ -43,48 +41,19 @@
 --%>
 <%@ page contentType="text/html;charset=UTF-8" pageEncoding="UTF-8" isErrorPage="true" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%-- Dynamic content is rendered through the CARLOS null-safe encoding wrapper,
      which delegates to the OWASP advanced encoder. Do not add direct e:* usage
      here unless the page actually needs it. --%>
-<fmt:setBundle basename="oscarResources"/>
-<%
-    // Resolve the failure defensively — three sources in priority order:
-    //   1. Struts2 ExceptionMappingInterceptor (the documented wiring via
-    //      <global-exception-mappings> in struts-billing.xml) places the
-    //      caught exception on the ValueStack and exposes it as the request
-    //      attribute "exception". This is the path most BillingValidationException
-    //      flows take, so check it first.
-    //   2. JSP errorPage forward — page-context "exception" implicit, populated
-    //      when one JSP forwards to another via its error-page directive.
-    //   3. Container error dispatcher — "jakarta.servlet.error.exception" is
-    //      set when reached via <error-page> in web.xml.
-    // Cast through instanceof at every step (never assume non-null).
-    Throwable __bve = null;
-    Object __strutsExc = request.getAttribute("exception");
-    if (__strutsExc instanceof Throwable) {
-        __bve = (Throwable) __strutsExc;
-    }
-    if (__bve == null) {
-        __bve = exception;
-    }
-    if (__bve == null) {
-        Object __attr = request.getAttribute("jakarta.servlet.error.exception");
-        if (__attr instanceof Throwable) {
-            __bve = (Throwable) __attr;
-        }
-    }
-    String __bveMessage = io.github.carlos_emr.carlos.app.PublicExceptionDetails.message(__bve);
-    request.setAttribute("__bveMessage", __bveMessage);
-%>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="${pageContext.request.locale.language}">
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <meta charset="UTF-8">
     <title>Billing — Submission Rejected</title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
 </head>
 <body>
 <div class="container py-5">
@@ -98,9 +67,9 @@
             <li>A date field was entered in a format the server could not parse
                 (use <code>YYYY-MM-DD</code>).</li>
         </ul>
-        <c:if test="${not empty __bveMessage}">
+        <c:if test="${not empty billingErrorMessage}">
             <p class="mt-3"><strong>Details:</strong>
-                <span><carlos:encode value="${__bveMessage}" context="html"/></span>
+                <span><carlos:encode value="${billingErrorMessage}" context="html"/></span>
             </p>
         </c:if>
         <p class="mb-0">No data was saved. Use your browser's <strong>Back</strong>
@@ -110,7 +79,7 @@
         <p>Incident reference: <carlos:encode value="${carlosIncidentId}" context="html"/></p>
     </c:if>
     <div class="d-flex gap-2">
-        <a class="btn btn-secondary" href="javascript:history.back()" role="button">Back</a>
+        <button type="button" class="btn btn-secondary" data-on-click="go-back">Back</button>
     </div>
 </div>
 </body>

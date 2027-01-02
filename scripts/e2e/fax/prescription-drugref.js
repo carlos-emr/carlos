@@ -2,8 +2,8 @@
 // Prescription DrugRef lookup test: proves the DrugRef2 drug-reference
 // integration that the prescription module depends on is live and answering
 // real queries — the lookup a provider does before writing (and faxing) a
-// prescription. It drives the real Rx search action (rx/searchDrug ->
-// RxSearchDrug2Action -> RxDrugRef.list_drug*), which queries DrugRef over
+// prescription. It drives the real Rx search page (rx/searchDrug ->
+// RxSearchDrugController -> RxDrugRef.list_drug*), which queries DrugRef over
 // XML-RPC, and asserts:
 //
 //   1. a common drug name returns real reference results (generic/brand rows);

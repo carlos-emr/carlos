@@ -208,7 +208,7 @@ class OlisClosedHl7JspIntegrationTest {
         assertThat(app.attr("data-codes-url")).isEqualTo("/carlos/olis/codes");
         assertThat(app.attr("data-codes-shortened")).isEqualTo(notice);
         assertThat(app.attr("data-codes-none") + app.attr("data-codes-failed")).isNotBlank().doesNotContain("???");
-        assertThat(page.select("script[src$=/share/javascript/olis-code-lookup.js]")).hasSize(1);
+        assertThat(page.select("script[src*=/share/javascript/olis-code-lookup.js]")).hasSize(1);
     }
 
     private static Document settings(String tag, boolean hl7Offered, String outcome) throws Exception {

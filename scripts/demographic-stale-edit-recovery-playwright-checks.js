@@ -5,7 +5,7 @@
  * forward work (issue #4225).
  *
  * The Update Record form carries the version of the record it was rendered from. When another user
- * saved the patient after it was opened, DemographicUpdate2Action answers HTTP 409 with a conflict
+ * saved the patient after it was opened, DemographicUpdateController answers HTTP 409 with a conflict
  * page instead of writing the stale form over the newer record. concurrency-demographic-edit and
  * concurrency-demographic-ext-insert pin the refusal; this check pins what the user can do next:
  *

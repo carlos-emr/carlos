@@ -30,22 +30,20 @@ import java.nio.file.Path;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Pins the legacy immunization schedule pages to the patient their own request names (issue #4673).
+ * Pins the immunization schedule pages, controllers, assembler, and script to the patient their own request names
+ * (issue #4673).
  *
- * <p>{@code Schedule.jsp} and {@code ScheduleConfig.jsp} fell back to the login-wide
- * {@code EctSessionBean} when the request named no patient, so a schedule opened without one, or
- * redisplayed after a delete or restore that posted its patient as {@code demoNo}, showed (and
- * offered to change) whichever chart was entered last in any window. {@code ScheduleEdit.jsp}
- * defaulted the "given by" provider to that bean's provider. The actions are covered by
- * {@link ImmunizationSchedulePatientIsolationUnitTest}; the live check is the
- * {@code echart-two-patient-isolation} immunization step.</p>
+ * <p>{@code Schedule.jsp} and {@code ScheduleConfig.jsp} previously fell back to the login-wide
+ * {@code EctSessionBean}, and {@code ScheduleEdit.jsp} defaulted the "given by" provider to that bean's provider.
+ * With view-model assembly moved into {@link ImmunizationScheduleViewModelAssembler}, this test verifies the
+ * isolation invariants across the JSPs, Java handlers/assembler, and external script.</p>
  *
  * @since 2026-10-16
  */
@@ -54,80 +52,88 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("prevention")
 class ImmunizationScheduleViewPatientIsolationUnitTest extends CarlosUnitTestBase {
 
-    private static final Path PAGES = Path.of(System.getProperty("basedir", ""))
-            .toAbsolutePath().resolve("src/main/webapp/WEB-INF/jsp/encounter/immunization");
+    private static final Path ROOT = Path.of(System.getProperty("basedir", "")).toAbsolutePath();
+    private static final Path PAGES = ROOT.resolve("src/main/webapp/WEB-INF/jsp/encounter/immunization");
+    private static final Path JAVA = ROOT.resolve("src/main/java/io/github/carlos_emr/carlos/encounter/immunization/pageUtil");
+    private static final Path JS = ROOT.resolve("src/main/webapp/js/encounter/carlosImmunizationSchedule.js");
     private static final Pattern JSP_COMMENT = Pattern.compile("<%--.*?--%>", Pattern.DOTALL);
     private static final Pattern JAVA_LINE_COMMENT = Pattern.compile("(?m)^\\s*//.*$");
 
-    /** Executable source: JSP and full-line Java comments explain intent, not behaviour. */
-    private static String source(String page) throws IOException {
-        String jsp = Files.readString(PAGES.resolve(page), StandardCharsets.UTF_8);
-        return JAVA_LINE_COMMENT.matcher(JSP_COMMENT.matcher(jsp).replaceAll("")).replaceAll("");
+    private static String source(Path file) throws IOException {
+        String text = Files.readString(file, StandardCharsets.UTF_8);
+        return JAVA_LINE_COMMENT.matcher(JSP_COMMENT.matcher(text).replaceAll("")).replaceAll("");
     }
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"Schedule.jsp", "ScheduleConfig.jsp", "ScheduleEdit.jsp"})
-    @DisplayName("should never read the login-wide encounter bean")
+    @DisplayName("should never read the login-wide encounter bean or contain scriptlets")
     void shouldNotReadSessionBean_forAnyImmunizationPage(String page) throws IOException {
-        assertThat(source(page))
+        assertThat(source(PAGES.resolve(page)))
                 .doesNotContain("getAttribute(\"EctSessionBean\")")
                 .doesNotContain("EctSessionBean")
-                .doesNotContain("bean.");
+                .doesNotContain("bean.")
+                .doesNotContain("<% ");
     }
 
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"Schedule.jsp", "ScheduleConfig.jsp"})
-    @DisplayName("should show only the patient the request names and refuse a request without one")
-    void shouldRequireTheRequestPatient_forSchedulePages(String page) throws IOException {
-        String source = source(page);
+    @Test
+    @DisplayName("should resolve only the request patient and check access before loading the record")
+    void shouldRequireTheRequestPatient_forScheduleControllerAndAssembler() throws IOException {
+        String controller = source(JAVA.resolve("ImmunizationScheduleController.java"));
+        String assembler = source(JAVA.resolve("ImmunizationScheduleViewModelAssembler.java"));
 
-        assertThat(source)
-                .contains("demoNo = EncounterPatientContext.requireDemographicNo(request);")
-                .contains("response.sendError(HttpServletResponse.SC_BAD_REQUEST")
-                .contains("isAllowedAccessToPatientRecord(loggedInInfo, Integer.valueOf(demoNo))")
-                .contains("response.sendRedirect(request.getContextPath() + \"/securityError?type=_demographic\");");
-        // The patient is resolved, and access to its record checked, before the record or the
-        // schedule is read: the pages apply the record check their own write actions apply.
-        assertThat(source.indexOf("EncounterPatientContext.requireDemographicNo(request)"))
-                .isLessThan(source.indexOf("isAllowedAccessToPatientRecord("));
-        assertThat(source.indexOf("isAllowedAccessToPatientRecord("))
-                .isLessThan(source.indexOf("getDemographic("));
+        assertThat(controller)
+                .doesNotContain("EctSessionBean")
+                .contains("EncounterPatientContext.requireDemographicNo(request)")
+                .contains("HttpStatus.BAD_REQUEST");
+        assertThat(assembler)
+                .doesNotContain("EctSessionBean")
+                .contains("security.isAllowedAccessToPatientRecord(user, Integer.valueOf(demoNo))")
+                .contains("demographicManager.getDemographic(user, demoNo)");
+        assertThat(assembler.indexOf("isAllowedAccessToPatientRecord("))
+                .isLessThan(assembler.indexOf("getDemographic("));
     }
 
     @Test
     @DisplayName("should post the patient of a delete or restore under the name the redisplayed schedule reads")
     void shouldPostDemographicNo_fromScheduleMutationForm() throws IOException {
-        String source = source("Schedule.jsp");
+        String source = source(PAGES.resolve("Schedule.jsp"));
         int start = source.indexOf("<form id=\"scheduleMutationForm\"");
         int end = source.indexOf("</form>", start);
         assertThat(start).isNotNegative();
         assertThat(end).isGreaterThan(start);
 
         assertThat(source.substring(start, end))
-                .contains("<input type=\"hidden\" name=\"demographic_no\" value=\"<carlos:encode value='<%= demoNo %>' context=\"htmlAttribute\"/>\"/>")
+                .contains("<input type=\"hidden\" name=\"demographic_no\" value=\"${carlos:forHtmlAttribute(page.demoNo())}\"/>")
                 .doesNotContain("name=\"demoNo\"");
     }
 
     @Test
     @DisplayName("should name the schedule's own patient in the window that records a dose")
     void shouldHeadDoseWindow_withTheSchedulesPatient() throws IOException {
-        assertThat(source("Schedule.jsp"))
-                .contains("+ \"&demographic_no=<%= SafeEncode.forJavaScriptBlock(SafeEncode.forUriComponent(demoNo)) %>\"");
-        // A template preview (ImmunizationSetDisplay.jsp) names no patient and shows none.
-        assertThat(source("ScheduleEdit.jsp"))
-                .contains("if (request.getParameter(\"demographic_no\") != null || request.getParameter(\"demographicNo\") != null) {")
-                .contains("headerPatientNo = EncounterPatientContext.requireDemographicNo(request);")
-                .contains("isAllowedAccessToPatientRecord(loggedInInfo, Integer.valueOf(headerPatientNo))")
-                .contains("headerPatient = new DemographicData().getDemographic(loggedInInfo, headerPatientNo);")
-                .contains("<carlos:encode value='<%= headerPatient.getLastName() %>' context=\"html\"/>");
+        assertThat(source(PAGES.resolve("Schedule.jsp")))
+                .contains("data-demo-no=\"${carlos:forHtmlAttribute(page.demoNo())}\"");
+        assertThat(source(JS))
+                .contains("'&demographic_no=' + encodeURIComponent(demoNo)");
+        assertThat(source(JAVA.resolve("ImmunizationWindowController.java")))
+                .doesNotContain("EctSessionBean")
+                .contains("Integer patient = patients.require(request, user);")
+                .contains("viewModels.assembleScheduleEdit(user, patient, node, request.getParameter(\"name\"))");
+        assertThat(source(JAVA.resolve("ImmunizationScheduleViewModelAssembler.java")))
+                .contains("if (headerPatientNo != null)")
+                .contains("requirePatient(user, String.valueOf(headerPatientNo))");
+        assertThat(source(PAGES.resolve("ScheduleEdit.jsp")))
+                .contains("<c:if test=\"${page.hasHeaderPatient()}\">${carlos:forHtmlContent(page.patientLastName())}");
     }
 
     @Test
     @DisplayName("should default the provider who gave a dose to the logged-in provider")
     void shouldDefaultGivenByProvider_toLoggedInProvider() throws IOException {
-        assertThat(source("ScheduleEdit.jsp"))
-                .contains("LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);")
-                .contains("String loggedInProviderNo = loggedInInfo.getLoggedInProviderNo();")
-                .contains("frm.provider.value = \"<carlos:encode value='<%= loggedInProviderNo %>' context=\"javaScriptBlock\"/>\";");
+        assertThat(source(JAVA.resolve("ImmunizationScheduleViewModelAssembler.java")))
+                .contains("user.getLoggedInProviderNo()");
+        assertThat(source(PAGES.resolve("ScheduleEdit.jsp")))
+                .contains("data-default-provider=\"${carlos:forHtmlAttribute(page.loggedInProviderNo())}\"");
+        assertThat(source(JS))
+                .contains("defaultProviderNo = root.dataset.defaultProvider || '';")
+                .contains("frm.provider.value = defaultProviderNo;");
     }
 }

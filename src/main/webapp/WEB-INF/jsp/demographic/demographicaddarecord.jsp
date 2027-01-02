@@ -19,39 +19,27 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
-    View template for a registration that DemographicAddRecord2Action saved. A refused one comes
+    View template for a registration that DemographicAddRecordController saved. A refused one comes
     back as the Add Patient form (add.jsp).
-    All business logic is in DemographicAddRecord2Action; this JSP only renders output
-    using request attributes set by that action.
-
-    Request attributes consumed:
-      demographicNo      - newly created demographic number (String)
-      startTime          - appointment start_time param (may be null)
-      providerNo         - appointment provider_no param
-      bFirstDisp         - appointment bFirstDisp param
-      year2, month2, day2, endTime, duration - appointment date/time params
-      appointmentDate    - appointment_date param
-      bufName            - "last,first" for appointment URL
-      bufChart           - chart_no placeholder for appointment URL
-      bufDoctorNo        - provider_no placeholder for appointment URL
-      creator, messageId, notes, reason, location, resources, type, style,
-      billing, status, createdatetime, remarks - remaining appointment URL params
+    Model attribute: result (RegistrationResultViewModel).
 
     @since 2026-04-04
 --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
-
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
 <head>
-        <%@ include file="record-policy.jspf" %>
+    <meta charset="UTF-8">
+    <%@ include file="record-policy.jspf" %>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-fN13EUrYXZkbgbPSDU5hWZG8zBI2EHSoHj5OJGWyMTO+MqbTug8sZw1T1UfHsWAq"></script>
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
-    <script src="${pageContext.request.contextPath}/js/demographic/registration-result.js" integrity="sha384-d5Bc/Xakdh2YiSwq2reuzyx5mMRvlCTa8a5RkvtoRRKCJvG69bNslu5sX18f30P8"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:stylesheet href="/web.css"/>
+    <carlos:script src="/js/demographic/registration-result.js" defer="defer"/>
 </head>
 <body data-record-load="start" bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0">
 <div class="container">
@@ -62,63 +50,22 @@
         </tr>
     </table>
 
-    <%-- Read request attributes set by DemographicAddRecord2Action --%>
-    <%
-        String dem = (String) request.getAttribute("demographicNo");
-        String fromAppt = (String) request.getAttribute("fromAppt");
-        String start_time2 = (String) request.getAttribute("startTime");
-        String provider_no2 = (String) request.getAttribute("providerNo");
-        String bFirstDisp2 = (String) request.getAttribute("bFirstDisp");
-        String year2 = (String) request.getAttribute("year2");
-        String month2 = (String) request.getAttribute("month2");
-        String day2 = (String) request.getAttribute("day2");
-        String end_time2 = (String) request.getAttribute("endTime");
-        String duration2 = (String) request.getAttribute("duration");
-        String bufName = (String) request.getAttribute("bufName");
-        String bufChart = (String) request.getAttribute("bufChart");
-        String bufDoctorNo = (String) request.getAttribute("bufDoctorNo");
-        String creator = (String) request.getAttribute("creator");
-        String appointmentDate = (String) request.getAttribute("appointmentDate");
-        String messageId = (String) request.getAttribute("messageId");
-        String notes = (String) request.getAttribute("notes");
-        String reason = (String) request.getAttribute("reason");
-        String location = (String) request.getAttribute("location");
-        String resources = (String) request.getAttribute("resources");
-        String type = (String) request.getAttribute("type");
-        String style = (String) request.getAttribute("style");
-        String billing = (String) request.getAttribute("billing");
-        String status = (String) request.getAttribute("status");
-        String createdatetime = (String) request.getAttribute("createdatetime");
-        String remarks = (String) request.getAttribute("remarks");
-
-        boolean appointmentReturn = ("1".equals(fromAppt) || "true".equalsIgnoreCase(String.valueOf(fromAppt)))
-            && start_time2 != null && start_time2.trim().length() > 0 && !"null".equalsIgnoreCase(start_time2.trim())
-            && provider_no2 != null && provider_no2.trim().length() > 0
-            && year2 != null && year2.trim().length() > 0
-            && month2 != null && month2.trim().length() > 0
-            && day2 != null && day2.trim().length() > 0;
-    %>
-
     <%-- Appointment return form (JS-driven redirect back to appointment booking) --%>
-    <% if (appointmentReturn) { %>
+    <c:if test="${result.appointmentReturn}">
     <form method="post" name="addappt">
         <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
-        <script src="${pageContext.request.contextPath}/js/demographic/schedule-appointment.js" integrity="sha384-Pxak4khpfTflLIzfQRy1GYkeK++Qcaq6iGRwCYBGsLnE/3HVZfj8QtSFM2D3v67t"
-                data-context-path="${pageContext.request.contextPath}"
-                data-appointment-url="${pageContext.request.contextPath}/appointment/addappointment?user_id=<carlos:encode value='<%= creator != null ? creator : "" %>' context="uriComponent"/>&provider_no=<carlos:encode value='<%= provider_no2 != null ? provider_no2 : "" %>' context="uriComponent"/>&bFirstDisp=<carlos:encode value='<%= bFirstDisp2 != null ? bFirstDisp2 : "" %>' context="uriComponent"/>&appointment_date=<carlos:encode value='<%= appointmentDate != null ? appointmentDate : "" %>' context="uriComponent"/>&year=<carlos:encode value='<%= year2 != null ? year2 : "" %>' context="uriComponent"/>&month=<carlos:encode value='<%= month2 != null ? month2 : "" %>' context="uriComponent"/>&day=<carlos:encode value='<%= day2 != null ? day2 : "" %>' context="uriComponent"/>&start_time=<carlos:encode value='<%= start_time2 != null ? start_time2 : "" %>' context="uriComponent"/>&end_time=<carlos:encode value='<%= end_time2 != null ? end_time2 : "" %>' context="uriComponent"/>&duration=<carlos:encode value='<%= duration2 != null ? duration2 : "" %>' context="uriComponent"/>&name=<carlos:encode value='<%= bufName != null ? bufName : "" %>' context="uriComponent"/>&chart_no=<carlos:encode value='<%= bufChart != null ? bufChart : "" %>' context="uriComponent"/>&demographic_no=<carlos:encode value='<%= dem != null ? dem : "" %>' context="uriComponent"/>&messageID=<carlos:encode value='<%= messageId != null ? messageId : "" %>' context="uriComponent"/>&doctor_no=<carlos:encode value='<%= bufDoctorNo != null ? bufDoctorNo : "" %>' context="uriComponent"/>&notes=<carlos:encode value='<%= notes != null ? notes : "" %>' context="uriComponent"/>&reason=<carlos:encode value='<%= reason != null ? reason : "" %>' context="uriComponent"/>&location=<carlos:encode value='<%= location != null ? location : "" %>' context="uriComponent"/>&resources=<carlos:encode value='<%= resources != null ? resources : "" %>' context="uriComponent"/>&type=<carlos:encode value='<%= type != null ? type : "" %>' context="uriComponent"/>&style=<carlos:encode value='<%= style != null ? style : "" %>' context="uriComponent"/>&billing=<carlos:encode value='<%= billing != null ? billing : "" %>' context="uriComponent"/>&status=<carlos:encode value='<%= status != null ? status : "" %>' context="uriComponent"/>&createdatetime=<carlos:encode value='<%= createdatetime != null ? createdatetime : "" %>' context="uriComponent"/>&creator=<carlos:encode value='<%= creator != null ? creator : "" %>' context="uriComponent"/>&remarks=<carlos:encode value='<%= remarks != null ? remarks : "" %>' context="uriComponent"/>"></script>
+        <carlos:script src="/js/demographic/schedule-appointment.js"
+                       data-context-path="${pageContext.request.contextPath}"
+                       data-appointment-url="${pageContext.request.contextPath}${result.appointmentUrl}"/>
     </form>
-    <% } %>
+    </c:if>
 
     <%-- Success message and links --%>
+    <h2><fmt:message key="demographic.demographicaddarecord.msgSuccessful"/></h2>
+
     <p>
-        <h2>
-            <fmt:message key="demographic.demographicaddarecord.msgSuccessful"/></h2>
-
-        <a href="DemographicEdit?demographic_no=<carlos:encode value='<%= dem != null ? dem : "" %>' context="uriComponent"/>">
+        <a href="DemographicEdit?demographic_no=${carlos:forUriComponent(result.demographicNo)}">
             <fmt:message key="demographic.demographicaddarecord.goToRecord"/></a>
-
-
-
     </p>
 
     <%@ include file="/WEB-INF/jsp/demographic/footer.jsp" %>

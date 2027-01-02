@@ -30,9 +30,9 @@
  *      needs a complete WCB report: refused, back to A's own bill form ▸ Bill WCB, A's form, a code
  *      that needs no report ▸ Continue ▸ Save Bill: A's claim is saved on A's appointment with A's
  *      WCB form. (Before this the list answered 404, a submit reloaded it and cleared the chosen
- *      form, and the WCB check on Continue answered 500; see the bill form and create action.)
+ *      form, and the WCB check on Continue answered 500; see the bill form and the controller that creates bills.)
  *      First, a Continue for A's bill that names B's WCB form (a crafted post) is refused: the
- *      create action billed whichever form was named.
+ *      controller that creates bills billed whichever form was named.
  *   5. Schedule ▸ B on A's fourth appointment ▸ another billing form ▸ Continue with a service code
  *      that does not exist: the bill form comes back with the chosen form's code table. Then eight
  *      more bills opened in the same login push this bill out of the session: the window's next
@@ -327,16 +327,19 @@ async function save(recorder, page, label, button, daySheet = null) {
   const since = recorder.requestFailures.length;
   const closed = closes ? page.waitForEvent('close', { timeout: TIMEOUT }) : null;
   const refreshed = closed && daySheet ? daySheet.waitForEvent('load', { timeout: TIMEOUT }) : null;
+  const expectedPath = button === 'Save and Print Receipt'
+    ? '/billing/CA/BC/SaveBillingPrintReceipt'
+    : '/billing/CA/BC/SaveBilling';
   const [posted] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST'
-      && new URL(r.url()).pathname.endsWith('/billing/CA/BC/SaveBilling'), { timeout: TIMEOUT }),
+      && new URL(r.url()).pathname.endsWith(expectedPath), { timeout: TIMEOUT }),
     page.getByRole('button', { name: button, exact: true }).click(),
   ]);
   h.assert(posted.status() < 400, `${label}'s ${button} answered HTTP ${posted.status()}`);
   if (button === 'Save and Print Receipt') {
     const fields = new URLSearchParams(posted.request().postData());
-    h.assert(fields.get('submit') === 'saveAndPrintReceipt',
-      'Save & Print Receipt posted its display label instead of the WAF-safe action value (#5181)');
+    h.assert(!fields.has('submit'),
+      'Save & Print Receipt still posted a submit parameter instead of using its dedicated endpoint (#5181)');
     h.assert(fields.get('CSRF-TOKEN'), 'Save & Print Receipt posted without its CSRF token');
   }
   if (closed) {
@@ -492,8 +495,8 @@ async function billInTwoWindows(s, A, B, physician) {
     await continueToReview(form, 'A after Go Back', { physician: physician.providerNo, codes: ['00100'], dx: '780' });
     const [another] = await Promise.all([
       form.waitForResponse(r => r.request().method() === 'POST'
-        && new URL(r.url()).pathname.endsWith('/billing/CA/BC/SaveBilling'), { timeout: TIMEOUT }),
-      form.locator('input[type="submit"][name="submit"][value="Another Bill"]').click(),
+        && new URL(r.url()).pathname.endsWith('/billing/CA/BC/SaveBillingAddAnother'), { timeout: TIMEOUT }),
+      form.locator('input[type="submit"][value="Another Bill"]').click(),
     ]);
     h.assert(another.status() === 200, `Another Bill answered HTTP ${another.status()}`);
     await expectOwnBillForm(form, 'The bill form after Another Bill', billKey);
@@ -515,7 +518,7 @@ async function billInTwoWindows(s, A, B, physician) {
       await changeAndAwaitReloads(form, '#xml_billtype', 'Pri', 1, 'choosing a private bill');
       await continueToReview(form, label, { physician: physician.providerNo, codes, dx: '780' });
       await save(s.recorder, form, label, 'Save and Print Receipt');
-      await form.waitForURL(url => url.pathname.endsWith('/billing/CA/BC/billingView'), { timeout: TIMEOUT });
+      await form.waitForURL(url => url.pathname.endsWith('/billing/CA/BC/billingViewReceipt'), { timeout: TIMEOUT });
       await settle(form, `${label}'s receipt`);
       return form;
     }
@@ -534,7 +537,7 @@ async function billInTwoWindows(s, A, B, physician) {
     ]);
     h.assert(updated.status() < 400, `Update Invoice answered HTTP ${updated.status()}`);
     if (updated.status() === 302) {
-      await receiptA.waitForURL(url => url.pathname.endsWith('/billing/CA/BC/billingView'), { timeout: TIMEOUT });
+      await receiptA.waitForURL(url => url.pathname.endsWith('/billing/CA/BC/billingViewReceipt'), { timeout: TIMEOUT });
     }
     await settle(receiptA, 'A\'s receipt after Update Invoice');
     const text = await textOf(receiptA.locator('body'));
@@ -543,7 +546,7 @@ async function billInTwoWindows(s, A, B, physician) {
       h.assert(text.includes(code), `The receipt after Update Invoice lost A's ${code} line`);
     }
     // Shown by the view of the receipt's own bills, loaded again, not rendered from the session.
-    h.assert(updated.status() === 302 && new URL(receiptA.url()).pathname.endsWith('/billing/CA/BC/billingView')
+    h.assert(updated.status() === 302 && new URL(receiptA.url()).pathname.endsWith('/billing/CA/BC/billingViewReceipt')
       && new URL(receiptA.url()).searchParams.getAll('billing_no').join(',') === billsA.join(','),
     `Update Invoice did not show the view of A's bills ${billsA} (HTTP ${updated.status()}, ${receiptA.url()})`);
     await receiptA.close();

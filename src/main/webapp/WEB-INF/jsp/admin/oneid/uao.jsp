@@ -28,13 +28,14 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="${pageContext.request.locale.language}">
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title><fmt:message key="oneid.admin.uao.title"/></title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="bg-light">
 <main class="container py-4">
@@ -53,8 +54,7 @@
     <div class="card mb-3">
         <div class="card-header"><fmt:message key="oneid.admin.uao.addHeading"/></div>
         <div class="card-body">
-            <form method="post" action="${pageContext.request.contextPath}/admin/oneId/uao">
-                <input type="hidden" name="operation" value="save"/>
+            <form method="post" action="${pageContext.request.contextPath}/admin/oneId/uaoSave">
                 <%-- No maxlength on these fields: the browser would drop the extra digit without a
                      word, and the rest can be another clinician's number. The server refuses it. --%>
                 <div class="row g-3">
@@ -103,8 +103,7 @@
                         <td>
                             <%-- Deactivating ends the clinician's ONE ID grants for the organisation. --%>
                             <c:if test="${u.active}">
-                                <form method="post" action="${pageContext.request.contextPath}/admin/oneId/uao" class="d-inline">
-                                    <input type="hidden" name="operation" value="deactivate"/>
+                                <form method="post" action="${pageContext.request.contextPath}/admin/oneId/uaoDeactivate" class="d-inline">
                                     <input type="hidden" name="providerNo" value="${carlos:forHtmlAttribute(u.providerNo)}"/>
                                     <input type="hidden" name="uaoUpi" value="${carlos:forHtmlAttribute(u.uaoUpiAsString)}"/>
                                     <button type="submit" class="btn btn-outline-danger btn-sm">

@@ -41,71 +41,65 @@ class HL7UploadOwnershipUnitTest extends CarlosUnitTestBase {
         registerMock(Hl7TextMessageDao.class, messages);
     }
 
-    private void registerUploaderDependencies() {
-        for (var field : MessageUploader.class.getDeclaredFields()) {
-            if (java.lang.reflect.Modifier.isStatic(field.getModifiers())
-                    && !java.lang.reflect.Modifier.isFinal(field.getModifiers())
-                    && (field.getName().endsWith("Dao") || field.getName().endsWith("Manager"))) {
-                createAndRegisterMock(field.getType());
-            }
-        }
-    }
+
 
     @Test
     void shouldPassOnlyReturnedReportIds_toRecheckAcrossMultipleMessages() throws Exception {
-        registerUploaderDependencies();
-        try (var utilities = mockStatic(Utilities.class); var uploader = mockStatic(MessageUploader.class);
+        MessageUploader uploader = mock(MessageUploader.class);
+        try (var utilities = mockStatic(Utilities.class);
              var recheck = mockStatic(HL7Handler.class, CALLS_REAL_METHODS)) {
             utilities.when(() -> Utilities.separateMessages("synthetic.hl7"))
                     .thenReturn(new java.util.ArrayList<>(java.util.List.of("first", "second", "repeated-id")));
-            uploader.when(() -> MessageUploader.routeReport(isNull(), eq(""), eq("HL7"), anyString(), eq(51), any()))
+            when(uploader.routeReport(isNull(), eq(""), eq("HL7"), anyString(), eq(51), any()))
                     .thenAnswer(call -> {
                         RouteReportResults result = call.getArgument(5);
                         result.segmentId = "second".equals(call.getArgument(3)) ? 23 : 17;
                         return "";
                     });
             recheck.when(() -> HL7Handler.updateLabStatus(anySet())).thenAnswer(call -> null);
-            assertThat(new HL7Handler().parse(null, "HL7", "synthetic.hl7", 51, "127.0.0.1"))
+            assertThat(new HL7Handler().parse(null, "HL7", "synthetic.hl7", 51, "127.0.0.1", uploader, null, null))
                     .isEqualTo("success");
             recheck.verify(() -> HL7Handler.updateLabStatus(Set.of(17, 23)));
-            uploader.verify(() -> MessageUploader.clean(anyInt()), never());
+            verify(uploader, never()).clean(anyInt());
         }
     }
 
     @ParameterizedTest
     @ValueSource(ints = {0, -1})
     void shouldFailAndCleanUpload_whenRoutingReturnsNoStoredIdentity(int returnedId) throws Exception {
-        registerUploaderDependencies();
-        try (var utilities = mockStatic(Utilities.class); var uploader = mockStatic(MessageUploader.class);
+        MessageUploader uploader = mock(MessageUploader.class);
+        try (var utilities = mockStatic(Utilities.class);
              var recheck = mockStatic(HL7Handler.class, CALLS_REAL_METHODS)) {
             utilities.when(() -> Utilities.separateMessages("synthetic.hl7"))
                     .thenReturn(new java.util.ArrayList<>(java.util.List.of("first")));
-            uploader.when(() -> MessageUploader.routeReport(isNull(), eq(""), eq("HL7"), anyString(), eq(51), any()))
+            when(uploader.routeReport(isNull(), eq(""), eq("HL7"), anyString(), eq(51), any()))
                     .thenAnswer(call -> {
                         ((RouteReportResults) call.getArgument(5)).segmentId = returnedId;
                         return "";
                     });
-            assertThat(new HL7Handler().parse(null, "HL7", "synthetic.hl7", 51, "127.0.0.1")).isNull();
-            uploader.verify(() -> MessageUploader.clean(51));
+            assertThat(new HL7Handler().parse(null, "HL7", "synthetic.hl7", 51, "127.0.0.1", uploader, null, null))
+                    .isNull();
+            verify(uploader).clean(51);
             recheck.verify(() -> HL7Handler.updateLabStatus(anySet()), never());
         }
     }
 
     @Test
     void shouldCleanEarlierRoutedMessages_whenALaterMessageFails() throws Exception {
-        registerUploaderDependencies();
-        try (var utilities = mockStatic(Utilities.class); var uploader = mockStatic(MessageUploader.class);
+        MessageUploader uploader = mock(MessageUploader.class);
+        try (var utilities = mockStatic(Utilities.class);
              var recheck = mockStatic(HL7Handler.class, CALLS_REAL_METHODS)) {
             utilities.when(() -> Utilities.separateMessages("synthetic.hl7"))
                     .thenReturn(new java.util.ArrayList<>(java.util.List.of("first", "second")));
-            uploader.when(() -> MessageUploader.routeReport(isNull(), eq(""), eq("HL7"), anyString(), eq(51), any()))
+            when(uploader.routeReport(isNull(), eq(""), eq("HL7"), anyString(), eq(51), any()))
                     .thenAnswer(call -> {
                         if ("second".equals(call.getArgument(3))) throw new java.sql.SQLException("synthetic routing failure");
                         ((RouteReportResults) call.getArgument(5)).segmentId = 17;
                         return "";
                     });
-            assertThat(new HL7Handler().parse(null, "HL7", "synthetic.hl7", 51, "127.0.0.1")).isNull();
-            uploader.verify(() -> MessageUploader.clean(51));
+            assertThat(new HL7Handler().parse(null, "HL7", "synthetic.hl7", 51, "127.0.0.1", uploader, null, null))
+                    .isNull();
+            verify(uploader).clean(51);
             recheck.verify(() -> HL7Handler.updateLabStatus(anySet()), never());
         }
     }

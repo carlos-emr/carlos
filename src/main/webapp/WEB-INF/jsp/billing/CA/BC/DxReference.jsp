@@ -26,47 +26,24 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_billing" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_billing");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.DxReference" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-<%
-    String demo = request.getParameter("demographicNo");
-    DxReference dxRef = new DxReference();
-    List<DxReference.DxCode> pastDxList = dxRef.getLatestDxCodes(demo);
-    pageContext.setAttribute("dxList", pastDxList);
-%>
-
 <div>
-    <c:if test="${ not empty dxList }">
+    <c:if test="${not empty page.dxList}">
         <select class="form-select" size="10" style="width:100%;height:100%;">
-            <c:forEach items="${ dxList }" var="dx">
-                <option onClick="quickPickDiagnostic('${carlos:forJavaScriptAttribute(dx.dx)}');return false;"
+            <c:forEach items="${page.dxList}" var="dx">
+                <option data-on-click="billing.dxReference.pick"
+                        data-dx="${carlos:forHtmlAttribute(dx.dx)}"
                         title="${carlos:forHtmlAttribute(dx.desc)}">
-                    ${carlos:forHtml(dx.dx)} - ${carlos:forHtml(dx.numMonthSinceDate)}m
+                    <carlos:encode value="${dx.dx}"/> - <carlos:encode value="${dx.numMonthSinceDate}"/>m
                 </option>
             </c:forEach>
         </select>
     </c:if>
 </div>
+<carlos:script src="/js/carlosPage.js" defer="defer"/>
+<carlos:script src="/js/billing/CA/BC/dxReference.js" defer="defer"/>

@@ -115,6 +115,16 @@ public interface MessagingManager {
 
     public void deleteMessage(LoggedInInfo loggedInInfo, int messageId);
 
+    /**
+     * Gives several messages in the mailbox of the user another status. One that cannot be changed does not hold back
+     * the others.
+     *
+     * @param messageIds the messages; one that is not in the mailbox counts as changed
+     * @param status     one of the values of {@code MessageList}
+     * @return how many could not be changed, among them those that reached the user only at another clinic
+     */
+    public int setStatusOfMessages(LoggedInInfo loggedInInfo, List<Long> messageIds, String status);
+
     public String getLabRecallMsgSubjectPref(LoggedInInfo loggedInInfo);
 
     public String getLabRecallDelegatePref(LoggedInInfo loggedInInfo);
@@ -232,14 +242,4 @@ public interface MessagingManager {
      * @return
      */
     public int getCurrentLocationId();
-    // HELPER METHODS.
-
-    /**
-     * remove duplicate values from any string array.
-     *
-     * @param strarray
-     * @return
-     */
-    public String[] removeDuplicates(String[] strarray);
-
 }

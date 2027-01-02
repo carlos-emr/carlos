@@ -5,10 +5,8 @@ const test = require('node:test');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const jsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/EditFavorites2.jsp', 'utf8');
-const start = jsp.indexOf('            function ajaxUpdateRow(rowId)');
-const end = jsp.indexOf('            function deleteRow(rowId)', start);
-assert.ok(start > 0 && end > start, 'Favorite save handler is available');
-const source = jsp.slice(start, end).replaceAll('${carlos:forJavaScript(ctx)}', '/carlos');
+const assembler = fs.readFileSync('src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxEditFavoritesViewModelAssembler.java', 'utf8');
+const script = fs.readFileSync('src/main/webapp/js/rx/editFavorites.js', 'utf8');
 
 function harness(fetchResponse) {
   const values = { FavoriteId: '42', FavoriteName: "O'Neil & favorite", CustomName: 'Synthetic drug',
@@ -18,8 +16,27 @@ function harness(fetchResponse) {
   form.fldRepeat3.defaultValue = values.Repeat;
   form.customInstr3 = { checked: false };
   const banner = { style: { display: 'block' } }, requests = [], alerts = [], errors = [];
+  const handlers = {};
+  let startFn;
+  const settings = {
+    saveUrl: '/carlos/rx/saveFavorite',
+    validateDuration: true,
+    nameRequired: 'Please enter a favorite name.',
+    takeMinInvalid: 'Incorrect entry in field Take Min.',
+    takeMaxInvalid: 'Incorrect entry in field Take Max.',
+    durationInvalid: 'Incorrect entry in field Duration.',
+    quantityInvalid: 'Incorrect entry in field Quantity.',
+    repeatInvalid: 'Incorrect entry in field Repeat.',
+    serverErrorPrefix: 'Server Error ',
+    saveFailed: 'An error occurred while saving. Please refresh and try again.',
+  };
   const context = {
     URLSearchParams, alert: message => alerts.push(message), console: { error: message => errors.push(message) },
+    window: {},
+    carlosPage: {
+      start(_name, fn) { startFn = fn; },
+      on(type, map) { handlers[type] = map; },
+    },
     document: { forms: { DispForm: form }, getElementById: id => {
       if (id === 'fldRepeat3') return form.fldRepeat3;
       assert.equal(id, 'saveSuccess_3');
@@ -28,12 +45,24 @@ function harness(fetchResponse) {
       querySelector: () => ({ value: 'synthetic-csrf' }) },
     fetch: (url, options) => { requests.push({ url, options }); return fetchResponse(); },
   };
-  vm.runInNewContext(source, context);
-  return { save: () => context.ajaxUpdateRow(3), banner, requests, alerts, errors, form };
+  vm.runInNewContext(script, context);
+  startFn({ dataset: { settings: JSON.stringify(settings) } });
+  const formWithElements = form;
+  formWithElements.elements = form;
+  return {
+    save: async () => {
+      handlers.click['rx.editFavorites.save']({ dataset: { row: '3' } });
+      await new Promise(resolve => setImmediate(resolve));
+      await new Promise(resolve => setImmediate(resolve));
+    },
+    startSave: () => handlers.click['rx.editFavorites.save']({ dataset: { row: '3' } }),
+    banner, requests, alerts, errors, form,
+  };
 }
 
 test('renaming a favorite submits the selected frequency recorded outside the catalog', async () => {
-  assert.match(jsp, /<option value="<%= SafeEncode\.forHtmlAttribute\(savedFrequency\) %>" selected="selected">/);
+  assert.match(jsp, /<c:forEach var="opt" items="\$\{fav\.frequencyOptions\}">\s*<option value="\$\{carlos:forHtmlAttribute\(opt\.value\)\}" \$\{opt\.selected \? 'selected="selected"' : ''\}><carlos:encode value="\$\{opt\.label\}"\/><\/option>/);
+  assert.match(assembler, /boolean blank = savedFrequency == null \|\| savedFrequency\.isBlank\(\);\s*boolean catalogued = !blank && Arrays\.stream\(catalog\)[\s\S]*?else if \(!catalogued\)\s*\{\s*options\.add\(new RxEditFavoritesViewModel\.OptionItem\(savedFrequency, savedFrequency, true\)\);/);
   const s = harness(async () => ({status: 204, redirected: false, text: async () => ''}));
   s.form.fldFrequencyCode3.value = 'every other Tuesday';
   s.form.fldFavoriteName3.value = 'Renamed favorite';
@@ -45,9 +74,9 @@ test('favorite save hides stale success and waits for response completion before
   let finishBody, bodyReads = 0;
   const body = new Promise(resolve => { finishBody = resolve; });
   const s = harness(async () => ({ status: 204, redirected: false, text: () => { bodyReads++; return body; } }));
-  const saving = s.save();
+  s.startSave();
   assert.equal(s.banner.style.display, 'none');
-  await Promise.resolve();
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(bodyReads, 1);
   assert.equal(s.banner.style.display, 'none', 'headers alone do not establish completed success');
   const request = s.requests[0];
@@ -55,7 +84,7 @@ test('favorite save hides stale success and waits for response completion before
   assert.equal(request.options.headers['CSRF-TOKEN'], 'synthetic-csrf');
   assert.equal(new URLSearchParams(request.options.body).get('favoriteName'), "O'Neil & favorite");
   finishBody('');
-  await saving;
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(s.banner.style.display, 'block');
   assert.deepEqual(s.alerts, []);
 });
@@ -154,7 +183,8 @@ test('favorite editor submits a time-based supply with its unit and an empty cou
   assert.equal(body.get('duration'), '');
   assert.equal(body.get('durationUnit'), '');
   assert.equal(s.banner.style.display, 'block');
-  assert.ok(jsp.includes('value="<%= SafeEncode.forHtmlAttribute(f.getQuantityWithUnit()) %>"'));
+  assert.ok(jsp.includes('value="${carlos:forHtmlAttribute(fav.quantityWithUnit)}"'));
+  assert.ok(assembler.includes('fav.getQuantityWithUnit()'));
 });
 
 test('favorite editor refuses a nonnumeric supplied course', async () => {

@@ -25,36 +25,36 @@ Files that contain **both** a `<table class="MainTable">` / `id="MainTable"` **a
 | # | File | LOC | Size | Tables | Status |
 |---|------|-----|------|--------|--------|
 | 1 | `provider/providerColourErr.jsp` | 64 | 4 KB | 1 | ✅ Converted |
-| 2 | `provider/providerFaxErr.jsp` | 64 | 4 KB | 1 | ✅ Converted |
+| 2 | `provider/providerFaxErr.jsp` | 64 | 4 KB | 1 | Removed |
 | 3 | `encounter/TimeOut.jsp` | 80 | 4 KB | 2 | ✅ Converted |
-| 4 | `provider/setEDocBrowserInMasterFile.jsp` | 88 | 8 KB | 1 | |
-| 5 | `provider/setEDocBrowserInDocumentReport.jsp` | 89 | 8 KB | 1 | |
+| 4 | `provider/setEDocBrowserInMasterFile.jsp` | 88 | 8 KB | 1 | Removed |
+| 5 | `provider/setEDocBrowserInDocumentReport.jsp` | 89 | 8 KB | 1 | Removed |
 | 6 | `encounter/oscarConsultationRequest/nothingtoPrint.jsp` | 92 | 4 KB | 2 | ✅ Converted |
-| 7 | `provider/setDisplayDocumentAs.jsp` | 93 | 8 KB | 1 | |
-| 8 | `provider/setDashboardPrefs.jsp` | 94 | 8 KB | 1 | |
-| 9 | `provider/setGenRxDefaultQuantityProperty.jsp` | 94 | 8 KB | 1 | |
+| 7 | `provider/setDisplayDocumentAs.jsp` | 93 | 8 KB | 1 | Removed |
+| 8 | `provider/setDashboardPrefs.jsp` | 94 | 8 KB | 1 | Removed |
+| 9 | `provider/setGenRxDefaultQuantityProperty.jsp` | 94 | 8 KB | 1 | Removed |
 | 10 | `encounter/License.jsp` | 95 | 4 KB | 2 | ✅ Converted |
-| 11 | `provider/setQuickChartSize.jsp` | 96 | 8 KB | 1 | |
+| 11 | `provider/setQuickChartSize.jsp` | 96 | 8 KB | 1 | Removed |
 | 12 | `WEB-INF/jsp/provider/providerSignature.jsp` | 97 | 8 KB | 2 | |
-| 13 | `provider/setPreventionPrefs.jsp` | 98 | 8 KB | 1 | |
-| 14 | `provider/setAppointmentCardPrefs.jsp` | 102 | 8 KB | 1 | |
-| 15 | `provider/setEncounterWindowSize.jsp` | 102 | 8 KB | 1 | |
-| 16 | `provider/setPatientNameLength.jsp` | 102 | 8 KB | 1 | |
+| 13 | `provider/setPreventionPrefs.jsp` | 98 | 8 KB | 1 | Removed |
+| 14 | `provider/setAppointmentCardPrefs.jsp` | 102 | 8 KB | 1 | Removed |
+| 15 | `provider/setEncounterWindowSize.jsp` | 102 | 8 KB | 1 | Removed |
+| 16 | `provider/setPatientNameLength.jsp` | 102 | 8 KB | 1 | Removed |
 | 17 | `WEB-INF/jsp/oscarReport/RptByExamplesFavorite.jsp` | 105 | 8 KB | 3 | |
 | 18 | `billing/CA/BC/manageSVCDXAssoc.jsp` | 109 | 8 KB | 2 | |
 | 19 | `admin/sitesAdmin.jsp` | 114 | 8 KB | 2 | |
-| 20 | `provider/providerFax.jsp` | 121 | 8 KB | 1 | |
-| 21 | `provider/providerPhone.jsp` | 123 | 8 KB | 1 | |
+| 20 | `provider/providerFax.jsp` | 121 | 8 KB | 1 | Removed |
+| 21 | `provider/providerPhone.jsp` | 123 | 8 KB | 1 | Removed |
 | 22 | `lab/CA/BC/LabUpload.jsp` | 125 | 8 KB | 2 | |
 | 23 | `provider/providerColourPicker.jsp` | 130 | 8 KB | 1 | |
 | 24 | `encounter/oscarMeasurements/DisplayMeasurementStyleSheet.jsp` | 131 | 8 KB | 5 | |
-| 25 | `provider/setShowPatientDOB.jsp` | 131 | 8 KB | 1 | |
-| 26 | `provider/setCppSingleLine.jsp` | 133 | 8 KB | 1 | |
+| 25 | `provider/setShowPatientDOB.jsp` | 131 | 8 KB | 1 | Removed |
+| 26 | `provider/setCppSingleLine.jsp` | 133 | 8 KB | 1 | Removed |
 | 27 | `WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementStyleSheet.jsp` | 135 | 8 KB | 5 | |
-| 28 | `provider/setGenRxPageSizeProperty.jsp` | 135 | 8 KB | 1 | |
-| 29 | `provider/setNoteStaleDate.jsp` | 135 | 8 KB | 1 | |
-| 30 | `provider/setGenRxProfileViewProperty.jsp` | 136 | 8 KB | 1 | |
-| 31 | `provider/setLabAckComment.jsp` | 136 | 8 KB | 1 | |
+| 28 | `provider/setGenRxPageSizeProperty.jsp` | 135 | 8 KB | 1 | Removed |
+| 29 | `provider/setNoteStaleDate.jsp` | 135 | 8 KB | 1 | Removed |
+| 30 | `provider/rxProfileView.jsp` | 136 | 8 KB | 1 | |
+| 31 | `provider/setLabAckComment.jsp` | 136 | 8 KB | 1 | Removed |
 | 32 | `encounter/oscarMeasurements/EditMeasurementGroupStyle.jsp` | 137 | 8 KB | 5 | |
 | 33 | `provider/editSignature.jsp` | 137 | 8 KB | 2 | |
 | 34 | `encounter/oscarMeasurements/DefineNewMeasurementGroup.jsp` | 139 | 8 KB | 5 | |
@@ -71,7 +71,7 @@ Files that contain **both** a `<table class="MainTable">` / `id="MainTable"` **a
 | 45 | `WEB-INF/jsp/encounter/oscarMeasurements/AddMeasuringInstruction.jsp` | 159 | 8 KB | 5 | |
 | 46 | `encounter/immunization/ScheduleConfig.jsp` | 171 | 8 KB | 3 | |
 | 47 | `admin/sitesAdminDetail.jsp` | 172 | 8 KB | 3 | |
-| 48 | `provider/setGenProperty.jsp` | 173 | 8 KB | 1 | |
+| 48 | `provider/setGenProperty.jsp` | 173 | 8 KB | 1 | Removed |
 | 49 | `billing/CA/BC/billingCodeAdjust.jsp` | 175 | 8 KB | 5 | |
 | 50 | `WEB-INF/jsp/encounter/immunization/config/AdministrateImmunizationSets.jsp` | 177 | 12 KB | 4 | |
 | 51 | `WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementType.jsp` | 185 | 12 KB | 5 | |
@@ -82,7 +82,7 @@ Files that contain **both** a `<table class="MainTable">` / `id="MainTable"` **a
 | 56 | `WEB-INF/jsp/admin/uploadEntryText.jsp` | 215 | 12 KB | 2 | |
 | 57 | `billing/CA/BC/billingEditCode.jsp` | 216 | 12 KB | 3 | |
 | 58 | `eform/efmpatientformlistsingle.jsp` | 217 | 12 KB | 3 | |
-| 59 | `provider/providerAddress.jsp` | 221 | 8 KB | 1 | |
+| 59 | `provider/providerAddress.jsp` | 221 | 8 KB | 1 | Removed |
 | 60 | `demographic/displayHealthCareTeam.jsp` | 237 | 12 KB | 3 | |
 | 61 | `provider/clients.jsp` | 238 | 12 KB | 4 | |
 | 62 | `episode/episodeForm.jsp` | 241 | 12 KB | 3 | |
@@ -171,13 +171,11 @@ These are the safest candidates for automated conversion.
 | File | Why it is safe |
 |------|---------------|
 | `provider/providerColourErr.jsp` | Static error message, no forms, fully i18n |
-| `provider/providerFaxErr.jsp` | Static error message, no forms, fully i18n |
 | `encounter/TimeOut.jsp` | Auto-close popup, minimal JS |
 | `encounter/oscarConsultationRequest/nothingtoPrint.jsp` | Static message, auto-redirect |
 | `encounter/License.jsp` | Static license text, no forms |
 
-**Future batches** should work through the remaining `provider/set*.jsp` preference pages
-(rows 4–16), which all share a near-identical template, making bulk conversion efficient.
+**Future batches** take the rows without a status.
 
 ---
 
@@ -186,4 +184,4 @@ These are the safest candidates for automated conversion.
 - `docs/oscar-to-carlos-bootstrap-conversion.md` — conversion rules and class mapping
 - `docs/CARLOS_bootstrap_layout_Example.html` — reference Bootstrap 5 template
 - `docs/OSCAR_standard_layout_Example.html` — annotated legacy OSCAR layout
-- `docs/JSP-REFACTORING-GUIDE.md` — detailed JSP refactoring process
+- `docs/JSP-REFACTORING-GUIDE.md` — what has to stay when a page gets a new look

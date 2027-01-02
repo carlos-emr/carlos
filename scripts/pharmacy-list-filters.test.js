@@ -4,11 +4,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
-const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/SelectPharmacy2.jsp'), 'utf8');
-const start = jsp.indexOf('const pharmacyFilters =');
-const end = jsp.indexOf('$(".pharmacyItem").click', start);
-assert.ok(start >= 0 && end > start);
-const script = jsp.slice(start, end);
+const js = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/rx/selectPharmacy.js'), 'utf8');
+const filterIds = ['#pharmacySearch', '#pharmacyAddressSearch', '#pharmacyCitySearch',
+  '#pharmacyPostalCodeSearch', '#pharmacyFaxSearch', '#pharmacyPhoneSearch'];
+for (const workspace of ['rx', 'carlosrx']) {
+  const jsp = fs.readFileSync(path.join(__dirname, `../src/main/webapp/WEB-INF/jsp/${workspace}/SelectPharmacy2.jsp`), 'utf8');
+  assert.match(jsp, /\/js\/rx\/selectPharmacy\.js/);
+  for (const id of filterIds) {
+    assert.match(jsp, new RegExp(`id="${id.slice(1)}"[^>]*data-on-input="rx\\.selectPharmacy\\.filter"`),
+      `${workspace}/SelectPharmacy2.jsp missing filter binding for ${id}`);
+  }
+}
 
 function fixture() {
   const inputs = {};
@@ -19,20 +25,36 @@ function fixture() {
   ].map(values => ({values, visible:true}));
   const $ = selector => {
     if (typeof selector !== 'string') return {
+      ajaxError() { return this; },
       find: column => ({text: () => selector.values[column.slice(1)]}),
       toggle: visible => { selector.visible = visible; },
     };
-    if (selector === '.pharmacyItem') return {each: callback => rows.forEach(row => callback.call(row))};
-    if (selector.includes(',')) return {on: (event, callback) => {
-      assert.equal(event, 'input');
-      for (const id of selector.split(', ')) handlers[id] = callback;
-    }};
+    if (selector === '.pharmacyItem') return {
+      each: callback => rows.forEach(row => callback.call(row)),
+      attr() { return this; },
+      css() { return this; },
+    };
     return {val: () => inputs[selector] || ''};
   };
-  vm.runInNewContext(script, {$});
+  $.ajaxError = () => {};
+  $.post = () => ({fail() { return this; }});
+  let starter;
+  const carlosPage = {
+    start(name, fn) { if (name === 'rx.selectPharmacy') starter = fn; },
+    on(type, map) { handlers[type] = map; },
+  };
+  const win = {jQuery: $};
+  vm.runInNewContext(js, {
+    carlosPage,
+    window: win,
+    document: {getElementById: () => null},
+  });
+  assert.ok(starter, 'rx.selectPharmacy starter not registered');
+  assert.equal(typeof handlers.input?.['rx.selectPharmacy.filter'], 'function');
+  starter({dataset: {settings: JSON.stringify({basePath: '/rx'})}});
   return {rows, inputs, fill(id, value) {
-    assert.ok(handlers[id], `No input handler for ${id}`);
-    inputs[id] = value; handlers[id]();
+    inputs[id] = value;
+    handlers.input['rx.selectPharmacy.filter']();
   }, visible: () => rows.map(row => row.visible)};
 }
 

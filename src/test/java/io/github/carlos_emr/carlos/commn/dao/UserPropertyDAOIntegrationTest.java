@@ -24,11 +24,14 @@ package io.github.carlos_emr.carlos.commn.dao;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
+import io.github.carlos_emr.carlos.config.CacheConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
@@ -43,6 +46,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -198,6 +202,40 @@ public class UserPropertyDAOIntegrationTest extends CarlosTestBase {
 
             UserProperty result = userPropertyDAO.getProp(uniqueProviderNo(), uniqueName("missing"));
             assertThat(result).isNull();
+        }
+
+        @Test
+        @Tag("read")
+        @DisplayName("should bypass stale cache entry when reading uncached or saving by provider and name")
+        void shouldBypassStaleCache_whenReadingOrSavingProviderProperty() {
+            String providerNo = uniqueProviderNo();
+            String name = uniqueName("cachedProp");
+            ConcurrentMapCacheManager cacheManager = new ConcurrentMapCacheManager(CacheConfig.PROPERTIES);
+            UserProperty stale = new UserProperty();
+            stale.setId(1);
+            stale.setProviderNo(providerNo);
+            stale.setName(name);
+            stale.setValue("stale");
+            cacheManager.getCache(CacheConfig.PROPERTIES).put(new SimpleKey("up:pn:", providerNo, name), stale);
+
+            UserProperty fresh = new UserProperty();
+            fresh.setId(2);
+            fresh.setProviderNo(providerNo);
+            fresh.setName(name);
+            fresh.setValue("fresh");
+
+            UserPropertyDAOImpl dao = new UserPropertyDAOImpl();
+            dao.setCacheManager(cacheManager);
+            dao.entityManager = mock(EntityManager.class);
+            Query query = mock(Query.class);
+            when(dao.entityManager.createQuery(anyString())).thenReturn(query);
+            when(query.getResultList()).thenReturn(List.of(fresh));
+
+            assertThat(dao.getPropUncached(providerNo, name).getValue()).isEqualTo("fresh");
+            dao.saveProp(providerNo, name, "updated");
+
+            assertThat(fresh.getValue()).isEqualTo("updated");
+            verify(dao.entityManager).merge(fresh);
         }
     }
 

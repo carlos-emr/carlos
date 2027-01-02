@@ -25,11 +25,12 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEconsult2Action;
 import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
+import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.util.plugin.IsPropertiesOn;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.net.URLEncoder;
@@ -66,12 +67,14 @@ public class ChartSpaceAddActions {
     private final SecurityInfoManager security;
     private final OscarAppointmentDao appointments;
     private final MeasurementGroupStyleDao groups;
+    private final ObjectProvider<ContextualLaunchService> launchService;
 
     public ChartSpaceAddActions(SecurityInfoManager security, OscarAppointmentDao appointments,
-                                MeasurementGroupStyleDao groups) {
+                                MeasurementGroupStyleDao groups, ObjectProvider<ContextualLaunchService> launchService) {
         this.security = security;
         this.appointments = appointments;
         this.groups = groups;
+        this.launchService = launchService;
     }
 
     /** A direct link, a labelled menu option, or an editor already hosted by this chart. */
@@ -106,7 +109,7 @@ public class ChartSpaceAddActions {
                     + patient + "&parentAjaxId=tickler");
             case ConsultationBlockLoader.BLOCK_ID -> link("/encounter/oscarConsultationRequest/ViewConsultationFormRequest?de="
                     + patient + "&teamVar=" + context.visitParameter(appointments, "appNo"));
-            case EconsultBlockLoader.BLOCK_ID -> EctDisplayEconsult2Action.isLaunchConfigured()
+            case EconsultBlockLoader.BLOCK_ID -> launchService.getObject().isEnabled()
                     ? link("/econsult?demographicNo=" + patient) : List.of();
             case EFormBlockLoader.BLOCK_ID -> link("/eform/efmformslistadd?demographic_no=" + patient
                     + context.visitParameter(appointments, "appointment") + "&parentAjaxId=eforms");
@@ -120,8 +123,8 @@ public class ChartSpaceAddActions {
             case FamilyDoctorBlockLoader.BLOCK_ID -> link("/demographic/DemographicEdit?demographic_no=" + patient);
             case HealthCareTeamBlockLoader.BLOCK_ID -> link(HealthCareTeamBlockLoader.usesCareTeamEditor()
                     ? "/demographic/ViewManageHealthCareTeam?view=detached&demographicNo=" + patient
-                    : "/demographic/Contact?method=manage&demographic_no=" + patient);
-            case DecisionSupportBlockLoader.BLOCK_ID -> link("/encounter/decisionSupport/guidelineAction?method=list&provider_no="
+                    : "/demographic/Contact?demographic_no=" + patient);
+            case DecisionSupportBlockLoader.BLOCK_ID -> link("/encounter/decisionSupport/guidelineList?provider_no="
                     + provider + "&demographic_no=" + patient + "&parentAjaxId=Guidelines");
             case MeasurementBlockLoader.BLOCK_ID -> groups.findAll().stream().map(group -> group.getGroupName())
                     .filter(name -> name != null && !name.isBlank())

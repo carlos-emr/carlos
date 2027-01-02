@@ -387,6 +387,9 @@ public class EReferralDirectMessagingService {
         entity.setLastUpdateUser(actor);
         entity.setLastUpdateDate(now);
         requestDao.merge(entity);
+        auditService.recordInTransaction(providerNo, entity.getDemographicNo(),
+                accept ? "EREFERRAL_DATA_CORRECTION_ACCEPTED" : "EREFERRAL_DATA_CORRECTION_DECLINED", "RMS_SOURCE",
+                null, "SUCCESS", UUID.randomUUID().toString(), null);
         return true;
     }
 

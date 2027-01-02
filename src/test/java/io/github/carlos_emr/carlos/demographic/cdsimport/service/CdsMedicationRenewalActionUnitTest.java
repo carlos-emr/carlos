@@ -22,18 +22,17 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
-import io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribe2Action;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -46,16 +45,16 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class CdsMedicationRenewalActionUnitTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "represcribe",
-                "represcribeMultiple",
-                "repcbAllLongTerm",
-                "saveReRxDrugIdToStash",
-                "represcribe2"
+                "addSelected",
+                "addAllLongTerm",
+                "addDrug"
             })
     void shouldRefuseClinicalUncertaintyInAllForms_withoutChangingExistingDraft(String operation)
             throws Exception {
@@ -90,7 +89,6 @@ class CdsMedicationRenewalActionUnitTest {
         when(cases.getPrescriptions(any(), eq(1), eq(true)))
                 .thenReturn(List.of(nativeRow, importedRow));
         try (var spring = mockStatic(SpringUtils.class);
-                var servlet = mockStatic(ServletActionContext.class);
                 var login = mockStatic(LoggedInInfo.class);
                 var access = mockStatic(RxRequestedPatientAccess.class);
                 var data =
@@ -112,8 +110,6 @@ class CdsMedicationRenewalActionUnitTest {
                                 })) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(CaseManagementManager.class)).thenReturn(cases);
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request))
                     .thenReturn(new LoggedInInfo());
             access.when(
@@ -121,17 +117,10 @@ class CdsMedicationRenewalActionUnitTest {
                                     RxRequestedPatientAccess.resolveForWrite(
                                             security, request, "_rx", "w"))
                     .thenReturn(bean);
-            var action = new RxRePrescribe2Action();
-            action.setDrugList("6,7");
-            String outcome =
-                    switch (operation) {
-                        case "represcribe" -> action.represcribe();
-                        case "represcribeMultiple" -> action.represcribeMultiple();
-                        case "repcbAllLongTerm" -> action.repcbAllLongTerm();
-                        case "represcribe2" -> action.represcribe2();
-                        default -> action.saveReRxDrugIdToStash();
-                    };
-            assertEquals(ActionSupport.NONE, outcome);
+            var action = newController(RxRePrescribeController.class);
+            var refusal = assertThrows(CdsMedicationCompatibilityException.class,
+                    () -> PageRequests.call(action, operation, request, response));
+            action.refuse(refusal, response);
             assertEquals(409, response.getStatus());
             assertEquals("cds-reconciliation", response.getHeader("X-Carlos-Rx-Review"));
             assertTrue(
@@ -140,13 +129,9 @@ class CdsMedicationRenewalActionUnitTest {
             assertEquals(List.of(draft), bean.getStashList());
             assertEquals(List.of("99"), bean.getReRxDrugIdList());
             assertNull(request.getAttribute("listRxDrugs"));
-            if (operation.equals("represcribe")
-                    || operation.equals("represcribeMultiple")
-                    || operation.equals("repcbAllLongTerm")) {
-                verify(data.constructed().get(0), never())
-                        .newPrescription(
-                                anyString(), anyInt(), any(RxPrescriptionData.Prescription.class));
-            }
+            verify(data.constructed().get(0), never())
+                    .newPrescription(
+                            anyString(), anyInt(), any(RxPrescriptionData.Prescription.class));
         }
     }
 }

@@ -18,7 +18,6 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -141,12 +140,8 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
         RxSessionBeanResolver.register(request.getSession(), bean);
         var security = authorizeEndpoint("w", "_rx");
         when(security.isAllowedAccessToPatientRecord(info, 1001)).thenReturn(true);
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            var action = new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class));
-            assertThat(action.updateSaveAllDrugs()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
-        }
+        var page = new PrescribingPage();
+        assertThat(page.saveCards(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsByteArray())
@@ -185,26 +180,25 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
         String token = RxSubmissionReceiptService.fingerprint(java.util.Map.of("123", originalRevision));
         var request = new MockHttpServletRequest("POST", "/rx/WriteScript");
         request.addParameter("demographicNo", "1001"); request.addParameter("draftRevision_123", originalRevision);
+        // What the retired full-page form sent; the save of the cards does not read it.
+        request.addParameter("action", "updateAndPrint");
         var response = new MockHttpServletResponse();
         var info = mock(LoggedInInfo.class); when(info.getLoggedInProviderNo()).thenReturn("999998");
         var security = mock(SecurityInfoManager.class); registerMock(SecurityInfoManager.class, security);
         when(security.hasPrivilege(eq(info), eq("_rx"), anyString(), isNull())).thenReturn(true);
         when(security.hasPrivilege(eq(info), eq("_rx"), anyString(), eq(1001))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(info, 1001)).thenReturn(true);
-        try (var servlet = mockStatic(ServletActionContext.class);
-             var session = mockStatic(LoggedInInfo.class);
+        try (var session = mockStatic(LoggedInInfo.class);
              var headers = mockConstruction(RxPrescriptionData.class, (data, context) ->
                      when(data.saveScript(any(), any())).thenAnswer(invocation -> {
                          var header = new Prescription(); header.setProviderNo("999998"); header.setDemographicId(1001);
                          em.persist(header); return header.getId().toString();
                      }))) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            var action = new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class));
             if (beginFailure) {
-                var beginFault = mock(PlatformTransactionManager.class);
-                when(beginFault.getTransaction(any())).thenThrow(new org.springframework.transaction.CannotCreateTransactionException("Synthetic begin failure"));
+                var beginFault = mock(PlatformTransactionManager.class, org.mockito.AdditionalAnswers.delegatesTo(transactions));
+                doThrow(new org.springframework.transaction.CannotCreateTransactionException("Synthetic begin failure"))
+                        .doAnswer(begin -> transactions.getTransaction(begin.getArgument(0))).when(beginFault).getTransaction(any());
                 registerMock(PlatformTransactionManager.class, beginFault);
             } else if (auditFailure || rollbackOnly) {
                 var failingAudit = mock(OscarLogDao.class, org.mockito.AdditionalAnswers.delegatesTo(audit));
@@ -221,15 +215,15 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
                 fault.commitBeforeThrow = !failedCommit && !"intent-rollback".equals(scenario);
                 fault.remaining.set(intentFailure ? 1 : 2); // Intent commits normally; clinical COMMIT then loses its acknowledgement.
             }
-            assertThatThrownBy(() -> action.persistStash(info, bean)).isInstanceOf(RxWriteScript2Action.PrescriptionSaveException.class);
+            var page = new PrescribingPage();
+            assertThatThrownBy(() -> page.saves.persistStash(request, info, bean)).isInstanceOf(RxStashSaveService.PrescriptionSaveException.class);
             if (intentFailure || beginFailure) {
                 assertThat(request.getAttribute("RX_SAVE_OUTCOME_UNKNOWN")).isNull();
                 assertThat(card.getPendingSubmission()).isNull();
                 assertThat(card.getDraftRevision()).isEqualTo(originalRevision);
                 assertThat(receipts.find("999998", 1001, token)).isNull();
                 assertThat(new JdbcTemplate(source).queryForObject("SELECT COUNT(*) FROM prescription", Long.class)).isZero();
-                registerMock(PlatformTransactionManager.class, transactions);
-                action.persistStash(info, bean);
+                page.saves.persistStash(request, info, bean);
                 assertThat(receipts.find("999998", 1001, token).outcome()).isEqualTo("SAVED");
                 return;
             }
@@ -244,7 +238,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
                 // The content evidence joins the clinical transaction: none survives its rollback.
                 assertThat(failedJdbc.queryForObject("SELECT COUNT(*) FROM rx_submission_receipt WHERE outcome='SAVED'", Long.class)).isZero();
                 setAudit(audit);
-                action.persistStash(info, bean); // Only a confirmed rollback releases the exact draft for retry.
+                page.saves.persistStash(request, info, bean); // Only a confirmed rollback releases the exact draft for retry.
             } else {
                 assertThat(request.getAttribute("RX_SAVE_OUTCOME_UNKNOWN")).isEqualTo(true);
             }
@@ -258,7 +252,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
                     resolver.when(() -> RxSessionBeanResolver.requestedDemographicNo(request)).thenReturn(1001);
                     resolver.when(() -> RxSessionBeanResolver.resolve(request)).thenReturn(bean);
                     resolver.when(() -> RxSessionBeanResolver.isRequestForBeanPatient(request, bean)).thenReturn(true);
-                    assertThat(action.updateSaveAllDrugs()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+                    assertThat(page.saveCards(request, response)).isNull();
                 }
                 assertThat(response.getStatus()).isEqualTo(409);
                 assertThat(response.getContentAsString()).contains("RX_SAVE_OUTCOME_UNKNOWN");
@@ -281,9 +275,6 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             assertThat(receipts.find("999997", 1001, token)).isNull();
             if (!auditFailure && !rollbackOnly) {
                 final var replayResponse = new org.springframework.mock.web.MockHttpServletResponse();
-                servlet.when(ServletActionContext::getResponse).thenReturn(replayResponse);
-                // Action retains its response field, so construct a new request-scoped action.
-                var replayAction = new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class));
                 request.setParameter("draftRevision_123", card.getDraftRevision());
                 var newer = new RxPrescriptionData.Prescription(0, "999998", 1001);
                 newer.setRandomId(456); newer.setSpecial("Unsaved newer draft");
@@ -295,7 +286,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
                     resolver.when(() -> RxSessionBeanResolver.requestedDemographicNo(request)).thenReturn(1001);
                     resolver.when(() -> RxSessionBeanResolver.resolve(request)).thenReturn(bean);
                     resolver.when(() -> RxSessionBeanResolver.isRequestForBeanPatient(request, bean)).thenReturn(true);
-                    assertThat(replayAction.updateSaveAllDrugs()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+                    assertThat(page.saveCards(request, replayResponse)).isNull();
                     assertThat(bean.getStash()).containsExactly(newer);
                     assertThat(newer.getDrugId()).isZero();
                     assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM prescription", Long.class)).isEqualTo(1L);
@@ -309,24 +300,9 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
                 request.setParameter("draftRevision_123", originalRevision);
             }
             // No Rx bean in this new request/session: replay is resolved from durable, ownership-scoped evidence.
-            assertThat(action.updateSaveAllDrugs()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+            assertThat(page.saveCards(request, response)).isNull();
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getContentAsString()).contains("RX_ALREADY_SAVED");
-            var legacyResponse = new MockHttpServletResponse();
-            servlet.when(ServletActionContext::getResponse).thenReturn(legacyResponse);
-            // Even a malformed container context cannot escape the encoded recovery href.
-            request.setContextPath("/carlos\" onclick=\"alert(1)");
-            var legacy = new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class));
-            legacy.setAction("updateAndPrint");
-            assertThat(legacy.execute()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
-            assertThat(legacyResponse.getStatus()).isEqualTo(409);
-            assertThat(legacyResponse.getContentType()).startsWith("text/html");
-            assertThat(legacyResponse.getContentAsString()).contains("already saved").doesNotContain("RX_ALREADY_SAVED");
-            var recoveryPage = org.jsoup.Jsoup.parse(legacyResponse.getContentAsString());
-            assertThat(recoveryPage.select("script,[onclick]")).isEmpty();
-            assertThat(recoveryPage.select("a")).hasSize(1);
-            assertThat(recoveryPage.select("a").attr("href")).isEqualTo(
-                    request.getContextPath() + "/rx/choosePatient?demographicNo=1001");
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM drugs", Long.class)).isEqualTo(1L);
         }
     }
@@ -342,7 +318,6 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
         final LoggedInInfo info = mock(LoggedInInfo.class);
         final String renderedRevision = card.getDraftRevision();
         final int scriptId;
-        private final org.mockito.MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
         private final org.mockito.MockedStatic<LoggedInInfo> session = mockStatic(LoggedInInfo.class);
         private final org.mockito.MockedConstruction<RxPrescriptionData> headers = mockConstruction(RxPrescriptionData.class,
                 (data, context) -> when(data.saveScript(any(), any())).thenAnswer(invocation -> {
@@ -371,9 +346,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             when(security.isAllowedAccessToPatientRecord(info, 1001)).thenReturn(true);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(jakarta.servlet.http.HttpServletRequest.class))).thenReturn(info);
             var request = submission("1 tab PO OD");
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
-            return Integer.parseInt(new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class)).persistStash(info, bean));
+            return Integer.parseInt(new PrescribingPage().saves.persistStash(request, info, bean));
         }
 
         /** The rendered form as the browser posts it; only the directions vary between posts. */
@@ -387,48 +360,20 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             return request;
         }
 
-        /** Posts {@code request} to the AJAX save in a fresh request-scoped action. */
+        /** Posts {@code request} to the save of the cards. */
         com.fasterxml.jackson.databind.JsonNode replay(MockHttpServletRequest request, RxSessionBean staged) throws Exception {
             var response = new MockHttpServletResponse();
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            var action = new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class));
+            var page = new PrescribingPage();
             if (staged == null) {
                 // No Rx bean: the answer comes from durable, ownership-scoped evidence alone.
-                assertThat(action.updateSaveAllDrugs()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+                assertThat(page.saveCards(request, response)).isNull();
             } else {
                 try (var resolver = mockStatic(RxSessionBeanResolver.class)) {
                     resolver.when(() -> RxSessionBeanResolver.requestedDemographicNo(request)).thenReturn(1001);
                     resolver.when(() -> RxSessionBeanResolver.resolve(request)).thenReturn(staged);
                     resolver.when(() -> RxSessionBeanResolver.isRequestForBeanPatient(request, staged)).thenReturn(true);
-                    assertThat(action.updateSaveAllDrugs()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+                    assertThat(page.saveCards(request, response)).isNull();
                 }
-            }
-            assertThat(response.getStatus()).isEqualTo(409);
-            return new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
-        }
-
-        /** Posts {@code request} to the legacy Save & Print form action. */
-        MockHttpServletResponse legacyReplay(MockHttpServletRequest request) throws Exception {
-            var response = new MockHttpServletResponse();
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            var legacy = new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class));
-            legacy.setAction("updateAndPrint");
-            assertThat(legacy.execute()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
-            return response;
-        }
-
-        /** Posts {@code request} to the programmatic save entry point with the workspace resolved. */
-        com.fasterxml.jackson.databind.JsonNode saveDrug(MockHttpServletRequest request) throws Exception {
-            var response = new MockHttpServletResponse();
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            var action = new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class));
-            try (var resolver = mockStatic(RxSessionBeanResolver.class)) {
-                resolver.when(() -> RxSessionBeanResolver.resolve(request)).thenReturn(bean);
-                resolver.when(() -> RxSessionBeanResolver.isRequestForBeanPatient(request, bean)).thenReturn(true);
-                action.saveDrug(request);
             }
             assertThat(response.getStatus()).isEqualTo(409);
             return new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
@@ -443,7 +388,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
                     + jdbc.queryForList("SELECT submission_hash FROM rx_submission_receipt ORDER BY submission_hash", String.class);
         }
 
-        @Override public void close() { headers.close(); session.close(); servlet.close(); }
+        @Override public void close() { headers.close(); session.close(); }
     }
 
     @Test void shouldAnswerAlreadySaved_whenTheSavedDraftIsReplayedWithTheSameFields() throws Exception {
@@ -504,56 +449,6 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test void shouldRenderEarlierVersionRecovery_whenTheLegacyFormResubmitsEditedFields() throws Exception {
-        try (var saved = new SavedDraft()) {
-            String before = saved.storedRows();
-            var messages = java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH);
-
-            var unchanged = saved.legacyReplay(saved.submission("1 tab PO OD"));
-            var edited = saved.legacyReplay(saved.submission("2 tabs PO BID"));
-
-            assertThat(unchanged.getStatus()).isEqualTo(409);
-            assertThat(org.jsoup.Jsoup.parse(unchanged.getContentAsString()).select("p[role=alert]").text())
-                    .isEqualTo(messages.getString("oscarRx.saveAlreadySaved"));
-            assertThat(edited.getStatus()).isEqualTo(409);
-            var page = org.jsoup.Jsoup.parse(edited.getContentAsString());
-            assertThat(page.select("p[role=alert]").text())
-                    .isEqualTo(messages.getString("oscarRx.saveEarlierVersionSaved"))
-                    .contains("NOT saved").doesNotContain("do not enter it again");
-            assertThat(page.select("a").attr("href")).isEqualTo("/rx/choosePatient?demographicNo=1001");
-            assertThat(saved.storedRows()).isEqualTo(before);
-        }
-    }
-
-    @Test void shouldTreatTheDrugMethodAsContent_whenTheLegacyFormIsResubmitted() throws Exception {
-        try (var saved = new SavedDraft()) {
-            // On the legacy form "method" is the drug's method (Take, Apply, ...), not SearchDrug3's
-            // search filter, so there a change to it is a change to the prescription.
-            var otherMethod = saved.submission("1 tab PO OD"); otherMethod.addParameter("method", "Apply");
-            var messages = java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH);
-
-            var page = org.jsoup.Jsoup.parse(saved.legacyReplay(otherMethod).getContentAsString());
-
-            assertThat(page.select("p[role=alert]").text()).isEqualTo(messages.getString("oscarRx.saveEarlierVersionSaved"));
-            // The same field on the SearchDrug3 save is its search filter and changes nothing.
-            assertThat(saved.replay(otherMethod, null).path("error").asText()).isEqualTo("RX_ALREADY_SAVED");
-        }
-    }
-
-    @Test void shouldTellReplayFromEdit_whenTheProgrammaticSaveSeesASavedDraft() throws Exception {
-        try (var saved = new SavedDraft()) {
-            String before = saved.storedRows();
-
-            var unchanged = saved.saveDrug(saved.submission("1 tab PO OD"));
-            var edited = saved.saveDrug(saved.submission("2 tabs PO BID"));
-
-            assertThat(unchanged.path("error").asText()).isEqualTo("RX_ALREADY_SAVED");
-            assertThat(edited.path("error").asText()).isEqualTo("RX_SAVED_EARLIER_VERSION");
-            assertThat(edited.path("scriptId").asInt()).isEqualTo(saved.scriptId);
-            assertThat(saved.storedRows()).isEqualTo(before);
-        }
-    }
-
     @Test void shouldReturnAcknowledgedRevisions_whenTheReplayedCardsAreStillStaged() throws Exception {
         try (var saved = new SavedDraft()) {
             // Save & Print keeps its saved cards staged under new revisions the lost reply carried.
@@ -593,12 +488,11 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             inlineRequest.addParameter("draftRevision", saved.card.getDraftRevision());
             inlineRequest.addParameter("calculationAck", String.valueOf(saved.card.getCalculationSequence()));
             var inlineResponse = new MockHttpServletResponse();
-            saved.servlet.when(ServletActionContext::getRequest).thenReturn(inlineRequest);
-            saved.servlet.when(ServletActionContext::getResponse).thenReturn(inlineResponse);
             try (var access = mockStatic(io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess.class)) {
                 access.when(() -> io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess
                         .resolveForWrite(any(), eq(inlineRequest), eq("_rx"), eq("w"))).thenReturn(saved.bean);
-                assertThat(new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class)).updateProperty()).isNull();
+                new PrescribingPage().updateProperty(inlineRequest, inlineResponse);
+                assertThat(inlineResponse.getStatus()).isEqualTo(200);
             }
             assertThat(saved.card.getDuration()).isEqualTo("14");
             assertThat(saved.card.getCalculationSequence()).isEqualTo(1);

@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * entries from the Administration panel (issue #4564).
  *
  * <p>The two menu links pointed at {@code admin/RecommitHSFO} and {@code admin/RecommitHSFO2},
- * for which no Struts action, servlet or class exists, so they answered 404 on any site that set
+ * for which no action, servlet or class exists, so they answered 404 on any site that set
  * {@code hsfo.loginSiteCode} or {@code hsfo2.loginSiteCode}. The maintainers confirmed the
  * feature was never used, so the entries, their translations and the sample configuration that
  * invited a site to enable them were removed rather than re-routed.

@@ -114,7 +114,7 @@ The additive JSON `/allergies/active/precision?demographicNo=…` uses the exist
 
 The focused native-date tests cover exact January 1 versus an explicitly partial year/month, leap intervals, unknown timing, invalid tag refusal, unchanged exact-date label format, all-record JSON round trip with AR/unknown agent property, legacy REST/SOAP partial refusal and exact Date compatibility. The component run reaches 197 passing tests with zero skipped, including existing native medication and allergy transfer regressions. Full source/endpoint/database and browser/PDF verification remains separate.
 
-The shared consumer inventory covers `EctDisplayRx2Action`, `EctDisplayAllergy2Action`, `FrmSetupForm2Action`, medication graph tasks, `RxSummary`, `PdfRecordPrinter`, `OmpO09Builder`, and lightweight Drug/Allergy DTO projections. Those changes use explicit date precision or refuse a legacy projection when its shape omits imported meaning. The finite projection inventory and installed-consumer admission policy are maintained with the consumer safeguards; native additional fields alone never establish consumer safety.
+The shared consumer inventory covers `EctDisplayRxController`, `EctDisplayAllergyController`, `SetupFormPageService`, medication graph tasks, `RxSummary`, `PdfRecordPrinter`, `OmpO09Builder`, and lightweight Drug/Allergy DTO projections. Those changes use explicit date precision or refuse a legacy projection when its shape omits imported meaning. The finite projection inventory and installed-consumer admission policy are maintained with the consumer safeguards; native additional fields alone never establish consumer safety.
 
 ## Synthetic teaching copies
 

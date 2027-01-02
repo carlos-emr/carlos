@@ -28,1073 +28,377 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<!DOCTYPE html>
-<%@ page import="io.github.carlos_emr.carlos.utility.SessionConstants" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.ProviderPreference" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleHolidayDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.ScheduleHoliday" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.MyGroupDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.MyGroup" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@ page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.ScheduleDate" %>
-<%@ page import="java.nio.charset.StandardCharsets" %>
-
-<%
-    UserPropertyDAO userPropertyDao = SpringUtils.getBean(UserPropertyDAO.class);
-    ScheduleHolidayDao scheduleHolidayDao = SpringUtils.getBean(ScheduleHolidayDao.class);
-    MyGroupDao myGroupDao = SpringUtils.getBean(MyGroupDao.class);
-    ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-    ScheduleDateDao scheduleDateDao = SpringUtils.getBean(ScheduleDateDao.class);
-    MyGroupAccessRestrictionDao myGroupAccessRestrictionDao = SpringUtils.getBean(MyGroupAccessRestrictionDao.class);
-%>
-
-<%!
-    //multisite starts =====================
-    private String getSiteHTML(String reason, List<Site> sites) {
-        if (reason == null || reason.trim().length() == 0)
-            return "";
-        else
-            return "<span style='background-color:" + SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.commn.SiteChoice.cssColor(ApptUtil.getColorFromLocation(sites, reason), ""))
-                    + "'>" + SafeEncode.forHtmlContent(ApptUtil.getShortNameFromLocation(sites, reason)) + "</span>";
-    }
-//multisite ends =====================
-%>
-
-<!--messenger Code block -->
-
-<!--/messenger Code block -->
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%
-    String curUser_no, curProvider_no, userfirstname, userlastname, mygroupno, n_t_w_w = "";
-    curProvider_no = (String) session.getAttribute("user");
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-
-    ProviderPreference providerPreference = (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
-
-    curUser_no = (String) session.getAttribute("user");
-    userfirstname = (String) session.getAttribute("userfirstname");
-    userlastname = (String) session.getAttribute("userlastname");
-    mygroupno = (request.getParameter("mygroup_no") == null ? providerPreference.getMyGroupNo() : request.getParameter("mygroup_no"));
-    if (mygroupno == null)
-        mygroupno = ".default";
-    String newticklerwarningwindow = null;
-    String default_pmm = null;
-
-    int startHour = providerPreference.getStartHour();
-    int endHour = providerPreference.getEndHour();
-    int everyMin = providerPreference.getEveryMin();
-    int view = 0;
-
-    /*
-     * Get all the forms, eforms, and quicklinks that the logged in providers
-     * needs to see in all the appointment entries
-     */
-
-    Collection<ProviderPreference.QuickLink> quickLinkCollection = providerPreference.getAppointmentScreenQuickLinks();
-    Collection<String> formNameCollection = providerPreference.getAppointmentScreenForms();
-    List<String> formNamesList = new ArrayList<>(formNameCollection);
-    Collections.sort(formNamesList);
-    Collection<ProviderPreference.EformLink> eFormIdCollection = providerPreference.getAppointmentScreenEForms();
-
-    StringBuilder eformIds = new StringBuilder();
-    for (ProviderPreference.EformLink eform : eFormIdCollection) {
-        eformIds = eformIds.append("&eformId=" + eform.getAppointmentScreenEForm());
-    }
-
-    StringBuilder ectFormNames = new StringBuilder();
-    for (String formName : formNamesList) {
-        ectFormNames = ectFormNames.append("&encounterFormName=" + SafeEncode.forUriComponent(formName));
-    }
-
-    boolean isMygroupnoNumber = true;
-
-    if (mygroupno != null) {
-        try {
-            Integer.parseInt(mygroupno);
-        } catch (NumberFormatException ex) {
-            isMygroupnoNumber = false;
-        }
-    } else {
-        isMygroupnoNumber = false;
-    }
-
-    String providerview;
-
-    if (isMygroupnoNumber) {
-        providerview = request.getParameter("providerview") == null ? (mygroupno.equals(".default") ? curProvider_no : mygroupno) : request.getParameter("providerview");
-    } else {
-        providerview = request.getParameter("providerview") == null ? (mygroupno.equals(".default") ? curProvider_no : ("_grp_" + mygroupno)) : request.getParameter("providerview");
-    }
-    //String providerview = request.getParameter("providerview")==null?curProvider_no:request.getParameter("providerview") ;
-
-    // A week number opens the week view (the day sheet with weekView=true), which shows exactly
-    // one provider. "All providers" and a group have no single provider, and providerview is a
-    // request parameter, so a value that is not an existing provider gets no link either: those
-    // week numbers stay plain text instead of leading to a sheet for nobody (issue #4540).
-    // The day sheet lists the providers of the viewer's SAVED schedule view, not of providerview,
-    // so the target also needs that saved view: see ScheduleWeekLink for why. It also hides the
-    // providers in the viewer's MyGroupAccessRestriction rows from its schedule-view selector;
-    // this page does not, so the same rows decide here which provider gets no week link.
-    List<MyGroupAccessRestriction> viewerRestrictions = myGroupAccessRestrictionDao.findByProviderNo(curUser_no);
-    ScheduleWeekLink.Target weekViewTarget = ScheduleWeekLink.weekTarget(providerview, providerPreference.getMyGroupNo(),
-            providerNo -> {
-                Provider weekViewProvider = providerDao.getProvider(providerNo);
-                return weekViewProvider == null ? null : weekViewProvider.getFullName();
-            },
-            restrictedNo -> viewerRestrictions.stream()
-                    .anyMatch(restriction -> restrictedNo.equals(restriction.getMyGroupNo())));
-    int NameMaxLen = 15;
-%>
-<%
-    //multisite starts =====================
-    boolean isSiteAccessPrivacy = false;
-    boolean isTeamAccessPrivacy = false;
-%>
-<security:oscarSec objectName="_site_access_privacy" roleName="<%=roleName$%>" rights="r" reverse="false">
-    <%isSiteAccessPrivacy = true; %>
-</security:oscarSec>
-<security:oscarSec objectName="_team_access_privacy" roleName="<%=roleName$%>" rights="r" reverse="false">
-    <%isTeamAccessPrivacy = true; %>
-</security:oscarSec>
-
-<%
-    // Multisite state belongs to this request only. These are locals of the page's service method: a JSP
-    // declaration would make them fields of the one servlet instance that every login shares.
-    boolean bMultisites = io.github.carlos_emr.carlos.commn.IsPropertiesOn.isMultisitesEnable();
-    List<Site> sites = new ArrayList<Site>();
-    List<Site> curUserSites = new ArrayList<Site>();
-    List<String> siteProviderNos = new ArrayList<String>();
-    List<String> siteGroups = new ArrayList<String>();
-    String selectedSite = null;
-    HashMap<String, String> siteBgColor = new HashMap<String, String>();
-    HashMap<String, String> CurrentSiteMap = new HashMap<String, String>();
-    if (bMultisites) {
-        SiteDao siteDao = (SiteDao) SpringUtils.getBean(SiteDao.class);
-        sites = siteDao.getAllActiveSites();
-
-        String siteManagerProviderNo = (String) session.getAttribute("user");
-        if (isSiteAccessPrivacy || isTeamAccessPrivacy) {
-            //user has Access Privacy, set user providers and group list
-            curUserSites = siteDao.getActiveSitesByProviderNo(siteManagerProviderNo);
-        } else {
-            //get all active site as user site list
-            curUserSites = sites;
-        }
-
-        // A requested or remembered clinic counts only while it is one this login is offered; anything else is
-        // All Clinics, and only an offered clinic is remembered.
-        String requestSite = request.getParameter("site");
-        if (requestSite != null) {
-            requestSite = io.github.carlos_emr.carlos.commn.SiteChoice.offeredOrNull(requestSite, curUserSites);
-            session.setAttribute("site_selected", requestSite);
-        }
-        selectedSite = io.github.carlos_emr.carlos.commn.SiteChoice.offeredOrNull(
-                requestSite == null ? (String) session.getAttribute("site_selected") : requestSite, curUserSites);
-
-        if ((isSiteAccessPrivacy || isTeamAccessPrivacy) && selectedSite == null) {
-            siteProviderNos = siteDao.getProviderNoBySiteManagerProviderNo(siteManagerProviderNo);
-            siteGroups = siteDao.getGroupBySiteManagerProviderNo(siteManagerProviderNo);
-        }
-
-        for (Site s : curUserSites) {
-            CurrentSiteMap.put(s.getName(), "Y");
-        }
-
-        CurrentSiteMap.put("NONE", "Y"); // added by vic for the reason that some providers could work in multiple clinics in same day, when the schedule template will set the default location to NONE.
-
-        // a site has been seleceted
-        if (selectedSite != null) {
-            //get site providers list
-            siteProviderNos = siteDao.getProviderNoBySiteLocation(selectedSite);
-            siteGroups = siteDao.getGroupBySiteLocation(selectedSite);
-        }
-
-        //get all sites bgColors
-        for (Site st : sites) {
-            siteBgColor.put(st.getName(), st.getBgColor());
-        }
-
-
-    }
-//multisite ends =======================
-%>
-
-<%@ page import="java.lang.*, java.util.*,java.net.*,io.github.carlos_emr.*" %>
-<%
-    java.util.Properties oscarVariables = CarlosProperties.getInstance();
-%>
-
-<jsp:useBean id="scheduleHolidayBean" class="java.util.Hashtable"
-             scope="session"/>
-<jsp:useBean id="providerNameBean" class="io.github.carlos_emr.Dict" scope="page"/>
-<jsp:useBean id="myGrpBean" class="java.util.Properties" scope="page"/>
-
-
-<%
-    String prov = oscarVariables.getProperty("billregion", "").trim().toUpperCase();
-    String resourcebaseurl = oscarVariables.getProperty("resource_base_url");
-
-    UserProperty rbu = userPropertyDao.getProp("resource_baseurl");
-    if (rbu != null) {
-        resourcebaseurl = rbu.getValue();
-    }
-
-    GregorianCalendar now = new GregorianCalendar();
-    int curYear = now.get(Calendar.YEAR); //curYear should be the real now date
-    int curMonth = (now.get(Calendar.MONTH) + 1);
-    int curDay = now.get(Calendar.DAY_OF_MONTH);
-    int year = Integer.parseInt((request.getParameter("year")).trim());
-    int month = Integer.parseInt((request.getParameter("month")).trim());
-    int day = Integer.parseInt((request.getParameter("day")).trim());
-    String strYear = null, strMonth = null, strDay = null;
-    String strDayOfWeek = null;
-    java.util.ResourceBundle prop = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
-    String[] arrayDayOfWeek = new String[]{prop.getString("provider.appointmentprovideradminmonth.msgSun"),
-            prop.getString("provider.appointmentprovideradminmonth.msgMon"),
-            prop.getString("provider.appointmentprovideradminmonth.msgTue"),
-            prop.getString("provider.appointmentprovideradminmonth.msgWed"),
-            prop.getString("provider.appointmentprovideradminmonth.msgThu"),
-            prop.getString("provider.appointmentprovideradminmonth.msgFri"),
-            prop.getString("provider.appointmentprovideradminmonth.msgSat")
-    };
-    String[] arrayMonthOfYear = new String[]{
-            prop.getString("provider.appointmentprovideradminmonth.msgJanuary"),
-            prop.getString("provider.appointmentprovideradminmonth.msgFebruary"),
-            prop.getString("provider.appointmentprovideradminmonth.msgMarch"),
-            prop.getString("provider.appointmentprovideradminmonth.msgApril"),
-            prop.getString("provider.appointmentprovideradminmonth.msgMay"),
-            prop.getString("provider.appointmentprovideradminmonth.msgJune"),
-            prop.getString("provider.appointmentprovideradminmonth.msgJuly"),
-            prop.getString("provider.appointmentprovideradminmonth.msgAugust"),
-            prop.getString("provider.appointmentprovideradminmonth.msgSeptember"),
-            prop.getString("provider.appointmentprovideradminmonth.msgOctober"),
-            prop.getString("provider.appointmentprovideradminmonth.msgNovember"),
-            prop.getString("provider.appointmentprovideradminmonth.msgDecember"),
-    };
-
-    //verify the input date is really existed
-    now = new GregorianCalendar(year, (month - 1), day);
-    year = now.get(Calendar.YEAR); //month should be the current main display date, not the real now date
-    month = (now.get(Calendar.MONTH) + 1);
-    day = now.get(Calendar.DAY_OF_MONTH);
-    int dayOfWeek = now.get(Calendar.DAY_OF_WEEK);
-    strDayOfWeek = arrayDayOfWeek[dayOfWeek - 1];
-    strYear = "" + year;
-    strMonth = month > 9 ? ("" + month) : ("0" + month);
-    strDay = day > 9 ? ("" + day) : ("0" + day);
-
-    List<Map<String, Object>> resultList = null;
-    //initial holiday bean
-    if (scheduleHolidayBean.isEmpty()) {
-        for (ScheduleHoliday sd : scheduleHolidayDao.findAfterDate(ConversionUtils.fromDateString((year - 1) + "-" + month + "-01"))) {
-            scheduleHolidayBean.put(ConversionUtils.toDateString(sd.getId()), new HScheduleHoliday(sd.getHolidayName()));
-        }
-    }
-    //declare display schedule string
-    StringBuffer bgcolor = new StringBuffer();
-    StringBuffer strHolidayName = new StringBuffer();
-    StringBuffer strHour = new StringBuffer();
-    StringBuffer strReason = new StringBuffer();
-    HScheduleHoliday aHScheduleHoliday = null;
-    HScheduleDate aHScheduleDate = null;
-
-    //initial myGrp bean
-    if (providerview.startsWith("_grp_", 0)) {
-        String curGrp = providerview.substring(5);
-        for (MyGroup g : myGroupDao.getGroupByGroupNo(curGrp)) {
-            myGrpBean.setProperty(g.getId().getProviderNo(), curGrp);
-        }
-
-    }
-%>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.SiteDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Site" %>
-<%@page import="io.github.carlos_emr.carlos.appt.ApptUtil" %>
-
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.provider.web.ScheduleWeekLink" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.MyGroupAccessRestrictionDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.MyGroupAccessRestriction" %>
-
-    <body bgcolor="#EEEEFF" onLoad="refreshAllTabAlerts();">
-
-    <head>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <title><fmt:message key="provider.appointmentprovideradminmonth.title"/></title>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <script type="text/javascript" src="<%=request.getContextPath()%>/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="<%=request.getContextPath()%>/library/jquery/jquery-compat.js"></script>
-        <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js"></script>
-        <script>
-            jQuery.noConflict();
-        </script>
-            <%--        <oscar:customInterface section="monthview"/>--%>
-
-        <link rel="stylesheet" href="<%=request.getContextPath()%>/library/bootstrap/5.3.8/css/bootstrap.min.css"
-              type="text/css">
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/css/fontawesome-all.min.css">
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/css/receptionistapptstyle.css" type="text/css">
-
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/css/helpdetails.css" type="text/css">
-        <style type="text/css">
-
-            table {
-                width: 100%
-            }
-
-            #navlist li {
-                padding-top: 0.5px;
-                padding-bottom: 0.5px;
-                padding-left: 2.5px;
-                padding-right: 2.5px;
-                display: inline;
-            }
-
-            #navlist li:hover {
-                color: #fff;
-                background-color: #486ebd;
-            }
-
-            #navlist li a:hover {
-                color: #fff;
-                background-color: #486ebd;
-            }
-
-
-        </style>
-
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-ajax.js"></script>
-        <script language="javascript" type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
-        <script language="JavaScript">
-            //<!--
-            function setfocus() {
-                document.jumptodate.year.focus();
-                document.jumptodate.year.select();
-            }
-
-            /**
-             * Converts a URL with query parameters into a POST form submission in a popup window.
-             * Opens an 'oscar_appt' popup and submits the parsed query string as POST form fields.
-             * Unlike postViaForm in schedulePage.js.jsp, does not track scroll position.
-             * @param {string} url - Full URL with optional query string (e.g., "page.jsp?key=val")
-             */
-            function postViaFormPopup(url) {
-                var parts = url.split('?');
-                var fields = [];
-                if (parts.length > 1) {
-                    var pairs = parts[1].split('&');
-                    for (var i = 0; i < pairs.length; i++) {
-                        var kv = pairs[i].split('=');
-                        fields.push([decodeURIComponent(kv[0]),
-                            kv.length > 1 ? decodeURIComponent(kv.slice(1).join('=')) : '']);
-                    }
-                }
-                // Open the popup inside the click handler (popup blockers), then
-                // post into it. carlosPostForm attaches the CSRF token, which
-                // CSRFGuard cannot inject into a runtime-built form in time (#4130).
-                var popup = window.open('', 'oscar_appt', 'height=10,width=10,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0');
-                carlosPostForm("${carlos:forJavaScript(pageContext.request.contextPath)}/provider/providercontrol?provider_no=<%=curUser_no%>&start_hour=<%=startHour%>&end_hour=<%=endHour%>&every_min=<%=everyMin%>&color_template=deepblue&dboperation=updatepreference&displaymode=updatepreference<%=eformIds.toString()%><%=ectFormNames.toString()%>", fields, {target: 'oscar_appt', popup: popup});
-            }
-
-            //<!--messenger code block-->
-            function popupOscarRx(vheight, vwidth, varpage) { //open a new popup window
-                var page = varpage;
-                windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0";
-                var popup = window.open(varpage, "oscar_appt", windowprops);
-                if (popup != null) {
-                    if (popup.opener == null) {
-                        popup.opener = self;
-                    }
-                }
-            }
-
-            //<!--/messenger code block -->
-
-
-            function selectprovider(s) {
-                if (s.options[s.selectedIndex].value.indexOf("_grp_") != -1) {
-                    var newGroupNo = s.options[s.selectedIndex].value.substring(5);
-                    postViaFormPopup("<%= request.getContextPath() %>/provider/providercontrol?provider_no=<%=curUser_no%>&start_hour=<%=startHour%>&end_hour=<%=endHour%>&every_min=<%=everyMin%>&color_template=deepblue&dboperation=updatepreference&displaymode=updatepreference&mygroup_no=" + newGroupNo + "<%=eformIds.toString()%><%=ectFormNames.toString()%>");
-                } else {
-                    if (self.location.href.lastIndexOf("&providerview=") > 0)
-                        a = self.location.href.substring(0, self.location.href.lastIndexOf("&providerview="));
-                    else
-                        a = self.location.href;
-                    self.location.href = a + "&providerview=" + encodeURIComponent(s.options[s.selectedIndex].value);
-                }
-            }
-
-
-            function refresh1() {
-                var u = self.location.href;
-                if (u.lastIndexOf("&providerview=") > 0) {
-                    self.location.href = u.substring(0, u.lastIndexOf("&providerview="));
-                }
-                if (u.lastIndexOf("&mygroup_no=") > 0) { // group switch should be treated same as providers switch
-                    self.location.href = u.substring(0, u.lastIndexOf("&mygroup_no="));
-                } else {
-                    history.go(0);
-                }
-            }
-
-            <%-- Refresh tab alerts --%>
-
-            function refreshAllTabAlerts() {
-                refreshTabAlerts("oscar_new_lab");
-                refreshTabAlerts("oscar_new_msg");
-                refreshTabAlerts("oscar_new_tickler");
-                refreshTabAlerts("oscar_scratch");
-            }
-
-            function callRefreshTabAlerts(id) {
-                setTimeout(function() { refreshTabAlerts(id); }, 10);
-            }
-
-            function refreshTabAlerts(id) {
-                // Only tabs mainMenu.jsp rendered for this role are refreshed; the server
-                // refuses a hidden tab's count (#2689), so polling one is a wasted 403.
-                if (!document.getElementById(id)) {
-                    return;
-                }
-                var url = "<%= request.getContextPath() %>/provider/ViewTabAlertsRefresh";
-                var pars = "id=" + id;
-
-                CarlosAjax.updater(id, url, {method: 'get', parameters: pars});
-            }
-
-            //-->
-        </SCRIPT>
-    </head>
-    <!-- menu goes here -->
+    <title><fmt:message key="provider.appointmentprovideradminmonth.title"/></title>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css" type="text/css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css" type="text/css"/>
+    <carlos:stylesheet href="/css/receptionistapptstyle.css" type="text/css"/>
+    <carlos:stylesheet href="/css/helpdetails.css" type="text/css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+    <carlos:script src="/share/javascript/Oscar.js" defer="defer"/>
+    <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/provider/appointmentMonth.js" defer="defer"/>
+    <style>
+        body {
+            background-color: #eeeeff;
+        }
+        table {
+            width: 100%;
+        }
+        #navlist li {
+            padding: 0.5px 2.5px;
+            display: inline;
+        }
+        #navlist li:hover,
+        #navlist li a:hover {
+            color: #fff;
+            background-color: #486ebd;
+        }
+        .month-jump-menu {
+            position: absolute;
+            width: 140px;
+            height: 100px;
+            z-index: 2;
+            left: 240px;
+            top: 30px;
+            visibility: hidden;
+        }
+        .month-jump-table {
+            width: 85%;
+            background-color: #f0f0f0;
+            border-collapse: separate;
+            border-spacing: 2px;
+        }
+        .month-jump-table td {
+            background-color: #f0f0f0;
+            text-align: left;
+        }
+        .month-nav-row {
+            background-color: whitesmoke;
+        }
+        .month-nav-col {
+            width: 33%;
+        }
+        .month-nav-center {
+            width: 33%;
+            text-align: center;
+            font-weight: bold;
+        }
+        .month-nav-right {
+            text-align: right;
+        }
+        .month-jump-form {
+            display: inline;
+            margin: 0;
+            padding: 0 10px 0 0;
+        }
+        #monthScheduleTable {
+            background-color: #c0c0c0;
+        }
+        .month-grid-cell {
+            text-align: center;
+            vertical-align: top;
+            background-color: whitesmoke;
+        }
+        .month-grid {
+            border-collapse: collapse;
+            background-color: silver;
+        }
+        .month-grid th,
+        .month-grid td {
+            border: 1px solid #808080;
+            padding: 2px;
+        }
+        .month-grid-header {
+            background-color: #f0f0f0;
+            text-align: center;
+            font-size: small;
+            font-weight: normal;
+        }
+        .month-sun {
+            color: red;
+        }
+        .month-sat {
+            color: green;
+        }
+        .month-day-cell {
+            white-space: nowrap;
+            vertical-align: top;
+            background-color: ivory;
+        }
+        .month-holiday-cell {
+            white-space: nowrap;
+            vertical-align: top;
+            background-color: pink;
+        }
+        .month-holiday-name {
+            font-size: x-small;
+            color: blue;
+        }
+        .mini-wrapper {
+            width: 98%;
+            border-collapse: separate;
+            border-spacing: 1px;
+            background-color: #99cccc;
+        }
+        .mini-wrapper > tbody > tr > td {
+            padding: 6px;
+            background-color: #cccccc;
+            border: 1px solid #808080;
+        }
+        .mini-grid {
+            width: 98%;
+            border-collapse: separate;
+            border-spacing: 1px;
+            background-color: #eee9bf;
+        }
+        .mini-grid th,
+        .mini-grid td {
+            width: 12.5%;
+            padding: 6px;
+            border: 1px solid #808080;
+            text-align: center;
+            font-family: Verdana, Arial, Helvetica, sans-serif;
+            font-size: small;
+        }
+        .mini-grid th,
+        .mini-week-cell {
+            background-color: #f0f0f0;
+        }
+        .mini-week-head {
+            color: blue;
+        }
+        .mini-selected-day {
+            color: red;
+        }
+    </style>
+</head>
+<body>
+<div data-start="provider.appointmentMonth" data-settings="${carlos:forJsonAttribute(page.settings)}">
     <div id="fixedHeaderWrapper">
-    <jsp:include page="mainMenu.jsp"/>
+        <jsp:include page="mainMenu.jsp"/>
 
-    <div id="jumpmenu"
-         style="position: absolute; width: 140px; height: 100px; z-index: 2; left: 240px; top: 30px; visibility: hidden">
-        <table width="85%" bgcolor="#F0F0F0" cellpadding="0" cellspacing="2">
-            <tr>
-                <td bgcolor="#F0F0F0" ALIGN="LEFT">
-                    <p><fmt:message key="provider.appointmentprovideradminmonth.msgDateFormat"/></p>
+        <div id="jumpmenu" class="month-jump-menu">
+            <table class="month-jump-table" role="presentation">
+                <tr><td><p><fmt:message key="provider.appointmentprovideradminmonth.msgDateFormat"/></p></td></tr>
+                <tr><td><p><fmt:message key="provider.appointmentprovideradminmonth.msgDateDays"/></p></td></tr>
+                <tr><td><p><fmt:message key="provider.appointmentprovideradminmonth.msgDateWeeks"/></p></td></tr>
+                <tr><td><p><fmt:message key="provider.appointmentprovideradminmonth.msgDateMonths"/></p></td></tr>
+            </table>
+        </div>
+
+        <table id="monthScheduleNavigation" role="presentation">
+            <tr class="month-nav-row">
+                <td class="month-nav-col">
+                    <a href="${carlos:forHtmlAttribute(page.prevMonthUrl)}">
+                        <span class="fa-solid fa-backward-step" title="${carlos:forHtmlAttribute(page.prevMonthTitle)}"></span>&nbsp;&nbsp;
+                    </a>
+                    <strong><span class="title"><carlos:encode value="${page.strYear}"/>-<carlos:encode value="${page.strMonth}"/></span></strong>
+                    <a href="${carlos:forHtmlAttribute(page.nextMonthUrl)}">
+                        <span class="fa-solid fa-forward-step" title="${carlos:forHtmlAttribute(page.nextMonthTitle)}"></span>
+                    </a>
+                    |
+                    <u><a href="${carlos:forHtmlAttribute(page.viewAllUrl)}"
+                          title="<fmt:message key='provider.appointmentProviderAdminDay.viewAllProv'/>"><fmt:message key="provider.appointmentProviderAdminDay.viewAll"/></a></u>
+                    | <a href="${carlos:forHtmlAttribute(page.todayUrl)}"
+                         title="<fmt:message key='provider.appointmentProviderAdminDay.viewDaySched'/>"><fmt:message key="global.today"/></a>
+                    | <span style="color:#333"><fmt:message key="provider.appointmentprovideradminmonth.btnMonth"/></span>
                 </td>
-            </tr>
-            <tr>
-                <td bgcolor="#F0F0F0" ALIGN="LEFT">
-                    <p><fmt:message key="provider.appointmentprovideradminmonth.msgDateDays"/></p>
-                </td>
-            </tr>
-            <tr>
-                <td bgcolor="#F0F0F0" ALIGN="LEFT">
-                    <p><fmt:message key="provider.appointmentprovideradminmonth.msgDateWeeks"/></p>
-                </td>
-            </tr>
-            <tr>
-                <td bgcolor="#F0F0F0" ALIGN="LEFT">
-                    <p><fmt:message key="provider.appointmentprovideradminmonth.msgDateMonths"/></p>
+                <td class="month-nav-center"><carlos:encode value="${page.monthTitle}"/></td>
+                <td class="month-nav-right">
+                    <form method="post" name="jumptodate" class="month-jump-form"
+                          action="${carlos:forHtmlAttribute(page.jumpAction)}"
+                          data-on-submit="month.jumpToDate">
+                        <input type="text" name="year" value="${carlos:forHtmlAttribute(page.strYear)}" size="4" maxlength="4" aria-label="Year">-
+                        <input type="text" name="month" value="${carlos:forHtmlAttribute(page.strMonth)}" size="2" maxlength="2" aria-label="Month">-
+                        <input type="text" name="day" value="${carlos:forHtmlAttribute(page.strDay)}" size="2" maxlength="2" aria-label="Day">
+                        <input type="hidden" name="view" value="${carlos:forHtmlAttribute(page.view)}">
+                        <input type="hidden" name="curProvider" value="${carlos:forHtmlAttribute(page.curProvider)}">
+                        <input type="hidden" name="curProviderName" value="${carlos:forHtmlAttribute(page.curProviderName)}">
+                        <input type="hidden" name="displaymode" value="day">
+                        <input type="hidden" name="dboperation" value="searchappointmentday">
+                        <input type="hidden" name="Go" value="">
+                        <input type="submit" value="<fmt:message key='provider.appointmentprovideradminmonth.btnGo'/>">
+                    </form>
+
+                    <c:if test="${page.multisites}">
+                    <select id="site" name="site" data-on-change="month.selectSite"
+                            aria-label="<fmt:message key='provider.appointmentprovideradminmonth.formAllClinics'/>"
+                            style="background-color: ${carlos:forCssString(page.selectedSiteBgColor)}">
+                        <option value="none" style="background-color:white"><fmt:message key="provider.appointmentprovideradminmonth.formAllClinics"/></option>
+                        <c:forEach items="${page.siteOptions}" var="siteOpt">
+                        <option value="${carlos:forHtmlAttribute(siteOpt.name)}"
+                                style="background-color:${carlos:forCssString(siteOpt.bgColor)}"
+                                <c:if test="${siteOpt.selected}"> selected="selected"</c:if>><carlos:encode value="${siteOpt.name}"/></option>
+                        </c:forEach>
+                    </select>
+                    </c:if>
+
+                    <select name="provider_no" data-on-change="month.selectProvider"
+                            aria-label="<fmt:message key='provider.appointmentprovideradminmonth.formAllProviders'/>">
+                        <option value="all"<c:if test="${page.allProvidersSelected}"> selected="selected"</c:if>><fmt:message key="provider.appointmentprovideradminmonth.formAllProviders"/></option>
+                        <c:forEach items="${page.groupOptions}" var="grp">
+                        <option value="${carlos:forHtmlAttribute(grp.value)}"<c:if test="${grp.selected}"> selected="selected"</c:if>><carlos:encode value="${grp.label}"/></option>
+                        </c:forEach>
+                        <c:forEach items="${page.providerOptions}" var="provOpt">
+                        <option value="${carlos:forHtmlAttribute(provOpt.providerNo)}"<c:if test="${provOpt.selected}"> selected="selected"</c:if>><carlos:encode value="${provOpt.label}"/></option>
+                        </c:forEach>
+                    </select>
                 </td>
             </tr>
         </table>
     </div>
 
-    <table id="monthScheduleNavigation">
-        <tr BGCOLOR="whitesmoke">
-            <td width="33%">
-                <a href="<%= request.getContextPath() %>/provider/providercontrol?year=<%=year%>&month=<%=(month-1)%>&day=<%=(day)%>&displaymode=month&dboperation=searchappointmentmonth&providerview=<carlos:encode value='<%= providerview %>' context="uriComponent"/>">
-                    <span class="fa-solid fa-backward-step"
-                          title="<%=arrayMonthOfYear[((month+10)%12)]%>"></span>&nbsp;&nbsp;
-                </a>
-                <b><span CLASS=title><%=strYear%>-<%=strMonth%></span></b>
-                <a href="<%= request.getContextPath() %>/provider/providercontrol?year=<%=year%>&month=<%=(month+1)%>&day=<%=day%>&displaymode=month&dboperation=searchappointmentmonth&providerview=<carlos:encode value='<%= providerview %>' context="uriComponent"/>">
-                    <span class="fa-solid fa-forward-step" title="<%=arrayMonthOfYear[month%12]%>"></span></a>
-                |
-                <u><a href="<%= request.getContextPath() %>/provider/providercontrol?year=<%=curYear%>&month=<%=curMonth%>&day=<%=curDay%>&view=0&displaymode=day&dboperation=searchappointmentday&viewall=1"
-                      title="<fmt:message key="provider.appointmentProviderAdminDay.viewAllProv"/>"><fmt:message key="provider.appointmentProviderAdminDay.viewAll"/></a></u>
-
-                | <a
-                    href="<%= request.getContextPath() %>/provider/providercontrol?year=<%=curYear%>&month=<%=curMonth%>&day=<%=curDay%>&view=<%=view==0?"0":("1&curProvider="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProvider")))+"&curProviderName="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProviderName"))) )%>&displaymode=day&dboperation=searchappointmentday"
-                    TITLE='<fmt:message key="provider.appointmentProviderAdminDay.viewDaySched"/>'
-                    OnMouseOver="window.status='<fmt:message key="provider.appointmentProviderAdminDay.viewDaySched"/>' ; return true"><fmt:message key="global.today"/></a>
-
-                | <span style="color:#333"><fmt:message key="provider.appointmentprovideradminmonth.btnMonth"/></span>
-
-            </td>
-            <TD ALIGN="center" width="33%"><B><%= arrayMonthOfYear[(month + 11) % 12] %>
-            </b></TD>
-            <td ALIGN="RIGHT">
-                <form method="post" name="jumptodate" action="<%= request.getContextPath() %>/provider/providercontrol"
-                      style="display:inline;margin:0px;padding:0px;padding-right:10px;">
-                    <INPUT TYPE="text" NAME="year"
-                           VALUE="<%=strYear%>" WIDTH="4" HEIGHT="10" border="0" size="4"
-                           maxlength="4">- <INPUT TYPE="text" NAME="month"
-                                                  VALUE="<%=strMonth%>" WIDTH="2" HEIGHT="10" border="0"
-                                                  size="2"
-                                                  maxlength="2">- <INPUT TYPE="text" NAME="day"
-                                                                         VALUE="<%=strDay%>" WIDTH="2"
-                                                                         HEIGHT="10" border="0" size="2"
-                                                                         maxlength="2"> <INPUT TYPE="hidden"
-                                                                                               NAME="view"
-                                                                                               VALUE="<%=view%>">
-                    <INPUT TYPE="hidden" NAME="curProvider"
-                           VALUE="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("curProvider")) %>' context="htmlAttribute"/>"> <INPUT
-                        TYPE="hidden" NAME="curProviderName"
-                        VALUE="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("curProviderName")) %>' context="htmlAttribute"/>"> <INPUT
-                        TYPE="hidden" NAME="displaymode" VALUE="day"> <INPUT
-                        TYPE="hidden" NAME="dboperation" VALUE="searchappointmentday">
-                    <input type="hidden" name="Go" value=""> <INPUT TYPE="SUBMIT"
-                                                                    VALUE="<fmt:message key="provider.appointmentprovideradminmonth.btnGo"/>"
-                                                                    onclick="document.forms['jumptodate'].Go.value='GO'; document.forms['jumptodate'].submit();"
-                                                                    SIZE="5">
-                </form>
-
-                <% boolean isTeamOnly = false; %>
-                <security:oscarSec roleName="<%=roleName$%>" objectName="_team_schedule_only" rights="r" reverse="false">
-                    <% isTeamOnly = true; %>
-                </security:oscarSec>
-                <%
-                    List<Provider> monthProviders = providerDao.getActiveProviders();
-                    java.util.Set<String> restrictedGroups = new java.util.HashSet<>();
-                    for (MyGroupAccessRestriction restriction : viewerRestrictions) {
-                        restrictedGroups.add(restriction.getMyGroupNo());
-                    }
-                    java.util.Set<String> restrictedProviders = ScheduleWeekLink.restrictedProviders(
-                            restrictedGroups, myGroupDao::getGroupByGroupNo);
-                    java.util.Set<String> teamMembers = new java.util.HashSet<>();
-                    if (isTeamOnly) {
-                        Provider viewer = providerDao.getProvider(curUser_no);
-                        if (viewer != null && viewer.getTeam() != null && !viewer.getTeam().isBlank()) {
-                            List<String> members = providerDao.getProvidersInTeam(viewer.getTeam());
-                            if (members != null) teamMembers.addAll(members);
-                        }
-                        teamMembers.add(curUser_no);
-                    }
-                    boolean scopeSite = bMultisites && (isSiteAccessPrivacy || isTeamAccessPrivacy || selectedSite != null);
-                    java.util.Set<String> visibleProviders = ScheduleWeekLink.monthProviders(
-                            monthProviders.stream().map(Provider::getProviderNo).toList(),
-                            restrictedProviders, isTeamOnly, teamMembers, scopeSite, siteProviderNos);
-                    if (weekViewTarget != null && !visibleProviders.contains(weekViewTarget.providerNo())) {
-                        weekViewTarget = null;
-                    }
-                %>
-
-                <!--  multi-site , add site dropdown list -->
-                <%if (bMultisites) { %>
-                <script>
-                    function changeSite(sel) {
-                        sel.style.backgroundColor = sel.options[sel.selectedIndex].style.backgroundColor;
-                        var siteName = sel.options[sel.selectedIndex].value;
-                        var newGroupNo = "<carlos:encode value='<%= mygroupno == null ? "all" : mygroupno %>' context="javaScriptBlock"/>";
-                        var providerview = "<carlos:encode value='<%= providerview %>' context="javaScriptBlock"/>";
-                        if (providerview.indexOf("_grp_") != -1) {
-
-                            window.open("<%= request.getContextPath() %>/provider/providercontrol?year=<%=year%>&month=<%=month%>&day=1&view=<%=view==0?"0":("1&curProvider="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProvider")))+"&curProviderName="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProviderName"))) )%>&displaymode=month&dboperation=searchappointmentmonth" + "&site=" + encodeURIComponent(siteName) + "&mygroup_no=" + encodeURIComponent(newGroupNo), "_self");
-                        } else {
-                            window.open("<%= request.getContextPath() %>/provider/providercontrol?year=<%=year%>&month=<%=month%>&day=1&view=<%=view==0?"0":("1&curProvider="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProvider")))+"&curProviderName="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProviderName"))) )%>&displaymode=month&dboperation=searchappointmentmonth" + "&site=" + encodeURIComponent(siteName) + "&providerview=" + encodeURIComponent(providerview), "_self");
-                        }
-                    }
-                </script>
-
-                <select id="site" name="site" onchange="changeSite(this)"
-                        style="background-color: <carlos:encode value='<%= selectedSite == null || siteBgColor.get(selectedSite) == null ? "#FFFFFF" : siteBgColor.get(selectedSite) %>' context="cssString"/>">
-                    <option value="none" style="background-color:white"><fmt:message key="provider.appointmentprovideradminmonth.formAllClinics"/></option>
-                    <%
-                        for (int i = 0; i < curUserSites.size(); i++) {
-                    %>
-                    <option value="<carlos:encode value='<%= curUserSites.get(i).getName() %>' context="htmlAttribute"/>"
-                            style="background-color:<carlos:encode value='<%= curUserSites.get(i).getBgColor() %>' context="cssString"/>"
-                            <%=(curUserSites.get(i).getName().equals(selectedSite)) ? " selected " : "" %> >
-                        <carlos:encode value='<%= curUserSites.get(i).getName() %>' context="html"/>
-                    </option>
-                    <% } %>
-                </select>
-                <%} %>
-                <select name="provider_no" onChange="selectprovider(this)">
-                    <option value="all" <%=providerview.equals("all") ? "selected" : ""%>><fmt:message key="provider.appointmentprovideradminmonth.formAllProviders"/></option>
-                    <security:oscarSec roleName="<%=roleName$%>"
-                                       objectName="_team_schedule_only" rights="r" reverse="false">
-                        <%
-                            for (Provider p : monthProviders) {
-                                if (!visibleProviders.contains(p.getProviderNo())) continue;
-
-                                providerNameBean.setDef(p.getProviderNo(), p.getLastName() + "," + p.getFirstName());
-                        %>
-                        <option value="<%=SafeEncode.forHtmlAttribute(p.getProviderNo())%>"
-                                <%=providerview.equals(p.getProviderNo()) ? "selected" : ""%>><%=SafeEncode.forHtmlContent(providerNameBean.getShortDef(p.getProviderNo(), "", NameMaxLen))%>
-                        </option>
-                        <%
-                            }
-                        %>
-
-                    </security:oscarSec>
-                    <security:oscarSec roleName="<%=roleName$%>"
-                                       objectName="_team_schedule_only" rights="r" reverse="true">
-                        <%
-                            for (MyGroup g : myGroupDao.searchmygroupno()) {
-
-                                if (!restrictedGroups.contains(g.getId().getMyGroupNo()) && (!scopeSite || (siteGroups != null && siteGroups.contains(g.getId().getMyGroupNo())))) {
-                        %>
-                        <option value="<%=SafeEncode.forHtmlAttribute("_grp_"+g.getId().getMyGroupNo())%>"
-                                <%=(providerview.indexOf("_grp_") != -1 && mygroupno.equals(g.getId().getMyGroupNo())) ? "selected" : ""%>>
-                            <fmt:message key="provider.appointmentprovideradminmonth.formGRP"/>: <%=SafeEncode.forHtmlContent(g.getId().getMyGroupNo())%>
-                        </option>
-                        <%
-                                }
-                            }
-
-                            for (Provider p : monthProviders) {
-                                if (visibleProviders.contains(p.getProviderNo())) {
-                                    providerNameBean.setDef(p.getProviderNo(), p.getLastName() + "," + p.getFirstName());
-                        %>
-                        <option value="<%=SafeEncode.forHtmlAttribute(p.getProviderNo())%>"
-                                <%=providerview.equals(p.getProviderNo()) ? "selected" : ""%>><%=SafeEncode.forHtmlContent(providerNameBean.getShortDef(p.getProviderNo(), "", NameMaxLen))%>
-                        </option>
-                        <%
-                                }
-                            }
-                        %>
-                    </security:oscarSec>
-                </select>
-
-            </td>
-        </tr>
-    </table>
-    </div><!-- end fixedHeaderWrapper -->
-
-    <table id="monthScheduleTable" BGCOLOR="#C0C0C0">
+    <table id="monthScheduleTable" role="presentation">
         <tr>
             <td>
-                <table>
+                <table role="presentation">
                     <tr>
-                        <td align="center" VALIGN="TOP" colspan="3" bgcolor="whitesmoke">
-                            <%
-                                DateInMonthTable aDate = new DateInMonthTable(year, month - 1, 1);
-                                int[][] dateGrid = aDate.getMonthDateGrid();
-                            %>
-
-                            <table border="1" cellspacing="0" cellpadding="2" bgcolor="silver">
-                                <tr bgcolor="#FOFOFO" align="center">
-                                    <td width="14.2%"><font SIZE="2" color="red"><fmt:message key="provider.appointmentprovideradminmonth.msgSun"/></font></td>
-                                    <td width="14.3%"><font SIZE="2"><fmt:message key="provider.appointmentprovideradminmonth.msgMon"/></font></td>
-                                    <td width="14.3%"><font SIZE="2"><fmt:message key="provider.appointmentprovideradminmonth.msgTue"/></font></td>
-                                    <td width="14.3%"><font SIZE="2"><fmt:message key="provider.appointmentprovideradminmonth.msgWed"/></font></td>
-                                    <td width="14.3%"><font SIZE="2"><fmt:message key="provider.appointmentprovideradminmonth.msgThu"/></font></td>
-                                    <td width="14.3%"><font SIZE="2"><fmt:message key="provider.appointmentprovideradminmonth.msgFri"/></font></td>
-                                    <td width="14.2%"><font SIZE="2" color="green"><fmt:message key="provider.appointmentprovideradminmonth.msgSat"/></font></td>
+                        <td class="month-grid-cell" colspan="3">
+                            <table class="month-grid">
+                                <thead>
+                                <tr class="month-grid-header">
+                                    <th scope="col" class="month-sun" style="width:14.2%"><fmt:message key="provider.appointmentprovideradminmonth.msgSun"/></th>
+                                    <th scope="col" style="width:14.3%"><fmt:message key="provider.appointmentprovideradminmonth.msgMon"/></th>
+                                    <th scope="col" style="width:14.3%"><fmt:message key="provider.appointmentprovideradminmonth.msgTue"/></th>
+                                    <th scope="col" style="width:14.3%"><fmt:message key="provider.appointmentprovideradminmonth.msgWed"/></th>
+                                    <th scope="col" style="width:14.3%"><fmt:message key="provider.appointmentprovideradminmonth.msgThu"/></th>
+                                    <th scope="col" style="width:14.3%"><fmt:message key="provider.appointmentprovideradminmonth.msgFri"/></th>
+                                    <th scope="col" class="month-sat" style="width:14.2%"><fmt:message key="provider.appointmentprovideradminmonth.msgSat"/></th>
                                 </tr>
-                                <% String caisi = "";%>
-
-                                <%
-                                    boolean bFistEntry = true;
-                                    GregorianCalendar cal = new GregorianCalendar(year, (month - 1), 1);
-                                    cal.add(GregorianCalendar.MONTH, 1);
-
-
-                                    List<String> requested = new ArrayList<>(visibleProviders);
-                                    if (providerview.startsWith("_grp_")) {
-                                        String requestedGroup = providerview.substring(5);
-                                        if (restrictedGroups.contains(requestedGroup)
-                                                || (scopeSite && (siteGroups == null || !siteGroups.contains(requestedGroup)))) {
-                                            requested.clear();
-                                        } else {
-                                            requested.retainAll(myGrpBean.stringPropertyNames());
-                                        }
-                                    } else if (!"all".equals(providerview)) {
-                                        requested.retainAll(java.util.Collections.singleton(providerview));
-                                    }
-                                    List<ScheduleDate> sds = requested.isEmpty() ? java.util.Collections.emptyList()
-                                            : scheduleDateDao.search_scheduledate_teamp(
-                                                ConversionUtils.fromDateString(year + "-" + month + "-01"),
-                                                ConversionUtils.fromDateString(cal.get(Calendar.YEAR) + "-"
-                                                    + (cal.get(Calendar.MONTH) + 1) + "-01"), 'A', requested);
-
-                                    Iterator<ScheduleDate> it = sds.iterator();
-                                    ScheduleDate date = null;
-                                    for (int i = 0; i < dateGrid.length; i++) {
-                                        out.println("</tr>");
-                                        for (int j = 0; j < 7; j++) {
-                                            if (dateGrid[i][j] == 0) out.println("<td></td>");
-                                            else {
-                                                bgcolor = new StringBuffer("ivory"); //default color for absence
-                                                strHour = new StringBuffer();
-                                                strReason = new StringBuffer();
-                                                strHolidayName = new StringBuffer();
-                                                aHScheduleHoliday = (HScheduleHoliday) scheduleHolidayBean.get(year + "-" + MyDateFormat.getDigitalXX(month) + "-" + MyDateFormat.getDigitalXX(dateGrid[i][j]));
-                                                if (aHScheduleHoliday != null) {
-                                                    bgcolor = new StringBuffer("pink");
-                                                    strHolidayName = new StringBuffer(java.util.Objects.toString(aHScheduleHoliday.holiday_name, ""));
-                                                }
-
-                                %>
-                                <td nowrap bgcolor="<%=bgcolor.toString()%>" valign="top">
-                                    <a href='<%= request.getContextPath() %>/provider/providercontrol?<%=caisi%>year=<%=year%>&month=<%=MyDateFormat.getDigitalXX(month)%>&day=<%=MyDateFormat.getDigitalXX(dateGrid[i][j])%>&view=<%=view==0?"0":("1&curProvider="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProvider")))+"&curProviderName="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProviderName"))))%>&displaymode=day&dboperation=searchappointmentday'>
-                                        <span class='date'>&nbsp;<%=dateGrid[i][j] %> </span>
-                                        <span size="-2" color="blue"><%=SafeEncode.forHtmlContent(strHolidayName.toString())%>
-                                <%
-                                    while (bFistEntry ? it.hasNext() : true) {
-                                        date = bFistEntry ? it.next() : date;
-                                        String _scheduleDate = year + "-" + MyDateFormat.getDigitalXX(month) + "-" + MyDateFormat.getDigitalXX(dateGrid[i][j]);
-                                        if (!ConversionUtils.toDateString(date.getDate()).equals(_scheduleDate)) {
-                                            bFistEntry = false;
-                                            break;
-                                        } else {
-                                            bFistEntry = true;
-                                            if (String.valueOf(date.getAvailable()).equals("0")) continue;
-                                        }
-                                        if (visibleProviders.contains(date.getProviderNo())) {
-                                %>
-                                    </span>
-                                        <br><span
-                                            class='datepname'>&nbsp;<%=SafeEncode.forHtmlContent(providerNameBean.getShortDef(date.getProviderNo(), "", NameMaxLen))%></span><span
-                                            class='datephour'><%=SafeEncode.forHtmlContent(date.getHour())%></span>
-                                        <%
-                                            if (bMultisites && CurrentSiteMap.get(date.getReason()) != null && (selectedSite == null || "NONE".equals(date.getReason()) || selectedSite.equals(date.getReason()))) {
-                                        %>
-                                        <% if (bMultisites) {
-                                            out.print(getSiteHTML(date.getReason(), sites));
-                                        } %>
-
-                                        <% if (!bMultisites) { %>
-
-                                        <span class='datepreason'><carlos:encode value='<%= date.getReason() %>'/></span>
-                                        <% } %>
-                                        <% }
-                                        }
-                                        } %>
-                                    </a>
-                                </td>
-                                <%
-                                            }
-                                        }
-                                        out.println("</tr>");
-                                    }
-                                %>
-
+                                </thead>
+                                <tbody>
+                                <c:forEach items="${page.weeks}" var="week">
+                                <tr>
+                                    <c:forEach items="${week.days}" var="day">
+                                    <c:choose>
+                                        <c:when test="${day.blank}">
+                                            <td></td>
+                                        </c:when>
+                                        <c:otherwise>
+                                            <td class="${day.holiday ? 'month-holiday-cell' : 'month-day-cell'}">
+                                                <a href="${carlos:forHtmlAttribute(day.dayUrl)}">
+                                                    <span class="date">&nbsp;<carlos:encode value="${day.dayOfMonth}"/></span>
+                                                    <c:if test="${day.holiday}"><span class="month-holiday-name"><carlos:encode value="${day.holidayName}"/></span></c:if>
+                                                    <c:forEach items="${day.entries}" var="entry">
+                                                    <br><span class="datepname">&nbsp;<carlos:encode value="${entry.providerShortName}"/></span><span class="datephour"><carlos:encode value="${entry.hour}"/></span>
+                                                    <c:if test="${entry.showSiteBadge}"><span style="background-color:${carlos:forCssString(entry.siteBgColor)}"><carlos:encode value="${entry.siteShortName}"/></span></c:if>
+                                                    </c:forEach>
+                                                </a>
+                                            </td>
+                                        </c:otherwise>
+                                    </c:choose>
+                                    </c:forEach>
+                                </tr>
+                                </c:forEach>
+                                </tbody>
                             </table>
-                            <!--last month & next month -->
-                            <table width="98%" border="1" cellspacing="1" cellpadding="6"
-                                   bgcolor="#99cccc">
-                                <tr bgcolor="#CCCCCC">
-                                    <% now = new GregorianCalendar(year, (month - 2), day);
-                                        year = now.get(Calendar.YEAR); //month should be the current main display date, not the real now date
-                                        month = (now.get(Calendar.MONTH) + 1);
-                                        day = now.get(Calendar.DAY_OF_MONTH);
-                                        aDate = new DateInMonthTable(year, month - 1, 1);
-                                        dateGrid = aDate.getMonthDateGrid();
-                                    %>
+
+                            <table class="mini-wrapper" role="presentation">
+                                <tr>
                                     <td>
-                                        <b>
-                                            <a href="<%= request.getContextPath() %>/provider/providercontrol?year=<%=year%>&month=<%=(month)%>&day=<%=(day)%>&displaymode=month&dboperation=searchappointmentmonth"
-                                               title="Last Month: <%=arrayMonthOfYear[((month+10)%12)]%>">
-                                                &nbsp;&nbsp;<span class="fa-solid fa-backward-step"
-                                                                  title="Last Month: <%=arrayMonthOfYear[((month+10)%12)]%>"></span>
+                                        <strong>
+                                            <a href="${carlos:forHtmlAttribute(page.lastMonth.navUrl)}" title="${carlos:forHtmlAttribute(page.lastMonth.navTitle)}">
+                                                &nbsp;&nbsp;<span class="fa-solid fa-backward-step" title="${carlos:forHtmlAttribute(page.lastMonth.navTitle)}"></span>
                                                 <fmt:message key="provider.appointmentprovideradminmonth.btnLastMonth"/>
-                                            </a>&nbsp;
-                                            &nbsp; &nbsp;<%=year%>-<%=month%> &nbsp; &nbsp; &nbsp; &nbsp;
-                                            &nbsp; &nbsp; &nbsp;<%=arrayMonthOfYear[((month + 11) % 12)]%>
-                                        </b>
-                                        <table width="98%" border="1" cellspacing="1" cellpadding="6"
-                                               bgcolor="#EEE9BF">
-                                            <tr bgcolor="#FOFOFO">
-
-                                                <td width="12.5%">
-                                                    <div align="center"><font FACE="VERDANA,ARIAL,HELVETICA"
-                                                                              SIZE="2" color="blue"><fmt:message key="provider.appointmentprovideradminmonth.msgWeek"/></font>
-                                                    </div>
-                                                </td>
-                                                <td width="12.5%">
-                                                    <div align="center"><font FACE="VERDANA,ARIAL,HELVETICA"
-                                                                              SIZE="2" color="red"><fmt:message key="provider.appointmentprovideradminmonth.msgSun"/></font>
-                                                    </div>
-                                                </td>
-                                                <td width="12.5%">
-                                                    <div align="center"><font FACE="VERDANA,ARIAL,HELVETICA"
-                                                                              SIZE="2"><fmt:message key="provider.appointmentprovideradminmonth.msgMon"/></font>
-                                                    </div>
-                                                </td>
-                                                <td width="12.5%">
-                                                    <div align="center"><font FACE="VERDANA,ARIAL,HELVETICA"
-                                                                              SIZE="2"><fmt:message key="provider.appointmentprovideradminmonth.msgTue"/></font>
-                                                    </div>
-                                                </td>
-                                                <td width="12.5%">
-                                                    <div align="center"><font FACE="VERDANA,ARIAL,HELVETICA"
-                                                                              SIZE="2"><fmt:message key="provider.appointmentprovideradminmonth.msgWed"/></font>
-                                                    </div>
-                                                </td>
-                                                <td width="12.5%">
-                                                    <div align="center"><font FACE="VERDANA,ARIAL,HELVETICA"
-                                                                              SIZE="2"><fmt:message key="provider.appointmentprovideradminmonth.msgThu"/></font>
-                                                    </div>
-                                                </td>
-                                                <td width="12.5%">
-                                                    <div align="center"><font FACE="VERDANA,ARIAL,HELVETICA"
-                                                                              SIZE="2"><fmt:message key="provider.appointmentprovideradminmonth.msgFri"/></font>
-                                                    </div>
-                                                </td>
-                                                <td width="12.5%">
-                                                    <div align="center"><font FACE="VERDANA,ARIAL,HELVETICA"
-                                                                              SIZE="2" color="green"><fmt:message key="provider.appointmentprovideradminmonth.msgSat"/></font>
-                                                    </div>
-                                                </td>
+                                            </a>
+                                            &nbsp;&nbsp;&nbsp;<carlos:encode value="${page.lastMonth.heading}"/>
+                                        </strong>
+                                        <table class="mini-grid">
+                                            <thead>
+                                            <tr>
+                                                <th scope="col" class="mini-week-head"><fmt:message key="provider.appointmentprovideradminmonth.msgWeek"/></th>
+                                                <th scope="col" class="month-sun"><fmt:message key="provider.appointmentprovideradminmonth.msgSun"/></th>
+                                                <th scope="col"><fmt:message key="provider.appointmentprovideradminmonth.msgMon"/></th>
+                                                <th scope="col"><fmt:message key="provider.appointmentprovideradminmonth.msgTue"/></th>
+                                                <th scope="col"><fmt:message key="provider.appointmentprovideradminmonth.msgWed"/></th>
+                                                <th scope="col"><fmt:message key="provider.appointmentprovideradminmonth.msgThu"/></th>
+                                                <th scope="col"><fmt:message key="provider.appointmentprovideradminmonth.msgFri"/></th>
+                                                <th scope="col" class="month-sat"><fmt:message key="provider.appointmentprovideradminmonth.msgSat"/></th>
                                             </tr>
-
-                                            <%
-                                                for (int i = 0; i < dateGrid.length; i++) {
-                                                    out.println("</tr>");
-                                                    for (int j = -1; j < 7; j++) {
-                                                        if (j == -1) {
-                                                            // Any day of the row will do: the week view starts at the beginning of its week.
-                                                            String weekHref = ScheduleWeekLink.href(request.getContextPath(), year, month,
-                                                                    dateGrid[i][j + 1] == 0 ? 1 : dateGrid[i][j + 1], weekViewTarget);
-                                            %>
-                                            <td align='center' bgcolor='#FOFOFO'><font
-                                                    FACE='VERDANA,ARIAL,HELVETICA' SIZE='2'><% if (weekHref != null) { %><a
-                                                    href="<carlos:encode value='<%= weekHref %>' context="htmlAttribute"/>"><%=(i + 1)%></a><% } else { %><%=(i + 1)%><% } %></font></td>
-                                            <%
-                                                    continue;
-                                                }
-                                                if (dateGrid[i][j] == 0) out.println("<td></td>");
-                                                else {
-                                                    if (dateGrid[i][j] == day) {
-                                            %>
-                                            <td align='center'><a
-                                                    href='<%= request.getContextPath() %>/provider/providercontrol?<%=caisi%>year=<%=year%>&month=<%=MyDateFormat.getDigitalXX(month)%>&day=<%=MyDateFormat.getDigitalXX(day)%>&view=<%=view==0?"0":("1&curProvider="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProvider")))+"&curProviderName="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProviderName"))) )%>&displaymode=day&dboperation=searchappointmentday'>
-                                                <font FACE="VERDANA,ARIAL,HELVETICA" SIZE="2" color="red">
-                                                    <div class='specialtxt'><%= dateGrid[i][j] %>
-                                                    </div>
-                                                </font></a></td>
-                                            <% } else {
-                                            %>
-                                            <td align='center'><font FACE='VERDANA,ARIAL,HELVETICA'
-                                                                     SIZE='2' color='white'><a
-                                                    href='<%= request.getContextPath() %>/provider/providercontrol?<%=caisi%>year=<%=year%>&month=<%=MyDateFormat.getDigitalXX(month)%>&day=<%=MyDateFormat.getDigitalXX(dateGrid[i][j])%>&view=<%=view==0?"0":("1&curProvider="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProvider")))+"&curProviderName="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProviderName"))))%>&displaymode=day&dboperation=searchappointmentday'>
-                                                <%=dateGrid[i][j] %>
-                                            </a></font></td>
-                                            <%
-                                                            }
-                                                        }
-                                                    }
-                                                    out.println("</tr>");
-                                                }
-                                            %>
-
+                                            </thead>
+                                            <tbody>
+                                            <c:forEach items="${page.lastMonth.weeks}" var="mWeek">
+                                            <tr>
+                                                <td class="mini-week-cell">
+                                                    <c:choose>
+                                                        <c:when test="${not empty mWeek.weekHref}"><a href="${carlos:forHtmlAttribute(mWeek.weekHref)}"><carlos:encode value="${mWeek.weekIndex}"/></a></c:when>
+                                                        <c:otherwise><carlos:encode value="${mWeek.weekIndex}"/></c:otherwise>
+                                                    </c:choose>
+                                                </td>
+                                                <c:forEach items="${mWeek.days}" var="mDay">
+                                                <c:choose>
+                                                    <c:when test="${mDay.blank}"><td></td></c:when>
+                                                    <c:when test="${mDay.selectedDay}"><td><a href="${carlos:forHtmlAttribute(mDay.dayUrl)}"><span class="specialtxt mini-selected-day"><carlos:encode value="${mDay.dayOfMonth}"/></span></a></td></c:when>
+                                                    <c:otherwise><td><a href="${carlos:forHtmlAttribute(mDay.dayUrl)}"><carlos:encode value="${mDay.dayOfMonth}"/></a></td></c:otherwise>
+                                                </c:choose>
+                                                </c:forEach>
+                                            </tr>
+                                            </c:forEach>
+                                            </tbody>
                                         </table>
                                     </td>
-                                    <% now = new GregorianCalendar(year, (month + 1), day);
-                                        year = now.get(Calendar.YEAR); //month should be the current main display date, not the real now date
-                                        month = (now.get(Calendar.MONTH) + 1);
-                                        day = now.get(Calendar.DAY_OF_MONTH);
-                                        aDate = new DateInMonthTable(year, month - 1, 1);
-                                        dateGrid = aDate.getMonthDateGrid();
-                                    %>
-                                    <td align='right'><b><%= arrayMonthOfYear[(month + 11) % 12]%>&nbsp;
-                                        &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; <%=year%>-<%=month%>
-                                    </b><a
-                                            href="<%= request.getContextPath() %>/provider/providercontrol?year=<%=year%>&month=<%=(month)%>&day=<%=day%>&displaymode=month&dboperation=searchappointmentmonth"
-                                            title="Next Month: <%=arrayMonthOfYear[month%12]%>"> &nbsp;
-                                        &nbsp; &nbsp; <fmt:message key="provider.appointmentprovideradminmonth.btnNextMonth"/>
-                                        <span class="fa-solid fa-forward-step"
-                                              title="Next Month: <%=arrayMonthOfYear[(month)%12]%>"></span>
-                                    </a><br>
-
-                                        <table width="98%" border="1" cellspacing="1" cellpadding="6"
-                                               bgcolor="#EEE9BF">
-                                            <tr bgcolor="#FOFOFO">
-
-                                                <td width="12.5%">
-                                                    <div align="center"><font FACE="VERDANA,ARIAL,HELVETICA"
-                                                                              SIZE="2" color="blue"><fmt:message key="provider.appointmentprovideradminmonth.msgWeek"/></font>
-                                                    </div>
-                                                </td>
-                                                <td width="12.5%">
-                                                    <div align="center"><font FACE="VERDANA,ARIAL,HELVETICA"
-                                                                              SIZE="2" color="red"><fmt:message key="provider.appointmentprovideradminmonth.msgSun"/></font>
-                                                    </div>
-                                                </td>
-                                                <td width="12.5%">
-                                                    <div align="center"><font FACE="VERDANA,ARIAL,HELVETICA"
-                                                                              SIZE="2"><fmt:message key="provider.appointmentprovideradminmonth.msgMon"/></font>
-                                                    </div>
-                                                </td>
-                                                <td width="12.5%">
-                                                    <div align="center"><font FACE="VERDANA,ARIAL,HELVETICA"
-                                                                              SIZE="2"><fmt:message key="provider.appointmentprovideradminmonth.msgTue"/></font>
-                                                    </div>
-                                                </td>
-                                                <td width="12.5%">
-                                                    <div align="center"><font FACE="VERDANA,ARIAL,HELVETICA"
-                                                                              SIZE="2"><fmt:message key="provider.appointmentprovideradminmonth.msgWed"/></font>
-                                                    </div>
-                                                </td>
-                                                <td width="12.5%">
-                                                    <div align="center"><font FACE="VERDANA,ARIAL,HELVETICA"
-                                                                              SIZE="2"><fmt:message key="provider.appointmentprovideradminmonth.msgThu"/></font>
-                                                    </div>
-                                                </td>
-                                                <td width="12.5%">
-                                                    <div align="center"><font FACE="VERDANA,ARIAL,HELVETICA"
-                                                                              SIZE="2"><fmt:message key="provider.appointmentprovideradminmonth.msgFri"/></font>
-                                                    </div>
-                                                </td>
-                                                <td width="12.5%">
-                                                    <div align="center"><font FACE="VERDANA,ARIAL,HELVETICA"
-                                                                              SIZE="2" color="green"><fmt:message key="provider.appointmentprovideradminmonth.msgSat"/></font>
-                                                    </div>
-                                                </td>
+                                    <td style="text-align:right">
+                                        <strong><carlos:encode value="${page.nextMonth.heading}"/></strong>
+                                        <a href="${carlos:forHtmlAttribute(page.nextMonth.navUrl)}" title="${carlos:forHtmlAttribute(page.nextMonth.navTitle)}">
+                                            &nbsp;&nbsp;&nbsp;<fmt:message key="provider.appointmentprovideradminmonth.btnNextMonth"/>
+                                            <span class="fa-solid fa-forward-step" title="${carlos:forHtmlAttribute(page.nextMonth.navTitle)}"></span>
+                                        </a>
+                                        <table class="mini-grid">
+                                            <thead>
+                                            <tr>
+                                                <th scope="col" class="mini-week-head"><fmt:message key="provider.appointmentprovideradminmonth.msgWeek"/></th>
+                                                <th scope="col" class="month-sun"><fmt:message key="provider.appointmentprovideradminmonth.msgSun"/></th>
+                                                <th scope="col"><fmt:message key="provider.appointmentprovideradminmonth.msgMon"/></th>
+                                                <th scope="col"><fmt:message key="provider.appointmentprovideradminmonth.msgTue"/></th>
+                                                <th scope="col"><fmt:message key="provider.appointmentprovideradminmonth.msgWed"/></th>
+                                                <th scope="col"><fmt:message key="provider.appointmentprovideradminmonth.msgThu"/></th>
+                                                <th scope="col"><fmt:message key="provider.appointmentprovideradminmonth.msgFri"/></th>
+                                                <th scope="col" class="month-sat"><fmt:message key="provider.appointmentprovideradminmonth.msgSat"/></th>
                                             </tr>
-
-                                            <%
-                                                for (int i = 0; i < dateGrid.length; i++) {
-                                                    out.println("</tr>");
-                                                    for (int j = -1; j < 7; j++) {
-                                                        if (j == -1) {
-                                                            // Any day of the row will do: the week view starts at the beginning of its week.
-                                                            String weekHref = ScheduleWeekLink.href(request.getContextPath(), year, month,
-                                                                    dateGrid[i][j + 1] == 0 ? 1 : dateGrid[i][j + 1], weekViewTarget);
-                                            %>
-                                            <td align='center' bgcolor='#FOFOFO'><font
-                                                    FACE='VERDANA,ARIAL,HELVETICA' SIZE='2'><% if (weekHref != null) { %><a
-                                                    href="<carlos:encode value='<%= weekHref %>' context="htmlAttribute"/>"><%=(i + 1)%></a><% } else { %><%=(i + 1)%><% } %></font></td>
-                                            <%
-                                                    continue;
-                                                }
-                                                if (dateGrid[i][j] == 0) out.println("<td></td>");
-                                                else {
-                                                    if (dateGrid[i][j] == day) {
-                                            %>
-                                            <td align='center'><a
-                                                    href='<%= request.getContextPath() %>/provider/providercontrol?<%=caisi%>year=<%=year%>&month=<%=MyDateFormat.getDigitalXX(month)%>&day=<%=MyDateFormat.getDigitalXX(day)%>&view=<%=view==0?"0":("1&curProvider="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProvider")))+"&curProviderName="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProviderName"))) )%>&displaymode=day&dboperation=searchappointmentday'>
-                                                <font FACE="VERDANA,ARIAL,HELVETICA" SIZE="2" color="red">
-                                                    <div class='specialtxt'><%= dateGrid[i][j] %>
-                                                    </div>
-                                                </font></a></td>
-                                            <% } else {
-                                            %>
-                                            <td align='center'><font FACE='VERDANA,ARIAL,HELVETICA'
-                                                                     SIZE='2' color='white'><a
-                                                    href='<%= request.getContextPath() %>/provider/providercontrol?<%=caisi%>year=<%=year%>&month=<%=MyDateFormat.getDigitalXX(month)%>&day=<%=MyDateFormat.getDigitalXX(dateGrid[i][j])%>&view=<%=view==0?"0":("1&curProvider="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProvider")))+"&curProviderName="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProviderName"))))%>&displaymode=day&dboperation=searchappointmentday'>
-                                                <%=dateGrid[i][j] %>
-                                            </a></font></td>
-                                            <%
-                                                            }
-                                                        }
-                                                    }
-                                                    out.println("</tr>");
-                                                }
-                                            %>
-
+                                            </thead>
+                                            <tbody>
+                                            <c:forEach items="${page.nextMonth.weeks}" var="mWeek">
+                                            <tr>
+                                                <td class="mini-week-cell">
+                                                    <c:choose>
+                                                        <c:when test="${not empty mWeek.weekHref}"><a href="${carlos:forHtmlAttribute(mWeek.weekHref)}"><carlos:encode value="${mWeek.weekIndex}"/></a></c:when>
+                                                        <c:otherwise><carlos:encode value="${mWeek.weekIndex}"/></c:otherwise>
+                                                    </c:choose>
+                                                </td>
+                                                <c:forEach items="${mWeek.days}" var="mDay">
+                                                <c:choose>
+                                                    <c:when test="${mDay.blank}"><td></td></c:when>
+                                                    <c:when test="${mDay.selectedDay}"><td><a href="${carlos:forHtmlAttribute(mDay.dayUrl)}"><span class="specialtxt mini-selected-day"><carlos:encode value="${mDay.dayOfMonth}"/></span></a></td></c:when>
+                                                    <c:otherwise><td><a href="${carlos:forHtmlAttribute(mDay.dayUrl)}"><carlos:encode value="${mDay.dayOfMonth}"/></a></td></c:otherwise>
+                                                </c:choose>
+                                                </c:forEach>
+                                            </tr>
+                                            </c:forEach>
+                                            </tbody>
                                         </table>
-
                                     </td>
                                 </tr>
                             </table>
-
                         </td>
                     </tr>
-
                 </table>
             </td>
         </tr>
     </table>
-
-    </body>
-    <script language="JavaScript">
-        // keycode shortcut block added by phc
-        // pasted from appointmentprovideradminday.jsp
-        // please check documentation there
-        document.onkeypress = function (e) {
-            evt = e || window.event;  // window.event is the IE equivalent
-            if (evt.altKey) {
-                //use if (evt.altKey || evt.metaKey) Alt+A (and)/or for Mac when the browser supports it, Command+A
-                switch (evt.keyCode) {
-                    case <fmt:message key="global.adminShortcut"/> :
-                        popupOscarRx(700, 687, '<%= request.getContextPath() %>/admin/ViewAdmin');
-                        return false;  //run code for 'A'dmin
-                    case <fmt:message key="global.billingShortcut"/> :
-                        popupOscarRx(600, 1024, '<%= request.getContextPath() %>/billing/CA/<%=prov%>/ViewBillingReportCenter?displaymode=billreport&providerview=<%=curUser_no%>');
-                        return false;  //code for 'B'illing
-                    case <fmt:message key="global.calendarShortcut"/> :
-                        popupOscarRx(425, 430, '<%= request.getContextPath() %>/share/CalendarPopup?urlfrom=<%= request.getContextPath() %>/provider/providercontrol&year=<%=strYear%>&month=<%=strMonth%>&param=<%=URLEncoder.encode("&view=0&displaymode=day&dboperation=searchappointmentday","UTF-8")%>');
-                        return false;  //run code for 'C'alendar
-                    case <fmt:message key="global.edocShortcut"/> :
-                        popupOscarRx('700', '1024', '<%= request.getContextPath() %>/documentManager/ViewDocumentReport?function=providers&functionid=<%=SafeEncode.forUriComponent(curUser_no)%>', 'edocView');
-                        return false;  //run code for e'D'oc
-                    case <fmt:message key="global.resourcesShortcut"/> :
-                        popupOscarRx(550, 687, '<carlos:encode value='<%= resourcebaseurl %>' context="javaScriptBlock"/>');
-                        return false; // code for R'e'sources
-                    case <fmt:message key="global.helpShortcut"/> :
-                        popupOscarRx(600, 750, '<carlos:encode value='<%= resourcebaseurl %>' context="javaScriptBlock"/>');
-                        return false;  //run code for 'H'elp
-                    case <fmt:message key="global.ticklerShortcut"/> : {
-                        popupOscarRx(700, 1024, '<%= request.getContextPath() %>/tickler/ViewTicklerMain', '<fmt:message key="global.tickler"/>') //run code for t'I'ckler
-                        return false;
-                    }
-                    case <fmt:message key="global.labShortcut"/> :
-                        popupOscarRx(600, 1024, '<%=request.getContextPath()%>/web/inboxhub/Inboxhub?method=displayInboxForm', '<fmt:message key="global.lab"/>');
-                        return false;  //run code for 'L'ab
-                    case <fmt:message key="global.msgShortcut"/> :
-                        popupOscarRx(600, 1024, '<%=request.getContextPath()%>/messenger/DisplayMessages?providerNo=<%=curUser_no%>&userName=<%=URLEncoder.encode(userfirstname+" "+userlastname, StandardCharsets.UTF_8)%>');
-                        return false;  //run code for 'M'essage
-                    case <fmt:message key="global.monthShortcut"/> :
-                        window.open("<%= request.getContextPath() %>/provider/providercontrol?year=<%=year%>&month=<%=month%>&day=1&view=<%=view==0?"0":("1&curProvider="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProvider")))+"&curProviderName="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProviderName"))) )%>&displaymode=month&dboperation=searchappointmentmonth", "_self");
-                        return false;  //run code for Mo'n'th
-                    case <fmt:message key="global.conShortcut"/> :
-                        popupOscarRx(625, 1024, '<%=request.getContextPath()%>/encounter/IncomingConsultation?providerNo=<%=curUser_no%>&userName=<%=URLEncoder.encode(userfirstname+" "+userlastname, StandardCharsets.UTF_8)%>');
-                        return false;  //run code for c'O'nsultation
-                    case <fmt:message key="global.reportShortcut"/> :
-                        popupOscarRx(650, 1024, '<%= request.getContextPath() %>/report/ViewReportindex', 'reportPage');
-                        return false;  //run code for 'R'eports
-                    case <fmt:message key="global.prefShortcut"/> : {
-                        popupOscarRx(715, 680, '<%= request.getContextPath() %>/provider/ViewProviderPreference?provider_no=<carlos:encode value='<%= curUser_no %>' context="uriComponent"/>&start_hour=<%=startHour%>&end_hour=<%=endHour%>&every_min=<%=everyMin%>&mygroup_no=<carlos:encode value='<%= mygroupno %>' context="uriComponent"/>'); //run code for 'P'references
-                        return false;
-                    }
-                    case <fmt:message key="global.searchShortcut"/> :
-                        popupOscarRx(550, 687, '<%= request.getContextPath() %>/demographic/ViewSearch');
-                        return false;  //run code for 'S'earch
-                    case <fmt:message key="global.dayShortcut"/> :
-                        window.open("<%= request.getContextPath() %>/provider/providercontrol?year=<%=curYear%>&month=<%=curMonth%>&day=<%=curDay%>&view=<%=view==0?"0":("1&curProvider="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProvider")))+"&curProviderName="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProviderName"))) )%>&displaymode=day&dboperation=searchappointmentday", "_self");
-                        return false;  //run code for 'T'oday
-                    case <fmt:message key="global.viewShortcut"/> : {
-                        <% if(request.getParameter("viewall")!=null && request.getParameter("viewall").equals("1") ) { %>
-                        review('0');
-                        return false; //scheduled providers 'V'iew
-                        <% } else {  %>
-                        review('1');
-                        return false; //all providers 'V'iew
-                        <% } %>
-                    }
-                    case <fmt:message key="global.workflowShortcut"/> :
-                        popupOscarRx(700, 1024, '<%= request.getContextPath() %>/oscarWorkflow/WorkFlowList', '<fmt:message key="global.workflow"/>');
-                        return false; //code for 'W'orkflow
-                    default :
-                        return;
-                }
-            }
-            if (evt.ctrlKey) {
-                switch (evt.keyCode || evt.charCode) {
-                    case <fmt:message key="global.btnLogoutShortcut"/> :
-                        window.open('<%= request.getContextPath() %>/logoutPage', '_self');
-                        return false;  // 'Q'uit/log out
-                    default :
-                        return;
-                }
-
-            }
-        }
-
-    </script>
+</div>
+</body>
 </html>

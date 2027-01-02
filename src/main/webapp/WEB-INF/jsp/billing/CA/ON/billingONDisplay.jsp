@@ -23,144 +23,40 @@
 <%--
   Purpose: Supports billingONDisplay in the Ontario billing workflow.
   Expected request model data includes: displayModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
         <title><fmt:message key="billing.billingCorrection.title"/></title>
-        <link rel="stylesheet" type="text/css" href="billingON.css"/>
+        <carlos:stylesheet href="/billing/CA/ON/billingON.css" type="text/css"/>
+        <carlos:stylesheet href="/css/carlosPage.css"/>
         <!-- calendar stylesheet -->
-        <link rel="stylesheet" type="text/css" media="all"
-              href="${pageContext.request.contextPath}/share/calendar/calendar.css" title="win2k-cold-1"/>
+        <carlos:stylesheet href="/share/calendar/calendar.css" type="text/css" media="all" title="win2k-cold-1"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
         <!-- main calendar program -->
-        <script type="text/javascript" src="${pageContext.request.contextPath}/share/calendar/calendar.js"></script>
+        <carlos:script src="/share/calendar/calendar.js" defer="defer"/>
         <!-- language for the calendar -->
-        <script type="text/javascript"
-                src="${pageContext.request.contextPath}/share/calendar/lang/calendar-en.js"></script>
+        <carlos:script src="/share/calendar/lang/calendar-en.js" defer="defer"/>
         <!-- the following script defines the Calendar.setup helper function, which makes
                adding a calendar a matter of 1 or 2 lines of code. -->
-        <script type="text/javascript"
-                src="${pageContext.request.contextPath}/share/calendar/calendar-setup.js"></script>
-        <script language="JavaScript">
-            <!--
-            function setfocus() {
-                //document.form1.billing_no.focus();
-                //document.form1.billing_no.select();
-            }
-
-            function rs(n, u, w, h, x) {
-                args = "width=" + w + ",height=" + h + ",resizable=yes,scrollbars=yes,status=0,top=60,left=30";
-                remote = window.open(u, n, args);
-                if (remote != null) {
-                    if (remote.opener == null)
-                        remote.opener = self;
-                }
-                if (x == 1) {
-                    return remote;
-                }
-            }
-
-            var awnd = null;
-
-            function ScriptAttach() {
-                f0 = escape(document.serviceform.xml_diagnostic_detail.value);
-                f1 = document.serviceform.xml_dig_search1.value;
-                // f2 = escape(document.serviceform.elements["File2Data"].value);
-                // fname = escape(document.Compose.elements["FName"].value);
-                awnd = rs('att', '${pageContext.request.contextPath}/billing/CA/ON/ViewBillingDigSearch?name=' + f0 + '&search=' + f1, 600, 600, 1);
-                awnd.focus();
-            }
-
-            function referralScriptAttach2(elementName, name2) {
-                var d = elementName;
-                t0 = escape("document.forms[1].elements[\'" + d + "\'].value");
-                t1 = escape("document.forms[1].elements[\'" + name2 + "\'].value");
-                awnd = rs('att', ('${pageContext.request.contextPath}/billing/CA/ON/ViewSearchRefDoc?param=' + t0 + '&param2=' + t1), 600, 600, 1);
-                awnd.focus();
-            }
-
-            function scScriptAttach(nameF) {
-                f0 = document.forms[1].elements[nameF].value;
-                f1 = escape("document.forms[1].elements[\'" + nameF + "\'].value");
-                awnd = rs('att', '${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCodeSearch?name=' + f0 + '&search=&name1=&name2=&nameF=' + f1, 600, 600, 1);
-                awnd.focus();
-            }
-
-            function validateNum(el) {
-                var val = el.value;
-                var tval = "" + val;
-                if (isNaN(val)) {
-                    alert("Item value must be numeric.");
-                    el.select();
-                    el.focus();
-                    return false;
-                }
-                if (val > 999.99) {
-                    alert("Item value must be below $1000");
-                    el.select();
-                    el.focus();
-                    return false;
-                }
-                decLen = tval.indexOf(".");
-                if (decLen != -1 && (tval.length - decLen) > 3) {
-                    alert("Item value has a maximum of 2 decimal places");
-                    el.select();
-                    el.focus();
-                    return false;
-                }
-                return true;
-            }
-
-            function validateAllItems() {
-                if (!validateNum(document.getElementById("billingamount0"))) {
-                    return false;
-                }
-                if (!validateNum(document.getElementById("billingamount1"))) {
-                    return false;
-                }
-                if (!validateNum(document.getElementById("billingamount2"))) {
-                    return false;
-                }
-                if (!validateNum(document.getElementById("billingamount3"))) {
-                    return false;
-                }
-                if (!validateNum(document.getElementById("billingamount4"))) {
-                    return false;
-                }
-                if (!validateNum(document.getElementById("billingamount5"))) {
-                    return false;
-                }
-                return true;
-            }
-
-            function popupPage(vheight, vwidth, varpage) {
-                var page = "" + varpage;
-                windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0";
-                var popup = window.open(page, "billcorrection", windowprops);
-                if (popup != null) {
-                    if (popup.opener == null) {
-                        popup.opener = self;
-                    }
-                    popup.focus();
-                }
-            }
-
-            //-->
-        </script>
+        <carlos:script src="/share/calendar/calendar-setup.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/billing/CA/ON/billingONDisplay.js" defer="defer"/>
     </head>
 
-    <body bgcolor="ivory" text="#000000" topmargin="0" leftmargin="0"
-          rightmargin="0" onLoad="setfocus()">
+    <body bgcolor="ivory" text="#000000" topmargin="0" leftmargin="0" rightmargin="0">
 
     <table width="100%" border="0" class="myYellow">
         <form name="form1" method="post" action="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingONDisplay">
@@ -171,7 +67,7 @@
                 <th width="50%" align="left"><fmt:message key="billing.billingCorrection.msgLastUpdate"/>: <carlos:encode value="${displayModel.updateDate}"/>
                 </th>
                 <th><input type="button" name="submit" value="Exit"
-                           onClick="window.close();"/></th>
+                           data-on-click="close-window"/></th>
             </tr>
         </form>
     </table>
@@ -190,7 +86,11 @@
 
     <form name="serviceform" method="post"
           action=""
-          onsubmit="return validateAllItems()"><input type="hidden"
+          data-start="billing.display"
+          data-on-submit="billing.display.validateAll"
+          data-diag-search-url="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingDigSearch"
+          data-ref-doc-search-url="${pageContext.request.contextPath}/billing/CA/ON/ViewSearchRefDoc"
+          data-code-search-url="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCodeSearch"><input type="hidden"
                                                       name="xml_billing_no" value="<carlos:encode value='${displayModel.billingNo}' context='htmlAttribute'/>"/> <input type="hidden"
                                                                                                          name="update_date"
                                                                                                          value="<carlos:encode value='${displayModel.updateDate}' context='htmlAttribute'/>"/>
@@ -200,8 +100,10 @@
                 <th align="left" colspan="2"><b><fmt:message key="billing.billingCorrection.msgPatientInformation"/></b></th>
             </tr>
             <tr>
-                <td width="54%"><b><fmt:message key="billing.billingCorrection.msgPatientName"/>: <a href="#"
-                                                                             onclick="popupPage(720,860,'${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(displayModel.demoNo)}');return false;">
+                <td width="54%"><b><fmt:message key="billing.billingCorrection.msgPatientName"/>: <a href="${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(displayModel.demoNo)}"
+                                                                             data-on-click="open-window"
+                                                                             data-window="billcorrection"
+                                                                             data-window-size="860x720">
                     <carlos:encode value="${displayModel.demoName}"/>
                 </a> <input type="hidden" name="demo_name"
                             value="<carlos:encode value='${displayModel.demoName}' context='htmlAttribute'/>"> </b></td>
@@ -222,8 +124,8 @@
                                                                             readonly></strong></td>
                 <td><strong><fmt:message key="billing.billingCorrection.msgDoctorNo"/>: <input type="text"
                                                                               name="rdohip" value="<carlos:encode value='${displayModel.RDoctorOhip}' context='htmlAttribute'/>"
-                                                                              size="8" readonly/></strong> <a
-                        href="javascript:referralScriptAttach2('rdohip','rd')">Search</a></td>
+                                                                              size="8" readonly/></strong> <button type="button" class="link-button"
+                        data-on-click="billing.display.searchReferral" data-param="rdohip" data-param2="rd">Search</button></td>
             </tr>
         </table>
 
@@ -357,37 +259,37 @@
             <c:forEach var="row" items="${displayModel.serviceRows}">
                 <tr>
                     <th width="25%"><input type="hidden"
-                                           name="xml_service_code${row.rowIndex}" value="<carlos:encode value='${row.serviceCode}' context='htmlAttribute'/>">
+                                           name="xml_service_code${carlos:forHtmlAttribute(row.rowIndex)}" value="<carlos:encode value='${row.serviceCode}' context='htmlAttribute'/>">
                         <input type="text" style="width: 100%"
-                               name="servicecode${row.rowIndex - 1}" value="<carlos:encode value='${row.serviceCode}' context='htmlAttribute'/>"></th>
-                    <td><a href="#" onClick="scScriptAttach('servicecode${row.rowIndex - 1}')">Search</a></td>
+                               name="servicecode${carlos:forHtmlAttribute(row.rowIndex - 1)}" value="<carlos:encode value='${row.serviceCode}' context='htmlAttribute'/>"></th>
+                    <td><button type="button" class="link-button" data-on-click="billing.display.searchServiceCode" data-field="servicecode${carlos:forHtmlAttribute(row.rowIndex - 1)}">Search</button></td>
                     <th><font size="-1"><carlos:encode value="${row.serviceDesc}"/></font>
                     </th>
-                    <th><input type="hidden" name="xml_billing_unit${row.rowIndex}"
+                    <th><input type="hidden" name="xml_billing_unit${carlos:forHtmlAttribute(row.rowIndex)}"
                                value="<carlos:encode value='${row.billingUnit}' context='htmlAttribute'/>"> <input type="text"
-                                                                style="width: 100%" name="billingunit${row.rowIndex - 1}"
+                                                                style="width: 100%" name="billingunit${carlos:forHtmlAttribute(row.rowIndex - 1)}"
                                                                 value="<carlos:encode value='${row.billingUnit}' context='htmlAttribute'/>" size="5" maxlength="5"></th>
                     <th align="right"><input type="hidden"
-                                             name="xml_billing_amount${row.rowIndex}" value="<carlos:encode value='${row.billAmount}' context='htmlAttribute'/>">
+                                             name="xml_billing_amount${carlos:forHtmlAttribute(row.rowIndex)}" value="<carlos:encode value='${row.billAmount}' context='htmlAttribute'/>">
                         <input type="text" style="width: 100%" size="5" maxlength="6"
-                               id="billingamount${row.rowIndex - 1}" name="billingamount${row.rowIndex - 1}"
-                               value="<carlos:encode value='${row.billAmount}' context='htmlAttribute'/>" onchange="javascript:validateNum(this)"></th>
+                               id="billingamount${carlos:forHtmlAttribute(row.rowIndex - 1)}" name="billingamount${carlos:forHtmlAttribute(row.rowIndex - 1)}"
+                               value="<carlos:encode value='${row.billAmount}' context='htmlAttribute'/>" data-on-change="billing.display.validateNum"></th>
                     <td align="center"><input type="checkbox"
-                                              name="itemStatus${row.rowIndex - 1}" id="itemStatus${row.rowIndex - 1}"
+                                              name="itemStatus${carlos:forHtmlAttribute(row.rowIndex - 1)}" id="itemStatus${carlos:forHtmlAttribute(row.rowIndex - 1)}"
                                               value="S" ${row.settled ? 'checked' : ''}></td>
                 </tr>
             </c:forEach>
             <c:if test="${displayModel.billPresent}">
                 <tr>
                     <td><input type="text" style="width: 100%"
-                               name="servicecode${displayModel.trailingRowIndex - 1}" value=""></td>
-                    <td><a href="#"
-                           onClick="scScriptAttach('servicecode${displayModel.trailingRowIndex - 1}')">Search</a></td>
+                               name="servicecode${carlos:forHtmlAttribute(displayModel.trailingRowIndex - 1)}" value=""></td>
+                    <td><button type="button" class="link-button"
+                           data-on-click="billing.display.searchServiceCode" data-field="servicecode${carlos:forHtmlAttribute(displayModel.trailingRowIndex - 1)}">Search</button></td>
                     <td>&nbsp;</td>
                     <td><input type="text" style="width: 100%"
-                               name="billingunit${displayModel.trailingRowIndex - 1}" value="" size="5" maxlength="5"></td>
+                               name="billingunit${carlos:forHtmlAttribute(displayModel.trailingRowIndex - 1)}" value="" size="5" maxlength="5"></td>
                     <td align="right"><input type="text" style="width: 100%"
-                                             name="billingamount${displayModel.trailingRowIndex - 1}" id="billingamount${displayModel.trailingRowIndex - 1}"
+                                             name="billingamount${carlos:forHtmlAttribute(displayModel.trailingRowIndex - 1)}" id="billingamount${carlos:forHtmlAttribute(displayModel.trailingRowIndex - 1)}"
                                              value="" size="5" maxlength="5"></td>
                 </tr>
             </c:if>
@@ -402,11 +304,11 @@
                                                                      name="xml_diagnostic_detail"
                                                                      value="<carlos:encode value='${displayModel.diagCode}' context='htmlAttribute'/>" size="50"> <input
                         type="hidden"
-                        name="xml_dig_search1"> <a href="javascript:ScriptAttach()"><fmt:message key="billing.billingCorrection.btnDXSearch"/></a></td>
+                        name="xml_dig_search1"> <button type="button" class="link-button" data-on-click="billing.display.searchDx"><fmt:message key="billing.billingCorrection.btnDXSearch"/></button></td>
             </tr>
             <tr>
                 <td colspan="4"><input type="button" name="submit" value="Exit"
-                                       onClick="window.close();"/></td>
+                                       data-on-click="close-window"/></td>
             </tr>
             <tr>
                 <td colspan="4">Billing Notes:<br>
@@ -416,23 +318,5 @@
         </table>
     </form>
     </body>
-    <script type="text/javascript">
-        Calendar.setup({
-            inputField: "xml_appointment_date",
-            ifFormat: "%Y-%m-%d",
-            showsTime: false,
-            button: "xml_appointment_date_cal",
-            singleClick: true,
-            step: 1
-        });
-        Calendar.setup({
-            inputField: "xml_vdate",
-            ifFormat: "%Y-%m-%d",
-            showsTime: false,
-            button: "xml_vdate_cal",
-            singleClick: true,
-            step: 1
-        });
-    </script>
 
 </html>

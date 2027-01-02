@@ -127,7 +127,7 @@ function ownedVisits(s, visits) {
 async function printWindow(rx) {
   const deadline = Date.now() + 60000;
   while (Date.now() < deadline) {
-    const frame = rx.frames().find(f => /\/rx\/viewScript\?/.test(f.url()));
+    const frame = rx.frames().find(f => /\/rx\/viewScript(?:WithStamp)?\?/.test(f.url()));
     if (frame) return frame;
     await rx.waitForTimeout(250);
   }

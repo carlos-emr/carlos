@@ -42,11 +42,10 @@ function unavailableWithFindings(defects,message) {
 /** Test acceptance as opaque storage separately from claims of valid PDF/image content. */
 async function workflow(s) {
   const {sql,patient,marker}=s;
-  const root=process.env.CARLOS_INSTALLED_WEBAPP_DIR||'/usr/share/carlos-emr/webapp/carlos';
-  const xml=fs.readFileSync(path.join(root,'WEB-INF/classes/struts.xml'),'utf8');
-  const limits=[...xml.matchAll(/<constant\s+name="struts\.multipart\.maxSize"\s+value="(\d+)"\s*\/>/g)];
-  h.assert(limits.length===1,'Installed multipart size limit is ambiguous');
-  const limit=Number(limits[0][1]);h.assert(limit>1024*1024&&limit<=64*1024*1024,'Configured upload boundary is outside this bounded fixture budget');
+  const reader=fs.readFileSync(path.join(__dirname,'../src/main/java/io/github/carlos_emr/carlos/app/mvc/upload/MultipartParts.java'),'utf8');
+  const limits=[...reader.matchAll(/\bMAX_BODY_BYTES = ([\d_]+);/g)];
+  h.assert(limits.length===1,'The upload limit of this checkout is ambiguous');
+  const limit=Number(limits[0][1].replaceAll('_',''));h.assert(limit>1024*1024&&limit<=64*1024*1024,'Configured upload boundary is outside this bounded fixture budget');
   const store=pdf.directory('DOCUMENT_DIR','DOCUMENT_DIR','RX_FAX_DOCUMENT_DIR');
   const beforeFiles=captureUploadFiles(store),residue=markDocumentResidue(sql);
   const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'carlos-document-matrix-'));
@@ -160,14 +159,14 @@ async function workflow(s) {
     h.assert(types.length,'eDoc upload offers no document types');chosenType=chosenType||types[0];
     await form.locator('select[name="docType"]').selectOption(chosenType);await form.locator('#docDesc').fill(description);
     await selectFile(form,payload);
-    const [response]=await Promise.all([report.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/documentManager/addEditDocument'),{timeout:120000}),
+    const [response]=await Promise.all([report.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/documentManager/addDocument'),{timeout:120000}),
       ui.clickAndAwaitReload(report,form.locator('input[name="Submit"]'),{timeout:120000})]);
     h.assert(response.status()<400,'Accepted eDoc file was refused with HTTP '+response.status());
     const stored=await verifyStored(payload,item,actor.providerNo,patient);
     record(sql.value(`SELECT COUNT(*) FROM providerLabRouting WHERE lab_type='DOC' AND lab_no=${stored.id}`)==='0',item.key+': eDoc upload unexpectedly routed to a provider');
     // Only PDFs have docNo checkboxes (they select files for PDF combining).
     // Every supported format has its own native display link instead.
-    const opener=report.locator('a[onclick*="ManageDocument"][onclick*="doc_no='+stored.id+'"]');
+    const opener=report.locator('a[onclick*="ManageDocumentDisplay"][onclick*="doc_no='+stored.id+'"]');
     await opener.waitFor({state:'visible'});
     h.assert(await opener.count()===1,'Stored upload has an ambiguous native display/download link');
     await closeOutputs();
@@ -253,12 +252,12 @@ async function workflow(s) {
   form=await openAdd();await form.locator('select[name="docType"]').selectOption(chosenType);await form.locator('#docDesc').fill(description);
   await selectFile(form,payload);
   const countBefore=documents().length,mark=failureMark(s.recorder);
-  const [refused]=await Promise.all([report.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/documentManager/addEditDocument'),{timeout:120000}),
+  const [refused]=await Promise.all([report.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/documentManager/addDocument'),{timeout:120000}),
     ui.clickAndAwaitReload(report,form.locator('input[name="Submit"]'),{timeout:120000})]);
   const actualLength=Number((await refused.request().allHeaders())['content-length']);
   h.assert(actualLength===limit+1,'Oversize multipart boundary was not reached exactly');
   h.assert(refused.status()===413&&/too large|entity|limit/i.test(await report.locator('body').innerText()),'Oversize upload did not truthfully report its transport-envelope refusal');
-  consumeExpectedFailure(s.recorder,mark,{status:413,method:'POST',path:/\/documentManager\/addEditDocument$/});
+  consumeExpectedFailure(s.recorder,mark,{status:413,method:'POST',path:/\/documentManager\/addDocument$/});
   record(documents().length===countBefore&&!fs.readdirSync(store).some(name=>name.endsWith(payload.name)),'Refused oversize upload left a document or partial stored file');
   record(controlState()===controlBefore,'Oversize refusal changed the unrelated control');
   // The shared packaged front door also caps the entire request at this size.
@@ -281,12 +280,12 @@ async function workflow(s) {
     const mark=failureMark(s.recorder),previews=[];
     const observe=response=>{
       const url=new URL(response.url());
-      if(url.origin===new URL(s.config.baseUrl).origin&&url.pathname.endsWith('/documentManager/ManageDocument')
-          &&url.searchParams.get('method')==='viewDocPage'&&url.searchParams.get('doc_no')===stored.id&&url.searchParams.get('curPage')==='1')previews.push(response);
+      if(url.origin===new URL(s.config.baseUrl).origin&&url.pathname.endsWith('/documentManager/ManageDocumentViewPage')
+          &&url.searchParams.get('doc_no')===stored.id&&url.searchParams.get('curPage')==='1')previews.push(response);
     };
     s.context.on('response',observe);
     try {
-      const viewer=await ui.clickOpensPopup(readInbox,row.locator('a[onclick*="reportWindow"]').first(),{context:s.context,recorder:s.recorder,label:'matrix-inbox-output',timeout:30000});
+      const viewer=await ui.clickOpensPopup(readInbox,row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(),{context:s.context,recorder:s.recorder,label:'matrix-inbox-output',timeout:30000});
       h.assert(new URL(viewer.url()).searchParams.get('segmentID')===stored.id,'Inbox opened a different uploaded document');
       const image=viewer.locator(`#docImg_${stored.id}`);
       h.assert(await image.count()===1,'Document matrix needs the native image-preview profile');
@@ -299,7 +298,7 @@ async function workflow(s) {
         // This is an asserted failure to render deliberately malformed opaque
         // bytes, with a visible native fallback and the original still available.
         // It is neither an upload rejection nor content-validation evidence.
-        consumeExpectedFailure(s.recorder,mark,{status:500,method:'GET',path:/\/documentManager\/ManageDocument$/});
+        consumeExpectedFailure(s.recorder,mark,{status:500,method:'GET',path:/\/documentManager\/ManageDocumentViewPage$/});
       } else {
         h.assert(previews[0].status()===200&&await image.evaluate(node=>node.complete&&node.naturalWidth>0&&node.naturalHeight>0),'Valid Inbox PDF preview did not decode');
       }
@@ -313,7 +312,7 @@ async function workflow(s) {
     console.log('  Observed Inbox '+item.key+': native reopen/download and exact stored bytes checked');
   }
   await readInbox.close();
-  const previewErrors=s.recorder.badResponses.filter(entry=>entry.label==='matrix-inbox-output'&&new URL(entry.url).pathname.endsWith('/documentManager/ManageDocument'));
+  const previewErrors=s.recorder.badResponses.filter(entry=>entry.label==='matrix-inbox-output'&&/\/documentManager\/ManageDocument/.test(new URL(entry.url).pathname));
   record(previewErrors.length===0,'Inbox document preview returned HTTP errors: '+previewErrors.map(entry=>entry.status).join(','));
   h.assert(defects.length===0,'Document matrix failures: '+defects.join('; '));
 }

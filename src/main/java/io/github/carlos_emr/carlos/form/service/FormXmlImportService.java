@@ -60,7 +60,7 @@ public class FormXmlImportService {
 
     /** @return generated row ID, or null on an exact duplicate */
     public Long importEntry(InputStream input, String name) throws XmlImportException {
-        var request = JDBCUtil.readImportRequest(input, name);
+        var request = JDBCUtil.readImportRequest(input, name, forms);
         requireImportable(request.target().formName());
         return append(request);
     }
@@ -116,7 +116,7 @@ public class FormXmlImportService {
             var entry = entries.nextElement();
             if (entry.isDirectory()) continue;
             try (InputStream input = archive.getInputStream(entry)) {
-                var request = JDBCUtil.readImportRequest(input, entry.getName());
+                var request = JDBCUtil.readImportRequest(input, entry.getName(), forms);
                 var target = request.target();
                 var time = requireUnambiguousTime(target.timeStamp(), ZoneId.systemDefault());
                 var identity = new JDBCUtil.FormImportTarget(target.formName(),
@@ -131,7 +131,7 @@ public class FormXmlImportService {
             var entry = entries.nextElement();
             if (entry.isDirectory()) continue;
             try (InputStream input = archive.getInputStream(entry)) {
-                append(JDBCUtil.readImportRequest(input, entry.getName()));
+                append(JDBCUtil.readImportRequest(input, entry.getName(), forms));
             }
         }
         return identities.size();

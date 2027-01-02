@@ -119,7 +119,7 @@ patient later visits Community Health Centre B. With the integrator enabled:
 ```
 +-------------------------------------------------------------------+
 |                        Web Layer (JSP/Actions)                     |
-|  EctDisplayAllergy2Action, CaseManagementView2Action, etc.        |
+|  EctDisplayAllergyController, CaseManagementViewController, etc.        |
 |  Check: facility.isIntegratorEnabled()                            |
 +-------------------------------------------------------------------+
         |                                |
@@ -194,7 +194,7 @@ existed between any of these three layers.
 ### Display (Reading Remote Data)
 
 ```
-1. Action class (e.g., EctDisplayAllergy2Action) checks facility.isIntegratorEnabled()
+1. Action class (e.g., EctDisplayAllergyController) checks facility.isIntegratorEnabled()
 2. If enabled, tries CaisiIntegratorManager.getDemographicWs().getLinkedCachedDemographic*()
 3. If server is offline, falls back to IntegratorFallBackManager.getRemote*()
 4. FallBackManager reads XML blobs from RemoteIntegratedDataCopy, unmarshals via JAXB
@@ -721,7 +721,7 @@ by risk level:
 | `managers/DemographicManager.java` (interface) | `getRemoteDemographic()`, `copyRemoteDemographic()` | Public API |
 | `casemgmt/service/CaseManagementManagerImpl.java` | Remote notes, drugs, issues | Case management |
 | `casemgmt/service/impl/DefaultNoteService.java` | Remote note integration | Note display |
-| `casemgmt/web/CaseManagementView2Action.java` | Remote issue/note display | Encounter view |
+| `casemgmt/web/CaseManagementViewController.java` | Remote issue/note display | Encounter view |
 | `casemgmt/web/NoteDisplayIntegrator.java` | Entire class is integrator-only | Note rendering |
 | `prevention/PreventionData.java` | Remote prevention display (10+ imports) | Immunization tracking |
 | `prescript/data/RxPatientData.java` | Remote drug/allergy data | Prescription display |
@@ -730,21 +730,21 @@ by risk level:
 
 | File | Integrator Usage |
 |------|-----------------|
-| `encounter/pageUtil/EctDisplayAllergy2Action.java` | Remote allergy display with fallback |
-| `encounter/pageUtil/EctDisplayRx2Action.java` | Remote medication display with fallback |
-| `encounter/pageUtil/EctDisplayIssues2Action.java` | Remote issue display |
+| `encounter/pageUtil/EctDisplayAllergyController.java` | Remote allergy display with fallback |
+| `encounter/pageUtil/EctDisplayRxController.java` | Remote medication display with fallback |
+| `encounter/pageUtil/EctDisplayIssuesController.java` | Remote issue display |
 | `encounter/pageUtil/EctDisplayIssuesAction.java` | Legacy version of above |
-| `encounter/pageUtil/EctDisplayResolvedIssues2Action.java` | Remote resolved issues |
+| `encounter/pageUtil/EctDisplayResolvedIssuesController.java` | Remote resolved issues |
 | `encounter/pageUtil/EctDisplayResolvedIssuesAction.java` | Legacy version |
-| `encounter/pageUtil/EctDisplayPrevention2Action.java` | Remote prevention data |
+| `encounter/pageUtil/EctDisplayPreventionController.java` | Remote prevention data |
 | `encounter/pageUtil/EctDisplayLabAction2.java` | Remote lab results |
-| `encounter/pageUtil/EctDisplayLabAction22Action.java` | Remote lab results (Struts2) |
-| `encounter/pageUtil/EctDisplayDocs2Action.java` | Remote document display |
-| `encounter/pageUtil/EctDisplayMeasurements2Action.java` | Remote measurements |
+| `encounter/pageUtil/EctDisplayLabController.java` | Remote lab results (Struts2) |
+| `encounter/pageUtil/EctDisplayDocsController.java` | Remote document display |
+| `encounter/pageUtil/EctDisplayMeasurementsController.java` | Remote measurements |
 | `encounter/data/EctFormData.java` | Remote form data |
 | `encounter/oscarMeasurements/bean/EctMeasurementsDataBeanHandler.java` | Remote measurements |
-| `encounter/oscarMeasurements/pageUtil/EctSetupDisplayHistory2Action.java` | Remote history |
-| `encounter/oscarMeasurements/pageUtil/EctSetupHistoryIndex2Action.java` | Remote history |
+| `encounter/oscarMeasurements/pageUtil/EctSetupDisplayHistoryController.java` | Remote history |
+| `encounter/oscarMeasurements/pageUtil/EctSetupHistoryIndexController.java` | Remote history |
 
 #### Lower Risk (Utility/Admin)
 
@@ -754,8 +754,8 @@ by risk level:
 | `managers/IntegratorPushManager.java` | Push operation management |
 | `commn/web/IntegratorPush2Action.java` | Admin push UI |
 | `documentManager/EDocUtil.java` | Remote document utility |
-| `documentManager/actions/ManageDocument2Action.java` | Remote document management |
-| `documentManager/actions/AddEditDocument2Action.java` | ConformanceTestHelper |
+| `documentManager/actions/ManageDocumentController.java` | Remote document management |
+| `documentManager/actions/AddEditDocumentController.java` | ConformanceTestHelper |
 | `web/DemographicSearchHelper.java` | Remote demographic search |
 | `rx/StaticScriptBean.java` | Remote drug display |
 | `prescript/pageUtil/AllergyHelperBean.java` | Remote allergy display |
@@ -764,8 +764,8 @@ by risk level:
 | `form/FrmLabReq10Record.java` | Lab req with facility lookup |
 | `lab/ca/all/web/LabDisplayHelper.java` | Remote lab display |
 | `lab/ca/on/CommonLabResultData.java` | Ontario lab integration |
-| `messenger/pageUtil/ImportDemographic2Action.java` | Import with integrator |
-| `messenger/pageUtil/MsgViewMessage2Action.java` | Message view with integrator |
+| `messenger/pageUtil/ImportDemographicController.java` | Import with integrator |
+| `messenger/pageUtil/MsgViewMessageController.java` | Message view with integrator |
 | `webserv/rest/DemographicService.java` | REST API demographic merge |
 | `webserv/rest/PatientDetailStatusService.java` | Integrator status in REST |
 | `utility/ContextStartupListener.java` | Startup initialization |
@@ -847,7 +847,7 @@ happen to use JSPs in the `/caisicore/` directory:
     <result name="edit">/caisicore/FacilityMessageForm.jsp</result>
 </action>
 
-<action name="issueAdmin" class="...www.IssueAdmin2Action">
+<action name="issueAdmin" class="...www.IssueAdminController">
     <result name="list">/caisicore/issueAdminList.jsp</result>
     <result name="edit">/caisicore/issueAdminForm.jsp</result>
 </action>

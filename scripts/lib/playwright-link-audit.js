@@ -82,7 +82,7 @@ function bodyFingerprint(previous) {
   return current === previous ? null : current;
 }
 
-const ERROR_PAGE_RE = /CARLOS has encountered an unexpected error|HTTP Status 5\d\d|Exception Report|There is no Action mapped|Whitelabel Error Page/i;
+const ERROR_PAGE_RE = /CARLOS has encountered an unexpected error|HTTP Status 5\d\d|Exception Report|Whitelabel Error Page/i;
 
 /** One browser-side identity reader for both cataloguing and pre-click checks. */
 function anchorIdentities(elements) {
@@ -389,6 +389,15 @@ async function revealAuditLink(page, link, timeout) {
     // their own "+", so an unforced hover's actionability re-check is intercepted and never settles.
     if (hover) await control.hover({ timeout, force: true });
     else await control.click({ timeout });
+  }
+  // While a section of the menu slides open or shut its links move, and on a slow machine a click hits the wrong one.
+  if (controls.length) {
+    await link.evaluate(async (anchor, limit) => {
+      const end = Date.now() + limit;
+      while (anchor.ownerDocument.querySelector('.collapsing') && Date.now() < end) {
+        await new Promise(resolve => { setTimeout(resolve, 25); });
+      }
+    }, Math.min(timeout || 5000, 5000));
   }
 }
 

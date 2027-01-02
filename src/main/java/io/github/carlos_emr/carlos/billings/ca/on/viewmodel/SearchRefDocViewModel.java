@@ -28,19 +28,8 @@ import java.util.List;
  * Immutable view model for billing/CA/ON/searchRefDoc.jsp, the
  * referral-doctor search popup invoked from the Ontario billing forms.
  *
- * <p>The legacy JSP scriptlet did all of:</p>
- * <ul>
- *   <li>Direct ProfessionalSpecialistDao lookups by full-name / last-name /
- *       specialty / referral-no</li>
- *   <li>Inline regex extraction of form-index/element-name pairs from the
- *       JS path expressions in request parameters</li>
- *   <li>Per-row choice of typeInData2 vs typeInData3 click handler with
- *       inline SafeEncode.forJavaScriptAttribute composition</li>
- * </ul>
- *
- * <p>All of that now runs in
- * io.github.carlos_emr.carlos.billings.ca.on.web.ViewSearchRefDoc2Action
- * and is exposed to the JSP as request attribute refDocModel.</p>
+ * <p>{@link io.github.carlos_emr.carlos.billings.ca.on.assembler.SearchRefDocViewModelAssembler}
+ * fills it, and the JSP reads it as request attribute refDocModel.</p>
  *
  * <p>Field naming note: the six JS-path slots are stored under generic
  * "fld1..fld6" names (rather than mirroring the inbound query-parameter
@@ -102,14 +91,43 @@ public final class SearchRefDocViewModel {
     public JsPath getFld6() { return fld6; }
     public List<SpecialistEntry> getSpecialists() { return specialists; }
 
-    /** True when the legacy template should render typeInData2 (a two-field update). */
+    /** True when the template should transfer two fields (param and param2). */
     public boolean isShowTypeInData2() {
         return fld1.isPresent() && fld2.isPresent();
     }
 
-    /** True when the legacy template should render the typeInData2 fallback (param2 only). */
+    /** True when the template should transfer only param2. */
     public boolean isShowTypeInData2Param2Only() {
         return !fld1.isPresent() && fld2.isPresent();
+    }
+
+    /**
+     * Client-side transfer configuration serialized via {@code carlos:forJsonAttribute}.
+     *
+     * @param showTypeInData2          boolean {@code true} when transferring both {@code fld1} and {@code fld2}
+     * @param showTypeInData2Param2Only boolean {@code true} when transferring only {@code fld2}
+     * @param fld1                     JsPath legacy {@code param} slot
+     * @param fld2                     JsPath legacy {@code param2} slot
+     * @param fld3                     JsPath legacy {@code toname} slot
+     * @param fld4                     JsPath legacy {@code toaddress1} slot
+     * @param fld5                     JsPath legacy {@code tophone} slot
+     * @param fld6                     JsPath legacy {@code tofax} slot
+     */
+    public record TransferSettings(
+            boolean showTypeInData2,
+            boolean showTypeInData2Param2Only,
+            JsPath fld1,
+            JsPath fld2,
+            JsPath fld3,
+            JsPath fld4,
+            JsPath fld5,
+            JsPath fld6) {
+    }
+
+    /** @return TransferSettings immutable transfer configuration for the page script */
+    public TransferSettings getSettings() {
+        return new TransferSettings(isShowTypeInData2(), isShowTypeInData2Param2Only(),
+                fld1, fld2, fld3, fld4, fld5, fld6);
     }
 
     public static final class Builder {

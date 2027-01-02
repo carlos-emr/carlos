@@ -81,7 +81,7 @@ for (const asset of ['src/main/webapp/WEB-INF/eform-assets/editControl2.js', 'sr
 
 test('the asynchronously loaded toolbar receives the current subject after its input exists', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/eform/eformFloatingToolbar/eform_floating_toolbar.js'), 'utf8');
-  const include = source.slice(source.indexOf('function includeHTML('), source.indexOf('function addNavElement('));
+  const include = source.slice(source.indexOf('function includeHTML('), source.indexOf('function bindToolbarHandlers('));
   const reverse = source.slice(source.indexOf('function moveSubjectReverse('), source.indexOf('function closeToolbar('));
   let request;
   let remote;
@@ -95,7 +95,7 @@ test('the asynchronously loaded toolbar receives the current subject after its i
       createElement: () => ({setAttribute() {}}),
     },
     XMLHttpRequest: function () { request = this; this.open = () => {}; this.send = () => {}; },
-    hideAdminPreviewSaveButton() {}, handleEmailPrivilege() {},
+    bindToolbarHandlers() {}, hideAdminPreviewSaveButton() {}, handleEmailPrivilege() {},
     initializeFaxRecipient() {}, positionToolbarAfterForm() {},
     jQuery: () => ({empty: () => ({append() {}}), length: 0}),
   });

@@ -177,14 +177,14 @@ async function workflow(s) {
     // Template Setting for Public: the popup lists the shared templates, the seeded one among them.
     await frame.locator('select[name="providerid"]').selectOption('Public');
     since = f.mark();
-    const templates = await ui.clickOpensPopup(admin, frame.locator('a[onclick="go()"]'), { context: s.context, label: 'schedule-template', recorder: s.recorder, timeout: 20000 });
+    const templates = await ui.clickOpensPopup(admin, frame.locator('button[data-on-click="schedule.editTemplate"]'), { context: s.context, label: 'schedule-template', recorder: s.recorder, timeout: 20000 });
     await templates.waitForLoadState('networkidle').catch(() => {});
     await inspect(f, 'schedule template setting (Public)', templates, fields, since, { expect: fieldIds(fields, 'schedule template name') });
     await templates.close();
     // Holiday and Template Code Setting are drawn only without site/team access privacy (scheduletemplatesetting.jsp);
     // when this login is not offered them they are noted, not counted.
     for (const [route, surface, expect] of [['HolidaySetting', 'holiday setting', ['holiday name']], ['TemplateCodeSetting', 'schedule template code setting', ['schedule code description']]]) {
-      const link = frame.locator(`a[onclick*="/schedule/${route}"]`).first();
+      const link = frame.locator(`a[href*="/schedule/${route}"]`).first();
       if (!(await link.count())) { f.note(surface, 'not offered to this login (site or team access privacy)'); continue; }
       since = f.mark();
       const popup = await ui.clickOpensPopup(admin, link, { context: s.context, label: surface, recorder: s.recorder, timeout: 20000 });

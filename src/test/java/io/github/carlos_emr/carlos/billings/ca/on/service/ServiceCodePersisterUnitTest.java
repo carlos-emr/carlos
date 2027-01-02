@@ -25,6 +25,8 @@ import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingPercLimit;
+import io.github.carlos_emr.carlos.billings.ca.on.web.PrivateServiceCodeForm;
+import io.github.carlos_emr.carlos.billings.ca.on.web.ServiceCodeForm;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -36,16 +38,17 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -53,13 +56,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/**
- * Behavioral tests for {@link ServiceCodePersister}. Covers the three
- * pre-existing methods plus the new
- * {@link ServiceCodePersister#updateDescriptionByServiceCode(String, String)}
- * extracted from {@code BillingCodeUpdateViewModelAssembler} to keep the
- * Assembler read-only per the layer-naming policy.
- */
+/** Changes of the service codes of the province and of the private codes of the clinic. */
 @DisplayName("ServiceCodePersister")
 @Tag("unit")
 @Tag("billing")
@@ -76,135 +73,142 @@ class ServiceCodePersisterUnitTest {
         persister = new ServiceCodePersister(dao, percLimitDao);
     }
 
+    // --- private codes -------------------------------------------------------
+
+    private static PrivateServiceCodeForm privateCode(String description, String fee, String gstFlag) {
+        return new PrivateServiceCodeForm("X1", "X1", description, fee, "2026-01-15", gstFlag);
+    }
+
     @Test
-    void shouldMergeEachMatchingRow_whenUpdateCodeByName() {
-        BillingService a = new BillingService();
-        BillingService b = new BillingService();
-        when(dao.findByServiceCode("A001A")).thenReturn(List.of(a, b));
+    void shouldChangeEveryRowOfAPrivateCode_whenItIsSaved() {
+        BillingService first = new BillingService();
+        BillingService second = new BillingService();
+        when(dao.findByServiceCode("_X1")).thenReturn(List.of(first, second));
 
-        boolean ret = persister.updateCodeByName("A001A", "Office visit",
-                "33.70", "1.0", "2026-01-01", "true");
+        ServiceCodePersister.PrivateCodeResult result = persister.savePrivateCode(privateCode("FAKE note", "45.00", "1"));
 
-        assertThat(ret).isTrue();
-        verify(dao, times(2)).merge(any(BillingService.class));
-        assertThat(a.getDescription()).isEqualTo("Office visit");
-        assertThat(b.getDescription()).isEqualTo("Office visit");
-        assertThat(a.getValue()).isEqualTo("33.70");
-        assertThat(a.getGstFlag()).isTrue();
+        assertThat(result.alert()).isEqualTo("info");
+        assertThat(result.message()).startsWith("_X1 is updated.");
+        assertThat(result.code()).isEqualTo("X1");
+        assertThat(List.of(first, second)).allSatisfy(row -> {
+            assertThat(row.getDescription()).isEqualTo("FAKE note");
+            assertThat(row.getValue()).isEqualTo("45.00");
+            assertThat(row.getPercentage()).isEqualTo("0.00");
+            assertThat(row.getGstFlag()).isTrue();
+            assertThat(MyDateFormat.getMyStandardDate(row.getBillingserviceDate())).isEqualTo("2026-01-15");
+            verify(dao).merge(same(row));
+        });
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"1", "true", " 1 ", " true "})
-    void shouldStoreTrue_whenEditPostsGstFlagOn(String posted) {
+    void shouldStoreTrue_whenTheFormSendsGst(String gstFlag) {
         BillingService row = new BillingService();
-        row.setGstFlag(Boolean.FALSE);
+        row.setGstFlag(false);
         when(dao.findByServiceCode("_X1")).thenReturn(List.of(row));
 
-        persister.updateCodeByName("_X1", "Desc", "10.00", "0.00", "2026-01-15", posted);
+        persister.savePrivateCode(privateCode("Desc", "10.00", gstFlag));
 
         assertThat(row.getGstFlag()).isTrue();
-        verify(dao).merge(row);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"0", "false", " 0 ", " false "})
-    void shouldStoreFalse_whenEditPostsGstFlagOff(String posted) {
+    void shouldStoreFalse_whenTheFormSendsNoGst(String gstFlag) {
         BillingService row = new BillingService();
-        row.setGstFlag(Boolean.TRUE);
+        row.setGstFlag(true);
         when(dao.findByServiceCode("_X1")).thenReturn(List.of(row));
 
-        persister.updateCodeByName("_X1", "Desc", "10.00", "0.00", "2026-01-15", posted);
+        persister.savePrivateCode(privateCode("Desc", "10.00", gstFlag));
 
         assertThat(row.getGstFlag()).isFalse();
-        verify(dao).merge(row);
     }
 
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"on", "TRUE", "FALSE", "  "})
-    void shouldKeepStoredFlag_whenEditPostsNoUsableGstFlag(String posted) {
+    void shouldKeepStoredFlag_whenTheFormSendsNoUsableGstFlag(String gstFlag) {
         BillingService taxable = new BillingService();
-        taxable.setGstFlag(Boolean.TRUE);
+        taxable.setGstFlag(true);
         BillingService exempt = new BillingService();
-        exempt.setGstFlag(Boolean.FALSE);
+        exempt.setGstFlag(false);
         when(dao.findByServiceCode("_X1")).thenReturn(List.of(taxable, exempt));
 
-        persister.updateCodeByName("_X1", "Desc", "10.00", "0.00", "2026-01-15", posted);
+        persister.savePrivateCode(privateCode("Desc", "10.00", gstFlag));
 
         assertThat(taxable.getGstFlag()).isTrue();
         assertThat(exempt.getGstFlag()).isFalse();
-        assertThat(taxable.getDescription()).isEqualTo("Desc");
-        assertThat(exempt.getDescription()).isEqualTo("Desc");
-        verify(dao).merge(taxable);
-        verify(dao).merge(exempt);
+        assertThat(List.of(taxable, exempt)).extracting(BillingService::getDescription).containsOnly("Desc");
     }
 
     @Test
-    void shouldReturnTrueAndDoNothing_whenUpdateCodeByNameMatchesNoRows() {
-        when(dao.findByServiceCode("Z999Z")).thenReturn(Collections.emptyList());
+    void shouldStoreANewPrivateCode_withTheValuesOfTheForm() {
+        when(dao.persistPrivateCodeIfAbsent(any(BillingService.class))).thenReturn(true);
 
-        boolean ret = persister.updateCodeByName("Z999Z", "n/a", "0", "0", "2026-01-01", "0");
+        ServiceCodePersister.PrivateCodeResult result = persister.addPrivateCode(privateCode("FAKE note", "12.50", "1"));
 
-        assertThat(ret).isTrue();
-        verify(dao, never()).merge(any(BillingService.class));
+        assertThat(result.message()).startsWith("_X1 is added.");
+        ArgumentCaptor<BillingService> added = ArgumentCaptor.forClass(BillingService.class);
+        verify(dao).persistPrivateCodeIfAbsent(added.capture());
+        assertThat(added.getValue().getServiceCode()).isEqualTo("_X1");
+        assertThat(added.getValue().getDescription()).isEqualTo("FAKE note");
+        assertThat(added.getValue().getValue()).isEqualTo("12.50");
+        assertThat(added.getValue().getGstFlag()).isTrue();
+        assertThat(added.getValue().getSliFlag()).isFalse();
     }
 
     @Test
-    void shouldPersistNewCode_whenAddCodeByStr() {
-        ArgumentCaptor<BillingService> captor = ArgumentCaptor.forClass(BillingService.class);
-        // Spy the real entity so addCodeByStr's int unbox of getId() doesn't
-        // NPE — the production flow gets the id from JPA after persist.
-        org.mockito.Mockito.doAnswer(invocation -> {
-            BillingService bs = invocation.getArgument(0);
-            BillingService spy = org.mockito.Mockito.spy(bs);
-            org.mockito.Mockito.doReturn(Integer.valueOf(99)).when(spy).getId();
-            // The captor will see the unspied call from the persister; the
-            // spy is just to short-circuit the subsequent getId() unbox.
-            return null;
-        }).when(dao).persist(any(BillingService.class));
+    void shouldRemoveEveryRowOfAPrivateCode_whenItIsDeleted() {
+        when(dao.findByServiceCode("_X1")).thenReturn(List.of(row(1, "_X1", "2026-01-01"), row(2, "_X1", "2025-01-01")));
 
-        // Hand the persister a starter BillingService via spy so its getId()
-        // returns 99 after persist completes. Easier alternative: wrap the
-        // production call in a try/catch and assert NumberFormat-equivalent.
-        try {
-            persister.addCodeByStr("X001X", "Custom", "12.50", "1.0", "2026-01-01", "1");
-        } catch (NullPointerException npe) {
-            // Expected against unmocked DAO + JPA-assigned id; the persist
-            // captor below still validates the behavior we care about.
-        }
+        ServiceCodePersister.PrivateCodeResult result = persister.deletePrivateCode("X1");
 
-        verify(dao).persist(captor.capture());
-        BillingService persisted = captor.getValue();
-        assertThat(persisted.getServiceCode()).isEqualTo("X001X");
-        assertThat(persisted.getDescription()).isEqualTo("Custom");
-        assertThat(persisted.getValue()).isEqualTo("12.50");
-        assertThat(persisted.getGstFlag()).isTrue();
-        assertThat(persisted.getSliFlag()).isFalse();
-    }
-
-    @Test
-    void shouldRemoveEachMatchingRow_whenDeletePrivateCode() {
-        BillingService a = mock(BillingService.class);
-        BillingService b = mock(BillingService.class);
-        when(a.getId()).thenReturn(1);
-        when(b.getId()).thenReturn(2);
-        when(dao.findByServiceCode("X001X")).thenReturn(List.of(a, b));
-
-        boolean ret = persister.deletePrivateCode("X001X");
-
-        assertThat(ret).isTrue();
+        assertThat(result.alert()).isEqualTo("info");
+        assertThat(result.message()).startsWith("_X1 is deleted.");
+        assertThat(result.code()).isEmpty();
         verify(dao).remove(1);
         verify(dao).remove(2);
     }
 
     @Test
-    void shouldReturnTrue_whenDeletePrivateCodeMatchesNoRows() {
-        when(dao.findByServiceCode("Z999Z")).thenReturn(Collections.emptyList());
+    void shouldSayThatThePrivateCodeIsGone_whenAnotherUserHasDeletedIt() {
+        when(dao.findByServiceCode("_X1")).thenReturn(List.of());
 
-        boolean ret = persister.deletePrivateCode("Z999Z");
-
-        assertThat(ret).isTrue();
+        assertThat(persister.savePrivateCode(privateCode("Desc", "10.00", "0")))
+                .isEqualTo(new ServiceCodePersister.PrivateCodeResult("danger", "_X1 was not found. Nothing was saved.", "X1"));
+        assertThat(persister.deletePrivateCode("X1"))
+                .isEqualTo(new ServiceCodePersister.PrivateCodeResult("danger", "_X1 was not found. Nothing was deleted.", "X1"));
+        verify(dao, never()).merge(any(BillingService.class));
         verify(dao, never()).remove(anyInt());
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "X2")
+    void shouldRefuseAPrivateCode_whenAnotherOneWasSearched(String searchedCode) {
+        var form = new PrivateServiceCodeForm(searchedCode, "X1", "Desc", "10.00", "2026-01-15", "0");
+        var refusal = new ServiceCodePersister.PrivateCodeResult("danger",
+                "You can not save the service code - _X1. Please search the service code first.", "X1");
+
+        assertThat(persister.savePrivateCode(form)).isEqualTo(refusal);
+        assertThat(persister.addPrivateCode(form)).isEqualTo(refusal);
+        verifyNoInteractions(dao);
+    }
+
+    @Test
+    void shouldRefuseARepeatedAddition_withoutChangingTheFirstOne() {
+        var stored = new java.util.concurrent.atomic.AtomicReference<BillingService>();
+        when(dao.persistPrivateCodeIfAbsent(any(BillingService.class)))
+                .thenAnswer(invocation -> stored.compareAndSet(null, invocation.getArgument(0)));
+
+        assertThat(persister.addPrivateCode(privateCode("First description", "31.50", "0")).message()).contains("is added.");
+        var repeated = persister.addPrivateCode(privateCode("Retry description", "99.00", "0"));
+
+        assertThat(repeated.alert()).isEqualTo("danger");
+        assertThat(repeated.message()).contains("search the service code first");
+        assertThat(stored.get().getDescription()).isEqualTo("First description");
+        assertThat(stored.get().getValue()).isEqualTo("31.50");
+        verify(dao, never()).merge(any(BillingService.class));
     }
 
     // --- updateDescriptionByServiceCode --------------------------------------
@@ -220,7 +224,10 @@ class ServiceCodePersisterUnitTest {
         int updated = persister.updateDescriptionByServiceCode("A001A", "New desc");
 
         assertThat(updated).isEqualTo(2);
-        verify(dao, times(2)).merge(any(BillingService.class));
+        InOrder order = inOrder(dao);
+        order.verify(dao).lockForDatedFeeWrite();
+        order.verify(dao).findByServiceCode("A001A");
+        order.verify(dao, times(2)).merge(any(BillingService.class));
         assertThat(a.getDescription()).isEqualTo("New desc");
         assertThat(b.getDescription()).isEqualTo("New desc");
     }
@@ -238,18 +245,17 @@ class ServiceCodePersisterUnitTest {
     @Test
     void shouldUpdateServiceCodeAndPercLimit_whenAddEditSaveEditsExistingCode() {
         BillingService existing = row(17, "A001A", "2026-05-01");
-        when(dao.find(17)).thenReturn(existing);
+        when(dao.find(Integer.valueOf(17))).thenReturn(existing);
         BillingPercLimit limit = new BillingPercLimit();
         when(percLimitDao.findByServiceCodeAndEffectiveDate("A001A", existing.getBillingserviceDate())).thenReturn(limit);
 
-        ServiceCodePersister.AddEditServiceCodeRequest request = new ServiceCodePersister.AddEditServiceCodeRequest(
-                "Save", "editA001A", "A001A", "17", "New description", "12.34", "10",
+        ServiceCodeForm form = new ServiceCodeForm("A001A", "A001A", 17, "New description", "12.34", "10",
                 "2026-05-01", "9999-12-31", true, "-1", "01", "09");
 
-        ServiceCodePersister.AddEditServiceCodeResult result = persister.saveOrAdd(request);
+        ServiceCodePersister.AddEditServiceCodeResult result = persister.saveEntry(form);
 
         assertThat(result.alert()).isEqualTo("success");
-        assertThat(result.action()).isEqualTo("search");
+        assertThat(result.searchedCode()).isNull();
         assertThat(result.prop().getProperty("service_code")).isEqualTo("A001A");
         assertThat(existing.getDescription()).isEqualTo("New description");
         assertThat(existing.getValue()).isEqualTo("12.34");
@@ -262,26 +268,13 @@ class ServiceCodePersisterUnitTest {
     }
 
     @Test
-    void shouldRejectMalformedBillingServiceNo_whenEditingExistingCode() {
-        ServiceCodePersister.AddEditServiceCodeRequest request = new ServiceCodePersister.AddEditServiceCodeRequest(
-                "Save", "editA001A", "A001A", "not-a-number", "New description", "12.34", "10",
-                "2026-05-01", "9999-12-31", true, "-1", "01", "09");
-
-        assertThatThrownBy(() -> persister.saveOrAdd(request))
-                .isInstanceOf(io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException.class)
-                .hasMessageContaining("billingserviceNo");
-        verify(dao, never()).findByServiceCode("A001A");
-    }
-
-    @Test
     void shouldPersistServiceCodeAndPercLimit_whenAddEditSaveAddsNewCode() {
         when(dao.findByServiceCodeAndDate(any(), any())).thenReturn(Collections.emptyList());
 
-        ServiceCodePersister.AddEditServiceCodeRequest request = new ServiceCodePersister.AddEditServiceCodeRequest(
-                "Add Service Code", "addA002A", "A002A", null, "New code", "22.50", "12",
+        ServiceCodeForm form = new ServiceCodeForm("A002A", "A002A", null, "New code", "22.50", "12",
                 "2026-05-01", "9999-12-31", false, "-1", "02", "08");
 
-        ServiceCodePersister.AddEditServiceCodeResult result = persister.saveOrAdd(request);
+        ServiceCodePersister.AddEditServiceCodeResult result = persister.addEntry(form);
 
         assertThat(result.alert()).isEqualTo("success");
         assertThat(result.message()).contains("A002A").contains("added");
@@ -305,15 +298,13 @@ class ServiceCodePersisterUnitTest {
         duplicate.setBillingserviceDate(MyDateFormat.getSysDate("2026-05-01"));
         when(dao.findByServiceCodeAndDate(any(), any())).thenReturn(List.of(duplicate));
 
-        ServiceCodePersister.AddEditServiceCodeRequest request = new ServiceCodePersister.AddEditServiceCodeRequest(
-                "Add Service Code", "addA003A", "A003A", null, "Duplicate", "33.00", "",
+        ServiceCodeForm form = new ServiceCodeForm("A003A", "A003A", null, "Duplicate", "33.00", "",
                 "2026-05-01", "9999-12-31", false, "-1", "", "");
 
-        ServiceCodePersister.AddEditServiceCodeResult result = persister.saveOrAdd(request);
+        ServiceCodePersister.AddEditServiceCodeResult result = persister.addEntry(form);
 
-        assertThat(result.alert()).isEqualTo("error");
-        assertThat(result.action()).isEqualTo("editA003A");
-        assertThat(result.action2()).isEqualTo("addA003A");
+        assertThat(result.alert()).isEqualTo("danger");
+        assertThat(result.searchedCode()).isEqualTo("A003A");
         assertThat(result.message()).contains("entry for this Issue Date");
         assertThat(result.codes()).isEqualTo(Map.of("7", "2026-05-01"));
         verify(dao, never()).persist(any(BillingService.class));
@@ -321,10 +312,8 @@ class ServiceCodePersisterUnitTest {
 
     // --- D6: an edit saves only the chosen row of the submitted code ---------
 
-    private static ServiceCodePersister.AddEditServiceCodeRequest editRequest(String billingserviceNo,
-                                                                              String servicecodeStyle) {
-        return new ServiceCodePersister.AddEditServiceCodeRequest(
-                "Save", "editA001A", "A001A", billingserviceNo, "New description", "12.34", "10",
+    private static ServiceCodeForm changedEntry(Integer entryNo, String servicecodeStyle) {
+        return new ServiceCodeForm("A001A", "A001A", entryNo, "New description", "12.34", "10",
                 "2026-05-01", "9999-12-31", true, servicecodeStyle, "01", "09");
     }
 
@@ -340,14 +329,14 @@ class ServiceCodePersisterUnitTest {
 
     @Test
     void shouldRefuseEdit_whenRowIdBelongsToAnotherCode() {
-        when(dao.find(17)).thenReturn(row(17, "B002B", "2026-01-01"));
+        when(dao.find(Integer.valueOf(17))).thenReturn(row(17, "B002B", "2026-01-01"));
 
         ServiceCodePersister.AddEditServiceCodeResult result =
-                persister.saveOrAdd(editRequest("17", "3,color:red;"));
+                persister.saveEntry(changedEntry(17, "3,color:red;"));
 
-        assertThat(result.alert()).isEqualTo("error");
-        assertThat(result.message()).contains("is not updated");
-        assertThat(result.action()).isEqualTo("search");
+        assertThat(result.alert()).isEqualTo("danger");
+        assertThat(result.message()).isEqualTo("A001A is not updated. Action failed! Try edit it again.");
+        assertThat(result.searchedCode()).isNull();
         assertThat(result.prop().getProperty("displaystyle")).isEqualTo("3");
         verify(dao, never()).merge(any(BillingService.class));
         verifyNoInteractions(percLimitDao);
@@ -357,41 +346,43 @@ class ServiceCodePersisterUnitTest {
     void shouldRefuseEdit_whenTheSelectedFeeBelongsToAnotherProvince() {
         BillingService bc = row(17, "A001A", "2026-05-01");
         bc.setRegion("BC");
-        when(dao.find(17)).thenReturn(bc);
+        when(dao.find(Integer.valueOf(17))).thenReturn(bc);
 
-        var result = persister.saveOrAdd(editRequest("17", "-1,None"));
+        var result = persister.saveEntry(changedEntry(17, "-1,None"));
 
-        assertThat(result.alert()).isEqualTo("error");
-        assertThat(result.action()).isEqualTo("search");
+        assertThat(result.alert()).isEqualTo("danger");
+        assertThat(result.searchedCode()).isNull();
         assertThat(bc.getDescription()).isEqualTo("Old 17");
         verify(dao, never()).merge(any(BillingService.class));
         verifyNoInteractions(percLimitDao);
     }
 
     @ParameterizedTest
-    @CsvSource({"Save, editA002A", "Add Service Code, addA002A"})
-    void shouldRefuseTheWrite_whenTheOperatorChangesTheCodeAfterSearch(String submit, String action) {
-        var request = new ServiceCodePersister.AddEditServiceCodeRequest(submit, action, "A001A", "17",
+    @NullAndEmptySource
+    @ValueSource(strings = "A002A")
+    void shouldRefuseTheWrite_whenAnotherCodeWasSearched(String searchedCode) {
+        var form = new ServiceCodeForm(searchedCode, "A001A", 17,
                 "Typed fee", "25.00", "", "2026-05-01", "9999-12-31", false, "-1", "", "");
 
-        var result = persister.saveOrAdd(request);
-
-        assertThat(result.alert()).isEqualTo("error");
-        assertThat(result.message()).contains("Please search the service code first.");
-        assertThat(result.action()).isEqualTo("search");
-        assertThat(result.prop()).containsEntry("service_code", "A001A");
+        assertThat(List.of(persister.saveEntry(form), persister.addEntry(form))).allSatisfy(result -> {
+            assertThat(result.alert()).isEqualTo("danger");
+            assertThat(result.message())
+                    .isEqualTo("You can not save the service code - A001A. Please search the service code first.");
+            assertThat(result.searchedCode()).isNull();
+            assertThat(result.prop()).containsOnly(Map.entry("service_code", "A001A"));
+        });
         verifyNoInteractions(dao, percLimitDao);
     }
 
     @Test
     void shouldRefuseEdit_whenRowIdDoesNotExist() {
-        when(dao.find(18)).thenReturn(null);
+        when(dao.find(Integer.valueOf(18))).thenReturn(null);
 
         ServiceCodePersister.AddEditServiceCodeResult result =
-                persister.saveOrAdd(editRequest("18", "-1,None"));
+                persister.saveEntry(changedEntry(18, "-1,None"));
 
-        assertThat(result.alert()).isEqualTo("error");
-        assertThat(result.message()).contains("is not updated");
+        assertThat(result.alert()).isEqualTo("danger");
+        assertThat(result.message()).isEqualTo("A001A is not updated. Action failed! Try edit it again.");
         assertThat(result.prop()).doesNotContainKey("displaystyle");
         verify(dao, never()).merge(any(BillingService.class));
         verifyNoInteractions(percLimitDao);
@@ -402,10 +393,10 @@ class ServiceCodePersisterUnitTest {
         when(dao.findByServiceCode("A001A"))
                 .thenReturn(List.of(row(2, "A001A", "2026-01-01"), row(1, "A001A", "2025-01-01")));
 
-        ServiceCodePersister.AddEditServiceCodeResult result = persister.saveOrAdd(editRequest(null, null));
+        ServiceCodePersister.AddEditServiceCodeResult result = persister.saveEntry(changedEntry(null, null));
 
-        assertThat(result.alert()).isEqualTo("error");
-        assertThat(result.message()).contains("is not updated");
+        assertThat(result.alert()).isEqualTo("danger");
+        assertThat(result.message()).isEqualTo("A001A is not updated. Action failed! Try edit it again.");
         assertThat(result.prop()).doesNotContainKey("displaystyle");
         verify(dao, never()).merge(any(BillingService.class));
         verifyNoInteractions(percLimitDao);
@@ -416,7 +407,7 @@ class ServiceCodePersisterUnitTest {
         BillingService only = row(5, "A001A", "2026-01-01");
         when(dao.findByServiceCode("A001A")).thenReturn(List.of(only));
 
-        ServiceCodePersister.AddEditServiceCodeResult result = persister.saveOrAdd(editRequest("", "-1,None"));
+        ServiceCodePersister.AddEditServiceCodeResult result = persister.saveEntry(changedEntry(null, "-1,None"));
 
         assertThat(result.alert()).isEqualTo("success");
         assertThat(only.getDescription()).isEqualTo("New description");
@@ -427,14 +418,14 @@ class ServiceCodePersisterUnitTest {
     @Test
     void shouldPersistPercLimitForRowDate_whenCodeHasLimitsForOtherDatesOnly() {
         BillingService existing = row(17, "A001A", "2026-05-01");
-        when(dao.find(17)).thenReturn(existing);
+        when(dao.find(Integer.valueOf(17))).thenReturn(existing);
         BillingPercLimit otherDate = new BillingPercLimit();
         otherDate.setService_code("A001A");
         otherDate.setEffective_date(MyDateFormat.getSysDate("2025-01-01"));
         when(percLimitDao.findByServiceCode("A001A")).thenReturn(List.of(otherDate));
         when(percLimitDao.findByServiceCodeAndEffectiveDate(any(), any())).thenReturn(null);
 
-        ServiceCodePersister.AddEditServiceCodeResult result = persister.saveOrAdd(editRequest("17", "-1,None"));
+        ServiceCodePersister.AddEditServiceCodeResult result = persister.saveEntry(changedEntry(17, "-1,None"));
 
         assertThat(result.alert()).isEqualTo("success");
         ArgumentCaptor<BillingPercLimit> stored = ArgumentCaptor.forClass(BillingPercLimit.class);
@@ -452,12 +443,11 @@ class ServiceCodePersisterUnitTest {
     void shouldKeepTypedLimits_whenSameDateEntryExists() {
         when(dao.findByServiceCodeAndDate(any(), any())).thenReturn(List.of(row(42, "A003A", "2026-01-01")));
 
-        ServiceCodePersister.AddEditServiceCodeResult result = persister.saveOrAdd(
-                new ServiceCodePersister.AddEditServiceCodeRequest(
-                        "Add Service Code", "addA003A", "A003A", null, "Dup", "", "0.50",
+        ServiceCodePersister.AddEditServiceCodeResult result = persister.addEntry(
+                new ServiceCodeForm("A003A", "A003A", null, "Dup", "", "0.50",
                         "2026-01-01", "9999-12-31", false, "-1", "10.00", "90.00"));
 
-        assertThat(result.alert()).isEqualTo("error");
+        assertThat(result.alert()).isEqualTo("danger");
         assertThat(result.prop().getProperty("percentage")).isEqualTo("0.50");
         assertThat(result.prop().getProperty("min")).isEqualTo("10.00");
         assertThat(result.prop().getProperty("max")).isEqualTo("90.00");
@@ -469,9 +459,8 @@ class ServiceCodePersisterUnitTest {
         BillingService existing = row(42, "A003A", "2026-01-01");
         when(dao.findByServiceCodeAndDate(any(), any())).thenReturn(List.of(existing));
 
-        ServiceCodePersister.AddEditServiceCodeResult result = persister.saveOrAdd(
-                new ServiceCodePersister.AddEditServiceCodeRequest(
-                        "Add Service Code", "addA003A", "A003A", null, "Dup", "33.00", "50",
+        ServiceCodePersister.AddEditServiceCodeResult result = persister.addEntry(
+                new ServiceCodeForm("A003A", "A003A", null, "Dup", "33.00", "50",
                         "2026-01-01", "9999-12-31", false, "-1", "10.00", "90.00"));
 
         verify(percLimitDao, never()).persist(any(BillingPercLimit.class));
@@ -486,7 +475,7 @@ class ServiceCodePersisterUnitTest {
         when(dao.findByServiceCodeAndDate("A001A", MyDateFormat.getSysDate("2026-05-01"))).thenReturn(List.of());
 
         ServiceCodePersister.AddEditServiceCodeResult result =
-                persister.saveOrAdd(percentageRequest("addA001A", null, percentage, min, max));
+                persister.addEntry(percentageFee(null, percentage, min, max));
 
         assertThat(result.alert()).isEqualTo("success");
         ArgumentCaptor<BillingService> fee = ArgumentCaptor.forClass(BillingService.class);
@@ -507,13 +496,13 @@ class ServiceCodePersisterUnitTest {
         olderLimit.setMin("02");
         olderLimit.setMax("08");
         when(dao.findByServiceCodeAndDate("A001A", older.getBillingserviceDate())).thenReturn(List.of(older));
-        when(dao.find(17)).thenReturn(older);
+        when(dao.find(Integer.valueOf(17))).thenReturn(older);
         when(percLimitDao.findByServiceCodeAndEffectiveDate("A001A", older.getBillingserviceDate())).thenReturn(olderLimit);
 
         ServiceCodePersister.AddEditServiceCodeResult rejected =
-                persister.saveOrAdd(percentageRequest("addA001A", null, "1", "5", "9"));
+                persister.addEntry(percentageFee(null, "1", "5", "9"));
 
-        assertThat(rejected.alert()).isEqualTo("error");
+        assertThat(rejected.alert()).isEqualTo("danger");
         assertThat(rejected.codes()).isEqualTo(Map.of("17", "2026-05-01"));
         assertThat(rejected.prop()).containsEntry("percentage", "1")
                 .containsEntry("min", "5").containsEntry("max", "9");
@@ -522,16 +511,16 @@ class ServiceCodePersisterUnitTest {
         verifyNoInteractions(percLimitDao);
         verify(dao, never()).persist(any(BillingService.class));
 
-        ServiceCodePersister.AddEditServiceCodeResult saved = persister.saveOrAdd(percentageRequest(
-                rejected.action(), rejected.prop().getProperty("billingservice_no"), rejected.prop().getProperty("percentage"),
-                rejected.prop().getProperty("min"), rejected.prop().getProperty("max")));
+        assertThat(rejected.searchedCode()).isEqualTo("A001A");
+        assertThat(rejected.prop()).containsEntry("billingservice_no", "17");
+        ServiceCodePersister.AddEditServiceCodeResult saved = persister.saveEntry(percentageFee(17, "1", "5", "9"));
 
         assertThat(saved.alert()).isEqualTo("success");
         assertThat(older.getPercentage()).isEqualTo("1");
         assertThat(olderLimit.getMin()).isEqualTo("5");
         assertThat(olderLimit.getMax()).isEqualTo("9");
         verify(dao).merge(same(older));
-        verify(dao, never()).find(18);
+        verify(dao, never()).find(Integer.valueOf(18));
         verify(dao, never()).merge(same(newer));
         verify(percLimitDao).merge(same(olderLimit));
         verify(percLimitDao, never()).findByServiceCodeAndEffectiveDate("A001A", newer.getBillingserviceDate());
@@ -541,17 +530,16 @@ class ServiceCodePersisterUnitTest {
     void shouldRetainTheSelectedFeeAndTypedValues_whenAnEditCollidesWithAnotherIssueDate() {
         BillingService older = row(17, "A001A", "2026-01-15");
         BillingService newer = row(18, "A001A", "2026-07-15");
-        when(dao.find(17)).thenReturn(older);
+        when(dao.find(Integer.valueOf(17))).thenReturn(older);
         when(dao.findByServiceCodeAndDate("A001A", newer.getBillingserviceDate())).thenReturn(List.of(newer));
 
-        var request = new ServiceCodePersister.AddEditServiceCodeRequest("Save", "editA001A", "A001A", "17",
+        var form = new ServiceCodeForm("A001A", "A001A", 17,
                 "Typed description", "", "3", "2026-07-15", "9999-12-31", true, "7,color:red;", "6", "8");
-        ServiceCodePersister.AddEditServiceCodeResult result = persister.saveOrAdd(request);
+        ServiceCodePersister.AddEditServiceCodeResult result = persister.saveEntry(form);
 
         assertThat(result.alert()).isEqualTo("danger");
         assertThat(result.message()).contains("Choose a different date", "Nothing was saved.");
-        assertThat(result.action()).isEqualTo("editA001A");
-        assertThat(result.action2()).isEqualTo("addA001A");
+        assertThat(result.searchedCode()).isEqualTo("A001A");
         assertThat(result.codes()).containsExactlyEntriesOf(Map.of("17", "2026-01-15"));
         assertThat(result.prop()).containsEntry("billingservice_date", "2026-07-15")
                 .containsEntry("description", "Typed description").containsEntry("percentage", "3")
@@ -567,10 +555,10 @@ class ServiceCodePersisterUnitTest {
     void shouldKeepTheFeeIdAndSaveLimits_whenAnEditChangesToAnUnoccupiedIssueDate() {
         BillingService older = row(17, "A001A", "2026-01-15");
         var requestedDate = MyDateFormat.getSysDate("2026-05-01");
-        when(dao.find(17)).thenReturn(older);
+        when(dao.find(Integer.valueOf(17))).thenReturn(older);
         when(dao.findByServiceCodeAndDate("A001A", requestedDate)).thenReturn(List.of());
 
-        var result = persister.saveOrAdd(percentageRequest("editA001A", "17", "3", "6", "8"));
+        var result = persister.saveEntry(percentageFee(17, "3", "6", "8"));
 
         assertThat(result.alert()).isEqualTo("success");
         assertThat(older.getId()).isEqualTo(17);
@@ -590,11 +578,11 @@ class ServiceCodePersisterUnitTest {
         var legacyLimit = new BillingPercLimit();
         legacyLimit.setMin("5");
         legacyLimit.setMax("9");
-        when(dao.find(17)).thenReturn(older);
+        when(dao.find(Integer.valueOf(17))).thenReturn(older);
         when(dao.findByServiceCodeAndDate("A001A", requestedDate)).thenReturn(List.of());
         when(percLimitDao.findByServiceCodeAndEffectiveDate("A001A", requestedDate)).thenReturn(legacyLimit);
 
-        var result = persister.saveOrAdd(percentageRequest("editA001A", "17", "3", "", ""));
+        var result = persister.saveEntry(percentageFee(17, "3", "", ""));
 
         assertThat(result.alert()).isEqualTo("danger");
         assertThat(result.message()).contains("already has percentage limits", "Nothing was saved.");
@@ -611,10 +599,10 @@ class ServiceCodePersisterUnitTest {
     @ValueSource(strings = {"  "})
     void shouldLeaveLimitsAlone_whenBothLimitsAreOmitted(String omitted) {
         BillingService existing = row(17, "A001A", "2026-05-01");
-        when(dao.find(17)).thenReturn(existing);
+        when(dao.find(Integer.valueOf(17))).thenReturn(existing);
 
         ServiceCodePersister.AddEditServiceCodeResult result =
-                persister.saveOrAdd(percentageRequest("editA001A", "17", "1", omitted, omitted));
+                persister.saveEntry(percentageFee(17, "1", omitted, omitted));
 
         assertThat(result.alert()).isEqualTo("success");
         assertThat(existing.getPercentage()).isEqualTo("1");
@@ -643,13 +631,13 @@ class ServiceCodePersisterUnitTest {
         BillingService existing = row(17, "A001A", "2026-05-01");
         existing.setDescription("Original");
         existing.setPercentage("0.25");
-        when(dao.find(17)).thenReturn(existing);
+        when(dao.find(Integer.valueOf(17))).thenReturn(existing);
 
         ServiceCodePersister.AddEditServiceCodeResult result =
-                persister.saveOrAdd(percentageRequest("editA001A", "17", percentage, min, max));
+                persister.saveEntry(percentageFee(17, percentage, min, max));
 
         assertThat(result.alert()).isEqualTo("danger");
-        assertThat(result.action()).isEqualTo("editA001A");
+        assertThat(result.searchedCode()).isEqualTo("A001A");
         assertThat(result.message()).contains(expectedReason).contains("Nothing was saved.");
         assertThat(result.codes()).isEqualTo(Map.of("17", "2026-05-01"));
         assertThat(result.prop()).containsEntry("billingservice_date", "2026-05-01")
@@ -674,15 +662,14 @@ class ServiceCodePersisterUnitTest {
         when(percLimitDao.findByServiceCodeAndEffectiveDate("A001A", issueDate)).thenReturn(historical);
         String min = typedLimits ? "1" : "";
         String max = typedLimits ? "3" : "";
-        var request = new ServiceCodePersister.AddEditServiceCodeRequest("Add Service Code", "addA001A", "A001A", null,
+        var form = new ServiceCodeForm("A001A", "A001A", null,
                 "Typed description", "", "1", "2026-05-01", "9999-12-31", true, "7,color:red;", min, max);
 
-        var result = persister.saveOrAdd(request);
+        var result = persister.addEntry(form);
 
         assertThat(result.alert()).isEqualTo("danger");
         assertThat(result.message()).contains("already has percentage limits", "Nothing was saved.");
-        assertThat(result.action()).isEqualTo("addA001A");
-        assertThat(result.action2()).isEmpty();
+        assertThat(result.searchedCode()).isEqualTo("A001A");
         assertThat(result.codes()).isEmpty();
         assertThat(result.prop()).containsEntry("service_code", "A001A").containsEntry("description", "Typed description")
                 .containsEntry("billingservice_date", "2026-05-01").containsEntry("percentage", "1")
@@ -697,29 +684,28 @@ class ServiceCodePersisterUnitTest {
     @Test
     void shouldKeepTheAddForm_whenAPartialLimitIsRefused() {
         ServiceCodePersister.AddEditServiceCodeResult result =
-                persister.saveOrAdd(percentageRequest("addA001A", null, "1", "5", null));
+                persister.addEntry(percentageFee(null, "1", "5", null));
 
         assertThat(result.alert()).isEqualTo("danger");
         assertThat(result.message()).contains("both the minimum and maximum").contains("Nothing was saved.");
-        assertThat(result.action()).isEqualTo("addA001A");
+        assertThat(result.searchedCode()).isEqualTo("A001A");
         assertThat(result.codes()).isEmpty();
         assertThat(result.prop()).containsEntry("min", "5");
         verifyNoInteractions(dao, percLimitDao);
     }
 
-    private static ServiceCodePersister.AddEditServiceCodeRequest percentageRequest(String action, String id,
-            String percentage, String min, String max) {
-        return new ServiceCodePersister.AddEditServiceCodeRequest("Save", action, "A001A", id,
+    private static ServiceCodeForm percentageFee(Integer entryNo, String percentage, String min, String max) {
+        return new ServiceCodeForm("A001A", "A001A", entryNo,
                 "Updated percentage fee", "", percentage, "2026-05-01", "9999-12-31", false, "-1", min, max);
     }
 
     @Test
     void shouldRefuseTheMovedStart_whenItFallsAfterTheSubmittedTermination() {
         BillingService march = row(17, "A001A", "2026-03-01");
-        when(dao.find(17)).thenReturn(march);
-        var request = new ServiceCodePersister.AddEditServiceCodeRequest("Save", "editA001A", "A001A", "17",
+        when(dao.find(Integer.valueOf(17))).thenReturn(march);
+        var form = new ServiceCodeForm("A001A", "A001A", 17,
                 "Fee", "25.00", "", "2026-04-01", "2026-03-31", false, "-1", "", "");
-        var result = persister.saveOrAdd(request);
+        var result = persister.saveEntry(form);
         assertThat(result.message()).contains("Termination");
         assertThat(march.getBillingserviceDate()).isEqualTo(MyDateFormat.getSysDate("2026-03-01"));
         verify(dao, never()).merge(any(BillingService.class));
@@ -730,11 +716,11 @@ class ServiceCodePersisterUnitTest {
     void shouldKeepTheDateUnset_whenEditingAnUndatedLegacyFee(String issueDate, String terminationDate) {
         BillingService legacy = row(17, "A001A", "2026-05-01");
         legacy.setBillingserviceDate(null);
-        when(dao.find(17)).thenReturn(legacy);
-        var request = new ServiceCodePersister.AddEditServiceCodeRequest("Save", "editA001A", "A001A", "17",
+        when(dao.find(Integer.valueOf(17))).thenReturn(legacy);
+        var form = new ServiceCodeForm("A001A", "A001A", 17,
                 "Updated legacy fee", "12.34", "", issueDate, terminationDate, false, "-1", "", "");
 
-        var result = persister.saveOrAdd(request);
+        var result = persister.saveEntry(form);
 
         assertThat(result.alert()).isEqualTo("success");
         assertThat(legacy.getBillingserviceDate()).isNull();
@@ -749,11 +735,11 @@ class ServiceCodePersisterUnitTest {
     void shouldRefuseDatedBounds_whenALegacyFeeHasNoIssueDate() {
         BillingService legacy = row(17, "A001A", "2026-05-01");
         legacy.setBillingserviceDate(null);
-        when(dao.find(17)).thenReturn(legacy);
-        var request = new ServiceCodePersister.AddEditServiceCodeRequest("Save", "editA001A", "A001A", "17",
+        when(dao.find(Integer.valueOf(17))).thenReturn(legacy);
+        var form = new ServiceCodeForm("A001A", "A001A", 17,
                 "Updated legacy fee", "", "0.25", "", "9999-12-31", false, "-1", "1.00", "10.00");
 
-        var result = persister.saveOrAdd(request);
+        var result = persister.saveEntry(form);
 
         assertThat(result.alert()).isEqualTo("danger");
         assertThat(result.message()).contains("Enter a valid issued date", "Nothing was saved");
@@ -770,24 +756,22 @@ class ServiceCodePersisterUnitTest {
             "2026-04-30, Termination must be on or after the issue date."
     })
     void shouldRefuseAnAddAndKeepTheEnteredDate_whenTheTerminationIsInvalid(String termination, String message) {
-        var request = new ServiceCodePersister.AddEditServiceCodeRequest("Add Service Code", "addA001A", "A001A",
-                null, "Typed fee", "25.00", "", "2026-05-01", termination, false, "-1", "", "");
+        var form = new ServiceCodeForm("A001A", "A001A", null, "Typed fee", "25.00", "", "2026-05-01", termination, false, "-1", "", "");
 
-        var result = persister.saveOrAdd(request);
+        var result = persister.addEntry(form);
 
         assertThat(result.alert()).isEqualTo("danger");
         assertThat(result.message()).contains(message);
-        assertThat(result.action()).isEqualTo("addA001A");
+        assertThat(result.searchedCode()).isEqualTo("A001A");
         assertThat(result.prop()).containsEntry("termination_date", termination);
         verifyNoInteractions(dao, percLimitDao);
     }
 
     @Test
     void shouldStoreThePercentageFeeMarker_whenTheFlatAmountWasOmitted() {
-        var request = new ServiceCodePersister.AddEditServiceCodeRequest("Add Service Code", "addA001A", "A001A",
-                null, "Percentage premium", null, "0.25", "2026-05-01", "2026-05-01", false, "-1", "", "");
+        var form = new ServiceCodeForm("A001A", "A001A", null, "Percentage premium", null, "0.25", "2026-05-01", "2026-05-01", false, "-1", "", "");
 
-        var result = persister.saveOrAdd(request);
+        var result = persister.addEntry(form);
 
         assertThat(result.alert()).isEqualTo("success");
         var inserted = ArgumentCaptor.forClass(BillingService.class);
@@ -802,11 +786,11 @@ class ServiceCodePersisterUnitTest {
         when(dao.findByServiceCodeAndDate("A001A", MyDateFormat.getSysDate("2026-05-01"))).thenReturn(List.of(
                 row(17, "A001A", "2026-05-01"), row(18, "A001A", "2026-05-01")));
 
-        var result = persister.saveOrAdd(percentageRequest("addA001A", null, "0.25", "1.00", "10.00"));
+        var result = persister.addEntry(percentageFee(null, "0.25", "1.00", "10.00"));
 
-        assertThat(result.alert()).isEqualTo("error");
+        assertThat(result.alert()).isEqualTo("danger");
         assertThat(result.message()).contains("Several fees have this issue date");
-        assertThat(result.action()).isEqualTo("search");
+        assertThat(result.searchedCode()).isNull();
         assertThat(result.codes()).isEmpty();
         assertThat(result.prop()).containsEntry("service_code", "A001A").doesNotContainKey("billingservice_no");
         verify(dao, never()).persist(any(BillingService.class));
@@ -818,75 +802,9 @@ class ServiceCodePersisterUnitTest {
         BillingService bc = row(17, "A001A", "2026-05-01");
         bc.setRegion("BC");
         when(dao.findByServiceCodeAndDate(any(), any())).thenReturn(List.of(bc));
-        var result = persister.saveOrAdd(percentageRequest("addA001A", null, "1", "5", "9"));
+        var result = persister.addEntry(percentageFee(null, "1", "5", "9"));
         assertThat(result.alert()).isEqualTo("success");
         verify(dao).persist(any(BillingService.class));
         assertThat(bc.getDescription()).isEqualTo("Old 17");
-    }
-
-    @Test
-    void shouldUpdatePrivateCodeAndReturnMutationState_whenSavingPrivateCodeEdit() {
-        BillingService existing = new BillingService();
-        when(dao.findByServiceCode("_A001A")).thenReturn(List.of(existing));
-
-        ServiceCodePersister.PrivateCodeMutationRequest request =
-                new ServiceCodePersister.PrivateCodeMutationRequest(
-                        "Save", "edit_A001A", "A001A", "Private consult",
-                        "45.00", "2026-05-01", "true");
-
-        ServiceCodePersister.PrivateCodeMutationResult result = persister.saveOrDeletePrivateCode(request);
-
-        assertThat(result.alert()).isEqualTo("info");
-        assertThat(result.action()).isEqualTo("search");
-        assertThat(result.message()).contains("_A001A").contains("updated");
-        assertThat(result.formFields()).containsEntry("service_code", "_A001A");
-        assertThat(existing.getDescription()).isEqualTo("Private consult");
-        assertThat(existing.getValue()).isEqualTo("45.00");
-        assertThat(existing.getPercentage()).isEqualTo("0.00");
-        assertThat(existing.getGstFlag()).isTrue();
-        verify(dao).merge(same(existing));
-    }
-
-    @Test
-    void shouldDeletePrivateCodeAndReturnMutationState_whenDeletingPrivateCode() {
-        BillingService existing = mock(BillingService.class);
-        when(existing.getId()).thenReturn(77);
-        when(dao.findByServiceCode("_A001A")).thenReturn(List.of(existing));
-
-        ServiceCodePersister.PrivateCodeMutationRequest request =
-                new ServiceCodePersister.PrivateCodeMutationRequest(
-                        "Delete", null, "A001A", null, null, null, null);
-
-        ServiceCodePersister.PrivateCodeMutationResult result = persister.saveOrDeletePrivateCode(request);
-
-        assertThat(result.alert()).isEqualTo("info");
-        assertThat(result.action()).isEqualTo("search");
-        assertThat(result.formFields()).containsEntry("service_code", "_");
-        verify(dao).remove(77);
-    }
-
-    @Test
-    void shouldRefuseRepeatedPrivateCodeAdd_withoutChangingTheFirstSave() {
-        var existing = new java.util.concurrent.atomic.AtomicReference<BillingService>();
-        when(dao.persistPrivateCodeIfAbsent(any(BillingService.class))).thenAnswer(invocation -> {
-            BillingService row = invocation.getArgument(0);
-            if (!existing.compareAndSet(null, row)) return false;
-            row.setBillingserviceNo(99);
-            return true;
-        });
-        var first = new ServiceCodePersister.PrivateCodeMutationRequest(
-                "Save", "add_FAKE", "FAKE", "First description", "31.50", "2026-05-01", "0");
-        var retry = new ServiceCodePersister.PrivateCodeMutationRequest(
-                "Save", "add_FAKE", "FAKE", "Retry description", "99.00", "2026-05-01", "0");
-
-        assertThat(persister.saveOrDeletePrivateCode(first).message()).contains("is added.");
-        var result = persister.saveOrDeletePrivateCode(retry);
-        assertThat(result.alert()).isEqualTo("error");
-        assertThat(result.action()).isEqualTo("search");
-        assertThat(result.message()).contains("search the service code first");
-        assertThat(existing.get().getDescription()).isEqualTo("First description");
-        assertThat(existing.get().getValue()).isEqualTo("31.50");
-        verify(dao, never()).persist(any(BillingService.class));
-        verify(dao, never()).merge(any(BillingService.class));
     }
 }

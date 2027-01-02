@@ -28,144 +28,75 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%--
-    eForm Groups administration: lists the eForm groups and the forms in the selected group, and
-    posts the group changes (add group, delete group, add form to group, remove form from group).
-
-    Reached through the ViewEFormPage2Action gate (route eform/efmmanageformgroups, library write),
-    either as a standalone page or as HTML inserted into the Administration panel. In the panel case
-    (RequestNegotiation.isAjax) the host page already carries jQuery, so it is loaded only for the
-    standalone page.
-
-    Parameters:
-      group_view  - group to show (request parameter, or request attribute from a forward); defaults
-                    to the first group.
-      orderby     - form_subject | form_name | file_name; absent or any other value sorts by date.
-      scheduleNav - when canonical (ScheduleNav), keeps the schedule-navigation shell.
-
-    Every group-changing form is a POST to its action with groupListContextFields, so the actions'
-    redirect back (EFormListRedirect.toGroup) preserves the sort order and navigation shell. The
-    CSRF token reaches these forms, including when they arrive in inserted HTML, through the
-    patched CSRFGuard client (issue #4130).
-
-    @since 2026-08-04
---%>
-<%@page import="java.net.URLEncoder" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.eform.*, java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.eform.EFormUtil" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
 <fmt:setBundle basename="oscarResources"/>
-
-<%
-    if (session.getAttribute("userrole") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-    ArrayList groups = EFormUtil.getEFormGroups();
-    ArrayList<HashMap<String, ? extends Object>> forms = EFormUtil.listEForms(EFormUtil.NAME, EFormUtil.CURRENT);
-    String groupView = request.getParameter("group_view");
-    if (groupView == null) {
-        groupView = (String) request.getAttribute("group_view");
-    }
-    if (groupView == null) {
-        if (groups.size() > 0) {
-            HashMap tmphash = (HashMap) groups.get(0);
-            groupView = (String) tmphash.get("groupName");
-        } else {
-            groupView = "";
-        }
-    }
-
-    String orderByRequest = request.getParameter("orderby");
-    // Anything but the three recognised keys sorts by date: listEForms(..., group, ...) rejects an
-    // unknown sort column with IllegalArgumentException, so an empty default would fail the page.
-    String orderBy = EFormUtil.DATE;
-    if ("form_subject".equals(orderByRequest)) orderBy = EFormUtil.SUBJECT;
-    else if ("form_name".equals(orderByRequest)) orderBy = EFormUtil.NAME;
-    else if ("file_name".equals(orderByRequest)) orderBy = EFormUtil.FILE_NAME;
-    // Carried into every group-changing POST so the redirect back (EFormListRedirect.toGroup)
-    // keeps this sort order and the schedule-navigation shell (issue #4130). Only the
-    // recognised sort keys are echoed.
-    StringBuilder groupListContextFields = new StringBuilder();
-    if ("form_subject".equals(orderByRequest) || "form_name".equals(orderByRequest) || "file_name".equals(orderByRequest)) {
-        groupListContextFields.append("<input type=\"hidden\" name=\"orderby\" value=\"")
-                .append(io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(orderByRequest)).append("\">");
-    }
-    if (io.github.carlos_emr.carlos.utility.ScheduleNav.isActive(request)) {
-        groupListContextFields.append("<input type=\"hidden\" name=\"")
-                .append(io.github.carlos_emr.carlos.utility.ScheduleNav.PARAM).append("\" value=\"")
-                .append(io.github.carlos_emr.carlos.utility.ScheduleNav.ENABLED).append("\">");
-    }
-    // The group and sort links reload this page into the panel; they carry the flag
-    // too, or the next mutator form would render without it.
-    String scheduleNavQuery = io.github.carlos_emr.carlos.utility.ScheduleNav.isActive(request)
-            ? "&scheduleNav=1" : "";
-%>
+<fmt:message key="eform.groups.addGroup" var="addGroupLabel"/>
+<fmt:message key="eform.uploadhtml.btnSubject" var="subjectLabel"/>
+<fmt:message key="eform.uploadhtml.btnFile" var="fileLabel"/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="admin.admin.frmGroups"/></title>
-
-        <style>
-            .contentLink {
-                display: block;
-                width: 100%;
-            }
-
-            #eformSelect {
-                width: 400px;
-                font-size: 18px;
-                padding: 2px;
-            }
-
-        </style>
-
-    <link rel="stylesheet" href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css">
-    <link rel="stylesheet" href="<%=request.getContextPath() %>/css/fontawesome-all.min.css">
-<%
-    // Loaded into the Administration panel this is an AJAX fragment and the shell
-    // already provides jQuery. Rendered standalone -- where every group change now
-    // redirects (issue #4130) -- the page and efmFooter.jspf need their own copy.
-    // Same split as efmformmanager.jsp.
-    if (!io.github.carlos_emr.carlos.utility.RequestNegotiation.isAjax(request)) {
-%>
-        <script type="text/javascript" src="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath()) %>/library/jquery/jquery-3.7.1.min.js"></script>
-        <script type="text/javascript" src="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath()) %>/library/jquery/jquery-compat.js"></script>
-<% } %>
-<%@ include file="eformBootstrapScript.jspf" %>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+        <carlos:stylesheet href="/css/eform/eformManageFormGroups.css"/>
+        <c:if test="${not page.isAjaxFragment()}">
+            <carlos:script src="/library/jquery/jquery-3.7.1.min.js"/>
+            <carlos:script src="/library/jquery/jquery-compat.js"/>
+        </c:if>
+        <%@ include file="eformBootstrapScript.jspf" %>
+        <carlos:script src="/js/carlosPage.js"/>
+        <carlos:script src="/js/eform/eformManageFormGroups.js"/>
     </head>
-
     <body>
+    <div data-start="eform.manageGroups">
     <%@ include file="efmTopNav.jspf" %>
 
     <h3><fmt:message key="admin.admin.frmGroups"/></h3>
     <div class="row">
         <div class="card card-body bg-body-tertiary col-md-6">
 
-            <!--ADD GROUP-->
-            <form action="<%= request.getContextPath() %>/eform/addGroup" method="post" id="addGroupForm"
-                  class="d-flex flex-wrap align-items-center gap-2"><%= groupListContextFields %>
+            <form action="${pageContext.request.contextPath}/eform/addGroup" method="post" id="addGroupForm"
+                  class="d-flex flex-wrap align-items-center gap-2">
+                <c:if test="${page.isHasOrderByKey()}">
+                    <input type="hidden" name="orderby" value="${carlos:forHtmlAttribute(page.orderByKey)}">
+                </c:if>
+                <c:if test="${page.isScheduleNavActive()}">
+                    <input type="hidden" name="scheduleNav" value="1">
+                </c:if>
                 <div>
                     <div class="input-group">
                         <input type="text" name="groupName" class="check"
-                               placeholder="<fmt:message key="eform.groups.addGroup"/>">
+                               data-on-input="eform.validateGroupName"
+                               data-on-change="eform.validateGroupName"
+                               data-on-keyup="eform.validateGroupName"
+                               aria-describedby="groupNameRequired groupNameTooLong" data-max-codepoints="${carlos:forHtmlAttribute(page.groupNameLimit)}"
+                               placeholder="${carlos:forHtmlAttribute(addGroupLabel)}">
                         <input type="submit" name="subm" class="btn btn-primary groupAdd"
-                               value="<fmt:message key="eform.groups.addGroup"/>" disabled>
+                               value="${carlos:forHtmlAttribute(addGroupLabel)}" disabled>
+                    </div>
+                    <div id="groupNameRequired" role="alert" class="text-danger d-none">
+                        <fmt:message key="eform.groups.errors.blankGroupName"/>
+                    </div>
+                    <div id="groupNameTooLong" role="alert" class="text-danger d-none">
+                        <fmt:message key="admin.securityupdate.msgMaximumCharacters" var="maxCharsMsg">
+                            <fmt:param value="${page.groupNameLimit}"/>
+                        </fmt:message>
+                        <carlos:encode value="${maxCharsMsg}"/>
                     </div>
                 </div>
             </form>
 
-
-            <div class="alert alert-danger textExists" style="display:none;">
+            <div class="alert alert-danger textExists d-none">
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                 <strong>Error!</strong> the group name you selected already exists.
             </div>
 
-            <!--GROUP LIST-->
             <table class="table table-sm table-striped" id="groupListTbl">
                 <thead>
                 <tr>
@@ -174,260 +105,138 @@
                     <th>eForms</th>
                 </tr>
                 </thead>
-
                 <tbody>
-                <%
-
-                    String groupName = "";
-
-                    for (int i = 0; i < groups.size(); i++) {
-                        HashMap curhash = (HashMap) groups.get(i);
-                        groupName = curhash.get("groupName").toString();
-
-                        if (groupName.equals(groupView)) {
-                %>
-                <tr class="table-success">
-                            <%}else{%>
-                <tr>
-                    <%}%>
+                <c:forEach items="${page.groups}" var="group">
+                <tr class="${group.isSelected() ? 'table-success' : ''}">
                     <td>
-                        <form method="post" action="<%= request.getContextPath() %>/eforms/delGroup" style="display:inline;"><%= groupListContextFields %>
-                            <input type="hidden" name="group_name" value="<carlos:encode value='<%= groupName %>' context="htmlAttribute"/>"/>
-                            <%-- data-confirm holds markup that efmFooter.jspf renders with .html(): the browser
-                                 decodes the attribute first, so the group name is HTML-encoded and then
-                                 attribute-encoded, or .html() would parse a stored name as markup (#4184). --%>
-                            <a href="javascript:void(0);"
-                               class="btn btn-sm btn-secondary" title="delete this group"
-                               data-confirm="<i class='fa-solid fa-triangle-exclamation fa-lg'></i> Are you sure you would like to delete group: <strong><carlos:encode value='<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(groupName) %>' context="htmlAttribute"/></strong>?"
-><i
-                                    class="fa-solid fa-trash"></i></a>
-                        </form></td>
-                    <td title="<carlos:encode value='<%= groupName %>' context="htmlAttribute"/>"><a
-                            href='<%= request.getContextPath() %>/eform/efmmanageformgroups?orderby=form_name&group_view=<%=URLEncoder.encode(groupName, "UTF-8")%><%= scheduleNavQuery %>'
-                            class="contentLink"><carlos:encode value='<%= groupName %>' context="html"/>
-                    </a></td>
-                    <td><carlos:encode value='<%= (String) curhash.get("count") %>' context="html"/>
+                        <form method="post" action="${pageContext.request.contextPath}/eforms/delGroup" class="eform-inline-form">
+                            <c:if test="${page.isHasOrderByKey()}">
+                                <input type="hidden" name="orderby" value="${carlos:forHtmlAttribute(page.orderByKey)}">
+                            </c:if>
+                            <c:if test="${page.isScheduleNavActive()}">
+                                <input type="hidden" name="scheduleNav" value="1">
+                            </c:if>
+                            <input type="hidden" name="group_name" value="${carlos:forHtmlAttribute(group.groupName)}"/>
+                            <a href="#" class="btn btn-sm btn-secondary" title="delete this group"
+                               data-confirm-icon="warning"
+                               data-confirm-message="Are you sure you would like to delete group: "
+                               data-confirm-subject="${carlos:forHtmlAttribute(group.groupName)}"
+                               data-confirm-suffix="?"><i class="fa-solid fa-trash"></i></a>
+                        </form>
                     </td>
-
+                    <td title="${carlos:forHtmlAttribute(group.groupName)}"><a
+                            href="${pageContext.request.contextPath}/eform/efmmanageformgroups?orderby=form_name&amp;group_view=${carlos:forUriComponent(group.groupName)}${page.isScheduleNavActive() ? '&amp;scheduleNav=1' : ''}"
+                            class="contentLink"><carlos:encode value="${group.groupName}"/></a></td>
+                    <td><carlos:encode value="${group.count}"/></td>
                 </tr>
-
-                <% } %>
+                </c:forEach>
                 </tbody>
             </table>
         </div>
 
-
-        <!--EFORMS IN GROUP-->
-
         <div class="card card-body bg-body-tertiary col-md-6">
-            <h4><fmt:message key="eform.groups.contents"/>: <carlos:encode value='<%= groupView %>' context="html"/>
-            </h4>
+            <h4><fmt:message key="eform.groups.contents"/>: <carlos:encode value="${page.groupView}"/></h4>
 
             <table class="table table-sm table-striped">
                 <thead>
                 <tr>
+                    <th></th>
                     <th>
+                        <a href="${pageContext.request.contextPath}/eform/efmmanageformgroups?orderby=form_name&amp;group_view=${carlos:forUriComponent(page.groupView)}${page.isScheduleNavActive() ? '&amp;scheduleNav=1' : ''}"
+                           class="contentLink"><fmt:message key="eform.uploadhtml.btnFormName"/></a>
                     </th>
-
                     <th>
-                        <a href="<%= request.getContextPath() %>/eform/efmmanageformgroups?orderby=form_name&group_view=<carlos:encode value='<%= groupView %>' context="uriComponent"/><%= scheduleNavQuery %>"
-                           class="contentLink">
-                            <fmt:message key="eform.uploadhtml.btnFormName"/>
-                        </a>
+                        <a href="${pageContext.request.contextPath}/eform/efmmanageformgroups?group_view=${carlos:forUriComponent(page.groupView)}${page.isScheduleNavActive() ? '&amp;scheduleNav=1' : ''}"
+                           class="contentLink"><fmt:message key="eform.uploadhtml.btnDate"/></a>
                     </th>
-
-                    <th>
-                        <a href="<%= request.getContextPath() %>/eform/efmmanageformgroups?group_view=<carlos:encode value='<%= groupView %>' context="uriComponent"/><%= scheduleNavQuery %>"
-                           class="contentLink">
-                            <fmt:message key="eform.uploadhtml.btnDate"/>
-                        </a>
-                    </th>
-
                 </tr>
                 </thead>
-
                 <tbody>
-                <%
-                    if (!groupView.equals("")) {
-                        ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listEFormsForLogin(loggedInInfo, orderBy, EFormUtil.CURRENT, groupView);
-                        if (eForms.size() > 0) {
-                            for (int i = 0; i < eForms.size(); i++) {
-                                HashMap<String, ? extends Object> curForm = eForms.get(i);
-                %>
-                <c:set var="__enc_1"><carlos:encode value='<%= (String) curForm.get("formName") %>' context="html"/></c:set>
-                <c:set var="__enc_2"><carlos:encode value='<%= (String) curForm.get("formSubject") %>' context="html"/></c:set>
-                <c:set var="__enc_3"><carlos:encode value='<%= (String) curForm.get("formFileName") %>' context="html"/></c:set>
-                <tr data-bs-toggle="popover" data-bs-html="true" data-bs-title="<carlos:encode value='${__enc_1}' context="htmlAttribute"/>"
-                    data-bs-content="<strong><fmt:message key="eform.uploadhtml.btnSubject"/>:</strong><br> <carlos:encode value='${__enc_2}' context="htmlAttribute"/> <br> <small><fmt:message key="eform.uploadhtml.btnFile"/>: <carlos:encode value='${__enc_3}' context="htmlAttribute"/></small>"
-                    data-bs-trigger="hover" data-bs-placement="bottom">
-
-                    <td>
-                        <form method="post" action="<%= request.getContextPath() %>/eforms/removeFromGroup" style="display:inline;"><%= groupListContextFields %>
-                            <input type="hidden" name="fid" value="<carlos:encode value='<%= (String) curForm.get("fid") %>' context="htmlAttribute"/>"/>
-                            <input type="hidden" name="groupName" value="<carlos:encode value='<%= groupView %>' context="htmlAttribute"/>"/>
-                            <a href="javascript:void(0);"
-                               title="remove from group" class="btn btn-sm btn-secondary"
-                               data-confirm="<i class='fa-solid fa-triangle-exclamation fa-lg'></i> Are you sure you would like to remove this eform from this group?"
-><i
-                                    class="fa-solid fa-trash"></i></a>
-                        </form>
-                    </td>
-
-                    <td><a href="#"
-                           onclick="newWindow('<%= request.getContextPath() %>/eform/efmshowform_data?fid=<carlos:encode value='<%= (String) curForm.get("fid") %>' context="uriComponent"/>', '<%="FormG" + i%>'); return false;"><carlos:encode value='<%= (String) curForm.get("formName") %>' context="html"/>
-                    </a></td>
-
-                    <td align='center'><carlos:encode value='<%= (String) curForm.get("formDate") %>' context="html"/>
-                    </td>
-
-
-                </tr>
-                <% }
-                } else { %>
-                <tr align="center">
-                    <td colspan="5"><fmt:message key="eform.groups.noFormsInGroup"/></td>
-                </tr>
-                <% }
-                } else {%>
-                <tr align="center">
-                    <td colspan="5"><fmt:message key="eform.groups.noGroupMsg"/></td>
-                </tr>
-                <% } %>
+                <c:choose>
+                    <c:when test="${not page.isHasGroupView()}">
+                        <tr class="text-center">
+                            <td colspan="5"><fmt:message key="eform.groups.noGroupMsg"/></td>
+                        </tr>
+                    </c:when>
+                    <c:when test="${empty page.groupForms}">
+                        <tr class="text-center">
+                            <td colspan="5"><fmt:message key="eform.groups.noFormsInGroup"/></td>
+                        </tr>
+                    </c:when>
+                    <c:otherwise>
+                        <c:forEach items="${page.groupForms}" var="curForm" varStatus="loop">
+                        <tr data-bs-toggle="popover" data-bs-html="true"
+                            data-bs-title="${carlos:forHtmlAttribute(carlos:forHtmlContent(curForm.formName))}"
+                            data-bs-content="&lt;strong&gt;${carlos:forHtmlAttribute(carlos:forHtmlContent(subjectLabel))}:&lt;/strong&gt;&lt;br&gt; ${carlos:forHtmlAttribute(carlos:forHtmlContent(curForm.formSubject))} &lt;br&gt; &lt;small&gt;${carlos:forHtmlAttribute(carlos:forHtmlContent(fileLabel))}: ${carlos:forHtmlAttribute(carlos:forHtmlContent(curForm.formFileName))}&lt;/small&gt;"
+                            data-bs-trigger="hover" data-bs-placement="bottom">
+                            <td>
+                                <form method="post" action="${pageContext.request.contextPath}/eforms/removeFromGroup" class="eform-inline-form">
+                                    <c:if test="${page.isHasOrderByKey()}">
+                                        <input type="hidden" name="orderby" value="${carlos:forHtmlAttribute(page.orderByKey)}">
+                                    </c:if>
+                                    <c:if test="${page.isScheduleNavActive()}">
+                                        <input type="hidden" name="scheduleNav" value="1">
+                                    </c:if>
+                                    <input type="hidden" name="fid" value="${carlos:forHtmlAttribute(curForm.fid)}"/>
+                                    <input type="hidden" name="groupName" value="${carlos:forHtmlAttribute(page.groupView)}"/>
+                                    <a href="#" title="remove from group" class="btn btn-sm btn-secondary"
+                                       data-confirm-icon="warning"
+                                       data-confirm-message="Are you sure you would like to remove this eform from this group?"><i class="fa-solid fa-trash"></i></a>
+                                </form>
+                            </td>
+                            <td><a href="${pageContext.request.contextPath}/eform/efmshowform_data?fid=${carlos:forUriComponent(curForm.fid)}"
+                                   data-on-click="eform.previewGroupForm" data-window="FormG${loop.index}"><carlos:encode value="${curForm.formName}"/></a></td>
+                            <td class="text-center"><carlos:encode value="${curForm.formDate}"/></td>
+                        </tr>
+                        </c:forEach>
+                    </c:otherwise>
+                </c:choose>
                 </tbody>
             </table>
 
             <div class="row">
                 <button type="button" name="addEform-btn" id="addEform-btn" title="add eform to this group"
+                        data-on-click="eform.toggleGroupModal"
                         class="btn btn-primary modalShow float-end">Add eForm
                 </button>
             </div>
         </div>
-        <!--modal-->
-                <% if (!groupView.equals("")) { %>
-        <form action="${pageContext.request.contextPath}/eform/addToGroup" method="post" id="eformToGroupForm"><%= groupListContextFields %>
-        <div id="myModal" class="modal fade" tabindex="-1" aria-labelledby="myModalLabel"
-             aria-hidden="true">
-            <div class="modal-dialog"><div class="modal-content">
-            <div class="modal-header">
-                <h3 id="myModalLabel"><fmt:message key="eform.groups.addToGroup"/> <carlos:encode value='<%= groupView %>' context="html"/>
-                </h3>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+
+        <c:if test="${page.isHasGroupView()}">
+        <form action="${pageContext.request.contextPath}/eform/addToGroup" method="post" id="eformToGroupForm">
+            <c:if test="${page.isHasOrderByKey()}">
+                <input type="hidden" name="orderby" value="${carlos:forHtmlAttribute(page.orderByKey)}">
+            </c:if>
+            <c:if test="${page.isScheduleNavActive()}">
+                <input type="hidden" name="scheduleNav" value="1">
+            </c:if>
+            <div id="myModal" class="modal fade" tabindex="-1" aria-labelledby="myModalLabel" aria-hidden="true">
+                <div class="modal-dialog"><div class="modal-content">
+                    <div class="modal-header">
+                        <h3 id="myModalLabel"><fmt:message key="eform.groups.addToGroup"/> <carlos:encode value="${page.groupView}"/></h3>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="eform-modal-center">
+                            <select name="fid" id="eformSelect">
+                                <c:forEach items="${page.allForms}" var="curhash">
+                                    <option value="${carlos:forHtmlAttribute(curhash.fid)}"><carlos:encode value="${curhash.formName}"/> | <carlos:encode value="${curhash.formDate}"/></option>
+                                </c:forEach>
+                            </select>
+                            <input type="hidden" name="groupName" value="${carlos:forHtmlAttribute(page.groupView)}">
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn btn-secondary" data-bs-dismiss="modal" aria-hidden="true">Cancel</button>
+                        <input type="submit" name="subm" id="eformToGroup-btn" class="btn btn-primary" value="Add eForm to Group">
+                    </div>
+                </div></div>
             </div>
-            <div class="modal-body">
-
-                <div style="text-align:center">
-
-                    <select name="fid" id="eformSelect">
-                        <%
-                            for (int i = 0; i < forms.size(); i++) {
-                                HashMap<String, ? extends Object> curhash = forms.get(i);
-                        %>
-                        <option
-                                value="<carlos:encode value='<%= (String) curhash.get("fid") %>' context="htmlAttribute"/>"><carlos:encode value='<%= (String) curhash.get("formName") %>' context="html"/> | <carlos:encode value='<%= (String) curhash.get("formDate") %>' context="html"/>
-                        </option>
-                        <% } %>
-                    </select>
-
-
-                    <input type="hidden" name="groupName" value="<carlos:encode value='<%= groupView %>' context="htmlAttribute"/>">
-
-                </div>
-
-
-            </div>
-            <div class="modal-footer">
-                <button class="btn btn-secondary" data-bs-dismiss="modal" aria-hidden="true">Cancel</button>
-
-                <input type="submit" name="subm" id="eformToGroup-btn" class="btn btn-primary"
-                       value="Add eForm to Group">
-            </div>
-        </div></div></div>
         </form>
-                <% } %>
+        </c:if>
 
-            <%@ include file="efmFooter.jspf" %>
-
-        <script>
-            // newWindow lives on the Administration shell too. Standalone (the
-            // redirect after a group POST, #4130) the form links and the eForm
-            // Generator link would throw without it, so define it only when absent,
-            // with the popup settings efmformmanager.jsp uses.
-            if (typeof window.newWindow !== 'function') {
-                window.newWindow = function (url, id) {
-                    window.open(url, id, 'toolbar=no,location=no,status=yes,menubar=no,scrollbars=yes,resizable=yes,width=900,height=600,left=200,top=0');
-                };
-            }
-
-            // registerFormSubmit lives on the Administration shell. This page is
-            // also reached standalone: delGroup / removeFromGroup now redirect here
-            // after a POST (#4130), and the unguarded call threw a ReferenceError.
-            if (typeof registerFormSubmit === 'function') {
-                registerFormSubmit('addGroupForm', 'dynamic-content');
-                registerFormSubmit('eformToGroupForm', 'dynamic-content');
-            }
-
-
-            // Guarded like efmFooter.jspf: if jQuery could not be loaded the page
-            // degrades to its plain forms instead of stopping at a ReferenceError.
-            if (window.jQuery) {
-            $(function () {
-                document.querySelectorAll('[data-bs-toggle="popover"]').forEach(function(el) { new bootstrap.Popover(el); });
-            });
-
-            $(document).ready(function () {
-
-                $("#eformToGroupForm").submit(function () {
-                    bootstrap.Modal.getOrCreateInstance(document.getElementById('myModal')).hide();
-                });
-
-                $(".modalShow").click(function () {
-                    bootstrap.Modal.getOrCreateInstance(document.getElementById('myModal')).toggle();
-                });
-
-                $(".check").change(validate).keyup(validate);
-
-                // The Administration shell answers a failed "Add group" request and fires this; the name
-                // may have changed while the request was out, so the button follows it again (#5842).
-                $("#addGroupForm").on("carlos:admin-request-failed", function () {
-                    $(this).find(".check").each(validate);
-                });
-
-            });
-            }
-
-            function validate() {
-                var v = $(this).val();
-                var id = $(this).attr("id");
-
-                var inputCheck = checkRow(v);
-
-                if (v != "" && inputCheck == "") {
-                    $('.groupAdd').removeAttr("disabled");
-                    $('.groupAdd').addClass("btn-success");
-                    $('.textExists').hide();
-                } else if (inputCheck == "exists") {
-                    $('.groupAdd').attr("disabled", "disabled");
-                    $('.groupAdd').removeClass("btn-success");
-                    $('.textExists').show();
-                } else {
-                    $('.groupAdd').attr("disabled", "disabled");
-                    $('.groupAdd').removeClass("btn-success");
-                    $('.textExists').hide();
-                }
-            }
-
-            function checkRow(textInput) {
-                var result = "";
-                $('#groupListTbl tbody').find('tr').each(function () {
-
-                    if ($('td:eq(1)', $(this)).attr("title") === textInput) {
-                        result = "exists";
-                        return false;
-                    }
-                });
-
-                return result
-            }
-        </script>
+        <%@ include file="efmFooter.jspf" %>
+    </div>
+    </div>
     </body>
 </html>

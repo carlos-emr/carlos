@@ -75,6 +75,9 @@ public class ProviderManager2 {
     @Autowired
 	private SecurityInfoManager securityInfoManager;
 
+    @Autowired
+    private PhoneOriginalDao phoneOriginalDao;
+
     public List<Provider> getProviders(LoggedInInfo loggedInInfo, Boolean active) {
         List<Provider> results = null;
 
@@ -490,8 +493,7 @@ public class ProviderManager2 {
             else propertyDao.merge(row);
             input.archive(originals, row.getId(), row.getValue() == null ? null : row.valueAsNumber().stored(), false);
         }
-        if (!originals.isEmpty()) io.github.carlos_emr.carlos.utility.SpringUtils.getBean(PhoneOriginalDao.class)
-                .save(originals, first.getId().toString());
+        if (!originals.isEmpty()) phoneOriginalDao.save(originals, first.getId().toString());
     }
 
     private Property getMappedOrNewProperty(Map<String, Property> map, String key, String providerNo) {
@@ -812,6 +814,7 @@ public class ProviderManager2 {
 		return propertyDao.isActiveBooleanProperty(Property.PROPERTY_KEY.hl7_allow_others_file_for_you, providerNo);
 	}
 
+	@Transactional
 	public boolean updateHl7OfferFileForOthers(LoggedInInfo loggedInInfo, String providerNo, String value) {
 		if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.WRITE, null)) {
 			throw new RuntimeException("missing required security object _lab");
@@ -834,6 +837,7 @@ public class ProviderManager2 {
 		return propertyDao.isActiveBooleanProperty(Property.PROPERTY_KEY.hl7_offer_file_for_others, providerNo);
 	}
 
+	@Transactional
 	public boolean updateHl7AllowOthersFileForYou(LoggedInInfo loggedInInfo, String providerNo, String value) {
 		if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.WRITE, null)) {
 			throw new RuntimeException("missing required security object _lab");

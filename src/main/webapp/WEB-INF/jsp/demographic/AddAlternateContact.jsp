@@ -27,185 +27,116 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_demographic" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_demographic");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="io.github.carlos_emr.carlos.utility.PatientRecordAccess" %>
-<%@page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
-<%@page import="io.github.carlos_emr.carlos.demographic.data.*,java.util.*" %>
-<%@page import="io.github.carlos_emr.CarlosProperties" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.CtlRelationshipsDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.CtlRelationships" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
-<%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicRelationship" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-
+<%--
+    Adds and lists demographic relationships for an authorized patient.
+    Model attribute: page (AddAlternateContactViewModel).
+    Access control: DemographicRelationshipController enforces _demographic write access.
+    @since 2027-01-01
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%
-    String creatorDemo = (String) request.getAttribute("demo");
-    CtlRelationshipsDao ctlRelationshipsDao = SpringUtils.getBean(CtlRelationshipsDao.class);
-%>
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
-<html>
-    <head>
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="Search" var="searchLabel"/>
+<fmt:message key="demographic.addAlternateContact.addRelationship" var="addRelationshipLabel"/>
+<fmt:message key="demographic.addAlternateContact.deleteConfirm" var="deleteConfirmMsg"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
+<head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title><fmt:message key="demographic.demographiceditdemographic.msgAddRelation"/></title>
-        <!--I18n-->
-        <link rel="stylesheet" type="text/css"
-              href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css"/>
-
-
-        <script type="text/javascript">
-
-            //if (document.all || document.layers)  window.resizeTo(790,580);
-            function newWindow(file, window) {
-                msgWindow = open(file, window, 'scrollbars=yes,width=760,height=520,screenX=0,screenY=0,top=0,left=10');
-                if (msgWindow.opener == null) msgWindow.opener = self;
-            }
-
-        </script>
-
-
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-    </head>
-
-    <body class="BodyStyle">
-
-    <table class="MainTable" id="scrollNumber1">
-        <tr class="MainTableTopRow">
-            <td class="MainTableTopRowLeftColumn"><fmt:message key="demographic.demographiceditdemographic.msgAddRelation"/></td>
-            <td class="MainTableTopRowRightColumn">
-                <table class="TopStatusBar">
-                    <tr>
-                        <td><% if (creatorDemo != null) { %><oscar:nameage demographicNo="<%=creatorDemo%>"/><% } %></td>
-                        <td>&nbsp;</td>
-                        <td style="text-align: right"><a
-                                href="<%=request.getContextPath()%>/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
-                                href="<%=request.getContextPath()%>/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
-                    </tr>
-                </table>
-            </td>
-        </tr>
-        <tr>
-            <td class="MainTableLeftColumn" valign="top">&nbsp;
-            </td>
-            <td valign="top" class="MainTableRightColumn">
-
-                <form id="ADDAPPT" method="post"
-                      action="<%= request.getContextPath() %>/demographic/DemographicSearch">
-                    <div><fmt:message key="demographic.addAlternateContact.name"/> <input type="text" name="keyword" size="25" value=""/>
-
-                        <input type="submit" name="Submit" value="<fmt:message key='Search'/>"/> <input
-                                type="hidden" name="orderby" value="last_name"/>
-
-                        <%
-                            String searchMode = request.getParameter("search_mode");
-                            if (searchMode == null || searchMode.isEmpty()) {
-                                searchMode = CarlosProperties.getInstance().getProperty("default_search_mode", "search_name");
-                            }
-                        %>
-                        <input
-                                type="hidden" name="search_mode" value="<carlos:encode value='<%= searchMode %>' context="htmlAttribute"/>"/> <input
-                                type="hidden" name="originalpage"
-                                value="<%= request.getContextPath() %>/demographic/AddRelation"/> <input
-                                type="hidden" name="limit1" value="0"/> <input type="hidden"
-                                                                               name="limit2" value="5"/> <input
-                                type="hidden" name="displaymode"
-                                value="Search "/> <input type="hidden" name="appointment_date"
-                                                         value="2002-10-01"/> <input type="hidden" name="status"
-                                                                                     value="t"/>
-                        <input type="hidden" name="start_time" value="10:45"
-                               onchange="checkTimeTypeIn(this)"/> <input type="hidden" name="type"
-                                                                         value=""/> <input type="hidden" name="duration"
-                                                                                           value="15"/> <input
-                                type="hidden" name="end_time" value="10:59"
-                                onchange="checkTimeTypeIn(this)"/> <input type="hidden"
-                                                                          name="demographic_no" value=""/> <input
-                                type="hidden"
-                                name="location" tabindex="4" value=""/> <input type="hidden"
-                                                                               name="resources" tabindex="5" value=""/>
-                        <input type="hidden"
-                               name="user_id" value="oscardoc, doctor"/> <input type="hidden"
-                                                                                name="dboperation"
-                                                                                value="search_demorecord"/> <input
-                                type="hidden"
-                                name="createdatetime" value="2002-10-1 17:53:50"/> <input
-                                type="hidden" name="provider_no" value="115"/> <input type="hidden"
-                                                                                      name="creator"
-                                                                                      value="oscardoc, doctor"/> <input
-                                type="hidden"
-                                name="remarks" value="<carlos:encode value='<%= creatorDemo %>' context="htmlAttribute"/>"/></div>
-                </form>
-
-                <%
-                    String demoNo = request.getParameter("demographic_no");
-                    String name = request.getParameter("name");
-                    if (demoNo != null && creatorDemo != null) {
-                %> <form action="${pageContext.request.contextPath}/demographic/AddRelation" method="post">
-                <input type="hidden" name="origDemo" value="<carlos:encode value='<%= creatorDemo %>' context="htmlAttribute"/>"/>
-                <input type="hidden" name="linkingDemo" value="<carlos:encode value='<%= demoNo %>' context="htmlAttribute"/>"/>
-
-
-                <div class="prevention">
-			<fieldset><legend><fmt:message key="demographic.addAlternateContact.relation"/></legend>
-				<label for="name"><fmt:message key="demographic.addAlternateContact.name"/>:</label>
-					<span id="name"><carlos:encode value='<%= name %>' context="html"/></>
-                            <br/>
-
-			<label for="relation"><fmt:message key="demographic.addAlternateContact.relationship"/>:</label>
-				<select name="relation" id="relation">
-
-                                <%
-                                    List<CtlRelationships> results = ctlRelationshipsDao.findAllActive();
-                                    for (CtlRelationships t : results) {
-                                %>
-						<option value="<%=t.getValue() %>"><carlos:encode value='<%= t.getLabel() %>' context="html"/></option>
-                                <%
-                                    }
-                                %>
-			</select>
-				<input type="checkbox" name="sdm" id="sdm" value="yes">
-				<label for="sdm"><fmt:message key="demographic.addAlternateContact.substituteDecisionMaker"/></label>
-				<input type="checkbox" name="emergContact" id="emergContact" value="yes" />
-				<label for="emergContact"><fmt:message key="demographic.addAlternateContact.emergencyContact"/></label> <br />
-
-                            <label for="notes"><fmt:message key="demographic.addAlternateContact.notes"/>:</label><br>
-			<textarea cols="20" rows="3" name="notes" id="notes"></textarea>
-				<input type="submit" value="<fmt:message key='demographic.addAlternateContact.addRelationship'/>" />
-			</fieldset>
+    <title><fmt:message key="demographic.demographiceditdemographic.msgAddRelation"/></title>
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:stylesheet href="/share/css/OscarStandardLayout.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+</head>
+<body class="BodyStyle">
+<table class="MainTable" id="scrollNumber1">
+    <tr class="MainTableTopRow">
+        <td class="MainTableTopRowLeftColumn"><fmt:message key="demographic.demographiceditdemographic.msgAddRelation"/></td>
+        <td class="MainTableTopRowRightColumn">
+            <table class="TopStatusBar">
+                <tr>
+                    <td><carlos:encode value="${page.creatorNameAge}"/></td>
+                    <td>&nbsp;</td>
+                    <td class="align-right">
+                        <a href="${pageContext.request.contextPath}/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> |
+                        <a href="${pageContext.request.contextPath}/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a>
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+    <tr>
+        <td class="MainTableLeftColumn valign-top">&nbsp;</td>
+        <td class="MainTableRightColumn valign-top">
+            <form id="ADDAPPT" method="post"
+                  action="${pageContext.request.contextPath}/demographic/DemographicSearchChoosePatient">
+                <div>
+                    <fmt:message key="demographic.addAlternateContact.name"/>
+                    <input type="text" name="keyword" size="25" value=""/>
+                    <input type="submit" name="Submit" value="${carlos:forHtmlAttribute(searchLabel)}"/>
+                    <input type="hidden" name="orderby" value="last_name"/>
+                    <input type="hidden" name="search_mode" value="${carlos:forHtmlAttribute(page.searchMode)}"/>
+                    <input type="hidden" name="originalpage" value="${pageContext.request.contextPath}/demographic/AddRelation"/>
+                    <input type="hidden" name="limit1" value="0"/>
+                    <input type="hidden" name="limit2" value="5"/>
+                    <input type="hidden" name="appointment_date" value="2002-10-01"/>
+                    <input type="hidden" name="status" value="t"/>
+                    <input type="hidden" name="start_time" value="10:45"/>
+                    <input type="hidden" name="type" value=""/>
+                    <input type="hidden" name="duration" value="15"/>
+                    <input type="hidden" name="end_time" value="10:59"/>
+                    <input type="hidden" name="demographic_no" value=""/>
+                    <input type="hidden" name="location" tabindex="4" value=""/>
+                    <input type="hidden" name="resources" tabindex="5" value=""/>
+                    <input type="hidden" name="user_id" value="oscardoc, doctor"/>
+                    <input type="hidden" name="createdatetime" value="2002-10-1 17:53:50"/>
+                    <input type="hidden" name="provider_no" value="115"/>
+                    <input type="hidden" name="creator" value="oscardoc, doctor"/>
+                    <input type="hidden" name="remarks" value="${carlos:forHtmlAttribute(page.creatorDemo)}"/>
                 </div>
-            </form> <%}%>
+            </form>
 
-                <div class="tablelisting">
-                    <table>
-                        <%
-                            List<Map<String, String>> list = creatorDemo == null ? List.of()
-                                    : new DemographicRelationship().getDemographicRelationships(creatorDemo);
-                            if (!list.isEmpty()) {
-                        %>
+            <c:if test="${not empty page.linkingDemo and not empty page.creatorDemo}">
+                <form action="${pageContext.request.contextPath}/demographic/AddRelationSave" method="post">
+                    <input type="hidden" name="origDemo" value="${carlos:forHtmlAttribute(page.creatorDemo)}"/>
+                    <input type="hidden" name="linkingDemo" value="${carlos:forHtmlAttribute(page.linkingDemo)}"/>
+                    <div class="prevention">
+                        <fieldset>
+                            <legend><fmt:message key="demographic.addAlternateContact.relation"/></legend>
+                            <label for="name"><fmt:message key="demographic.addAlternateContact.name"/>:</label>
+                            <span id="name"><carlos:encode value="${page.linkingName}"/></span>
+                            <br/>
+                            <label for="relation"><fmt:message key="demographic.addAlternateContact.relationship"/>:</label>
+                            <select name="relation" id="relation">
+                                <c:forEach items="${page.relationshipOptions}" var="option">
+                                    <option value="${carlos:forHtmlAttribute(option.value)}"><carlos:encode value="${option.label}"/></option>
+                                </c:forEach>
+                            </select>
+                            <input type="checkbox" name="sdm" id="sdm" value="yes"/>
+                            <label for="sdm"><fmt:message key="demographic.addAlternateContact.substituteDecisionMaker"/></label>
+                            <input type="checkbox" name="emergContact" id="emergContact" value="yes"/>
+                            <label for="emergContact"><fmt:message key="demographic.addAlternateContact.emergencyContact"/></label>
+                            <br/>
+                            <label for="notes"><fmt:message key="demographic.addAlternateContact.notes"/>:</label><br/>
+                            <textarea cols="20" rows="3" name="notes" id="notes"></textarea>
+                            <input type="submit" value="${carlos:forHtmlAttribute(addRelationshipLabel)}"/>
+                        </fieldset>
+                    </div>
+                </form>
+            </c:if>
+
+            <div class="tablelisting">
+                <table>
+                    <c:if test="${not empty page.relationships}">
                         <tr>
                             <th>Name</th>
                             <th>Relation</th>
@@ -213,58 +144,34 @@
                             <th>Notes</th>
                             <th>&nbsp;</th>
                         </tr>
-
-                        <% }
-                            LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
-                            SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
-                            DemographicData dd = new DemographicData();
-                            for (Map<String, String> h : list) {
-                                String relatedDemo = PatientRecordAccess.canonicalizePositiveDemographicNo(h.get("demographic_no"));
-                                if (relatedDemo == null) continue;
-                                Demographic demographic;
-                                try {
-                                    PatientRecordAccess.require(security, login, relatedDemo, "_demographic", "r");
-                                    demographic = dd.getDemographic(login, relatedDemo);
-                                } catch (SecurityException denied) {
-                                    continue;
-                                }
-                                if (demographic == null) continue;
-                        %>
+                    </c:if>
+                    <c:forEach items="${page.relationships}" var="row">
                         <tr>
-				<td><carlos:encode value='<%= demographic.getLastName() +", "+demographic.getFirstName() %>' context="html"/></td>
-				<td><carlos:encode value='<%= h.get("relation") %>' context="html"/></td>
-				<td><carlos:encode value='<%= returnYesIf1(h.get("sub_decision_maker")) %>' context="html"/></td>
-				<td><carlos:encode value='<%= h.get("notes") %>' context="html"/></td>
-				<td>
-					<form method="post" action="<%=request.getContextPath()%>/demographic/DeleteRelation" style="display:inline;">
-						<input type="hidden" name="id" value="<%=h.get("id")%>"/>
-						<input type="hidden" name="origDemo" value="<carlos:encode value='<%= creatorDemo %>' context="htmlAttribute"/>"/>
-						<a href="javascript:void(0);" onclick="if(confirm('<fmt:message key='demographic.addAlternateContact.deleteConfirm'/>')){this.closest('form').submit();}"><fmt:message key='global.btnDelete'/></a>
-					</form>
-				</td>
+                            <td><carlos:encode value="${row.name}"/></td>
+                            <td><carlos:encode value="${row.relation}"/></td>
+                            <td><carlos:encode value="${row.sdm}"/></td>
+                            <td><carlos:encode value="${row.notes}"/></td>
+                            <td>
+                                <form method="post" action="${pageContext.request.contextPath}/demographic/DeleteRelation" style="display:inline;">
+                                    <input type="hidden" name="id" value="${carlos:forHtmlAttribute(row.id)}"/>
+                                    <input type="hidden" name="origDemo" value="${carlos:forHtmlAttribute(page.creatorDemo)}"/>
+                                    <button type="submit" class="link-button"
+                                            data-on-click="confirm-click"
+                                            data-confirm="${carlos:forHtmlAttribute(deleteConfirmMsg)}">
+                                        <fmt:message key="global.btnDelete"/>
+                                    </button>
+                                </form>
+                            </td>
                         </tr>
-                        <%}%>
-                    </table>
-                </div>
-            </td>
-        </tr>
-        <tr>
-            <td class="MainTableBottomRowLeftColumn">&nbsp;</td>
-            <td class="MainTableBottomRowRightColumn" valign="top">&nbsp;</td>
-        </tr>
-    </table>
-    </body>
+                    </c:forEach>
+                </table>
+            </div>
+        </td>
+    </tr>
+    <tr>
+        <td class="MainTableBottomRowLeftColumn">&nbsp;</td>
+        <td class="MainTableBottomRowRightColumn valign-top">&nbsp;</td>
+    </tr>
+</table>
+</body>
 </html>
-<%!
-    String returnYesIf1(Object o) {
-        String ret = "";
-        if (o instanceof String) {
-            String s = (String) o;
-            if ("1".equals(s)) {
-                ret = "yes";
-            }
-        }
-        return ret;
-    }
-
-%>

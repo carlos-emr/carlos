@@ -18,7 +18,7 @@
  * https://github.com/carlos-emr/carlos
  */
 /**
- * HTTP side of the engine: Struts actions, the page data, the wire form of answers and the routing of original
+ * HTTP side of the engine: controllers, the page data, the wire form of answers and the routing of original
  * addresses. Everything here translates; the rules are in {@code lifecycle}.
  */
 package io.github.carlos_emr.carlos.form.engine.web;

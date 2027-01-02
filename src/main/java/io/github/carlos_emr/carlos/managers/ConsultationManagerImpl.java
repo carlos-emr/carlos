@@ -104,13 +104,18 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsultationResponseSea
 import io.github.carlos_emr.carlos.webserv.rest.to.model.OtnEconsult;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationLetterDataAssembler;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationPDFCreator;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationRequestDetailsFactory;
 
 /**
  * Spring-managed implementation of the {@link ConsultationManager} interface.
@@ -170,6 +175,16 @@ public class ConsultationManagerImpl implements ConsultationManager {
     DocumentManager documentManager;
     @Autowired
     private DocumentAttachmentManager documentAttachmentManager;
+    @Autowired
+    private ProgramDao programDao;
+    @Autowired
+    private ProviderDao providerDao;
+    @Autowired
+    private DigitalSignatureManager digitalSignatureManager;
+    @Autowired
+    private LookupListManager lookupListManager;
+    @Autowired
+    private ConsultationRequestDetailsFactory consultationRequestDetailsFactory;
     private AttachmentOwnershipService attachmentOwnershipService;
 
     // Preserve the legacy no-argument construction used by older callers and tests.
@@ -463,6 +478,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
     }
 
     @Override
+    @Transactional
     public void enableConsultRequestResponse(boolean conRequest, boolean conResponse) {
         Property consultRequestEnabled = new Property(CON_REQUEST_ENABLED);
         Property consultResponseEnabled = new Property(CON_RESPONSE_ENABLED);
@@ -589,7 +605,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
         for (EReferAttachmentData eReferAttachmentData : eReferAttachment.getAttachments()) {
             if (!ownedAttachmentKeys.contains(eReferAttachmentKey(eReferAttachmentData.getLabType(), eReferAttachmentData.getLabId()))) {
                 // Defence in depth for issue #3867: never render and send a record that is not this
-                // patient's, including rows queued before ERefer2Action verified ownership.
+                // patient's, including rows queued before their ownership was verified.
                 droppedAttachments++;
                 continue;
             }
@@ -839,7 +855,11 @@ public class ConsultationManagerImpl implements ConsultationManager {
         Path path = null;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         try (ByteArrayOutputStream outputStream = new ByteArrayOutputStream();) {
-            ConsultationPDFCreator consultationPDFCreator = new ConsultationPDFCreator(request, outputStream);
+            ConsultationPDFCreator consultationPDFCreator = new ConsultationPDFCreator(
+                    request, outputStream,
+                    new ConsultationLetterDataAssembler.Dependencies(
+                            programDao, clinicDao, providerDao, demographicManager,
+                            digitalSignatureManager, lookupListManager, consultationRequestDetailsFactory));
             consultationPDFCreator.printPdf(loggedInInfo);
             path = nioFileManager.saveTempFile("temporaryPDF" + new Date().getTime(), outputStream);
         } catch (IOException | DocumentException e) {

@@ -30,6 +30,9 @@
 
 package io.github.carlos_emr.carlos.lab.ca.all.upload.handlers;
 
+import io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -54,6 +57,26 @@ public interface MessageHandler {
      * otherwise it should return the String "success"
      */
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr);
+
+    /**
+     * Parses an uploaded file using the Spring-managed upload collaborators.
+     * Handlers that do not need those collaborators inherit delegation to {@link #parse(LoggedInInfo, String, String, int, String)}.
+     *
+     * @param loggedInInfo LoggedInInfo uploading caller
+     * @param serviceName String upload entry-point name
+     * @param fileName String validated path to the uploaded file
+     * @param fileId int upload checksum row id
+     * @param ipAddr String caller IP address
+     * @param messageUploader MessageUploader injected report uploader and cleaner
+     * @param repeatedLabReport RepeatedLabReport injected duplicate detector
+     * @param phsStarHandlerFactory PhsStarHandlerFactory injected factory for PHS/STAR handlers
+     * @return String audit summary or {@code "success"}, or {@code null} when rejected
+     */
+    default String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr,
+                         MessageUploader messageUploader, RepeatedLabReport repeatedLabReport,
+                         PhsStarHandlerFactory phsStarHandlerFactory) {
+        return parse(loggedInInfo, serviceName, fileName, fileId, ipAddr);
+    }
 
     /** Fixed operator-facing rejection detail, without message content or patient identifiers. */
     default String getRejectionReason() {

@@ -47,11 +47,10 @@
         if (typeof global.ctx === 'string') {
             return global.ctx;
         }
+        if (typeof state.contextPath === 'string') {
+            return state.contextPath;
+        }
         return '';
-    }
-
-    function getModifyUrl() {
-        return getContextPath() + '/hospitalReportManager/Modify';
     }
 
     function setStatusText(elementId, message) {
@@ -91,10 +90,11 @@
         return 'Unable to complete the request. Please try again.';
     }
 
-    function postModify(payload, handlers) {
+    /** Sends one change of a report to the address of that change. */
+    function postModify(address, payload, handlers) {
         return global.jQuery.ajax({
             type: 'POST',
-            url: getModifyUrl(),
+            url: getContextPath() + address,
             data: payload,
             dataType: 'json',
             success: function (result) {
@@ -315,12 +315,6 @@
             var removeAnchor = document.createElement('a');
             removeAnchor.href = '#';
             (function (mappingId) {
-                if (isSafeToken(mappingId) && isSafeToken(idStr)) {
-                    removeAnchor.setAttribute(
-                        'onclick',
-                        "removeProvFromHrm('" + String(mappingId) + "', '" + idStr + "'); return false;"
-                    );
-                }
                 removeAnchor.onclick = function (event) {
                     if (event && typeof event.preventDefault === 'function') {
                         event.preventDefault();
@@ -338,10 +332,11 @@
 
     function doSignOff(reportId, isSign) {
         var idStr = String(reportId);
-        var flag = isSign ? '1' : '0';
-        var body = 'method=signOff&signedOff=' + flag + '&reportId=' + encodeURIComponent(idStr);
 
-        return postModify(body, {
+        return postModify('/hospitalReportManager/ModifySignOff', {
+            signedOff: isSign ? '1' : '0',
+            reportId: idStr
+        }, {
             onSuccess: function (result) {
                 if (!result || result.success !== true) {
                     setStatusText('signoffstatus' + idStr, (result && result.message) || 'Sign-off failed.');
@@ -351,10 +346,14 @@
                 var btn = document.getElementById('signoff' + idStr);
                 if (btn) {
                     btn.value = isSign ? 'Revoke Sign-Off' : 'Sign-Off';
-                    btn.onclick = function () {
-                        doSignOff(reportId, !isSign);
-                        return false;
-                    };
+                    if (typeof btn.hasAttribute === 'function' && btn.hasAttribute('data-on-click')) {
+                        btn.setAttribute('data-sign', isSign ? 'false' : 'true');
+                    } else {
+                        btn.onclick = function () {
+                            doSignOff(reportId, !isSign);
+                            return false;
+                        };
+                    }
                 }
                 if (Array.isArray(result.providers)) {
                     updateHrmProviderAssignments(reportId, result.providers);
@@ -431,8 +430,7 @@
         var parenIdx = rawLabel.indexOf('(');
         var patientDisplayName = (parenIdx >= 0 ? rawLabel.slice(0, parenIdx) : rawLabel).trim();
 
-        return postModify({
-            method: 'assignDemographic',
+        return postModify('/hospitalReportManager/ModifyAssignDemographic', {
             reportId: idStr,
             demographicNo: demographicNo
         }, {
@@ -460,8 +458,7 @@
     function carlosHrmFileWithOtherVersion(reportId, button) {
         var idStr = String(reportId);
         var demographicNo = button.getAttribute('data-demographic-no');
-        return postModify({
-            method: 'assignDemographic',
+        return postModify('/hospitalReportManager/ModifyAssignDemographic', {
             reportId: idStr,
             demographicNo: demographicNo
         }, {
@@ -485,8 +482,7 @@
 
     function carlosHrmUnlinkPatient(reportId) {
         var idStr = String(reportId);
-        return postModify({
-            method: 'removeDemographic',
+        return postModify('/hospitalReportManager/ModifyRemoveDemographic', {
             reportId: idStr
         }, {
             onSuccess: function (result) {
@@ -533,8 +529,7 @@
 
     function carlosHrmAssignProvider(reportId, providerNo) {
         var idStr = String(reportId);
-        return postModify({
-            method: 'assignProvider',
+        return postModify('/hospitalReportManager/ModifyAssignProvider', {
             reportId: idStr,
             providerNo: String(providerNo == null ? '' : providerNo)
         }, {
@@ -561,8 +556,7 @@
 
     function removeProvFromHrm(mappingId, reportId) {
         var idStr = String(reportId);
-        return postModify({
-            method: 'removeProvider',
+        return postModify('/hospitalReportManager/ModifyRemoveProvider', {
             providerMappingId: String(mappingId)
         }, {
             onSuccess: function (result) {
@@ -595,8 +589,7 @@
 
     function carlosHrmDismissUnknownRecipient(reportId) {
         var statusId = 'unknownrecipientstatus' + String(reportId);
-        return postModify({
-            method: 'dismissUnknownRecipients',
+        return postModify('/hospitalReportManager/ModifyDismissUnknownRecipients', {
             reportId: String(reportId)
         }, {
             onSuccess: function (result) {
@@ -614,8 +607,7 @@
 
     function carlosHrmActivateSubClass(reportId, subClassId) {
         var idStr = String(reportId);
-        return postModify({
-            method: 'makeActiveSubClass',
+        return postModify('/hospitalReportManager/ModifyMakeActiveSubClass', {
             reportId: idStr,
             subClassId: String(subClassId)
         }, {
@@ -638,8 +630,7 @@
 
     function carlosHrmDetachReport(reportId) {
         var idStr = String(reportId);
-        return postModify({
-            method: 'makeIndependent',
+        return postModify('/hospitalReportManager/ModifyMakeIndependent', {
             reportId: idStr
         }, {
             onSuccess: function (result) {
@@ -668,8 +659,7 @@
         var field = document.getElementById('commentField_' + idStr + '_hrm');
         var commentText = field ? String(field.value || '') : '';
 
-        return postModify({
-            method: 'addComment',
+        return postModify('/hospitalReportManager/ModifyAddComment', {
             reportId: idStr,
             comment: commentText
         }, {
@@ -692,8 +682,7 @@
 
     function deleteComment(commentId, reportId) {
         var idStr = String(reportId);
-        return postModify({
-            method: 'deleteComment',
+        return postModify('/hospitalReportManager/ModifyDeleteComment', {
             commentId: String(commentId)
         }, {
             onSuccess: function (result) {
@@ -731,8 +720,7 @@
             return false;
         }
 
-        return postModify({
-            method: 'setDescription',
+        return postModify('/hospitalReportManager/ModifySetDescription', {
             reportId: idStr,
             description: description
         }, {
@@ -775,8 +763,7 @@
             selectedText = String(selectEl.options[selectEl.selectedIndex].text || '');
         }
 
-        return postModify({
-            method: 'updateCategory',
+        return postModify('/hospitalReportManager/ModifyUpdateCategory', {
             reportId: idStr,
             categoryId: categoryId
         }, {
@@ -920,6 +907,132 @@
             }
         }
         return false;
+    }
+
+    function initHrmReportCard(root) {
+        if (!root || typeof root.getAttribute !== 'function') {
+            return;
+        }
+        var reportId = root.getAttribute('data-report-id') || '';
+        if (!reportId) {
+            return;
+        }
+        var ctxAttr = root.getAttribute('data-context-path');
+        if (ctxAttr !== null && ctxAttr !== ''
+            && typeof global.contextpath !== 'string' && typeof global.ctx !== 'string') {
+            state.contextPath = ctxAttr;
+        }
+        var resolvedCtx = getContextPath();
+        var isInline = root.getAttribute('data-inbox-inline') === 'true';
+        if (typeof global.fetchCsrfToken === 'function' && !isInline) {
+            global.fetchCsrfToken(resolvedCtx).catch(function () {
+                // Handled inside csrfTokenFetch.js.
+            });
+        }
+        carlosHrmInitPatientSearch(reportId);
+        if (typeof global.initProviderAutocomplete === 'function') {
+            global.initProviderAutocomplete(
+                '#autocompleteprov' + reportId + 'hrm',
+                resolvedCtx,
+                function (providerNo) {
+                    carlosHrmAssignProvider(reportId, providerNo);
+                }
+            );
+        }
+    }
+
+    function registerWithCarlosPage() {
+        if (state.carlosPageRegistered) {
+            return;
+        }
+        if (!global.carlosPage || typeof global.carlosPage.start !== 'function'
+            || typeof global.carlosPage.on !== 'function') {
+            return;
+        }
+        state.carlosPageRegistered = true;
+        global.carlosPage.start('hrm.report', initHrmReportCard);
+        global.carlosPage.on('click', {
+            'hrm.print': function (control, event) {
+                event.preventDefault();
+                carlosHrmPrintReport(control.getAttribute('data-report-id') || '');
+            },
+            'hrm.openPatientPopup': function (control, event) {
+                event.preventDefault();
+                carlosHrmOpenPatientPopup(
+                    control.getAttribute('data-report-id') || '',
+                    control.getAttribute('data-demographic-no') || '',
+                    control.getAttribute('data-url-prefix') || '',
+                    control.getAttribute('data-window-name') || '',
+                    Number(control.getAttribute('data-window-height')) || 700,
+                    Number(control.getAttribute('data-window-width')) || 1000
+                );
+            },
+            'hrm.dismissUnknownRecipient': function (control, event) {
+                event.preventDefault();
+                carlosHrmDismissUnknownRecipient(control.getAttribute('data-report-id') || '');
+            },
+            'hrm.fileWithOtherVersion': function (control, event) {
+                event.preventDefault();
+                carlosHrmFileWithOtherVersion(control.getAttribute('data-report-id') || '', control);
+            },
+            'hrm.detachReport': function (control, event) {
+                event.preventDefault();
+                carlosHrmDetachReport(control.getAttribute('data-report-id') || '');
+            },
+            'hrm.openVersionPopup': function (control, event) {
+                if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                    return;
+                }
+                event.preventDefault();
+                carlosHrmOpenVersionPopup(control.href || '');
+            },
+            'hrm.setDescription': function (control, event) {
+                event.preventDefault();
+                setDescription(control.getAttribute('data-report-id') || '');
+            },
+            'hrm.deleteComment': function (control, event) {
+                event.preventDefault();
+                deleteComment(control.getAttribute('data-comment-id') || '', control.getAttribute('data-report-id') || '');
+            },
+            'hrm.addComment': function (control, event) {
+                event.preventDefault();
+                addComment(control.getAttribute('data-report-id') || '');
+            },
+            'hrm.activateSubClass': function (control, event) {
+                event.preventDefault();
+                carlosHrmActivateSubClass(control.getAttribute('data-report-id') || '', control.getAttribute('data-subclass-id') || '');
+            },
+            'hrm.unlinkPatient': function (control, event) {
+                event.preventDefault();
+                carlosHrmUnlinkPatient(control.getAttribute('data-report-id') || '');
+            },
+            'hrm.initPatientSearch': function (control) {
+                carlosHrmInitPatientSearch(control.getAttribute('data-report-id') || '');
+            },
+            'hrm.removeProvider': function (control, event) {
+                event.preventDefault();
+                removeProvFromHrm(control.getAttribute('data-mapping-id') || '', control.getAttribute('data-report-id') || '');
+            },
+            'hrm.openCategoryPicker': function (control, event) {
+                event.preventDefault();
+                carlosHrmOpenCategoryPicker(control.getAttribute('data-report-id') || '');
+            },
+            'hrm.signOff': function (control, event) {
+                event.preventDefault();
+                doSignOff(control.getAttribute('data-report-id') || '', control.getAttribute('data-sign') === 'true');
+            }
+        });
+        global.carlosPage.on('change', {
+            'hrm.updateCategory': function (control) {
+                updateCategory(control.getAttribute('data-report-id') || '');
+            }
+        });
+    }
+
+    registerWithCarlosPage();
+    if (!state.carlosPageRegistered && typeof document !== 'undefined'
+        && typeof document.addEventListener === 'function') {
+        document.addEventListener('DOMContentLoaded', registerWithCarlosPage);
     }
 
     global.doSignOff = doSignOff;

@@ -80,9 +80,9 @@ class CarlosRxFilterUnitTest extends CarlosUnitTestBase {
         var newDraft = RxSessionBeanResolver.activate(modern, 42, "123");
         assertThat(newDraft).isNotSameAs(oldDraft);
         var newPrint = RxReprintWorkspace.store(modern.getSession(), newDraft, "CARLOS Rx");
-        var save = enabledRequest("/carlosrx/WriteScript", 42);
+        var save = enabledRequest("/carlosrx/writeScriptSaveAllDrugs", 42);
         assertThat(RxSessionBeanResolver.resolveForWrite(save)).isSameAs(newDraft);
-        assertThat(RxSessionBeanResolver.resolveForWrite(enabledRequest("/carlosrx/WriteScript", 43))).isNull();
+        assertThat(RxSessionBeanResolver.resolveForWrite(enabledRequest("/carlosrx/writeScriptSaveAllDrugs", 43))).isNull();
         assertThat(RxReprintWorkspace.find(enabledRequest("/carlosrx/createcustomedpdf", 42).getSession(false), 42))
                 .isSameAs(newPrint);
         assertThat(RxSessionBeanResolver.resolveForWrite(legacy)).isSameAs(oldDraft);
@@ -150,7 +150,7 @@ class CarlosRxFilterUnitTest extends CarlosUnitTestBase {
         var newDraft = RxSessionBeanResolver.activate(enabledRequest("/carlosrx/prescribe", 42), 42, "123");
         var response = new MockHttpServletResponse();
         var chain = new MockFilterChain();
-        new CarlosRxFilter().doFilter(request("/carlosrx/WriteScript", 42), response, chain);
+        new CarlosRxFilter().doFilter(request("/carlosrx/writeScriptSaveAllDrugs", 42), response, chain);
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(chain.getRequest()).isNull();
         assertThat(RxSessionBeanResolver.find(session, 42)).isSameAs(oldDraft);
@@ -161,9 +161,8 @@ class CarlosRxFilterUnitTest extends CarlosUnitTestBase {
     void shouldRequirePost_forFavouriteEdits() throws Exception {
         var guard = new HttpMethodGuardFilter();
         guard.init(new MockFilterConfig());
-        var editing = request("/carlosrx/favoriteGroups", 42);
+        var editing = request("/carlosrx/deleteFavoriteGroup", 42);
         editing.setMethod("GET");
-        editing.setParameter("command", "rename");
         var response = new MockHttpServletResponse();
         var chain = new MockFilterChain();
         guard.doFilter(editing, response, chain);

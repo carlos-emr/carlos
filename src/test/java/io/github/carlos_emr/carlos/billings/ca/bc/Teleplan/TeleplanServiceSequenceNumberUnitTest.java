@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicReference;
 
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanResponseLogDao;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -65,7 +66,7 @@ class TeleplanServiceSequenceNumberUnitTest {
     void shouldAnswerEmpty_whenTeleplanDoesNotAnswerTheProbe() throws Exception {
         teleplanAnswers(null);
 
-        assertThat(new TeleplanService().getSequenceNumber(teleplan, DATA_CENTRE)).isEmpty();
+        assertThat(new TeleplanService(mock(TeleplanResponseLogDao.class)).getSequenceNumber(teleplan, DATA_CENTRE)).isEmpty();
 
         assertThat(uploadedText.get()).startsWith("VS1" + DATA_CENTRE + "9999999");
         assertThat(uploaded.get()).doesNotExist();
@@ -78,7 +79,7 @@ class TeleplanServiceSequenceNumberUnitTest {
         when(accepted.isSuccess()).thenReturn(true);
         teleplanAnswers(accepted);
 
-        assertThat(new TeleplanService().getSequenceNumber(teleplan, DATA_CENTRE)).isEqualTo(OptionalInt.of(0));
+        assertThat(new TeleplanService(mock(TeleplanResponseLogDao.class)).getSequenceNumber(teleplan, DATA_CENTRE)).isEqualTo(OptionalInt.of(0));
         assertThat(uploaded.get()).doesNotExist();
     }
 
@@ -89,7 +90,7 @@ class TeleplanServiceSequenceNumberUnitTest {
         when(refused.getMsgs()).thenReturn("TETA-022 SEQ NUMBER ERROR. EXPECTED: 0262113 LAST COMMITTED:0262112");
         teleplanAnswers(refused);
 
-        assertThat(new TeleplanService().getSequenceNumber(teleplan, DATA_CENTRE))
+        assertThat(new TeleplanService(mock(TeleplanResponseLogDao.class)).getSequenceNumber(teleplan, DATA_CENTRE))
                 .isEqualTo(OptionalInt.of(262112));
         assertThat(uploaded.get()).doesNotExist();
     }
@@ -103,7 +104,7 @@ class TeleplanServiceSequenceNumberUnitTest {
         when(refused.getMsgs()).thenReturn(message);
         teleplanAnswers(refused);
 
-        assertThatThrownBy(() -> new TeleplanService().getSequenceNumber(teleplan, DATA_CENTRE))
+        assertThatThrownBy(() -> new TeleplanService(mock(TeleplanResponseLogDao.class)).getSequenceNumber(teleplan, DATA_CENTRE))
                 .hasMessageStartingWith("Unexpected message");
         assertThat(uploaded.get()).doesNotExist();
     }
@@ -116,7 +117,7 @@ class TeleplanServiceSequenceNumberUnitTest {
             throw new IllegalStateException("synthetic upload failure");
         });
 
-        assertThatThrownBy(() -> new TeleplanService().getSequenceNumber(teleplan, DATA_CENTRE))
+        assertThatThrownBy(() -> new TeleplanService(mock(TeleplanResponseLogDao.class)).getSequenceNumber(teleplan, DATA_CENTRE))
                 .hasMessage("synthetic upload failure");
         assertThat(uploaded.get()).isNotNull().doesNotExist();
     }

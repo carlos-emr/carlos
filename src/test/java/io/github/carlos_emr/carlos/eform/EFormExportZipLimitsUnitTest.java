@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.eform;
 
 import io.github.carlos_emr.carlos.eform.data.EForm;
-import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -75,10 +74,10 @@ class EFormExportZipLimitsUnitTest {
 
     private void rejected(byte[] archive, String message) throws Exception {
         assertThat(archive).hasSizeLessThan(160_000);
-        try (var folders = mockStatic(ImageUpload2Action.class); var forms = mockStatic(EFormUtil.class)) {
-            folders.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
+        try (var folders = mockStatic(EFormImageFolder.class); var forms = mockStatic(EFormUtil.class)) {
+            folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             // Scale down only rejection fixtures; acceptance tests exercise the public defaults.
-            assertThatThrownBy(() -> new EFormExportZip(Runnable::run).importForm(
+            assertThatThrownBy(() -> new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(
                     new ByteArrayInputStream(archive), 16L << 20, 64L << 20, 1024))
                     .isInstanceOf(IOException.class).hasMessageContaining(message);
             forms.verify(() -> EFormUtil.saveEForm(any(EForm.class)), never());
@@ -94,9 +93,9 @@ class EFormExportZipLimitsUnitTest {
     }
 
     private void accepted(byte[] archive, String asset, long expectedBytes, int expectedForms) throws Exception {
-        try (var folders = mockStatic(ImageUpload2Action.class); var forms = mockStatic(EFormUtil.class)) {
-            folders.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
-            assertThat(new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(archive))).isEmpty();
+        try (var folders = mockStatic(EFormImageFolder.class); var forms = mockStatic(EFormUtil.class)) {
+            folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
+            assertThat(new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(archive))).isEmpty();
             forms.verify(() -> EFormUtil.saveEForm(any(EForm.class)), times(expectedForms));
         }
         assertThat(Files.size(images.resolve(asset))).isEqualTo(expectedBytes);
@@ -162,10 +161,10 @@ class EFormExportZipLimitsUnitTest {
     }
 
     private void rejectedText(byte[] archive, boolean formsAlreadyExist) throws Exception {
-        try (var folders = mockStatic(ImageUpload2Action.class); var forms = mockStatic(EFormUtil.class)) {
-            folders.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
+        try (var folders = mockStatic(EFormImageFolder.class); var forms = mockStatic(EFormUtil.class)) {
+            folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             forms.when(() -> EFormUtil.formExistsInDB(any())).thenReturn(formsAlreadyExist);
-            assertThatThrownBy(() -> new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(archive)))
+            assertThatThrownBy(() -> new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(archive)))
                     .isInstanceOf(IOException.class).hasMessageContaining("text byte limit");
             forms.verify(() -> EFormUtil.saveEForm(any(EForm.class)), never());
         }
@@ -234,9 +233,9 @@ class EFormExportZipLimitsUnitTest {
     void shouldCloseInput_whenStagingParentCannotBeCreated() throws Exception {
         Files.writeString(images.resolve("extractFolder"), "blocks directory creation");
         ByteArrayInputStream input = spy(new ByteArrayInputStream(archive("unused", 0, 0)));
-        try (var folders = mockStatic(ImageUpload2Action.class); var forms = mockStatic(EFormUtil.class)) {
-            folders.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
-            assertThatThrownBy(() -> new EFormExportZip(Runnable::run).importForm(input)).isInstanceOf(IOException.class);
+        try (var folders = mockStatic(EFormImageFolder.class); var forms = mockStatic(EFormUtil.class)) {
+            folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
+            assertThatThrownBy(() -> new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(input)).isInstanceOf(IOException.class);
             verify(input).close();
             forms.verify(() -> EFormUtil.saveEForm(any(EForm.class)), never());
         }

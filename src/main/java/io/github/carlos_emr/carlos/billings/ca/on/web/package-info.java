@@ -22,14 +22,13 @@
 /**
  * Web tier for the Ontario billing module.
  *
- * <p>Houses Struts2 actions ({@code *2Action.java}) that handle HTTP
- * requests for ON billing pages. Each action:</p>
+ * <p>Holds the controllers of the ON billing pages. A handler:</p>
  *
  * <ol>
- *   <li>Enforces the page's privilege requirement
+ *   <li>Declares its address, its HTTP methods and the right it needs; a page
+ *       that writes takes POST only. A right that depends on the patient or on
+ *       the request is checked in the handler
  *       ({@link io.github.carlos_emr.carlos.managers.SecurityInfoManager#hasPrivilege}).</li>
- *   <li>For mutation pages: enforces the POST-only contract via the
- *       request-method guard.</li>
  *   <li>Delegates to <em>exactly one</em> of:
  *       <ul>
  *         <li>{@code billings.ca.on.assembler.*ViewModelAssembler} — for read pages
@@ -38,22 +37,11 @@
  *             that perform side effects.</li>
  *       </ul>
  *   </li>
- *   <li>Stashes the assembled view model on the request as
- *       {@code xModel} (e.g. {@code formModel}, {@code statusModel}) for
- *       the JSP to render.</li>
- *   <li>Returns a Struts result name (typically {@code SUCCESS}, sometimes
- *       a chain target).</li>
+ *   <li>Hands the assembled view model to the page as {@code xModel}
+ *       (e.g. {@code formModel}, {@code statusModel}).</li>
+ *   <li>Returns the name of the page, or a {@code forward:} or
+ *       {@code redirect:} address.</li>
  * </ol>
- *
- * <h2>Naming</h2>
- *
- * <p>All actions end in {@code *2Action} per the BC-billing-established
- * migration convention. {@code View*2Action} usually means a read-only render
- * gate, but there are explicit legacy exceptions where the URL contract kept a
- * {@code View} prefix around a POST-gated mutation. {@code *Save2Action} /
- * {@code Update*2Action} names are always mutation gates (POST-only). The
- * bare-no-prefix {@code *2Action} (e.g. {@code BatchBill2Action}) is a
- * historical inconsistency.</p>
  *
  * <h2>What does <em>not</em> belong here</h2>
  *

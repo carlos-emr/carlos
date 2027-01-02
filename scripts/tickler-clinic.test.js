@@ -18,7 +18,7 @@ function form(sites, {hiddenPreference=false, changeAvailable=true}={}) {
           ...Object.keys(sites).map(value => ({ value }))]) }),
         selectOption: async value => { assert.equal(visible,true);currentSite = value; actions.push(['clinic', value]); },
       };
-      if(selector==='#nameWrapper a[onclick*="toggleWrappers"]')return {
+      if(selector==='#nameWrapper button[data-on-click="tickler.toggleWrappers"], #nameWrapper a[onclick*="toggleWrappers"]')return {
         count:async()=>changeAvailable?1:0,
         click:async()=>{visible=true;actions.push(['change']);},
       };

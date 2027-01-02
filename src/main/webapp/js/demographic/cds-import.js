@@ -2,7 +2,7 @@
 (function (global) {
     'use strict';
 
-    const API_VERSION = 2;
+    const API_VERSION = 3;
     const API_VERSION_HEADER = 'X-CARLOS-CDS-API-Version';
 
     const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -566,7 +566,9 @@
                 }));
             }
         }
-        async function control(params, acknowledged = () => {}) {
+        // The address of each request about a run; the word on the left also names it in the notices.
+        const CONTROLS = {cancel: 'cdsImportCancel', resume: 'cdsImportResume', review: 'cdsImportReview'};
+        async function control(operation, params = {}, acknowledged = () => {}) {
             const run = activeRun, view = activeView;
             const prior = controlAttempts.get(run);
             if (prior) { prior.noticeView = view; controlNotice(run, prior); return; }
@@ -576,10 +578,10 @@
                     (fr ? 'Tâche ' : 'Job ') + id.slice(0, 8), () => openRun(id)));
                 return;
             }
-            const attempt = {operation: params.operation, noticeView: view, uncertain: false, observed: false};
+            const attempt = {operation, noticeView: view, uncertain: false, observed: false};
             controlAttempts.set(run, attempt);
             try {
-                await request('cdsImportControl', {...params, runId: run}, {method: 'POST'});
+                await request(CONTROLS[operation], {...params, runId: run}, {method: 'POST'});
             } catch (error) {
                 attempt.uncertain = true;
                 attempt.failedRead = statusRead;
@@ -641,13 +643,16 @@
                 const type = response.headers.get('content-type') || '';
                 if (response.redirected || !type.includes('application/json')) {
                     await response.body?.cancel().catch(() => {});
-                    throw new Error('IMPORT_RESPONSE_UNAVAILABLE_HTTP_' + response.status);
+                    // A server of another version does not know this address.
+                    throw new Error(response.status === 404 && !response.redirected
+                        ? 'IMPORT_CLIENT_REFRESH_REQUIRED' : 'IMPORT_RESPONSE_UNAVAILABLE_HTTP_' + response.status);
                 }
                 return apiResult(response.status, await apiResponse(response, progressed));
             } finally {
                 global.clearTimeout(silence);
             }
         }
+        // The packaged firewall lets a raw body through only to this address with operation=chunk in its query.
         function uploadChunk(params, chunk) {
             const url = new URL(root.dataset.context + '/form/cdsUpload', global.location.origin);
             for (const [name, value] of Object.entries({operation: 'chunk', ...params, apiVersion: API_VERSION})) {
@@ -733,13 +738,13 @@
                     || !/\.(xml|zip)$/i.test(file.name)) throw new Error('UPLOAD_FILE_SIZE_OR_TYPE_REFUSED');
             let receipt;
             if (resumeId) {
-                receipt = (await request('cdsImportStatus', {section: 'upload', uploadId: resumeId})).upload;
+                receipt = (await request('cdsUploadStatus', {uploadId: resumeId})).upload;
                 byId('currentUpload').textContent = text.verify;
-                await verifyPrefix(file, receipt, async afterId => (await request('cdsImportStatus',
-                    {section: 'chunks', uploadId: receipt.id, afterId, limit: 100})).rows, sha256,
+                await verifyPrefix(file, receipt, async afterId => (await request('cdsUploadListChunks',
+                    {uploadId: receipt.id, afterId, limit: 100})).rows, sha256,
                 receivedBytes => progress({...receipt, receivedBytes}, text.verify));
             } else {
-                receipt = (await request('cdsUpload', {operation: 'begin', fileName: file.name, expectedBytes: file.size}, {method: 'POST'})).upload;
+                receipt = (await request('cdsUploadBegin', {fileName: file.name, expectedBytes: file.size}, {method: 'POST'})).upload;
             }
             byId('uploadResumeId').value = receipt.id;
             progress(receipt);
@@ -766,12 +771,12 @@
                 }
                 receipt = next;
                 if (receipt.receivedBytes > offset + chunk.size) {
-                    await verifyPrefix(file, receipt, async afterId => (await request('cdsImportStatus',
-                        {section: 'chunks', uploadId: receipt.id, afterId, limit: 100})).rows);
+                    await verifyPrefix(file, receipt, async afterId => (await request('cdsUploadListChunks',
+                        {uploadId: receipt.id, afterId, limit: 100})).rows);
                 }
                 progress(receipt);
             }
-            receipt = (await request('cdsUpload', {operation: 'finish', uploadId: receipt.id}, {method: 'POST'})).upload;
+            receipt = (await request('cdsUploadFinish', {uploadId: receipt.id}, {method: 'POST'})).upload;
             progress(receipt);
             return receipt;
         }
@@ -811,7 +816,7 @@
 
         async function loadUploads(first) {
             if (first) uploadCursor = '';
-            const data = await request('cdsImportStatus', {section: 'uploads', afterKey: uploadCursor, limit: 50});
+            const data = await request('cdsUploadList', {afterKey: uploadCursor, limit: 50});
             const rows = Array.isArray(data.rows) ? data.rows : [];
             if (rows.length > 50) throw new Error('IMPORT_PAGE_LIMIT_VIOLATED');
             const nodes = rows.map(upload => {
@@ -829,7 +834,7 @@
                 if (upload.runId && upload.dryRunId) actions.append(button(fr ? 'Ouvrir la validation' : 'Open validation', () => openRun(upload.dryRunId)));
                 actions.append(button(text.resume, () => { byId('uploadResumeId').value = upload.id; progress(upload); }));
                 if (['OPEN', 'COMPLETE'].includes(upload.state)) actions.append(button(text.abandon, async () => {
-                    await request('cdsUpload', {operation: 'abandon', uploadId: upload.id}, {method: 'POST'}); await loadUploads(true);
+                    await request('cdsUploadAbandon', {uploadId: upload.id}, {method: 'POST'}); await loadUploads(true);
                 }));
                 return row;
             });
@@ -948,7 +953,7 @@
             const current = () => view === activeView && read === patientRead && parentCurrent();
             const start = next ? patientCursor : patientPageStart;
             try {
-                const data = await request('cdsImportStatus', {section: 'patients', runId: run, afterKey: start, limit: 50, ...(background ? {autoRefresh: true} : {})});
+                const data = await request('cdsImportListPatients', {runId: run, afterKey: start, limit: 50, ...(background ? {autoRefresh: true} : {})});
                 if (!current()) return;
                 if (!Array.isArray(data.rows) || data.rows.length > 50) throw new Error('IMPORT_PAGE_LIMIT_VIOLATED');
                 patientPageStart = start;
@@ -970,7 +975,7 @@
             const current = () => pageCurrent() && parentCurrent();
             const start = next ? diagnosticCursor : diagnosticPageStart;
             try {
-                const data = await request('cdsImportStatus', {section: 'diagnostics', runId: run, afterId: start, limit: 50, ...(background ? {autoRefresh: true} : {})});
+                const data = await request('cdsImportListDiagnostics', {runId: run, afterId: start, limit: 50, ...(background ? {autoRefresh: true} : {})});
                 if (!current()) return;
                 if (!Array.isArray(data.rows) || data.rows.length > 50) throw new Error('IMPORT_PAGE_LIMIT_VIOLATED');
                 diagnosticPageStart = start;
@@ -1034,7 +1039,7 @@
         byId('nextPatients').addEventListener('click', safe(() => loadPatients(true)));
         byId('nextDiagnostics').addEventListener('click', safe(() => loadDiagnostics(true)));
         for (const [id, operation] of [['cancelRun', 'cancel'], ['resumeRun', 'resume']]) {
-            byId(id).addEventListener('click', safe(() => control({operation})));
+            byId(id).addEventListener('click', safe(() => control(operation)));
         }
         function updateReviewKind() {
             const correction = byId('reviewKind').value === 'CORRECT_VALUE';
@@ -1055,7 +1060,7 @@
                     throw new Error(text.revisionUnavailable);
                 }
                 const correction = byId('reviewKind').value === 'CORRECT_VALUE';
-                await control({operation: 'review', kind: byId('reviewKind').value,
+                await control('review', {kind: byId('reviewKind').value,
                     diagnosticId: byId('reviewDiagnosticId').value, patientKey: byId('reviewPatientKey').value,
                     unitKey: byId('reviewUnitKey').value, expectedVersion: byId('reviewVersion').value,
                     sourceXPath: correction ? byId('reviewXPath').value : byId('reviewSourceContext').value,

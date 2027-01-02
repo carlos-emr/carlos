@@ -32,8 +32,6 @@ import java.util.List;
  *
  * <p>Populated by
  * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistoryViewModelAssembler#assemble}
- * (invoked from
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnHistory2Action})
  * and exposed to the JSP as request attribute {@code historyModel}.</p>
  *
  * <p>Captures the patient display block (resolved server-side to keep PHI

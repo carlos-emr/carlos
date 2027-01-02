@@ -3,21 +3,21 @@
 Schedule ▸ Dashboard ▸ Common Dashboard opens the external Shared Outcomes dashboard in a popup
 and lets it ask CARLOS to publish a provider's indicator results. This page is the contract of
 that integration. It records the disposition of issue #5335 (a launcher URL that did not match its
-Struts action) and the defects that repairing it exposed.
+page address) and the defects that repairing it exposed.
 
 ## Flow
 
-1. `GET /web/dashboard/display/sharedOutcomesDashboard` (`ViewSharedOutcomesDashboard2Action`,
+1. `GET /web/dashboard/display/sharedOutcomesDashboard` (`ViewSharedOutcomesDashboardController`,
    `_dashboardDisplay` read, GET/HEAD only) renders the launcher page. It opens the dashboard
    (`DashboardManager.getSharedOutcomesDashboardLaunchURL`: an encrypted provider/clinic payload)
    in a popup and sends `CONNECT` to it every 500 ms until the dashboard answers `CONNECTED`.
 2. The dashboard asks for a refresh with `window.opener.postMessage({outcomes: {interaction:
    "submitQuery", request: {username, queryList: [...]}, onSuccess}}, ...)`.
 3. The launcher posts `data=<base64 of {"username","queryList"}>` to
-   **`POST /web/dashboard/OutcomesDashboard`** (`OutcomesDashboard2Action`).
-4. The action resolves each shared metric-set name to an indicator template, computes the provider's
+   **`POST /web/dashboard/OutcomesDashboard`** (`OutcomesDashboardController`).
+4. The controller resolves each shared metric-set name to an indicator template, computes the provider's
    indicator panel and publishes one metric set per match to `shared_outcomes_dashboard_send_url`
-   (`OutcomesDashboardUtils.sendProviderIndicatorData`, form fields `version=1.1` and `data`).
+   (`OutcomesDashboardService.sendProviderIndicatorData`, form fields `version=1.1` and `data`).
 5. On success the launcher relays the dashboard's `onSuccess` message back to it; on failure it does
    not, and logs the HTTP status to the browser console.
 
@@ -41,7 +41,7 @@ the CARLOS JVM. Each provider must opt in through the `dashboard_share` preferen
 * **POST only.** Each metric set is an outbound HTTP POST, so any other method answers 405 (`Allow:
   POST`) before any work. The `method` query parameter is ignored: there is no method dispatch.
 * CSRF: the launcher posts with jQuery, so CSRFGuard's XHR hook adds the token header.
-* Responses are JSON and the action returns `NONE`:
+* Responses are JSON:
 
 | Status | Body | Meaning |
 |---|---|---|
@@ -57,7 +57,7 @@ any number of rows). It was hand-built, single-quoted and comma-less between row
 made through the repaired route would have failed to parse. A destination that redirects is treated as a
 failure (the HTTP client does not follow redirects, so a login page answering 200 is never mistaken for
 acceptance). The launcher sends `data` as UTF-8 JSON in Base64, form-encoded by jQuery (a `+` in Base64 and
-non-ASCII metric names both survive). The action requires a single `data` parameter with one JSON object, unique keys and text metric names. The publisher uses UTF-8 form encoding, makes one delivery attempt per match and logs the HTTP status.
+non-ASCII metric names both survive). The controller requires a single `data` parameter with one JSON object, unique keys and text metric names. The publisher uses UTF-8 form encoding, makes one delivery attempt per match and logs the HTTP status.
 
 ## Cross-Origin-Opener-Policy exception
 
@@ -76,7 +76,7 @@ The launcher accepts `message` events from its dashboard popup at the configured
 
 ## Verification
 
-* Unit: `OutcomesDashboard2ActionUnitTest`, `OutcomesDashboardUtilsUnitTest` (loopback HTTPS
+* Unit: `OutcomesDashboardControllerUnitTest`, `OutcomesDashboardServiceUnitTest` (loopback HTTPS
   destination), `CrossOriginOpenerPolicyFilterUnitTest`, `MutatorActionGetRejectionContractUnitTest`.
 * Browser (manual, extended tier, disposable install with the synthetic properties documented in the
   script): `node scripts/shared-outcomes-launch-playwright-checks.js` (`npm run
@@ -86,14 +86,14 @@ The launcher accepts `message` events from its dashboard popup at the configured
   token-less POST refusal and the absence of the former `/OutcomesDashboard` URL.
   Set `SHARED_OUTCOMES_TLS_CERT` and `SHARED_OUTCOMES_TLS_KEY` to PEM files for the listener.
   The certificate must cover the loopback IP and be trusted by the application's JVM.
-* `bash scripts/validate_struts_actions.sh` after any mapping change.
+* `python3 scripts/validate_page_routes.py` after any change of a page address.
 
 ## Disposition of #5335
 
 `/web/dashboard/OutcomesDashboard`: **kept; the caller was repaired** (`/OutcomesDashboard` was never
 mapped and stays absent, with no compatibility alias). Retained dependencies:
-`OutcomesDashboard2Action`, `OutcomesDashboardUtils`, `integration/dashboard/model/*`,
-`sharedOutcomesDashboard.jsp` and `ViewSharedOutcomesDashboard2Action`. Not changed: which provider's
+`OutcomesDashboardController`, `OutcomesDashboardService`, `integration/dashboard/model/*`,
+`sharedOutcomesDashboard.jsp` and `ViewSharedOutcomesDashboardController`. Not changed: which provider's
 indicators a request may name (the request's `username` is taken as sent, as before) and which
 templates are searched (the whole library, not only those flagged shared); both are noted for
 follow-up rather than altered inside a routing repair.

@@ -25,10 +25,8 @@ package io.github.carlos_emr.carlos.integration.oneid.filter;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService;
 import io.github.carlos_emr.carlos.sec.UnauthenticatedRejectionResolver;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
-import jakarta.servlet.FilterConfig;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
@@ -37,11 +35,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import java.io.IOException;
-import java.util.function.Supplier;
+
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Component;
 
 /**
  * Request-boundary Direct ONE ID grant enforcement filter mapped in {@code web.xml} <em>after</em>
- * {@code CdsImportMaintenanceFilter} and <em>before</em> {@code UserActivityFilter}, Struts,
+ * {@code CdsImportMaintenanceFilter} and <em>before</em> {@code UserActivityFilter}, pages,
  * servlets, and {@code CXFServlet} {@code /ws/*} ({@code REQUEST} dispatcher only).
  *
  * <p>Executes <strong>zero SQL queries and zero Spring lookups</strong> on ordinary password
@@ -54,27 +54,14 @@ import java.util.function.Supplier;
  *
  * @since 2026-12-05
  */
+@Component("OneIdGrantEnforcementFilter")
 public class OneIdGrantEnforcementFilter implements Filter {
 
-    private final Supplier<OneIdGrantEnforcementService> serviceSupplier;
+    /** The service is created for the first Direct ONE ID request, not at start-up. */
+    private final ObjectProvider<OneIdGrantEnforcementService> enforcement;
 
-    /** Default servlet-container constructor resolving the Spring bean lazily on Direct ONE ID traffic only. */
-    public OneIdGrantEnforcementFilter() {
-        this(() -> SpringUtils.getBean(OneIdGrantEnforcementService.class));
-    }
-
-    /** Constructor for deterministic unit testing. */
-    public OneIdGrantEnforcementFilter(OneIdGrantEnforcementService service) {
-        this(() -> service);
-    }
-
-    private OneIdGrantEnforcementFilter(Supplier<OneIdGrantEnforcementService> serviceSupplier) {
-        this.serviceSupplier = serviceSupplier;
-    }
-
-    @Override
-    public void init(FilterConfig filterConfig) throws ServletException {
-        // Lazy Spring lookup; no startup DB access.
+    public OneIdGrantEnforcementFilter(ObjectProvider<OneIdGrantEnforcementService> enforcement) {
+        this.enforcement = enforcement;
     }
 
     @Override
@@ -92,7 +79,7 @@ public class OneIdGrantEnforcementFilter implements Filter {
             return;
         }
 
-        OneIdGrantEnforcementService service = serviceSupplier.get();
+        OneIdGrantEnforcementService service = enforcement.getObject();
         OneIdGrantEnforcementService.EnforcementAction action =
                 service.enforceDirectPrimarySession(httpReq, httpResp);
 
@@ -110,12 +97,7 @@ public class OneIdGrantEnforcementFilter implements Filter {
         }
 
         // ALLOW or HEARTBEAT_INVALIDATED (where session is already invalidated so
-        // SessionHeartbeat2Action returns 200 {"valid":false} and broadcasts logout).
+        // SessionHeartbeatController returns 200 {"valid":false} and broadcasts logout).
         chain.doFilter(httpReq, httpResp);
-    }
-
-    @Override
-    public void destroy() {
-        // Nothing to release.
     }
 }

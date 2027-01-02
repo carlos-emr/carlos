@@ -9,7 +9,7 @@
  * to Complete and saves. Session A, still on its stale form, raises the priority to High and saves.
  *
  * Asserted: B's completion lands (control); A's save reaches the server and stores its priority or is
- * refused; and the tickler is NOT silently put back to Active. EditTickler2Action used to compare the
+ * refused; and the tickler is NOT silently put back to Active. EditTicklerController used to compare the
  * posted status / priority / assignee / date with the row it just loaded, not with what the form was
  * rendered from, so every posted field won and the stale Active status reverted the completion. The
  * form now carries the version it was rendered from (ticklerVersion); a stale form is refused with
@@ -65,7 +65,7 @@ async function workflow(s) {
     h.assert(saveOutcome !== 'timeout', 'Session A\'s stale save was neither stored nor refused');
     if (saveOutcome === 'refused') {
       h.assert(dialogs.length === 1 && dialogs[0].type === 'alert', 'A refused stale save raised more than the one alert');
-      // EditTickler2Action answers a form rendered from an older version of the task with HTTP 409 and the
+      // EditTicklerController answers a form rendered from an older version of the task with HTTP 409 and the
       // #tickler-edit-stale sentinel; the popup shows that refusal in its error banner and in the one alert.
       consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/tickler\/EditTickler$/ });
       h.assert(/\bNOT\b/.test(dialogs[0].text || '') && !/\?\?\?/.test(dialogs[0].text || ''),
@@ -80,7 +80,7 @@ async function workflow(s) {
     const [status, priority] = state().split('|');
     h.assert(status === 'C',
       `Session A's stale Edit Tickler save silently put the completed tickler back to status '${status}' (priority now ${priority}). `
-      + 'EditTickler2Action applies every posted field with no comparison against the state the form was rendered from, so the later save wins '
+      + 'EditTicklerController applies every posted field with no comparison against the state the form was rendered from, so the later save wins '
       + 'and the completion is lost without a warning to either user.');
     // A stored save must also keep A's own change; a refusal leaves the row as B saved it.
     if (saveOutcome === 'saved') {

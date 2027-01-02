@@ -14,6 +14,8 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.admin.service.PrivilegeChangeNotificationService;
+import io.github.carlos_emr.carlos.admin.service.ProviderRecordPersister;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.commn.dao.BillCenterDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao;
@@ -24,6 +26,7 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjectNameDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderBillCenter;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
@@ -34,7 +37,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
-import io.github.carlos_emr.carlos.test.web.StrutsRouteServlet;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -51,20 +53,20 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/**
- * Add a Provider Record from the rendered form through the real action to the page that saves, with
- * the results the shipped Struts mapping names.
- */
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
+/** Add a Provider Record from the rendered form through the real controller and services to the pages that answer it. */
 @Tag("integration")
 @Tag("admin")
 class ProviderAddARecordJspIntegrationTest {
     private static final String FORM = "/WEB-INF/jsp/admin/provideraddarecordhtm.jsp";
-    private static final String ROUTE = "/WEB-INF/jsp/test-route.jsp";
     private static final String ADDED = "Successful Addition of a Provider Record.";
 
     private static final List<Provider> saved = new ArrayList<>();
+    private static final RecordingTransactionManager transactions = new RecordingTransactionManager();
     private static boolean billCentreFails;
 
     private static final List<OscarLog> audit = new CopyOnWriteArrayList<>();
@@ -81,7 +83,17 @@ class ProviderAddARecordJspIntegrationTest {
         ProviderDao providers = mock(ProviderDao.class);
         when(providers.providerExists(any())).thenAnswer(call -> saved.stream()
                 .anyMatch(provider -> provider.getProviderNo().equals(call.getArgument(0))));
-        doAnswer(call -> saved.add(call.getArgument(0))).when(providers).saveProvider(any());
+        // As in a table, a provider stays only if the transaction is committed.
+        doAnswer(call -> {
+            Provider provider = call.getArgument(0);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    saved.add(provider);
+                }
+            });
+            return null;
+        }).when(providers).saveProvider(any());
 
         ProviderBillCenterDao billCentres = mock(ProviderBillCenterDao.class);
         doAnswer(call -> {
@@ -97,6 +109,8 @@ class ProviderAddARecordJspIntegrationTest {
         when(objects.findDistinctObjectNames()).thenReturn(List.of("810102"));
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        UserAdminTargetValidator targets = mock(UserAdminTargetValidator.class);
+        when(targets.mayAssignSites(any(), any())).thenReturn(true);
 
         previousLogDao = ReflectionTestUtils.getField(LogAction.class, "oscarLogDao");
         OscarLogDao log = mock(OscarLogDao.class);
@@ -112,16 +126,15 @@ class ProviderAddARecordJspIntegrationTest {
         ReflectionTestUtils.setField(LogAction.class, "executorService", atOnce);
 
         server = JspRenderServer.builder(directory)
-                .jsp(FORM, "/WEB-INF/jsp/admin/provideraddarecord.jsp", "/WEB-INF/jsp/common/phoneFormError.jsp",
-                        "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-                .jsp(StrutsRouteServlet.results("struts-admin.xml", "admin/ProviderAddARecord").values().toArray(String[]::new))
-                .file(ROUTE, "<% pageContext.forward(\"/admin/ProviderAddARecord\"); %>")
-                .servlet("/admin/ProviderAddARecord",
-                        new StrutsRouteServlet("struts-admin.xml", "admin/ProviderAddARecord", ProviderAddARecord2Action::new))
+                .jsp(FORM, "/WEB-INF/jsp/admin/provideraddarecord.jsp", "/WEB-INF/jsp/admin/providerAddRecordSaved.jsp",
+                        "/WEB-INF/jsp/common/phoneFormError.jsp", "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
+                .controller(ProviderRecordController.class, () -> newController(ProviderRecordController.class,
+                        transactions.around(newController(ProviderRecordPersister.class))))
                 .grantRole("admin", "x", security)
                 .bean(ProviderDao.class, providers)
                 .bean(ProviderNumberValidator.class, new ProviderNumberValidator(roles, objects))
                 .bean(ProviderSiteDao.class, mock(ProviderSiteDao.class))
+                .bean(SiteDao.class, mock(SiteDao.class))
                 .bean(ProviderArchiveDao.class, mock(ProviderArchiveDao.class))
                 .bean(ProviderDataDao.class, mock(ProviderDataDao.class))
                 .bean(ProviderBillCenterDao.class, billCentres)
@@ -129,8 +142,8 @@ class ProviderAddARecordJspIntegrationTest {
                 .bean(ClinicNbrDao.class, mock(ClinicNbrDao.class))
                 .bean(LookupListManager.class, mock(LookupListManager.class))
                 .bean(PhoneOriginalDao.class, mock(PhoneOriginalDao.class))
-                .bean(UserAdminTargetValidator.class, mock(UserAdminTargetValidator.class))
-                .bean(PlatformTransactionManager.class, new RecordingTransactionManager())
+                .bean(UserAdminTargetValidator.class, targets)
+                .bean(PrivilegeChangeNotificationService.class, mock(PrivilegeChangeNotificationService.class))
                 .start();
     }
 
@@ -148,6 +161,7 @@ class ProviderAddARecordJspIntegrationTest {
         saved.clear();
         audit.clear();
         billCentreFails = false;
+        transactions.failCommit = false;
     }
 
     /** Sends a request in this test's own browser session. */
@@ -163,7 +177,8 @@ class ProviderAddARecordJspIntegrationTest {
     }
 
     private Map<String, String> openForm() throws Exception {
-        Map<String, String> fields = fields(send(server.request(FORM)).assertOk().document(), "form[name=searchprovider]");
+        Map<String, String> fields = fields(send(server.open("/admin/ViewProviderAddARecordHtm")).assertOk().document(),
+                "form[name=searchprovider]");
         fields.put("provider_no", "990001");
         fields.put("last_name", "FAKE-Last");
         fields.put("first_name", "FAKE-First");
@@ -181,7 +196,7 @@ class ProviderAddARecordJspIntegrationTest {
     }
 
     private JspRenderServer.RenderedPage post(Map<String, String> fields) throws Exception {
-        JspRenderServer.Request request = server.request(ROUTE).post();
+        JspRenderServer.Request request = server.open("/admin/ProviderAddARecord").post();
         fields.forEach(request::parameter);
         return send(request);
     }
@@ -286,24 +301,40 @@ class ProviderAddARecordJspIntegrationTest {
         assertThat(saved).extracting(Provider::getProviderNo).containsExactly("990001");
     }
 
+    /** Nothing of a save that failed is stored, so the same form can be sent again. */
     @Test
-    void shouldAskToCheckTheRecord_whenTheFirstSaveStoppedHalfway() throws Exception {
+    void shouldAddTheProvider_whenTheFormIsSentAgainAfterAFailedSave() throws Exception {
         Map<String, String> form = openForm();
+        form.put("billcenter", "FC");
         billCentreFails = true;
-        assertThat(post(form).body()).doesNotContain(ADDED);
+        assertThat(post(form).status()).isEqualTo(500);
+        assertThat(saved).isEmpty();
+        assertThat(audit).isEmpty();
         billCentreFails = false;
+
+        assertThat(post(form).assertOk().document().select("h1").text()).isEqualTo(ADDED);
+        assertThat(saved).extracting(Provider::getProviderNo).containsExactly("990001");
+    }
+
+    /** The database may have stored the provider although its answer was lost. */
+    @Test
+    void shouldAskToCheckTheRecord_whenNobodyKnowsWhetherItWasStored() throws Exception {
+        Map<String, String> form = openForm();
+        transactions.failCommit = true;
+        assertThat(post(form).status()).isEqualTo(500);
+        transactions.failCommit = false;
 
         JspRenderServer.RenderedPage answer = post(form);
 
         assertThat(answer.status()).isEqualTo(409);
         assertThat(answer.document().select("#formSubmissionRefused").text()).contains("could not be confirmed");
-        assertThat(saved).hasSize(1);
+        assertThat(saved).isEmpty();
     }
 
     @Test
     void shouldAskForTheBirthDate_withADateField() throws Exception {
-        assertThat(send(server.request(FORM)).assertOk().document().select("input[name=dob]").attr("type"))
-                .isEqualTo("date");
+        assertThat(send(server.open("/admin/ViewProviderAddARecordHtm")).assertOk().document().select("input[name=dob]")
+                .attr("type")).isEqualTo("date");
     }
 
     @Test

@@ -26,25 +26,7 @@ const WEBAPP = path.join(ROOT, 'src/main/webapp');
 
 // Files whose inline scripts the neutraliser cannot turn into valid JavaScript. These are not
 // known defects; each needs a human (or a smarter model of its scriptlets) to judge.
-const UNMODELLED = new Set([
-  'WEB-INF/jsp/billing/CA/BC/billingCodeNewUpdate.jsp',
-  'WEB-INF/jsp/billing/CA/BC/billingDigNewUpdate.jsp',
-  'WEB-INF/jsp/billing/CA/BC/billingDigUpdate.jsp',
-  'WEB-INF/jsp/billing/CA/BC/billingReferCodeUpdate.jsp',
-  'WEB-INF/jsp/billing/CA/ON/billingON.jsp',
-  'WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp',
-  'WEB-INF/jsp/billing/CA/ON/billingONStatus.jsp',
-  'WEB-INF/jsp/billing/CA/ON/billingONfavourite.jsp',
-  'WEB-INF/jsp/billing/CA/ON/billingShortcutPg1.jsp',
-  'WEB-INF/jsp/documentManager/addedithtmldocument.jsp',
-  'WEB-INF/jsp/documentManager/annotateDocument.jsp',
-  'WEB-INF/jsp/documentManager/documentReport.jsp',
-  'WEB-INF/jsp/documentManager/editDocument.jsp',
-  'WEB-INF/jsp/documentManager/incomingDocs.jsp',
-  'WEB-INF/jsp/encounter/includes/encounter-head.jspf',
-  'WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp',
-  'WEB-INF/jsp/schedule/scheduletemplateapplying.jsp',
-]);
+const UNMODELLED = new Set([]);
 
 function listJsps(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -135,16 +117,23 @@ test('the unmodelled list only names files that exist and still need it', () => 
 });
 
 test('the four pages from issue #4131 are checked, not skipped', () => {
+  const externalized = {
+    'documentManager/documentBrowser.jsp': ['js/documentManager/documentBrowser.js'],
+    'casemgmt/noteBrowser.jsp': ['js/casemgmt/noteBrowser.js'],
+    'admin/labforwardingrules.jsp': ['js/admin/labforwardingrules.js'],
+    'admin/jobs.jsp': ['js/admin/jobs.js'],
+    'demographic/demographicupdatearecord.jsp': ['js/demographic/waiting-list-confirm.js', 'js/demographic/waiting-list-submit.js'],
+  };
   for (const page of ['documentManager/documentBrowser.jsp', 'casemgmt/noteBrowser.jsp',
     'admin/labforwardingrules.jsp', 'admin/jobs.jsp', 'demographic/demographicupdatearecord.jsp']) {
     const entry = `WEB-INF/jsp/${page}`;
     assert.ok(!UNMODELLED.has(entry), `${entry} must not be skipped`);
     const source = fs.readFileSync(path.join(WEBAPP, entry), 'utf8');
-    if (page === 'demographic/demographicupdatearecord.jsp') {
-      assert.deepEqual(inlineScripts(source), []);
-      for (const script of ['waiting-list-confirm.js', 'waiting-list-submit.js']) {
-        assert.ok(source.includes('/js/demographic/' + script));
-        new vm.Script(fs.readFileSync(path.join(WEBAPP, 'js/demographic', script), 'utf8'));
+    if (Object.hasOwn(externalized, page)) {
+      assert.deepEqual(inlineScripts(source), [], `${entry} should keep its script externalized`);
+      for (const script of externalized[page]) {
+        assert.ok(source.includes('/' + script), `${entry} must load /${script}`);
+        new vm.Script(fs.readFileSync(path.join(WEBAPP, script), 'utf8'), { filename: script });
       }
     } else {
       assert.ok(inlineScripts(source).length > 0, `${entry} has no inline script`);
@@ -163,11 +152,11 @@ test('the neutraliser still detects a newline inside a string literal', () => {
 
 test('lab forwarding rules binds its provider handler to the select that exists', () => {
   const source = fs.readFileSync(path.join(WEBAPP, 'WEB-INF/jsp/admin/labforwardingrules.jsp'), 'utf8');
-  const ids = new Set([...source.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]));
-  const script = inlineScripts(source).map(s => s.code).join('\n');
-  const bound = [...script.matchAll(/\$\(\s*["']#([\w-]+)["']\s*\)\s*\.\s*(?:on|change)\s*\(/g)].map(match => match[1]);
-  assert.ok(bound.includes('provider-selection'), 'The provider change handler is not bound to #provider-selection');
-  for (const id of bound) assert.ok(ids.has(id), `The handler is bound to #${id}, which the page does not render`);
+  const script = fs.readFileSync(path.join(WEBAPP, 'js/admin/labforwardingrules.js'), 'utf8');
+  assert.match(source, /<select[^>]*\bid="provider-selection"[^>]*\bdata-on-change="admin\.selectForwardingProvider"/,
+    'The #provider-selection select must bind data-on-change="admin.selectForwardingProvider"');
+  assert.match(script, /'admin\.selectForwardingProvider'\s*:/,
+    'labforwardingrules.js must register admin.selectForwardingProvider');
 });
 
 /** The full source of `function name(...) { ... }`, braces balanced. */
@@ -190,8 +179,8 @@ function functionSource(source, name, file) {
 
 /** Runs the Jobs Management schedule helpers against a stub jQuery that knows each select's options. */
 function jobsHelpers() {
-  const source = fs.readFileSync(path.join(WEBAPP, 'WEB-INF/jsp/admin/jobs.jsp'), 'utf8');
-  const take = name => functionSource(source, name, 'jobs.jsp');
+  const source = fs.readFileSync(path.join(WEBAPP, 'js/admin/jobs.js'), 'utf8');
+  const take = name => functionSource(source, name, 'jobs.js');
   const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i));
   const options = { minute: range(0, 59), hour: range(0, 23), day: range(1, 31), month: range(1, 12), weekday: range(0, 6) };
   const $ = selector => {
@@ -254,28 +243,34 @@ test('Jobs Management only restores six-field expressions it can show completely
 });
 
 test('Jobs Management refuses to save a schedule it could not restore', () => {
-  const source = fs.readFileSync(path.join(WEBAPP, 'WEB-INF/jsp/admin/jobs.jsp'), 'utf8');
+  const source = fs.readFileSync(path.join(WEBAPP, 'js/admin/jobs.js'), 'utf8');
   assert.match(source, /click: function \(\) \{\s*if \(!scheduleEditable\) \{\s*return;\s*\}/,
     'The schedule dialog Save must return early when the stored schedule is not editable');
-  const schedule = functionSource(source, 'scheduleJob', 'jobs.jsp');
+  const schedule = functionSource(source, 'scheduleJob', 'jobs.js');
   assert.match(schedule, /if \(request !== scheduleRequestSeq\) \{\s*return;/, 'A superseded schedule response must be ignored');
   assert.match(schedule, /\$\('#scheduleJobId'\)\.val\(job\.id\)/, 'The dialog must be bound to the loaded job, not the click');
 });
 
 test('Jobs Management offers every cron minute and day of the month and no javascript: links', () => {
   const source = fs.readFileSync(path.join(WEBAPP, 'WEB-INF/jsp/admin/jobs.jsp'), 'utf8');
-  assert.match(source, /for \(int x = 0; x <= 59; x\+\+\)/, 'The minute picker must offer 0-59');
-  assert.match(source, /for \(int x = 1; x <= 31; x\+\+\)/, 'The day picker must offer 1-31');
-  assert.doesNotMatch(source, /javascript:void\(\)/, 'javascript:void() is a SyntaxError on every click');
-  assert.doesNotMatch(source, /'\s*\+\s*job\.name\s*\+\s*'/, 'The job name must not be concatenated into HTML');
+  const script = fs.readFileSync(path.join(WEBAPP, 'js/admin/jobs.js'), 'utf8');
+  assert.match(source, /<c:forEach var="x" begin="0" end="59">/, 'The minute picker must offer 0-59');
+  assert.match(source, /<c:forEach var="x" begin="1" end="31">/, 'The day picker must offer 1-31');
+  assert.doesNotMatch(source + script, /javascript:void\(\)/, 'javascript:void() is a SyntaxError on every click');
+  assert.doesNotMatch(source + script, /'\s*\+\s*job\.name\s*\+\s*'/, 'The job name must not be concatenated into HTML');
 });
 
 test('the document browser link carries a scope token, never the patient-named heading', () => {
   const report = fs.readFileSync(path.join(WEBAPP, 'WEB-INF/jsp/documentManager/documentReport.jsp'), 'utf8');
-  const browserLinks = report.match(/ViewDocumentBrowser\?.*/g) || [];
-  assert.equal(browserLinks.length, 1);
-  assert.match(browserLinks[0], /&categorykey=<%= currentScope %>/);
-  assert.doesNotMatch(browserLinks[0], /currentkey/);
+  assert.equal((report.match(/category\.browserHref\(\)/g) || []).length, 1);
+  assert.match(report, /href="\$\{carlos:forHtmlAttribute\(category\.browserHref\(\)\)\}"/);
+  assert.doesNotMatch(report, /currentkey|ViewDocumentBrowser\?/);
+  const assembler = fs.readFileSync(path.join(
+    ROOT, 'src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentReportViewModelAssembler.java'), 'utf8');
+  assert.match(assembler, /LocalAddress\.of\("\/documentManager\/ViewDocumentBrowser"\)[\s\S]*?\.with\("categorykey",\s*scope\)/);
+  assert.match(assembler, /new DocumentCategory\(scope,\s*titles\.get\(i\),\s*contextPath \+ browserAddress,\s*rows\)/);
+  assert.deepEqual([...assembler.matchAll(/scopes\.add\("([^"]+)"\)/g)].map(match => match[1]), ['private', 'public']);
+  assert.doesNotMatch(assembler, /currentkey/);
   const edit = fs.readFileSync(path.join(WEBAPP, 'WEB-INF/jsp/demographic/edit.jsp'), 'utf8');
   const destination = edit.match(/<c:url var="([^"]+)" value="\/documentManager\/ViewDocumentBrowser">([\s\S]*?)<\/c:url>/);
   assert(destination, 'The Master Record must expose a real document-browser destination');
@@ -285,9 +280,10 @@ test('the document browser link carries a scope token, never the patient-named h
 
 test('the note browser re-opens its GET-only gate with GET and keeps Print from submitting', () => {
   const source = fs.readFileSync(path.join(WEBAPP, 'WEB-INF/jsp/casemgmt/noteBrowser.jsp'), 'utf8');
-  const take = name => functionSource(source, name, 'noteBrowser.jsp');
+  const script = fs.readFileSync(path.join(WEBAPP, 'js/casemgmt/noteBrowser.js'), 'utf8');
+  const take = name => functionSource(script, name, 'noteBrowser.js');
   const reload = take('reloadNoteBrowser');
-  assert.match(reload, /window\.location\.href\s*=\s*'[^']*\/casemgmt\/ViewNoteBrowser\?'\s*\+\s*params\.toString\(\)/,
+  assert.match(reload, /window\.location\.href\s*=\s*contextPath\s*\+\s*'\/casemgmt\/ViewNoteBrowser\?'\s*\+\s*params\.toString\(\)/,
     'reloadNoteBrowser must navigate (GET) to ViewNoteBrowser with the built query');
   assert.deepEqual([...reload.matchAll(/params\.set\('([^']+)'/g)].map(match => match[1]),
     ['demographic_no', 'view', 'viewstatus', 'sortorder', 'chartContext'],
@@ -301,7 +297,7 @@ test('the note browser re-opens its GET-only gate with GET and keeps Print from 
   // Issue #4368: Print is a type="button" control, so it cannot submit DisplayDoc to the GET-only
   // gate even when PrintEncounter() throws; no submit control may remain in that form.
   const form = source.slice(source.indexOf('<form name="DisplayDoc"'), source.indexOf('</form>'));
-  assert.match(form, /<button type="button" id="imgPrintEncounter"\s+onclick="PrintEncounter\(\);"/,
+  assert.match(form, /<button type="button" id="imgPrintEncounter"\s+data-on-click="casemgmt\.noteBrowser\.printEncounter"/,
     'Print must be a type="button" control that only opens the print popup');
   assert.doesNotMatch(form, /<input\b[^>]*\btype\s*=\s*['"]?(?:image|submit)\b/i, 'DisplayDoc must carry no submit input');
   for (const button of form.match(/<button\b[^>]*>/gi) || []) {

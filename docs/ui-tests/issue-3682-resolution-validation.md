@@ -43,7 +43,7 @@ answers 302 to the application icon.
 
 | Check | Cause | Resolution in this PR |
 |---|---|---|
-| `get-reject-contact-directory` | **Application defect.** A GET replay of `demographic/Contact?method=saveContact` answered 200 and renamed the owned directory contact. | Every remaining `Contact2Action` write is POST-only. `saveProContact`, which wrote with no privilege check at all, now requires `_demographic` write access, like `saveContact`. The check now also saves a professional contact through the UI and replays that save. Rebuilt package: both saves answer 405 to GET/HEAD and the rows are unchanged. The six writers with no UI caller are tracked in #4402. |
+| `get-reject-contact-directory` | **Application defect.** A GET replay of `demographic/Contact?method=saveContact` answered 200 and renamed the owned directory contact. | Every remaining `ContactController` write is POST-only. `saveProContact`, which wrote with no privilege check at all, now requires `_demographic` write access, like `saveContact`. The check now also saves a professional contact through the UI and replays that save. Rebuilt package: both saves answer 405 to GET/HEAD and the rows are unchanged. The six writers with no UI caller are tracked in #4402. |
 | `contact-lifecycle` | Test defect. #3985 renamed the search-result pick button from `demographic_no` to `pick_demographic`; the check still used the old name. | Locator updated, plus a Node contract test that ties the locator to the JSP. All seven steps pass. |
 | `episode-lifecycle` | Fixture gap plus two stale locators. The demo `doctor` role holds `o` on `_newCasemgmt.episode`, so the module is hidden and the check timed out. With a temporary grant, the check then clicked the centre of a title that the start date overlaps, and an `<h3>` whose handler moved onto its link in `1c3d1433`. | The check now SKIPs and names the missing grant. It clicks the visible start of the title and the heading link. With the grant (fixture documented in the runbook, restored to `o` afterwards) all five steps pass. |
 | `master-record-tabs` | One `net::ERR_ABORTED` on Client Lab Label, during a concurrent debugging run. | Not reproduced in five isolated runs. `demographic-labels`, which validates that PDF's bytes strictly, passes. Not claimed as a fix. |
@@ -53,7 +53,7 @@ and `documentManager/ViewDocumentReport`, so they are probed even when the catal
 reach them. A pinned route that answers 404 fails the run.
 
 **Rebuilt-package retest.** After the fix, the package was rebuilt from the fix commit (`3bb4e716`, tree-identical to `f35304f5`), which carries the only application change in this PR. The installed
-`Contact2Action.class` hash matched the build, and `carlos-ctl check` passed. On it,
+`ContactController.class` hash matched the build, and `carlos-ctl check` passed. On it,
 `get-reject-contact-directory`, `contact-lifecycle`, `contact-editor`,
 `provider-signature-contact`, `anonymous-access-refused`, `master-record-tabs` and
 `demographic-labels` all pass. `episode-lifecycle` SKIPs without the grant and passes with it.
@@ -62,7 +62,7 @@ follow-up `fc5837a9` (pinned-flag and role-semantics changes in the checks only)
 `anonymous-access-refused` passed again and `episode-lifecycle` SKIPped as expected without
 the grant; the with-grant episode run predates that follow-up.
 
-**Automated tests.** `Contact2ActionUnitTest` has 71 cases, including 16 GET/HEAD dispatch cases
+**Automated tests.** `ContactControllerUnitTest` has 71 cases, including 16 GET/HEAD dispatch cases
 and the denied `saveProContact` POST. The new denied-POST case failed before the fix with an NPE,
 because no privilege check existed. Together with `MutatorActionGetRejectionContractUnitTest`,
 `DemographicContactCreatorUnitTest` and the contact DAO integration tests, that is 156 tests,

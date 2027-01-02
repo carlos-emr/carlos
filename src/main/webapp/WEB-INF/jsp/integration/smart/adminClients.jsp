@@ -22,7 +22,7 @@
 --%>
 <%--
   SMART-on-FHIR v2.0 platform, confidential client, and OIDC signing key administration page.
-  Rendered by ViewSmartClients2Action with request attributes smartAdminLocale, smartClients,
+  Rendered by SmartAdminController with request attributes smartAdminLocale, smartClients,
   smartSigningKeys, smartConfig, and canWriteSmart. All mutations POST to CSRF-protected
   /admin/smart/* endpoints requiring _admin.smart w.
   The settings form posts smartEnabled (unchecked means disabled) and fhirBaseUrl
@@ -36,13 +36,14 @@
 <%@ taglib prefix="carlos" uri="carlos" %>
 <fmt:setLocale value="${smartAdminLocale}"/>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!doctype html>
 <html lang="${carlos:forHtmlAttribute(smartAdminLocale.language)}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="smart.admin.clients.title"/></title>
-    <link rel="stylesheet" href="<c:url value='/library/bootstrap/5.3.8/css/bootstrap.min.css'/>">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     <script src="<c:url value='/csrfguard'/>"></script>
 </head>
 <body class="bg-light">
@@ -58,7 +59,8 @@
         <div class="alert alert-danger" role="alert"><fmt:message key="smart.admin.error.notSaved"/></div>
     </c:if>
     <c:if test="${not empty smartOutcome}">
-        <div class="alert alert-success" id="smartOutcome" role="status"><fmt:message key="${smartOutcome}"><c:if test="${not empty smartOutcomeCount}"><fmt:param value="${smartOutcomeCount}"/></c:if></fmt:message></div>
+        <fmt:message key="${smartOutcome}" var="smartOutcomeText"><c:if test="${not empty smartOutcomeCount}"><fmt:param value="${smartOutcomeCount}"/></c:if></fmt:message>
+        <div class="alert alert-success" id="smartOutcome" role="status"><carlos:encode value="${smartOutcomeText}"/></div>
     </c:if>
 
     <table class="table table-sm table-striped mb-4">
@@ -93,8 +95,7 @@
                         <fmt:message key="smart.admin.confirm.revokeClient" var="confirmRevokeClient">
                             <fmt:param value="${client.displayName}"/>
                         </fmt:message>
-                        <form method="post" action="<c:url value='/admin/smart/revokeGrants'/>" class="mt-1" data-confirm-action="revoke" data-confirm-message="${carlos:forHtmlAttribute(confirmRevokeClient)}">
-                            <input type="hidden" name="scope" value="client">
+                        <form method="post" action="<c:url value='/admin/smart/revokeGrantsOfClient'/>" class="mt-1" data-confirm-action="revoke" data-confirm-message="${carlos:forHtmlAttribute(confirmRevokeClient)}">
                             <input type="hidden" name="targetClientId" value="${carlos:forHtmlAttribute(client.clientId)}">
                             <button type="submit" class="btn btn-sm btn-outline-danger"><fmt:message key="smart.admin.btn.revokeClient"/></button>
                         </form>
@@ -130,7 +131,10 @@
                         <td>
                             <c:choose>
                                 <c:when test="${empty signingKey.until}"><fmt:message key="smart.admin.key.inUse"/></c:when>
-                                <c:otherwise><fmt:message key="smart.admin.key.replaced"><fmt:param value="${signingKey.until}"/></fmt:message></c:otherwise>
+                                <c:otherwise>
+                                    <fmt:message key="smart.admin.key.replaced" var="keyReplacedText"><fmt:param value="${signingKey.until}"/></fmt:message>
+                                    <carlos:encode value="${keyReplacedText}"/>
+                                </c:otherwise>
                             </c:choose>
                         </td>
                         <c:if test="${canWriteSmart}">
@@ -169,7 +173,6 @@
 
     <c:if test="${canWriteSmart}">
         <form method="post" action="<c:url value='/admin/smart/saveClient'/>" class="card card-body mb-4">
-            <input type="hidden" name="actionMode" value="save">
             <h2 class="h5"><fmt:message key="smart.admin.register.title"/></h2>
             <p id="smartChangeNotice" class="form-text"><fmt:message key="smart.admin.register.changeNotice"/></p>
             <p id="smartLaunchNote" class="form-text"><fmt:message key="smart.admin.register.launchNote"/></p>
@@ -237,7 +240,6 @@
 
         <div class="d-flex flex-wrap align-items-end gap-3">
             <form method="post" action="<c:url value='/admin/smart/rotateKey'/>">
-                <input type="hidden" name="actionMode" value="rotate">
                 <label for="keyAlgorithm" class="form-label"><fmt:message key="smart.admin.label.keyAlgorithm"/></label>
                 <select id="keyAlgorithm" name="algorithm" class="form-select mb-2">
                     <option value="RS256"><fmt:message key="smart.admin.option.rs256"/></option>
@@ -246,8 +248,7 @@
                 </select>
                 <button type="submit" class="btn btn-outline-secondary"><fmt:message key="${empty smartSigningKeys ? 'smart.admin.btn.createKey' : 'smart.admin.btn.rotateKey'}"/></button>
             </form>
-            <form method="post" action="<c:url value='/admin/smart/revokeGrants'/>" class="d-flex align-items-end gap-2" data-confirm-action="revoke" data-confirm-message="${carlos:forHtmlAttribute(confirmRevokeProviderGrants)}?">
-                <input type="hidden" name="scope" value="provider">
+            <form method="post" action="<c:url value='/admin/smart/revokeGrantsOfProvider'/>" class="d-flex align-items-end gap-2" data-confirm-action="revoke" data-confirm-message="${carlos:forHtmlAttribute(confirmRevokeProviderGrants)}?">
                 <div>
                     <label for="targetProviderNo" class="form-label mb-1"><fmt:message key="smart.admin.label.targetProviderNo"/></label>
                     <input type="text" class="form-control form-control-sm" id="targetProviderNo" name="targetProviderNo" maxlength="16" pattern=".*\S.*" required>
@@ -255,17 +256,15 @@
                 <button type="submit" class="btn btn-outline-warning"><fmt:message key="smart.admin.btn.revokeProviderGrants"/></button>
             </form>
             <fmt:message key="smart.admin.confirm.revokeGrants" var="confirmOneId"/>
-            <form method="post" action="<c:url value='/admin/smart/revokeGrants'/>" data-confirm-action="revoke" data-confirm-message="${carlos:forHtmlAttribute(confirmOneId)}">
-                <input type="hidden" name="scope" value="oneId">
+            <form method="post" action="<c:url value='/admin/smart/revokeGrantsFromOneId'/>" data-confirm-action="revoke" data-confirm-message="${carlos:forHtmlAttribute(confirmOneId)}">
                 <button type="submit" class="btn btn-outline-warning"><fmt:message key="smart.admin.btn.revokeOneId"/></button>
             </form>
-            <form method="post" action="<c:url value='/admin/smart/revokeGrants'/>" data-confirm-action="revoke" data-confirm-message="${carlos:forHtmlAttribute(confirmRevokeAllGrants)}?">
-                <input type="hidden" name="scope" value="all">
+            <form method="post" action="<c:url value='/admin/smart/revokeGrantsAll'/>" data-confirm-action="revoke" data-confirm-message="${carlos:forHtmlAttribute(confirmRevokeAllGrants)}?">
                 <button type="submit" class="btn btn-outline-danger"><fmt:message key="smart.admin.btn.revokeGrants"/></button>
             </form>
         </div>
     </c:if>
 </main>
-<script src="<c:url value='/js/integration/ereferral-ui.js'/>"></script>
+<carlos:script src="/js/integration/ereferral-ui.js" defer="defer"/>
 </body>
 </html>

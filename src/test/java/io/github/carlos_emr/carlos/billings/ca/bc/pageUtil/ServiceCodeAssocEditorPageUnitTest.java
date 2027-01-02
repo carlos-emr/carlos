@@ -30,6 +30,7 @@ import java.text.MessageFormat;
 import java.util.Properties;
 import java.util.regex.Pattern;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -39,7 +40,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The BC service/diagnostic association editor lost its Struts form tags in a migration: Edit opened it with every
+ * The BC service/diagnostic association editor lost its Struts 1 form tags in a migration: Edit opened it with every
  * box empty and a service code box that could not be typed in, so its Save stored the diagnosis with no service code
  * (issue #4941).
  *
@@ -51,7 +52,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ServiceCodeAssocEditorPageUnitTest {
 
     private static final Path PAGE = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp");
-    private static final Path STRUTS = Path.of("src/main/webapp/WEB-INF/classes/struts-billing.xml");
 
     private static String page() throws IOException {
         return Files.readString(PAGE, StandardCharsets.UTF_8);
@@ -60,15 +60,15 @@ class ServiceCodeAssocEditorPageUnitTest {
     /** Each box shows the association the action loaded (or the one a refused Save posted). */
     @ParameterizedTest
     @CsvSource({
-            "mode, mode",
-            "xml_other1, serviceCode",
-            "xml_diagnostic_detail1, dx[0]",
-            "xml_diagnostic_detail2, dx[1]",
-            "xml_diagnostic_detail3, dx[2]",
+            "mode, assocMode",
+            "xml_other1, assocServiceCode",
+            "xml_diagnostic_detail1, dx0",
+            "xml_diagnostic_detail2, dx1",
+            "xml_diagnostic_detail3, dx2",
     })
     void shouldShowTheAssociationsValue_inEachBox(String name, String value) throws IOException {
-        assertThat(page()).containsPattern("name=\"" + Pattern.quote(name) + "\"[^>]*value=\"<carlos:encode value='<%= "
-                + Pattern.quote(value) + " %>' context=\"htmlAttribute\"/>\"");
+        assertThat(page()).containsPattern("name=\"" + Pattern.quote(name) + "\"[^>]*value=\"\\$\\{carlos:forHtmlAttribute\\("
+                + Pattern.quote(value) + "\\)\\}\"");
     }
 
     @Test
@@ -80,25 +80,28 @@ class ServiceCodeAssocEditorPageUnitTest {
 
     @Test
     void shouldNameBothSearchIcons_withTheTranslatedSearchLabel() throws IOException {
-        assertThat(page().split("alt=\"<fmt:message key='global.btnSearch'/>\"", -1)).hasSize(3);
+        assertThat(page()).contains("<fmt:message key=\"global.btnSearch\" var=\"searchLabel\"/>");
+        assertThat(page().split("alt=\"\\$\\{carlos:forHtmlAttribute\\(searchLabel\\)\\}\"", -1)).hasSize(3);
     }
 
     @Test
     void shouldReadTheAssociation_fromTheRequest() throws IOException {
-        assertThat(page()).contains("(ServiceCodeAssociation) request.getAttribute(\"serviceCodeAssociation\")");
+        assertThat(page()).contains("${empty serviceCodeAssociation ? '' : serviceCodeAssociation.serviceCode()}")
+                .contains("${serviceCodeAssociation.dxCodes()}");
     }
 
     @Test
     void shouldMakeTheServiceCodeReadOnly_onlyWhileEditing() throws IOException {
         // readonly="false" still makes a box read-only; the attribute must be left out instead.
-        assertThat(page()).contains("<%= state ? \"readonly\" : \"\" %>").doesNotContain("readonly=\"<%=state%>\"");
+        assertThat(page()).contains("<c:if test=\"${assocMode eq 'edit'}\">readonly=\"readonly\"</c:if>")
+                .doesNotContain("readonly=\"<%=state%>\"");
     }
 
-    /** The refused editor shows these messages; Struts formats them, so a lone apostrophe would be dropped. */
+    /** The refused editor shows these messages; they are formatted first, so a lone apostrophe would be dropped. */
     @ParameterizedTest
     @CsvSource({
-            "oscar.billing.CA.BC.billingBC.error.invaliddxcode, Diagnostic code: Z0000 doesn't exist in database<br/>",
-            "oscar.billing.CA.BC.billingBC.error.invalidsvccode, Service code: Z0000 doesn't exist in database<br/>",
+            "oscar.billing.CA.BC.billingBC.error.invaliddxcode, Diagnostic code: Z0000 doesn't exist in database",
+            "oscar.billing.CA.BC.billingBC.error.invalidsvccode, Service code: Z0000 doesn't exist in database",
     })
     void shouldKeepTheApostrophe_inTheEnglishMessages(String key, String expected) throws IOException {
         Properties bundle = new Properties();
@@ -136,12 +139,6 @@ class ServiceCodeAssocEditorPageUnitTest {
             bundle.load(reader);
         }
         // "Operacja nie powiodła się" (the operation failed), as the English says; it read "the operation succeeded".
-        assertThat(bundle.getProperty("oscar.billing.CA.BC.billingBC.error.assocexists")).startsWith("Operacja nie powiod&#X142;a si&#X119;");
-    }
-
-    @Test
-    void shouldShowTheEditorAgain_forARefusedSave() throws IOException {
-        assertThat(Files.readString(STRUTS, StandardCharsets.UTF_8))
-                .contains("<result name=\"input\">/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp</result>");
+        assertThat(bundle.getProperty("oscar.billing.CA.BC.billingBC.error.assocexists")).startsWith("Operacja nie powiod\u0142a si\u0119");
     }
 }

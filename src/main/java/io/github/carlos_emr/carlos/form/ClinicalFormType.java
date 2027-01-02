@@ -9,7 +9,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * One single-table clinical form as the form router, view gate, and JPA service know it
+ * One single-table clinical form as the form router, form controller, and JPA service know it
  * (issue #5693).
  *
  * @param formClass            the router's exact, case-sensitive {@code form_class} name

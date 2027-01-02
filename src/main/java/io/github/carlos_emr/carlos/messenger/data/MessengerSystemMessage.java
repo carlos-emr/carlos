@@ -50,7 +50,6 @@ import java.util.Date;
  * 
  * @version 1.0
  * @since 2002
- * @see MsgMessageData
  * @see MsgDisplayMessage
  */
 public class MessengerSystemMessage {

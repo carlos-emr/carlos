@@ -5,7 +5,6 @@
 package io.github.carlos_emr.carlos.decisionSupport.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -15,14 +14,12 @@ import java.util.Set;
 
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSDemographicAccess.Module;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBean;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -48,12 +45,6 @@ class DSDemographicDisplayValuesUnitTest extends CarlosUnitTestBase {
             Module.drugs, "atc:N05BA01",
             Module.age, "30 y",
             Module.sex, "F");
-
-    @BeforeEach
-    void registerDiagnosisBeanDependency() {
-        // dxResearchBean resolves this DAO in its static initializer.
-        registerMock(PartialDateDao.class, mock(PartialDateDao.class));
-    }
 
     /** Readers that return fixed values and record which one was asked. */
     private static final class RecordingAccess extends DSDemographicAccess {

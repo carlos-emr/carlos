@@ -105,7 +105,7 @@ async function generate() {
     await link.waitFor({ state: 'attached' });
     const url = new URL(await link.getAttribute('href'), p.url());
     assert.equal(url.origin, new URL(base).origin);
-    assert.ok(url.pathname.endsWith('/servlet/OscarDownload'));
+    assert.ok(url.pathname.endsWith(legacy ? '/servlet/OscarDownload' : '/billing/CA/ON/OhipFileDownload'));
     const response = await context.request.get(url.href, { maxRedirects: 0 });
     const body = await response.body();
     const receipt = {

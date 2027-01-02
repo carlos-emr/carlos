@@ -153,37 +153,37 @@ public class TeleplanCorrectionFormWCB {
             this.practitioner = NativeQueryValues.asString(result[12]);
             this.billingCode = NativeQueryValues.asString(result[13]);
             this.billingAmount = NativeQueryValues.asString(result[14]);
-            this.billingUnit = String.valueOf(result[15]);
+            this.billingUnit = NativeQueryValues.asString(result[15]);
 
             this.date = NativeQueryValues.asString(result[16]);
             this.billingNo = String.valueOf(result[17]);
             this.dataSeqNo = NativeQueryValues.asString(result[18]);
-            this.serviceLocation = String.valueOf(result[19]);
+            this.serviceLocation = NativeQueryValues.asString(result[19]);
             this.w_icd9 = NativeQueryValues.asString(result[20]);
-            w_reportype = String.valueOf(result[21]);
-            w_mname = String.valueOf(result[22]);
-            w_gender = String.valueOf(result[23]);
+            w_reportype = NativeQueryValues.asString(result[21]);
+            w_mname = NativeQueryValues.asString(result[22]);
+            w_gender = NativeQueryValues.asString(result[23]);
             w_doi = ConversionUtils.toDateString(NativeQueryValues.asDate(result[24]));
-            w_area = String.valueOf(result[25]);
+            w_area = NativeQueryValues.asString(result[25]);
             w_phone = NativeQueryValues.asString(result[26]);
             w_empname = NativeQueryValues.asString(result[27]);
-            w_emparea = String.valueOf(result[28]);
+            w_emparea = NativeQueryValues.asString(result[28]);
             w_empphone = NativeQueryValues.asString(result[29]);
             w_wcbno = NativeQueryValues.asString(result[30]);
             w_opaddress = NativeQueryValues.asString(result[31]);
 
             w_opcity = NativeQueryValues.asString(result[32]);
-            w_rphysician = String.valueOf(result[33]);
-            w_duration = String.valueOf(result[34]);
+            w_rphysician = NativeQueryValues.asString(result[33]);
+            w_duration = NativeQueryValues.asString(result[34]);
             w_ftreatment = NativeQueryValues.asString(result[35]);
             w_problem = NativeQueryValues.asString(result[36]);
             w_servicedate = ConversionUtils.toDateString(NativeQueryValues.asDate(result[37]));
             w_diagnosis = NativeQueryValues.asString(result[38]);
             w_icd9 = NativeQueryValues.asString(result[39]);
             w_bp = NativeQueryValues.asString(result[40]);
-            w_side = String.valueOf(result[41]);
+            w_side = NativeQueryValues.asString(result[41]);
             w_noi = NativeQueryValues.asString(result[42]);
-            w_work = String.valueOf(result[43]);
+            w_work = NativeQueryValues.asString(result[43]);
             w_workdate = NativeQueryValues.asString(result[44]);
             w_clinicinfo = NativeQueryValues.asString(result[45]);
             w_capability = NativeQueryValues.asString(result[46]);
@@ -199,8 +199,8 @@ public class TeleplanCorrectionFormWCB {
 
             status = NativeQueryValues.asString(result[56]);
 
-            formNeeded = String.valueOf(result[57]);
-            providerNo = String.valueOf(result[58]);
+            formNeeded = NativeQueryValues.asString(result[57]);
+            providerNo = NativeQueryValues.asString(result[58]);
             w_payeeno = NativeQueryValues.asString(result[59]);
             w_pracno = NativeQueryValues.asString(result[60]);
         }

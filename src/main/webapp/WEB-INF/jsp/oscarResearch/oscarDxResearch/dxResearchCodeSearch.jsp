@@ -26,6 +26,7 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
 <%--
@@ -40,74 +41,31 @@
     the Code Search button.
 
     Request Attributes:
-    - allMatchedCodes: dxCodeSearchBeanHandler containing matched diagnosis codes
-    Session: codeType (e.g. "icd9")
+    - allMatchedCodes: the codes found (DxCodeSearchController.Match)
+    - codeType: the code system (e.g. "icd9")
 
     @since 2006-01-01 (original OSCAR implementation)
 --%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
+<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
         <title><fmt:message key="oscarResearch.oscarDxResearch.dxResearchCodeSearch.title"/></title>
-        <script type="text/javascript">
-            /**
-             * Attaches a single selected code to the opener's research form fields,
-             * clearing the remaining slots, then closes this popup.
-             * @param {string} code - The diagnosis code to attach
-             */
-            function CodeAttach(code) {
-                self.opener.document.forms[0].xml_research1.value = code;
-                self.opener.document.forms[0].xml_research2.value = '';
-                self.opener.document.forms[0].xml_research3.value = '';
-                self.opener.document.forms[0].xml_research4.value = '';
-                self.opener.document.forms[0].xml_research5.value = '';
-                self.close();
-            }
-
-            /**
-             * Attaches up to 5 checked codes from the search results to the opener's
-             * research form fields (xml_research1 through xml_research5), then closes
-             * this popup. Handles both single-checkbox and NodeList cases.
-             */
-            function CodesAttach() {
-                var nbSearchCodes = document.codeSearchForm.searchCodes;
-                var fields = ['xml_research1', 'xml_research2', 'xml_research3', 'xml_research4', 'xml_research5'];
-                var openerForm = self.opener.document.forms[0];
-                // Clear all research fields to avoid leaving stale codes from a previous selection
-                for (var k = 0; k < fields.length; k++) {
-                    openerForm[fields[k]].value = '';
-                }
-                if (nbSearchCodes.length == undefined) {
-                    if (nbSearchCodes.checked) openerForm.xml_research1.value = nbSearchCodes.value;
-                } else {
-                    var j = 0;
-                    for (var i = 0; i < nbSearchCodes.length; i++) {
-                        if (nbSearchCodes[i].checked) {
-                            if (j < fields.length) {
-                                openerForm[fields[j]].value = nbSearchCodes[i].value;
-                                j++;
-                            } else {
-                                break;
-                            }
-                        }
-                    }
-                }
-                self.close();
-            }
-        </script>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/dxresearch/dxResearchCodeSearch.js" defer="defer"/>
     </head>
 
     <body>
+    <fmt:message key="global.btnConfirm" var="btnConfirmLabel"/>
+    <fmt:message key="global.btnCancel" var="btnCancelLabel"/>
     <div class="container">
 
         <%-- Page header matching search.jsp / report.jsp / tickler pattern --%>
@@ -116,7 +74,7 @@
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" class="page-header-icon" viewBox="0 0 16 16">
                     <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0"/>
                 </svg>
-                &nbsp;<carlos:encode value='<%= session.getAttribute("codeType") != null ? session.getAttribute("codeType").toString().toUpperCase() : "" %>' context="html"/>
+                &nbsp;<carlos:encode value="${fn:toUpperCase(codeType)}"/>
                 <fmt:message key="oscarResearch.oscarDxResearch.dxResearchCodeSearch.msgCodeSearch"/>
             </h4>
         </div>
@@ -130,17 +88,17 @@
                     </tr>
                 </thead>
                 <tbody>
-                    <c:forEach var="code" items="${allMatchedCodes.dxCodeSearchBeanVector}" varStatus="loopStatus">
+                    <c:forEach var="code" items="${allMatchedCodes}" varStatus="loopStatus">
                         <tr>
                             <td>
-                                <input type="checkbox" name="searchCodes" value="${carlos:forHtmlAttribute(code.dxSearchCode)}"
-                                    ${code.exactMatch == 'checked' ? 'checked' : ''} />
-                                ${carlos:forHtml(code.dxSearchCode)}
+                                <input type="checkbox" name="searchCodes" value="${carlos:forHtmlAttribute(code.code)}"
+                                    ${code.exact ? 'checked' : ''} />
+                                <carlos:encode value="${code.code}"/>
                             </td>
-                            <td>${carlos:forHtml(code.description)}</td>
+                            <td><carlos:encode value="${code.description}"/></td>
                         </tr>
                     </c:forEach>
-                    <c:if test="${empty allMatchedCodes.dxCodeSearchBeanVector}">
+                    <c:if test="${empty allMatchedCodes}">
                         <tr>
                             <td colspan="2"><fmt:message key="oscarResearch.oscarDxResearch.dxResearchCodeSearch.msgNoMatch"/>.</td>
                         </tr>
@@ -150,11 +108,11 @@
 
             <div style="margin-top:10px;">
                 <input type="button" class="btn btn-primary" name="confirm"
-                       value="<fmt:message key="global.btnConfirm"/>"
-                       onclick="CodesAttach();">
+                       value="${carlos:forHtmlAttribute(btnConfirmLabel)}"
+                       data-on-click="dx-code-search.confirm">
                 <input type="button" class="btn btn-secondary" name="cancel"
-                       value="<fmt:message key="global.btnCancel"/>"
-                       onclick="window.close();">
+                       value="${carlos:forHtmlAttribute(btnCancelLabel)}"
+                       data-on-click="close-window">
             </div>
         </form>
 

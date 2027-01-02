@@ -30,8 +30,13 @@
 
 package io.github.carlos_emr.carlos.dxresearch.bean;
 
+import java.io.Serial;
+import java.io.Serializable;
 
-public class dxQuickListBean {
+public class dxQuickListBean implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     String quickListName;
     String createdBy;

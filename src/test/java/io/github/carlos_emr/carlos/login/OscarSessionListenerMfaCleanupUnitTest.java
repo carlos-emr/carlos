@@ -8,6 +8,7 @@ package io.github.carlos_emr.carlos.login;
 
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
+import io.github.carlos_emr.carlos.fax.action.FaxPreviewClaimLocks;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.web.OscarSessionListener;
@@ -73,22 +74,15 @@ class OscarSessionListenerMfaCleanupUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should clear Fax2Action's per-session claimed-fax-file-paths lock when session is destroyed")
-    void shouldClearFax2ActionSessionLock_whenSessionIsDestroyed() {
+    @DisplayName("should drop the session's lock for claimed fax previews when the session is destroyed")
+    void shouldForgetTheFaxPreviewLock_whenSessionIsDestroyed() {
         MockHttpSession session = new MockHttpSession();
-        // Populate the per-session lock registry the same way a real fax preview/queue request
-        // would.
-        io.github.carlos_emr.carlos.fax.action.Fax2Action.registerClaimedFaxFilePathsLockForTest(session.getId());
-        try {
-            new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(session));
+        Object lock = FaxPreviewClaimLocks.lockFor(session);
 
-            // Cleared, not left to accumulate for the life of the JVM once the session that owned
-            // it is gone.
-            assertThat(io.github.carlos_emr.carlos.fax.action.Fax2Action
-                    .hasClaimedFaxFilePathsLockForTest(session.getId())).isFalse();
-        } finally {
-            io.github.carlos_emr.carlos.fax.action.Fax2Action.clearClaimedFaxFilePathsLockForSession(session.getId());
-        }
+        new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(session));
+
+        // Another lock for the same session: the first is not kept for the life of the JVM.
+        assertThat(FaxPreviewClaimLocks.lockFor(session)).isNotSameAs(lock);
     }
 
     private static PendingMfaChallengeCache.PendingMfaChallenge challenge() {

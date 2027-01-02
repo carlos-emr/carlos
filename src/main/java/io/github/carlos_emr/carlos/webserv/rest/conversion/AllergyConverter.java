@@ -29,8 +29,6 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.conversion;
 
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsTemporalNativeDateDto;
 
@@ -61,8 +59,7 @@ public class AllergyConverter extends AbstractConverter<Allergy, AllergyTo1> {
         // no container lookup just to preserve their established null representation.
         // Authorized endpoints enforce imported-category completeness before
         // conversion. Legacy native allergies retain their existing date payload.
-        CdsTemporalReadService reader = !precisionAware || d.getStartDate() == null && d.getEntryDate() == null
-                ? dates : dates == null ? SpringUtils.getBean(CdsTemporalReadService.class) : dates;
+        CdsTemporalReadService reader = dates;
         var start = !precisionAware || reader == null ? CdsTemporalNativeDateDto.from(null, null) : reader.allergyStart(d);
         var recorded = !precisionAware || reader == null ? CdsTemporalNativeDateDto.from(null, null) : reader.allergyRecorded(d);
         AllergyTo1 t = new AllergyTo1();

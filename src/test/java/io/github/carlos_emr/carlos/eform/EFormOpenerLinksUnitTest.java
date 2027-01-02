@@ -28,6 +28,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.web.util.WebUtils;
 
 /**
  * The links {@code oscarOPEN} buttons issue and the linked eForm's save accepts (issue #4764 follow-up).
@@ -175,5 +176,49 @@ class EFormOpenerLinksUnitTest {
         }
 
         assertThat(EFormOpenerLinks.wasIssued(restored, link, "doc1", "123", "12")).isTrue();
+    }
+
+    @Test
+    @DisplayName("should store and read linked form numbers while synchronized on the session mutex")
+    void shouldSynchronizeAnswerAndResults_onSessionMutex() throws Exception {
+        String link = issue(session, "openLinked");
+        Object mutex = WebUtils.getSessionMutex(session);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            CountDownLatch answerStarted = new CountDownLatch(1);
+            CountDownLatch answerFinished = new CountDownLatch(1);
+            Future<?> answerFuture;
+            synchronized (mutex) {
+                answerFuture = pool.submit(() -> {
+                    answerStarted.countDown();
+                    EFormOpenerLinks.answer(session, link, "doc1", 123, 12, 777);
+                    answerFinished.countDown();
+                });
+                assertThat(answerStarted.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThat(answerFinished.await(100, TimeUnit.MILLISECONDS)).isFalse();
+            }
+            answerFuture.get(5, TimeUnit.SECONDS);
+            assertThat(session.getAttribute(link)).isEqualTo("777");
+
+            CountDownLatch resultsStarted = new CountDownLatch(1);
+            CountDownLatch resultsFinished = new CountDownLatch(1);
+            Future<EFormOpenerLinks.Results> resultsFuture;
+            synchronized (mutex) {
+                resultsFuture = pool.submit(() -> {
+                    resultsStarted.countDown();
+                    EFormOpenerLinks.Results read = EFormOpenerLinks.results(session, "doc1", 123, 13,
+                            List.of("openLinked", "missing"));
+                    resultsFinished.countDown();
+                    return read;
+                });
+                assertThat(resultsStarted.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThat(resultsFinished.await(100, TimeUnit.MILLISECONDS)).isFalse();
+            }
+            EFormOpenerLinks.Results results = resultsFuture.get(5, TimeUnit.SECONDS);
+            assertThat(results.numbers()).containsExactly("777", null);
+            assertThat(results.used()).containsExactly(java.util.Map.entry(link, "777"));
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }

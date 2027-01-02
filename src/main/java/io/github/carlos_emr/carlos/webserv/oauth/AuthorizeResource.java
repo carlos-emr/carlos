@@ -49,7 +49,7 @@ import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.login.Login2Action;
+import io.github.carlos_emr.carlos.login.NativeLocalAuthBridge;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.login.OAuthData; // model used by 3rdpartyLogin.jsp
 import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
@@ -81,11 +81,26 @@ public class AuthorizeResource {
     private final OscarOAuthDataProvider provider;
     private final ProviderDao providerDao;
     private final SecurityDao securityDao;
+    private final io.github.carlos_emr.carlos.managers.SecurityManager securityManager;
 
     public AuthorizeResource(OscarOAuthDataProvider provider, ProviderDao providerDao, SecurityDao securityDao) {
+        this(provider, providerDao, securityDao, null);
+    }
+
+    /**
+     * Creates the OAuth consent resource with its required collaborators.
+     *
+     * @param provider OscarOAuthDataProvider OAuth request-token store
+     * @param providerDao ProviderDao provider status lookup DAO
+     * @param securityDao SecurityDao security account lookup DAO
+     * @param securityManager SecurityManager local password verifier for Direct ONE ID sessions
+     */
+    public AuthorizeResource(OscarOAuthDataProvider provider, ProviderDao providerDao, SecurityDao securityDao,
+                             io.github.carlos_emr.carlos.managers.SecurityManager securityManager) {
         this.provider = provider;
         this.providerDao = providerDao;
         this.securityDao = securityDao;
+        this.securityManager = securityManager;
     }
 
     private HttpServletRequest activeRequest() {
@@ -131,8 +146,7 @@ public class AuthorizeResource {
         if (!providerNo.equals(persistedSecurity.getProviderNo())) {
             return false;
         }
-        return !(Login2Action.isMandatoryPasswordResetEnabled()
-                && Boolean.TRUE.equals(persistedSecurity.isForcePasswordReset()));
+        return !NativeLocalAuthBridge.requiresForcedPasswordReset(persistedSecurity);
     }
 
     /** GET /ws/oauth/authorize?oauth_token=... — show consent UI */
@@ -292,9 +306,9 @@ public class AuthorizeResource {
             return false;
         }
         try {
-            io.github.carlos_emr.carlos.managers.SecurityManager securityManager =
-                    io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                            io.github.carlos_emr.carlos.managers.SecurityManager.class);
+            if (securityManager == null) {
+                return false;
+            }
             io.github.carlos_emr.carlos.commn.model.Security security =
                     securityDao.find(info.getLoggedInSecurity().getSecurityNo().intValue());
             return io.github.carlos_emr.carlos.login.NativeLocalAuthBridge

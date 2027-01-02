@@ -5,7 +5,7 @@
  * Ministry the night before, so that patients with an invalid card can be called before their visit.
  *
  * User path: Administration ▸ Reports ▸ Overnight Batch (oscarReport/obec) ▸ Begin Date + Days ▸ Create Report ▸
- * "File Created OBECE….TXT" (servlet/OscarDownload?homepath=obecdownload).
+ * "File Created OBECE….TXT" (oscarReport/ObecDownload).
  * Asserted:
  *   - the report creates a file and links it, and the download is that file;
  *   - the file holds one record per Ontario patient with a health number who has an appointment from the Begin
@@ -16,8 +16,7 @@
  *   - the file is written to DOCUMENT_DIR and staged in ONEDT_OUTBOX (where Administration ▸ Billing ▸ MCEDT
  *     Mailbox ▸ Upload sends it from), each byte for byte the download;
  *   - a window with no appointments creates no file and says so.
- * Last: a patient whose version code was never set (NULL) is listed with a blank version. On release/2026.08 this fails
- * until #4967 is fixed: ObecData.space() pads the version without a null check, so Create Report answers 500.
+ * Last: a patient whose version code was never set (NULL) is listed with a blank version (#4967).
  * The window is a random range decades ahead that the run first proves empty, so the file is the owned rows alone.
  * Fixtures: six FAKE patients (createOwnedPatient: last name = the run marker), given FAKE health numbers the
  * database does not hold, and their appointments on the test login's schedule (notes = the marker). The report reads
@@ -41,7 +40,7 @@ const TIMEOUT = 30000;
 const REPORT_TIMEOUT = 60000;
 const PROPERTIES_FILE = process.env.CARLOS_PROPERTIES_FILE || '/etc/carlos-emr/carlos.properties';
 const NUM_DAYS = 3;
-// The name ObecData.writeFile gives the file: OBECE, the time in milliseconds, .TXT.
+// The name ObecFileService gives the file: OBECE, the time in milliseconds, .TXT.
 const OBEC_NAME = /^OBECE\d{13}\.TXT$/;
 
 const STEP = {
@@ -231,7 +230,7 @@ async function workflow(s) {
       `Create Report sent Begin Date ${sent.get('xml_vdate')} and Days ${sent.get('numDays')}, not ${begin} and ${NUM_DAYS}`);
     h.assert(response.status() === 200, `Create Report for ${begin} + ${NUM_DAYS} days answered HTTP ${response.status()}`);
     await content.locator('#obecForm:not([data-submitted])').waitFor({ state: 'attached', timeout: TIMEOUT });
-    const verdict = content.locator('.alert-success a[href*="/servlet/OscarDownload"], .alert:has-text("File not created!")');
+    const verdict = content.locator('.alert-success a[href*="/oscarReport/ObecDownload"], .alert:has-text("File not created!")');
     await verdict.first().waitFor({ state: 'visible', timeout: TIMEOUT });
     return content;
   }
@@ -239,13 +238,13 @@ async function workflow(s) {
   let download;
   await s.step(STEP.create, async () => {
     const report = await createReport(admin, start);
-    const created = report.locator('.alert-success a[href*="/servlet/OscarDownload"]');
+    const created = report.locator('.alert-success a[href*="/oscarReport/ObecDownload"]');
     h.assert(await created.count() === 1, `The report did not link a created file: ${(await report.innerText()).replace(/\s+/g, ' ').slice(0, 200)}`);
     const name = /File\s+Created\s+(\S+)/.exec(await created.innerText())?.[1] || '';
     h.assert(OBEC_NAME.test(name), `The created file is not named like an OBEC file: ${name}`);
     files.names.push(name);
     const href = new URL(await created.getAttribute('href'), admin.url());
-    h.assert(href.searchParams.get('homepath') === 'obecdownload' && href.searchParams.get('filename') === name,
+    h.assert(href.searchParams.get('filename') === name,
       'The link does not download the created file');
     const [event] = await Promise.all([admin.waitForEvent('download', { timeout: TIMEOUT }), created.click()]);
     const saveDir = fs.mkdtempSync(path.join(os.tmpdir(), 'obec-download-'));
@@ -257,7 +256,7 @@ async function workflow(s) {
     ledger.expect(name, download.bytes);
     h.assert(download.bytes.length > 0 && !D.startsLikeHtml(download.bytes), 'The download is empty or an HTML page');
 
-    // Negative probes while session["obecdownload"] is genuinely armed to DOCUMENT_DIR/obec (#6604):
+    // This session has made a file, and still gets no other one (#6604):
     // both an unissued OBECE*.TXT filename and a flat DOCUMENT_DIR filename must be refused HTTP 403.
     for (const [label, probeName] of [
       ['unissued OBEC filename', 'OBECE0000000000000.TXT'],
@@ -309,17 +308,17 @@ async function workflow(s) {
     const outboxBefore = obecFiles(outbox);
     const report = await createReport(admin, emptyStart);
     const body = (await report.innerText()).replace(/\s+/g, ' ');
-    h.assert(await report.locator('.alert-success a[href*="/servlet/OscarDownload"]').count() === 0, 'An empty window linked a created file');
+    h.assert(await report.locator('.alert-success a[href*="/oscarReport/ObecDownload"]').count() === 0, 'An empty window linked a created file');
     h.assert(/Warning!\s*File not created!/.test(body), `An empty window did not say that no file was created: ${body.slice(0, 200)}`);
     h.assert(JSON.stringify(obecFiles(obecDir)) === JSON.stringify(before), 'An empty window wrote an OBECE file to DOCUMENT_DIR/obec');
     h.assert(JSON.stringify(obecFiles(outbox)) === JSON.stringify(outboxBefore), 'An empty window staged an OBECE file in ONEDT_OUTBOX');
   });
 
-  // Last: ObecData.space() pads the version code without a null check, so one such patient in the window answers 500.
+  // Last: one patient without a version code must not stop the whole file (#4967).
   await s.step(STEP.unsetVersion, async () => {
     const p = owned.find(entry => entry.key === 'unsetVersion');
     const report = await createReport(admin, unsetStart);
-    const created = report.locator('.alert-success a[href*="/servlet/OscarDownload"]');
+    const created = report.locator('.alert-success a[href*="/oscarReport/ObecDownload"]');
     h.assert(await created.count() === 1, 'The report did not link a created file for a window whose one patient has no version code');
     const name = /File\s+Created\s+(\S+)/.exec(await created.innerText())?.[1] || '';
     h.assert(OBEC_NAME.test(name), `The created file is not named like an OBEC file: ${name}`);

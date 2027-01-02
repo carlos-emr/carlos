@@ -23,9 +23,9 @@
 /**
  * Shared tickler-note dialog logic for ticklerMain.jsp (Tickler Manager) and
  * ticklerDemoMain.jsp (Schedule-view tickler popup). Both pages render the same
- * #note-form dialog markup and call these as global functions from onclick attributes.
+ * #note-form dialog markup.
  *
- * ticklerGetNote returns {} (not null) when a tickler has no note yet, so callers
+ * CaseManagementEntryTicklerNote answers with {} (not null) when a tickler has no note yet, so callers
  * must only assign a DOM field when the corresponding response property is present -
  * otherwise assigning `undefined` stringifies into the literal text "undefined".
  */
@@ -39,10 +39,12 @@ function clearTicklerNoteComparison() {
 
 function resetTicklerNoteFields() {
     ticklerNoteReload++;
+    const revisionLink = document.getElementById('tickler_note_revision_url');
     document.getElementById('tickler_note_noteId').value = '';
     document.getElementById('tickler_note').value = '';
     document.getElementById('tickler_note_revision').textContent = '';
-    document.getElementById('tickler_note_revision_url').setAttribute('onclick', '');
+    revisionLink.setAttribute('href', '#');
+    revisionLink.setAttribute('data-history-url', '');
     document.getElementById('tickler_note_editor').textContent = '';
     document.getElementById('tickler_note_obsDate').textContent = '';
     clearTicklerNoteComparison();
@@ -53,11 +55,12 @@ function applyTicklerNoteFields(data, contextPath, keepDraft = false) {
         return;
     }
     if (data.noteId != null) {
+        const revisionLink = document.getElementById('tickler_note_revision_url');
+        const historyUrl = contextPath + '/CaseManagementEntryNoteHistory?noteId=' + encodeURIComponent(data.noteId)
+            + '&demographicNo=' + encodeURIComponent(document.getElementById('tickler_note_demographicNo').value);
         document.getElementById('tickler_note_noteId').value = data.noteId;
-        document.getElementById('tickler_note_revision_url').setAttribute('onclick',
-            "window.open('" + contextPath + "/CaseManagementEntry?method=notehistory&noteId=" + encodeURIComponent(data.noteId)
-            + "&demographicNo=" + encodeURIComponent(document.getElementById('tickler_note_demographicNo').value)
-            + "');return false;");
+        revisionLink.setAttribute('href', historyUrl);
+        revisionLink.setAttribute('data-history-url', historyUrl);
     }
     if (!keepDraft && data.note != null) {
         document.getElementById('tickler_note').value = data.note;
@@ -87,12 +90,13 @@ function reloadTicklerNoteAfterConflict(contextPath, onFailure) {
         && revision.value === submittedRevision;
 
     clearTicklerNoteComparison();
-    jQuery.ajax({
-        method: 'GET',
-        url: contextPath + '/CaseManagementEntry',
-        data: {method: 'ticklerGetNote', ticklerNo: requestedTickler, demographicNo: requestedPatient},
-        dataType: 'json',
-        success: function (data) {
+    const url = contextPath + '/CaseManagementEntryTicklerNote?ticklerNo=' + encodeURIComponent(requestedTickler)
+        + '&demographicNo=' + encodeURIComponent(requestedPatient);
+    carlosPage.get(url)
+        .then(function (response) {
+            return response.json();
+        })
+        .then(function (data) {
             if (!sameEditor()) return;
             if (!data || !/^[1-9]\d*$/.test(String(data.noteId)) || typeof data.note !== 'string') {
                 onFailure();
@@ -101,9 +105,8 @@ function reloadTicklerNoteAfterConflict(contextPath, onFailure) {
             applyTicklerNoteFields(data, contextPath, true);
             document.getElementById('tickler_note_saved').value = data.note;
             document.getElementById('tickler_note_conflict').hidden = false;
-        },
-        error: function () {
+        })
+        .catch(function () {
             if (sameEditor()) onFailure();
-        }
-    });
+        });
 }

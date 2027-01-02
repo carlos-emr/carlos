@@ -26,6 +26,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.text.ParsePosition;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -65,15 +67,13 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *   <li>{@link #findUniquePatient} — resolve a single demographic from
  *       request input (either an explicit {@code demographic_no} or a
  *       {@code lastName,firstName} pair). Throws {@link Failure} when the
- *       lookup yields zero or many candidates so the action can surface a
- *       specific i18n error.</li>
+ *       lookup yields zero or many candidates, so the page can say which.</li>
+ *   <li>{@link #day} — read one end of the date range as it was typed.</li>
  *   <li>{@link #aggregateInvoices} — for the resolved patient, iterate the
  *       non-deleted PAT billings in the date range, walk their items, and tally
  *       invoiced/paid totals into a {@link PatientEndYearStatementSummary}.</li>
  *   <li>{@link #writePdfResponse} — render the JasperReports PDF to the response
- *       output stream. This is the path that previously held a
- *       JDBC call inside
- *       {@code PatientEndYearStatement2Action}; the renderer now consumes detached rows.</li>
+ *       output stream.</li>
  * </ul>
  *
  * @since 2026-04-26
@@ -145,6 +145,27 @@ public class PatientEndYearStatementService {
             throw new Failure(Reason.PATIENT_NOT_UNIQUE);
         }
         return candidates.get(0);
+    }
+
+    /**
+     * Reads one end of the date range as it was typed, for example 2026-01-05 or 2026-1-5.
+     *
+     * @param unreadable the reason if the text is no date
+     * @return {@code null}, which is no limit, if the text is blank
+     */
+    public static Date day(String text, Reason unreadable) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd");
+        format.setLenient(false);
+        ParsePosition position = new ParsePosition(0);
+        Date day = format.parse(text, position);
+        // The format stops at the first character that it cannot read, and a typing error must not widen the statement.
+        if (day == null || position.getIndex() != text.length()) {
+            throw new Failure(unreadable);
+        }
+        return day;
     }
 
     /**
@@ -302,12 +323,14 @@ public class PatientEndYearStatementService {
     }
 
     /**
-     * Reasons {@link Failure} is thrown. Each maps to an i18n key the
-     * action surfaces via {@code addActionError(getText(...))}.
+     * Reasons {@link Failure} is thrown, each with the text key of the
+     * message the page shows.
      */
     public enum Reason {
         PATIENT_NOT_FOUND("error.billingReport.invalidPatientName"),
         PATIENT_NOT_UNIQUE("error.billingReport.notSelectivePatientName"),
+        UNREADABLE_FROM_DATE("error.billingReport.invalidFromDate"),
+        UNREADABLE_TO_DATE("error.billingReport.invalidToDate"),
         DATABASE_ERROR(REPORT_ERROR_KEY),
         IO_ERROR(REPORT_ERROR_KEY),
         PDF_ERROR(REPORT_ERROR_KEY);
@@ -321,13 +344,17 @@ public class PatientEndYearStatementService {
         public String i18nKey() {
             return i18nKey;
         }
+
+        /** Whether the request asks for what cannot be shown, and nothing went wrong here. */
+        public boolean isRefusal() {
+            return !REPORT_ERROR_KEY.equals(i18nKey);
+        }
     }
 
     /**
      * Checked-style RuntimeException carrying a typed reason. Distinct
      * from {@code BillingValidationException} so this report's lookup
-     * outcomes (not-found / not-unique / DB / IO) get their own i18n
-     * routing in the action's catch block.
+     * outcomes (not-found / not-unique / DB / IO) get messages of their own.
      */
     public static final class Failure extends RuntimeException {
         private static final long serialVersionUID = 1L;

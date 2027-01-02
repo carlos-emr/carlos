@@ -27,11 +27,19 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
+    <meta charset="UTF-8"/>
+    <title><fmt:message key='provider.changePassword.msgAccountExpiring'/></title>
+</head>
 <body>
-<h4><font color="red"><fmt:message key='provider.changePassword.msgAccountExpiring'/></font><fmt:message key='provider.changePassword.msgPleaseContact'/></h4>
+<h4><span style="color: red;"><fmt:message key='provider.changePassword.msgAccountExpiring'/></span><fmt:message key='provider.changePassword.msgPleaseContact'/></h4>
 <ol>
     <li><fmt:message key='provider.changePassword.stepAdminTab'/></li>
     <li><fmt:message key='provider.changePassword.stepSearch'/></li>
@@ -42,5 +50,5 @@
     <li><fmt:message key='provider.changePassword.stepUpdateRecord'/></li>
     <li><fmt:message key='provider.changePassword.stepDone'/></li>
 </ol>
-
 </body>
+</html>

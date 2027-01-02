@@ -40,7 +40,7 @@ import java.util.List;
 /**
  * The ChartSpace Decision Support Alerts box (#4349): the warnings of the decision support
  * guidelines mapped to the signed-in provider, evaluated for the patient, as the legacy box shows
- * them ({@code EctDisplayDecisionSupportAlerts2Action}). A guideline switched off with the property
+ * them ({@code EctDisplayDecisionSupportAlertsController}). A guideline switched off with the property
  * {@code dsa.skip.<title with underscores>} is skipped. A failed evaluation is reported alongside
  * any warnings from other guidelines. A row is the guideline's title. The tooltip is the
  * warning's text, and the row opens the guideline's detail. Requires read of
@@ -104,7 +104,7 @@ public class DecisionSupportBlockLoader implements ChartSpaceBlockLoader {
                 List<RowFlag> flags = consequence.getConsequenceStrength() == DSConsequence.ConsequenceStrength.warning
                         ? List.of(RowFlag.HIGH_PRIORITY) : List.of();
                 String path = guideline.getId() == null ? ""
-                        : "/encounter/decisionSupport/guidelineAction?method=detail&guidelineId=" + guideline.getId()
+                        : "/encounter/decisionSupport/guidelineDetail?guidelineId=" + guideline.getId()
                         + "&provider_no=" + URLEncoder.encode(providerNo, StandardCharsets.UTF_8)
                         + "&demographic_no=" + patient + "&parentAjaxId=Guidelines";
                 rows.add(new RowBlockDto.Row(title, "", "", consequence.getText(), path, flags));

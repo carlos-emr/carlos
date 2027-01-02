@@ -25,7 +25,7 @@ package io.github.carlos_emr.carlos.chartspace;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction;
+import io.github.carlos_emr.carlos.casemgmt.web.CppNoteDetails;
 import io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -42,7 +42,7 @@ import java.util.List;
  * History or Risk Factors. One class serves all of them; {@link ChartSpaceCppBlocks} registers one
  * bean per issue.
  *
- * <p>It reads what the legacy box reads ({@code CaseManagementView?method=listNotes}): the active
+ * <p>It reads what the legacy box reads ({@code /CaseManagementViewListNotes}): the active
  * notes linked to the issue (not archived, latest revision of each note), in the legacy order
  * (position, then newest observation date), filtered by the chart's CAISI program when there is
  * one. It makes the legacy box's check through the legacy code
@@ -129,7 +129,7 @@ public class CppNoteBlockLoader implements ChartSpaceBlockLoader {
         String program = context.programId();
         notes = caseManagementManager.filterNotes(info, providerNo, notes, program);
         // As the legacy box: a provider whose CPP preferences are on sees the dates and details they
-        // chose after each item (CaseManagementViewAction.getCppAdditionalData, read from the note's
+        // chose after each item (CppNoteDetails.getCppAdditionalData, read from the note's
         // extensions, which are only read then). Those details are optional: if they cannot be read,
         // the box still lists the notes, without details, rather than failing as a whole.
         List<CaseManagementNote> listed = notes == null ? List.of() : notes;
@@ -168,7 +168,7 @@ public class CppNoteBlockLoader implements ChartSpaceBlockLoader {
             List<String> details = new ArrayList<>(notes.size());
             for (CaseManagementNote note : notes) {
                 details.add(note.getId() == null ? ""
-                        : CaseManagementViewAction.getCppAdditionalData(note.getId(), "0;" + issueCode,
+                        : CppNoteDetails.getCppAdditionalData(note.getId(), "0;" + issueCode,
                                 caseManagementManager.getExtByNote(note.getId()), prefs));
             }
             return details;

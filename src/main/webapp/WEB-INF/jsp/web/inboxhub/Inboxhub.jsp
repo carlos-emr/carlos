@@ -26,7 +26,6 @@
   Parameters: scheduleNav optionally includes the schedule navigation.
   @since 2026.08
 --%>
-<%@ page import="java.util.*" %>
 
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
@@ -38,42 +37,56 @@
 
 
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message key="inboxhub.form.search" var="inboxSearchLabelVar"/>
+<fmt:message key="inboxhub.form.listMode" var="listModeLabelVar"/>
+<fmt:message key="inboxhub.form.previewMode" var="previewModeLabelVar"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css">
-    <link rel="stylesheet" type="text/css" media="all" href="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.css" /> 
-    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" media="screen">
-    <link rel="stylesheet" type="text/css" media="all" href="${pageContext.request.contextPath}/library/jquery/jquery-ui-1.14.2.min.css" />
-    <link href="${pageContext.request.contextPath}/css/fontawesome-all.min.css" rel="stylesheet">
-    <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/share/css/global.css"/>
+    <carlos:stylesheet href="/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"/>
+    <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css" media="all"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css" media="screen"/>
+    <carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css" media="all"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:stylesheet href="/share/css/global.css"/>
+    <carlos:stylesheet href="/css/carlosPage.css"/>
     <c:if test="${param.scheduleNav eq '1'}">
-        <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/css/topnav.css"/>
+        <carlos:stylesheet href="/css/topnav.css"/>
     </c:if>
-    <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/web/css/Inboxhub.css?v=1.0"/>
+    <carlos:stylesheet href="/web/css/Inboxhub.css"/>
 
-    <script type="text/javascript" src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js"></script>
-    <script src="${pageContext.request.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-    <script src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="${pageContext.request.contextPath}/library/jquery/jquery-compat.js"></script>
-    <script src="${pageContext.request.contextPath}/library/jquery/jquery-ui-1.14.2.min.js"></script>
+    <carlos:script src="/library/flatpickr/flatpickr.min.js"/>
+    <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js"/>
+    <carlos:script src="/library/jquery/jquery-compat.js"/>
+    <carlos:script src="/library/jquery/jquery-ui-1.14.2.min.js"/>
     <%-- The sanitized Forward dialog runs inline initialization but does not load its external scripts. --%>
-    <script src="${pageContext.request.contextPath}/js/demographicProviderAutocomplete.js"></script>
-    <script src="${pageContext.request.contextPath}/js/carlosAutocomplete.js"></script>
-    <script type="text/javascript" charset="utf8" src="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
-    <script src="${pageContext.request.contextPath}/library/dompurify/purify.min.js"></script>
-    <script src="${pageContext.request.contextPath}/js/documentImageLoader.js"></script>
-    <script src="${pageContext.request.contextPath}/js/inboxhubPatients.js"></script>
+    <carlos:script src="/js/demographicProviderAutocomplete.js"/>
+    <carlos:script src="/js/carlosAutocomplete.js"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js" charset="utf8"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"/>
+    <carlos:script src="/library/dompurify/purify.min.js"/>
+    <carlos:script src="/js/documentImageLoader.js"/>
+    <carlos:script src="/js/inboxhubPatients.js"/>
     <%@ include file="/WEB-INF/jsp/documentManager/documentMutationScripts.jspf" %>
-    <script>
-        var contextpath = "<carlos:encode value='${pageContext.request.contextPath}' context="javaScript"/>";
-        var providerNo = "<carlos:encode value='${sessionScope.user}' context="javaScript"/>";
-    </script>
-    <script src="${pageContext.request.contextPath}/share/javascript/oscarMDSIndex.js"></script>
+    <carlos:script src="/share/javascript/carlosCsrfForm.js"/>
+    <carlos:script src="/js/carlosPage.js"/>
+    <carlos:script src="/js/documentManager/showDocumentViewer.js" defer="defer"/>
+    <carlos:script src="/js/lab/labDisplayAjax.js" defer="defer"/>
+    <%-- LinkedFileTag HTML-attribute-encodes every dynamic attribute value itself; pass raw EL values. --%>
+    <carlos:script src="/js/inboxhub/inboxhubBootstrap.js"
+                   data-context-path="${pageContext.request.contextPath}"
+                   data-provider-no="${currentUser}"
+                   data-search-label="${inboxSearchLabelVar}"
+                   data-list-mode-label="${listModeLabelVar}"
+                   data-preview-mode-label="${previewModeLabelVar}"/>
+    <carlos:script src="/share/javascript/oscarMDSIndex.js"/>
+    <carlos:script src="/js/inboxhub/inboxhubListMode.js" defer="defer"/>
+    <carlos:script src="/js/inboxhub/inboxhubViewMode.js" defer="defer"/>
     <title><fmt:message key="inboxhub.title"/></title>
 </head>
 <body>
@@ -84,7 +97,7 @@
             <div class="toast-body">
                 <fmt:message key="inboxhub.form.ajaxError"/>
                 <button id="retryInboxhubPage" type="button" class="btn btn-sm btn-outline-light ms-2"
-                        onclick="retryInboxhubPage();"><fmt:message key="inboxhub.form.retryLoad"/></button>
+                        data-on-click="inboxhub.retry-page"><fmt:message key="inboxhub.form.retryLoad"/></button>
             </div>
             <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="<fmt:message key='global.btnClose'/>"></button>
         </div>
@@ -94,44 +107,21 @@
 <c:if test="${param.scheduleNav eq '1'}">
     <jsp:include page="/WEB-INF/jsp/provider/mainMenu.jsp"/>
 </c:if>
-<script>
-    const inboxContextPath = "<carlos:encode value='${pageContext.request.contextPath}' context="javaScript"/>";
-    const inboxSearchLabel = "<fmt:message key='inboxhub.form.search'/>";
-
-    /**
-     * Toggles the inbox search sidebar between collapsed (hidden) and expanded.
-     * The narrow toggle strip remains visible and shows an arrow indicator.
-     * Collapsed by default to maximize the results table area.
-     */
-    function toggleInboxSidebar() {
-        var sidebar = document.getElementById('inbox-sidebar');
-        var toggle = document.getElementById('inbox-sidebar-toggle');
-        if (sidebar.style.display === 'none') {
-            sidebar.style.display = '';
-            inboxhubPatients.open();
-            toggle.textContent = '\u25C0 ' + inboxSearchLabel;
-        } else {
-            sidebar.style.display = 'none';
-            inboxhubPatients.close();
-            toggle.textContent = '\u25B6 ' + inboxSearchLabel;
-        }
-    }
-</script>
 <input type="hidden" id="ctx" value="<carlos:encode value='${pageContext.request.contextPath}' context="htmlAttribute"/>"/>
 <div class="container-fluid overflow-hidden">
     <div class="row">
         <nav class="inbox-topbar">
             <jsp:include page="InboxhubTopbar.jsp"/>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="if (window.opener) { window.close(); } else { window.history.back(); }" style="margin-left:auto;"><fmt:message key="global.btnClose"/></button>
+            <button type="button" class="btn btn-secondary btn-sm" data-on-click="inboxhub.close" style="margin-left:auto;"><fmt:message key="global.btnClose"/></button>
         </nav>
     </div>
     <div class="row flex-nowrap">
         <%-- Collapsible search sidebar: collapsed by default, toggles via the narrow strip --%>
-        <div id="inbox-sidebar-toggle" class="px-0" onclick="toggleInboxSidebar()"
-             title="<fmt:message key='inboxhub.form.search'/>"
-             style="width:20px;cursor:pointer;background:#e9ecef;display:flex;align-items:center;justify-content:center;border-right:1px solid #ccc;flex-shrink:0;writing-mode:vertical-rl;font-size:11px;color:#666;user-select:none;">
+        <button type="button" id="inbox-sidebar-toggle" class="plain-button px-0" data-on-click="inboxhub.toggle-sidebar"
+                title="<fmt:message key='inboxhub.form.search'/>"
+                style="width:20px;cursor:pointer;background:#e9ecef;display:flex;align-items:center;justify-content:center;border-right:1px solid #ccc;flex-shrink:0;writing-mode:vertical-rl;font-size:11px;color:#666;user-select:none;">
             &#9654; <fmt:message key="inboxhub.form.search"/>
-        </div>
+        </button>
         <div id="inbox-sidebar" class="col-auto px-0 m-1" style="display:none;">
             <div class="bg-light text-dark inbox-form" style="display: inline-block;">
                 <jsp:include page="InboxhubForm.jsp"/>

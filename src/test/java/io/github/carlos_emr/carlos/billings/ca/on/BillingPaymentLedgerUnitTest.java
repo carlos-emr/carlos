@@ -265,6 +265,44 @@ class BillingPaymentLedgerUnitTest {
     }
 
     @Test
+    void shouldSubtractPaymentsAndDiscounts_thenAddCredits() {
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header("50.00"), List.of(
+                withDiscountAndCredit(recorded(1, "50.00", "0.00"), "25.00", "10.00")));
+
+        assertThat(ledger.balance(new BigDecimal("200.00"))).isEqualTo(new BigDecimal("135.00"));
+    }
+
+    @Test
+    void shouldTreatNullInputs_asZero() {
+        BillingONPayment credit = withDiscountAndCredit(new BillingONPayment(), null, "5.00");
+        credit.setTotal_payment(null);
+        credit.setTotal_refund(null);
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header(null), List.of(credit));
+
+        assertThat(ledger.balance(null)).isEqualTo(new BigDecimal("5.00"));
+    }
+
+    @Test
+    void shouldNormalizeBalanceToScaleTwo_withHalfUpRounding() {
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header("0.00"), List.of());
+
+        BigDecimal balance = ledger.balance(new BigDecimal("10.005"));
+
+        assertThat(balance).isEqualByComparingTo("10.01");
+        assertThat(balance.scale()).isEqualTo(2);
+    }
+
+    @Test
+    void shouldReturnNegativeBalance_whenPaymentsExceedTotal() {
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header("30.00"), List.of(recorded(1, "30.00", "0.00")));
+
+        BigDecimal balance = ledger.balance(new BigDecimal("25.00"));
+
+        assertThat(balance).isEqualByComparingTo("-5.00");
+        assertThat(balance.scale()).isEqualTo(2);
+    }
+
+    @Test
     void shouldSubtractNetPaidAndDiscounts_whenRefundRecorded() {
         BillingPaymentLedger ledger = BillingPaymentLedger.of(header(null), List.of(
                 withDiscountAndCredit(recorded(1, "60.00", "0.00"), "5.00", null),

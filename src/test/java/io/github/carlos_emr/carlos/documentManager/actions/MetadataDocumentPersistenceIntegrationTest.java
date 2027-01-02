@@ -4,14 +4,18 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
+import io.github.carlos_emr.carlos.documentManager.ConfirmedTransaction;
+import io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory;
+import io.github.carlos_emr.carlos.documentManager.service.DocumentMetadataService;
+import io.github.carlos_emr.carlos.documentManager.service.IncomingDocumentFilingService;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
@@ -31,6 +35,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+
 
 /** Real production action and JPA row locks; only HTTP identity/access decisions are mocked. */
 @Tag("integration")
@@ -94,7 +99,7 @@ class MetadataDocumentPersistenceIntegrationTest extends CarlosTestBase {
     }
 
     private MockHttpServletResponse save(MetadataFixture fixture, String providerNo, String description,
-                                         DocumentDao documentBean, PatientLabRoutingDao patientBean, boolean ajax, boolean routeProvider) {
+                                         DocumentDao documentBean, PatientLabRoutingDao patientBean, boolean routeProvider) {
         MockHttpServletRequest request = new MockHttpServletRequest(); request.setMethod("POST");
         request.setParameter("documentId", String.valueOf(fixture.documentId()));
         request.setParameter("demog", String.valueOf(fixture.patientId()));
@@ -109,21 +114,44 @@ class MetadataDocumentPersistenceIntegrationTest extends CarlosTestBase {
         when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-             MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
              MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
+            ProviderInboxRoutingDao routingBean = withoutTheLockOfMariaDb(inbox);
             spring.when(() -> SpringUtils.getBean(any(Class.class))).thenAnswer(call -> {
                 Class<?> type = call.getArgument(0);
                 if (type == DocumentDao.class) return documentBean;
                 if (type == PatientLabRoutingDao.class) return patientBean;
+                if (type == ProviderInboxRoutingDao.class) return routingBean;
                 if (type == SecurityInfoManager.class) return security;
                 return applicationContext.getBean(type);
             });
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            ManageDocument2Action action = new ManageDocument2Action();
-            if (ajax) action.documentUpdateAjax(); else action.documentUpdate();
+            DocumentMetadataService metadataService = new DocumentMetadataService(
+                    documentBean,
+                    links,
+                    routingBean,
+                    patientBean,
+                    applicationContext.getBean(DemographicDao.class),
+                    applicationContext.getBean(DemographicMergedDao.class),
+                    mock(DocumentAssignmentHistory.class),
+                    security,
+                    new ConfirmedTransaction(transactionManager));
+            ManageDocumentController action = new ManageDocumentController(
+                    documentBean,
+                    applicationContext.getBean(QueueDao.class),
+                    security,
+                    applicationContext.getBean(DemographicDao.class),
+                    applicationContext.getBean(ProgramManager2.class),
+                    metadataService,
+                    mock(IncomingDocumentFilingService.class));
+            action.documentUpdateAjax(request, response);
             return response;
         }
+    }
+
+    /** Removing the placeholder of an unassigned document takes a lock with a statement that H2 does not know. */
+    private static ProviderInboxRoutingDao withoutTheLockOfMariaDb(ProviderInboxRoutingDao inbox) {
+        ProviderInboxRoutingDao routes = mock(ProviderInboxRoutingDao.class, org.mockito.AdditionalAnswers.delegatesTo(inbox));
+        doReturn(true).when(routes).removeLinkFromDocument(anyString(), anyInt(), eq("0"));
+        return routes;
     }
 
     @Test void failureAfterRealProviderAndPatientRoutingRollsBackMetadataAndBothRoutes() throws Exception {
@@ -140,7 +168,7 @@ class MetadataDocumentPersistenceIntegrationTest extends CarlosTestBase {
                 throw new IllegalStateException("Injected failure after real route persistence");
             } : null);
         try {
-            MockHttpServletResponse response = save(fixture, "991811", "would roll back", documents, failing, false, true);
+            MockHttpServletResponse response = save(fixture, "991811", "would roll back", documents, failing, true);
             assertThat(response.getStatus()).isEqualTo(500); assertThat(persisted).isTrue();
             assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString()).path("accepted").asBoolean()).isFalse();
             transaction().executeWithoutResult(status -> {
@@ -168,9 +196,9 @@ class MetadataDocumentPersistenceIntegrationTest extends CarlosTestBase {
             return null;
         });
         try {
-            Future<MockHttpServletResponse> a = workers.submit(() -> save(fixture, "991811", "first session", first, patients, true, false));
+            Future<MockHttpServletResponse> a = workers.submit(() -> save(fixture, "991811", "first session", first, patients, false));
             assertThat(firstLocked.await(5, TimeUnit.SECONDS)).isTrue();
-            Future<MockHttpServletResponse> b = workers.submit(() -> save(fixture, "991812", "second session", second, patients, true, false));
+            Future<MockHttpServletResponse> b = workers.submit(() -> save(fixture, "991812", "second session", second, patients, false));
             assertThat(secondAttempt.await(5, TimeUnit.SECONDS)).isTrue();
             assertThatThrownBy(() -> b.get(150, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
             releaseFirst.countDown();

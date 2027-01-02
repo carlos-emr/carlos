@@ -30,8 +30,6 @@ import io.github.carlos_emr.carlos.form.engine.web.WebFixture.Exchange;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import org.apache.struts2.ActionContext;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -50,14 +48,9 @@ class RemovedFormsUnitTest {
     private final RemovedForms removed = new RemovedForms(site.registry, site, site.access(), audit);
     private final Exchange exchange = Exchange.get("/form/fakegone", "demographic_no", "7");
 
-    @AfterEach
-    void tearDown() {
-        ActionContext.clear();
-    }
-
     private FormExplanation explanation() {
         assertThat(exchange.response.getStatus()).isEqualTo(503);
-        return (FormExplanation) exchange.request.getAttribute("formExplanation");
+        return (FormExplanation) exchange.request.getAttribute("page");
     }
 
     @Test
@@ -106,9 +99,9 @@ class RemovedFormsUnitTest {
 
     @Test
     void shouldNotExplainAName_whoseAddressStillExists() throws Exception {
-        site.register("FAKE annual", "../form/formannual.jsp?demographic_no=", "formAnnual", 1);
+        site.register("FAKE select", "../form/formselect.jsp?demographic_no=", "formSelect", 1);
 
-        assertThat(removed.explainName(exchange.request, exchange.response, "FAKE annual")).isFalse();
+        assertThat(removed.explainName(exchange.request, exchange.response, "FAKE select")).isFalse();
     }
 
     @Test

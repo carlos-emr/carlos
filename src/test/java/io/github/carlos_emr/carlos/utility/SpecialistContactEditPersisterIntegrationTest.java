@@ -166,8 +166,8 @@ class SpecialistContactEditPersisterIntegrationTest extends CarlosTestBase {
         String before = SpecialistContactEditVersion.of(initial);
         var contact = editedContact(initial.getId(), "2 Test St", "Testville", "A1A 1A1", "ON", "CA");
         var request = new org.springframework.mock.web.MockHttpServletRequest();
-        request.setParameter("pcontact.workPhone", "604-555-0100");
-        request.setParameter("pcontact.fax", "604-555-0101 (mom)");
+        request.setParameter("workPhone", "604-555-0100");
+        request.setParameter("fax", "604-555-0101 (mom)");
         assertThatThrownBy(() -> persister.update(writer, contact, before, request, null))
                 .isInstanceOf(io.github.carlos_emr.carlos.phone.PhoneColumnForm.Refused.class);
         assertThat(SpecialistContactEditVersion.of(specialistDao.find(initial.getId()))).isEqualTo(before);
@@ -179,9 +179,9 @@ class SpecialistContactEditPersisterIntegrationTest extends CarlosTestBase {
         var initial = createCommittedSpecialist("1 Test St, Testville, A1A 1A1, ON, CA,");
         var contact = editedContact(initial.getId(), "2 Test St", "Testville", "A1A 1A1", "ON", "CA");
         var request = new MockHttpServletRequest();
-        request.setParameter("pcontact.workPhone", "");
-        request.setParameter("pcontact.workPhoneExtension", "22");
-        request.setParameter("pcontact.fax", "604-555-0110");
+        request.setParameter("workPhone", "");
+        request.setParameter("workPhoneExtension", "22");
+        request.setParameter("fax", "604-555-0110");
         var before = committedFields();
 
         assertThatThrownBy(() -> persister.update(writer, contact, SpecialistContactEditVersion.of(initial), request, null))
@@ -199,8 +199,8 @@ class SpecialistContactEditPersisterIntegrationTest extends CarlosTestBase {
         var initial = createCommittedSpecialist("1 Test St, Testville, A1A 1A1, ON, CA,");
         var contact = editedContact(initial.getId(), "2 Test St", "Testville", "A1A 1A1", "ON", "CA");
         var request = new MockHttpServletRequest();
-        request.setParameter("pcontact.workPhone", number);
-        request.setParameter("pcontact.workPhoneExtension", extension);
+        request.setParameter("workPhone", number);
+        request.setParameter("workPhoneExtension", extension);
 
         persister.update(writer, contact, SpecialistContactEditVersion.of(initial), request, null);
 
@@ -219,11 +219,11 @@ class SpecialistContactEditPersisterIntegrationTest extends CarlosTestBase {
         var initial = specialistDao.find(specialistId);
         var shown = DemographicContactCreator.buildContact(initial);
         var request = new MockHttpServletRequest();
-        request.setParameter("pcontact.workPhone", shown.getWorkPhone());
-        request.setParameter("pcontact.workPhoneExtension", "");
-        request.setParameter("pcontact.residencePhone", shown.getResidencePhone());
-        request.setParameter("pcontact.cellPhone", "");
-        request.setParameter("pcontact.fax", shown.getFax());
+        request.setParameter("workPhone", shown.getWorkPhone());
+        request.setParameter("workPhoneExtension", "");
+        request.setParameter("residencePhone", shown.getResidencePhone());
+        request.setParameter("cellPhone", "");
+        request.setParameter("fax", shown.getFax());
         var contact = editedContact(specialistId, "2 Test St", "Testville", "A1A 1A1", "ON", "CA");
 
         persister.update(writer, contact, SpecialistContactEditVersion.of(initial), request, null);
@@ -321,7 +321,9 @@ class SpecialistContactEditPersisterIntegrationTest extends CarlosTestBase {
         ReflectionTestUtils.setField(realSecurity, "secUserRoleDao", secUserRoleDao);
         ReflectionTestUtils.setField(realSecurity, "secRoleDao", secRoleDao);
         ReflectionTestUtils.setField(realSecurity, "secobjprivilegeDao", secobjprivilegeDao);
-        SpecialistContactEditPersister enforcedPersister = new SpecialistContactEditPersister(realSecurity);
+        SpecialistContactEditPersister enforcedPersister = new SpecialistContactEditPersister(realSecurity,
+                specialistDao, org.mockito.Mockito.mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+                transactionManager);
         ReflectionTestUtils.setField(enforcedPersister, "entityManager", entityManager);
 
         ProfessionalContact submitted = editedContact(initial.getId(), "999 Blocked Rd", "Toronto", "M5V 9Z9", "ON", "CA");

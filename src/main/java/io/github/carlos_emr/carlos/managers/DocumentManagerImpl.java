@@ -58,6 +58,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -133,6 +134,9 @@ public class DocumentManagerImpl implements DocumentManager {
 
 	@Autowired
 	private QueueDocumentLinkDao queueDocumentLinkDAO;
+
+    @Autowired
+    private ProgramManager2 programManager2;
 
     /**
      * The patient column of an audit row: "who read this patient's chart" is asked of that column, so a
@@ -365,11 +369,13 @@ public class DocumentManagerImpl implements DocumentManager {
                 "providerNo=" + providerNo, demographicId + "", "updatedAfterThisDateExclusive=" + after);
     }
 
+    @Transactional
     public Integer saveDocument(LoggedInInfo loggedInInfo, EDoc edoc) {
         return this.saveDocument(loggedInInfo, edoc.getDocument(), edoc.getCtlDocument());
     }
 
 
+    @Transactional
     public Integer saveDocument(LoggedInInfo loggedInInfo, Document document, CtlDocument ctlDocument) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", "")) {
             throw new RuntimeException("Write Access Denied _edoc for provider " + loggedInInfo.getLoggedInProviderNo());
@@ -561,7 +567,7 @@ public class DocumentManagerImpl implements DocumentManager {
 
         // As in the document lists: a document restricted to a program is for that program's providers.
         return documentDao.findByDemographicAndDoctype(demographicNo, documentType).stream()
-                .filter(document -> DocumentPatientLink.isWithinReadersPrograms(loggedInInfo, document))
+                .filter(document -> DocumentPatientLink.isWithinReadersPrograms(loggedInInfo, document, programManager2))
                 .toList();
     }
 
@@ -677,19 +683,19 @@ public class DocumentManagerImpl implements DocumentManager {
         return providerList;
     }
 
-    public Path renderDocument(LoggedInInfo loggedInInfo, EDoc eDoc) throws PDFGenerationException {
+    private void requireDocumentRenderAccess(LoggedInInfo loggedInInfo) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_newCasemgmt.documents", SecurityInfoManager.READ, null)) {
-            throw new RuntimeException("Access Denied");
+            throw new AccessDeniedException("Access Denied");
         }
+    }
 
+    public Path renderDocument(LoggedInInfo loggedInInfo, EDoc eDoc) throws PDFGenerationException {
+        requireDocumentRenderAccess(loggedInInfo);
         return renderDocument(eDoc);
     }
 
     public Path renderDocument(LoggedInInfo loggedInInfo, String documentId) throws PDFGenerationException {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_newCasemgmt.documents", SecurityInfoManager.READ, null)) {
-            throw new RuntimeException("Access Denied");
-        }
-
+        requireDocumentRenderAccess(loggedInInfo);
         EDoc eDoc = EDocUtil.getEDocFromDocId(String.valueOf(documentId));
         return renderDocument(eDoc);
     }

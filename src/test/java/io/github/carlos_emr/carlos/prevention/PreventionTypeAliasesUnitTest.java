@@ -132,19 +132,20 @@ class PreventionTypeAliasesUnitTest {
     @Test
     @DisplayName("should open the form of the current type when a link or a stored row names a retired code")
     void shouldResolveRetiredCode_beforeTheAddFormLooksItsTypeUp() throws Exception {
-        String page = Files.readString(WEBAPP.resolve("WEB-INF/jsp/prevention/AddPreventionData.jsp"),
+        String source = Files.readString(Path.of(
+                        "src/main/java/io/github/carlos_emr/carlos/prevention/web/AddPreventionViewModelAssembler.java"),
                 StandardCharsets.UTF_8);
-        int resolved = page.indexOf("prevention = PreventionTypeAliases.current(prevention);");
+        int resolved = source.indexOf("prevention = PreventionTypeAliases.current(prevention);");
 
         // A flowsheet's "Flu Vaccine" link passes prevention=Flu; the form, its lot numbers and
         // the save are all defined for "Inf". Unresolved, the page said "prevention not found".
         assertThat(resolved).isPositive();
-        assertThat(page.indexOf("request.getParameter(\"prevention\")")).isBetween(0, resolved);
+        assertThat(source.indexOf("request.getParameter(\"prevention\")")).isBetween(0, resolved);
         // A lot may first need the generic label to decide whether a reverse lookup is needed.
         // Normalize the resulting clinic name before resolving the form and its lot list.
-        assertThat(page.lastIndexOf(".getOscarName()")).isBetween(0, resolved);
-        assertThat(page.indexOf("findLotNrs(prevention")).isGreaterThan(resolved);
-        assertThat(page.indexOf("prevHash = pdc.getPrevention(prevention)")).isGreaterThan(resolved);
+        assertThat(source.lastIndexOf(".getOscarName()")).isBetween(0, resolved);
+        assertThat(source.indexOf("findLotNrs(prevention")).isGreaterThan(resolved);
+        assertThat(source.indexOf("prevHash = pdc.getPrevention(prevention)")).isGreaterThan(resolved);
     }
 
     @Test
@@ -165,18 +166,6 @@ class PreventionTypeAliasesUnitTest {
         }
 
         assertThat(found).as("a stored type is recorded under the current code, so this never matches").isEmpty();
-        // The BC health passport form is the page that did: it now resolves the stored type first.
-        for (String form : List.of("formbchppg1.jsp", "formbchppg2.jsp")) {
-            assertThat(Files.readString(WEBAPP.resolve("WEB-INF/jsp/form").resolve(form), StandardCharsets.UTF_8))
-                    .contains("PreventionTypeAliases.current((String) vacHash.get(\"type\"))")
-                    .contains("type.equals(\"Inf\")");
-        }
-        // Page 2 leaves out the vaccine page 1 lists. That label may have been saved under a
-        // retired code, so it is resolved too and never compared as it was stored.
-        assertThat(Files.readString(WEBAPP.resolve("WEB-INF/jsp/form/formbchppg2.jsp"), StandardCharsets.UTF_8))
-                .contains("PreventionTypeAliases.current(props.getProperty(\"pg1_otherVac\"))")
-                .contains("!type.equals(pageOneOtherVaccine)")
-                .doesNotContain("type.equals(props.getProperty(\"pg1_otherVac\"))");
     }
 
     @Test

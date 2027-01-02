@@ -27,7 +27,7 @@
 --%>
 <%--
     Issue Editor: issue list view (Administration > eChart > Issue Editor).
-    Rendered by IssueAdmin2Action (route issueAdmin) as its "list" result.
+    Shown by IssueAdminController.
     Full HTML5 document so CsrfGuardScriptInjectionFilter injects CSRFGuard tokens.
 
     @since 2006-11-30
@@ -35,19 +35,9 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<c:set var="roleName$" value="${sessionScope.userrole},${sessionScope.user}"/>
-<c:set var="canReadIssueEditor" value="${false}"/>
-<security:oscarSec roleName="${roleName$}" objectName="_admin" rights="r"><c:set var="canReadIssueEditor" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="${roleName$}" objectName="_admin.issueEditor" rights="r"><c:set var="canReadIssueEditor" value="${true}"/></security:oscarSec>
-<c:if test="${not canReadIssueEditor}">
-    <c:redirect url="/securityError?type=_admin.issueEditor"/>
-</c:if>
-<c:set var="canWriteIssueEditor" value="${false}"/>
-<security:oscarSec roleName="${roleName$}" objectName="_admin" rights="w"><c:set var="canWriteIssueEditor" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="${roleName$}" objectName="_admin.issueEditor" rights="w"><c:set var="canWriteIssueEditor" value="${true}"/></security:oscarSec>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
@@ -55,7 +45,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title>Issue Editor</title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="bg-light">
 <div class="container-fluid py-3">
@@ -65,7 +55,7 @@
             <small class="text-muted">Manage clinical encounter issues. System coding standards (ICD9, SNOMED) are read-only.</small>
         </div>
         <c:if test="${canWriteIssueEditor}">
-            <a class="btn btn-primary btn-sm" href="${pageContext.request.contextPath}/issueAdmin?method=edit">
+            <a class="btn btn-primary btn-sm" href="${pageContext.request.contextPath}/issueAdminEdit">
                 Add Issue
             </a>
         </c:if>
@@ -120,7 +110,7 @@
                             <td class="text-end">
                                 <c:if test="${issueAdmin.type == 'userDefined' or empty issueAdmin.type}">
                                     <a class="btn btn-outline-primary btn-sm"
-                                       href="${pageContext.request.contextPath}/issueAdmin?method=edit&amp;id=${carlos:forHtmlAttribute(issueAdmin.id)}">
+                                       href="${pageContext.request.contextPath}/issueAdminEdit?id=${carlos:forUriComponent(issueAdmin.id)}">
                                         Edit
                                     </a>
                                 </c:if>

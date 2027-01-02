@@ -16,7 +16,7 @@ All lookups go through `io.github.carlos_emr.carlos.prescript.pageUtil.RxSession
 | Render Rx fragments for a named patient outside the Rx window (eChart, messenger PDF preview) | `ensure(request, demographicNo, providerNo)` | Creates the bean if missing; never prunes drafts. Sets the active patient only when the session has none yet; an existing active patient is left alone. |
 | Any Rx read | `resolve(request)` | The bean of the patient named by `demographicNo` / `demographic_no`; if the request names no patient, the active patient's bean captured once for that request. A later active-patient change cannot switch the request's fragments to another patient. A named patient without a bean resolves to `null`, never to another patient. |
 | Patient record for the page header, allergies, pharmacies | `resolvePatient(request)` / `resolvePatient(request, demographicNo)` | Loaded per request for the resolved bean's patient (cached on the request). The `"Patient"` session attribute is gone. |
-| Stage, re-prescribe, edit, favourite, remove or clear staged items; delete, discontinue or long-term-toggle a saved drug; delete or re-activate an allergy | `resolveForWrite(request)` | Only the explicitly named patient's bean; `null` (no fallback) when the request names no patient. Staging and re-prescribe calls also check that a source drug id belongs to that patient. Actions with a read-only branch (the `rx/stash` `action=edit` cursor move, `rx/writeScript` without an `update*` action, `rx/viewScript` GET preview) keep `resolve` for that branch only. |
+| Stage, re-prescribe, edit, favourite, remove or clear staged items; delete, discontinue or long-term-toggle a saved drug; delete or re-activate an allergy | `resolveForWrite(request)` | Only the explicitly named patient's bean; `null` (no fallback) when the request names no patient. Staging and re-prescribe calls also check that a source drug id belongs to that patient. Addresses that only show something (`rx/writeScript`, `rx/editStashCard`, `rx/viewScript`, `rx/ViewPreview2`) use `resolve`. |
 | Persist or archive medications | `isRequestForBeanPatient(request, bean)` | Required before a save. A save that does not name the window's patient is refused with 409 rather than written to the fallback patient; the staging page alerts the prescriber that nothing was saved. |
 
 Beans live in the `RxSessionBeans` session attribute, keyed by demographic number, with a target of
@@ -44,16 +44,17 @@ the Rx module. Every Rx write also authorises the specific patient it changes th
 - `requirePatient(...)` throws `SecurityException("missing required sec object (<object>)")`
   unless the caller holds the privilege for that patient (`hasPrivilege(..., demographicNo)`)
   **and** may open the patient's record (`isAllowedAccessToPatientRecord`);
-- `mayAccessPatient(...)` is the same test as a boolean, for branches that skip rather than
-  refuse (the `rx/viewScript` signature stamp).
+- `mayAccessPatient(...)` is the same test as a boolean, for pages that leave something out rather
+  than refuse.
 
 It runs before any side effect on: stash staging, editing, removal and clearing; saves
-(`updateSaveAllDrugs`, `updateAndPrint`, the `rx/viewScript` save/stamp POST); re-prescribing;
-delete, discontinue and long-term toggles; favourites from a staged card; the signature link
-(`saveDigitalSignature`, which also requires the script to belong to the window's patient);
+(`rx/writeScriptSaveAllDrugs`); re-prescribing; delete, discontinue and long-term toggles;
+favourites from a staged card; the changes of a saved prescription (the signature by pad,
+`rx/saveDigitalSignature`, or by stamp, `rx/viewScriptWithStamp`, and the record of a reprint,
+`rx/reprintPrescription`), which also require the prescription to belong to the window's patient;
 allergy add, delete, re-activate and reorder; drug reasons; and the encounter append. The Rx view
-gates use `require(...)` for the patient a request names. Stash staging (`rx/chooseDrug`, `rx/useFavorite`) and drug
-reasons (`rx/RxReason` add/archive, POST-only; the popup view stays a GET at `_rx` read) need
+gates use `require(...)` for the patient a request names. Stash staging (`rx/chooseDrug`, `rx/stageFavorite`) and drug
+reasons (`rx/addDrugReason`, `rx/archiveDrugReason`; the window `rx/RxReason` only reads) need
 `_rx` **write**, globally and for the patient: a staged card can only be saved by a writer and a
 reason is persisted chart data. `RxPatientWriteAuthorizationUnitTest` drives every one of these
 paths with the patient-level privilege denied, with only its write level denied (read still
@@ -74,13 +75,13 @@ tagged, so the patient id cannot leak to another host. The wrappers are installe
 but read the patient at call time from a per-window holder that each page's `install()` updates, so
 wrapped globals that outlive a page never keep tagging with the previous page's patient.
 A CarlosAjax or jQuery call whose body already names the patient is not tagged again on the URL.
-The resolver accepts a repeated, equal `demographicNo`, but Struts binds a repeated parameter into a
-typed action property as an array: that is a conversion error, and the action answers with its
-unmapped `input` result (HTTP 404). So Rx actions resolve the patient through the resolver and must
-not declare `demographicNo` as a typed `@StrutsParameter` property
-(`RxWriteScript2ActionStrutsBindingIntegrationTest` drives the real interceptor stack with the
-repeated shape). A form submitted programmatically
-(`form.submit()`) fires no submit event, so such forms carry their own hidden `demographicNo`. `RxPatientContext.withPatient(url)` tags URLs built by hand (the print-preview
+The resolver accepts a repeated, equal `demographicNo`. The page servlet does not know this rule: a
+handler argument or form field of type `String` gets the values joined ("1001, 1001"), and one of a
+number type cannot be read, which is answered with HTTP 400. So Rx handlers resolve the patient
+through the resolver and must not take `demographicNo` as an argument or as a field of a form
+(`RxRepeatedPatientBindingIntegrationTest` sends the repeated shape through the page servlet). A form
+submitted programmatically (`form.submit()`) fires no submit event, so such forms carry their own
+hidden `demographicNo`. `RxPatientContext.withPatient(url)` tags URLs built by hand (the print-preview
 POST). Pages that post with `fetch` (for example `ViewScript2.jsp`) put `demographicNo` in the body.
 
 ## Why not the alternatives

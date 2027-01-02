@@ -33,6 +33,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billing.CA.ON.util.InvoiceLetterheadResolver;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnInvoiceTotalsService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingThirdPartyRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyInvoiceViewModel;
@@ -150,7 +151,7 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
         BillingOnThirdPartyInvoiceViewModelAssembler assembler =
                 new BillingOnThirdPartyInvoiceViewModelAssembler(
                         headerDao, extDao, paymentDao, billingServiceDao, clinicDao, demographicDao,
-                        providerDao, siteDao, thirdPartyRecordService);
+                        providerDao, siteDao, thirdPartyRecordService, mock(InvoiceLetterheadResolver.class));
 
         BillingOnThirdPartyInvoiceViewModel model = assembler.assemble(invoiceRequest(), null);
 
@@ -206,7 +207,7 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
 
         return new BillingOnThirdPartyInvoiceViewModelAssembler(
                 headerDao, extDao, paymentDao, billingServiceDao, clinicDao, demographicDao,
-                providerDao, siteDao, thirdPartyRecordService)
+                providerDao, siteDao, thirdPartyRecordService, mock(InvoiceLetterheadResolver.class))
                 .assemble(invoiceRequest(), null);
     }
 
@@ -260,7 +261,7 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
         BillingOnThirdPartyInvoiceViewModelAssembler assembler =
                 new BillingOnThirdPartyInvoiceViewModelAssembler(
                         headerDao, extDao, paymentDao, billingServiceDao, clinicDao, demographicDao,
-                        providerDao, siteDao, thirdPartyRecordService);
+                        providerDao, siteDao, thirdPartyRecordService, mock(InvoiceLetterheadResolver.class));
 
         BillingOnThirdPartyInvoiceViewModel model = assembler.assemble(request, null);
 

@@ -33,12 +33,12 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean;
 import java.util.Comparator;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Component;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -46,13 +46,19 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
 /**
  * @author jay
  */
+@Component
 public class EctMeasurementTypeBeanHandler {
     private static Logger log = MiscUtils.getLogger();
+
+    private final MeasurementTypeDao measurementTypeDao;
+    private final ValidationsDao validationsDao;
 
     /**
      * Creates a new instance of EctMeasurementTypeBeanHandler
      */
-    public EctMeasurementTypeBeanHandler() {
+    public EctMeasurementTypeBeanHandler(MeasurementTypeDao measurementTypeDao, ValidationsDao validationsDao) {
+        this.measurementTypeDao = measurementTypeDao;
+        this.validationsDao = validationsDao;
     }
 
     /** A missing clinic type is expected. A failed lookup needs a visible warning in Health Tracker. */
@@ -109,7 +115,7 @@ public class EctMeasurementTypeBeanHandler {
             log.warn("Measurement catalog unavailable, reading stored type ({})",
                     unavailable.getClass().getSimpleName());
         }
-        return SpringUtils.getBean(MeasurementTypeDao.class).findByType(mType).stream()
+        return measurementTypeDao.findByType(mType).stream()
                 .filter(row -> row.getType().equals(mType))
                 .max(Comparator.comparing(MeasurementType::getId))
                 .map(row -> toBean(row, includeValidationName))
@@ -126,8 +132,7 @@ public class EctMeasurementTypeBeanHandler {
     }
 
     public String getValidation(String val) {
-        ValidationsDao dao = SpringUtils.getBean(ValidationsDao.class);
-        Validations v = dao.find(ConversionUtils.fromIntString(val));
+        Validations v = validationsDao.find(ConversionUtils.fromIntString(val));
         if (v != null) {
             return v.getName();
         }

@@ -120,14 +120,19 @@ class EncounterIncludeFragmentDirectiveTest(unittest.TestCase):
                     and path.relative_to(WEBAPP).as_posix().startswith('WEB-INF/jsp/encounter/includes/')]
         self.assertEqual(findings, [])
 
-    def test_fragments_exist_and_declare_oscar_and_security_taglibs(self):
+    def test_fragments_exist_and_declare_view_taglibs_without_legacy_tags(self):
         directory = WEBAPP / 'WEB-INF/jsp/encounter/includes'
         for name in RETIRED_ENCOUNTER_FRAGMENTS:
             with self.subTest(fragment=name):
                 source = (directory / name).read_text(encoding='utf-8')
-                self.assertRegex(source, r'<%@\s*taglib\b[^%]*prefix="oscar"')
-                if name == 'encounter-row-three.jspf':
-                    self.assertRegex(source, r'<%@\s*taglib\b[^%]*prefix="security"')
+                self.assertRegex(source, r'<%@\s*taglib\b[^%]*prefix="carlos"')
+                self.assertRegex(source, r'<%@\s*taglib\b[^%]*prefix="fmt"')
+                if name in ('encounter-header-bar.jspf', 'encounter-row-three.jspf'):
+                    self.assertRegex(source, r'<%@\s*taglib\b[^%]*prefix="c"')
+                self.assertNotRegex(source, r'<%@\s*taglib\b[^%]*prefix="oscar"')
+                self.assertNotRegex(source, r'<%@\s*taglib\b[^%]*prefix="security"')
+                self.assertNotIn('<oscar:', source)
+                self.assertNotIn('<security:', source)
 
     def test_fragment_reference_scan_ignores_jsp_comments_and_reports_directive_lines(self):
         markup = """<%-- <%@ include file="encounter-head.jspf" %> --%>

@@ -34,10 +34,10 @@ the text looks like HL7 v2 XML, and the pipe parser otherwise.
 **How untrusted input reaches `PhsStarHandler`.** The `PHS` lab type is chosen by the lab upload
 route:
 
-- *Manual upload* (`InsideLabUpload2Action`): any user holding `_lab` write privilege can post
+- *Manual upload* (`InsideLabUploadController`): any user holding `_lab` write privilege can post
   `type=PHS` with a file. The upload popup does not list PHS, and its free-text "Other" box is not
   submitted, but the action takes any registered handler name from the `type` parameter.
-- *Signed lab interface* (`LabUpload2Action`): the type comes from the registered upload key, so
+- *Signed lab interface* (`SignedLabUploadController`): the type comes from the registered upload key, so
   only a sender holding a key configured as `PHS` reaches it.
 
 So the input is attacker-controlled only by an authenticated user with lab-write rights or by a

@@ -17,8 +17,9 @@ const QUERY_START = DAO.indexOf('private static String patientListPredicate(');
 const QUERY_END = DAO.indexOf('    @Override', QUERY_START);
 assert.ok(QUERY_START >= 0 && QUERY_END > QUERY_START);
 const LIST_QUERY = DAO.slice(QUERY_START, QUERY_END);
-const RESULTS_JSP = fs.readFileSync(path.join(
-  __dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'demographic', 'demographicsearchresults.jsp',
+const ASSEMBLER = fs.readFileSync(path.join(
+  __dirname, '..', 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos',
+  'demographic', 'pageUtil', 'DemographicSearchResultsViewModelAssembler.java',
 ), 'utf8');
 const FORM_JSP = fs.readFileSync(path.join(
   __dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'demographic', 'zdemographicfulltitlesearch.jsp',
@@ -59,7 +60,7 @@ test('the name predicate is a PREFIX match on the surname, as the DAO writes it'
 });
 
 test('the HIN oracle matches the shared list query used by the search page', () => {
-  assert.match(RESULTS_JSP, /searchForPatientList\(new DemographicListSearch\(searchMode, keyword, orderBy,/);
+  assert.match(ASSEMBLER, /searchForPatientList\(\s*new DemographicListSearch\(searchMode, keyword, orderBy,/);
   assert.match(LIST_QUERY, /parameters\.put\("hin", escapeLike\(keyword\) \+ "%"\)/);
   assert.match(LIST_QUERY, /d\.hin LIKE :hin ESCAPE '!'/);
   const sql = MODES.find((mode) => mode.name === 'search_hin').predicate('d', '1234567890');
@@ -163,10 +164,10 @@ test('the DOB oracle accepts the parser trailing separator and boundary values',
 });
 
 test('"active" means what the application means by it', () => {
-  // demographicsearchresults.jsp reads the inactive_statuses property with this
+  // DemographicSearchResultsViewModelAssembler reads the inactive_statuses property with this
   // default; a check using a different list would be asserting a rule the app
   // does not follow.
-  assert.match(RESULTS_JSP, /getProperty\("inactive_statuses", "IN, DE, IC, ID, MO, FI"\)/);
+  assert.match(ASSEMBLER, /getProperty\("inactive_statuses", "IN, DE, IC, ID, MO, FI"\)/);
   assert.deepEqual(DEFAULT_INACTIVE_STATUSES, ['IN', 'DE', 'IC', 'ID', 'MO', 'FI']);
   const sql = activePredicate('d', DEFAULT_INACTIVE_STATUSES);
   assert.match(sql, /d\.patient_status NOT IN \('IN', 'DE', 'IC', 'ID', 'MO', 'FI'\)/);
@@ -175,7 +176,7 @@ test('"active" means what the application means by it', () => {
 test('the seed cap matches the row limit the form actually posts', () => {
   // A seed matching more than one page would make "everything that matches is
   // shown" false for a reason that is not a defect.
-  assert.match(FORM_JSP, /NAME="limit2" VALUE="10"/);
+  assert.match(FORM_JSP, /name="limit2" value="10"/i);
   assert.equal(PAGE_LIMIT, 10);
 });
 

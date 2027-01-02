@@ -22,45 +22,26 @@
     Hamilton
     Ontario, Canada
 
+    Now maintained by the CARLOS EMR Project (2026+).
+    https://github.com/carlos-emr/carlos
+    CARLOS has no affiliation with OSCAR or McMaster University.
     SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-<%@page  errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@page
-        import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <%--
 This jsp fragment displays the Bill Type drop down which is used by the MSP and WCB "corrections" screens.
 A page can name the current type itself with the message key in the request attribute "billTypeKey".
 TODO: Localize Strings
 --%>
-<%
-    BillingFormData billForm = new BillingFormData();
-    Properties statusTypeProps = billForm.getStatusProperties(billForm.getStatusTypes(null));
-    String[] codes = (String[]) request.getAttribute("codes");
-    String BillType = request.getParameter("BillType");
-    List statusTypes = billForm.getStatusTypes(codes);
-    request.setAttribute("statusTypes", statusTypes);
-%>
 <style>
     label {
         font-weight: bold;
     }
 </style>
-<script type="text/javascript">
-    function callToggleWCB() {
-        if (toggleWCB) {
-            toggleWCB();
-        }
-    }
-</script>
 <table>
     <tr>
         <td nowrap="nowrap"><label for="billtype">Billing Type: </label>
@@ -68,22 +49,22 @@ TODO: Localize Strings
         <td>
             <div id="billtype"><c:choose>
                 <c:when test="${not empty billTypeKey}"><fmt:message key="${billTypeKey}"/></c:when>
-                <c:otherwise><carlos:encode value='<%= StringUtils.noNull(statusTypeProps.getProperty(BillType)) %>' context="html"/></c:otherwise>
+                <c:otherwise><carlos:encode value="${billTypeFragment.currentLabel}" context="html"/></c:otherwise>
             </c:choose>
             </div>
         </td>
     </tr>
     <tr>
         <td><label for="status">Change Type:</label></td>
-        <td><select id="status" name="status"
-                         onchange="javascript:document.forms[0].xml_status.value = this.value;callToggleWCB();">
-            <c:forEach var="statusType" items="${statusTypes}">
-                <option value="${carlos:forHtmlAttribute(statusType.billingstatus)}">
-                        ${carlos:forHtml(statusType.displayNameExt)}
+        <td><select id="status" name="status">
+            <c:forEach var="statusType" items="${billTypeFragment.options}">
+                <option value="${carlos:forHtmlAttribute(statusType.code)}">
+                        ${carlos:forHtmlContent(statusType.label)}
                 </option>
             </c:forEach>
         </select></td>
     </tr>
 </table>
-<input type="hidden" name="xml_status" value="<carlos:encode value='<%= BillType %>' context="htmlAttribute"/>">
+<input type="hidden" name="xml_status" value="${carlos:forHtmlAttribute(billTypeFragment.billType)}">
+<carlos:script src="/js/billing/CA/BC/billTypeFrag.js" defer="defer"/>
 <br/>

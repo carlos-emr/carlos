@@ -1,0 +1,56 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+.demographic-consults-container {
+    padding: 0 15px;
+}
+
+.demographic-consults-hint {
+    margin: 5px 0 10px;
+}
+
+.demographic-consults-table {
+    width: 100%;
+}
+
+/* DataTables — CARLOS design overrides (matching WEB-INF/jsp/tickler/ticklerMain.jsp pattern) */
+table.dataTable thead th {
+    background-color: #f5f5f5 !important;
+    border-bottom: 2px solid #337ab7 !important;
+    color: #333;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.dataTables_wrapper .dataTables_paginate .paginate_button.current,
+.dataTables_wrapper .dataTables_paginate .paginate_button.current:hover {
+    background: #337ab7 !important;
+    color: white !important;
+    border-color: #337ab7 !important;
+}
+
+.page-item.active .page-link {
+    background-color: #337ab7 !important;
+    border-color: #337ab7 !important;
+}
+
+.page-link {
+    color: #337ab7;
+}
+
+.dataTables_wrapper .dataTables_info,
+.dataTables_wrapper .dataTables_paginate {
+    font-size: 13px;
+}
+
+.dataTables_wrapper .dataTables_length {
+    display: none;
+}
+
+/* Consultation status colors — 1=Nothing Done, 2=Specialist Called, 3=Patient Called, 4=Appointment Made, 5=Booked */
+.stat1 { color: red; }
+.stat2 { color: orange; }
+.stat3 { color: green; }
+.stat4 { color: #337ab7; }
+.stat5 { color: purple; }

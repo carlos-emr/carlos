@@ -42,16 +42,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("appointment")
 class AddAppointmentLockNoticeRegressionTest {
 
-    private static final Path PAGE = resolveProjectPath(Path.of("src/main/webapp/WEB-INF/jsp/appointment/addappointment.jsp"));
+    private static final Path PAGE = resolveProjectPath(Path.of("src/main/webapp/js/appointment/addAppointment.js"));
 
     /** The lock refresh, from its declaration up to the cancel function that follows it. */
     private static String lockRefresh() throws IOException {
-        String jsp = Files.readString(PAGE, StandardCharsets.UTF_8);
-        int start = jsp.indexOf("function updatePageLock(");
-        assertThat(start).as("addappointment.jsp declares updatePageLock").isNotNegative();
-        int end = jsp.indexOf("function cancelPageLock(", start);
+        String script = Files.readString(PAGE, StandardCharsets.UTF_8);
+        int start = script.indexOf("function updatePageLock(");
+        assertThat(start).as("addAppointment.js declares updatePageLock").isNotNegative();
+        int end = script.indexOf("function cancelPageLock(", start);
         assertThat(end).as("cancelPageLock follows updatePageLock").isGreaterThan(start);
-        return jsp.substring(start, end);
+        return script.substring(start, end);
     }
 
     @Test

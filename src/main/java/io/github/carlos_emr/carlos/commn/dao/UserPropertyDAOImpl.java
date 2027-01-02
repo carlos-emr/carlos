@@ -53,6 +53,7 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import org.springframework.stereotype.Repository;
@@ -210,7 +211,7 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
 
     @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
     public void saveProp(String provider, String userPropertyName, String value) {
-        UserProperty prop = getProp(provider, userPropertyName);
+        UserProperty prop = queryProp(provider, userPropertyName, false);
         if (prop == null) {
             prop = new UserProperty();
             prop.setProviderNo(provider);
@@ -268,6 +269,35 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
         return query.getResultList();
     }
 
+    @Override
+    public UserProperty getPropUncached(String prov, String name) {
+        boolean forUpdate = TransactionSynchronizationManager.isActualTransactionActive()
+                && !TransactionSynchronizationManager.isCurrentTransactionReadOnly();
+        return queryProp(prov, name, forUpdate);
+    }
+
+    private UserProperty queryProp(String prov, String name, boolean forUpdate) {
+        // Oldest row first: legacy data can hold duplicate (provider, name) rows, and saveProp must
+        // update the same row getProviderPropertiesByNames reads.
+        Query query = entityManager.createQuery("select p from UserProperty p where p.providerNo = ?1 and p.name = ?2 order by p.id");
+        query.setParameter(1, prov);
+        query.setParameter(2, name);
+        if (forUpdate) {
+            query.setLockMode(LockModeType.PESSIMISTIC_WRITE);
+        }
+
+        @SuppressWarnings("unchecked")
+        List<UserProperty> list = query.getResultList();
+        // Database collation can also return non-contact settings such as RXPHONE.
+        // Use the same exact key and oldest id as the bulk preferences display.
+        if (list == null || list.isEmpty()) {
+            return null;
+        }
+        return PhoneFields.isContactKey("property", name)
+                ? list.stream().filter(row -> name.equals(row.getName())).findFirst().orElse(null)
+                : list.getFirst();
+    }
+
     public UserProperty getProp(String prov, String name) {
         Cache cache = propCache();
         SimpleKey cacheKey = null;
@@ -278,27 +308,10 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
                 return UserProperty.copyOf(DaoCacheSupport.unwrapNullable(wrapper));
             }
         }
-
-        // Oldest row first: legacy data can hold duplicate (provider, name) rows, and saveProp must
-        // update the same row getProviderPropertiesByNames reads.
-        Query query = entityManager.createQuery("select p from UserProperty p where p.providerNo = ?1 and p.name = ?2 order by p.id");
-        query.setParameter(1, prov);
-        query.setParameter(2, name);
-
-        @SuppressWarnings("unchecked")
-        List<UserProperty> list = query.getResultList();
-        // Database collation can also return non-contact settings such as RXPHONE.
-        // Use the same exact key and oldest id as the bulk preferences display.
-        UserProperty result;
-        if (list == null || list.isEmpty()) {
-            result = null;
-        } else {
-            result = PhoneFields.isContactKey("property", name)
-                    ? list.stream().filter(row -> name.equals(row.getName())).findFirst().orElse(null)
-                    : list.getFirst();
-        }
+        long generation = DaoCacheSupport.captureGeneration(cache);
+        UserProperty result = queryProp(prov, name, false);
         if (cache != null && cacheKey != null) {
-            DaoCacheSupport.putNullable(cache, cacheKey, UserProperty.copyOf(result));
+            DaoCacheSupport.putNullable(cache, cacheKey, UserProperty.copyOf(result), generation);
             return UserProperty.copyOf(result);
         }
         return result;

@@ -23,7 +23,7 @@
 <%--
   Purpose: Supports manageBillingform_billtype in the Ontario billing workflow.
   Expected request model data includes: billtypeModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
@@ -66,12 +66,14 @@
                     <option value="CPP" <c:if test="${billtypeModel.billType eq 'CPP'}">selected</c:if>>-CPP</option>
                     <option value="STD" <c:if test="${billtypeModel.billType eq 'STD'}">selected</c:if>>-STD/LTD</option>
                 </select> <input type="button" value="Change"
-                                 onclick="manageBillType(bill_servicetype.value, billtype_old.value, billtype_new.value);"><br>
+                                 data-on-click="billing.manageForm.changeBillType"><br>
             </p>
             <p><input type="button" value="Delete Billing Form"
-                      onclick="onUnbilled('<carlos:encode value='${billtypeModel.typeId}' context="javaScriptAttribute"/>');">
+                      data-on-click="billing.manageForm.deleteForm"
+                      data-type-id="${carlos:forHtmlAttribute(billtypeModel.typeId)}">
             <p><input type="button" value="Cancel"
-                      onclick="showManageType(false);"></p>
+                      data-on-click="billing.manageForm.hideManageType"></p>
         </td>
     </tr>
 </table>
+<carlos:script src="/js/billing/CA/ON/manageBillingform.js" defer="defer"/>

@@ -23,7 +23,7 @@
     Ontario DHDR: one patient's drug and pharmacy service history (issue #3983)
 
     Purpose:
-    The page ViewDhdrHistory2Action forwards to. It shows the CARLOS side of the patient's
+    The page DhdrPageController forwards to. It shows the CARLOS side of the patient's
     identity, the search period controls, the mandated disclaimer, and the regions the page's
     scripts fill from a search: notices, the DHDR side of the identity, and the five views
     (drug summary and comparative, pharmacy service summary and comparative, and the in-place
@@ -43,10 +43,11 @@
     write it into the page with textContent only.
 
     Security:
-    - The action has already checked _rx read for this patient and set this page's own
-      Content-Security-Policy, whose nonce it published as the cspNonce request attribute.
-      Scripts are external files from CARLOS itself; the only inline block is the CSRF bootstrap
-      in csrf-token.jspf, which carries that nonce.
+    - The controller has already checked _rx read for this patient and set this page's own
+      Content-Security-Policy, whose nonce it published as the cspNonce request attribute, and the
+      page declares <carlos:scriptPolicy/>.
+      Scripts are external files from CARLOS itself; the only extra bootstrap is
+      csrf-token.jspf, which carries that nonce.
     - Every value is written through the CARLOS null-safe encoders. The labels reach the scripts
       as JSON in an HTML-attribute-encoded data attribute and are read back through the DOM.
     - The disclaimer address is an administrator's setting; it is a link only when it is an
@@ -61,6 +62,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setLocale value="${model.locale}"/>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <c:set var="flatpickrLanguage" value="${model.locale.language == 'es' || model.locale.language == 'fr' || model.locale.language == 'pl' || model.locale.language == 'pt' ? model.locale.language : 'en'}"/>
 <!DOCTYPE html>
@@ -69,16 +71,19 @@
     <meta charset="UTF-8"/>
     <title><carlos:encode value="${model.serviceLabel}"/> - <carlos:encode value="${model.patientName}"/></title>
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/flatpickr.min.css"/>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/share/css/dhdr.css"/>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/flatpickr.min.js"></script>
-    <c:if test="${flatpickrLanguage != 'en'}">
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/l10n/${carlos:forUriComponent(flatpickrLanguage)}.js"></script>
-    </c:if>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/share/javascript/dhdr/dhdr-reconnect.js"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/share/javascript/dhdr/dhdr-views.js"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/share/javascript/dhdr/dhdr-history.js"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/share/javascript/dhdr/dhdr-consent-override.js"></script>
+    <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css"/>
+    <carlos:stylesheet href="/share/css/dhdr.css"/>
+    <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
+    <c:choose>
+        <c:when test="${flatpickrLanguage == 'es'}"><carlos:script src="/library/flatpickr/l10n/es.js" defer="defer"/></c:when>
+        <c:when test="${flatpickrLanguage == 'fr'}"><carlos:script src="/library/flatpickr/l10n/fr.js" defer="defer"/></c:when>
+        <c:when test="${flatpickrLanguage == 'pl'}"><carlos:script src="/library/flatpickr/l10n/pl.js" defer="defer"/></c:when>
+        <c:when test="${flatpickrLanguage == 'pt'}"><carlos:script src="/library/flatpickr/l10n/pt.js" defer="defer"/></c:when>
+    </c:choose>
+    <carlos:script src="/share/javascript/dhdr/dhdr-reconnect.js" defer="defer"/>
+    <carlos:script src="/share/javascript/dhdr/dhdr-views.js" defer="defer"/>
+    <carlos:script src="/share/javascript/dhdr/dhdr-history.js" defer="defer"/>
+    <carlos:script src="/share/javascript/dhdr/dhdr-consent-override.js" defer="defer"/>
 </head>
 <body class="bg-light">
 <%-- Required: the page's searches, saves and printouts are fetch() POSTs. --%>
@@ -158,7 +163,8 @@
                         <td data-item="${carlos:forHtmlAttribute(identityItem.name)}">
                             <carlos:encode value="${identityItem.emr}"/>
                             <c:if test="${identityItem.name == 'BIRTH_DATE' and not empty model.identity.emrAge}">
-                                (<fmt:message key="dhdr.history.label.age"><fmt:param value="${model.identity.emrAge}"/></fmt:message>)
+                                <fmt:message key="dhdr.history.label.age" var="dhdrAgeText"><fmt:param value="${model.identity.emrAge}"/></fmt:message>
+                                (<carlos:encode value="${dhdrAgeText}"/>)
                             </c:if>
                         </td>
                     </c:forEach>
@@ -238,10 +244,11 @@
                     </c:if>
                 </div>
                 <div class="col-12 small text-body-secondary">
-                    <fmt:message key="dhdr.history.label.periodHelp">
+                    <fmt:message key="dhdr.history.label.periodHelp" var="dhdrPeriodHelpText">
                         <fmt:param value="${model.maxDaysBack}"/>
                         <fmt:param value="${model.earliestDate}"/>
                     </fmt:message>
+                    <carlos:encode value="${dhdrPeriodHelpText}"/>
                 </div>
             </form>
             <div class="d-flex flex-wrap align-items-center gap-2 mt-2 small" aria-live="polite">

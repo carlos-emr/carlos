@@ -35,452 +35,276 @@
 
     @since 2026-12-26
 --%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="source" tagdir="/WEB-INF/tags" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.PartialDate" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %><%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
-
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo,io.github.carlos_emr.carlos.commn.dao.DrugReasonDao,io.github.carlos_emr.carlos.commn.model.DrugReason" %>
-<%@page import="io.github.carlos_emr.carlos.util.*,java.util.*,io.github.carlos_emr.carlos.commn.model.Drug,io.github.carlos_emr.carlos.commn.dao.*" %>
-<%@page import="io.github.carlos_emr.carlos.managers.CodingSystemManager" %>
-
-<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
-<%@ page import="io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPatientData" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.PartialDateDao" %>
-<%@ page import="static io.github.carlos_emr.carlos.prescript.util.RxUtil.DateToString" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%
-    RxPatientData.Patient patient = null;
-    RxSessionBean bean = null;
-%>
-<%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
-<%-- No bean for the request's patient (none named and none open, a patient whose Rx is not open,
-     or a malformed/conflicting demographicNo): redirect and stop here, before any scriptlet below
-     dereferences the bean (#3908). --%>
-<% { RxSessionBean rxResolvedBean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r"); if (rxResolvedBean != null) { pageContext.setAttribute("RxSessionBean", rxResolvedBean); } else { response.sendRedirect("error.html"); return; } } %>
-<c:if test="${empty pageScope.RxSessionBean}">
-    <c:redirect url="error.html"/>
-</c:if>
-<c:if test="${not empty pageScope.RxSessionBean}">
-    <%
-        // Directly access the RxSessionBean from the session
-        bean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r");
-        if (bean != null && !bean.isValid()) {
-            response.sendRedirect("error.html");
-            return; // Ensure no further JSP processing
-        }
-        patient = RxSessionBeanResolver.resolvePatient(request);
-    %>
-</c:if>
-<c:set var="ctx" value="${pageContext.request.contextPath}"/>
-
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_rx" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_rx");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-
-
-
-<%
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    String rxDemoNo = (patient != null && patient.getDemographicNo() > 0)
-            ? String.valueOf(patient.getDemographicNo()) : null;
-    boolean hasRxWriteAccess = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
-            loggedInInfo, roleName$, "_rx", null, SecurityInfoManager.WRITE, rxDemoNo);
-    boolean hasRxUpdateAccess = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
-            loggedInInfo, roleName$, "_rx", null, SecurityInfoManager.UPDATE, rxDemoNo);
-    if ("true".equals(request.getParameter("history"))) {
-        if (!hasRxWriteAccess || patient == null) { response.sendError(403); return; }
-        RxPrescriptionData.Prescription[] prescribedDrugs = patient.getPrescribedDrugScripts(loggedInInfo);
-        // History includes linked charts. Reprinting requires a script owned by this chart.
-        List<Integer> historyIds = Arrays.stream(prescribedDrugs).map(RxPrescriptionData.Prescription::getDrugId).toList();
-        Set<Integer> localIds = new HashSet<Integer>();
-        for (Drug local : SpringUtils.getBean(DrugDao.class).findSelectedForPatient(patient.getDemographicNo(), historyIds)) {
-            localIds.add(local.getId());
-        }
-        String script_no = "";
-%>
-        <div id="reprintHistory">
-            <% if (prescribedDrugs.length == 0) { %><fmt:message key="carlosrx.none"/><% } %>
-            <% for (int i = 0; i < prescribedDrugs.length; i++) {
-                RxPrescriptionData.Prescription drug = prescribedDrugs[i];
-                boolean localScript = localIds.contains(drug.getDrugId());
-                if (drug.getScript_no() == null || !script_no.equals(drug.getScript_no())) {
-                    if (i > 0) { %></div><% } %>
-                    <div class="reprintRxItem">
-                        <div class="reprintRxItemHeading">
-                            <%@ include file="/WEB-INF/jspf/rx-script-entered-date.jspf" %>
-                            <button type="button" class="rx-link" <% if (!localScript) { %>disabled<% } %> data-script="<carlos:encode value='<%= drug.getScript_no() %>' context="htmlAttribute"/>" onclick="showPreviousPrints(this.dataset.script);return false;">
-                                <fmt:message key="SearchDrug.Print"/> (<carlos:encode value='<%= String.valueOf(drug.getNumPrints()) %>'/>)
-                            </button>
-                        </div>
-                <% } %>
-                    <button type="button" class="rx-link" <% if (!localScript) { %>disabled<% } %> data-script="<carlos:encode value='<%= drug.getScript_no() %>' context="htmlAttribute"/>" onclick="reprint2(this.dataset.script);return false;"><carlos:encode value='<%= drug.getRxDisplay() %>'/></button>
-                <% script_no = drug.getScript_no() == null ? "" : drug.getScript_no();
-                   if (i + 1 == prescribedDrugs.length) { %></div><% }
-            } %>
-        </div>
-<%
-        return;
-    }
-    PartialDateDao partialDateDao = SpringUtils.getBean(PartialDateDao.class);
-
-    boolean showall = false;
-    if (request.getParameter("show") != null) {
-        if (request.getParameter("show").equals("all")) {
-            showall = true;
-        }
-    }
-
-    CodingSystemManager codingSystemManager = SpringUtils.getBean(CodingSystemManager.class);
-
-    String heading = request.getParameter("heading");
-
-    if (heading != null) {
-%>
-<%-- The loader's section identifiers also distinguish the tables. Localize only the visible label. --%>
-<h4 style="margin-bottom:1px;margin-top:3px;">
-    <c:choose>
-        <c:when test="${param.heading eq 'Long Term Meds'}"><fmt:message key="carlosrx.profile.longTerm"/></c:when>
-        <c:when test="${param.heading eq 'Acute'}"><fmt:message key="carlosrx.profile.acute"/></c:when>
-        <c:when test="${param.heading eq 'Inactive'}"><fmt:message key="carlosrx.profile.inactive"/></c:when>
-        <c:when test="${param.heading eq 'External'}"><fmt:message key="carlosrx.profile.external"/></c:when>
-        <c:otherwise><carlos:encode value='<%= heading %>' context="html"/></c:otherwise>
-    </c:choose>
-</h4>
-<%}%>
-<fmt:message key="SearchDrug.msgHideCPPSaveFailed" var="msg_hideCppSaveFailed"/>
-<fmt:message key="carlosrx.hideCppStaged" var="msg_hideCppStaged"/>
-<div><source:cdsSourceFields demographicNo="${pageScope.RxSessionBean.demographicNo}" category="MedicationsAndTreatments"/></div>
-<div class="drugProfileText" style="">
-    <table class="list-drugs sortable" id="Drug_table<carlos:encode value='<%= heading %>' context="htmlAttribute"/>">
-        <tr>
-            <th scope="col" class="rx-extra"><fmt:message key="carlosrx.entered"/></th>
-            <th scope="col"><fmt:message key="SearchDrug.msgRxDate"/></th>
-            <th scope="col" data-sort="number"><fmt:message key="carlosrx.daysToExpiry"/></th>
-            <th scope="col" class="rx-action"><fmt:message key="carlosrx.shortLongTerm"/></th>
-            <th scope="col"><fmt:message key="SearchDrug.msgPrescription"/></th>
-            <% if (hasRxWriteAccess) { %>
-                <th scope="col" class="rx-action"><fmt:message key="SearchDrug.msgReprescribe"/></th>
-                <% if (hasRxUpdateAccess && !CarlosProperties.getInstance().getProperty("rx.delete_drug.hide","false").equals("true")) { %>
-                    <th scope="col" class="rx-action"><fmt:message key="SearchDrug.msgDelete"/></th>
-                <% } %>
-            <% } %>
-            <th scope="col" class="rx-action"><fmt:message key="SearchDrug.msgDiscontinue"/></th>
-            <th scope="col" class="rx-extra" title="<fmt:message key="SearchDrug.msgReason_help"/>"><fmt:message key="SearchDrug.msgReason"/></th>
-            <th scope="col" class="rx-extra"><fmt:message key="SearchDrug.msgPastMed"/></th>
-            <th scope="col" class="rx-extra"><fmt:message key="SearchDrug.msgLocationPrescribed"/></th>
-            <th scope="col" class="rx-extra rx-action" title="<fmt:message key="SearchDrug.msgHideCPP_help"/>"><fmt:message key="SearchDrug.msgHideCPP"/></th>
-            <% if (hasRxUpdateAccess) { %>
-                <th scope="col" class="rx-extra rx-action"><span class="visually-hidden"><fmt:message key="carlosrx.moveUp"/> / <fmt:message key="carlosrx.moveDown"/></span></th>
-            <% } %>
-        </tr>
-
-        <%
-            List<Drug> prescriptDrugs = RxPatientData.getMedicationProfile(
-                    loggedInInfo, patient.getDemographicNo(), showall, request.getParameter("status"),
-                    request.getParameter("longTermOnly"), request.getParameter("drugLocation"));
-            DrugReasonDao drugReasonDao = (DrugReasonDao) SpringUtils.getBean(DrugReasonDao.class);
-
-            List<String> reRxDrugList = bean.getReRxDrugIdList();
-
-            long now = System.currentTimeMillis();
-            long month = 1000L * 60L * 60L * 24L * 30L;
-            for (int x = 0; x < prescriptDrugs.size(); x++) {
-                Drug prescriptDrug = prescriptDrugs.get(x);
-            // A merged profile also displays rows that only the linked chart can change.
-            boolean localRow = Integer.valueOf(patient.getDemographicNo()).equals(prescriptDrug.getDemographicId());
-            boolean canWriteRow = localRow && hasRxWriteAccess;
-            boolean canUpdateRow = localRow && hasRxUpdateAccess;
-            boolean canRetireRow = canWriteRow && canUpdateRow && !prescriptDrug.isArchived();
-                String outline = RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(prescriptDrug));
-                int firstLine = outline.indexOf(';');
-                String headline = firstLine < 0 ? outline : outline.substring(0, firstLine);
-                String instructions = firstLine < 0 ? "" : outline.substring(firstLine);
-                Integer prescriptIdInt = prescriptDrug.getId();
-                pageContext.setAttribute("profileDrugId", prescriptIdInt);
-                String bn = prescriptDrug.getBrandName();
-
-                // Imported partial dates have a storage anchor but no exact calendar day.
-                String precision = partialDateDao.getFormat(PartialDate.DRUGS, prescriptIdInt, PartialDate.DRUGS_STARTDATE);
-                boolean partial = UniqueMedicationList.partialDate(precision);
-                boolean startDateUnknown = UniqueMedicationList.recordedStart(prescriptDrug, partial) == null;
-                boolean showExpiry = UniqueMedicationList.recordedEnd(prescriptDrug, partial) != null
-                        && !prescriptDrug.isArchived() && !UniqueMedicationList.uncertainDuration(prescriptDrug);
-                String styleColor = getClassColour(prescriptDrug, showExpiry, now, month);
-                // A Note (Rx page ▸ Note) has no name, brand or identifier, so the static script the row's links
-                // open would match nothing and show an empty page. Its three cells keep the same element, id and
-                // colour (the page's scripts find them by id) but get no href.
-                boolean noteRow = Boolean.TRUE.equals(prescriptDrug.isCustomNote());
-                String importedStatus = prescriptDrug.getCdsCurrentness();
-        %>
-        <tr>
-
-            <td class="rx-extra"><a id="createDate_${profileDrugId}"   class="<%= SafeEncode.forHtmlAttribute(styleColor) %>"<% if (localRow && !noteRow) { %> href="<%= request.getContextPath() %>/carlosrx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>&amp;regionalIdentifier=<carlos:encode value='<%= prescriptDrug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= bn %>' context="uriComponent"/>&amp;atc=<carlos:encode value='<%= prescriptDrug.getAtc() %>' context="uriComponent"/>"<% } %>><%=DateToString(prescriptDrug.getCreateDate())%></a></td>
-            <td class="rx-profile-date">
-                <% if(startDateUnknown) { %>
-                    <span><fmt:message key="WriteScript.msgUnknown"/></span>
-                <% } else { %>
-                <a class="<%= SafeEncode.forHtmlAttribute(styleColor) %>"<% if (localRow && !noteRow) { %>
-                   href="<%= request.getContextPath() %>/carlosrx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>&amp;regionalIdentifier=<carlos:encode value='<%= prescriptDrug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= bn %>' context="uriComponent"/>"<% } %>><carlos:encode value='<%= partialDateDao.getDatePartial(prescriptDrug.getRxDate(), precision) %>' context="html"/>
-                </a>
-                <% } %>
-            </td>
-            <td>
-                <% if (!showExpiry) { %>
-                    &mdash;
-                <% } else { %>
-                <%=prescriptDrug.daysToExpire()%>
-                <% } %>
-            </td>
-            <td style="vertical-align: top">
-                <% if (prescriptDrug.isArchived()) { %>
-                    <% if (prescriptDrug.isLongTerm()) { %><fmt:message key="WriteScript.msgYes"/>
-                    <% } else { %><fmt:message key="WriteScript.msgNo"/><% } %>
-                <% } else { %>
-                <div class="drug-maintenance-switch">
-                    <% String drugMaintenanceSwitch = "drugMaintenanceSwitch_" + prescriptIdInt + Math.abs(new Random().nextInt(10001)); %>
-                    <input id="<%=drugMaintenanceSwitch%>" type="checkbox" name="checkBox_${profileDrugId}"
-                           aria-label="<fmt:message key="WriteScript.msgLongTermMedication"/>" class="drug-maintenance-switch-input" data-version="<%=java.util.Objects.toString(prescriptDrug.getRowVersion(), "")%>"
-                           <% if (prescriptDrug.getCdsCurrentness() != null) { %>data-imported="true"<% } %>
-                           onclick="changeLt(this, '${profileDrugId}');"
-                            <% if (!canWriteRow) {%> disabled <%}%>
-                            <% if (prescriptDrug.isLongTerm()) {%> checked <%}%> />
-                    <label id="drugMaintenanceSwitchLbl_${profileDrugId}" for="<%=drugMaintenanceSwitch%>" class="drug-maintenance-switch-label">
-                        <span class="rx-yes"><fmt:message key="WriteScript.msgYes"/></span><span class="rx-no"><fmt:message key="WriteScript.msgNo"/></span>
-                    </label>
-                </div>
-                <% } %>
-            </td>
-            <% String xComment = prescriptDrug.getComment(); %>
-            <td class="rx-medication"><a id="prescrip_${profileDrugId}" class="<%= SafeEncode.forHtmlAttribute(styleColor) %>"<% if (localRow && !noteRow) { %> href="<%= request.getContextPath() %>/carlosrx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>&amp;regionalIdentifier=<carlos:encode value='<%= prescriptDrug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= bn %>' context="uriComponent"/>&amp;atc=<carlos:encode value='<%= prescriptDrug.getAtc() %>' context="uriComponent"/>"<% } %> title="<%= SafeEncode.forHtmlAttribute(xComment) %>"><strong><carlos:encode value='<%= headline %>'/></strong><span><carlos:encode value='<%= instructions %>'/></span></a>
-                <% if (!localRow && prescriptDrug.getDemographicId() != null) { %>
-                    <a class="rx-external" target="_blank" rel="noopener"
-                       href="${pageContext.request.contextPath}/carlosrx/prescribe?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>"><fmt:message key="carlosrx.reviewOwner"/></a>
-                <% } %>
-                <%@ include file="/WEB-INF/jspf/rx-medication-status.jspf" %>
-                <% if (RxPatientData.hasOutsideProvider(prescriptDrug)) { %>
-                    <span class="rx-external"><fmt:message key="WriteScript.msgPrescribedByOutsideProvider"/> <carlos:encode value='<%= prescriptDrug.getOutsideProviderName() %>'/></span>
-                <% } %>
-                <% if (xComment != null && !xComment.isBlank()) { %>
-                    <span class="rx-comment"><fmt:message key="WriteScript.msgComment"/> <carlos:encode value='<%= xComment %>'/></span>
-                <% } %>
-            </td>
-            <%
-                if(hasRxWriteAccess) {
-            %>
-            <td>
-                <% if (canWriteRow) { %>
-                    <div style="display: flex; align-items: center;">
-                        <% String cbxId = "reRxCheckBox_" + prescriptIdInt; %>
-                        <input id="<%=cbxId%>" type=CHECKBOX
-                           <% if (importedStatus != null && !"CURRENT".equals(importedStatus)) { %>disabled<% }
-                              else if (io.github.carlos_emr.carlos.prescript.data.MedicationTimeline.isVoidedOrSuperseded(prescriptDrug)) { %>disabled<% } %>
-                               onclick="updateReRxStatusForPrescribedDrug(this, ${profileDrugId})"
-                               <%if(reRxDrugList.contains(prescriptIdInt.toString())){%>checked<%}%>
-                               name="checkBox_${profileDrugId}">
-                        <label id="reRx_${profileDrugId}" for="<%=cbxId%>">ReRx</label>
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="SearchDrug.msgReason_help" var="msgReasonHelp"/>
+<fmt:message key="SearchDrug.msgHideCPP_help" var="msgHideCppHelp"/>
+<fmt:message key="SearchDrug.msgHideCPP" var="msgHideCpp"/>
+<fmt:message key="WriteScript.msgLongTermMedication" var="msgLongTermMedication"/>
+<fmt:message key="carlosrx.moveDown" var="msgMoveDown"/>
+<fmt:message key="carlosrx.moveUp" var="msgMoveUp"/>
+<carlos:scriptPolicy/>
+<carlos:script src="/js/carlosPage.js" defer="defer"/>
+<carlos:script src="/js/carlosrx/listDrugs.js" defer="defer"/>
+<c:choose>
+    <c:when test="${page.historyMode}">
+        <div id="reprintHistory" data-start="carlosrx.listDrugs">
+            <c:if test="${page.profileEmpty}"><fmt:message key="carlosrx.none"/></c:if>
+            <c:forEach var="group" items="${page.reprintGroups}">
+                <c:set var="scriptEnteredDate" value="${group.scriptEnteredDate}" scope="request"/>
+                <div class="reprintRxItem">
+                    <div class="reprintRxItemHeading">
+                        <%@ include file="/WEB-INF/jspf/rx-script-entered-date.jspf" %>
+                        <button type="button" class="rx-link"
+                                ${not group.localScript ? 'disabled="disabled"' : ''}
+                                data-script="${carlos:forHtmlAttribute(group.scriptNo)}"
+                                data-on-click="carlosrx.showPreviousPrints">
+                            <fmt:message key="SearchDrug.Print"/> (<carlos:encode value="${group.numPrints}"/>)
+                        </button>
                     </div>
-                <% } %>
-            </td>
-
-            <%if (hasRxUpdateAccess && !CarlosProperties.getInstance().getProperty("rx.delete_drug.hide","false").equals("true")) { %>
-            <td>
-                <% if (canRetireRow) { %>
-                    <button type="button" id="del_${profileDrugId}" name="delete" class="rx-link <%= SafeEncode.forHtmlAttribute(styleColor) %>"
-                       onclick="Delete2(this);">Del</button>
-                <% } %>
-            </td>
-
-            <% }
-             }
-            %>
-            <td>
-                <%if(!prescriptDrug.isDiscontinued())
-                {
-                    if(canRetireRow) {
-                %>
-                    <button type="button" id="discont_${profileDrugId}" onclick="Discontinue(event,this);" class="rx-link <%= SafeEncode.forHtmlAttribute(styleColor) %>" >Discon</button>
-                <% }
-                }else{%>
-                  <carlos:encode value='<%=prescriptDrug.getArchivedReason()%>'/>
-                <%}%>
-            </td>
-            <td class="rx-extra">
-                <% List<DrugReason> drugReasons = drugReasonDao.getReasonsForDrugID(prescriptDrug.getId(),true);
-                   String reason = displayDrugReason(codingSystemManager, drugReasons, false);
-                   if (canWriteRow) { %>
-                    <button type="button" class="rx-link" onclick="popupRxReasonWindow(<%=patient.getDemographicNo()%>,${profileDrugId});return false;"
-                       title="<carlos:encode value='<%= displayDrugReason(codingSystemManager, drugReasons, true) %>' context="htmlAttribute"/>"><carlos:encode value='<%=reason%>'/></button>
-                <% } else if (!drugReasons.isEmpty()) { %>
-                    <carlos:encode value='<%=reason%>'/>
-                <% } %>
-            </td>
-            <td class="rx-extra">
-                <% if (prescriptDrug.getPastMed() == null) { %>
-                    <fmt:message key="WriteScript.msgUnknown"/>
-                <% } else if (prescriptDrug.getPastMed()) { %>
-                    <fmt:message key="WriteScript.msgYes"/>
-                <% } else { %>
-                    <fmt:message key="WriteScript.msgNo"/>
-                <% } %>
-            </td>
-            <td class="rx-extra">
-                <% if (prescriptDrug.getOutsideProviderName() != null && !prescriptDrug.getOutsideProviderName().isBlank()) { %>
-                    <span class="external"><carlos:encode value='<%=prescriptDrug.getOutsideProviderName()%>'/></span>
-                <% } else if (RxPatientData.hasOutsideProvider(prescriptDrug)) { %>
-                    <span class="external"><fmt:message key="chartspace.chartSpace.medExternal"/></span>
-                <% } else { %>
-                    local
-                <% } %>
-            </td>
-            <td class="rx-extra">
-                <input type="checkbox" id="hidecpp_${profileDrugId}" aria-label="<fmt:message key="SearchDrug.msgHideCPP"/>"
-                       <% if (prescriptDrug.getHideFromCpp()) { %> checked <% } %>
-                       <% if (!canUpdateRow) { %> disabled <% } %>/>
-            </td>
-            <% if (hasRxUpdateAccess) { %>
-            <td class="rx-extra rx-reorder">
-                <% if (canUpdateRow && x + 1 < prescriptDrugs.size() && RxPatientData.canSwapPositions(patient.getDemographicNo(), prescriptDrug, prescriptDrugs.get(x + 1))) { %>
-                    <button type="button" aria-label="<fmt:message key="carlosrx.moveDown"/>"
-                            onclick="moveDrug('down',${profileDrugId},<%=prescriptDrugs.get(x+1).getId()%>,<%=prescriptDrug.getDemographicId()%>)">&darr;</button>
-                <% } %>
-                <% if (canUpdateRow && x > 0 && RxPatientData.canSwapPositions(patient.getDemographicNo(), prescriptDrug, prescriptDrugs.get(x - 1))) { %>
-                    <button type="button" aria-label="<fmt:message key="carlosrx.moveUp"/>"
-                            onclick="moveDrug('up',${profileDrugId},<%=prescriptDrugs.get(x-1).getId()%>,<%=prescriptDrug.getDemographicId()%>)">&uarr;</button>
-                <% } %>
-            </td>
-            <% } %>
-        </tr>
-        <script>
-            (function() {
-                var element = document.getElementById('hidecpp_${profileDrugId}');
-                if (element && !element.disabled) {
-                    const longTerm = element.closest('tr').querySelector('.drug-maintenance-switch-input');
-                    if (RxHideCpp.isPending('${profileDrugId}')) {
-                        element.disabled = true;
-                        if (longTerm) longTerm.disabled = true;
-                    }
-                    // RxHideCpp (carlosrx/js/rx-hide-cpp.js, loaded by SearchDrug.jsp) restores
-                    // the stored state and says so when the save is refused or fails (#5001).
-                    element.addEventListener('change', function () {
-                        if (longTerm) longTerm.disabled = true;
-                        var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
-                        RxHideCpp.save({
-                            checkbox: element,
-                            url: '${carlos:forJavaScript(ctx)}/carlosrx/hideCpp',
-                            prescriptId: '${profileDrugId}',
-                            csrfToken: csrfEl ? csrfEl.value : '',
-                            failureMessage: '${carlos:forJavaScript(msg_hideCppSaveFailed)}',
-                            stagedMessage: '${carlos:forJavaScript(msg_hideCppStaged)}',
-                            // The page's own fetch with the token it read above, so the CSRF
-                            // bootstrap audit still sees this page as an AJAX sender.
-                            fetch: function (url, init) { return fetch(url, init); },
-                            alert: function (message) { window.alert(message); },
-                            // SearchDrug.jsp's profile loader re-reads the stored flags.
-                            reload: () => rxProfileLoader.refresh()
-                        });
-                    });
-                }
-            })();
-        </script>
-        <%}%>
-    </table>
-    <% if (prescriptDrugs.isEmpty()) { %><p class="rx-empty"><fmt:message key="carlosrx.emptyProfile"/></p><% } %>
-</div>
-
-
-<script type="text/javascript">
-    sortables_init();
-</script>
-<!-- carlosrx-profile-complete -->
-<%!
-    String getClassColour(Drug drug, boolean showExpiry, long referenceTime, long durationToSoon) {
-        StringBuilder sb = new StringBuilder();
-
-        if (UniqueMedicationList.isActive(drug)) {
-            if (!drug.isLongTerm() && showExpiry && drug.getEndDate().getTime() - referenceTime <= durationToSoon) {
-                sb.append("expireInReference ");
-            }
-            sb.append("currentDrug ");
-        } else if (drug.isArchived()) {
-            sb.append("archivedDrug ");
-        } else if (showExpiry && drug.isExpired()) {
-            sb.append("expiredDrug ");
-        }
-
-        if (drug.isLongTerm()) {
-            sb.append("longTermMed ");
-        }
-
-        if (drug.isDiscontinued()) {
-            sb.append("discontinued ");
-        }
-
-        if (drug.isDeleted()) {
-            sb.append("deleted ");
-
-        }
-
-        if (RxPatientData.hasOutsideProvider(drug)) {
-            sb.append("external ");
-        }
-        return sb.toString().strip();
-    }
-
-    String displayDrugReason(CodingSystemManager codingSystemManager, List<DrugReason> drugReasons, boolean title) {
-        StringBuilder sb = new StringBuilder();
-        boolean multiLoop = false;
-
-        for (DrugReason drugReason : drugReasons) {
-            if (multiLoop) {
-                sb.append(", ");
-            }
-            String codeDescr = null;
-            if (drugReason.getCodingSystem() != null && !drugReason.getCodingSystem().isEmpty()) {
-                codeDescr = codingSystemManager.getCodeDescription(drugReason.getCodingSystem(), drugReason.getCode());
-            }
-            if (codeDescr != null) {
-                sb.append(codeDescr);
-            } else {
-                sb.append(drugReason.getCode());
-            }
-            multiLoop = true;
-        }
-        if (sb.toString().equals("")) {
-            if (title) {
-                return "No diseases are associated with this medication";
-            }
-            return "+";
-        }
-
-        return sb.toString();
-    }
-
-%>
+                    <c:forEach var="item" items="${group.items}">
+                        <button type="button" class="rx-link"
+                                ${not item.localScript ? 'disabled="disabled"' : ''}
+                                data-script="${carlos:forHtmlAttribute(item.scriptNo)}"
+                                data-on-click="carlosrx.reprint"><carlos:encode value="${item.displayText}"/></button>
+                    </c:forEach>
+                </div>
+            </c:forEach>
+        </div>
+    </c:when>
+    <c:otherwise>
+        <c:if test="${page.heading != null}">
+            <h4 style="margin-bottom:1px;margin-top:3px;">
+                <c:choose>
+                    <c:when test="${page.headingKey != null}"><fmt:message key="${page.headingKey}"/></c:when>
+                    <c:otherwise><carlos:encode value="${page.heading}"/></c:otherwise>
+                </c:choose>
+            </h4>
+        </c:if>
+        <div><source:cdsSourceFields demographicNo="${page.demographicNo}" category="MedicationsAndTreatments"/></div>
+        <div class="drugProfileText" data-start="carlosrx.listDrugs"
+             data-settings="${carlos:forJsonAttribute(page.settings)}">
+            <table class="list-drugs sortable" id="Drug_table${carlos:forHtmlAttribute(page.heading)}">
+                <tr>
+                    <th scope="col" class="rx-extra"><fmt:message key="carlosrx.entered"/></th>
+                    <th scope="col"><fmt:message key="SearchDrug.msgRxDate"/></th>
+                    <th scope="col" data-sort="number"><fmt:message key="carlosrx.daysToExpiry"/></th>
+                    <th scope="col" class="rx-action"><fmt:message key="carlosrx.shortLongTerm"/></th>
+                    <th scope="col"><fmt:message key="SearchDrug.msgPrescription"/></th>
+                    <c:if test="${page.canWriteRx}">
+                        <th scope="col" class="rx-action"><fmt:message key="SearchDrug.msgReprescribe"/></th>
+                        <c:if test="${page.showDeleteColumn}">
+                            <th scope="col" class="rx-action"><fmt:message key="SearchDrug.msgDelete"/></th>
+                        </c:if>
+                    </c:if>
+                    <th scope="col" class="rx-action"><fmt:message key="SearchDrug.msgDiscontinue"/></th>
+                    <th scope="col" class="rx-extra" title="${carlos:forHtmlAttribute(msgReasonHelp)}"><fmt:message key="SearchDrug.msgReason"/></th>
+                    <th scope="col" class="rx-extra"><fmt:message key="SearchDrug.msgPastMed"/></th>
+                    <th scope="col" class="rx-extra"><fmt:message key="SearchDrug.msgLocationPrescribed"/></th>
+                    <th scope="col" class="rx-extra rx-action" title="${carlos:forHtmlAttribute(msgHideCppHelp)}"><fmt:message key="SearchDrug.msgHideCPP"/></th>
+                    <c:if test="${page.canUpdateRx}">
+                        <th scope="col" class="rx-extra rx-action"><span class="visually-hidden"><fmt:message key="carlosrx.moveUp"/> / <fmt:message key="carlosrx.moveDown"/></span></th>
+                    </c:if>
+                </tr>
+                <c:forEach var="row" items="${page.rows}">
+                    <c:set var="rxMedicationStatus" value="${row.statusKey}" scope="page"/>
+                    <tr>
+                        <td class="rx-extra">
+                            <c:choose>
+                                <c:when test="${row.linkedToStaticScript}">
+                                    <a id="createDate_${carlos:forHtmlAttribute(row.drugId)}"
+                                       class="${carlos:forHtmlAttribute(row.styleClasses)}"
+                                       href="${pageContext.request.contextPath}/carlosrx/ViewStaticScript2?demographicNo=${carlos:forUriComponent(row.ownerDemographicNo)}&amp;regionalIdentifier=${carlos:forUriComponent(row.regionalIdentifier)}&amp;cn=${carlos:forUriComponent(row.customName)}&amp;bn=${carlos:forUriComponent(row.brandName)}&amp;atc=${carlos:forUriComponent(row.atc)}"><carlos:encode value="${row.createDate}"/></a>
+                                </c:when>
+                                <c:otherwise>
+                                    <a id="createDate_${carlos:forHtmlAttribute(row.drugId)}"
+                                       class="${carlos:forHtmlAttribute(row.styleClasses)}"><carlos:encode value="${row.createDate}"/></a>
+                                </c:otherwise>
+                            </c:choose>
+                        </td>
+                        <td class="rx-profile-date">
+                            <c:choose>
+                                <c:when test="${row.startDateUnknown}">
+                                    <span><fmt:message key="WriteScript.msgUnknown"/></span>
+                                </c:when>
+                                <c:when test="${row.linkedToStaticScript}">
+                                    <a class="${carlos:forHtmlAttribute(row.styleClasses)}"
+                                       href="${pageContext.request.contextPath}/carlosrx/ViewStaticScript2?demographicNo=${carlos:forUriComponent(row.ownerDemographicNo)}&amp;regionalIdentifier=${carlos:forUriComponent(row.regionalIdentifier)}&amp;cn=${carlos:forUriComponent(row.customName)}&amp;bn=${carlos:forUriComponent(row.brandName)}"><carlos:encode value="${row.startDate}"/></a>
+                                </c:when>
+                                <c:otherwise>
+                                    <a class="${carlos:forHtmlAttribute(row.styleClasses)}"><carlos:encode value="${row.startDate}"/></a>
+                                </c:otherwise>
+                            </c:choose>
+                        </td>
+                        <td>
+                            <c:choose>
+                                <c:when test="${not row.showExpiry}">&mdash;</c:when>
+                                <c:otherwise><carlos:encode value="${row.daysToExpire}"/></c:otherwise>
+                            </c:choose>
+                        </td>
+                        <td style="vertical-align: top">
+                            <c:choose>
+                                <c:when test="${row.archived}">
+                                    <c:choose>
+                                        <c:when test="${row.longTerm}"><fmt:message key="WriteScript.msgYes"/></c:when>
+                                        <c:otherwise><fmt:message key="WriteScript.msgNo"/></c:otherwise>
+                                    </c:choose>
+                                </c:when>
+                                <c:otherwise>
+                                    <div class="drug-maintenance-switch">
+                                        <input id="${carlos:forHtmlAttribute(row.switchId)}" type="checkbox"
+                                               name="checkBox_${carlos:forHtmlAttribute(row.drugId)}"
+                                               aria-label="${carlos:forHtmlAttribute(msgLongTermMedication)}"
+                                               class="drug-maintenance-switch-input"
+                                               data-version="${carlos:forHtmlAttribute(row.rowVersion)}"
+                                               data-drug-id="${carlos:forHtmlAttribute(row.drugId)}"
+                                               data-on-click="carlosrx.toggleLongTerm"
+                                               ${row.imported ? 'data-imported="true"' : ''}
+                                               ${not row.canWriteRow ? 'disabled="disabled"' : ''}
+                                               ${row.longTerm ? 'checked="checked"' : ''}/>
+                                        <label id="drugMaintenanceSwitchLbl_${carlos:forHtmlAttribute(row.drugId)}"
+                                               for="${carlos:forHtmlAttribute(row.switchId)}"
+                                               class="drug-maintenance-switch-label">
+                                            <span class="rx-yes"><fmt:message key="WriteScript.msgYes"/></span><span class="rx-no"><fmt:message key="WriteScript.msgNo"/></span>
+                                        </label>
+                                    </div>
+                                </c:otherwise>
+                            </c:choose>
+                        </td>
+                        <td class="rx-medication">
+                            <c:choose>
+                                <c:when test="${row.linkedToStaticScript}">
+                                    <a id="prescrip_${carlos:forHtmlAttribute(row.drugId)}"
+                                       class="${carlos:forHtmlAttribute(row.styleClasses)}"
+                                       href="${pageContext.request.contextPath}/carlosrx/ViewStaticScript2?demographicNo=${carlos:forUriComponent(row.ownerDemographicNo)}&amp;regionalIdentifier=${carlos:forUriComponent(row.regionalIdentifier)}&amp;cn=${carlos:forUriComponent(row.customName)}&amp;bn=${carlos:forUriComponent(row.brandName)}&amp;atc=${carlos:forUriComponent(row.atc)}"
+                                       title="${carlos:forHtmlAttribute(row.comment)}"><strong><carlos:encode value="${row.headline}"/></strong><span><carlos:encode value="${row.instructions}"/></span></a>
+                                </c:when>
+                                <c:otherwise>
+                                    <a id="prescrip_${carlos:forHtmlAttribute(row.drugId)}"
+                                       class="${carlos:forHtmlAttribute(row.styleClasses)}"
+                                       title="${carlos:forHtmlAttribute(row.comment)}"><strong><carlos:encode value="${row.headline}"/></strong><span><carlos:encode value="${row.instructions}"/></span></a>
+                                </c:otherwise>
+                            </c:choose>
+                            <c:if test="${not row.localRow and not empty row.ownerDemographicNo}">
+                                <a class="rx-external" target="_blank" rel="noopener"
+                                   href="${pageContext.request.contextPath}/carlosrx/prescribe?demographicNo=${carlos:forUriComponent(row.ownerDemographicNo)}"><fmt:message key="carlosrx.reviewOwner"/></a>
+                            </c:if>
+                            <%@ include file="/WEB-INF/jspf/rx-medication-status.jspf" %>
+                            <c:if test="${row.outsideProvider}">
+                                <span class="rx-external"><fmt:message key="WriteScript.msgPrescribedByOutsideProvider"/> <carlos:encode value="${row.outsideProviderName}"/></span>
+                            </c:if>
+                            <c:if test="${row.hasComment}">
+                                <span class="rx-comment"><fmt:message key="WriteScript.msgComment"/> <carlos:encode value="${row.comment}"/></span>
+                            </c:if>
+                        </td>
+                        <c:if test="${page.canWriteRx}">
+                            <td>
+                                <c:if test="${row.canWriteRow}">
+                                    <div style="display: flex; align-items: center;">
+                                        <input id="reRxCheckBox_${carlos:forHtmlAttribute(row.drugId)}" type="checkbox"
+                                               data-drug-id="${carlos:forHtmlAttribute(row.drugId)}"
+                                               data-on-click="carlosrx.toggleReRx"
+                                               ${row.reRxDisabled ? 'disabled="disabled"' : ''}
+                                               ${row.reRxChecked ? 'checked="checked"' : ''}
+                                               name="checkBox_${carlos:forHtmlAttribute(row.drugId)}"/>
+                                        <label id="reRx_${carlos:forHtmlAttribute(row.drugId)}"
+                                               for="reRxCheckBox_${carlos:forHtmlAttribute(row.drugId)}">ReRx</label>
+                                    </div>
+                                </c:if>
+                            </td>
+                            <c:if test="${page.showDeleteColumn}">
+                                <td>
+                                    <c:if test="${row.canRetireRow}">
+                                        <button type="button" id="del_${carlos:forHtmlAttribute(row.drugId)}" name="delete"
+                                                class="rx-link ${carlos:forHtmlAttribute(row.styleClasses)}"
+                                                data-on-click="carlosrx.deleteDrug">Del</button>
+                                    </c:if>
+                                </td>
+                            </c:if>
+                        </c:if>
+                        <td>
+                            <c:choose>
+                                <c:when test="${not row.discontinued}">
+                                    <c:if test="${row.canRetireRow}">
+                                        <button type="button" id="discont_${carlos:forHtmlAttribute(row.drugId)}"
+                                                class="rx-link ${carlos:forHtmlAttribute(row.styleClasses)}"
+                                                data-on-click="carlosrx.discontinueDrug">Discon</button>
+                                    </c:if>
+                                </c:when>
+                                <c:otherwise>
+                                    <carlos:encode value="${row.archivedReason}"/>
+                                </c:otherwise>
+                            </c:choose>
+                        </td>
+                        <td class="rx-extra">
+                            <c:choose>
+                                <c:when test="${row.canWriteRow}">
+                                    <button type="button" class="rx-link"
+                                            data-on-click="carlosrx.popupReason"
+                                            data-demographic-no="${carlos:forHtmlAttribute(page.demographicNo)}"
+                                            data-drug-id="${carlos:forHtmlAttribute(row.drugId)}"
+                                            title="${carlos:forHtmlAttribute(row.reasonTitle)}"><carlos:encode value="${row.reasonText}"/></button>
+                                </c:when>
+                                <c:when test="${row.hasReasons}">
+                                    <carlos:encode value="${row.reasonText}"/>
+                                </c:when>
+                            </c:choose>
+                        </td>
+                        <td class="rx-extra">
+                            <c:choose>
+                                <c:when test="${row.pastMedState eq 'unknown'}"><fmt:message key="WriteScript.msgUnknown"/></c:when>
+                                <c:when test="${row.pastMedState eq 'yes'}"><fmt:message key="WriteScript.msgYes"/></c:when>
+                                <c:otherwise><fmt:message key="WriteScript.msgNo"/></c:otherwise>
+                            </c:choose>
+                        </td>
+                        <td class="rx-extra">
+                            <c:choose>
+                                <c:when test="${row.hasOutsideProviderName}">
+                                    <span class="external"><carlos:encode value="${row.outsideProviderName}"/></span>
+                                </c:when>
+                                <c:when test="${row.outsideProvider}">
+                                    <span class="external"><fmt:message key="chartspace.chartSpace.medExternal"/></span>
+                                </c:when>
+                                <c:otherwise>local</c:otherwise>
+                            </c:choose>
+                        </td>
+                        <td class="rx-extra">
+                            <input type="checkbox" id="hidecpp_${carlos:forHtmlAttribute(row.drugId)}"
+                                   aria-label="${carlos:forHtmlAttribute(msgHideCpp)}"
+                                   data-drug-id="${carlos:forHtmlAttribute(row.drugId)}"
+                                   data-on-change="carlosrx.toggleHideCpp"
+                                   ${row.hideFromCpp ? 'checked="checked"' : ''}
+                                   ${not row.canUpdateRow ? 'disabled="disabled"' : ''}/>
+                        </td>
+                        <c:if test="${page.canUpdateRx}">
+                            <td class="rx-extra rx-reorder">
+                                <c:if test="${row.moveDownNeighborId != null}">
+                                    <button type="button" aria-label="${carlos:forHtmlAttribute(msgMoveDown)}"
+                                            data-on-click="carlosrx.moveDrug"
+                                            data-direction="down"
+                                            data-drug-id="${carlos:forHtmlAttribute(row.drugId)}"
+                                            data-neighbor-id="${carlos:forHtmlAttribute(row.moveDownNeighborId)}"
+                                            data-demographic-no="${carlos:forHtmlAttribute(row.ownerDemographicNo)}">&darr;</button>
+                                </c:if>
+                                <c:if test="${row.moveUpNeighborId != null}">
+                                    <button type="button" aria-label="${carlos:forHtmlAttribute(msgMoveUp)}"
+                                            data-on-click="carlosrx.moveDrug"
+                                            data-direction="up"
+                                            data-drug-id="${carlos:forHtmlAttribute(row.drugId)}"
+                                            data-neighbor-id="${carlos:forHtmlAttribute(row.moveUpNeighborId)}"
+                                            data-demographic-no="${carlos:forHtmlAttribute(row.ownerDemographicNo)}">&uarr;</button>
+                                </c:if>
+                            </td>
+                        </c:if>
+                    </tr>
+                </c:forEach>
+            </table>
+            <c:if test="${page.profileEmpty}"><p class="rx-empty"><fmt:message key="carlosrx.emptyProfile"/></p></c:if>
+        </div>
+        <!-- carlosrx-profile-complete -->
+    </c:otherwise>
+</c:choose>

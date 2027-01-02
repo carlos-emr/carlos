@@ -5,25 +5,18 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.OnMohFilenameValidator;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import java.util.Locale;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
@@ -35,7 +28,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.core.io.FileSystemResourceLoader;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -205,19 +197,9 @@ class OnMohLReportJspIntegrationTest {
                 "POST", "/billing/CA/ON/billingLreport");
         request.setParameter("folder", "inbox");
         request.setParameter("filename", fileName);
-        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
-        when(security.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)).thenReturn(true);
         OnMohFilenameValidator validator = new OnMohFilenameValidator();
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
-             MockedStatic<LoggedInInfo> login = mockStatic(LoggedInInfo.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
-            login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                    .thenReturn(loggedInInfo);
-            assertThat(new OnMohLReport2Action(security, validator, new OnMohLReportViewModelAssembler(validator)).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
-        }
+        assertThat(PageRequests.call(new OnMohLReportController(validator, new OnMohLReportViewModelAssembler(validator)),
+                "show", request, new MockHttpServletResponse(), Locale.ENGLISH)).isEqualTo("billing/CA/ON/billingLreport");
         List<String> attributes = Collections.list(request.getAttributeNames());
         return server.render(PAGE, page -> attributes.forEach(name ->
                 page.setAttribute(name, request.getAttribute(name)))).assertOk().document();

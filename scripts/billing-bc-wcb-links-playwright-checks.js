@@ -79,11 +79,13 @@ async function selectFormsLists(page) {
   });
 }
 
+const ADDRESS_OF_BUTTON = { '#add': '/form/ShowForms', '#delete': '/form/HideForms' };
+
 /** Moves one form between the Select Forms lists with the panel's own button, then waits for the new panel. */
 async function moveForm(page, { button, list, name }) {
   const stale = await page.locator('#dynamic-content #selectForm').elementHandle();
   const posted = page.waitForResponse(r => r.request().method() === 'POST'
-    && new URL(r.url()).pathname.endsWith('/form/select'), { timeout: TIMEOUT });
+    && new URL(r.url()).pathname.endsWith(ADDRESS_OF_BUTTON[button]), { timeout: TIMEOUT });
   await page.locator(`#dynamic-content select[name="${list}"]`).selectOption(name);
   await page.locator(`#dynamic-content ${button}`).click();
   const response = await posted;
@@ -322,7 +324,7 @@ async function runScenario(s) {
     h.assert(opened.pathname.endsWith('/billing/CA/BC/billingTeleplanCorrectionWCB')
       && Number(opened.searchParams.get('billing_no')) === Number(claim.billingmasterNo),
     `The invoice link opened ${opened.pathname}, not the claim's correction page`);
-    h.assert(await correction.locator('form[action$="/billing/CA/BC/billingTeleplanCorrectionWCB"]').count() === 1,
+    h.assert(await correction.locator('form[action$="/billing/CA/BC/billingTeleplanCorrectionWCBSave"]').count() === 1,
       'The correction page shows no correction form');
     for (const [name, code] of [['w_icd9', '780'], ['w_bp', '12345'], ['w_noi', '54321'], ['w_reporttype', 'F']]) {
       const input = correction.locator('input[type="text"][name="' + name + '"]');
@@ -333,7 +335,7 @@ async function runScenario(s) {
   });
 
   await s.step(STEP.settle, async () => {
-    const form = correction.locator('form[action$="/billing/CA/BC/billingTeleplanCorrectionWCB"]');
+    const form = correction.locator('form[action$="/billing/CA/BC/billingTeleplanCorrectionWCBSave"]');
     const labels = {
       w_mname: 'Middle Initial', hin: 'HIN (PHN)', w_area: 'Area code', city: 'City', postal: 'Postal',
       w_icd9: 'ICD 9', w_bp: 'Body Part', w_noi: 'Nature Of Injury', w_problem: 'Prior or other problems',
@@ -378,18 +380,18 @@ async function runScenario(s) {
     // Reassign the synthetic claim after the popup opens. A stale submit must not edit the replacement.
     sql.execute(`UPDATE billingmaster m JOIN wcb w ON w.billing_no=m.billing_no SET m.wcb_id=w.ID
       WHERE m.billingmaster_no=${claim.billingmasterNo} AND w.status='C' AND w.demographic_no=${patient}`);
-    const stale = await s.context.request.post(h.appUrl(s.config.baseUrl, '/billing/CA/BC/billingTeleplanCorrectionWCB'), {
-      form: { ...fields, submit: 'Settle Bill' },
+    const stale = await s.context.request.post(h.appUrl(s.config.baseUrl, '/billing/CA/BC/billingTeleplanCorrectionWCBSettle'), {
+      form: fields,
     });
     h.assert(stale.status() === 409, 'A reassigned WorkSafeBC report must require a fresh correction');
     sql.execute(`UPDATE billingmaster SET wcb_id=${openedForm} WHERE billingmaster_no=${claim.billingmasterNo}
       AND demographic_no=${patient}`);
-    const invalid = await s.context.request.post(h.appUrl(s.config.baseUrl, '/billing/CA/BC/billingTeleplanCorrectionWCB'), {
-      form: { ...fields, submit: 'Settle Bill', w_diagnosis: 'D'.repeat(121) },
+    const invalid = await s.context.request.post(h.appUrl(s.config.baseUrl, '/billing/CA/BC/billingTeleplanCorrectionWCBSettle'), {
+      form: { ...fields, w_diagnosis: 'D'.repeat(121) },
     });
     h.assert(invalid.status() === 400, 'The correction must reject a diagnosis longer than the WCB field');
-    const duplicate = await s.context.request.post(h.appUrl(s.config.baseUrl, '/billing/CA/BC/billingTeleplanCorrectionWCB'), {
-      form: { ...fields, submit: 'Settle Bill', w_feeitem: '19951' },
+    const duplicate = await s.context.request.post(h.appUrl(s.config.baseUrl, '/billing/CA/BC/billingTeleplanCorrectionWCBSettle'), {
+      form: { ...fields, w_feeitem: '19951' },
     });
     h.assert(duplicate.status() === 409, 'The primary fee must not overwrite the extra fee');
     h.assert(sql.value(`SELECT COUNT(*) FROM billing b JOIN billingmaster m ON m.billing_no=b.billing_no

@@ -23,8 +23,7 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import java.io.StringWriter;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import jakarta.servlet.jsp.PageContext;
 import org.jsoup.Jsoup;
@@ -140,14 +139,6 @@ class DemographicPhonePostbackUnitTest {
         assertThat(result.select("input[type=hidden][value=1]")).hasSize(1);
     }
 
-    @Test
-    void shouldRenderTheOriginalEditors_whenTheBrowserCannotKeepAutocompleteOffFields() throws Exception {
-        String mappings = Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-demographic.xml"));
-        assertThat(mappings).contains("name=\"phoneError\" type=\"chain\">demographic/DemographicEdit",
-                "name=\"phoneError\" type=\"chain\">demographic/DemographicAdd",
-                "name=\"duplicate\" type=\"chain\">demographic/DemographicAdd",
-                "name=\"validationError\" type=\"chain\">demographic/DemographicAdd");
-    }
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRenderOnlyTheServerSelectedEditorAndEscapeItsRestoredControls(boolean edit) throws Exception {

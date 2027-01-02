@@ -35,10 +35,10 @@ async function workflow(s) {
   };
   const ext = key => sql.value(`SELECT IFNULL((SELECT GROUP_CONCAT(val ORDER BY id SEPARATOR '|')
     FROM preventionsExt WHERE prevention_id=${id} AND keyval=${sqlString(key)}),'(none)')`);
-  const record = () => index.locator(`.preventionProcedure[onclick*="id=${id}"]`).first();
+  const record = () => index.locator(`.preventionProcedure:has(button[data-url*="id=${id}"]), .preventionProcedure[onclick*="id=${id}"]`).first();
   async function open() { editor = await s.popup(index, record(), 'prevention-editor'); }
   async function save() {
-    await editor.locator('input[type="submit"][name="action"]').first().click();
+    await editor.locator('#savePrevention').click();
     if (!editor.isClosed()) await editor.waitForEvent('close');
   }
   async function saveEdit() {
@@ -52,7 +52,7 @@ async function workflow(s) {
   const otherSite = `${marker} left calf`;
 
   await s.step('a Td given in the thigh stores the site, and the record reopens with it selected', async () => {
-    const link = index.locator(`a[onclick*="ViewAddPreventionData"][onclick*="prevention=${TYPE}&"]`).first();
+    const link = index.locator(`a[href*="ViewAddPreventionData"][href*="prevention=${TYPE}&"], a[onclick*="ViewAddPreventionData"][onclick*="prevention=${TYPE}&"]`).first();
     editor = await s.popup(index, link, 'prevention-editor');
     assert(await editor.locator('[name="prevention"]').inputValue() === TYPE, `The list opened a form for another type than ${TYPE}`);
     await editor.locator('[name="given"][value="given"]').check();

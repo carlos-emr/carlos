@@ -34,6 +34,9 @@ import java.util.Date;
 
 public class LabTest {
 
+    /** Shared with the HTML input. A test name needs a character other than a separator, control, or BOM. */
+    public static final String TEST_NAME_PATTERN = "[\\s\\S]*[^\\p{Z}\\p{Cc}\\uFEFF][\\s\\S]*";
+
     private Long id;
     private Date date;
     private String name;

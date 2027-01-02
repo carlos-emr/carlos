@@ -27,6 +27,8 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
 
 <%--
@@ -37,52 +39,31 @@
 
     Features:
     - Bootstrap 5 / HTML5 compliant layout
-    - OWASP encoding for all server-supplied values
+    - Strict script policy with external carlosPage.js action handlers
+    - OWASP null-safe CARLOS encoding for all server-supplied values
     - i18n via oscarResources bundle
-    - Edit and Delete actions submitted to RptByExamplesFavorite
+    - Edit posts to RptByExamplesFavoriteEdit, Delete to RptByExamplesFavoriteDelete
     - Close button reloads the opener window and closes this popup
 
-    Parameters (set by backing Action):
-    - allFavorites — RptByExampleAllFavoriteBean containing favoriteVector
-                     (items expose: id, queryName, query)
+    Data (from QueryByExampleFavouriteController):
+    - favorites — the user's favourites (id, name, query)
 
     Security:
-    - Requires _report or _admin read privilege
+    - Enforced by QueryByExampleFavouriteController (_report or _admin read privilege)
     - CSRF token auto-injected by CsrfGuardScriptInjectionFilter
 
     @since 2001-2002
 --%>
-
-<%@ page import="java.util.*" %>
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%
-    Locale requestLocale = request.getLocale();
-    pageContext.setAttribute("requestLanguageTag", requestLocale != null ? requestLocale.toLanguageTag() : "");
-%>
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="button.close" var="closeLabel"/>
+<fmt:message key="oscarReport.RptByExample.MsgConfirmDelete" var="msgConfirmDelete"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="${requestLanguageTag}">
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>
@@ -91,50 +72,9 @@
     </title>
 
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-    <link rel="stylesheet" type="text/css" media="all"
-          href="${pageContext.request.contextPath}/share/css/extractedFromPages.css">
-    <fmt:message key="oscarReport.RptByExample.MsgConfirmDelete" var="msgConfirmDelete"/>
-    <script type="text/javascript">
-        // Localized confirm-delete message rendered server-side for i18n support
-        var msgConfirmDelete = '${carlos:forJavaScript(msgConfirmDelete)}';
-        /**
-         * Populates the hidden newQuery and newName fields with the selected
-         * favourite's data and submits the edit form.
-         *
-         * @param {string} text1 - The raw SQL query text (JS-attribute-encoded by JSP)
-         * @param {string} text2 - The display name of the favourite (JS-attribute-encoded by JSP)
-         */
-        function set(text1, text2, id) {
-            const form = document.getElementById('favoritesForm');
-            form.elements['newQuery'].value = text1;
-            form.elements['newName'].value = text2;
-            form.elements['id'].value = id;
-        }
-
-        /**
-         * Asks the user to confirm deletion, then sets the toDelete flag and
-         * record id before submitting the edit form.
-         *
-         * @param {string|number} id - The database ID of the favourite to delete
-         */
-        function confirmDelete(id) {
-            if (confirm(msgConfirmDelete)) {
-                const form = document.getElementById('favoritesForm');
-                form.elements['toDelete'].value = 'true';
-                form.elements['id'].value = id;
-                form.submit();
-            }
-        }
-
-        /**
-         * Reloads the opener window (query-by-example page) so it reflects
-         * any changes to favourites, then closes this popup.
-         */
-        function closeAndRefresh() {
-            self.opener.document.location.reload();
-            self.close();
-        }
-    </script>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css" media="all"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/report/queryByExampleFavorites.js" defer="defer"/>
 </head>
 <body>
 
@@ -148,8 +88,8 @@
         <span id="jsAlertText"></span>
         <button type="button"
                 class="btn-close"
-                onclick="this.closest('.alert').style.display='none'"
-                aria-label="<fmt:message key='button.close'/>"></button>
+                data-on-click="report.qbe.dismissAlert"
+                aria-label="${carlos:forHtmlAttribute(closeLabel)}"></button>
     </div>
 
     <!-- Page header bar -->
@@ -167,13 +107,8 @@
 
     <!-- Favourites management form -->
     <form id="favoritesForm"
-          action="${pageContext.request.contextPath}/oscarReport/RptByExamplesFavorite"
+          action="${pageContext.request.contextPath}/oscarReport/RptByExamplesFavoriteEdit"
           method="post">
-
-        <input type="hidden" name="newName"/>
-        <input type="hidden" name="newQuery"/>
-        <input type="hidden" name="toDelete" value="false"/>
-        <input type="hidden" name="id" value="error"/>
 
         <table class="table table-sm table-hover">
             <thead>
@@ -184,19 +119,18 @@
                 </tr>
             </thead>
             <tbody>
-                <c:forEach var="favorite" items="${allFavorites.favoriteVector}">
+                <c:forEach var="favorite" items="${favorites}">
                     <tr>
-                        <td>${carlos:forHtml(favorite.queryName)}</td>
-                        <td>${carlos:forHtml(favorite.query)}</td>
+                        <td>${carlos:forHtmlContent(favorite.name)}</td>
+                        <td>${carlos:forHtmlContent(favorite.query)}</td>
                         <td class="text-nowrap">
-                            <input type="button"
-                                   class="btn btn-outline-secondary btn-sm"
-                                   value="<fmt:message key='oscarReport.RptByExample.MsgEdit'/>"
-                                   onclick="set('${carlos:forJavaScript(favorite.query)}', '${carlos:forJavaScript(favorite.queryName)}', '${carlos:forJavaScript(favorite.id)}'); document.getElementById('favoritesForm').submit(); return false;"/>
-                            <input type="button"
-                                   class="btn btn-danger btn-sm"
-                                   value="<fmt:message key='oscarReport.RptByExample.MsgDelete'/>"
-                                   onclick="confirmDelete('${carlos:forJavaScript(favorite.id)}'); return false;"/>
+                            <button type="submit" name="id" value="${carlos:forHtmlAttribute(favorite.id)}"
+                                    class="btn btn-outline-secondary btn-sm"><fmt:message key="oscarReport.RptByExample.MsgEdit"/></button>
+                            <button type="submit" name="id" value="${carlos:forHtmlAttribute(favorite.id)}"
+                                    formaction="${pageContext.request.contextPath}/oscarReport/RptByExamplesFavoriteDelete"
+                                    class="btn btn-danger btn-sm"
+                                    data-confirm-message="${carlos:forHtmlAttribute(msgConfirmDelete)}"
+                                    data-on-click="report.qbe.confirmDelete"><fmt:message key="oscarReport.RptByExample.MsgDelete"/></button>
                         </td>
                     </tr>
                 </c:forEach>
@@ -205,11 +139,11 @@
 
     </form>
 
-    <!-- Close button outside the submit form — calls closeAndRefresh(), not a form submit -->
+    <!-- Close button outside the submit form -->
     <div class="mt-2">
         <button type="button"
                 class="btn btn-outline-secondary btn-sm"
-                onclick="closeAndRefresh()">
+                data-on-click="report.qbe.closeAndRefresh">
             <fmt:message key="global.btnClose"/>
         </button>
     </div>

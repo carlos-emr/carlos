@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.EChartDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
@@ -28,7 +30,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.logging.log4j.Level;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -40,14 +41,20 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 @Tag("unit")
 @Tag("encounter")
 class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
+    private static final String PANEL = "encounter/LeftNavBarDisplay";
+
     private SecurityInfoManager security;
     private LoggedInInfo login;
     private MockHttpSession session;
@@ -152,7 +159,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
                 request.setParameter("numToDisplay", "6");
                 request.setParameter("CSRF-TOKEN", "do-not-reflect");
                 RecordingDisplay action = execute(request, new MockHttpServletResponse());
-                assertThat(action.result).isEqualTo("success");
+                assertThat(action.result).isEqualTo(PANEL);
                 reload = ((NavBarDisplayDAO) request.getAttribute("DAO")).getReloadUrl();
                 Map<String, List<String>> parameters = queryParameters(reload);
                 postedContext.forEach((name, value) -> assertThat(parameters.get(name)).as(name).containsExactly(value));
@@ -181,7 +188,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         distinct.forEach((name, values) -> parameters.put(name, new String[]{values.get(0), values.get(0), values.get(1)}));
         parameters.put("hC", new String[]{"red", "red", "blue"});
         parameters.put("filter", new String[]{"active", "active", "signed"});
-        Map<String, List<String>> result = queryParameters(EctDisplayAction.buildReloadUrl(
+        Map<String, List<String>> result = queryParameters(EctDisplayController.buildReloadUrl(
                 "/carlos/encounter/displayMeasurements", parameters));
         distinct.forEach((name, values) -> assertThat(result.get(name)).as(name).containsExactlyElementsOf(values));
         assertThat(result.get("hC")).containsExactly("red", "red", "blue");
@@ -199,10 +206,9 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         try (var daos = mockConstruction(NavBarDisplayDAO.class);
              var beans = mockConstruction(EctSessionBean.class);
              var moduleSecurity = mockConstruction(SecurityManager.class)) {
-            RecordingDisplay action = execute(request, response);
-            assertThat(action.result).isEqualTo("none");
-            assertThat(response.getStatus()).isEqualTo(400);
-            assertThat(action.loaded).isNull();
+            assertThatThrownBy(() -> execute(request, response))
+                    .isInstanceOfSatisfying(ResponseStatusException.class,
+                            refused -> assertThat(refused.getStatusCode().value()).isEqualTo(400));
             assertThat(request.getAttribute("DAO")).isNull();
             assertThat(daos.constructed()).isEmpty();
             assertThat(beans.constructed()).isEmpty();
@@ -221,7 +227,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         try (var moduleSecurity = mockConstruction(SecurityManager.class,
                 (mock, context) -> when(mock.hasReadAccess(anyString(), anyString())).thenReturn(true))) {
             RecordingDisplay action = execute(request, new MockHttpServletResponse());
-            assertThat(action.result).isEqualTo("success");
+            assertThat(action.result).isEqualTo(PANEL);
             assertThat(action.loaded).isSameAs(request.getAttribute("EctSessionBean")).isNotSameAs(global);
             assertThat(action.loaded.demographicNo).isEqualTo("101");
             assertThat(action.loaded.appointmentNo).isEqualTo("0");
@@ -245,7 +251,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
                 MockHttpServletRequest request = request(patient, patient.equals("101") ? "9001" : "9002");
                 request.removeParameter("curProviderNo");
                 RecordingDisplay action = execute(request, new MockHttpServletResponse());
-                assertThat(action.result).isEqualTo("success");
+                assertThat(action.result).isEqualTo(PANEL);
                 assertThat(action.loaded.curProviderNo).isEqualTo(patient.equals("101") ? "A11111" : "B22222");
                 assertThat(action.loaded.demographicNo).isEqualTo(patient);
                 if (first == null) first = action.loaded;
@@ -272,7 +278,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         try (var moduleSecurity = mockConstruction(SecurityManager.class,
                 (mock, context) -> when(mock.hasReadAccess(anyString(), anyString())).thenReturn(true))) {
             RecordingDisplay action = execute(request, new MockHttpServletResponse());
-            assertThat(action.result).isEqualTo("success");
+            assertThat(action.result).isEqualTo(PANEL);
             assertThat(action.loaded.curProviderNo).isEqualTo("C33333");
             assertSavedProvidersUnchanged();
             verify(appointments).find(Integer.valueOf(9001));
@@ -292,7 +298,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         try (var moduleSecurity = mockConstruction(SecurityManager.class,
                 (mock, context) -> when(mock.hasReadAccess(anyString(), anyString())).thenReturn(true))) {
             RecordingDisplay action = execute(request, new MockHttpServletResponse());
-            assertThat(action.result).isEqualTo("success");
+            assertThat(action.result).isEqualTo(PANEL);
             assertThat(action.loaded.curProviderNo).isEqualTo("A11111");
             assertThat(action.loaded.demographicNo).isEqualTo("101");
             verify(appointments).find(Integer.valueOf(9001));
@@ -317,7 +323,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         try (var moduleSecurity = mockConstruction(SecurityManager.class,
                 (mock, context) -> when(mock.hasReadAccess(anyString(), anyString())).thenReturn(true))) {
             RecordingDisplay action = execute(request, new MockHttpServletResponse());
-            assertThat(action.result).isEqualTo("success");
+            assertThat(action.result).isEqualTo(PANEL);
             assertThat(action.loaded.curProviderNo).isEqualTo("A11111");
             verify(appointments).find(Integer.valueOf(9001));
             verifyNoMoreInteractions(appointments);
@@ -338,7 +344,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         try (var moduleSecurity = mockConstruction(SecurityManager.class,
                 (mock, context) -> when(mock.hasReadAccess(anyString(), anyString())).thenReturn(true))) {
             RecordingDisplay action = execute(request, new MockHttpServletResponse());
-            assertThat(action.result).isEqualTo("success");
+            assertThat(action.result).isEqualTo(PANEL);
             assertThat(action.loaded.curProviderNo).isEqualTo("999998");
             verify(appointments).find(Integer.valueOf(9003));
             verifyNoMoreInteractions(appointments);
@@ -360,7 +366,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         try (var moduleSecurity = mockConstruction(SecurityManager.class,
                 (mock, context) -> when(mock.hasReadAccess(anyString(), anyString())).thenReturn(true))) {
             RecordingDisplay action = execute(request, new MockHttpServletResponse());
-            assertThat(action.result).isEqualTo("success");
+            assertThat(action.result).isEqualTo(PANEL);
             assertThat(action.loaded.curProviderNo).isEqualTo("D44444");
             assertThat(action.loaded.appointmentNo).isEqualTo("9003");
             verify(appointments).find(Integer.valueOf(9003));
@@ -420,7 +426,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         try (var moduleSecurity = mockConstruction(SecurityManager.class,
                 (mock, context) -> when(mock.hasReadAccess(anyString(), anyString())).thenReturn(true))) {
             RecordingDisplay action = execute(request, response);
-            assertThat(action.result).isEqualTo("success");
+            assertThat(action.result).isEqualTo(PANEL);
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(action.loaded.demographicNo).isEqualTo("101");
             assertThat(action.loaded.appointmentNo).isEqualTo("0");
@@ -448,7 +454,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         try (var moduleSecurity = mockConstruction(SecurityManager.class,
                 (mock, context) -> when(mock.hasReadAccess(anyString(), anyString())).thenReturn(true))) {
             RecordingDisplay action = execute(request, new MockHttpServletResponse());
-            assertThat(action.result).isEqualTo("success");
+            assertThat(action.result).isEqualTo(PANEL);
             assertThat(action.loaded.curProviderNo).isEqualTo("999998");
             verifyNoInteractions(demographics, templates, groups, charts, appointments, messages);
             assertSavedProvidersUnchanged();
@@ -464,10 +470,9 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
         MockHttpServletResponse response = new MockHttpServletResponse();
         try (var moduleSecurity = mockConstruction(SecurityManager.class)) {
-            RecordingDisplay action = execute(request, response);
-            assertThat(action.result).isEqualTo("none");
-            assertThat(response.getStatus()).isEqualTo(400);
-            assertThat(action.loaded).isNull();
+            assertThatThrownBy(() -> execute(request, response))
+                    .isInstanceOfSatisfying(ResponseStatusException.class,
+                            refused -> assertThat(refused.getStatusCode().value()).isEqualTo(400));
             assertThat(request.getAttribute("EctSessionBean")).isNull();
             assertThat(moduleSecurity.constructed()).isEmpty();
             verifyNoInteractions(demographics, templates, groups, charts, appointments, messages);
@@ -501,10 +506,10 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         when(privilegeDao.findByObjectNames(List.of("_measurements"))).thenReturn(List.of(measRow));
         when(security.hasPrivilege(login, "_measurements", "r", "101")).thenReturn(true);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        try (var logs = LogCapture.forLogger(EctDisplayAction.class)) {
+        try (var logs = LogCapture.forLogger(EctDisplayController.class)) {
             RecordingDisplay action = execute(request, response);
 
-            assertThat(action.result).isEqualTo("success");
+            assertThat(action.result).isEqualTo(PANEL);
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(logs.events()).filteredOn(event -> event.getLevel().isMoreSpecificThan(Level.ERROR)).isEmpty();
             assertThat(action.loaded.curProviderNo).isEqualTo("999998");
@@ -539,20 +544,17 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
             session.invalidate();
             return appointment(202, "B22222");
         });
-        try (var servlet = mockStatic(ServletActionContext.class);
-             var moduleSecurity = mockConstruction(SecurityManager.class,
+        try (var moduleSecurity = mockConstruction(SecurityManager.class,
                      (mock, context) -> when(mock.hasReadAccess(anyString(), anyString())).thenReturn(true))) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
-            EctDisplayAction action = switch (command) {
-                case "forms" -> new EctDisplayForm2Action();
-                case "eforms" -> new EctDisplayEForm2Action();
-                case "docs" -> new EctDisplayDocs2Action();
-                case "msgs" -> new EctDisplayMsg2Action();
+            EctDisplayController action = switch (command) {
+                case "forms" -> newController(EctDisplayFormController.class);
+                case "eforms" -> newController(EctDisplayEFormController.class);
+                case "docs" -> newController(EctDisplayDocsController.class);
+                case "msgs" -> newController(EctDisplayMsgController.class);
                 default -> throw new AssertionError(command);
             };
 
-            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.show(request, new MockHttpServletResponse(), PageRequests.messages())).isEqualTo(PANEL);
             verify(security).hasPrivilege(login, object, "r", null);
             verify(security, never()).hasPrivilege(isNull(), eq(object), eq("r"), isNull());
             assertThat(LoggedInInfo.getLoggedInInfoFromSession(request)).isNull();
@@ -605,12 +607,8 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = request("101", "0");
         request.setParameter("cmd", "eConsult");
         MockHttpServletResponse response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(ServletActionContext.class);
-             var logs = LogCapture.forLogger(EctDisplayAction.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-
-            assertThat(new EctDisplayEconsult2Action().execute()).isEqualTo(shown ? "success" : null);
+        try (var logs = LogCapture.forLogger(EctDisplayController.class)) {
+            assertThat(newController(EctDisplayEconsultController.class).show(request, response, PageRequests.messages())).isEqualTo(shown ? PANEL : null);
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentAsString()).isEmpty();
@@ -646,10 +644,9 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         }
         MockHttpServletResponse response = new MockHttpServletResponse();
         try (var beans = mockConstruction(EctSessionBean.class)) {
-            RecordingDisplay action = execute(request, response);
-            assertThat(action.result).isEqualTo("none");
-            assertThat(response.getStatus()).isEqualTo(400);
-            assertThat(action.loaded).isNull();
+            assertThatThrownBy(() -> execute(request, response))
+                    .isInstanceOfSatisfying(ResponseStatusException.class,
+                            refused -> assertThat(refused.getStatusCode().value()).isEqualTo(400));
             assertThat(beans.constructed()).isEmpty();
             verifyNoInteractions(security);
             assertGlobalUnchanged();
@@ -679,11 +676,9 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         return request;
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldRefuseLockedRecord_beforeNavbarContextOrClinicalReads(boolean json) {
+    @Test
+    void shouldRefuseLockedRecord_beforeNavbarContextOrClinicalReads() {
         MockHttpServletRequest request = request("000101", "9001");
-        request.setParameter("json", String.valueOf(json));
         when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(false);
         try (var beans = mockConstruction(EctSessionBean.class)) {
@@ -721,13 +716,9 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     private RecordingDisplay execute(MockHttpServletRequest request, MockHttpServletResponse response) throws Exception {
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            RecordingDisplay action = new RecordingDisplay();
-            action.result = action.execute();
-            return action;
-        }
+        RecordingDisplay action = new RecordingDisplay();
+        action.result = action.show(request, response, PageRequests.messages());
+        return action;
     }
 
     private void remember(String patient, String appointment, String provider) {
@@ -764,7 +755,11 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(session.getAttribute("eChartID")).isEqualTo("202");
     }
 
-    private static final class RecordingDisplay extends EctDisplayAction {
+    private static final class RecordingDisplay extends EctDisplayController {
+        RecordingDisplay() {
+            super(registered(SecurityInfoManager.class), registered(OscarAppointmentDao.class));
+        }
+
         EctSessionBean loaded;
         LoggedInInfo loadedLogin;
         String loadedRoleNames;
@@ -772,7 +767,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         String result;
 
         @Override public String getCmd() { return "measurements"; }
-        @Override public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO dao) {
+        @Override public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages, NavBarDisplayDAO dao) {
             loaded = bean;
             loadedLogin = getLoggedInInfo(request);
             loadedRoleNames = getRoleNames(request);

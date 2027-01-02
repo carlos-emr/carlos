@@ -4,27 +4,235 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
+const vm = require('node:vm');
 const { chromium } = require('playwright');
 
 const web = path.resolve(__dirname, '../src/main/webapp');
 const resources = fs.readFileSync(path.join(web, '../resources/oscarResources_en.properties'), 'utf8');
 const labels = Object.fromEntries(
-    resources.split('\n').map((line) => [line.split('=')[0], line.slice(line.indexOf('=') + 1)])
+    resources
+        .split(/\r?\n/)
+        .filter((line) => line && !line.startsWith('#') && line.includes('='))
+        .map((line) => {
+            const idx = line.indexOf('=');
+            return [line.slice(0, idx), line.slice(idx + 1).replace(/\\([:=#!])/g, '$1')];
+        })
 );
 const pageDate = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-const editor = fs
+const escapeHtmlAttr = (value) =>
+    String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+const editorSettings = {
+    contextPath: '',
+    measurementsUrl: '/encounter/oscarMeasurements/SetupDisplayMeasurementTypes',
+    dbTagsUrl: '/eform/Eform_dbtags',
+    initialFid: 0,
+    i18n: {
+        alertTitle: labels['eform.visual.editor.dialog.alertTitle'],
+        noMessage: labels['eform.visual.editor.dialog.noMessage'],
+        buttonOk: labels['eform.visual.editor.button.ok'],
+        buttonCancel: labels['eform.visual.editor.button.cancel'],
+        buttonClose: labels['eform.visual.editor.button.close'],
+        buttonDelete: labels['eform.visual.editor.button.delete'],
+        buttonClear: labels['eform.visual.editor.button.clear'],
+        buttonAddPage: labels['eform.visual.editor.button.addPage'],
+        buttonRemovePage: labels['eform.visual.editor.button.removePage'],
+        buttonSubmit: labels['eform.visual.editor.button.submit'],
+        buttonPrint: labels['eform.visual.editor.button.print'],
+        buttonPrintAndSubmit: labels['eform.visual.editor.button.printAndSubmit'],
+        buttonViewSource: labels['eform.visual.editor.button.viewEformSource'],
+        buttonDownload: labels['eform.visual.editor.button.downloadAsFile'],
+        buttonPrintPreview: labels['eform.visual.editor.button.printPreview'],
+        buttonLoadEForm: labels['eform.visual.editor.button.loadSelectedEForm'],
+        buttonAttachFunction: labels['eform.visual.editor.button.attachFunction'],
+        buttonAllNo: labels['eform.visual.editor.button.allNo'],
+        buttonGroupYellowRadios: labels['eform.visual.editor.button.groupYellowRadios'],
+        buttonResetYellowRadios: labels['eform.visual.editor.button.resetYellowRadios'],
+        buttonGroupNoRadios: labels['eform.visual.editor.button.groupNoRadioButtons'],
+        buttonGroupCompleted: labels['eform.visual.editor.button.groupCompletedStartNew'],
+        buttonLinkOrangeBoxes: labels['eform.visual.editor.button.linkOrangeBoxes'],
+        buttonResetOrangeBoxes: labels['eform.visual.editor.button.resetOrangeBoxes'],
+        labelSubject: labels['eform.visual.editor.label.subject'],
+        labelSelectEForm: labels['eform.visual.editor.label.selectEForm'],
+        labelSelectBgImage: labels['eform.visual.editor.label.selectBackgroundImage'],
+        labelWidth: labels['eform.visual.editor.label.width'],
+        labelHeight: labels['eform.visual.editor.label.height'],
+        labelPageDimensions: labels['eform.visual.editor.label.pageDimensions'],
+        labelCustomTitle: labels['eform.visual.editor.label.customTitle'],
+        labelLinkTo: labels['eform.visual.editor.label.linkTo'],
+        labelTemplateSize: labels['eform.visual.editor.label.templateSize'],
+        labelTemplateWidth: labels['eform.visual.editor.label.templateWidth'],
+        labelTemplateHeight: labels['eform.visual.editor.label.templateHeight'],
+        labelPreCheck: labels['eform.visual.editor.label.preCheck'],
+        labelAllNoFunction: labels['eform.visual.editor.label.allNoFunction'],
+        labelPreCheckByGender: labels['eform.visual.editor.label.preCheckByGender'],
+        labelCheckWhen: labels['eform.visual.editor.label.checkWhen'],
+        labelAddFunction: labels['eform.visual.editor.label.addFunction'],
+        labelAddSideBar: labels['eform.visual.editor.label.addSideBar'],
+        labelShowRulerMarks: labels['eform.visual.editor.label.showRulerMarks'],
+        labelEnableSnapGuides: labels['eform.visual.editor.label.enableSnapGuides'],
+        labelTextBorders: labels['eform.visual.editor.label.textBorders'],
+        labelXboxBorders: labels['eform.visual.editor.label.xboxBorders'],
+        labelEformName: labels['eform.visual.editor.label.eformName'],
+        labelIncludeFaxControls: labels['eform.visual.editor.label.includeFaxControls'],
+        labelDefaultFaxNo: labels['eform.visual.editor.label.defaultFaxNo'],
+        labelIncludeSetTickler: labels['eform.visual.editor.label.includeSetTickler'],
+        labelStandAloneTesting: labels['eform.visual.editor.label.standAloneTesting'],
+        labelTriggeringEvent: labels['eform.visual.editor.label.triggeringEventName'],
+        labelFunctionParams: labels['eform.visual.editor.label.functionParameters'],
+        headingLoadEForm: labels['eform.visual.editor.heading.loadExistingEForm'],
+        headingPageSetup: labels['eform.visual.editor.heading.pageSetup'],
+        headingFormBuilding: labels['eform.visual.editor.heading.formBuilding'],
+        headingFormStylization: labels['eform.visual.editor.heading.formStylization'],
+        headingFinalize: labels['eform.visual.editor.heading.finalize'],
+        tabCheckbox: labels['eform.visual.editor.tab.checkbox'],
+        tabTextBox: labels['eform.visual.editor.tab.textBox'],
+        tabLabel: labels['eform.visual.editor.tab.label'],
+        tabShapes: labels['eform.visual.editor.tab.shapes'],
+        tabImages: labels['eform.visual.editor.tab.images'],
+        tabSignature: labels['eform.visual.editor.tab.signature'],
+        optPortrait: labels['eform.visual.editor.option.portrait'],
+        optLandscape: labels['eform.visual.editor.option.landscape'],
+        optCustom: labels['eform.visual.editor.option.custom'],
+        optAlwaysVisible: labels['eform.visual.editor.option.alwaysVisible'],
+        optInvisibleOnPrint: labels['eform.visual.editor.option.invisibleOnPrint'],
+        optAlwaysInvisible: labels['eform.visual.editor.option.alwaysInvisible'],
+        tooltipDragActivate: labels['eform.visual.editor.tooltip.dragActivate'],
+        tooltipXBoxActivate: labels['eform.visual.editor.tooltip.xBoxActivate'],
+        tooltipRadioBoxActivate: labels['eform.visual.editor.tooltip.radioBoxActivate'],
+        tooltipButtonFrameActivate: labels['eform.visual.editor.tooltip.buttonFrameActivate'],
+        tooltipNotInUse: labels['eform.visual.editor.tooltip.notInUse'],
+        dialogAttachNewFunction: labels['eform.visual.editor.dialog.attachNewFunction'],
+        dialogFunctionParticularsPrefix: labels['eform.visual.editor.dialog.functionParticularsPrefix'],
+        dialogFunctionParticularsSuffix: labels['eform.visual.editor.dialog.functionParticularsSuffix'],
+        dialogConfirmPageRemoval: labels['eform.visual.editor.dialog.confirmPageRemoval'],
+        dialogConfirmPageRemovalMsg: labels['eform.visual.editor.dialog.confirmPageRemovalMessage'],
+        dialogSaveAsNewEform: labels['eform.visual.editor.dialog.saveAsNewEform'],
+        dialogUpdateEform: labels['eform.visual.editor.dialog.updateEform'],
+        alertSaveSuccessful: labels['eform.visual.editor.alert.saveSuccessful'],
+        alertSaveFailure: labels['eform.visual.editor.alert.saveFailure'],
+        alertLoadFailure: labels['eform.visual.editor.alert.loadFailure'],
+        alertConvertedForm: labels['eform.visual.editor.alert.convertedForm'],
+        alertLoadPending: labels['eform.visual.editor.alert.loadPending'],
+        alertOnlyOneMasterBox: labels['eform.visual.editor.alert.onlyOneMasterBox'],
+        alertSelectMasterCheckbox: labels['eform.visual.editor.alert.selectMasterCheckbox'],
+        alertWouldSubmitEform: labels['eform.visual.editor.alert.wouldSubmitEform'],
+        alertActLikeCheckbox: labels['eform.visual.editor.alert.actLikeCheckbox'],
+        alertBrowserNotSupported: labels['eform.visual.editor.alert.browserNotSupported'],
+        confirmRadioboxGrouping: labels['eform.visual.editor.confirm.completedRadioboxGrouping'],
+        confirmUnsavedChanges: labels['eform.visual.editor.confirm.unsavedChanges'],
+        helpAltResize: labels['eform.visual.editor.help.altDraggableResize'],
+        helpShiftAspectRatio: labels['eform.visual.editor.help.shiftAspectRatio'],
+        helpCtrlCVCopy: labels['eform.visual.editor.help.ctrlCVCopy'],
+        noteCustomScripts: labels['eform.visual.editor.note.customScriptsNotPreserved'],
+        textTextBox: labels['eform.visual.editor.text.textBox'],
+        textCheckbox: labels['eform.visual.editor.text.checkbox'],
+        textTrash: labels['eform.visual.editor.text.trash'],
+        textAddWetSignature: labels['eform.visual.editor.text.addWetSignature'],
+        textControls: labels['eform.visual.editor.text.controls'],
+        textGuideOptions: labels['eform.visual.editor.text.guideOptions'],
+    },
+};
+const rawEditor = fs
     .readFileSync(path.join(web, 'WEB-INF/jsp/eform/visualEformEditor.jsp'), 'utf8')
-    .replace(/<%= visualEditorInitialFid %>/g, '0')
-    // Render the editor's root context before stripping the JSP expressions inside tags.
-    .replaceAll(`<carlos:encode value='<%= request.getContextPath() %>' context="javaScriptBlock"/>`, '')
-    .replace(/<%[^]*?%>/g, '')
-    .replace(/\$\{carlos:forHtmlAttribute\(pdfPageDate\)\}/g, pageDate)
-    .replace(/\$\{carlos:forJavaScript\(\w+\)\}/g, 'fixture')
-    .replace(/\$\{carlos:forUri\(pageContext.request.contextPath\)\}/g, '')
-    .replace(/\$\{pageContext.request.contextPath\}/g, '')
-    .replace(/\$\{"\$"\}/g, '$')
-    .replace(/<c:set [^]*?<\/c:set>/g, '')
+    .replace(/<%--[\s\S]*?--%>/g, '')
+    .replace(/<%@[\s\S]*?%>/g, '')
+    .replace(/<fmt:setBundle[^>]*\/>/g, '')
+    .replace(/<carlos:scriptPolicy\s*\/>/g, '')
+    .replace(/<carlos:stylesheet\s+([^>]*?)\/>/g, (_, attrs) => `<link rel="stylesheet" ${attrs}>`)
+    .replace(/<carlos:script\s+([^>]*?)\/>/g, (_, attrs) =>
+        `<script ${attrs.replace(/\bdefer="defer"/g, 'defer')}></script>`
+    )
+    .replace(/<c:if test="\$\{page\.pdfImportEnabled\}">([\s\S]*?)<\/c:if>/g, '$1')
+    .replace(/\$\{pageContext\.response\.locale\.language\}/g, 'en')
+    .replace(/\$\{pageContext\.request\.contextPath\}/g, '')
+    .replace(/\$\{carlos:forJsonAttribute\(page\.settings\)\}/g, () =>
+        escapeHtmlAttr(JSON.stringify(editorSettings))
+    )
+    .replace(/\$\{carlos:forHtmlAttribute\(page\.pdfPageDate\)\}/g, pageDate)
     .replace(/<fmt:message key="([^"]+)"\/>/g, (_, key) => labels[key] || key);
+assert.doesNotMatch(
+    rawEditor.replace(/\$\{"\$"\}/g, ''),
+    /<%|\$\{|<\/?(?:c|fmt|csrf|carlos):/,
+    'Unrendered JSP in visualEformEditor fixture'
+);
+const editor = rawEditor.replace(/\$\{"\$"\}/g, '$');
+
+const editorScript = fs.readFileSync(path.join(web, 'js/eform/visualEformEditor.js'), 'utf8');
+function sliceEditorJs(startMarker, endMarker) {
+    const start = editorScript.indexOf(startMarker);
+    const end = editorScript.indexOf(endMarker, start);
+    assert.ok(start >= 0 && end > start, `could not find ${startMarker}`);
+    return editorScript.slice(start, end);
+}
+const editorHelpers = vm.createContext({});
+vm.runInContext(
+    `${sliceEditorJs('        var VISUAL_EDITOR_MARKER_NAME', '\n\n')}\n` +
+        `${sliceEditorJs('        function eformFingerprint(text) {', '        /**\n         * Loads a stored template')}`,
+    editorHelpers
+);
+
+const HEADING_LOAD = labels['eform.visual.editor.heading.loadExistingEForm'];
+const HEADING_PAGE_SETUP = labels['eform.visual.editor.heading.pageSetup'];
+const HEADING_FORM_BUILDING = labels['eform.visual.editor.heading.formBuilding'];
+const HEADING_FINALIZE = labels['eform.visual.editor.heading.finalize'];
+
+async function openSection(page, heading) {
+    const header = page.locator('#control_menu_1 h3', { hasText: heading });
+    if ((await header.getAttribute('aria-expanded')) !== 'true') {
+        await header.click();
+    }
+}
+
+async function dismissAlert(page) {
+    const okButton = page.locator('.ui-dialog:visible .ui-dialog-buttonset button').first();
+    if (await okButton.count()) {
+        await okButton.click();
+    }
+}
+
+async function setEformName(page, name) {
+    await openSection(page, HEADING_FINALIZE);
+    const input = page.locator('#eformNameInput');
+    await input.fill(name);
+    await input.dispatchEvent('change');
+}
+
+async function startSave(page, includeFax = false) {
+    await openSection(page, HEADING_FINALIZE);
+    const fax = page.locator('#toggleFaxControls');
+    if ((await fax.isChecked()) !== includeFax) {
+        await fax.setChecked(includeFax);
+    }
+    await page.click('#saveToOscarButton');
+}
+
+async function waitForSaveDone(page) {
+    await page.waitForSelector('#saveToOscarButton:enabled');
+    await dismissAlert(page);
+}
+
+async function saveForm(page, includeFax = false) {
+    await startSave(page, includeFax);
+    await waitForSaveDone(page);
+}
+
+async function loadFixtureForm(page, id, optionLabel) {
+    await openSection(page, HEADING_LOAD);
+    await page.waitForSelector('#eFormSelect-button');
+    await page.click('#eFormSelect-button');
+    await page.locator('#eFormSelect-menu .ui-menu-item-wrapper', { hasText: optionLabel }).click();
+    const responsePromise = page.waitForResponse(
+        (response) => new URL(response.url()).pathname === `/ws/rs/eform/${id}`
+    );
+    await page.locator('#control_menu_1-load button', { hasText: labels['eform.visual.editor.button.loadSelectedEForm'] }).click();
+    await responsePromise;
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+}
 
 function fixture(jpeg) {
     const stream = (s, dict = '') =>
@@ -75,10 +283,12 @@ function pdf(objects) {
 }
 
 async function reopenSavedForm(page) {
-    await page.waitForFunction(() => !eformSavePending);
-    await page.evaluate(() => loadEformById(42));
-    await page.waitForFunction(() => !eformLoadPending);
+    await page.waitForSelector('#saveToOscarButton:enabled');
+    await dismissAlert(page);
+    await loadFixtureForm(page, 42, 'Renamed in library');
+    await page.waitForFunction(() => document.getElementById('eformNameInput')?.value === 'Renamed in library');
     assert.equal(await page.inputValue('#eformNameInput'), 'Renamed in library');
+    await dismissAlert(page);
 }
 
 async function checkReviewCases(page) {
@@ -249,13 +459,10 @@ async function checkReviewCases(page) {
     await radios.first().evaluate((el) => el.closest('.gen-widget').remove());
     await radio('Consent');
     assert.equal(await radios.count(), 5);
-    await page.evaluate(() => {
-        window.custom_alert = () => {};
-        eformName = 'Radio';
-        saveToOscarEforms(false);
-    });
-    await page.waitForFunction(() => !eformSavePending);
+    await setEformName(page, 'Radio');
+    await saveForm(page, false);
     await reopenSavedForm(page);
+    await openSection(page, HEADING_PAGE_SETUP);
     const imported = await page.locator('#inputForm .TextBox').evaluateAll((els) =>
         els.map((el) => [el.getAttribute('oscarDB') || '', el.classList.contains('hasDatepicker')])
     );
@@ -296,6 +503,7 @@ async function checkReviewCases(page) {
     });
     assert.deepEqual(legacy, { canvas: true, saved: false, payload: {} });
     const answers = await radios.evaluateAll((els) => {
+        const myupdate = new Function(document.getElementById('radio_script').textContent + '\nreturn myupdate;')();
         myupdate(els[0]);
         myupdate(els[2]);
         return els.map((e) => e.value);
@@ -334,16 +542,35 @@ async function checkSubmittedBirthDates(page, html) {
 
 // The default fax number, the tickler option and the database tags belong to the template on the
 // canvas. Whatever the editor keeps from the template before it is stored in the next form saved.
-async function checkTemplateOptions(page) {
+async function checkTemplateOptions(page, setFixtureTemplateHtml) {
     await page.reload();
-    await page.evaluate(() => {
-        window.custom_alert = () => {};
-    });
-    const setFax = (fax) => page.evaluate((fax) => $('#defaultFaxNo').val(fax).trigger('change'), fax);
+    const setFax = async (fax) => {
+        await openSection(page, HEADING_FINALIZE);
+        await page.evaluate((fax) => $('#defaultFaxNo').val(fax).trigger('change'), fax);
+    };
+    const write = async () => {
+        await openSection(page, HEADING_FINALIZE);
+        const fax = page.locator('#toggleFaxControls');
+        if (!(await fax.isChecked())) {
+            await fax.setChecked(true);
+        }
+        const downloadPromise = page.waitForEvent('download');
+        await page.click('#downloadSource');
+        const download = await downloadPromise;
+        return fs.readFileSync(await download.path(), 'utf8');
+    };
+    const load = async (html) => {
+        setFixtureTemplateHtml(html);
+        await loadFixtureForm(page, 99, 'Template fixture');
+        const dialogText = (await page.locator('.ui-dialog:visible').allTextContents()).join('\n');
+        await dismissAlert(page);
+        return !dialogText.includes('unable to convert');
+    };
     // What a save would store now: the options shown in the editor and those in the generated form.
-    const options = () =>
-        page.evaluate(() => {
-            const form = new DOMParser().parseFromString(generate_eform_source_html(false, true), 'text/html');
+    const options = async () => {
+        const source = await write();
+        return page.evaluate((source) => {
+            const form = new DOMParser().parseFromString(source, 'text/html');
             return {
                 shownFax: $('#defaultFaxNo').val(),
                 savedFax: form.querySelector('[name=fax_no]')?.getAttribute('value') ?? '',
@@ -351,7 +578,8 @@ async function checkTemplateOptions(page) {
                 shownTickler: $('#setTickler').is(':checked'),
                 savedTickler: form.querySelector('[name=tickler_send_to]') !== null,
             };
-        });
+        }, source);
+    };
     const expected = (fax, tickler) => ({
         shownFax: fax,
         savedFax: fax,
@@ -359,11 +587,10 @@ async function checkTemplateOptions(page) {
         shownTickler: tickler,
         savedTickler: tickler,
     });
-    const load = (html) => page.evaluate((html) => loadEformData(html), html);
-    const write = () => page.evaluate(() => generate_eform_source_html(false, true));
 
     const plain = await write();
     await setFax('416-555-0100');
+    await openSection(page, HEADING_FINALIZE);
     await page.evaluate(() => $('#setTickler').click());
     const referral = await write();
     const oldStyle = (body, script) =>
@@ -385,9 +612,10 @@ async function checkTemplateOptions(page) {
 
     // The save reads the weeks and the hidden fields from the submitted form, so the sentence that
     // promises the tickler, its named weeks box and those fields must come and go with the option.
-    const promise = () =>
-        page.evaluate(() => {
-            const html = new DOMParser().parseFromString(generate_eform_source_html(false, true), 'text/html');
+    const promise = async () => {
+        const source = await write();
+        return page.evaluate((source) => {
+            const html = new DOMParser().parseFromString(source, 'text/html');
             const form = html.querySelector('#inputForm');
             return {
                 ticked: $('#setTickler').is(':checked'),
@@ -395,7 +623,8 @@ async function checkTemplateOptions(page) {
                 sent: [...new FormData(form).keys()].filter((name) => name.startsWith('tickler')).sort(),
                 weeks: new FormData(form).get('tickler_weeks'),
             };
-        });
+        }, source);
+    };
     const kept = {
         ticked: true,
         sentences: 1,
@@ -403,7 +632,10 @@ async function checkTemplateOptions(page) {
         weeks: '5',
     };
     const none = { ticked: false, sentences: 0, sent: [], weeks: null };
-    const toggle = () => page.evaluate(() => $('#setTickler').click());
+    const toggle = async () => {
+        await openSection(page, HEADING_FINALIZE);
+        await page.evaluate(() => $('#setTickler').click());
+    };
     await load(plain);
     assert.deepEqual(await promise(), none);
     await toggle();
@@ -502,6 +734,8 @@ async function run() {
         const errors = [],
             external = [];
         let saved;
+        let fixtureTemplateHtml = '';
+        let probeBaseName = null;
         const creates = [];
         let holdSecondCreate = null;
         let secondCreateArrived = null;
@@ -528,6 +762,17 @@ async function run() {
                     const body = { id: 42, formName: 'Renamed in library', formHtml: saved.formHtml };
                     return route.fulfill({ json: { status: 'SUCCESS', body } });
                 }
+                if (req.method() === 'GET' && p === '/ws/rs/eform/99') {
+                    const body = { id: 99, formName: '', formHtml: fixtureTemplateHtml };
+                    return route.fulfill({ json: { status: 'SUCCESS', body } });
+                }
+                if (req.method() === 'GET' && p === '/ws/rs/eforms/') {
+                    const body = [
+                        { id: 42, formName: 'Renamed in library' },
+                        { id: 99, formName: 'Template fixture' },
+                    ];
+                    return route.fulfill({ json: { status: 'SUCCESS', body } });
+                }
                 if (req.method() === 'POST') {
                     assert.equal(p, '/ws/rs/eform/pdf-pages');
                     const payload = req.postDataJSON();
@@ -542,7 +787,12 @@ async function run() {
                     saved = payload;
                 }
                 if (req.method() === 'PUT') {
-                    updates.push({ path: p, ...req.postDataJSON() });
+                    const payload = req.postDataJSON();
+                    if (probeBaseName === 'pending') {
+                        probeBaseName = payload.baseFormName;
+                        return route.fulfill({ json: { status: 'ERROR', error: { message: 'Probe' } } });
+                    }
+                    updates.push({ path: p, ...payload });
                     if (updates.length === 1)
                         return route.fulfill({ json: { status: 'ERROR', error: { message: 'Retry' } } });
                 }
@@ -698,17 +948,15 @@ async function run() {
         await page.click('#pdfApply');
         await page.selectOption('#inputForm .pdf-choice', 'Two');
         // First POST fails to verify create retry preserves identical date-prefixed names and bytes.
+        await setEformName(page, 'Synthetic');
         await page.evaluate(() => {
-            window.custom_alert = () => {};
-            eformName = 'Synthetic';
             const token = document.createElement('input');
             token.type = 'hidden';
             token.name = 'CSRF-TOKEN';
             token.value = 'synthetic-editor-token';
             document.getElementById('inputForm').appendChild(token);
-            saveToOscarEforms(false);
         });
-        await page.waitForFunction(() => !eformSavePending);
+        await saveForm(page, false);
         assert.equal(creates.length, 1);
         assert.equal(await page.locator('#inputForm img[src^="data:"]').count(), 3);
 
@@ -720,21 +968,22 @@ async function run() {
         const arrived = new Promise((resolve) => {
             secondCreateArrived = resolve;
         });
-        await page.evaluate(() => {
-            saveToOscarEforms(false);
-        });
+        await startSave(page, false);
         await arrived;
-        assert.equal(await page.evaluate(() => eformSavePending), true);
         assert.equal(await page.locator('#saveToOscarButton').isDisabled(), true);
         await page.evaluate(() => {
-            saveToOscarEforms(false); // ignored while in flight
-            eformName = 'Mutated mid-save';
+            document.getElementById('saveToOscarButton').click(); // ignored while disabled/in flight
+            const input = document.getElementById('eformNameInput');
+            input.value = 'Mutated mid-save';
+            input.dispatchEvent(new Event('change', { bubbles: true }));
         });
         assert.equal(creates.length, 2);
         releaseCreate();
-        await page.waitForFunction(() => !eformSavePending);
+        await waitForSaveDone(page);
         assert.equal(await page.locator('#saveToOscarButton').isDisabled(), false);
-        assert.equal(await page.evaluate(() => eFormBaseName), 'Synthetic');
+        probeBaseName = 'pending';
+        await saveForm(page, false);
+        assert.equal(probeBaseName, 'Synthetic');
         for (const attempt of creates) {
             assert.doesNotMatch(attempt.formHtml, /CSRF-TOKEN|synthetic-editor-token/i);
         }
@@ -748,11 +997,11 @@ async function run() {
         }
         assert.equal(saved.pdfPages.pngs.split(',').length, 3);
         assert.doesNotMatch(saved.formHtml, /data:image\/png;base64,|pdfEditor|tesseract/);
-        assert.equal(await page.evaluate((html) => isVisualEditorAuthored(html), saved.formHtml), true);
+        assert.equal(editorHelpers.isVisualEditorAuthored(saved.formHtml), true);
         await reopenSavedForm(page);
         assert.equal(await page.locator('#inputForm [oscarDB=patient_name]').count(), 3);
         assert.equal(await page.inputValue('#inputForm .pdf-choice'), 'Two');
-        await page.evaluate(() => dragAndDropEnable(true));
+        await openSection(page, HEADING_FORM_BUILDING);
         const select = page.locator('#inputForm .pdf-choice');
         const bounds = await select.boundingBox();
         const x = bounds.x + bounds.width / 2,
@@ -762,41 +1011,37 @@ async function run() {
         await page.mouse.move(x + 48, y + 48, { steps: 10 });
         await page.mouse.up();
         assert.ok((await select.boundingBox()).x > bounds.x + 20);
-        await page.evaluate(() => dragAndDropEnable(false));
+        await openSection(page, HEADING_PAGE_SETUP);
         await page.setInputFiles('#pdfFile', file);
         await page.click('#pdfCancel');
         assert.equal(await page.locator('#inputForm .page_container').count(), 3);
         await page.selectOption('#pdfMode', 'background');
         await page.setInputFiles('#pdfFile', file);
         await page.click('#pdfApply');
+        await setEformName(page, 'Edited name');
         await page.evaluate(() => {
-            eformName = 'Edited name';
             // A reopened form may receive a fresh session token before a PDF update.
             const token = document.createElement('input');
             token.type = 'hidden';
             token.name = 'csrf-token';
             token.value = 'synthetic-update-token';
             document.getElementById('inputForm').appendChild(token);
-            saveToOscarEforms(false);
         });
-        await page.waitForFunction(() => !eformSavePending);
+        await saveForm(page, false);
         assert.equal(await page.locator('#inputForm img[src^="data:"]').count(), 3);
-        await page.evaluate(() => saveToOscarEforms(false));
-        await page.waitForFunction(() => !eformSavePending);
+        await saveForm(page, false);
         assert.equal(await page.locator('#inputForm img[src^="data:"]').count(), 0);
         assert.equal(updates[0].path, '/ws/rs/eform/42/pdf-pages');
         assert.equal(updates[0].formName, 'Edited name');
         assert.equal(updates[0].baseFormName, 'Renamed in library');
         assert.equal(updates[1].baseFormName, updates[0].baseFormName);
-        assert.equal(await page.evaluate(() => eFormBaseName), 'Edited name');
         assert.equal(
             updates[0].baseFingerprint,
-            await page.evaluate((html) => eformFingerprint(html), saved.formHtml)
+            editorHelpers.eformFingerprint(saved.formHtml)
         );
         assert.deepEqual(updates[0].pdfPages.names, updates[1].pdfPages.names);
         assert.equal(updates[0].pdfPages.pngs, updates[1].pdfPages.pngs);
-        await page.evaluate(() => saveToOscarEforms(false));
-        await page.waitForFunction(() => !eformSavePending);
+        await saveForm(page, false);
         assert.equal(updates[2].path, '/ws/rs/eform/42/json');
         assert.equal(updates[2].pdfPages, undefined);
         for (const attempt of updates) {
@@ -806,12 +1051,14 @@ async function run() {
         assert.equal(updates[2].baseFormName, 'Edited name');
         assert.equal(
             updates[2].baseFingerprint,
-            await page.evaluate((html) => eformFingerprint(html), updates[1].formHtml)
+            editorHelpers.eformFingerprint(updates[1].formHtml)
         );
         await page.reload();
         await checkReviewCases(page);
         await checkSubmittedBirthDates(page, saved.formHtml);
-        await checkTemplateOptions(page);
+        await checkTemplateOptions(page, (html) => {
+            fixtureTemplateHtml = html;
+        });
         await checkStalledOcr(page);
         assert.deepEqual(errors, []);
         assert.deepEqual(external, []);

@@ -27,8 +27,8 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * <p>The order is the contract: HTTP method (405), session, {@code _appointment r}, the view's
  * parameters (400), then the view's own security object ({@code _day r} or {@code _month r}). A
- * failed privilege check throws {@link SecurityException}, which the scheduling package maps to its
- * 403 page; a 405 or 400 is written to the response and the caller returns {@code NONE}.</p>
+ * failed privilege check throws {@link SecurityException}, which ends in the 403 page; a 405 or 400
+ * is written to the response and the caller shows no page.</p>
  *
  * <p>The events endpoint takes exact ISO dates ({@code start} inclusive, {@code end} exclusive) and
  * refuses a range wider than the view allows, so one request can never read a year of

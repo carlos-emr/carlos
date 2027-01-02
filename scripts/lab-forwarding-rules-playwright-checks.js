@@ -10,7 +10,7 @@
  * then the lab from the Inbox list ▸ Label (lab/CA/ALL/createLabLabel) ▸ Unlink
  * (lab/CA/ALL/UnlinkDemographic); then Forwarding Rules ▸ Remove. Last, as the test login:
  * Schedule ▸ Administration ▸ Labs/Inbox ▸ Lab Forwarding Rules (admin/labForwardingRules panel
- * posting admin/ForwardingRules) ▸ choose the throwaway in the provider list.
+ * posting admin/ForwardingRulesUpdate) ▸ choose the throwaway in the provider list.
  * Asserts: the incomingLabRules row (status, archive), the providerLabRouting rows the upload
  * gives the source AND the forward target, hl7TextInfo.label, the unlink's patientLabRouting
  * reset and the audit comment on each routing row, the rule's archive on Remove, and that the
@@ -139,7 +139,7 @@ function archivesNamed(fileName) {
 }
 
 /**
- * The Label button's fetch() never reads the action's empty 200 reply, and Chromium cancels the
+ * The Label button's fetch() never reads the empty reply, and Chromium cancels the
  * unread body (CDP loadingFailed canceled=true, net::ERR_ABORTED) after the page already handled
  * the response. Consume exactly that one entry, only once the database proved the save; any other
  * failure stays strict.
@@ -296,7 +296,7 @@ async function workflow(s) {
     await settle(inbox, 60000);
     const row = inbox.locator(`tr[data-lab-type="HL7"][data-segment-id="${labNo}"]`);
     await row.first().waitFor({ state: 'visible', timeout: TIMEOUT });
-    report = await ui.clickOpensPopup(inbox, row.locator('a[onclick*="reportWindow"]').first(),
+    report = await ui.clickOpensPopup(inbox, row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(),
       { context: other, recorder, label: 'fwd-lab-display', timeout: TIMEOUT });
     const label = `FAKE ${stamp}`;
     await report.locator(`#acklabel_${labNo}`).fill(label);
@@ -306,7 +306,7 @@ async function workflow(s) {
         && new URL(r.url()).pathname.endsWith('/lab/CA/ALL/createLabLabel'), { timeout: TIMEOUT }),
       report.locator(`#createLabel_${labNo}`).click(),
     ]);
-    h.assert(response.status() === 200, `createLabLabel answered HTTP ${response.status()}`);
+    h.assert(response.ok(), `createLabLabel answered HTTP ${response.status()}`);
     await expectValue(sql, `SELECT label FROM hl7TextInfo WHERE lab_no=${labNo}`, label,
       'hl7TextInfo.label does not hold the typed label');
     await report.waitForFunction(({ id, text }) => document.querySelector(`#labelspan_${id} i`)?.textContent.trim() === text,
@@ -343,7 +343,7 @@ async function workflow(s) {
 
   await s.step('Forwarding Rules ▸ Remove archives the rule for the target', async () => {
     const rules = await openForwardingRules(inbox, recorder);
-    const remove = rules.locator('ul li').filter({ hasText: marker }).getByRole('link', { name: 'Remove' });
+    const remove = rules.locator('ul li').filter({ hasText: marker }).locator('button:has-text("Remove"), a:has-text("Remove")');
     await confirmAndReload(rules, remove, 'Remove forward target');
     // Remove's link is href="#" and submits the form from its handler, so the hash change can
     // be observed before the POST's reply replaces the page: wait for the reply's content.

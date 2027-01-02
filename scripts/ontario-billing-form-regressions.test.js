@@ -6,10 +6,13 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const base = path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/billing/CA/ON');
+const jsBase = path.join(__dirname, '../src/main/webapp/js/billing/CA/ON');
 const form = fs.readFileSync(path.join(base, 'billingON.jsp'), 'utf8');
+const formJs = fs.readFileSync(path.join(jsBase, 'billingON.js'), 'utf8');
 const review = fs.readFileSync(path.join(base, 'billingONReview.jsp'), 'utf8');
+const reviewJs = fs.readFileSync(path.join(jsBase, 'billingONReview.js'), 'utf8');
 
-// Execute the actual JSP functions; replace localized text with inert test labels.
+// Execute the actual externalized JS functions; replace localized text with inert test labels.
 function functionSource(source, name) {
   const start = source.indexOf(`function ${name}(`);
   assert.ok(start >= 0, `Missing function ${name}`);
@@ -28,7 +31,7 @@ function load(source, names, context) {
 
 test('service percent validates live named inputs, including previously empty boxes', () => {
   const fields = [{ value: '' }, { value: '' }];
-  const context = load(form, ['checkServicePercent'], {
+  const context = load(formJs, ['checkServicePercent'], {
     jQuery(selector) {
       // The rendered inputs have names and no serviceAt IDs.
       assert.equal(selector, "input[name^='serviceAt']");
@@ -48,7 +51,8 @@ test('service percent validates live named inputs, including previously empty bo
 test('visit changes preserve hospital and nursing-home admission dates independent of option order', () => {
   const admission = { value: '2026-01-15' };
   const visit = { value: '02| Hospital' };
-  const context = load(form.replaceAll('${carlos:forJavaScript(formModel.multisite.rmaEnabled)}', 'false'), ['updateDate'], {
+  const context = load(formJs, ['updateDate'], {
+    config: { rmaEnabled: false },
     document: { forms: [{ xml_visittype: visit }], getElementById: () => admission },
   });
   for (const value of ['02| Hospital', '04| Nursing home']) {
@@ -64,7 +68,8 @@ test('visit changes preserve hospital and nursing-home admission dates independe
 test('RMA clinic numbers never retain a hospital or nursing-home admission date', () => {
   const admission = { value: '' };
   const clinic = { value: '' };
-  const context = load(form.replaceAll('${carlos:forJavaScript(formModel.multisite.rmaEnabled)}', 'true'), ['updateDate'], {
+  const context = load(formJs, ['updateDate'], {
+    config: { rmaEnabled: true },
     document: { forms: [{ xml_visittype: clinic }], getElementById: () => admission },
   });
   for (const value of ['02| Clinic A', '04| Clinic B', '01| Clinic C']) {
@@ -76,10 +81,10 @@ test('RMA clinic numbers never retain a hospital or nursing-home admission date'
 });
 
 test('invalid reviews load and allow Back to Edit without a total field', () => {
-  const context = load(review, ['showtotal', 'checkTotal'], {
+  const context = load(reviewJs, ['showTotal', 'checkTotal'], {
     bClick: false, document: { getElementById: () => null }, alert: () => assert.fail('Unexpected alert'),
   });
-  assert.doesNotThrow(() => context.showtotal());
+  assert.doesNotThrow(() => context.showTotal());
   assert.equal(context.checkTotal(), true);
   context.bClick = true;
   assert.equal(context.checkTotal(), false, 'Missing totals must not authorize Save');
@@ -87,7 +92,7 @@ test('invalid reviews load and allow Back to Edit without a total field', () => 
 
 test('OHIP line edits preserve cents without private-payer total fields', () => {
   const fields = { total: { value: '0.00' } };
-  const context = load(review, ['updateElement', 'calculateTotal', 'onTotalChanged'], {
+  const context = load(reviewJs, ['updateElement', 'calculateTotal', 'onTotalChanged'], {
     document: {
       getElementById: id => fields[id] || null,
       querySelectorAll: () => [{ value: '12.34' }, { value: '1.25' }],
@@ -103,7 +108,7 @@ test('OHIP line edits preserve cents without private-payer total fields', () => 
 
 test('private totals remain synchronized when their fields are present', () => {
   const fields = { total: { value: '0.00' }, gstBilledTotal: { value: '' }, stotal: { value: '' } };
-  const context = load(review, ['updateElement', 'calculateTotal'], {
+  const context = load(reviewJs, ['updateElement', 'calculateTotal'], {
     document: { getElementById: id => fields[id], querySelectorAll: () => [{ value: '12.34' }] },
   });
   context.calculateTotal();
@@ -111,7 +116,7 @@ test('private totals remain synchronized when their fields are present', () => {
 });
 
 test('percentage premium subtotal rounds half-cents up like the server', () => {
-  const context = load(review, ['percentSubtotal'], {});
+  const context = load(reviewJs, ['percentSubtotal'], {});
   const cases = [
     [['1.0050'], '1.01'], [['0.5025', '0.5025'], '1.01'], [['0.5750'], '0.58'], [['2.1350'], '2.14'],
     [['1.0049'], '1.00'], [['1.0051'], '1.01'], [['12'], '12.00'], [['-1.0050'], '-1.01'], [['abc'], null],
@@ -123,10 +128,10 @@ test('percentage premium subtotal rounds half-cents up like the server', () => {
 });
 
 test('percentage subtotal inputs are found by the total', () => {
-  assert.ok(review.includes('id="percCodeSubtotal_${prow.rowIndex}" name="percCodeSubtotal_${prow.rowIndex}"'));
-  assert.match(review, /id="percCodeSubtotal_\$\{prow\.rowIndex\}"[^>]*onBlur="calculateTotal\(\);"/);
+  assert.ok(review.includes('id="percCodeSubtotal_${carlos:forHtmlAttribute(prow.rowIndex)}" name="percCodeSubtotal_${carlos:forHtmlAttribute(prow.rowIndex)}"'));
+  assert.match(review, /id="percCodeSubtotal_\$\{carlos:forHtmlAttribute\(prow\.rowIndex\)\}"[^>]*data-on-blur="billing\.review\.calculateTotal"/);
   const fields = { total: { value: '0.00' }, gstBilledTotal: { value: '' }, stotal: { value: '' } };
-  const context = load(review, ['updateElement', 'calculateTotal'], {
+  const context = load(reviewJs, ['updateElement', 'calculateTotal'], {
     document: {
       getElementById: id => fields[id],
       querySelectorAll: selector => {
@@ -140,29 +145,15 @@ test('percentage subtotal inputs are found by the total', () => {
 });
 
 test('premium checkboxes total through calculateTotal', () => {
-  const start = review.indexOf('function onCheckMaster');
-  const end = review.indexOf('var ntotal', start);
-  assert.ok(start >= 0 && end > start);
-  const body = review.slice(start, end);
+  const body = functionSource(reviewJs, 'onCheckMaster');
   assert.ok(body.includes('percentSubtotal('));
   assert.ok(body.includes('calculateTotal();'));
   assert.ok(!body.includes('Math.round'));
+  assert.ok(review.includes('data-perc-handlers="${carlos:forJsonAttribute(reviewModel.percJsHandlers)}"'));
 });
 
-// Renders the JSP's onCheckMaster for the given handlers (the c:forEach over percJsHandlers) and
-// runs it against fake form controls named as the page names them.
+// Runs billingONReview.js's onCheckMaster for the given handlers against fake form controls.
 function premiumHandlerHarness(handlers, boxes, extraSubtotals = []) {
-  const start = review.indexOf('function onCheckMaster() {');
-  const end = review.indexOf('var ntotal', start);
-  assert.ok(start >= 0 && end > start);
-  const template = review.slice(start, end);
-  const loop = /<c:forEach var="ph" items="\$\{reviewModel\.percJsHandlers\}">([\s\S]*?)<\/c:forEach>/.exec(template);
-  assert.ok(loop, 'percJsHandlers loop not found');
-  const rendered = handlers.map(h => loop[1]
-    .replaceAll('${ph.iCheckNo}', String(h.n))
-    .replaceAll('${carlos:forJavaScript(ph.min)}', h.min)
-    .replaceAll('${carlos:forJavaScript(ph.max)}', h.max)).join('\n');
-  const fn = template.replace(loop[0], rendered).trim().replace(/\}\s*$/, '}');
   const form = { total: { value: '0.00' } };
   const subtotals = [];
   for (const h of handlers) {
@@ -171,14 +162,14 @@ function premiumHandlerHarness(handlers, boxes, extraSubtotals = []) {
     subtotals.push(form['percCodeSubtotal_' + h.n]);
   }
   const context = {
+    config: { percJsHandlers: handlers.map(h => ({ iCheckNo: h.n, min: h.min, max: h.max })) },
     document: {
-      forms: [form],
+      forms: { titlesearch: { elements: form } },
       getElementById: id => (id === 'total' ? form.total : null),
       querySelectorAll: () => subtotals.concat(extraSubtotals),
     },
   };
-  load(review, ['percentSubtotal', 'updateElement', 'calculateTotal'], context);
-  vm.runInContext(fn, context);
+  load(reviewJs, ['percentSubtotal', 'updateElement', 'calculateTotal', 'onCheckMaster'], context);
   return { context, form };
 }
 
@@ -222,14 +213,14 @@ test('premium checkbox handler sums only checked boxes and totals through the pa
 
 // ---- Task 8: bill entry checks, SLI echo, grid click, favourites header ----
 function dateChecks(fields, alerts) {
-  const formNoCif = form.replace(/<\/?c:if[^>]*>/g, '');
   const f = {
     xml_provider: { value: '999998' },
     xml_visittype: { options: [{ selected: false }, { selected: false }, { selected: false }] },
     xml_vdate: { value: '' }, service_date: { value: '' }, referralCode: { value: '' },
   };
   for (const [name, value] of Object.entries(fields)) f[name].value = value;
-  return load(formNoCif, ['checkAllDates', 'checkServiceDate', 'isInteger'], {
+  return load(formJs, ['checkAllDates', 'checkServiceDate', 'isInteger'], {
+    config: { rmaEnabled: false },
     document: { forms: [f] }, alert: message => alerts.push(message),
   });
 }
@@ -261,8 +252,8 @@ test('an unselected provider and a missing admission date are still refused with
   assert.deepEqual(alerts, ['Need an admission date.']);
 });
 
-// ---- Hospital billing page 1 (billingShortcutPg1.jsp): the checks Next runs before it posts ----
-const hospitalPage1 = fs.readFileSync(path.join(base, 'billingShortcutPg1.jsp'), 'utf8').replace(/<\/?c:if[^>]*>/g, '');
+// ---- Hospital billing page 1 (billingShortcutPg1.js): the checks Next runs before it posts ----
+const hospitalPage1 = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/billing/CA/ON/billingShortcutPg1.js'), 'utf8');
 function hospitalChecks(fields, alerts) {
   const f = {
     billDate: { value: '2026-01-15\n' }, xml_vdate: { value: '2026-01-10' },
@@ -325,8 +316,9 @@ test('service grid checkboxes keep their posted keys and use the guarded native 
   const blocks = form.match(/<input[^>]*name="xml_\$\{carlos:forHtmlAttribute\(entry\.serviceCode\)\}"[\s\S]*?\/>/g) || [];
   assert.equal(blocks.length, 3);
   for (const block of blocks) {
-    assert.equal((block.match(/\bonclick\s*=/gi) || []).length, 1);
-    assert.ok(block.includes('onclick="return activateGridCheckbox(event, this);"'));
+    assert.equal((block.match(/\bonclick\s*=/gi) || []).length, 0);
+    assert.equal((block.match(/\bdata-on-click\s*=/gi) || []).length, 1);
+    assert.ok(block.includes('data-on-click="billing.on.gridCheckbox"'));
     assert.match(block, /aria-label="\$\{carlos:forHtmlAttribute\(entry\.serviceCode\)\}"/);
   }
 });
@@ -338,10 +330,10 @@ test('every service grid uses native non-submit buttons for its code and descrip
   assert.equal(descriptions.length, 3);
   for (const button of [...codes, ...descriptions]) {
     assert.doesNotMatch(button, /\bid\s*=/i);
-    assert.ok(button.includes('onclick="activateGridButton(event, this);"'));
+    assert.ok(button.includes('data-on-click="billing.on.gridButton"'));
   }
   for (const button of codes) {
-    assert.ok(button.includes('not formModel.visit.singleClickEnabled}">ondblclick="doubleClickGridCode(event, this);"'));
+    assert.ok(button.includes('not formModel.visit.singleClickEnabled}">data-on-dblclick="billing.on.gridCodeDblClick"'));
     assert.match(button, /data-service-code="\$\{carlos:forHtmlAttribute\(entry\.serviceCode\)\}"/);
   }
 });
@@ -351,7 +343,7 @@ test('a repeated native checkbox click is cancelled before changing the grid cou
   const grid = { dataset: { singleClick: 'true' }, elements: fields };
   const box = { form: grid, name: 'xml_A007A', checked: true };
   const updates = [];
-  const context = load(form, ['activateGridCheckbox', 'addGridServiceCode', 'isRepeatedGridClick'], {
+  const context = load(formJs, ['activateGridCheckbox', 'addGridServiceCode', 'isRepeatedGridClick'], {
     refreshServicesChecked: item => updates.push(item.checked),
   });
   context.activateGridCheckbox({ detail: 1 }, box);
@@ -388,7 +380,7 @@ test('Super Codes restore saved diagnoses independently of the twelve service ro
   services.forEach((_, i) => {
     for (const column of columns) elements[column + i] = { value: '' };
   });
-  const { changeCut } = load(form, ['changeCut'], {});
+  const { changeCut } = load(formJs, ['changeCut'], {});
   const cases = [
     { saved: ['401', '250', '493'], expected: ['401', '250', '493'] },
     { saved: ['401'], expected: ['401', '', ''] },
@@ -405,5 +397,30 @@ test('Super Codes restore saved diagnoses independently of the twelve service ro
         assert.deepEqual(columns.map(column => elements[column + i].value), rows[i] || ['', '', '']);
       }
     }
+  }
+});
+
+test('the box above the changed fees ticks all of them, also when there is only one', () => {
+  const uploadJs = fs.readFileSync(path.join(jsBase, 'scheduleOfBenefitsUpload.js'), 'utf8');
+  const start = uploadJs.indexOf('function checkAll(');
+  const end = uploadJs.indexOf('carlosPage.on(', start);
+  assert.ok(start >= 0 && end > start, 'Missing function checkAll in scheduleOfBenefitsUpload.js');
+  const checkAllSource = uploadJs.slice(start, end);
+  for (const count of [0, 1, 3]) {
+    const boxes = Array.from({ length: count }, () => ({ name: 'change', checked: false }));
+    // A form gives a single field of a name itself, and several of them as a list.
+    const list = {
+      checkA: { checked: true },
+      ...(count > 0 && { change: count === 1 ? boxes[0] : boxes }),
+      querySelectorAll: selector => (selector === 'input[name="change"]' ? boxes : []),
+    };
+    const context = vm.createContext({ document: { getElementById: id => (id === 'sbForm' ? list : null) } });
+    vm.runInContext(checkAllSource, context);
+
+    context.checkAll('sbForm');
+    assert.deepEqual(boxes.map(box => box.checked), Array(count).fill(true));
+    list.checkA.checked = false;
+    context.checkAll('sbForm');
+    assert.deepEqual(boxes.map(box => box.checked), Array(count).fill(false));
   }
 });

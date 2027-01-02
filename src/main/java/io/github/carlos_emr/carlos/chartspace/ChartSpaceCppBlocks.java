@@ -28,7 +28,7 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * The ChartSpace history boxes (#4349), one {@link CppNoteBlockLoader} bean per CPP issue. Each
- * checks its issue as the legacy box does ({@code CaseManagementView2Action.canReadIssueCode}), which
+ * checks its issue as the legacy box does ({@code ChartIssueAccess.canReadIssueCode}), which
  * adds the section's {@code _newCasemgmt.*} read for Medical History, Family History, Other Meds and
  * Risk Factors. The block ids are stored in layouts, so they must never change once released.
  *
@@ -48,6 +48,12 @@ public class ChartSpaceCppBlocks {
     private static CppNoteBlockLoader box(String blockId, String issueCode, SecurityInfoManager security,
                                           CaseManagementManager notes) {
         return new CppNoteBlockLoader(blockId, issueCode, notes, ChartSpaceRoleChecks.legacy(security));
+    }
+
+    /** The role checks of the legacy eChart, which the chart's other boxes share. */
+    @Bean
+    public ChartSpaceRoleChecks chartSpaceRoleChecks(SecurityInfoManager security) {
+        return ChartSpaceRoleChecks.legacy(security);
     }
 
     @Bean

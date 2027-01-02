@@ -29,68 +29,27 @@
 
 --%>
 
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%@ page import="java.util.List" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.MyGroupDao" %>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.on.dto.UniqueServiceTypeRow" %>
-
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%
-    MyGroupDao myGroupDao = (MyGroupDao) SpringUtils.getBean(MyGroupDao.class);
-    CtlBillingServiceDao ctlBillingServiceDao = (CtlBillingServiceDao) SpringUtils.getBean(CtlBillingServiceDao.class);
-    String currentForm = "";
-%>
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<c:set var="root" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="<%= request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-        <script type="text/javascript">
-            function changeBillingForm() {
-                document.getElementById('method').value = "setDefaultBillingForm";
-                document.getElementById('groupPreference').submit();
-            }
-
-            function savePreference() {
-                document.getElementById('method').value = "save";
-                document.getElementById('groupPreference').submit();
-            }
-        </script>
+    <link rel="icon" href="${root}/images/favicon.ico"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
         <title><fmt:message key="admin.grouppref.title"/></title>
     </head>
 
 
     <body topmargin="0" leftmargin="0" rightmargin="0">
 
-    <form id="groupPreference" method="post" action="${pageContext.request.contextPath}/admin/GroupPreference">
-
-        <input type="hidden" id="method" name="method"/>
-
-        <%if (request.getAttribute("saved") != null) { %>
+        <c:if test="${saved}">
         <span style="color:red"><fmt:message key="admin.grouppref.msgSaved"/></span>
-        <% } %>
+        </c:if>
         <!--Header-->
         <table border=0 cellspacing=0 cellpadding=0 width="100%">
             <tr bgcolor="#486ebd">
@@ -113,47 +72,31 @@
                             <tr BGCOLOR="#CCFFFF">
                                 <td ALIGN="center" style="font-weight:bold; font-family:sans-serif"><fmt:message key="admin.grouppref.selectBillingForm"/></td>
                                 <td ALIGN="center">
-                                    <select id="chosenForm" name="chosenForm" onChange="changeBillingForm()">
+                                    <form action="${root}/admin/GroupPreference" method="get">
+                                    <select id="chosenForm" name="chosenForm" data-on-change="submit-form"
+                                            aria-label="<fmt:message key='admin.grouppref.selectBillingForm'/>">
                                         <option value=""></option>
-                                        <%
-                                            List<UniqueServiceTypeRow> forms = ctlBillingServiceDao.getUniqueServiceTypes();
-                                            for (UniqueServiceTypeRow form : forms) {
-                                                String serviceType = form.serviceType();
-                                                String serviceTypeName = form.serviceTypeName();
-                                                String selected = "";
-                                                if (serviceType.equals(request.getParameter("chosenForm"))) {
-                                                    currentForm = serviceType;
-                                                    selected = " selected=\"selected\" ";
-                                                }
-                                        %>
-                                        <option value="<carlos:encode value='<%= serviceType %>' context='htmlAttribute'/>" <%=selected%>><carlos:encode value="<%= serviceTypeName %>" context="html"/>
-                                        </option>
-                                        <% } %>
+                                        <c:forEach items="${forms}" var="form">
+                                        <option value="${carlos:forHtmlAttribute(form.serviceType)}" ${form.serviceType eq chosenForm ? 'selected' : ''}><carlos:encode value="${form.serviceTypeName}"/></option>
+                                        </c:forEach>
                                     </select>
+                                    </form>
                                 </td>
                             </tr>
 
-                            <%
-                                List<String> groups = myGroupDao.getGroups();
-
-                                int i = 0;
-                                for (String group : groups) {
-
-                                    String selected = "";
-                                    String defaultBillForm = myGroupDao.getDefaultBillingForm(group);
-                                    if (defaultBillForm != null && defaultBillForm.equals(currentForm)) {
-                                        selected = " checked=\"checked\" ";
-                                    }
-
-                                    i++;
-                            %>
-                            <tr BGCOLOR="<%=i%2==0?"ivory":"white"%>">
-                                <td>&nbsp; <carlos:encode value="<%= group %>" context="html"/>
+                            <c:forEach items="${groups}" var="group" varStatus="row">
+                            <tr BGCOLOR="${row.count % 2 == 0 ? 'ivory' : 'white'}">
+                                <td>&nbsp; <carlos:encode value="${group.name}"/>
                                 </td>
                                 <td ALIGN="center">
-                                    <input type="checkbox" name="data" <%=selected%> value="<carlos:encode value='<%= group %>' context='htmlAttribute'/>">
+                                    <input type="checkbox" name="data" form="groupPreference" value="${carlos:forHtmlAttribute(group.name)}"
+                                           aria-label="${carlos:forHtmlAttribute(group.name)}" ${group.usesForm ? 'checked' : ''}>
+                                    <c:if test="${group.usesForm}">
+                                    <input type="hidden" name="assigned" form="groupPreference" value="${carlos:forHtmlAttribute(group.name)}">
+                                    </c:if>
+                                </td>
                             </tr>
-                            <% } %>
+                            </c:forEach>
                         </table>
                     </td>
                 </tr>
@@ -163,14 +106,13 @@
         <table width="100%" BGCOLOR="#486ebd">
             <tr>
                 <td align="center">
-                    <input type="button" name="Submit" value="<fmt:message key='admin.adminnewgroup.btnSubmit'/>"
-                           onClick="savePreference()"/>
-
+                    <form id="groupPreference" method="post" action="${root}/admin/GroupPreferenceSave">
+                        <input type="hidden" name="chosenForm" value="${carlos:forHtmlAttribute(chosenForm)}">
+                        <input type="submit" name="Submit" value="<fmt:message key='admin.adminnewgroup.btnSubmit'/>" ${empty chosenForm ? 'disabled' : ''}>
+                    </form>
                 </td>
             </tr>
         </table>
-
-    </form>
 
     <br>
 

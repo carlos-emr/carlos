@@ -55,6 +55,13 @@ public final class BillingOnConstants {
     public static final int FIELD_SERVICE_NUM = 12;
     public static final int FIELD_MAX_SERVICE_NUM = 20;
 
+    /**
+     * Most invoices one list print renders (#7154 F6). Each one is rendered, staged in
+     * {@code INVOICE_DIR} and merged in memory, so an unbounded selection could tie the server up
+     * with thousands; a larger selection is refused before anything is written.
+     */
+    public static final int MAX_INVOICES_PER_LIST_PRINT = 100;
+
     public static final String BATCHHEADER_TRANSACTIONIDENTIFIER = "HE";
     public static final String BATCHHEADER_REORDIDENTIFICATION = "B";
     public static final String BATCHHEADER_SPECID = "V03";

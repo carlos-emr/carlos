@@ -28,42 +28,26 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<html>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <title>close</title>
-    <script LANGUAGE="JavaScript">
-        function closeWin() {
-            // A prevention can also be edited in a standalone tab, or its
-            // parent window may have been closed before the save completed.
-            if (!self.opener || self.opener.closed) return;
-            if (typeof self.opener.refreshInfo === 'function') {
-                self.opener.refreshInfo();
-                self.setTimeout(closeThisWindow, 5000);
-            } else if (self.opener.reloadWindows && self.opener.reloadWindows[self.name]) {
-                // Opened from a tracked eChart Preventions row or heading. Reloading the
-                // eChart would discard an unsaved encounter note; its reloadWindows poller notices
-                // this popup closing and refreshes only the Preventions box.
-                self.close();
-            } else {
-                self.opener.location.reload();
-                self.close();
-            }
-        }
-
-        function closeThisWindow() {
-            self.close();
-        }
-    </script>
-
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/prevention/close.js" defer="defer"/>
 </head>
-<body onload="closeWin();">
-<%@ include file="flowsheetCompletion.jspf" %>
-Click to
-<a href="javascript: function myFunction() {return false; }"
-   onclick="window.close();">Close</a>
-window
+<body>
+<div data-start="prevention.close">
+    <%@ include file="flowsheetCompletion.jspf" %>
+    Click to
+    <button type="button" class="link-button" data-on-click="close-window">Close</button>
+    window
+</div>
 </body>
 </html>

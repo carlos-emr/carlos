@@ -204,7 +204,7 @@ async function workflow(s) {
   });
 
   // ---- The refresh path (#5335): the dashboard asks the launcher for a metric-set refresh, the launcher posts it
-  // to the Struts route, and the application publishes the provider's indicator to the configured send URL.
+  // to its route, and the application publishes the provider's indicator to the configured send URL.
   const metricName = `${s.marker} Shared`;
   // The extra name is unknown (skipped, not an error) and chosen so its Base64 contains "+" and non-ASCII text,
   // which a raw string body or Latin-1 btoa() would corrupt or throw on (the request would answer 400).
@@ -252,7 +252,7 @@ async function workflow(s) {
       'The launcher never sent CONNECT to the dashboard window');
   });
 
-  await s.step('a refresh posts to the Struts route and publishes the owned metric set to the send URL', async () => {
+  await s.step('a refresh posts to its route and publishes the owned metric set to the send URL', async () => {
     const before = listener.received.length;
     await outcomesWindow.evaluate(({ message, origin }) => window.opener.postMessage(message, origin),
       { message: submitQuery('first'), origin: launcherOrigin });

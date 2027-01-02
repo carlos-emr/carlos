@@ -28,234 +28,57 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%
-    String user_no = (String) session.getAttribute("user");
-%>
-<%@ page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Billingreferral" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.BillingreferralDao" %>
-
+<%@ page contentType="text/html; charset=UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%
-    BillingreferralDao billingReferralDao = (BillingreferralDao) SpringUtils.getBean(BillingreferralDao.class);
-%>
-
-<% String search = "", search2 = "";
-    search = request.getParameter("search");
-    if (search == null || search.compareTo("") == 0) {
-        search = "search_referral_code";
-    }
-
-
-    String codeName = "", codeName1 = "", codeName2 = "";
-    String xcodeName = "", xcodeName1 = "", xcodeName2 = "";
-    codeName = request.getParameter("name");
-    codeName1 = request.getParameter("name1");
-    codeName2 = request.getParameter("name2");
-    xcodeName = request.getParameter("name");
-    xcodeName1 = request.getParameter("name1");
-    xcodeName2 = request.getParameter("name2");
-
-    String formName = request.getParameter("formName");
-    String formElement = request.getParameter("formElement");
-    if (formName == null || formElement == null) {
-        formName = "";
-        formElement = "";
-    }
-    if (!formName.matches("[a-zA-Z_][a-zA-Z0-9_]*") && !formName.isEmpty()) {
-        formName = "";
-    }
-    if (!formElement.matches("[a-zA-Z_][a-zA-Z0-9_]*") && !formElement.isEmpty()) {
-        formElement = "";
-    }
-
-    String desc = "", desc1 = "", desc2 = "";
-    String fdesc = "", fdesc1 = "", fdesc2 = "";
-
-
-    if (codeName == null || codeName.compareTo("") == 0) {
-        codeName = " ";
-        desc = " ";
-    } else {
-        codeName = codeName + "%";
-        if (codeName.indexOf(",") != -1) {
-            desc = codeName.substring(0, codeName.indexOf(",")) + "%";
-            fdesc = codeName.substring(codeName.indexOf(",") + 1, codeName.length() - 1).trim() + "%";
-        } else {
-            desc = codeName + "%";
-            fdesc = "%";
-
-        }
-    }
-    if (codeName1 == null || codeName1.compareTo("") == 0) {
-        codeName1 = " ";
-        desc1 = " ";
-    } else {
-        codeName1 = codeName1 + "%";
-        if (codeName1.indexOf(",") != -1) {
-            desc1 = codeName1.substring(0, codeName1.indexOf(",")) + "%";
-            fdesc1 = codeName1.substring(codeName1.indexOf(",") + 1, codeName1.length() - 1).trim() + "%";
-        } else {
-            desc1 = codeName1 + "%";
-            fdesc1 = "%";
-        }
-
-    }
-    if (codeName2 == null || codeName2.compareTo("") == 0) {
-        codeName2 = " ";
-        desc2 = " ";
-    } else {
-        codeName2 = codeName2 + "%";
-
-
-        if (codeName2.indexOf(",") != -1) {
-            desc2 = codeName2.substring(0, codeName2.indexOf(",")) + "%";
-            fdesc2 = codeName2.substring(codeName2.indexOf(",") + 1);
-        } else {
-            desc2 = codeName2 + "%";
-            fdesc2 = "%";
-        }
-    }
-
-    String[] param = new String[9];
-    param[0] = codeName;
-    param[1] = codeName1;
-    param[2] = codeName2;
-    param[3] = desc;
-    param[4] = fdesc;
-    param[5] = desc1;
-    param[6] = fdesc1;
-    param[7] = desc2;
-    param[8] = fdesc2;
-
-%>
-<html>
+<c:set var="context" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-    <title>Diagnostic Code Search</title>
-    <script LANGUAGE="JavaScript">
-
-        function CodeAttach(File0) {
-            self.close();
-            self.opener.document["<carlos:encode value='<%= StringUtils.noNull(formName) %>' context="javaScriptBlock"/>"]["<carlos:encode value='<%= StringUtils.noNull(formElement) %>' context="javaScriptBlock"/>"].value = File0;
-        }
-
-    </script>
-
+    <link rel="icon" href="${context}/images/favicon.ico"/>
+    <title>Referral Doctor Search</title>
+    <carlos:stylesheet href="/css/billing/CA/BC/billingCodeSearch.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
 </head>
-
-<body bgcolor="#FFFFFF" text="#000000" topmargin="0" leftmargin="0"
-      rightmargin="0">
+<body bgcolor="#FFFFFF" text="#000000">
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
-    <tr bgcolor="#486ebd">
-        <th align=CENTER NOWRAP bgcolor="#CCCCFF"><font face="Helvetica"
-                                                        color="#000000">Referral Doctor</font><font
-                face="Arial, Helvetica, sans-serif" color="#FF0000">(Maximum 3
-            selections)</font></th>
+    <tr>
+        <th align="center" nowrap bgcolor="#CCCCFF"><span class="search-title">Referral Doctor</span>
+            <span class="selection-limit">(Maximum 3 selections)</span></th>
     </tr>
 </table>
-<form name="servicecode" id="servicecode" method="post"
-      action="<%= request.getContextPath() %>/billing/CA/BC/ViewBillingReferCodeUpdate"><input type="hidden"
-                                                 name="formName" value="<carlos:encode value='<%= formName %>' context="htmlAttribute"/>"/> <input type="hidden"
-                                                                                                name="formElement"
-                                                                                                value="<carlos:encode value='<%= formElement %>' context="htmlAttribute"/>"/>
+<form method="post" action="${context}/billing/CA/BC/BillingReferCodeConfirm">
+    <input type="hidden" name="formName" value="${carlos:forHtmlAttribute(billingCodeSearchForm.formName)}">
+    <input type="hidden" name="formElement" value="${carlos:forHtmlAttribute(billingCodeSearchForm.formElement)}">
     <table width="600" border="1">
         <tr bgcolor="#CCCCFF">
-            <td width="12%"><b><font face="Arial, Helvetica, sans-serif"
-                                     size="2">Code</font></b></td>
-            <td width="22%"><b><font face="Arial, Helvetica, sans-serif"
-                                     size="2">Name</font></b></td>
-            <td width="22%"><b><font face="Arial, Helvetica, sans-serif"
-                                     size="2">Specialty</font></b></td>
-            <td width="22%"><b><font face="Arial, Helvetica, sans-serif"
-                                     size="2">City</font></b></td>
-            <td width="22%"><b><font face="Arial, Helvetica, sans-serif"
-                                     size="2">Phone</font></b></td>
+            <td width="12%"><b>Code</b></td>
+            <td width="22%"><b>Name</b></td>
+            <td width="22%"><b>Specialty</b></td>
+            <td width="22%"><b>City</b></td>
+            <td width="22%"><b>Phone</b></td>
         </tr>
-
-        <%
-            String color = "";
-            int Count = 0;
-            int intCount = 0;
-            String numCode = "";
-            String textCode = "";
-            String searchType = "";
-// Retrieving Provider
-
-            String Dcode = "", DcodeDesc = "", DcodeCity = "", DcodeSpecialty = "", DcodePhone = "";
-
-            List<Billingreferral> billingReferrals = billingReferralDao.searchReferralCode(param[0], param[1], param[2], param[3], param[4], param[5], param[6], param[7], param[8]);
-            for (Billingreferral billingReferral : billingReferrals) {
-
-
-                intCount = intCount + 1;
-                Dcode = billingReferral.getReferralNo();
-                DcodeDesc = billingReferral.getLastName() + "," + billingReferral.getFirstName();
-                DcodeCity = billingReferral.getCity();
-                DcodeSpecialty = billingReferral.getSpecialty();
-                DcodePhone = billingReferral.getPhone();
-                if (Count == 0) {
-                    Count = 1;
-                    color = "#FFFFFF";
-                } else {
-                    Count = 0;
-                    color = "#EEEEFF";
-                }
-        %>
-
-        <tr bgcolor="<%=color%>">
-            <td width="12%"><font face="Arial, Helvetica, sans-serif"
-                                  size="2">
-                <% if (Dcode.compareTo(xcodeName) == 0 || Dcode.compareTo(xcodeName1) == 0 || Dcode.compareTo(xcodeName2) == 0) { %><input
-                    type="checkbox" name="code_<carlos:encode value='<%= Dcode %>' context="htmlAttribute"/>" checked>
-                <%} else {%><input type="checkbox" name="code_<carlos:encode value='<%= Dcode %>' context="htmlAttribute"/>">
-                <%}%><carlos:encode value='<%= Dcode %>' context="html"/>
-            </font></td>
-            <td width="22%"><font face="Arial, Helvetica, sans-serif"
-                                  size="2"><carlos:encode value='<%= DcodeDesc %>' context="html"/>
-            </font></td>
-            <td width="22%"><font face="Arial, Helvetica, sans-serif"
-                                  size="2"><carlos:encode value='<%= DcodeSpecialty %>' context="html"/>
-            </font></td>
-            <td width="22%"><font face="Arial, Helvetica, sans-serif"
-                                  size="2"><carlos:encode value='<%= DcodeCity %>' context="html"/>
-            </font></td>
-            <td width="22%"><font face="Arial, Helvetica, sans-serif"
-                                  size="2"><carlos:encode value='<%= DcodePhone %>' context="html"/>
-            </font></td>
-        </tr>
-        <%
-            }
-        %>
-
-        <% if (intCount == 0) { %>
-        <tr bgcolor="<%=color%>">
-            <td colspan="5"><font face="Arial, Helvetica, sans-serif"
-                                  size="2"><carlos:encode value='<%= desc %>' context="html"/>No match found. <carlos:encode value='<%= fdesc %>' context="html"/>
-                <%// =i%>
-            </font></td>
-
-        </tr>
-        <% }%>
-
-        <% if (intCount == 1) { %>
-        <script LANGUAGE="JavaScript">
-            <!--
-            CodeAttach('<carlos:encode value='<%= Dcode %>' context="javaScriptBlock"/>');
-            -->
-
-        </script>
-        <% } %>
+        <c:forEach items="${doctors}" var="doctor" varStatus="row">
+            <c:set var="code" value="${doctor.referralNo}"/>
+            <tr bgcolor="${row.index % 2 == 0 ? '#FFFFFF' : '#EEEEFF'}">
+                <td><label><input type="checkbox" name="selected" value="${carlos:forHtmlAttribute(code)}"
+                        ${code == billingCodeSearchForm.name or code == billingCodeSearchForm.name1 or code == billingCodeSearchForm.name2 ? 'checked' : ''}>
+                    <carlos:encode value="${code}"/></label></td>
+                <td><carlos:encode value="${doctor.lastName}"/>,<carlos:encode value="${doctor.firstName}"/></td>
+                <td><carlos:encode value="${doctor.specialty}"/></td>
+                <td><carlos:encode value="${doctor.city}"/></td>
+                <td><carlos:encode value="${doctor.phone}"/></td>
+            </tr>
+        </c:forEach>
+        <c:if test="${empty doctors}">
+            <tr>
+                <td colspan="5">No match found.</td>
+            </tr>
+        </c:if>
     </table>
-    <input type="submit" name="update" value="Confirm"><input
-            type="button" name="cancel" value="Cancel"
-            onclick="javascript:window.close()"></form>
+    <input type="submit" value="Confirm">
+    <input type="button" value="Cancel" data-on-click="close-window">
+</form>
 </body>
 </html>

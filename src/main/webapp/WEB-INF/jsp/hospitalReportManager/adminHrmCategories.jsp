@@ -24,7 +24,7 @@
         OntarioMD HRM v4.3 category and facility/report-type subclass mapping administration.
 
     Parameters:
-        Reads only the "hrmAdminCategories" request attribute (HrmAdminCategoriesViewModel).
+        Reads the request attributes "hrmAdminCategories" (HrmAdminCategoriesViewModel) and "formSubmissionToken".
 
     Security:
         Zero scriptlets. Every dynamic value is encoded with <carlos:encode> or
@@ -33,11 +33,11 @@
     @since 2026-12-20
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <c:set var="model" value="${requestScope.hrmAdminCategories}"/>
 <!DOCTYPE html>
@@ -58,24 +58,24 @@
         </a>
     </div>
 
-    <c:if test="${not empty model.outcomeCode()}">
+    <c:if test="${not empty model.outcome()}">
         <c:choose>
-            <c:when test="${model.outcomeCode() eq 'CATEGORY_SAVED'}">
+            <c:when test="${model.outcome() eq 'CATEGORY_SAVED'}">
                 <div id="hrmCatOutcome" class="alert alert-success" role="status">
                     <fmt:message key="hrm.admin.categories.outcome.categorySaved"/>
                 </div>
             </c:when>
-            <c:when test="${model.outcomeCode() eq 'MAPPING_SAVED'}">
+            <c:when test="${model.outcome() eq 'MAPPING_SAVED'}">
                 <div id="hrmCatOutcome" class="alert alert-success" role="status">
                     <fmt:message key="hrm.admin.categories.outcome.mappingSaved"/>
                 </div>
             </c:when>
-            <c:when test="${model.outcomeCode() eq 'MAPPING_DELETED'}">
+            <c:when test="${model.outcome() eq 'MAPPING_DELETED'}">
                 <div id="hrmCatOutcome" class="alert alert-success" role="status">
                     <fmt:message key="hrm.admin.categories.outcome.mappingDeleted"/>
                 </div>
             </c:when>
-            <c:when test="${model.outcomeCode() eq 'MAPPING_NOT_FOUND'}">
+            <c:when test="${model.outcome() eq 'MAPPING_NOT_FOUND'}">
                 <div id="hrmCatOutcome" class="alert alert-warning" role="alert">
                     <fmt:message key="hrm.admin.categories.outcome.mappingNotFound"/>
                 </div>
@@ -100,6 +100,7 @@
         <div class="card-body">
             <c:if test="${model.canWrite()}">
                 <form id="hrmAddCategoryForm" method="post" action="${carlos:forHtmlAttribute(ctx)}/admin/SaveHrmCategory" class="row g-2 mb-3">
+                    <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value='${formSubmissionToken}' context='htmlAttribute'/>"/>
                     <div class="col-md-4">
                         <label class="form-label small" for="cat-name"><fmt:message key="hrm.admin.categories.label.name"/></label>
                         <input id="cat-name" name="categoryName" type="text" required="required" maxlength="255" class="form-control form-control-sm"/>

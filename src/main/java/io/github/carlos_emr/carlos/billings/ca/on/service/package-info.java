@@ -22,13 +22,13 @@
 /**
  * Service tier for the Ontario billing module.
  *
- * <p>Houses domain services that are not web gates, JSP view models, or
+ * <p>Houses domain services that are not controllers, JSP view models, or
  * dependency-free support utilities. That includes side-effect workflows,
  * read/query loaders, fixed-format parsers, and calculators:</p>
  *
  * <ul>
  *   <li>Persistence mutations (DAO writes / merges / deletes)</li>
- *   <li>Read/query loaders used by actions and assemblers</li>
+ *   <li>Read/query loaders used by controllers and assemblers</li>
  *   <li>Fixed-format report parsers and import workflows</li>
  *   <li>File I/O (OHIP claim file generation, MOH disk creation)</li>
  *   <li>Audit-trail emission ({@code BillingONProc} rows)</li>

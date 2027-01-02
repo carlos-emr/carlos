@@ -6,8 +6,8 @@
  *
  * User path: Schedule ▸ Search ▸ Master Record ▸ Edit ▸ Referral Doctor "Search #"
  * (billing/CA/ON/ViewSearchRefDoc) ▸ pick ▸ Update Record; Master Record ▸ Other
- * Contacts ▸ Manage Contacts (demographic/Contact?method=manage) ▸ [Add] personal and
- * professional rows ▸ Search: patient (demographic/DemographicSearch caisi mode),
+ * Contacts ▸ Manage Contacts (demographic/Contact) ▸ [Add] personal and
+ * professional rows ▸ Search: patient (demographic/DemographicSearchChoosePatient caisi mode),
  * external contact (ViewContactSearch), provider (ViewReceptionistFindProvider
  * custom mode), professional specialist (ViewProfessionalSpecialistSearch) ▸ Submit.
  * Asserts each picked value lands in the parent form (name AND id) and the picker
@@ -164,7 +164,7 @@ async function workflow(s) {
   };
 
   await s.step('Manage Contacts opens from the Master Record with empty personal and professional lists', async () => {
-    contacts = await s.popup(master, masterRecordLink(master, '/demographic/Contact?method=manage').first(), 'manage-contacts');
+    contacts = await s.popup(master, masterRecordLink(master, '/demographic/Contact?demographic_no=').first(), 'manage-contacts');
     await contacts.locator('form#contactForm').waitFor();
     h.assert(await contacts.locator('#contact_container > *').count() === 0
       && await contacts.locator('#procontact_container > *').count() === 0, 'Manage Contacts opened with rows for a patient that has none');
@@ -190,7 +190,7 @@ async function workflow(s) {
     const providerName = sql.rows(`SELECT last_name FROM provider WHERE provider_no=${q(s.provider)}`)[0][0];
     h.assert(await addRow('procontact') === 'procontact_1', 'The first professional row is not procontact_1');
     await contacts.locator('[name="procontact_1.type"]').selectOption('0');
-    await pickers('provider-contact-search', contacts.locator('a[onclick^="doProfessionalSearch(\'1\')"]'),
+    await pickers('provider-contact-search', contacts.locator('button[data-on-click="procontact.search"][data-row-id="1"]'),
       'body', '', `a[onclick*="selectProviderCustom('${s.provider}'"]`,
       'procontact_1', { id: s.provider, name: providerName });
   });
@@ -216,17 +216,17 @@ async function workflow(s) {
   // first; this step tries all three and names each one that fails.
   await s.step('Specialist, professional-contact and Referral Doctor pickers each hand the pick back and it saves', async () => {
     const failures = [];
-    contacts = await s.popup(master, masterRecordLink(master, '/demographic/Contact?method=manage').first(), 'manage-contacts-2');
+    contacts = await s.popup(master, masterRecordLink(master, '/demographic/Contact?demographic_no=').first(), 'manage-contacts-2');
     await contacts.locator('form#contactForm').waitFor();
     const specialistRow = await addRow('procontact');
     await contacts.locator(`[name="${specialistRow}.type"]`).selectOption('3');
     failures.push(await tryPicker('specialist-contact-search',
-      contacts.locator(`a[onclick^="doProfessionalSearch('${specialistRow.split('_')[1]}')"]`),
+      contacts.locator(`button[data-on-click="procontact.search"][data-row-id="${specialistRow.split('_')[1]}"]`),
       'form[name="titlesearch"]', marker, `[onclick*="${specialistId}"]`, specialistRow, { id: specialistId, name: referrerFirstName }));
     const proRow = await addRow('procontact');
     await contacts.locator(`[name="${proRow}.type"]`).selectOption('2');
     failures.push(await tryPicker('professional-contact-search',
-      contacts.locator(`a[onclick^="doProfessionalSearch('${proRow.split('_')[1]}')"]`),
+      contacts.locator(`button[data-on-click="procontact.search"][data-row-id="${proRow.split('_')[1]}"]`),
       'form[name="titlesearch"]', marker, `[onclick*="${proContactId}"]`, proRow, { id: proContactId, name: professionalFirstName }));
     if (!failures.some(Boolean)) {
       const closed = contacts.waitForEvent('close', { timeout: TIMEOUT }).then(() => true, () => false);

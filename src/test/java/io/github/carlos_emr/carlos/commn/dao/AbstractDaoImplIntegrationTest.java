@@ -338,7 +338,7 @@ public class AbstractDaoImplIntegrationTest extends CarlosTestBase {
         }
 
         /*
-         * Issue #4129: actions load an entity in one DAO call and delete it in another, so remove()
+         * Issue #4129: callers load an entity in one DAO call and delete it in another, so remove()
          * receives an instance read in an earlier transaction. Hibernate 7 throws
          * DetachedObjectException for a bare EntityManager.remove() on such an instance; detach()
          * reproduces that state inside this test's single transaction.

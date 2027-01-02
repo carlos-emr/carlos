@@ -101,9 +101,14 @@ class DocumentCommentPromptRegressionTest {
 
     @Test
     void shouldFillHiddenCommentField_fromTheReviewingProvidersOwnComment() throws IOException {
+        String assembler = read(Path.of(
+                "src", "main", "java", "io", "github", "carlos_emr", "carlos",
+                "documentManager", "ShowDocumentViewModelAssembler.java"));
+        assertThat(assembler)
+                .contains("if (ackProviderNo.equals(providerNo)) {")
+                .contains("docCommentTxt = nonNull(report.getComment());");
         assertThat(read(SHOW_DOCUMENT_JSP))
-                .contains("reportStatus.getOscarProviderNo().equals(providerNo)")
-                .contains("docCommentTxt = reportStatus.getComment();")
-                .contains("id=\"comment_<%=docId%>\" value=\"<carlos:encode value='<%= docCommentTxt %>' context=\"htmlAttribute\"/>\"");
+                .contains("id=\"comment_${carlos:forHtmlAttribute(page.docId())}\"")
+                .contains("value=\"${carlos:forHtmlAttribute(page.docCommentTxt())}\"");
     }
 }

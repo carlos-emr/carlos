@@ -32,6 +32,8 @@ package io.github.carlos_emr.carlos.dxresearch.bean;
 import java.util.Vector;
 
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -67,6 +69,7 @@ public class dxResearchBeanHandler {
             String[] codingSystems = codingSys.getCodingSystems();
 
             DxresearchDAO dao = SpringUtils.getBean(DxresearchDAO.class);
+            PartialDateDao partialDateDao = SpringUtils.getBean(PartialDateDao.class);
             for (int idx = 0; idx < codingSystems.length; ++idx) {
                 String codingSystem = codingSystems[idx];
 
@@ -78,6 +81,10 @@ public class dxResearchBeanHandler {
                     String dxresearch_no = String.valueOf(o[4]);
                     String status = String.valueOf(o[5]);
                     String providerNo = String.valueOf(o[6]);
+                    if (partialDateDao != null) {
+                        start_date = partialDateDao.getDatePartial(
+                                start_date, PartialDate.DXRESEARCH, Integer.valueOf(dxresearch_no), PartialDate.DXRESEARCH_STARTDATE);
+                    }
                     dxResearchBean bean = new dxResearchBean(description, dxresearch_no, cds, update_date, start_date, status, codingSystem, providerNo);
                     dxResearchBeanVector.add(bean);
 

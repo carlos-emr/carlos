@@ -56,7 +56,6 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanResponseLogDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanResponseLog;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.hc.client5.http.ConnectTimeoutException;
 import org.apache.hc.client5.http.HttpHostConnectException;
@@ -144,7 +143,7 @@ class TeleplanApiSendFailureUnitTest {
         try (ServerSocket probe = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             closedPort = probe.getLocalPort();
         }
-        TeleplanAPI api = new TeleplanAPI();
+        TeleplanAPI api = new TeleplanAPI(mock(TeleplanResponseLogDao.class));
         api.CONTACT_URL = "http://127.0.0.1:" + closedPort + "/TeleplanBroker";
 
         assertThatThrownBy(() -> api.putMSPFileForSend(claimFile(dir)))
@@ -163,7 +162,7 @@ class TeleplanApiSendFailureUnitTest {
         try (ServerSocket probe = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             closedPort = probe.getLocalPort();
         }
-        TeleplanAPI api = new TeleplanAPI();
+        TeleplanAPI api = new TeleplanAPI(mock(TeleplanResponseLogDao.class));
         api.CONTACT_URL = "http://127.0.0.1:" + closedPort + "/TeleplanBroker";
 
         assertThat(api.putMSPFile(claimFile(dir))).isNull();
@@ -184,7 +183,7 @@ class TeleplanApiSendFailureUnitTest {
                     return "server failure: " + e.getMessage();
                 }
             });
-            TeleplanAPI api = new TeleplanAPI();
+            TeleplanAPI api = new TeleplanAPI(mock(TeleplanResponseLogDao.class));
             api.CONTACT_URL = "http://127.0.0.1:" + server.getLocalPort() + "/TeleplanBroker";
 
             assertThat(api.putMSPFileForSend(claimFile(dir))).isNull();
@@ -215,7 +214,7 @@ class TeleplanApiSendFailureUnitTest {
         // the test's own directory.
         String previousDocumentDir = useDocumentDir(dir);
         try {
-            TeleplanAPI api = new TeleplanAPI();
+            TeleplanAPI api = new TeleplanAPI(mock(TeleplanResponseLogDao.class));
             api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
 
             api.putMSPFileForSend(claimFile(dir));
@@ -269,7 +268,7 @@ class TeleplanApiSendFailureUnitTest {
         // result: kept in the test's own directory, so a regression leaves no file in the checkout.
         String previousDocumentDir = useDocumentDir(dir);
         try {
-            TeleplanAPI api = new TeleplanAPI();
+            TeleplanAPI api = new TeleplanAPI(mock(TeleplanResponseLogDao.class));
             api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
 
             assertThat(api.putMSPFileForSend(claimFile(dir))).isNull();
@@ -308,7 +307,7 @@ class TeleplanApiSendFailureUnitTest {
         });
         server.start();
         try {
-            TeleplanAPI api = new TeleplanAPI();
+            TeleplanAPI api = new TeleplanAPI(mock(TeleplanResponseLogDao.class));
             api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
 
             assertThat(api.logoff()).isNull();
@@ -343,11 +342,10 @@ class TeleplanApiSendFailureUnitTest {
         TeleplanResponseLogDao responseLog = mock(TeleplanResponseLogDao.class);
         String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         server.start();
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
-            spring.when(() -> SpringUtils.getBean(TeleplanResponseLogDao.class)).thenReturn(responseLog);
+        try {
             // The answer is copied to a file in DOCUMENT_DIR as it is read.
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documents.toString());
-            TeleplanAPI api = new TeleplanAPI();
+            TeleplanAPI api = new TeleplanAPI(responseLog);
             api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
 
             TeleplanResponse response = upload ? api.putMSPFileForSend(claimFile(dir)) : api.logoff();
@@ -390,9 +388,8 @@ class TeleplanApiSendFailureUnitTest {
         HttpServer server = answering(body);
         TeleplanResponseLogDao responseLog = mock(TeleplanResponseLogDao.class);
         String previousDocumentDir = useDocumentDir(dir);
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
-            spring.when(() -> SpringUtils.getBean(TeleplanResponseLogDao.class)).thenReturn(responseLog);
-            TeleplanAPI api = new TeleplanAPI();
+        try {
+            TeleplanAPI api = new TeleplanAPI(responseLog);
             api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
 
             assertThat(upload ? api.putMSPFileForSend(claimFile(dir)) : api.logoff()).isNull();
@@ -412,9 +409,8 @@ class TeleplanApiSendFailureUnitTest {
         TeleplanResponseLogDao responseLog = mock(TeleplanResponseLogDao.class);
         doThrow(new IllegalStateException("synthetic log failure")).when(responseLog).persistInOwnTransaction(any());
         String previousDocumentDir = useDocumentDir(dir);
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
-            spring.when(() -> SpringUtils.getBean(TeleplanResponseLogDao.class)).thenReturn(responseLog);
-            TeleplanAPI api = new TeleplanAPI();
+        try {
+            TeleplanAPI api = new TeleplanAPI(responseLog);
             api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
 
             TeleplanResponse response = upload ? api.putMSPFileForSend(claimFile(dir)) : api.logoff();
@@ -442,7 +438,7 @@ class TeleplanApiSendFailureUnitTest {
         HttpServer server = unfinishedReplies(reply, release);
         String previousDocumentDir = useDocumentDir(dir);
         try (LogCapture logs = LogCapture.forLogger(TeleplanAPI.class)) {
-            TeleplanAPI api = new TeleplanAPI(Duration.ofMillis(500));
+            TeleplanAPI api = new TeleplanAPI(Duration.ofMillis(500), mock(TeleplanResponseLogDao.class));
             api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
 
             long started = System.nanoTime();
@@ -466,7 +462,7 @@ class TeleplanApiSendFailureUnitTest {
         HttpServer server = unfinishedReplies("trickling", release);
         String previousDocumentDir = useDocumentDir(dir);
         try {
-            TeleplanAPI api = new TeleplanAPI(Duration.ofMillis(500));
+            TeleplanAPI api = new TeleplanAPI(Duration.ofMillis(500), mock(TeleplanResponseLogDao.class));
             api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
 
             long started = System.nanoTime();
@@ -503,7 +499,7 @@ class TeleplanApiSendFailureUnitTest {
              var futures = mockStatic(CompletableFuture.class, CALLS_REAL_METHODS)) {
             futures.<Executor>when(() -> CompletableFuture.delayedExecutor(300L, TimeUnit.MILLISECONDS))
                     .thenReturn(scheduled::add);
-            TeleplanAPI api = new TeleplanAPI(Duration.ofMillis(300));
+            TeleplanAPI api = new TeleplanAPI(Duration.ofMillis(300), mock(TeleplanResponseLogDao.class));
             api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
 
             TeleplanResponse response = api.putMSPFileForSend(claimFile(dir));
@@ -537,7 +533,7 @@ class TeleplanApiSendFailureUnitTest {
         CarlosProperties.getInstance().setProperty("TELEPLAN_URL",
                 "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker");
         try {
-            assertThatThrownBy(() -> new TeleplanService().getTeleplanAPIForSend("fake-user", "fake-pass"))
+            assertThatThrownBy(() -> new TeleplanService(mock(TeleplanResponseLogDao.class)).getTeleplanAPIForSend("fake-user", "fake-pass"))
                     .isExactlyInstanceOf(TeleplanLogOnException.class)
                     .hasMessage("Teleplan did not answer the log on");
         } finally {

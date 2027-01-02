@@ -28,73 +28,58 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Editor of the clinic's annual review add-on risk list XML. SaveAnnualReviewRisk stores it.
 
-<%@ page import="io.github.carlos_emr.carlos.decision.AnnualReviewConfig" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-<html>
+    page  AnnualReviewEditorViewModel prepared by AnnualReviewController
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <title>CHECK LIST</title>
-    <link rel="stylesheet" href="<%= SafeEncode.forHtmlAttribute(request.getContextPath()) %>/decision/antenatal/antenatalrecord.css">
-    <script language="JavaScript">
-        <!--
-
-
-        function onExit() {
-            if (confirm("Are you sure to exit WITHOUT saving the form?")) window.close();
-        }
-
-        //-->
-    </SCRIPT>
+    <carlos:stylesheet href="/decision/antenatal/antenatalrecord.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/decision/plannerActions.js" defer="defer"/>
 </head>
-<body onLoad="setfocus()" bgcolor="#c4e9f6" bgproperties="fixed"
-      topmargin="0" leftmargin="1" rightmargin="1">
-<form name="checklistedit" action="<%= SafeEncode.forHtmlAttribute(request.getContextPath()) %>/decision/annualreview/SaveAnnualReviewRisk" method="POST">
-    <%
-        String editorXml = (String) request.getAttribute("annualReviewXml");
-        String revision = request.getParameter("revision");
-        if (editorXml == null) {
-            try {
-                editorXml = AnnualReviewConfig.RISK.read(application);
-                revision = AnnualReviewConfig.revision(editorXml);
-            } catch (java.io.IOException unavailable) {
-                response.setStatus(500);
-                %><p role="alert">Cannot read the configuration. Check storage and the 1 MiB editor limit.</p></form></body></html><%
-                return;
-            }
-        }
-        if (request.getAttribute("annualReviewError") != null) {
-    %>
-        <p role="alert"><%= SafeEncode.forHtmlContent((String) request.getAttribute("annualReviewError")) %></p>
-    <% } %>
-    <input type="hidden" name="revision" value="<%= SafeEncode.forHtmlAttribute(revision == null ? "" : revision) %>">
-    <table border="0" cellspacing="0" cellpadding="0" width="100%">
-        <tr bgcolor="#486ebd">
-            <th style="text-align: center; color: white; font-family: Arial, Helvetica, sans-serif">
-                <label for="annualReviewXml">Add-On Risk List</label>
-            </th>
-            <th width="25%" nowrap>
-                <div align="right"><input type='submit' name='submit'
-                                          value=' Save '> <input type="button" name="Button"
-                                                                 value=" Cancel "
-                                                                 onClick="onExit();">&nbsp;
-                </div>
-            </th>
-        </tr>
-        <tr>
-            <td colspan="2">
-                <textarea id="annualReviewXml" name="checklist" cols="100" rows="32" style="width: 100%"><%= SafeEncode.forHtmlContent(editorXml) %></textarea>
-            </td>
-        </tr>
-        <TR>
-            <td>Use XML entities for special characters in text (&amp;amp;, &amp;lt; and &amp;gt;).
-            </td>
-        </tr>
-    </table>
-    <input type='submit' name='submit' value=' Save '> <input
-        type="button" name="Button" value=" Exit " onClick="onExit();">
+<body style="background-color: #c4e9f6; margin: 0 1px;">
+<form name="checklistedit" data-start="decision.focus-window" action="${pageContext.request.contextPath}/decision/annualreview/SaveAnnualReviewRisk" method="POST">
+    <c:choose>
+        <c:when test="${page.unavailable}">
+            <p role="alert"><carlos:encode value="${page.error}"/></p>
+        </c:when>
+        <c:otherwise>
+            <c:if test="${not empty page.error}">
+                <p role="alert"><carlos:encode value="${page.error}"/></p>
+            </c:if>
+            <input type="hidden" name="revision" value="${carlos:forHtmlAttribute(page.revision)}"/>
+            <table role="presentation" style="border: 0; border-collapse: collapse; width: 100%;">
+                <tr style="background-color: #486ebd;">
+                    <td style="text-align: center; color: white; font-family: Arial, Helvetica, sans-serif; font-weight: bold;">
+                        <label for="annualReviewXml">Add-On Risk List</label>
+                    </td>
+                    <td style="width: 25%; white-space: nowrap; text-align: right;">
+                        <input type="submit" name="submit" value=" Save "/>
+                        <input type="button" name="Button" value=" Cancel " data-on-click="decision.confirm-exit" data-confirm-text="Are you sure to exit WITHOUT saving the form?"/>&nbsp;
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2">
+                        <textarea id="annualReviewXml" name="checklist" cols="100" rows="32" style="width: 100%; box-sizing: border-box;"><carlos:encode value="${page.xml}"/></textarea>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2">Use XML entities for special characters in text (&amp;amp;, &amp;lt; and &amp;gt;).</td>
+                </tr>
+            </table>
+            <input type="submit" name="submit" value=" Save "/>
+            <input type="button" name="Button" value=" Exit " data-on-click="decision.confirm-exit" data-confirm-text="Are you sure to exit WITHOUT saving the form?"/>
+        </c:otherwise>
+    </c:choose>
 </form>
 </body>
 </html>

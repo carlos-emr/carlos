@@ -111,7 +111,7 @@ async function workflow(s) {
   }
   async function managerPost(frame, action) {
     const response = admin.waitForResponse(r => r.request().method() === 'POST'
-      && new URL(r.url()).pathname.endsWith('/lookupListManagerAction') && r.request().frame() === frame, { timeout: TIMEOUT });
+      && /\/lookupListManager(Add|Remove)Item$/.test(new URL(r.url()).pathname) && r.request().frame() === frame, { timeout: TIMEOUT });
     const [, answered] = await settleOperations([Promise.resolve().then(action), response]);
     h.assert(answered.status() === 200, `The lookup list manager answered HTTP ${answered.status()}`);
     await frame.waitForFunction(() => window.jQuery && window.jQuery.active === 0, null, { timeout: TIMEOUT });

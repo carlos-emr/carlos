@@ -10,33 +10,8 @@
     CARLOS EMR Project
     https://github.com/carlos-emr/carlos
 --%>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%
-    boolean showScheduleNav = "1".equals(request.getParameter("scheduleNav"));
-    String scheduleNavQuerySuffix = showScheduleNav ? "&scheduleNav=1" : "";
-    String scheduleNavFirstQuerySuffix = showScheduleNav ? "?scheduleNav=1" : "";
-    String messengerScheduleNavigationMode = UserProperty.SCHEDULE_NAVIGATION_MODE_POPUP;
-
-    if (showScheduleNav) {
-        Object messengerProvider = session.getAttribute("user");
-        if (messengerProvider instanceof String) {
-            String messengerProviderNo = (String) messengerProvider;
-            UserPropertyDAO messengerUserPropertyDao = SpringUtils.getBean(UserPropertyDAO.class);
-            UserProperty messengerNavProp = messengerUserPropertyDao.getProp(
-                    messengerProviderNo,
-                    UserProperty.SCHEDULE_NAVIGATION_MODE);
-            UserProperty messengerLegacyTabProp = messengerUserPropertyDao.getProp(
-                    messengerProviderNo,
-                    UserProperty.ENCOUNTER_OPEN_IN_TAB);
-
-            messengerScheduleNavigationMode = UserProperty.resolveScheduleNavigationMode(
-                    messengerNavProp != null ? messengerNavProp.getValue() : null,
-                    messengerLegacyTabProp != null && "yes".equalsIgnoreCase(messengerLegacyTabProp.getValue()));
-        }
-    }
-
-    boolean showMessengerExitButton = !showScheduleNav
-            || !UserProperty.SCHEDULE_NAVIGATION_MODE_FOCUSED.equals(messengerScheduleNavigationMode);
-%>
+<%-- Renders the schedule top navigation bar when page.scheduleNav.showScheduleNav is active. --%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<c:if test="${page.scheduleNav.showScheduleNav}">
+    <jsp:include page="/WEB-INF/jsp/provider/mainMenu.jsp"/>
+</c:if>

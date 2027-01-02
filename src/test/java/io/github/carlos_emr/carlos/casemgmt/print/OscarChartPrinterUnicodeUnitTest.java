@@ -43,16 +43,28 @@ import static org.mockito.Mockito.when;
 class OscarChartPrinterUnicodeUnitTest extends CarlosUnitTestBase {
     private OscarAppointmentDao appointmentDao;
     private ProviderDao providerDao;
+    private DemographicCustDao custDao;
+    private DemographicDao demographicDao;
+    private PreventionDao preventionDao;
+    private DemographicExtDao extDao;
+    private TicklerManager ticklerManager;
 
     @BeforeEach
     void registerPrinterDependencies() {
         providerDao = createAndRegisterMock(ProviderDao.class);
-        createAndRegisterMock(DemographicCustDao.class);
-        createAndRegisterMock(DemographicDao.class);
+        custDao = createAndRegisterMock(DemographicCustDao.class);
+        demographicDao = createAndRegisterMock(DemographicDao.class);
         appointmentDao = createAndRegisterMock(OscarAppointmentDao.class);
-        createAndRegisterMock(PreventionDao.class);
-        createAndRegisterMock(DemographicExtDao.class);
-        createAndRegisterMock(TicklerManager.class);
+        preventionDao = createAndRegisterMock(PreventionDao.class);
+        extDao = createAndRegisterMock(DemographicExtDao.class);
+        ticklerManager = createAndRegisterMock(TicklerManager.class);
+    }
+
+    private OscarChartPrinter.Collaborators collaborators(
+            java.util.function.Supplier<io.github.carlos_emr.carlos.prevention.PreventionDateService> preventionDates) {
+        return new OscarChartPrinter.Collaborators(
+                providerDao, custDao, demographicDao, appointmentDao, preventionDao, extDao,
+                ticklerManager, null, null, preventionDates, () -> null);
     }
 
     private static CaseManagementNote note(String text) {
@@ -91,7 +103,9 @@ class OscarChartPrinterUnicodeUnitTest extends CarlosUnitTestBase {
         patient.setDemographicNo(7);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try (OscarChartPrinter printer = new OscarChartPrinter(mock(HttpServletRequest.class), output,
-                () -> new io.github.carlos_emr.carlos.prevention.PreventionDateService(dates))) {
+                new OscarChartPrinter.Collaborators(providerDao, custDao, demographicDao, appointmentDao, dao,
+                        extDao, ticklerManager, null, null,
+                        () -> new io.github.carlos_emr.carlos.prevention.PreventionDateService(dates), () -> null))) {
             printer.setDemographic(patient);
             printer.printPreventions();
         }
@@ -104,7 +118,7 @@ class OscarChartPrinterUnicodeUnitTest extends CarlosUnitTestBase {
         Allergy allergy = new Allergy();
         allergy.setDescription("FAKE-페니실린 hives");
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        try (OscarChartPrinter printer = new OscarChartPrinter(mock(HttpServletRequest.class), output)) {
+        try (OscarChartPrinter printer = new OscarChartPrinter(mock(HttpServletRequest.class), output, collaborators(() -> null))) {
             printer.printNotes(List.of(note("FAKE-复诊 ≥5 mmol/L")), true);
             printer.printNotes(List.of(note("FAKE-さくら follow-up")), false);
             printer.printCPPItem("Social History", List.of(note("FAKE-김민준 lives alone")));
@@ -134,7 +148,7 @@ class OscarChartPrinterUnicodeUnitTest extends CarlosUnitTestBase {
         when(providerDao.getProvider("999998")).thenReturn(provider);
 
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        try (OscarChartPrinter printer = new OscarChartPrinter(mock(HttpServletRequest.class), output)) {
+        try (OscarChartPrinter printer = new OscarChartPrinter(mock(HttpServletRequest.class), output, collaborators(() -> null))) {
             printer.setDemographic(patient);
             printer.printAppointmentHistory();
         }

@@ -26,13 +26,16 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
---%>
-<%@ include file="/taglibs.jsp" %>
+    SPDX-License-Identifier: GPL-3.0-or-later
 
+--%>
+<%-- Legacy message fragment (currently unreferenced; see DEF-274). Uses requestScope instead of pageContext.request.getAttribute. --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <br/>
 <%-- Error Messages --%>
-<c:if test="${not empty pageContext.request.getAttribute('org.apache.struts.action.ERROR')}">
+<c:if test="${not empty requestScope['org.apache.struts.action.ERROR']}">
     <table width="100%" border="0" cellpadding="0" cellspacing="1"
            bgcolor="#C0C0C0">
         <c:if test="${not empty savedMessage}">
@@ -43,7 +46,7 @@
     </table>
 </c:if>
 <%-- Success Messages --%>
-<c:if test="${not empty pageContext.request.getAttribute('org.apache.struts.action.MESSAGE')}">
+<c:if test="${not empty requestScope['org.apache.struts.action.MESSAGE']}">
     <table width="100%" border="0" cellpadding="0" cellspacing="1"
            bgcolor="#C0C0C0">
         <c:if test="${not empty savedMessage}">
@@ -53,4 +56,3 @@
         </c:if>
     </table>
 </c:if>
-

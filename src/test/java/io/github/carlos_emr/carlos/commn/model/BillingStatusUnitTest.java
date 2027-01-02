@@ -32,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Pins the one definition of "this claim can no longer be unbilled" that the
- * Billing History page (to hide the Unbill link) and the unbill actions (to
+ * Billing History page (to hide the Unbill link) and the unbill controllers (to
  * refuse the post) must share.
  */
 @DisplayName("BillingStatus")

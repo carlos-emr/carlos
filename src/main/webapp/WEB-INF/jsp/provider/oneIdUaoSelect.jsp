@@ -29,13 +29,14 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title><fmt:message key="oneid.uaoSelect.title"/></title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="bg-light">
 <main class="container py-5" style="max-width: 600px;">
@@ -74,7 +75,7 @@
      ONE ID sign-in is still pending: there is no such window then, and the script's path is
      not served before sign-in. --%>
 <c:if test="${oneIdAnnounceSwitch eq true}">
-    <script src="${pageContext.request.contextPath}/share/javascript/oneIdOrganisationSwitchAnnounce.js"></script>
+    <carlos:script src="/share/javascript/oneIdOrganisationSwitchAnnounce.js" defer="defer"/>
 </c:if>
 </body>
 </html>

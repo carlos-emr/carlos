@@ -19,9 +19,9 @@ guide is [README.md](README.md). The original plan, with the reasons for each de
 ## The rules the design keeps
 
 1. **The legacy schedule gets no new features.** What is new is in the workspace only.
-   `providercontrol.jsp`, `appointmentprovideradminmonth.jsp`, `schedulePage.js.jsp`,
-   `appointmentFormsLinks.jspf` and `appointmentPregnancy.jspf` are not edited. The routing seam in
-   `ViewProviderControl2Action` sends a provider who chose the workspace to `/schedule/workspace`
+   `appointmentprovideradminmonth.jsp`, `schedulePage.js.jsp`,
+   `appointmentFormsLinks.jspf` and `appointmentPregnancy.jspf` are not edited. The routing in
+   `ProviderScheduleController` sends a provider who chose the workspace to `/schedule/workspace`
    (see [Routing](#routing)). The rest of what changed on the legacy path are corrections, made in
    both schedules so that they agree:
    - The day sheet (`appointmentprovideradminday.jsp`) draws a visit past midnight on both of its
@@ -50,7 +50,7 @@ guide is [README.md](README.md). The original plan, with the reasons for each de
 
 ## Routing
 
-`ViewProviderControl2Action` sends a `GET` or `HEAD` of `/provider/providercontrol` to the
+`ProviderScheduleController` sends a `GET` or `HEAD` of `/provider/providercontrol` to the
 workspace only when every one of these holds; anything else renders the legacy page as before:
 
 - the request does not carry `scheduleView=legacy` (the workspace's **Open legacy schedule** link),
@@ -76,22 +76,22 @@ lenient `GregorianCalendar` resolves it, so the previous-week link's `day=-1`, `
 missing day stays inside the month the request names: on the 31st, a link to February without a day
 opens its last day, not the 3rd of March.
 A bare landing request (no date, no `displaymode`) carries the clinic's
-`default_schedule_viewall` (`viewall=1` unless it starts with `false`), as `providercontrol.jsp`
+`default_schedule_viewall` (`viewall=1` unless it starts with `false`), as the legacy schedule
 adds it; a `viewall` the request names is kept.
 
 ## Routes
 
-All routes are in `struts-scheduling.xml`. Each action is a Spring prototype bean in
+Each route is declared on its controller in
 `io.github.carlos_emr.carlos.schedule.workspace`.
 
-| Route | Method | Privilege | Action | Answer |
+| Route | Method | Privilege | Controller | Answer |
 | --- | --- | --- | --- | --- |
-| `/schedule/workspace` | GET, HEAD | `_appointment r`, then the view's object | `ViewScheduleWorkspace2Action` | `WEB-INF/jsp/schedule/workspace.jsp` |
-| `/schedule/workspace/events` | GET, HEAD | as above | `ScheduleWorkspaceEvents2Action` | `ScheduleRangeDto` JSON |
-| `/schedule/workspace/poll` | GET, HEAD | as above | `ScheduleWorkspaceEvents2Action` | the same JSON; not counted as activity by `LoginFilter` |
-| `/schedule/workspace/status` | POST | `_appointment w`, and the column, program and site in the caller's view | `ScheduleWorkspaceStatus2Action` | the stored status |
-| `/schedule/workspace/move` | POST | `_appointment w` | `ScheduleWorkspaceMove2Action` | the new version |
-| `/schedule/workspace/context` | POST | `_appointment r` (and `_pref w` to save) | `ScheduleWorkspaceContext2Action` | the context now |
+| `/schedule/workspace` | GET, HEAD | `_appointment r`, then the view's object | `ViewScheduleWorkspaceController` | `WEB-INF/jsp/schedule/workspace.jsp` |
+| `/schedule/workspace/events` | GET, HEAD | as above | `ScheduleWorkspaceEventsController` | `ScheduleRangeDto` JSON |
+| `/schedule/workspace/poll` | GET, HEAD | as above | `ScheduleWorkspaceEventsController` | the same JSON; not counted as activity by `LoginFilter` |
+| `/schedule/workspace/status` | POST | `_appointment w`, and the column, program and site in the caller's view | `ScheduleWorkspaceStatusController` | the stored status |
+| `/schedule/workspace/move` | POST | `_appointment w` | `ScheduleWorkspaceMoveController` | the new version |
+| `/schedule/workspace/context` | POST | `_appointment r` (and `_pref w` to save) | `ScheduleWorkspaceContextController` | the context now |
 
 The view's object is `_day` for the day, week and timeline views and `_month` for the month view
 (`ScheduleWorkspaceMode`). An ER clerk is sent from the page to that role's own page, as from the legacy
@@ -100,10 +100,10 @@ schedule address, and refused on the other routes, whatever else the role may re
 `SecurityException("missing required sec object (_x)")`. A right that could not be read is neither
 granted nor refused: the workspace asks with `hasPrivilegeOrThrow`, and the request fails. That
 matters most for `_team_schedule_only`, `_site_access_privacy` and `_team_access_privacy`, which take
-something away: "no" would show more. The write actions refuse anything but
+something away: "no" would show more. The addresses that write refuse anything but
 POST with 405 and `Allow: POST`, and are registered in
 `MutatorActionGetRejectionContractUnitTest`. Every JSON answer is `no-store` and `nosniff`, and
-each action returns `NONE` after writing it.
+its handler writes it to the response itself.
 
 ### Status codes the page relies on
 
@@ -120,7 +120,7 @@ each action returns `NONE` after writing it.
 ## The read path
 
 ```text
-ScheduleWorkspaceEvents2Action
+ScheduleWorkspaceEventsController
   -> ScheduleWorkspaceRequestValidator   method, session, _appointment r, view object, dates, range width
   -> ScheduleRangeComposer
        ScheduleWorkspaceSettingsLoader   one preference row, one batch of user properties, clinic properties
@@ -222,7 +222,7 @@ on MariaDB.
 A page, range or move reads the session's site, its mobile flag and the group in effect as one
 snapshot (`ScheduleViewContextLoader`). The group in effect is the view chosen for this session
 only, or else the saved preference. All three are read under the read side of a lock the session
-holds. `ScheduleWorkspaceContext2Action` stores a change, and the page its site, under the write side. A read therefore
+holds. `ScheduleWorkspaceContextController` stores a change, and the page its site, under the write side. A read therefore
 never pairs one context change's site with another's group, even when the change saved the group to
 the preference. Reads do not wait for each other, and the session mutex that the rest of the
 application uses is not held while the database is asked. A change is checked before it takes the
@@ -378,11 +378,11 @@ appointments** preference is on.
 
 ## The page
 
-`ViewScheduleWorkspace2Action` validates the request, remembers an offered `site`, builds
+`ViewScheduleWorkspaceController` validates the request, remembers an offered `site`, builds
 `ScheduleWorkspaceViewModel` with `ScheduleWorkspaceViewModelAssembler`, and sets the CSP header.
 It also sets the session's `programId_oscarView` to `"0"`, as the legacy day sheet does each time
 it is drawn: the legacy booking pages the workspace opens (`addappointment.jsp`, the add-record and
-group-record pages, repeat booking, `AppointmentAddRecord2Action`) parse it, and a login that
+group-record pages, repeat booking, `AppointmentBookingController`) parse it, and a login that
 opens only the workspace never draws the day sheet.
 `workspace.jsp` is scriptlet-free. It writes the toolbar, the selectors, the clinic messages and
 one JSON settings block, which the scripts read through the DOM.
@@ -441,7 +441,7 @@ First-party scripts and stylesheets carry `?v=<10-hex BuildInfo.assetVersion>` (
 installs, nginx compresses only vetted static JS/CSS paths (`debian/assets/nginx/carlos-emr.conf`)
 and allows private browser caching only on `GET`/`HEAD` `200`/`304` responses for those versioned
 static assets and static webfonts (`debian/assets/nginx/conf.d/carlos-emr-static-http.conf`). A
-first-party file is kept only when the build that answers says that the `?v=` in the address is its
+script or style sheet with `?v=` is kept only when the build that answers says that this value is its
 own (`X-Carlos-Asset-Build: current`, set by `ResponseDefaultsFilter` and removed by nginx): during an
 upgrade a page of one build can ask the other build for a script, and that answer is not kept. A build
 without a checksum of its scripts and styles never says so (`docs/build-identity.md`). Every page, JSON answer, redirect and error keeps
@@ -462,7 +462,7 @@ underlines and numeric entities. The scripts set labels with `textContent` only.
 | Layer | Tests |
 | --- | --- |
 | DAO batch queries | `OscarAppointmentDaoProviderRangeIntegrationTest`, `DemographicCustDaoBatchIntegrationTest`, `TicklerDaoBatchIntegrationTest` |
-| Routing and preferences | `ViewProviderControlWorkspaceRoutingUnitTest`, `ScheduleViewRouteUnitTest`, `ScheduleWorkspacePreferenceResolverUnitTest`, `ProviderPropertyActionFullFormUnitTest`, `LoginFilterUnitTest` |
+| Routing and preferences | `ProviderScheduleControllerUnitTest`, `ScheduleViewRouteUnitTest`, `ScheduleWorkspacePreferenceResolverUnitTest`, `ProviderPreferenceSaveUnitTest`, `LoginFilterUnitTest` |
 | Server side | `Schedule*UnitTest` and `*ActionUnitTest` in `src/test/java/io/github/carlos_emr/carlos/schedule/workspace/` |
 | Audit trail | `ScheduleViewAuditServiceUnitTest` in `src/test/java/io/github/carlos_emr/carlos/schedule/service/` |
 | Write contract | `MutatorActionGetRejectionContractUnitTest` |

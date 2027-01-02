@@ -50,16 +50,16 @@ function verifyShippedSources() {
 
   assert.ok(scratchJsp.includes('function measureUtf8Bytes('), 'scratch/index.jsp must define measureUtf8Bytes()');
   assert.ok(scratchJsp.includes('function loadOlderVersions('), 'scratch/index.jsp must define loadOlderVersions()');
-  assert.ok(scratchJsp.includes("method: 'listVersions'"), 'scratch/index.jsp must paginate via method=listVersions');
+  assert.ok(scratchJsp.includes('value="/ScratchListVersions"'), 'scratch/index.jsp must load older versions from /ScratchListVersions');
   assert.ok(scratchJsp.includes('id="byteCounter"'), 'scratch/index.jsp must render #byteCounter');
   assert.ok(scratchJsp.includes('id="loadMoreVersions"'), 'scratch/index.jsp must render #loadMoreVersions');
 
   assert.ok(!recordJsp.includes('reportItem.deleteRecord('), 'reportFormRecord.jsp must not mutate DB in JSP scriptlets');
   assert.ok(!recordJsp.includes('reportItem.insertRecord('), 'reportFormRecord.jsp must not insert DB in JSP scriptlets');
-  assert.ok(recordJsp.includes('context="javaScriptAttribute"'), 'reportFormRecord.jsp must encode JS attribute IDs');
+  assert.ok(recordJsp.includes('${carlos:forJavaScriptAttribute(item.id)}'), 'reportFormRecord.jsp must encode JS attribute IDs');
 
   assert.ok(!configJsp.includes('captionName.matches('), 'reportFormConfig.jsp must use literal Set exclusion, not regex');
-  assert.ok(configJsp.includes('configuredFields.contains(captionName)'), 'reportFormConfig.jsp must check configuredFields.contains');
+  assert.ok(configJsp.includes('items="${availableFields}"'), 'reportFormConfig.jsp must offer the fields that the controller left over');
 
   assert.ok(scratchJsp.includes("replace(/\\r?\\n/g, '\\r\\n')"), 'scratch/index.jsp must normalize LF to CRLF to match form serialization');
   assert.ok(scratchJsp.includes('currentVersionsOffset() + 1'), 'scratch/index.jsp must increment nextVersionsOffset when inserting saved version');
@@ -133,7 +133,9 @@ h.runCheck({
       (match) => match[1]);
     assert.equal(scratchScripts.length, 2, 'Expected the scratch page and initialization scripts');
     const scratchScript = scratchScripts.join('\n')
-      .replace('"${carlos:forJavaScript(scratchUrl)}"', '"/scratch"');
+      .replace('"${carlos:forJavaScript(scratchUrl)}"', '"/scratch"')
+      .replace('"${carlos:forJavaScript(showVersionUrl)}"', '"/scratch-version"')
+      .replace('"${carlos:forJavaScript(listVersionsUrl)}"', '"/scratch-versions"');
     assert.ok(!scratchScript.includes('${carlos:'), 'Every JSP expression must be bound in the browser fixture');
 
     server = await listenServer((req, res) => {
@@ -151,31 +153,31 @@ h.runCheck({
         return;
       }
 
+      if (url.pathname === '/scratch-versions' && req.method === 'GET') {
+        const offset = Number(url.searchParams.get('offset') || '0');
+        const limit = Number(url.searchParams.get('limit') || '2');
+        const historyDay = url.searchParams.get('historyDay');
+        listVersionsRequests.push({ offset, limit, historyDay });
+        const older = [
+          { id: '103', label: '2026-07-31 16:40' },
+          { id: '102', label: '2026-07-30 11:15' },
+          { id: '101', label: '2026-07-29 09:05' },
+        ];
+        const historyReset = historyDay !== serverHistoryDay;
+        const rows = historyReset ? [{ id: '105', label: '2026-08-01 14:20' }, ...older] : older;
+        const start = historyReset ? 0 : offset - 2;
+        const versions = rows.slice(start, start + limit);
+        const nextOffset = (historyReset ? 0 : offset) + versions.length;
+        const hasMore = start + versions.length < rows.length;
+        historyGate.then(() => {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: true, versions, hasMore, nextOffset, historyDay: serverHistoryDay,
+            historyReset }));
+        });
+        return;
+      }
+
       if (url.pathname === '/scratch' && req.method === 'GET') {
-        const method = url.searchParams.get('method');
-        if (method === 'listVersions') {
-          const offset = Number(url.searchParams.get('offset') || '0');
-          const limit = Number(url.searchParams.get('limit') || '2');
-          const historyDay = url.searchParams.get('historyDay');
-          listVersionsRequests.push({ offset, limit, historyDay });
-          const older = [
-            { id: '103', label: '2026-07-31 16:40' },
-            { id: '102', label: '2026-07-30 11:15' },
-            { id: '101', label: '2026-07-29 09:05' },
-          ];
-          const historyReset = historyDay !== serverHistoryDay;
-          const rows = historyReset ? [{ id: '105', label: '2026-08-01 14:20' }, ...older] : older;
-          const start = historyReset ? 0 : offset - 2;
-          const versions = rows.slice(start, start + limit);
-          const nextOffset = (historyReset ? 0 : offset) + versions.length;
-          const hasMore = start + versions.length < rows.length;
-          historyGate.then(() => {
-            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ success: true, versions, hasMore, nextOffset, historyDay: serverHistoryDay,
-              historyReset }));
-          });
-          return;
-        }
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end('<!DOCTYPE html>\n'
           + '<html lang="en">\n'

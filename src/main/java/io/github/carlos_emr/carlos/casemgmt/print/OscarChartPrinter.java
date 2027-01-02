@@ -77,10 +77,10 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 import io.github.carlos_emr.carlos.demographic.data.DemographicRelationship;
 
 /**
@@ -101,7 +101,7 @@ import io.github.carlos_emr.carlos.demographic.data.DemographicRelationship;
  * and {@link io.github.carlos_emr.carlos.casemgmt.service.PromoTextStamper PromoTextStamper})
  * that render promotional text and page numbers in the footer of every page.</p>
  *
- * @see io.github.carlos_emr.carlos.casemgmt.web.EChartPrint2Action
+ * @see io.github.carlos_emr.carlos.casemgmt.web.EChartPrintController
  * @see io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrint
  * @since 2011-08-16
  */
@@ -138,35 +138,70 @@ public class OscarChartPrinter implements java.io.Closeable {
     private Font font, boldFont;
     boolean newPage;
 
-    private ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
-    private DemographicCustDao demographicCustDao = (DemographicCustDao) SpringUtils.getBean(DemographicCustDao.class);
-    private DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
-    private OscarAppointmentDao appointmentDao = (OscarAppointmentDao) SpringUtils.getBean(OscarAppointmentDao.class);
-    private PreventionDao preventionDao = (PreventionDao) SpringUtils.getBean(PreventionDao.class);
-    private DemographicExtDao demographicExtDao = SpringUtils.getBean(DemographicExtDao.class);
-    private TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
+    /**
+     * Spring collaborators required to render a full patient E-Chart PDF.
+     *
+     * @param providerDao        ProviderDao used for provider metadata
+     * @param demographicCustDao DemographicCustDao used for custom demographic metadata
+     * @param demographicDao     DemographicDao used for patient details
+     * @param appointmentDao     OscarAppointmentDao used for appointment history
+     * @param preventionDao      PreventionDao used for prevention history
+     * @param demographicExtDao  DemographicExtDao used for demographic extensions
+     * @param ticklerManager     TicklerManager used for tickler listings
+     * @param dxresearchDao      DxresearchDAO used for disease registry entries
+     * @param issueDao           IssueDAO used for disease registry issue descriptions
+     * @param preventionDates    Supplier providing {@code PreventionDateService} when preventions are printed
+     * @param cdsTemporalReads   Supplier providing {@code CdsTemporalReadService} when temporal dates are printed
+     */
+    public record Collaborators(
+            ProviderDao providerDao,
+            DemographicCustDao demographicCustDao,
+            DemographicDao demographicDao,
+            OscarAppointmentDao appointmentDao,
+            PreventionDao preventionDao,
+            DemographicExtDao demographicExtDao,
+            TicklerManager ticklerManager,
+            DxresearchDAO dxresearchDao,
+            IssueDAO issueDao,
+            java.util.function.Supplier<io.github.carlos_emr.carlos.prevention.PreventionDateService> preventionDates,
+            java.util.function.Supplier<CdsTemporalReadService> cdsTemporalReads) {
+    }
+
+    private final ProviderDao providerDao;
+    private final DemographicCustDao demographicCustDao;
+    private final DemographicDao demographicDao;
+    private final OscarAppointmentDao appointmentDao;
+    private final PreventionDao preventionDao;
+    private final DemographicExtDao demographicExtDao;
+    private final TicklerManager ticklerManager;
+    private final DxresearchDAO dxresearchDao;
+    private final IssueDAO issueDao;
 
 
     /**
      * Creates a new chart printer and initialises the PDF document with Letter page size
      * and embedded Unicode fonts.
      *
-     * @param request HttpServletRequest providing session context and patient attributes
-     * @param os OutputStream to which the finished PDF will be written
+     * @param request       HttpServletRequest providing session context and patient attributes
+     * @param os            OutputStream to which the finished PDF will be written
+     * @param collaborators Collaborators injected Spring DAOs, managers, and lazy service suppliers
      * @throws DocumentException if the OpenPDF {@link PdfWriter} cannot be created
      * @throws IOException       if the base font cannot be loaded
      */
-    public OscarChartPrinter(HttpServletRequest request, OutputStream os) throws DocumentException, IOException {
-        this(request, os, () -> SpringUtils.getBean(io.github.carlos_emr.carlos.prevention.PreventionDateService.class));
-    }
-
-    /** Optional prevention rendering resolves the precision reader through this legacy boundary. */
-    public OscarChartPrinter(HttpServletRequest request, OutputStream os,
-            java.util.function.Supplier<io.github.carlos_emr.carlos.prevention.PreventionDateService> preventionDates)
+    public OscarChartPrinter(HttpServletRequest request, OutputStream os, Collaborators collaborators)
             throws DocumentException, IOException {
         this.request = request;
         this.os = os;
-        this.preventionDates = preventionDates;
+        this.preventionDates = collaborators.preventionDates();
+        this.providerDao = collaborators.providerDao();
+        this.demographicCustDao = collaborators.demographicCustDao();
+        this.demographicDao = collaborators.demographicDao();
+        this.appointmentDao = collaborators.appointmentDao();
+        this.preventionDao = collaborators.preventionDao();
+        this.demographicExtDao = collaborators.demographicExtDao();
+        this.ticklerManager = collaborators.ticklerManager();
+        this.dxresearchDao = collaborators.dxresearchDao();
+        this.issueDao = collaborators.issueDao();
 
         document = new Document(PageSize.LETTER);
         writer = PdfWriterFactory.newInstanceWithWrappedFooter(document, os, FontSettings.HELVETICA_10PT);
@@ -175,7 +210,7 @@ public class OscarChartPrinter implements java.io.Closeable {
         bf = PdfFonts.createFont(BaseFont.HELVETICA, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
         font = new Font(bf, FONTSIZE, Font.NORMAL);
         boldFont = new Font(bf, FONTSIZE, Font.BOLD);
-        sections = new ChartPrintSections(document, writer, font, formatter);
+        sections = new ChartPrintSections(document, writer, font, formatter, collaborators.cdsTemporalReads());
     }
 
 
@@ -248,8 +283,8 @@ public class OscarChartPrinter implements java.io.Closeable {
 
 
     /**
-     * The name in the title on every page. The eChart print action sets no {@code demoName}, so the title
-     * printed "null" for every patient; it now names the patient being printed. A missing part is left out.
+     * The name in the title on every page: {@code demoName} of the request, or else, because the eChart print
+     * sets none, the name of the patient being printed. A missing part is left out.
      */
     String headerName() {
         Object attribute = request.getAttribute("demoName");
@@ -799,11 +834,9 @@ public class OscarChartPrinter implements java.io.Closeable {
      * @throws DocumentException if PDF content cannot be added to the document
      */
     public void printDiseaseRegistry() throws DocumentException {
-        DxresearchDAO dxDao = (DxresearchDAO) SpringUtils.getBean(DxresearchDAO.class);
-        IssueDAO issueDao = (IssueDAO) SpringUtils.getBean(IssueDAO.class);
         SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
 
-        List<Dxresearch> dxs = dxDao.getDxResearchItemsByPatient(demographic.getDemographicNo());
+        List<Dxresearch> dxs = dxresearchDao.getDxResearchItemsByPatient(demographic.getDemographicNo());
 
         if (dxs.size() == 0) {
             return;

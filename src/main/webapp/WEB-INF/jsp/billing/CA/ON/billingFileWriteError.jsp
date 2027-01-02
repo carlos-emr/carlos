@@ -22,8 +22,8 @@
 <%--
   Purpose: Surface a BillingFileWriteException (OHIP claim file generation
   failure) as an actionable operator-facing message rather than the generic
-  CARLOS Error 500 page. Triggered by the package-level
-  <global-exception-mappings> in struts-billing.xml.
+  CARLOS Error 500 page. OntarioBillingFailures names it as the answer to that
+  exception for every Ontario billing controller.
 
   Two wordings share this page. A BillingFileWriteException or a
   BillingDataLoadException raised during claim-file generation
@@ -48,56 +48,24 @@
 <%@ page contentType="text/html;charset=UTF-8" pageEncoding="UTF-8" isErrorPage="true" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%
-    // Resolve the failure defensively — Struts2 ExceptionMappingInterceptor
-    // places the caught exception on the ValueStack and exposes it as the
-    // request attribute "exception". Fall back to the JSP errorPage and the
-    // container error dispatcher attributes for completeness.
-    Throwable __bfwe = null;
-    Object __strutsExc = request.getAttribute("exception");
-    if (__strutsExc instanceof Throwable) {
-        __bfwe = (Throwable) __strutsExc;
-    }
-    if (__bfwe == null) {
-        __bfwe = exception;
-    }
-    if (__bfwe == null) {
-        Object __attr = request.getAttribute("jakarta.servlet.error.exception");
-        if (__attr instanceof Throwable) {
-            __bfwe = (Throwable) __attr;
-        }
-    }
-    String __bfweMessage = io.github.carlos_emr.carlos.app.PublicExceptionDetails.message(__bfwe);
-    request.setAttribute("__bfweMessage", __bfweMessage);
-
-    // The phase is a fixed enum; dynamic context must never be rendered.
-    String __phase = "";
-    if (__bfwe instanceof io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException) {
-        io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException __dle =
-                (io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException) __bfwe;
-        __phase = __dle.phase().name();
-        request.setAttribute("__dataLoadOnly", !__dle.duringClaimFileGeneration());
-    }
-    request.setAttribute("__phase", __phase);
-%>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="${pageContext.request.locale.language}">
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <meta charset="UTF-8">
     <c:choose>
-        <c:when test="${__dataLoadOnly}"><title>Billing — Data Could Not Be Loaded</title></c:when>
+        <c:when test="${billingDataLoadOnly}"><title>Billing — Data Could Not Be Loaded</title></c:when>
         <c:otherwise><title>Billing — OHIP Claim File Failed</title></c:otherwise>
     </c:choose>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
 </head>
 <body>
 <div class="container py-5">
     <div class="alert alert-danger" role="alert">
         <c:choose>
-        <c:when test="${__dataLoadOnly}">
+        <c:when test="${billingDataLoadOnly}">
         <h4 class="alert-heading">Billing data could not be loaded</h4>
         <p>The billing records for this request could not be read, so it was stopped. Try again. If it keeps happening, contact your billing administrator and quote the incident reference.</p>
         </c:when>
@@ -115,17 +83,17 @@
         </ul>
         </c:otherwise>
         </c:choose>
-        <c:if test="${not empty __bfweMessage}">
+        <c:if test="${not empty billingErrorMessage}">
             <p class="mt-3"><strong>Details:</strong>
-                <span><carlos:encode value="${__bfweMessage}" context="html"/></span>
+                <span><carlos:encode value="${billingErrorMessage}" context="html"/></span>
             </p>
         </c:if>
-        <c:if test="${not empty __phase}">
+        <c:if test="${not empty billingErrorPhase}">
             <p class="mb-1"><strong>Phase:</strong>
-                <span><carlos:encode value="${__phase}" context="html"/></span>
+                <span><carlos:encode value="${billingErrorPhase}" context="html"/></span>
             </p>
         </c:if>
-        <c:if test="${not __dataLoadOnly}">
+        <c:if test="${not billingDataLoadOnly}">
         <p class="mb-0">Contact your billing administrator and quote the incident reference. The claim batch was <strong>not</strong>
            submitted.</p>
         </c:if>
@@ -134,7 +102,7 @@
         <p>Incident reference: <carlos:encode value="${carlosIncidentId}" context="html"/></p>
     </c:if>
     <div class="d-flex gap-2">
-        <a class="btn btn-secondary" href="javascript:history.back()" role="button">Back</a>
+        <button type="button" class="btn btn-secondary" data-on-click="go-back">Back</button>
     </div>
 </div>
 </body>

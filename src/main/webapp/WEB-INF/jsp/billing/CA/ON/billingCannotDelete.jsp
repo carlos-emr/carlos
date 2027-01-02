@@ -22,24 +22,24 @@
 --%>
 <%--
   Purpose: Supports billingCannotDelete in the Ontario billing workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%--
     billingCannotDelete.jsp (view) - Ontario billing cannot-delete response.
-    Rendered by BillingDeleteWithoutNo2Action and BillingDeleteNoAppt2Action when
-    the billing record has already been submitted to the insurer.
+    Rendered by ClaimUnbillController when the bill was already sent to the Ministry or is not there.
     @since 2026
 --%>
 <%@ page contentType="text/html;charset=UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
 </head>
 <body>
 <center>
@@ -54,7 +54,7 @@
         <c:otherwise>Unable to delete billing record.</c:otherwise>
     </c:choose></h1>
 
-    <form><input type="button" value="Back to previous page" onClick="window.close()"></form>
+    <form><input type="button" value="Back to previous page" data-on-click="close-window"></form>
 </center>
 </body>
 </html>

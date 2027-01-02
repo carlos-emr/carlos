@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
@@ -41,7 +42,7 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Tag("security")
 class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
-    private CaseManagementView2Action action;
+    private GroupNoteLoader loader;
     private SecUserRoleDao heldRoles;
     private DemographicDao demographics;
     private CaseManagementNoteDAO notes;
@@ -51,9 +52,8 @@ class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void prepare() {
-        action = mock(CaseManagementView2Action.class, CALLS_REAL_METHODS);
         heldRoles = mock(SecUserRoleDao.class);
-        demographics = mock(DemographicDao.class);
+        demographics = createAndRegisterMock(DemographicDao.class);
         notes = mock(CaseManagementNoteDAO.class);
         GroupNoteDao groups = mock(GroupNoteDao.class);
         // The real lookup, because it refuses a number that is not positive.
@@ -62,11 +62,8 @@ class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.setField(roleDao, "entityManager", storedRoles);
         RolesManagerImpl reporters = new RolesManagerImpl();
         reporters.setSecroleDao(roleDao);
-        ReflectionTestUtils.setField(action, "secUserRoleDao", heldRoles);
-        ReflectionTestUtils.setField(action, "demographicDao", demographics);
-        ReflectionTestUtils.setField(action, "caseManagementNoteDao", notes);
-        ReflectionTestUtils.setField(action, "groupNoteDao", groups);
-        ReflectionTestUtils.setField(action, "roleMgr", reporters);
+        loader = newController(GroupNoteLoader.class, heldRoles, notes, groups, reporters,
+                mock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class));
         user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("4249");
         SystemPreferencesDao sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
@@ -107,9 +104,7 @@ class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
     }
 
     private List<NoteDisplay> display() {
-        ArrayList<NoteDisplay> visible = new ArrayList<>();
-        ReflectionTestUtils.invokeMethod(action, "addGroupNotes", user, visible, 101, null);
-        return visible;
+        return loader.load(user, 101);
     }
 
     @ParameterizedTest

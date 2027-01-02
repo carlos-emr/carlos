@@ -27,38 +27,32 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
 
 <%--
 Purpose: Render a new personal-contact association row in the contact editor.
 Features: Contact selection, relationship, SDM/emergency flags, consent and notes.
 Parameters: id identifies the form row; the hidden association ID starts at zero
-            until Contact2Action.saveManage persists the new association.
+            until the window is saved.
 @since 2026.08 new-association ID contract
 --%>
-
-<%@ include file="/taglibs.jsp" %>
-<%@page import="org.apache.commons.lang3.StringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.DemographicContact" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String id = request.getParameter("id");
-    StringUtils.trimToEmpty(id);
-    ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
-    request.setAttribute("providers", providerDao.getActiveProviders());
-%>
+<carlos:stylesheet href="/css/carlosPage.css"/>
+<carlos:script src="/js/carlosPage.js"/>
+<carlos:script src="/js/demographic/contact-row.js"/>
 
-<div id="contact_${carlos:forHtmlAttribute(param.id)}">
-    <input type="hidden" name="contact_${carlos:forHtmlAttribute(param.id)}.id" id="contact_${carlos:forHtmlAttribute(param.id)}.id" value="0"/>
+<div id="contact_${carlos:forHtmlAttribute(page.id)}">
+    <input type="hidden" name="contact_${carlos:forHtmlAttribute(page.id)}.id" id="contact_${carlos:forHtmlAttribute(page.id)}.id" value="0"/>
 
-    <a href="#" onclick="deleteContact(<carlos:encode value='<%= id %>' context="javaScriptAttribute"/>);">[Delete]</a>
+    <button type="button" class="link-button" data-on-click="contact.delete" data-row-id="${carlos:forHtmlAttribute(page.id)}">[<fmt:message key="global.btnDelete"/>]</button>
 
-    <select name="contact_${carlos:forHtmlAttribute(param.id)}.role" id="contact_${carlos:forHtmlAttribute(param.id)}.role">
+    <select name="contact_${carlos:forHtmlAttribute(page.id)}.role" id="contact_${carlos:forHtmlAttribute(page.id)}.role">
         <option value="Mother">Mother</option>
         <option value="Father">Father</option>
         <option value="Parent">Parent</option>
@@ -88,7 +82,7 @@ Parameters: id identifies the form row; the hidden association ID starts at zero
 
     &nbsp;
 
-    <select name="contact_${carlos:forHtmlAttribute(param.id)}.consentToContact" id="contact_${carlos:forHtmlAttribute(param.id)}.consentToContact" title="Consent to Contact">
+    <select name="contact_${carlos:forHtmlAttribute(page.id)}.consentToContact" id="contact_${carlos:forHtmlAttribute(page.id)}.consentToContact" title="Consent to Contact">
         <option value="1">Consent</option>
         <option value="0">No Consent</option>
         <option value="">Unknown</option>
@@ -96,7 +90,7 @@ Parameters: id identifies the form row; the hidden association ID starts at zero
 
     &nbsp;
 
-    <select name="contact_${carlos:forHtmlAttribute(param.id)}.active" id="contact_${carlos:forHtmlAttribute(param.id)}.active" title="Active">
+    <select name="contact_${carlos:forHtmlAttribute(page.id)}.active" id="contact_${carlos:forHtmlAttribute(page.id)}.active" title="Active">
         <option value="1">Active</option>
         <option value="0">Inactive</option>
     </select>
@@ -104,21 +98,23 @@ Parameters: id identifies the form row; the hidden association ID starts at zero
     &nbsp;
     <!--  they can be an internal (Demographic) or external (Contact) contact -->
 
-    <select name="contact_${carlos:forHtmlAttribute(param.id)}.type" id="contact_${carlos:forHtmlAttribute(param.id)}.type">
-        <option value="<%=DemographicContact.TYPE_DEMOGRAPHIC%>">Internal</option>
-        <option value="<%=DemographicContact.TYPE_CONTACT%>">External</option>
+    <select name="contact_${carlos:forHtmlAttribute(page.id)}.type" id="contact_${carlos:forHtmlAttribute(page.id)}.type">
+        <option value="${carlos:forHtmlAttribute(page.demographicType)}">Internal</option>
+        <option value="${carlos:forHtmlAttribute(page.contactType)}">External</option>
     </select>
 
-    <input type="hidden" name="contact_${carlos:forHtmlAttribute(param.id)}.contactId" value="0"/>
-    <input type="text" name="contact_${carlos:forHtmlAttribute(param.id)}.contactName" id="contact_${carlos:forHtmlAttribute(param.id)}.contactName" size="20"
+    <input type="hidden" name="contact_${carlos:forHtmlAttribute(page.id)}.contactId" value="0"/>
+    <input type="text" name="contact_${carlos:forHtmlAttribute(page.id)}.contactName" id="contact_${carlos:forHtmlAttribute(page.id)}.contactName" size="20"
            readonly="readonly"/>
-    <a href="#" onclick="doPersonalSearch('<carlos:encode value='<%= id %>' context="javaScriptAttribute"/>');return false;"><carlos:encode value='<%= request.getParameter("search") != null ? request.getParameter("search") : "" %>' context="html"/></a><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
+    <c:if test="${not empty page.searchLabel}">
+        <button type="button" class="link-button" data-on-click="contact.search" data-row-id="${carlos:forHtmlAttribute(page.id)}"><carlos:encode value="${page.searchLabel}"/></button>
+    </c:if>
 
     &nbsp;
-    <label for="contact_${carlos:forHtmlAttribute(param.id)}.sdm">SDM:</label>
-    <input type="checkbox" name="contact_${carlos:forHtmlAttribute(param.id)}.sdm" id="contact_${carlos:forHtmlAttribute(param.id)}.sdm"/>
-    <label for="contact_${carlos:forHtmlAttribute(param.id)}.ec">EC:</label>
-    <input type="checkbox" name="contact_${carlos:forHtmlAttribute(param.id)}.ec" id="contact_${carlos:forHtmlAttribute(param.id)}.ec"/>
-    <label for="contact_${carlos:forHtmlAttribute(param.id)}.note">Contact Note:</label>
-    <textarea name="contact_${carlos:forHtmlAttribute(param.id)}.note" id="contact_${carlos:forHtmlAttribute(param.id)}.note" rows="3" cols="25" title="Contact Note"></textarea>
+    <label for="contact_${carlos:forHtmlAttribute(page.id)}.sdm">SDM:</label>
+    <input type="checkbox" name="contact_${carlos:forHtmlAttribute(page.id)}.sdm" id="contact_${carlos:forHtmlAttribute(page.id)}.sdm"/>
+    <label for="contact_${carlos:forHtmlAttribute(page.id)}.ec">EC:</label>
+    <input type="checkbox" name="contact_${carlos:forHtmlAttribute(page.id)}.ec" id="contact_${carlos:forHtmlAttribute(page.id)}.ec"/>
+    <label for="contact_${carlos:forHtmlAttribute(page.id)}.note">Contact Note:</label>
+    <textarea name="contact_${carlos:forHtmlAttribute(page.id)}.note" id="contact_${carlos:forHtmlAttribute(page.id)}.note" rows="3" cols="25" title="Contact Note"></textarea>
 </div>

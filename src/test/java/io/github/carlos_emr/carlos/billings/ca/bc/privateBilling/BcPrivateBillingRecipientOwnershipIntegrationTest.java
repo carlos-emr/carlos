@@ -9,7 +9,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -18,7 +17,6 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,13 +24,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
@@ -51,8 +45,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * a bill ({@code bill_recipients.billingNo = billing.billing_no}) and so to that bill's patient.
  * Access is checked for the patient named in the request, so a recipient id from another
  * patient's bill must behave exactly like an id that does not exist: the statement is addressed
- * to the patient and lists no third-party line items. Only the security and demographic services,
- * the province setting and the Struts context are stand-ins; the SQL is the repository's own.</p>
+ * to the patient and lists no third-party line items. Only the security and demographic services
+ * and the province setting are stand-ins; the SQL is the repository's own.</p>
  *
  * @since 2026-12-21
  */
@@ -71,10 +65,10 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
     private JdbcTemplate jdbc;
     private NativeDaoTestDatabase nativeDatabase;
     private BcPrivateBillingStatementRepository repository;
-    private MockedStatic<ServletActionContext> servletContext;
-    private MockedStatic<CarlosProperties> properties;
-    private MockHttpServletRequest request;
-    private BcPrivateBillingStatement2Action action;
+    private final LoggedInInfo user = new LoggedInInfo();
+    private PrivateStatementLoader loader;
+    private String practitioner = "%";
+    private boolean billToClinic;
     private final BcPayeeAndClinicDisplayResolver payees = mock(BcPayeeAndClinicDisplayResolver.class);
 
     @BeforeEach
@@ -89,25 +83,13 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
         nativeDatabase = new NativeDaoTestDatabase(source);
         repository = nativeDatabase.dao(BcPrivateBillingStatementRepository.class);
 
-        request = new MockHttpServletRequest();
-        LoggedInInfo loggedInInfo = new LoggedInInfo();
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-        servletContext = mockStatic(ServletActionContext.class);
-        servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletContext.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
-        CarlosProperties carlosProperties = mock(CarlosProperties.class);
-        when(carlosProperties.getProperty("billregion", "")).thenReturn("BC");
-        properties = mockStatic(CarlosProperties.class);
-        properties.when(CarlosProperties::getInstance).thenReturn(carlosProperties);
-
         SecurityInfoManager security = mock(SecurityInfoManager.class);
-        when(security.hasPrivilege(loggedInInfo, "_billing", "r", null)).thenReturn(true);
-        when(security.isAllowedAccessToPatientRecord(loggedInInfo, PATIENT)).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(user, PATIENT)).thenReturn(true);
         DemographicManager demographics = mock(DemographicManager.class);
-        when(demographics.getDemographic(loggedInInfo, PATIENT)).thenReturn(fakePatient());
+        when(demographics.getDemographic(user, PATIENT)).thenReturn(fakePatient());
 
         ClinicData clinicData = mock(ClinicData.class);
-        action = new BcPrivateBillingStatement2Action(
+        loader = new PrivateStatementLoader(
                 security,
                 repository,
                 mock(ProviderDao.class),
@@ -115,7 +97,7 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
                 mock(BillingPreferencesDAO.class),
                 payees) {
             @Override
-            protected ClinicData createClinicData() {
+            protected ClinicData clinic() {
                 return clinicData;
             }
         };
@@ -124,17 +106,9 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
     @AfterEach
     void closeOwnedDatabase() throws SQLException {
         try {
-            if (properties != null) properties.close();
+            if (nativeDatabase != null) nativeDatabase.close();
         } finally {
-            try {
-                if (servletContext != null) servletContext.close();
-            } finally {
-                try {
-                    if (nativeDatabase != null) nativeDatabase.close();
-                } finally {
-                    if (keeper != null) keeper.close();
-                }
-            }
+            if (keeper != null) keeper.close();
         }
     }
 
@@ -184,11 +158,7 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
         assertThat(repository.findUnpaidSummaries("%")).extracting(BcPrivateBillingSummary::demographicNo)
                 .contains(PATIENT, OTHER_PATIENT);
 
-        assertThat(action.execute()).isEqualTo(BcPrivateBillingStatement2Action.RESULT_LIST);
-
-        @SuppressWarnings("unchecked")
-        List<BcPrivateBillingSummary> listed = (List<BcPrivateBillingSummary>) request.getAttribute("bills");
-        assertThat(listed).extracting(BcPrivateBillingSummary::demographicNo).containsOnly(PATIENT);
+        assertThat(loader.unpaid(user, "%")).extracting(BcPrivateBillingSummary::demographicNo).containsOnly(PATIENT);
     }
 
     @Test
@@ -315,13 +285,12 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
         BcPrivateBillingSummary listed = listedRow(PATIENT, recipientName, "V1");
         assertThat(listed.balance()).isEqualByComparingTo("15.00");
 
-        request.setParameter("providerId", " V1 ");
+        practitioner = BcPrivateBillingStatementRepository.providerFilter(" V1 ");
         BcPrivateBillingPreview statement = preview(PATIENT, listed.recipientId());
 
         assertThat(statement.items()).extracting(BcPrivateBillingLineItem::billingNo).containsExactly(5010);
         assertThat(statement.totals().balance()).isEqualByComparingTo("15.00");
         assertThat(statement.payeeInfo()).isEqualTo("Dr. FAKE One");
-        assertThat(request.getAttribute("providerId")).isEqualTo("V1");
     }
 
     /** Without a filter each payee gets a statement of its own; providers who are paid through one payee share it. */
@@ -333,7 +302,7 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
         when(payees.resolvePayeeInfo(any(), eq("V3"), eq(true))).thenReturn("Dr. FAKE One");
         BcPrivateBillingSummary listed = listedRow(PATIENT, "");
 
-        request.setParameter("providerId", providerId);
+        practitioner = BcPrivateBillingStatementRepository.providerFilter(providerId);
         List<BcPrivateBillingPreview> statements = previews(PATIENT, listed.recipientId());
 
         assertThat(statements).extracting(BcPrivateBillingPreview::payeeInfo)
@@ -343,14 +312,13 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
         assertThat(statements.get(1).items()).extracting(BcPrivateBillingLineItem::billingNo).containsExactly(5011);
         assertThat(statements.get(1).totals().balance()).isEqualByComparingTo("60.00");
         assertThat(listed.balance()).isEqualByComparingTo("82.00");
-        assertThat(request.getAttribute("providerId")).isEqualTo("%");
     }
 
     /** Billed to the clinic, every item is payable to the clinic, so one statement holds them all. */
     @Test
     void shouldPrintOneStatement_whenTheClinicIsThePayee() throws Exception {
         owedToTwoProviders("");
-        request.setParameter("billToClinic", "true");
+        billToClinic = true;
 
         BcPrivateBillingPreview statement = preview(PATIENT, "");
 
@@ -396,12 +364,7 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
     }
 
     private List<BcPrivateBillingPreview> previews(int patient, String recipientId) throws Exception {
-        request.setParameter("billIds",
-                "[{\"demographicNumber\":" + patient + ",\"recipientId\":\"" + recipientId + "\"}]");
-        assertThat(action.preview()).isEqualTo(BcPrivateBillingStatement2Action.RESULT_PREVIEW);
-        @SuppressWarnings("unchecked")
-        List<BcPrivateBillingPreview> statements = (List<BcPrivateBillingPreview>) request.getAttribute("patientBills");
-        return statements;
+        return loader.printable(user, List.of(new BcPrivateBillingBillRef(patient, recipientId)), practitioner, billToClinic);
     }
 
     private static Demographic fakePatient() {

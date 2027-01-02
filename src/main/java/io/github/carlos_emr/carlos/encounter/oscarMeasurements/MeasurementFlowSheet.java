@@ -605,10 +605,11 @@ public class MeasurementFlowSheet {
      * type the clinic does not have, which can be neither shown nor entered.
      *
      * @param mi the patient's information after {@link #getMessages(MeasurementInfo)} ran the rules
+     * @param measurementTypes EctMeasurementTypeBeanHandler used to resolve measurement display names
      * @return the item names in display order
      */
-    public List<String> getDisplayedMeasurementList(MeasurementInfo mi) {
-        return getDisplayedItems(mi).stream().map(DisplayedItem::id).collect(Collectors.toList());
+    public List<String> getDisplayedMeasurementList(MeasurementInfo mi, EctMeasurementTypeBeanHandler measurementTypes) {
+        return getDisplayedItems(mi, measurementTypes).stream().map(DisplayedItem::id).collect(Collectors.toList());
     }
 
     /** The resolved catalog label stays the same for selection and popup links. */
@@ -621,8 +622,7 @@ public class MeasurementFlowSheet {
     }
 
     /** Resolve each type once so filtering and rendering use the same lookup result. */
-    public List<DisplayedItem> getDisplayedItems(MeasurementInfo mi) {
-        EctMeasurementTypeBeanHandler measurementTypes = new EctMeasurementTypeBeanHandler();
+    public List<DisplayedItem> getDisplayedItems(MeasurementInfo mi, EctMeasurementTypeBeanHandler measurementTypes) {
         List<DisplayedItem> displayed = new ArrayList<>();
         for (String id : getVisibleMeasurementList()) {
             if (mi.getHidden(id)) {
@@ -673,42 +673,8 @@ public class MeasurementFlowSheet {
      * @return String the HTML content to display at the top of the flowsheet,
      *         or an empty string if no HTML file is configured or the file cannot be read
      */
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     public String getTopHTMLStream() {
-        StringBuilder sb = new StringBuilder();
-        if (topHTMLFileName != null) {
-            try {
-                // Priority 1: Check for HTML file on the filesystem (site-specific override)
-                String measurementDirPath = CarlosProperties.getInstance().getProperty("MEASUREMENT_DS_HTML_DIRECTORY");
-                InputStream is = null;
-                if (measurementDirPath != null) {
-                    File file = PathValidationUtils.validatePath(topHTMLFileName, new File(measurementDirPath));
-                    if (file.isFile() && file.canRead()) {
-                        log.debug("Loading configured measurement resource");
-                        is = new FileInputStream(file);
-                    }
-                }
-
-                // Priority 2: Fall back to classpath resource
-                if (is == null) {
-                    is = MeasurementFlowSheet.class.getResourceAsStream("/oscar/encounter/oscarMeasurements/flowsheets/html/" + topHTMLFileName);
-                    log.debug("loading from stream ");
-                }
-
-                if (is != null) {
-                    BufferedReader bReader = new BufferedReader(new InputStreamReader(is));
-                    String str;
-                    while ((str = bReader.readLine()) != null) {
-                        sb.append(str);
-                    }
-                    bReader.close();
-                }
-            } catch (Exception e) {
-                log.error("Failed to load top HTML file for flowsheet: {}", LogSafe.exceptionTrace(e));
-            }
-        }
-        return sb.toString();
+        return getDSHTMLStream(topHTMLFileName);
     }
 
     /**
@@ -719,12 +685,17 @@ public class MeasurementFlowSheet {
      * property first, then falling back to the classpath at
      * {@code /oscar/encounter/oscarMeasurements/flowsheets/html/}.</p>
      *
-     * @param dsHTML String the filename of the HTML file to load
-     * @return String the HTML content, or an empty string if the file cannot be found or read
+     * @param dsHTML String the filename of the HTML file to load; may be null or empty
+     * @return String the HTML content, or an empty string if there is no name or the file cannot be found or read
      */
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     public static String getDSHTMLStream(String dsHTML) {
+        // An empty name would ask for the directory itself. Tomcat has no stream for a directory and remembers it as
+        // missing, and then MeasurementManager.getFlowsheetDsHTML() finds none of the files in it.
+        if (dsHTML == null || dsHTML.isBlank()) {
+            return "";
+        }
         StringBuilder sb = new StringBuilder();
         InputStream is = null;
         BufferedReader bReader = null;

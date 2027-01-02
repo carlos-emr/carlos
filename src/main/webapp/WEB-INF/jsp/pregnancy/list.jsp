@@ -1,44 +1,46 @@
 <%-- Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. --%>
 <%-- Read-only pregnancy history, forwarded only after patient and module authorization.
-     Required action attributes: demographicNo, episodes and canWrite. saved=true marks the
+     Required model attribute: page (PregnancyListViewModel). saved=true marks the
      POST/redirect/GET confirmation and triggers only a same-patient opener navbar refresh. --%>
-<%@ page contentType="text/html; charset=UTF-8" %>
-<%@ page import="java.util.List,io.github.carlos_emr.carlos.commn.model.Episode,io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%
-    String patient = (String) request.getAttribute("demographicNo");
-    List<Episode> episodes = (List<Episode>) request.getAttribute("episodes");
-    String route = request.getContextPath() + "/Pregnancy?demographicNo=" + patient;
-%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="${pageContext.request.locale.language}">
-<head><meta charset="UTF-8"><title>Pregnancy history</title>
-    <link rel="stylesheet" href="<%=SafeEncode.forHtmlAttribute(request.getContextPath())%>/library/bootstrap/5.3.8/css/bootstrap.min.css">
-    <script src="<%=SafeEncode.forHtmlAttribute(request.getContextPath())%>/js/pregnancy.js" defer></script>
+<html lang="${pageContext.response.locale.language}">
+<head>
+    <meta charset="UTF-8"/>
+    <title>Pregnancy history</title>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:script src="/js/pregnancy.js" defer="defer"/>
 </head>
-<body class="container p-3" data-patient="<%=SafeEncode.forHtmlAttribute(patient)%>" data-saved="<%="true".equals(request.getParameter("saved"))%>">
+<body class="container p-3" data-patient="${carlos:forHtmlAttribute(page.demographicNo)}" data-saved="${page.saved ? 'true' : 'false'}">
 <h1>Pregnancy history</h1>
-<% if ("true".equals(request.getParameter("saved"))) { %><p role="status">Pregnancy saved.</p><% } %>
-<% if (Boolean.TRUE.equals(request.getAttribute("canWrite"))) { %>
+<c:if test="${page.saved}"><p role="status">Pregnancy saved.</p></c:if>
+<c:if test="${page.canWrite}">
 <nav aria-label="Add pregnancy">
-<% String[][] types = {{"72892002", "Normal"}, {"47200007", "High Risk"}, {"16356006", "Multiple"}, {"34801009", "Ectopic"}};
-   for (String[] type : types) { %>
-    <a href="<%=SafeEncode.forHtmlAttribute(route + "&method=new&code=" + type[0])%>">Add <%=SafeEncode.forHtmlContent(type[1])%></a>
-<% } %>
+    <c:forEach items="${page.addChoices}" var="choice">
+        <a href="${carlos:forHtmlAttribute(choice.url)}">Add <carlos:encode value="${choice.label}"/></a>
+    </c:forEach>
 </nav>
-<% } %>
-<% if (episodes.isEmpty()) { %><p>No pregnancy episodes recorded.</p><% } else { %>
-<table class="table"><caption>Current and completed pregnancies</caption>
-    <thead><tr><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Start date</th><th scope="col">Completion date</th></tr></thead>
-    <tbody>
-    <% for (Episode episode : episodes) { %>
-    <tr data-episode-id="<%=episode.getId()%>">
-        <td><a href="<%=SafeEncode.forHtmlAttribute(route + "&method=edit&episodeId=" + episode.getId())%>"><%=SafeEncode.forHtmlContent(episode.getDescription() == null ? "" : episode.getDescription())%></a></td>
-        <td><%=SafeEncode.forHtmlContent(episode.getStatus())%></td>
-        <td><%=SafeEncode.forHtmlContent(episode.getStartDateStr())%></td>
-        <td><%=SafeEncode.forHtmlContent(episode.getEndDateStr())%></td>
-    </tr>
-    <% } %>
-    </tbody>
-</table>
-<% } %>
-</body></html>
+</c:if>
+<c:choose>
+    <c:when test="${empty page.episodes}"><p>No pregnancy episodes recorded.</p></c:when>
+    <c:otherwise>
+        <table class="table"><caption>Current and completed pregnancies</caption>
+            <thead><tr><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Start date</th><th scope="col">Completion date</th></tr></thead>
+            <tbody>
+            <c:forEach items="${page.episodes}" var="episode">
+                <tr data-episode-id="${carlos:forHtmlAttribute(episode.id)}">
+                    <td><a href="${carlos:forHtmlAttribute(episode.url)}"><carlos:encode value="${episode.description}"/></a></td>
+                    <td><carlos:encode value="${episode.status}"/></td>
+                    <td><carlos:encode value="${episode.startDate}"/></td>
+                    <td><carlos:encode value="${episode.endDate}"/></td>
+                </tr>
+            </c:forEach>
+            </tbody>
+        </table>
+    </c:otherwise>
+</c:choose>
+</body>
+</html>

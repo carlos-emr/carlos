@@ -45,7 +45,7 @@ Create Lab → Add Test. Use a synthetic patient, a unique accession, code 7941,
 | GDML | Submission failed. Draft preserved. | Joining the lines with a space and retrying the same form succeeded and displayed both phrases. |
 | MDS | Submission failed. Draft preserved. | Same successful retry as GDML. |
 
-The first GDML attempt used two tests at different times. A single test and a plain newline reproduced it. Check `SubmitLabByForm2Action` and `CreateLab.jsp` from 18acd0d6528, then each adjacent `*LabHL7Generator`. The generators append free text directly into NTE. Verify that a success response always corresponds to an indexed, readable lab.
+The first GDML attempt used two tests at different times. A single test and a plain newline reproduced it. Check `SubmitLabByFormController` and `CreateLab.jsp` from 18acd0d6528, then each adjacent `*LabHL7Generator`. The generators append free text directly into NTE. Verify that a success response always corresponds to an indexed, readable lab.
 
 ## 10. Lab comments stop at an ampersand
 

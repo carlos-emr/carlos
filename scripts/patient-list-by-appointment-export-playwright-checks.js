@@ -25,11 +25,7 @@
  * Browser regression checks for Administration > Reports > Patient List by
  * Appointment Time (issue #3346).
  *
- * Before the fix, clicking Export issued
- * GET /carlos/patientlistbyappt?... and Struts answered 404 ("There is no
- * Action mapped for namespace [/] and action name [patientlistbyappt]"),
- * because the global struts.action.excludePattern did not list this
- * extensionless, web.xml-mapped servlet route. This script asserts that:
+ * This script asserts that:
  *   1. Export triggers a real browser download whose suggested filename is
  *      patientlist.txt, served with HTTP 200.
  *   2. All Doctors over the seeded range returns one row per appointment.
@@ -37,8 +33,8 @@
  *   4. A null appointment type exports as an empty field (not "null", and not
  *      a 500 from a NullPointerException).
  *   5. An empty date range still downloads a valid, empty attachment.
- *   6. An unauthenticated request is still rejected with 401 - excluding the
- *      route from Struts must not open a hole in the auth policy.
+ *   6. An unauthenticated request is still rejected with 401, like the other
+ *      downloads, and not with the sign-in page.
  *   7. The visible form submits with POST so CSRF-TOKEN remains in the request
  *      body instead of leaking into URLs, logs, and browser history.
  *   8. The report page has no JavaScript errors while wiring its client-side
@@ -371,8 +367,8 @@ function checkDownloadEnvelope(label, result) {
   if (!/charset=UTF-8/i.test(result.contentType || '')) {
     findings.push({ label, type: 'content-type', actual: result.contentType });
   }
-  if (/no Action mapped for namespace/i.test(result.body) || /HTTP Status 404/i.test(result.body)) {
-    findings.push({ label, type: 'struts-404-body' });
+  if (/CARLOS Error: 404|HTTP Status 404/i.test(result.body)) {
+    findings.push({ label, type: '404-body' });
   }
 }
 

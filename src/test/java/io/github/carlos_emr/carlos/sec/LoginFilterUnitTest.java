@@ -82,9 +82,7 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
     void setUp() {
         accountLivenessResolver = mock(AccountLivenessResolver.class);
         when(accountLivenessResolver.isLoginLive(LIVE_SECURITY_CODE)).thenReturn(true);
-        registerMock(AccountLivenessResolver.class, accountLivenessResolver);
-        filter = new LoginFilter();
-        filter.setAccountLivenessResolver(accountLivenessResolver);
+        filter = new LoginFilter(accountLivenessResolver);
     }
 
     @Nested
@@ -122,8 +120,8 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         @DisplayName("should reject unauthenticated request whose encoded dot segment leaves an exempt prefix")
         void shouldRejectUnauthenticatedRequest_whenEncodedDotSegmentLeavesExemptPrefix()
                 throws ServletException, IOException {
-            // The raw URI starts with the exempt /ws/ prefix, but Tomcat decodes %2e%2e and maps
-            // (and Struts 7.5 dispatches, S2-086) /admin/secret: the exemption must not apply.
+            // The raw URI starts with the exempt /ws/ prefix, but Tomcat decodes %2e%2e, and the page
+            // servlet answers for /admin/secret: the exemption must not apply.
             MockHttpServletRequest request = request("GET", CONTEXT_PATH + "/ws/%2e%2e/admin/secret");
             request.setServletPath("/admin/secret");
             MockHttpServletResponse response = new MockHttpServletResponse();
@@ -140,9 +138,8 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         @DisplayName("should redirect protected browser route when session user is blank")
         void shouldRedirectProtectedBrowserRoute_whenSessionUserBlank(String blankUser)
                 throws ServletException, IOException {
-            // A blank "user" is reachable: Login2Action stores strAuth[0].trim() and falls back to
-            // "". The canonical gate must fail closed here, because Struts executes PMmodule and
-            // other module actions before the per-module defence-in-depth filters run.
+            // A blank "user" is reachable: Login2Action stores strAuth[0].trim() and falls back to "".
+            // It is nobody, so the gate must refuse it.
             MockHttpServletRequest request = request("GET", CONTEXT_PATH + "/PMmodule/ProgramManager");
             request.getSession(true).setAttribute("user", blankUser);
             MockHttpServletResponse response = new MockHttpServletResponse();
@@ -501,8 +498,8 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should redirect protected library action when unauthenticated")
-        void shouldRedirectProtectedLibraryAction_whenUnauthenticated()
+        @DisplayName("should redirect protected library page when unauthenticated")
+        void shouldRedirectProtectedLibraryPage_whenUnauthenticated()
                 throws ServletException, IOException {
             MockHttpServletRequest request = request("GET", CONTEXT_PATH + "/library/eforms/signatureControl");
             MockHttpServletResponse response = new MockHttpServletResponse();
@@ -531,7 +528,7 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
                 "/library/future-library/future-asset.min.js",
                 // Reached without a session only by the PDF renderer, through its per-render grant.
                 "/share/javascript/prototype-compat.js",
-                // Struts leaves the notes of the Rourke editions to the default servlet, which asks nobody for a login.
+                // An old address without a file or page: the sign-in still comes first.
                 "/form/Rourke2006_Notes.pdf"
         })
         @DisplayName("should redirect non-exempt asset routes when unauthenticated")
@@ -546,10 +543,9 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         }
 
         /**
-         * These exemptions outlived their routes. The lab uploads and the tablet-signature
-         * actions check the session themselves, so an exemption only let an anonymous caller
-         * spool a multipart upload and mint a session before the action refused it; the other
-         * two paths no longer resolve to anything.
+         * These addresses are not public. The controllers of the lab uploads and of the tablet
+         * signature check the session themselves, so an exemption would only let an anonymous
+         * caller send a file and get a session before the refusal. The other two lead to nothing.
          */
         @ParameterizedTest
         @ValueSource(strings = {
@@ -579,7 +575,9 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
     class InactivityTimeout {
 
         @ParameterizedTest
-        @CsvSource({"cdsImportStatus,true", "cdsImportStatus,false", "cdsExportStatus,true", "cdsExportStatus,false"})
+        @CsvSource({"cdsImportStatus,true", "cdsImportStatus,false", "cdsImportListPatients,true",
+                "cdsImportListPatients,false", "cdsImportListDiagnostics,true", "cdsImportListDiagnostics,false",
+                "cdsExportStatus,true", "cdsExportStatus,false"})
         void shouldRefreshOnlyManualCdsStatusRequests_byAutoRefreshFlag(String route, String background) throws Exception {
             var request=authenticatedRequest();
             request.setRequestURI(CONTEXT_PATH+"/form/"+route);
@@ -599,7 +597,8 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
             }
         }
 
-        @ParameterizedTest @ValueSource(strings = {"cdsImportStatus", "cdsExportStatus"})
+        @ParameterizedTest @ValueSource(strings = {"cdsImportStatus", "cdsImportListPatients",
+                "cdsImportListDiagnostics", "cdsExportStatus"})
         void shouldInitializeTimer_forFirstCdsBackgroundRequest(String route) throws Exception {
             var request=authenticatedRequest();
             request.setRequestURI(CONTEXT_PATH+"/form/"+route);
@@ -692,7 +691,8 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
             return request.getSession(false).getAttribute("last_request_time") instanceof Date;
         }
 
-        @ParameterizedTest @ValueSource(strings = {"cdsImportStatus", "cdsExportStatus"})
+        @ParameterizedTest @ValueSource(strings = {"cdsImportStatus", "cdsImportListPatients",
+                "cdsImportListDiagnostics", "cdsExportStatus"})
         void shouldRejectExpiredCdsBackgroundRequests_beforeAnyTimerReset(String route) throws Exception {
             var request=authenticatedRequest();
             request.setRequestURI(CONTEXT_PATH+"/form/"+route);
@@ -1599,25 +1599,6 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(503);
             assertThat(session.isInvalid()).isFalse();
             assertThat(chain.getRequest()).isNull();
-        }
-
-        @Test
-        @DisplayName("should lazily resolve AccountLivenessResolver from SpringUtils when not pre-injected")
-        void shouldLazilyResolveLivenessResolver_fromSpringUtils() throws ServletException, IOException {
-            LoginFilter freshFilter = new LoginFilter();
-            freshFilter.init(new MockFilterConfig());
-            AccountLivenessResolver lazyResolver = mock(AccountLivenessResolver.class);
-            when(lazyResolver.isLoginLive(LIVE_SECURITY_CODE)).thenReturn(true);
-            registerMock(AccountLivenessResolver.class, lazyResolver);
-
-            MockHttpServletRequest request = authenticatedRequest();
-            MockHttpServletResponse response = new MockHttpServletResponse();
-            MockFilterChain chain = new MockFilterChain();
-
-            freshFilter.doFilter(request, response, chain);
-
-            assertThat(chain.getRequest()).isSameAs(request);
-            verify(lazyResolver).isLoginLive(LIVE_SECURITY_CODE);
         }
 
         @Test

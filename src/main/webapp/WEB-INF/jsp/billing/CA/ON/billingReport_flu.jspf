@@ -49,8 +49,8 @@
     </tr>
     <c:forEach var="row" items="${billingReportFragmentModel.fluRows}">
     <tr bgcolor="<carlos:encode value='${row.rowBgColor}' context='htmlAttribute'/>">
-        <TD align="left" width="10%"><b><a href=#
-            onClick='popupPage(700,720, "${pageContext.request.contextPath}/billing/CA/ON/ViewBillingONDisplay?billing_no=<carlos:encode value='${row.billingId}' context='uriComponent'/>")'
+        <TD align="left" width="10%"><b><a href="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingONDisplay?billing_no=<carlos:encode value='${row.billingId}' context='uriComponent'/>"
+            data-on-click="open-window" data-window="attachment" data-window-size="720x700"
             title="<carlos:encode value='${row.reasonCode}' context='htmlAttribute'/>"> <carlos:encode value="${row.billingId}" context="html"/></a></b></TD>
         <TD align="left" width="35%"><b><carlos:encode value="${row.demoName}" context="html"/></b></TD>
         <TD align="left" width="20%"><b><carlos:encode value="${row.apptDate}" context="html"/></b></TD>
@@ -60,7 +60,7 @@
     </c:forEach>
     <tr bgcolor="ivory">
         <TD align="left"><b>Total</b></TD>
-        <TD colspan="2" align="left"><b><fmt:message key="billing.flu.count"><fmt:param value="${billingReportFragmentModel.fluCount}"/></fmt:message></b></TD>
+        <TD colspan="2" align="left"><b><fmt:message key="billing.flu.count"><fmt:param value="${carlos:forHtmlAttribute(billingReportFragmentModel.fluCount)}"/></fmt:message></b></TD>
         <TD align="right"><b><carlos:encode value="${billingReportFragmentModel.fluTotal}" context="html"/></b></TD>
         <TD align="center"><b>&nbsp;</b></TD>
     </tr>

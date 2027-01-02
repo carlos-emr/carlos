@@ -16,7 +16,7 @@ async function setup(t,{cacheFile=true,transportFailure=false,method='GET'}={}) 
   const baseUrl=new URL('http://127.0.0.1:'+server.address().port+'/carlos');
   const context={route:async(match,handle)=>{matcher=match;handler=handle;}};
   const session={config:{baseUrl},context},options={names:[name],cache},fixture=createIncomingPreviewFixture(session,options);await fixture.install();
-  const target=new URL('/carlos/documentManager/ManageDocument',baseUrl);target.search=new URLSearchParams({method:'viewIncomingDocPageAsImage',pdfName:name,curPage:'1',queueId:'1',pdfDir:'File'}).toString();
+  const target=new URL('/carlos/documentManager/ManageDocumentViewIncomingPageImage',baseUrl);target.search=new URLSearchParams({pdfName:name,curPage:'1',queueId:'1',pdfDir:'File'}).toString();
   const browserRequest={url:()=>target.href,method:()=>method};
   const route={request:()=>browserRequest,fetch:async settings=>{attempts++;assert.equal(settings.maxRedirects,0);assert.equal(settings.maxRetries,0);if(transportFailure)throw new Error('synthetic lost response');return api.get(target.href,settings);},
     fulfill:async result=>{fulfilled=result;},abort:async()=>{aborted++;}};

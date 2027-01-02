@@ -57,9 +57,12 @@ class TicklerDocumentAccessUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUpAccess() {
         registerMock(DocumentDao.class, documents);
-        registerMock(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class));
-        registerMock(QueueDocumentLinkDao.class, mock(QueueDocumentLinkDao.class));
-        registerMock(ProgramManager2.class, mock(ProgramManager2.class));
+        PatientLabRoutingDao routes = mock(PatientLabRoutingDao.class);
+        QueueDocumentLinkDao queues = mock(QueueDocumentLinkDao.class);
+        ProgramManager2 programs = mock(ProgramManager2.class);
+        registerMock(PatientLabRoutingDao.class, routes);
+        registerMock(QueueDocumentLinkDao.class, queues);
+        registerMock(ProgramManager2.class, programs);
         patientLinks.add(link(PATIENT, null));
         // Both lookups read the same stored links, as ctl_document does in production.
         when(links.findByDocumentNoAndModule(DOCUMENT_NO, "demographic")).thenAnswer(call -> List.copyOf(patientLinks));
@@ -69,7 +72,7 @@ class TicklerDocumentAccessUnitTest extends CarlosUnitTestBase {
             return rows;
         });
         when(documents.find(DOCUMENT_NO)).thenReturn(document);
-        access = new TicklerDocumentAccess(security, links, documents);
+        access = new TicklerDocumentAccess(security, links, documents, routes, queues, programs);
     }
 
     @Test

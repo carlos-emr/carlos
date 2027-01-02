@@ -28,70 +28,52 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="source" tagdir="/WEB-INF/tags" %>
-<%@page import="io.github.carlos_emr.carlos.utility.WebUtils"%>
-
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-%>
-
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-
-
 <fmt:setBundle basename="oscarResources"/>
-
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="${pageContext.request.locale.language}">
+<html lang="${pageContext.response.locale.language}">
 <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <meta charset="UTF-8">
+    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="encounter.Index.oldMeasurements"/></title>
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-    <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css">
-    <script type="text/javascript" src="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
-    <style type="text/css" media="print">
-        .noprint { display: none; }
-    </style>
-    <script>
-        jQuery(document).ready(function () {
-            jQuery('#measurementsHistoryTbl').DataTable({
-                searching: true,
-                pageLength: 25,
-                language: {
-                    url: '${pageContext.request.contextPath}/library/DataTables/i18n/<fmt:message key="global.i18n.datatablescode"/>.json'
-                }
-            });
-        });
-    </script>
+    <carlos:stylesheet href="/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"/>
+    <carlos:stylesheet href="/css/encounter/measurementHistoryPrint.css"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js" defer="defer"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/dataTable.js" defer="defer"/>
+    <carlos:script src="/js/encounter/measurements/carlosMeasurementHistory.js" defer="defer"/>
 </head>
 <body>
 <div class="container mt-2">
-    <div><source:cdsSourceFields demographicNo="${demographicNo}" category="CareElements"/></div>
+    <div><source:cdsSourceFields demographicNo="${page.demo}" category="CareElements"/></div>
 
-    <%-- Session-level error and info messages --%>
-    <%=WebUtils.popErrorAndInfoMessagesAsHtml(session)%>
+    <c:if test="${not empty page.errorMessages}">
+        <div class="alert alert-danger">
+            <carlos:messages value="${page.errorMessages}" cssClass="errorMessage"/>
+        </div>
+    </c:if>
+    <c:if test="${not empty page.infoMessages}">
+        <div class="alert alert-info">
+            <carlos:messages value="${page.infoMessages}" cssClass="infoMessage"/>
+        </div>
+    </c:if>
 
- <% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="alert alert-danger">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><carlos:encode value="<%= io.github.carlos_emr.carlos.utility.ActionMessageText.withoutListItem(error) %>" context="html"/></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
+    <c:if test="${not empty actionErrors}">
+        <div class="alert alert-danger">
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+        </div>
+    </c:if>
 
     <div class="page-header-bar d-flex align-items-center justify-content-between py-2 mb-3 border-bottom" id="header">
         <div class="d-flex align-items-center gap-2">
-            <i class="fa-solid fa-chart-line"></i>
+            <i class="fa-solid fa-chart-line" aria-hidden="true"></i>
             <span class="fw-semibold"><fmt:message key="encounter.Index.oldMeasurements"/></span>
         </div>
     </div>
@@ -100,47 +82,51 @@
 
         <p class="text-muted mb-3"><fmt:message key="encounter.oscarMeasurements.oldmesurementindex"/></p>
 
-        <c:if test="${not empty measurementsData}">
-            <table id="measurementsHistoryTbl" class="table table-striped table-hover table-sm">
-                <thead>
+        <table id="measurementsHistoryTbl" class="table table-striped table-hover table-sm"
+               data-start="data-table"
+               data-searching="true"
+               data-page-length="25"
+               data-language="${carlos:forJsonAttribute(page.dataTablesLanguage)}">
+            <thead>
+                <tr>
+                    <th scope="col"><fmt:message key="encounter.oscarMeasurements.displayHistory.headingType"/></th>
+                    <th scope="col"><fmt:message key="encounter.oscarMeasurements.typedescription"/></th>
+                    <th scope="col"></th>
+                </tr>
+            </thead>
+            <tbody>
+                <c:forEach var="data" items="${page.rows}">
                     <tr>
-                        <th><fmt:message key="encounter.oscarMeasurements.displayHistory.headingType"/></th>
-                        <th><fmt:message key="encounter.oscarMeasurements.typedescription"/></th>
-                        <th></th>
+                        <td><carlos:encode value="${data.type}"/></td>
+                        <td><carlos:encode value="${data.typeDescription}"/></td>
+                        <td>
+                            <a href="${pageContext.request.contextPath}${carlos:forHtmlAttribute(data.historyUrl)}"
+                               data-on-click="measurements.historyPopup"
+                               data-popup-height="300"
+                               data-popup-width="800">
+                                <fmt:message key="encounter.oscarMeasurements.historyIndex.btnMore"/>
+                            </a>
+                        </td>
                     </tr>
-                </thead>
-                <tbody>
-                    <c:forEach var="data" items="${measurementsData.measurementsDataVector}">
-                        <tr>
-                            <td><carlos:encode value="${data.type}" context="html"/></td>
-                            <td><carlos:encode value="${data.typeDescription}" context="html"/></td>
-                            <td>
-                                <a href="#"
-                                   onclick="popupPage(300,800,'${pageContext.request.contextPath}/encounter/oscarMeasurements/SetupDisplayHistory?type=${carlos:forJavaScriptAttribute(carlos:forUriComponent(data.type))}&amp;demographicNo=${carlos:forJavaScriptAttribute(carlos:forUriComponent(demographicNo))}'); return false;">
-                                    <fmt:message key="encounter.oscarMeasurements.historyIndex.btnMore"/>
-                                </a>
-                            </td>
-                        </tr>
-                    </c:forEach>
-                </tbody>
-            </table>
-        </c:if>
+                </c:forEach>
+            </tbody>
+        </table>
 
         <div class="mt-3 noprint d-flex gap-2">
-            <button type="button" class="btn btn-secondary" onclick="window.print()">
+            <button type="button" class="btn btn-secondary" data-on-click="print-page">
                 <fmt:message key="global.btnPrint"/>
             </button>
-            <button type="button" class="btn btn-secondary" onclick="window.close()">
+            <button type="button" class="btn btn-secondary" data-on-click="close-window">
                 <fmt:message key="global.btnClose"/>
             </button>
         </div>
 
-        <c:if test="${not empty type}">
-            <input type="hidden" name="type" value="<carlos:encode value='${type}' context='htmlAttribute'/>"/>
+        <c:if test="${not empty page.type}">
+            <input type="hidden" name="type" value="${carlos:forHtmlAttribute(page.type)}"/>
         </c:if>
 
-    </div><%-- end bg-light --%>
+    </div>
 
-</div><%-- end container --%>
+</div>
 </body>
 </html>

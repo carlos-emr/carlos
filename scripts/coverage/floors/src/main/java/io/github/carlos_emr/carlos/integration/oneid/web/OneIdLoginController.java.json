@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/web/OneIdLoginController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 96,
+    "lines": 91.66666666666667,
+    "instructions": 95.43147208121827,
+    "branches": 80.68181818181819,
+    "sourceBlob": "d54502246d88ceaecc2a139b47f5d5d7ca069151"
+  },
+  "evidenceSha256": "5d4c22f24e19d618d6899e462bfa3dfc7e2e691bb36c2ceed0c2e3addb54f4c9"
+}

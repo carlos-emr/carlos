@@ -97,8 +97,8 @@ class CaseManagementCppSaveRegressionTest {
 
         assertThat(jsp)
                 .doesNotContain("<script", "fn:escapeXml(noteTxt)")
-                .contains("data-note-text=\"${carlos:forHtmlAttribute(noteTxt)}\"")
-                .contains("${carlos:forHtmlAttribute(caseManagementEntryForm.caseNote.encounter_type)}");
+                .contains("data-note-text=\"${carlos:forHtmlAttribute(issueList.noteText)}\"")
+                .contains("data-encounter-type=\"${carlos:forHtmlAttribute(issueList.encounterType)}\"");
         String linked = read(Path.of("src/main/webapp/js/chartNotes.js"));
         int initializer = linked.indexOf("function initializeNoteIssues() {");
         assertThat(initializer).isPositive();
@@ -117,7 +117,7 @@ class CaseManagementCppSaveRegressionTest {
         // note colour styling silently no-opped.
         assertThat(jsp)
                 .doesNotContain("<%=noteIndex%>")
-                .contains("data-index=\"${carlos:forHtmlAttribute(noteIndex)}\"");
+                .contains("data-index=\"${carlos:forHtmlAttribute(issueList.noteIndex)}\"");
         assertThat(read(Path.of("src/main/webapp/js/chartNotes.js")))
                 .contains("\"bgColour\" + data.index", "\"summary\" + data.index");
     }
@@ -139,7 +139,8 @@ class CaseManagementCppSaveRegressionTest {
         String rule = readExclusionRule("1010");
 
         assertThat(rule)
-                .contains("^/carlos/CaseManagementEntry(?:[;?]|$)")
+                .contains("^/carlos/(?:CaseManagementEntry|CaseManagementEntryIssueNoteSave|CaseManagementEntrySave|"
+                        + "CaseManagementEntrySaveBeforeSwitch|CaseManagementEntrySaveAndExit|CaseManagementEntrySaveDraft|")
                 .contains("@streq POST");
         for (String argument : CLINICIAN_FREE_TEXT_ARGUMENTS) {
             for (String tag : CONTENT_ATTACK_TAGS) {
@@ -188,25 +189,29 @@ class CaseManagementCppSaveRegressionTest {
     void shouldEncodeNoteBody_inLegacyEntryTextarea() throws IOException {
         // Exclusion 1010 stops the WAF scoring ARGS:caseNote_note for XSS, so the
         // application's output encoding is the whole stored-XSS defence for that text. The
-        // Struts "view" result of the note route renders CaseManagementEntry.jsp, which used
+        // "view" outcome of the note route renders CaseManagementEntry.jsp, which used
         // to write ${caseNote.note} raw inside its <textarea>: a note containing
         // "</textarea><script>" would have run on the next open of that legacy view.
         String jsp = Files.readString(CASE_MGMT_ENTRY_JSP, StandardCharsets.UTF_8);
 
         assertThat(jsp)
-                .contains("${carlos:forHtmlContent(caseManagementEntryForm.caseNote.note)}")
-                .doesNotContain("${caseNote.note}");
+                .contains("${carlos:forHtmlContent(page.noteText)}")
+                .doesNotContain("${caseNote.note}", ">${page.noteText}<");
     }
 
     @Test
-    @DisplayName("the legacy entry view's autosave should post the note with encodeURIComponent")
+    @DisplayName("the legacy entry view's autosave should post the note with URLSearchParams")
     void shouldEncodeLegacyAutosaveNote_asOneParameter() throws IOException {
         // escape() leaves "+" alone and form decoding turns it into a space, so "H&P +1"
-        // arrived as "H&P  1" in the draft; encodeURIComponent keeps the note intact.
+        // arrived as "H&P  1" in the draft; URLSearchParams keeps the note intact.
         String jsp = Files.readString(CASE_MGMT_ENTRY_JSP, StandardCharsets.UTF_8);
+        String js = read(Path.of("src/main/webapp/js/casemgmt/caseManagementEntry.js"));
 
         assertThat(jsp)
-                .contains("\"&note=\" + encodeURIComponent(obj.value)")
+                .contains("/js/casemgmt/caseManagementEntry.js")
+                .doesNotContain("<script", "escape(obj.value)");
+        assertThat(js)
+                .contains("new URLSearchParams()", "params.set('note', sentText);", "body: params")
                 .doesNotContain("escape(obj.value)");
     }
 
@@ -219,7 +224,7 @@ class CaseManagementCppSaveRegressionTest {
 
         assertThat(js)
                 .contains("function escapeNoteText(text)")
-                .contains("note = escapeNoteText(note).replace(/\\n/g, \"<br>\");")
+                .contains("note = escapeNoteText(note).replaceAll(\"\\n\", \"<br>\");")
                 .doesNotContain("note = note.replace(/\\n/g, \"<br>\");");
     }
 
@@ -284,11 +289,11 @@ class CaseManagementCppSaveRegressionTest {
         // view of the note just saved renders empty. It then promoted the container with
         // $("nc" + origId), but the page renders the initial note as nc<offset><idx> ("nc00"
         // for n0), so that lookup was null and threw before the fragment finished.
-        String action = read(Path.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java"));
+        String controller = read(Path.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntryController.java"));
         String jsp = Files.readString(NOTE_ISSUE_LIST_JSP, StandardCharsets.UTF_8);
 
-        assertThat(action).contains("request.setAttribute(\"noteTxt\", noteTxt);");
-        assertThat(jsp).contains("data-saved-id=\"${carlos:forHtmlAttribute(ajaxsave)}\"");
+        assertThat(controller).contains("request.setAttribute(\"noteTxt\", noteTxt);");
+        assertThat(jsp).contains("data-saved-id=\"${carlos:forHtmlAttribute(issueList.savedNoteId)}\"");
         assertThat(read(Path.of("src/main/webapp/js/chartNotes.js")))
                 .contains("var savedNoteDiv = $(\"n\" + newId);")
                 .contains("noteContainer.id = \"nc\" + maxNcId;")
@@ -300,7 +305,7 @@ class CaseManagementCppSaveRegressionTest {
     void shouldEncodeNoteTxt_asOneParameter() throws IOException {
         // ajaxSaveNote() is the save that runs when a note with unsaved text is left for
         // another note or a new one. It built its body with encodeURI, which leaves & = +
-        // intact, so "H&P" or a pasted link with "&cmd=" reached ajaxsave() cut off at the
+        // intact, so "H&P" or a pasted link with "&cmd=" reached the server cut off at the
         // first "&" (the remainder became stray parameters) and a "+" arrived as a space.
         // Exempting ARGS:noteTxt in exclusion 1010 only helps once the text travels intact.
         String js = Files.readString(CASE_MGMT_VIEW_JS_JSP, StandardCharsets.UTF_8);
@@ -320,17 +325,17 @@ class CaseManagementCppSaveRegressionTest {
         // "nothing changed": issueNoteSave returned early and the write loop that refreshes every
         // row never ran, so the chart kept showing the older value. The inner loop must therefore
         // walk EVERY row for the key rather than break at the first.
-        String action = read(Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos",
-                "casemgmt", "web", "CaseManagementEntry2Action.java"));
+        String controller = read(Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos",
+                "casemgmt", "web", "CaseManagementEntryController.java"));
 
-        int blockStart = action.indexOf("List<CaseManagementNoteExt> cmeList = caseManagementNoteExtDao.getExtByNote(");
+        int blockStart = controller.indexOf("List<CaseManagementNoteExt> cmeList = caseManagementNoteExtDao.getExtByNote(");
         assertThat(blockStart)
                 .as("issueNoteSave still reads the note's existing extensions for change detection")
                 .isGreaterThan(-1);
-        int blockEnd = action.indexOf("if (strNote.equals(note.getNote())", blockStart);
-        String block = action.substring(blockStart, blockEnd);
-        int actionStart = action.indexOf("public String issueNoteSave()");
-        assertThat(action.substring(actionStart, blockStart))
+        int blockEnd = controller.indexOf("if (strNote.equals(note.getNote())", blockStart);
+        String block = controller.substring(blockStart, blockEnd);
+        int saveStart = controller.indexOf("public String issueNoteSave(");
+        assertThat(controller.substring(saveStart, blockStart))
                 .as("the existing note named by the request's noteId must belong to the chart whose "
                         + "lock was checked before anything rewrites it")
                 .containsPattern("!\\s*Objects\\.equals\\(\\s*demo\\s*,\\s*note\\.getDemographic_no\\(\\)\\s*\\)")

@@ -26,13 +26,17 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.form.gate.FormViewRoutes;
+import io.github.carlos_emr.carlos.form.gate.ViewFormController;
+import io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -52,7 +56,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("unit")
 @Tag("form")
 @Tag("security")
-class FormXmlUploadJspMigrationRegressionTest {
+class FormXmlUploadJspMigrationRegressionTest extends CarlosUnitTestBase {
 
     private static final Path LEFT_NAV_JSPF =
             Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf");
@@ -62,27 +66,33 @@ class FormXmlUploadJspMigrationRegressionTest {
             Path.of("src/main/webapp/WEB-INF/jsp/form/formXmlUpload.jsp");
     private static final Path FORM_XML_UPLOAD_SUCCESS_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/form/formXmlUploadSuccess.jsp");
-    private static final Path STRUTS_FORM_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts-form.xml");
 
     @Test
     @DisplayName("admin leftNav should link to the routed /form/formXmlUpload page, not the removed public JSP")
     void shouldLinkToRoutedPage_fromAdminLeftNav() throws IOException {
         String jsp = Files.readString(LEFT_NAV_JSPF, StandardCharsets.UTF_8);
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/admin/web/AdministrationIndexViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
 
         assertThat(jsp).doesNotContain("/form/formXmlUpload.jsp");
         assertThat(jsp).contains("/form/formXmlUpload");
-        assertThat(jsp).contains("objectName=\"_admin,_admin.eform\" rights=\"w\"");
+        assertThat(jsp).contains("<c:if test=\"${page.canWriteAdminEform}\">");
+        assertThat(assembler).contains("boolean canWriteAdminEform = hasAny(user, SecurityInfoManager.WRITE, \"_admin\", \"_admin.eform\");");
     }
 
     @Test
     @DisplayName("admin.jsp should link to the routed /form/formXmlUpload page, not the removed public JSP")
     void shouldLinkToRoutedPage_fromAdminJsp() throws IOException {
         String jsp = Files.readString(ADMIN_JSP, StandardCharsets.UTF_8);
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/admin/web/AdminMenuViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
 
         assertThat(jsp).doesNotContain("/form/formXmlUpload.jsp");
         assertThat(jsp).contains("/form/formXmlUpload");
-        assertThat(jsp).contains("objectName=\"_admin,_admin.eform\" rights=\"w\"");
+        assertThat(jsp).contains("<c:if test=\"${page.canWriteFormsEforms}\">");
+        assertThat(assembler).contains("hasAny(rights, user, SecurityInfoManager.WRITE, \"_admin\", \"_admin.eform\")");
     }
 
     @Test
@@ -120,12 +130,10 @@ class FormXmlUploadJspMigrationRegressionTest {
     @Test
     @DisplayName("successful form XML imports should confirm completion before returning to Administration")
     void shouldConfirmSuccessfulImport_andReturnToAdministration() throws IOException {
-        String struts = Files.readString(STRUTS_FORM_XML, StandardCharsets.UTF_8);
         String jsp = Files.readString(FORM_XML_UPLOAD_SUCCESS_JSP, StandardCharsets.UTF_8);
 
-        String xmlUploadAction = extractActionBlock(struts, "form/xmlUpload");
-        assertThat(xmlUploadAction).contains("<result name=\"success\">/WEB-INF/jsp/form/formXmlUploadSuccess.jsp</result>")
-                .contains("<result name=\"error\">/WEB-INF/jsp/form/formXmlUpload.jsp</result>");
+        assertThat(PageRoutes.of("/form/xmlUpload").pages()).containsExactlyInAnyOrder(
+                "/WEB-INF/jsp/form/formXmlUploadSuccess.jsp", "/WEB-INF/jsp/form/formXmlUpload.jsp");
         assertThat(jsp).contains("fmt:setBundle basename=\"oscarResources\"")
                 .contains("fmt:message key=\"form.xmlUploadSuccess.heading\"")
                 .contains("href=\"${carlos:forHtmlAttribute(pageContext.request.contextPath)}/administration\"")
@@ -134,52 +142,43 @@ class FormXmlUploadJspMigrationRegressionTest {
                 .contains("window.location.href = \"${carlos:forJavaScript(pageContext.request.contextPath)}/administration\"");
     }
 
+    /** The page has an address below {@code /form/}, where every other address is a page of a form and asks for a patient. */
     @Test
-    @DisplayName("struts form config should map the import page to its dedicated view gate before the wildcard")
-    void shouldMapImportPage_toDedicatedViewGateBeforeWildcard() throws IOException {
-        String struts = Files.readString(STRUTS_FORM_XML, StandardCharsets.UTF_8);
-        int pageRoute = struts.indexOf("<action name=\"form/formXmlUpload\"");
-        int wildcardRoute = struts.indexOf("<action name=\"form/*\"");
+    @DisplayName("the import page should have its own gate, not the one of the form pages")
+    void shouldUseItsOwnGate_notTheOneOfTheFormPages() throws Exception {
+        authorizeEndpoint("w", "_admin.eform");
 
-        assertThat(wildcardRoute).isGreaterThanOrEqualTo(0);
-        assertThat(pageRoute).isGreaterThanOrEqualTo(0)
-                .isLessThan(wildcardRoute);
-        assertThat(struts).contains("ViewFormXmlUpload2Action");
+        try (PageServletFixture pages = importPageAndFormPages()) {
+            assertThat(pages.send(pages.signedIn("GET", "/form/formXmlUpload")).getForwardedUrl())
+                    .isEqualTo("/WEB-INF/jsp/form/formXmlUpload.jsp");
+            assertThat(pages.send(pages.signedIn("GET", "/form/formXmlUploads")).getStatus())
+                    .as("an address that only the form pages have").isEqualTo(404);
+        }
     }
 
     @Test
-    @DisplayName("struts form config should render security errors from the import page")
-    void shouldMapImportPageSecurityException_toSecurityErrorView() throws IOException {
-        String struts = Files.readString(STRUTS_FORM_XML, StandardCharsets.UTF_8);
+    @DisplayName("the import page should refuse somebody who may only read forms, with the page that says so")
+    void shouldRefuseTheImportPage_withoutTheAdministrationRight() throws Exception {
+        authorizeEndpoint("r", "_form");
 
-        assertThat(struts).contains("<result name=\"securityError\">/WEB-INF/jsp/error/securityError.jsp</result>")
-                .contains("<exception-mapping exception=\"java.lang.SecurityException\" result=\"securityError\"/>");
+        try (PageServletFixture pages = importPageAndFormPages()) {
+            MockHttpServletResponse response = pages.send(pages.signedIn("GET", "/form/formXmlUpload"));
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/securityError.jsp");
+        }
+    }
+
+    private static PageServletFixture importPageAndFormPages() {
+        return PageServletFixture.withRegisteredMocks(ViewFormController.class, FrmXmlUploadController.class);
     }
 
     @Test
-    @DisplayName("struts form config should keep the explicit xmlUpload processing action with its internal JSP view")
-    void shouldKeepXmlUploadProcessingAction_inStrutsConfig() throws IOException {
-        String struts = Files.readString(STRUTS_FORM_XML, StandardCharsets.UTF_8);
+    @DisplayName("the processing action should keep its own address, and show the import page again after a refused file")
+    void shouldKeepXmlUploadProcessingAction_atItsAddress() {
+        PageRoutes.Route xmlUpload = PageRoutes.of("/form/xmlUpload");
 
-        String xmlUploadAction = extractActionBlock(struts, "form/xmlUpload");
-        assertThat(struts).contains("<action name=\"form/xmlUpload\" class=\"io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUpload2Action\">");
-        assertThat(xmlUploadAction).contains("<result name=\"success\">/WEB-INF/jsp/form/formXmlUploadSuccess.jsp</result>")
-                .contains("<result name=\"error\">/WEB-INF/jsp/form/formXmlUpload.jsp</result>");
-    }
-
-    /**
-     * Extracts the body of a single {@code <action name="...">...</action>} block from
-     * struts-form.xml so assertions verify the mapping owned by that action instead of
-     * matching a same-named result string anywhere else in the file.
-     */
-    private static String extractActionBlock(String struts, String actionName) {
-        Pattern actionBlock = Pattern.compile(
-                "<action\\s+name=\"" + Pattern.quote(actionName) + "\"[^>]*>(.*?)</action>",
-                Pattern.DOTALL);
-        Matcher matcher = actionBlock.matcher(struts);
-        assertThat(matcher.find())
-                .as("struts-form.xml should declare an action named '%s'", actionName)
-                .isTrue();
-        return matcher.group(1);
+        assertThat(xmlUpload.controllerType()).isEqualTo(FrmXmlUploadController.class);
+        assertThat(xmlUpload.pages()).contains("/WEB-INF/jsp/form/formXmlUpload.jsp");
     }
 }

@@ -28,171 +28,61 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@page import="java.util.*, java.sql.*" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.DiagnosticCode" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao" %>
-
+<%@ page contentType="text/html; charset=UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%
-    DiagnosticCodeDao diagnosticCodeDao = SpringUtils.getBean(DiagnosticCodeDao.class);
-%>
-<%
-
-    String search = "", search2 = "";
-    search = request.getParameter("search");
-    if (search.compareTo("") == 0) {
-        search = "search_diagnostic_new_code";
-    }
-    String codeName = "", codeName1 = "", codeName2 = "";
-    String xcodeName = "", xcodeName1 = "", xcodeName2 = "";
-    codeName = request.getParameter("name");
-    codeName1 = request.getParameter("name1");
-    codeName2 = request.getParameter("name2");
-    xcodeName = request.getParameter("name");
-    xcodeName1 = request.getParameter("name1");
-    xcodeName2 = request.getParameter("name2");
-    String formName = request.getParameter("formName");
-    String formElement = request.getParameter("formElement");
-    if (formName == null || formElement == null) {
-        formName = "";
-        formElement = "";
-    }
-    if (!formName.matches("[a-zA-Z_][a-zA-Z0-9_]*") && !formName.isEmpty()) { formName = ""; }
-    if (!formElement.matches("[a-zA-Z_][a-zA-Z0-9_]*") && !formElement.isEmpty()) { formElement = ""; }
-    String desc = "", desc1 = "", desc2 = "";
-    if (codeName.compareTo("") == 0 || codeName == null) {
-        codeName = " ";
-        desc = " ";
-    } else {
-        codeName = codeName + "%";
-        desc = "%" + codeName + "%";
-    }
-    if (codeName1.compareTo("") == 0 || codeName1 == null) {
-        codeName1 = " ";
-        desc1 = " ";
-    } else {
-        codeName1 = codeName1 + "%";
-        desc1 = "%" + codeName1 + "%";
-    }
-    if (codeName2.compareTo("") == 0 || codeName2 == null) {
-        codeName2 = " ";
-        desc2 = " ";
-    } else {
-        codeName2 = codeName2 + "%";
-        desc2 = "%" + codeName2 + "%";
-    }
-    String[] param = new String[6];
-    param[0] = codeName;
-    param[1] = codeName1;
-    param[2] = codeName2;
-    param[3] = desc;
-    param[4] = desc1;
-    param[5] = desc2;
-%>
-<html>
+<c:set var="context" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <link rel="icon" href="${context}/images/favicon.ico"/>
     <title>Diagnostic Code Search</title>
-    <script LANGUAGE="JavaScript">
-
-
-        <!--
-        function CodeAttach(File0) {
-            self.close();
-            self.opener.document.forms[0].xml_diagnostic_detail1.value = File0;
-            self.opener.document.forms[0].xml_diagnostic_detail2.value = '';
-            self.opener.document.forms[0].xml_diagnostic_detail3.value = '';
-        }
-
-        -->
-    </script>
+    <carlos:stylesheet href="/css/billing/CA/BC/billingCodeSearch.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
 </head>
-<body bgcolor="#FFFFFF" text="#000000" topmargin="0" leftmargin="0"
-      rightmargin="0">
+<body bgcolor="#FFFFFF" text="#000000">
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
-    <tr bgcolor="#486ebd">
-        <th align=CENTER NOWRAP bgcolor="#CCCCFF"><font face="Helvetica"
-                                                        color="#000000">Diagnostic Code Search ICD9</font> <font
-                face="Arial, Helvetica, sans-serif" color="#FF0000">(Maximum 3
-            selections)</font></th>
+    <tr>
+        <th align="center" nowrap bgcolor="#CCCCFF"><span class="search-title">Diagnostic Code Search ICD9</span>
+            <span class="selection-limit">(Maximum 3 selections)</span></th>
     </tr>
 </table>
-<form name="servicecode" id="servicecode" method="post"
-      action="<%= request.getContextPath() %>/billing/CA/BC/BillingDigNewUpdate"><input type="hidden"
-                                              name="formName" value="<carlos:encode value='<%= formName %>' context="htmlAttribute"/>"/> <input type="hidden"
-                                                                                             name="formElement"
-                                                                                             value="<carlos:encode value='<%= formElement %>' context="htmlAttribute"/>"/>
-    <div style="height: 600; overflow: auto">
-        <table width="800" border="1">
-            <tr bgcolor="#CCCCFF">
-                <td><b> <font face="Arial, Helvetica, sans-serif" size="2">Code</font>
-                </b></td>
-                <td><b> <font face="Arial, Helvetica, sans-serif" size="2">Description</font>
-                </b></td>
+<form id="selection" method="post" action="${context}/billing/CA/BC/BillingDigNewConfirm">
+    <input type="hidden" name="formName" value="${carlos:forHtmlAttribute(billingCodeSearchForm.formName)}">
+    <input type="hidden" name="formElement" value="${carlos:forHtmlAttribute(billingCodeSearchForm.formElement)}">
+</form>
+<div class="carlos-code-search-results">
+    <table width="800" border="1">
+        <tr bgcolor="#CCCCFF">
+            <td><b>Code</b></td>
+            <td><b>Description</b></td>
+        </tr>
+        <c:forEach items="${diagnoses}" var="diagnosis" varStatus="row">
+            <c:set var="code" value="${diagnosis.diagnosticCode}"/>
+            <tr bgcolor="${row.index % 2 == 0 ? '#FFFFFF' : '#EEEEFF'}">
+                <td><label><input type="checkbox" form="selection" name="selected" value="${carlos:forHtmlAttribute(code)}"
+                        ${code == billingCodeSearchForm.name or code == billingCodeSearchForm.name1 or code == billingCodeSearchForm.name2 ? 'checked' : ''}>
+                    <carlos:encode value="${code}"/></label></td>
+                <td>
+                    <form method="post" action="${context}/billing/CA/BC/BillingDigNewUpdate">
+                        <input type="hidden" name="code" value="${carlos:forHtmlAttribute(code)}">
+                        <input type="text" name="description" size="80" aria-label="Description for ${carlos:forHtmlAttribute(code)}"
+                               value="${carlos:forHtmlAttribute(fn:trim(diagnosis.description))}">
+                        <input type="submit" value="update ${carlos:forHtmlAttribute(code)}">
+                    </form>
+                </td>
             </tr>
-            <%
-                ResultSet rslocal = null;
-                ResultSet rslocal2 = null;
-                String color = "";
-                int Count = 0;
-                int intCount = 0;
-                String numCode = "";
-                String textCode = "";
-                String searchType = "";
-                // Retrieving Provider
-                String Dcode = "", DcodeDesc = "";
-
-                List<DiagnosticCode> results = diagnosticCodeDao.newSearch(param[0], param[1], param[2], param[3], param[4], param[5]);
-                for (DiagnosticCode result : results) {
-                    intCount++;
-                    Dcode = result.getDiagnosticCode();
-                    DcodeDesc = result.getDescription();
-                    if (Count == 0) {
-                        Count = 1;
-                        color = "#FFFFFF";
-                    } else {
-                        Count = 0;
-                        color = "#EEEEFF";
-                    }
-
-            %>
-            <tr bgcolor="<%=color%>">
-                <td><font face="Arial, Helvetica, sans-serif"
-                          size="2"><%if (Dcode.compareTo(xcodeName) == 0 || Dcode.compareTo(xcodeName1) == 0 || Dcode.compareTo(xcodeName2) == 0) { %>
-                    <input type="checkbox" name="code_<carlos:encode value='<%= Dcode %>' context="htmlAttribute"/>" checked> <%} else { %>
-                    <input type="checkbox" name="code_<carlos:encode value='<%= Dcode %>' context="htmlAttribute"/>"> <%} %> <carlos:encode value='<%= Dcode %>' context="html"/>
-                </font></td>
-                <td><font face="Arial, Helvetica, sans-serif" size="2"> <input
-                        type="hidden" name="codedesc_<carlos:encode value='<%= Dcode %>' context="htmlAttribute"/>" value="<carlos:encode value='<%= DcodeDesc %>' context="htmlAttribute"/>">
-                    <input type="text" name="<carlos:encode value='<%= Dcode %>' context="htmlAttribute"/>" value="<carlos:encode value='<%= DcodeDesc %>' context="htmlAttribute"/>" size="80">
-                    <input type="submit" name="update" value="update <carlos:encode value='<%= Dcode %>' context="htmlAttribute"/>">
-                </font></td>
+        </c:forEach>
+        <c:if test="${empty diagnoses}">
+            <tr>
+                <td colspan="2">No match found.</td>
             </tr>
-            <%}%>
-            <%if (intCount == 0) {%>
-            <tr bgcolor="<%=color%>">
-                <td colspan="2"><font face="Arial, Helvetica, sans-serif"
-                                      size="2"> No match found. <%// =i      %></font></td>
-            </tr>
-            <%}%>
-            <%if (intCount == 1) {%>
-            <script LANGUAGE="JavaScript">
-                <!--
-
-                CodeAttach('<carlos:encode value='<%= Dcode %>' context="javaScriptBlock"/>');
-                -->
-
-            </script>
-            <%}%>
-        </table>
-    </div>
-    <input type="submit" name="update" value="Confirm"> <input
-            type="button" name="cancel" value="Cancel"
-            onclick="javascript:window.close()"></form>
+        </c:if>
+    </table>
+</div>
+<input type="submit" form="selection" value="Confirm">
+<input type="button" value="Cancel" data-on-click="close-window">
 </body>
 </html>

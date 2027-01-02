@@ -1,0 +1,59 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+@media print {
+        /*CSS Script that removes the whole division when printing*/
+        .DoNotPrint {
+            display: none;
+        }
+
+        /*CSS Script that removes textarea and textbox borders when printing*/
+        .noborder {
+            border: 0;
+            background: transparent;
+            overflow: hidden;
+        }
+}
+
+        span.h1 {
+            font-family: sans-serif;
+            font-size: 14px;
+            font-weight: bolder;
+        }
+
+        span.h2 {
+            font-family: sans-serif;
+            font-size: 12px;
+            font-weight: bold;
+            text-decoration: underline;
+        }
+
+        span.h3 {
+            font-family: sans-serif;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        span.h4 {
+            font-family: sans-serif;
+            font-size: 12px;
+            font-weight: normal;
+            text-decoration: underline;
+        }
+
+        p, li, span {
+            font-family: sans-serif;
+            font-size: 12px;
+            font-weight: normal;
+        }
+
+        a {
+            font-family: sans-serif;
+            font-size: 12px;
+            font-weight: normal;
+            color: blue;
+            cursor: pointer;
+        }
+
+.eform-gen-hidden { display: none; }

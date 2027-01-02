@@ -1,0 +1,56 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Styles for Administration > Provider Record pages.
+ */
+.provider-record-body {
+    margin: 0;
+}
+
+.provider-record-page {
+    text-align: center;
+}
+
+.provider-record-banner {
+    width: 100%;
+    border-collapse: collapse;
+    background-color: #486ebd;
+    color: #ffffff;
+    font-family: Helvetica, sans-serif;
+    font-weight: bold;
+}
+
+.provider-record-banner-bar {
+    background-color: #486ebd;
+    color: #ffffff;
+    font-family: Helvetica, sans-serif;
+    font-weight: bold;
+}
+
+.provider-record-form-table {
+    width: 90%;
+    border: 0;
+    border-collapse: collapse;
+}
+
+.provider-record-form-table td {
+    padding: 2px;
+}
+
+.provider-record-label {
+    width: 50%;
+    text-align: right;
+}
+
+.provider-record-required {
+    color: #ff0000;
+}
+
+.provider-record-supervisor-hidden {
+    display: none;
+}
+
+.provider-record-actions {
+    text-align: center;
+}

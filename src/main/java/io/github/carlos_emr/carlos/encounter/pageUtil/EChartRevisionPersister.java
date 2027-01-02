@@ -32,6 +32,7 @@ import jakarta.persistence.EntityManagerFactory;
 import java.util.Date;
 import java.util.Objects;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -62,6 +63,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * @since 2026-10-16
  */
+@Service
 public class EChartRevisionPersister {
 
     /** What a save does to the appointment the editor was opened from. */

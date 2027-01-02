@@ -8,7 +8,8 @@ const vm = require('node:vm');
 const web = path.join(__dirname, '../src/main/webapp');
 const helper = fs.readFileSync(path.join(web, 'js/documentMetadataSave.js'), 'utf8');
 const mds = fs.readFileSync(path.join(web, 'share/javascript/oscarMDSIndex.js'), 'utf8');
-const read = name => fs.readFileSync(path.join(web, 'WEB-INF/jsp', name), 'utf8');
+const readWeb = name => fs.readFileSync(path.join(web, name), 'utf8');
+const read = name => readWeb('WEB-INF/jsp/' + name);
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const committed = {success: true, accepted: true, document: 42, patientId: '77'};
 const refused = {success: false, accepted: false, document: 42, retryable: false};
@@ -33,7 +34,7 @@ function fixture(host = 'inbox') {
             const input = node('INPUT', elementId); Object.assign(input, {name, value, type});
             form.elements.push(input); form.elements[name] = input; form.appendChild(input); return input;
         };
-        add('documentId', id); add('method', host === 'multipage' ? 'documentUpdate' : 'documentUpdateAjax');
+        add('documentId', id);
         add('demog', '77', 'hidden', 'demofind' + id);
         add('demofindName', 'FAKE-Patient, Pat', 'hidden', 'demofindName' + id);
         add('observationDate', '2026-01-20', 'text'); add('documentDescription', 'Original draft', 'text');
@@ -87,20 +88,36 @@ function fixture(host = 'inbox') {
         context[name] = (...args) => { calls.push([name, ...args]); return true; };
     }
     context.labDocumentRows = (...args) => ({slideUp() { calls.push(['slideUp', ...args]); }});
+    Object.defineProperties(context.window, {
+        alert: {value: (...args) => context.alert(...args), configurable: true},
+        confirm: {value: (...args) => context.confirm(...args), configurable: true},
+        checkObservationDate: {value: (...args) => context.checkObservationDate(...args), configurable: true},
+        providerNo: {get: () => context.providerNo, set: value => { context.providerNo = value; }, configurable: true},
+        searchProviderNo: {get: () => context.searchProviderNo, set: value => { context.searchProviderNo = value; }, configurable: true},
+        patientDocs: {get: () => context.patientDocs, set: value => { context.patientDocs = value; }, configurable: true},
+    });
     function fragment(file, from, to) {
-        const source = read(file), start = source.indexOf(from), end = source.indexOf(to, start);
-        assert(start >= 0 && end > start, 'Actual JSP handler boundaries exist');
+        const source = readWeb(file), start = source.indexOf(from), end = source.indexOf(to, start);
+        assert(start >= 0 && end > start, `Actual JS handler boundaries exist in ${file}: ${from}`);
         vm.runInContext(source.slice(start, end), context, {filename: file});
     }
     if (host === 'queue') {
-        fragment('oscarMDS/documentsInQueues.jsp', '        function redrawDocument(num)', '        function updateStatus(');
-        fragment('oscarMDS/documentsInQueues.jsp', '        function removeLink(', '        function handleDocSave(');
-        fragment('oscarMDS/documentsInQueues.jsp', '        function updateStatus(formid', '        function showPatientPreview');
+        fragment('js/mds/documentsInQueues.js', '    function byId(', '    function showEl(');
+        fragment('js/mds/documentsInQueues.js', '    function removeLink(', '    function handleDocSave(');
+        fragment('js/mds/documentsInQueues.js', '    function redrawDocument(', '    function showPageImg(');
     } else if (host === 'multipage') {
-        fragment('documentManager/MultiPageDocDisplay.jsp', '                                        updateDocument = function', '                                    </script>');
-        fragment('documentManager/MultiPageDocDisplay.jsp', '                                        updateStatus = function', '                                        function sendMRP');
+        context.window.opener = {closed: false, location: {reload() { calls.push(['refreshParent']); }}};
+        fragment('js/documentManager/multiPageDocDisplay.js', '    function refreshParent(', '    function sendMRP(');
+        fragment('js/documentManager/multiPageDocDisplay.js', '    function checkObservationDate(', '    function openPopup(');
     } else if (host === 'popup') {
-        fragment('documentManager/showDocument.jsp', '        window.removeLink = function', '\n    }\n');
+        let starter;
+        context.window.carlosPage = {
+            start(name, fn) { if (name === 'documentManager.showDocument') starter = fn; },
+            on() {},
+        };
+        vm.runInContext(readWeb('js/documentManager/showDocumentViewer.js'), context, {filename: 'showDocumentViewer.js'});
+        assert.equal(typeof starter, 'function', 'documentManager.showDocument starter exists');
+        starter({dataset: {settings: JSON.stringify({contextPath: '/carlos', docId: '42', inWindow: true})}});
         context.removeLink = context.window.removeLink;
     }
     return {context, form, ackForm, nodes, requests, calls, csrf, messages, createForm,
@@ -129,10 +146,10 @@ for (const host of ['inbox', 'queue', 'multipage', 'popup']) {
     test(host + ': actual save handler waits for confirmed JSON, preserves payload and initial disabled controls', async () => {
         const f = fixture(host); assert.equal(f.save(), false); assert.equal(f.requests.length, 1); unchanged(f);
         const data = new URLSearchParams(f.requests[0].options.body);
-        assert.equal(data.get('documentId'), '42'); assert.equal(data.get('method'), 'documentUpdateAjax');
+        assert.equal(data.get('documentId'), '42');
         assert.equal(data.get('demog'), '77'); assert.equal(data.get('documentDescription'), 'Original draft');
         assert.equal(f.requests[0].options.headers['CSRF-TOKEN'], f.csrf.value);
-        assert.equal(f.requests[0].url, '/carlos/documentManager/ManageDocument');
+        assert.equal(f.requests[0].url, '/carlos/documentManager/ManageDocumentUpdate');
         assert(f.nodes.get('save42').disabled); assert(f.nodes.get('readonly42').disabled);
         await f.answer(0); assert.equal(f.nodes.get('saved42').value, 'true');
         assert.equal(f.nodes.get('saveSucessMsg_42').style.display, ''); assert.equal(f.nodes.get('save42').disabled, false);
@@ -179,7 +196,7 @@ for (const host of ['inbox', 'queue', 'multipage', 'popup']) {
         assert.equal(new URLSearchParams(f.requests[0].options.body).get('observationDate'), '2024-02-29');
     });
 }
-test('a no-break space at the edge counts, as ManageDocument2Action counts it after Java trim()', () => {
+test('a no-break space at the edge counts, as ManageDocumentController counts it after Java trim()', () => {
     // Java's trim() removes only U+0000..U+0020; JavaScript's trim() would also drop U+00A0 and
     // let through a description the server then refuses.
     const f = fixture('inbox'); f.form.elements.documentDescription.value = '\u00A0' + EMOJI.repeat(255);
@@ -200,9 +217,79 @@ test('a server refusal of the observation date shows the date message and allows
 });
 test('the shared include publishes the localized refusal messages and the column length', () => {
     const include = read('documentManager/documentMutationScripts.jspf');
-    assert.match(include, /descriptionTooLong:[^\n]*SafeEncode\.forJavaScriptBlock\(documentMutationBundle\.getString\("dms\.error\.descriptionTooLong"\)\)/);
-    assert.match(include, /observationDateInvalid:[^\n]*SafeEncode\.forJavaScriptBlock\(documentMutationBundle\.getString\("dms\.error\.observationDateInvalid"\)\)/);
-    assert.match(include, /CarlosDocumentDescriptionMaxLength = <%= io\.github\.carlos_emr\.carlos\.commn\.model\.Document\.DESCRIPTION_MAX_LENGTH %>/);
+    const documentModel = fs.readFileSync(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/commn/model/Document.java'), 'utf8');
+    const maxLengthMatch = documentModel.match(/DESCRIPTION_MAX_LENGTH\s*=\s*(\d+)/);
+    assert(maxLengthMatch, 'Document.DESCRIPTION_MAX_LENGTH constant exists');
+    const expectedMaxLength = Number(maxLengthMatch[1]);
+
+    const descriptionVar = include.match(/<fmt:message\s+bundle="\$\{documentMutationBundle\}"\s+key="dms\.error\.descriptionTooLong"\s+var="([^"]+)"\s*\/>/);
+    const observationDateVar = include.match(/<fmt:message\s+bundle="\$\{documentMutationBundle\}"\s+key="dms\.error\.observationDateInvalid"\s+var="([^"]+)"\s*\/>/);
+    assert(descriptionVar, 'descriptionTooLong is resolved via fmt:message');
+    assert(observationDateVar, 'observationDateInvalid is resolved via fmt:message');
+
+    const scriptTag = include.match(/<carlos:script\s+src="\/js\/documentMutation\.js"([\s\S]*?)\/>/);
+    assert(scriptTag, 'documentMutation.js is loaded with carlos:script');
+    assert.doesNotMatch(scriptTag[1], /\bdefer\b/, 'documentMutation.js must run synchronously');
+    assert.doesNotMatch(scriptTag[1], /carlos:forHtmlAttribute/, 'LinkedFileTag encodes dynamic attributes once');
+    assert(scriptTag[1].includes(`data-description-too-long="\${${descriptionVar[1]}}"`));
+    assert(scriptTag[1].includes(`data-observation-date-invalid="\${${observationDateVar[1]}}"`));
+    assert(scriptTag[1].includes(`data-max-length="${expectedMaxLength}"`));
+
+    const mutationSource = fs.readFileSync(path.join(web, 'js/documentMutation.js'), 'utf8');
+    const dataset = {
+        context: '/carlos',
+        maxLength: String(expectedMaxLength),
+        sourceChanged: 'Changed',
+        sourceUnavailable: 'Unavailable',
+        queueRejected: 'Queue rejected',
+        queueUncertain: 'Queue uncertain',
+        pending: 'Pending',
+        waiting: 'Waiting',
+        cancel: 'Cancel',
+        cancelled: 'Cancelled',
+        rejected: 'Rejected',
+        uncertain: 'Uncertain',
+        saved: 'Saved',
+        descriptionTooLong: 'Too long',
+        observationDateInvalid: 'Bad date'
+    };
+    const configuredWindow = {};
+    vm.runInContext(mutationSource, vm.createContext({window: configuredWindow, document: {currentScript: {dataset}}}));
+    assert.equal(configuredWindow.CarlosDocumentMetadataContext, '/carlos');
+    assert.equal(configuredWindow.CarlosDocumentDescriptionMaxLength, 255);
+    assert.deepEqual({...configuredWindow.CarlosDocumentMutationMessages}, {
+        sourceChanged: 'Changed',
+        sourceUnavailable: 'Unavailable',
+        queueRejected: 'Queue rejected',
+        queueUncertain: 'Queue uncertain',
+        pending: 'Pending',
+        waiting: 'Waiting',
+        cancel: 'Cancel',
+        cancelled: 'Cancelled',
+        rejected: 'Rejected',
+        uncertain: 'Uncertain',
+        saved: 'Saved',
+        descriptionTooLong: 'Too long',
+        observationDateInvalid: 'Bad date'
+    });
+
+    const rootContextWindow = {};
+    vm.runInContext(mutationSource, vm.createContext({
+        window: rootContextWindow,
+        document: {currentScript: {dataset: {context: '', sourceChanged: "Won't & \"can't\""}}}
+    }));
+    assert.equal(rootContextWindow.CarlosDocumentMetadataContext, '');
+    assert.equal(rootContextWindow.CarlosDocumentMutationMessages.sourceChanged, "Won't & \"can't\"");
+
+    const presetWindow = {
+        CarlosDocumentMetadataContext: '/preset',
+        CarlosDocumentDescriptionMaxLength: 128,
+        CarlosDocumentMutationMessages: {saved: 'Preset saved'}
+    };
+    vm.runInContext(mutationSource, vm.createContext({window: presetWindow, document: {currentScript: {dataset: {}}}}));
+    assert.equal(presetWindow.CarlosDocumentMetadataContext, '/preset');
+    assert.equal(presetWindow.CarlosDocumentDescriptionMaxLength, 128);
+    assert.deepEqual(presetWindow.CarlosDocumentMutationMessages, {saved: 'Preset saved'});
 });
 for (const [name, response] of [
     ['HTML', {contentType: 'text/html'}], ['malformed JSON', {malformed: true}],
@@ -286,8 +373,9 @@ for (const host of ['inbox', 'queue', 'popup']) {
     test(host + ': Save & Next confirms queue disposition before removing or closing', async () => {
         const f = fixture(host); f.save(true); await f.answer(0);
         assert.equal(f.nodes.get('saved42').value, 'true'); assert.equal(f.calls.length, 0);
-        assert.equal(f.requests.length, 2); assert.equal(f.requests[1].url, '/carlos/documentManager/inboxManage');
+        assert.equal(f.requests.length, 2); assert.equal(f.requests[1].url, '/carlos/documentManager/InboxManageRemoveDocumentFromQueues');
         assert.equal(new URLSearchParams(f.requests[1].options.body).get('docid'), '42');
+        assert.equal(new URLSearchParams(f.requests[1].options.body).has('method'), false);
         f.save(true); assert.equal(f.requests.length, 2);
         await f.answer(1, {body: {success: true, accepted: true, document: 42}});
         assert(f.calls.length > 0); if (host === 'popup') assert(f.calls.some(call => call[0] === 'close'));
@@ -299,7 +387,7 @@ test('explicit queue rejection offers queue-only retry with the exact original b
     f.save(true); assert.equal(f.requests.length, 3);
     assert.equal(f.requests[2].options.body, f.requests[1].options.body);
     assert.equal(f.requests[2].options.headers['CSRF-TOKEN'], f.csrf.value);
-    assert.equal(f.requests.filter(request => request.url.endsWith('/ManageDocument')).length, 1);
+    assert.equal(f.requests.filter(request => request.url.endsWith('/ManageDocumentUpdate')).length, 1);
     await f.answer(2, {body: {success: true, accepted: true, document: 42}}); assert(f.calls.length > 0);
 });
 for (const change of ['network', 'HTML', 'patient', 'token', 'pagehide']) {
@@ -345,8 +433,9 @@ for (const [what, filed] of [['filed for the first time', '0'], ['saved for the 
 }
 
 test('queue: the list moves a document once, and only from the patient it was listed under', () => {
-    const source = read('oscarMDS/documentsInQueues.jsp'), context = vm.createContext({added: []});
-    const from = source.indexOf('        function addDocToPatient('), to = source.indexOf('        function updatePatientDocLabNav(', from);
+    const source = readWeb('js/mds/documentsInQueues.js'), context = vm.createContext({added: []});
+    context.window = context;
+    const from = source.indexOf('    function addDocToPatient('), to = source.indexOf('    function normalizePatientNumber(', from);
     assert(from >= 0 && to > from);
     vm.runInContext('function addIdToPatient(id, patient) { added.push([id, patient]); }' + source.slice(from, to), context);
     context.patientDocs = {'-1': ['41'], 55: ['42']};
@@ -360,7 +449,7 @@ test('queue: the list moves a document once, and only from the patient it was li
 
 test('all actual hosts load the shared helper once through the guarded include', () => {
     assert(read('documentManager/documentMutationScripts.jspf').includes('/js/documentMetadataSave.js'));
-    for (const file of ['documentManager/MultiPageDocDisplay.jsp', 'documentManager/showDocument.jsp', 'oscarMDS/Index.jsp', 'oscarMDS/documentsInQueues.jsp']) {
+    for (const file of ['documentManager/MultiPageDocDisplay.jsp', 'documentManager/showDocument.jsp', 'oscarMDS/documentsInQueues.jsp']) {
         assert(read(file).includes('/WEB-INF/jsp/documentManager/documentMutationScripts.jspf'), file);
     }
     const f = fixture(); f.save(); vm.runInContext(helper, f.context); f.save(); assert.equal(f.requests.length, 1);
@@ -380,7 +469,7 @@ for (const host of ['inbox', 'queue', 'multipage', 'popup']) {
     });
     test(host + ': DOC filing requires exact accepted JSON and never sends a redundant queue mutation', async () => {
         const f = fixture(host); f.file(); f.file(); f.unlink(); assert.equal(f.requests.length, 1);
-        assert.equal(f.requests[0].url, '/carlos/oscarMDS/FileLabs'); assert.equal(f.calls.length, 0);
+        assert.equal(f.requests[0].url, '/carlos/oscarMDS/FileReport'); assert.equal(f.calls.length, 0);
         await f.answer(0, {body: {success: true, accepted: true, document: 42, retryable: false}});
         assert.equal(f.requests.length, 1); assert(f.calls.length > 0);
         if (host === 'queue') assert(f.calls.some(call => call[0] === 'removeDocFromQueue' && call[1] === '42'));

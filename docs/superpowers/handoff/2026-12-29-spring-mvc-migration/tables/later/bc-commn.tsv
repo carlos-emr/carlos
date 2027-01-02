@@ -1,0 +1,10 @@
+# British Columbia billing, contacts, flowsheets, pregnancy, episodes, clinic, sites. Entries bc-commn-n: differences/bc-commn.md.
+# bc-commn-1, the code lists beside a BC bill
+billing/CA/BC/ViewBillingDigSearch|billing/CA/BC/ViewBillingDigNewSearch|billing/CA/BC/ViewBillingCodeNewSearch|billing/CA/BC/ViewBillingReferCodeSearch	*	*	. && ^new 405 POST$	bc-commn-1	a list only reads
+billing/CA/BC/ViewBillingDigSearch|billing/CA/BC/ViewBillingDigNewSearch|billing/CA/BC/ViewBillingCodeNewSearch|billing/CA/BC/ViewBillingReferCodeSearch	*	*	. && ^status 500->200$	bc-commn-1	a search field that is not sent counts as empty
+billing/CA/BC/ViewBillingDigSearch|billing/CA/BC/ViewBillingDigNewSearch|billing/CA/BC/ViewBillingCodeNewSearch|billing/CA/BC/ViewBillingReferCodeSearch	*	body	.	bc-commn-1	the lists are drawn anew: each row sends its own code, one match fills the form and the field that were asked for
+billing/CA/BC/ViewBillingDigSearch|billing/CA/BC/ViewBillingDigNewSearch|billing/CA/BC/ViewBillingCodeNewSearch|billing/CA/BC/ViewBillingReferCodeSearch	*	header	^[-+]content-length: 	bc-commn-1	the same
+billing/CA/BC/ViewBillingDigUpdate|billing/CA/BC/BillingDigNewUpdate|billing/CA/BC/BillingCodeNewUpdate	*	*	. && ^new 400 POST$	bc-commn-1	the old form named the code by the last letters of its button: it is refused, before it erased the description of another code
+# bc-commn-2, the lock of an appointment slot. The story flows.txt has to send a slot, such as pageId=999998|2026-10-19|10:00|10:15&timeout=30 (lines 94-98)
+PageMonitoringUpdate	*	*	. && ^status 200->400$	bc-commn-2	a request without the slot or without a number of seconds
+PageMonitoringCancel	*	*	. && ^status 200->204$	bc-commn-2	the page reads no answer

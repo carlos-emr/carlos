@@ -151,7 +151,7 @@ async function workflow(s) {
   await s.step('the exact owned long report opens from the native Inbox and its Print control returns the PDF bytes',async()=>{
     const {page:inbox}=await ui.clickOpensPopupOrNavigates(s.schedule,s.schedule.locator('a#inboxLink').first(),{context:s.context,recorder:s.recorder,label:'pagination-inbox',timeout:30000});
     const row=inbox.locator(`tr[data-segment-id="${report.id}"][data-lab-type="HL7"]`);await row.waitFor({state:'attached',timeout:45000});
-    lab=await s.popup(inbox,row.locator('a[onclick*="reportWindow"]').first(),'pagination-lab');
+    lab=await s.popup(inbox,row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(),'pagination-lab');
     h.assert((await lab.locator('body').innerText()).includes(accession),'Inbox opened another lab report');
     const file=await x.saveDownload(lab,scratch,()=>lab.locator('input[type="button"][value*="Print"]').first().click(),{route:/\/lab\/CA\/ALL\/PrintPDF$/});
     h.assert(file.status===200&&file.bytes.subarray(0,5).toString()==='%PDF-','Native lab Print returned an error instead of PDF');

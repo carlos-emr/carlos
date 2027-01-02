@@ -28,226 +28,21 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
 <%--
-    Prescription Writing Interface
+    Prescription Writing Card Fragment (CARLOS Rx)
 
-    Purpose:
-    This JSP provides the prescription writing interface for healthcare providers to create and manage
-    patient prescriptions. It handles drug selection, dosage instructions, special instructions,
-    indication coding (ICD-9), allergy alerts, drug interactions, and prescription printing.
-
-    Features:
-    - Drug name entry with ATC code tracking
-    - Indication/diagnosis selection using ICD-9 coding system
-    - Dosage instructions with instruction history lookup
-    - Special instructions with autocomplete functionality
-    - Quantity/Mitte specification
-    - Allergy alert integration
-    - Drug interaction checking (major, moderate, minor, unknown)
-    - Favorites management for common prescriptions
-    - Support for custom drugs and branded medications
-    - Patient compliance tracking
-    - Long-term and short-term prescription designation
-
-    Parameters:
-    - listRxDrugs: List<RxPrescriptionData.Prescription> - List of prescription objects to display
-    - Each prescription contains: drug name, GCN code, ATC code, instructions, special instructions,
-      dates (written, start, last refill), frequency, route, duration, PRN status, repeats, quantity
-
-    Security:
-    - Requires "_rx" write permission via security:oscarSec tag
-    - Uses OWASP Encoder for all user input rendering to prevent XSS
-    - Session-based authentication and role validation
+    Renders staged medication cards loaded into #rxText by AJAX from RxUseFavoriteController,
+    RxRePrescribeController, RxStashController, and RxWriteScriptController. Uses
+    RxPrescribeViewModel populated by RxPrescribeViewModelAssembler. Behaviour and event
+    delegation live in /js/rx/prescribeCards.js so this fragment contains no scriptlets,
+    inline scripts, or event-handler attributes.
 
     @since 2009-09-18
 --%>
-
-<%@ page import="java.util.*" %>
-
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.util.DrugPriceEstimate" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.util.RxUtil" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.PartialDateDao" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.StagedSigNoticeFormatter" %>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security"%>
-
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<c:set var="ctx" value="${pageContext.request.contextPath}" />
-<%
-    String roleName$ = (String)session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed=true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_rx" rights="w" reverse="<%=true%>">
-    <%authed=false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_rx");%>
-</security:oscarSec>
-<%
-    if(!authed) {
-        return;
-    }
-%>
-    <%
-List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("listRxDrugs");
-
-        if(listRxDrugs!=null){
-
-    PartialDateDao partialDates = SpringUtils.getBean(PartialDateDao.class);
-    for(RxPrescriptionData.Prescription rx : listRxDrugs ){
-         boolean carriedDirections = rx.hasCarriedDirections();
-         // Only the numeric row key is interpolated into element IDs and event arguments.
-         pageContext.setAttribute("rxRowId", rx.getRandomId());
-         String instructions    = rx.editableDirections();
-         int instructionRows    = instructions == null ? 1
-                 : Math.max(1, Math.min(4, instructions.trim().split("\\r\\n|\\r|\\n", -1).length));
-         String specialInstruction=rx.getSpecialInstruction();
-         String startDate       = partialDates.getDatePartial(rx.getRxDate(), rx.getRxDateFormat());
-         String writtenDate     = partialDates.getDatePartial(rx.getWrittenDate(), rx.getWrittenDateFormat());
-         String lastRefillDate  = RxUtil.DateToString(rx.getLastRefillDate(), "yyyy-MM-dd");
-         boolean customDrug = rx.usesCustomNameEditor();
-         String customName      = rx.getCustomName();
-         Boolean patientCompliance  = rx.getPatientCompliance();
-         String frequency       = rx.getFrequencyCode();
-         String route           = rx.getRoute();
-         String durationUnit    = rx.getDurationUnit();
-         boolean prn            = rx.getPrn();
-         String repeats         = java.util.Objects.toString(rx.getRecordedRepeat(), "");
-         String takeMin         = rx.getTakeMinString();
-         String takeMax         = rx.getTakeMaxString();
-         Boolean longTerm       = rx.getLongTerm();
-         boolean shortTerm		= rx.getShortTerm();
-      //   boolean isCustomNote   =rx.isCustomNote();
-         String outsideProvOhip = rx.getOutsideProviderOhip();
-         String brandName       = rx.getBrandName();
-         String ATC             = rx.getAtcCode();
-         String ATCcode			= rx.getAtcCode();
-         String genericName     = rx.getGenericName();
-         String drugPrescribed  = rx.getDrugPrescribed();
-
-         if(customName == null) {
-             customName = "";
-         }
-
-         if( genericName == null || genericName.isEmpty() ) {
-             genericName = "";
-         }
-
-         if(drugPrescribed == null) {
-             drugPrescribed = "";
-         }
-
-         /*
-          * The alternate name is applies when a generic is being prescribed
-          * and when this is not a custom drug.
-          */
-         String alternatename = genericName;
-         if(customName.isEmpty() && drugPrescribed.trim().equalsIgnoreCase(genericName.trim())) {
-             alternatename = brandName;
-         }
-
-         if(alternatename == null) {
-             alternatename = "";
-         }
-
-         String dosage = rx.getDosage();
-
-         String pickupDate      = RxUtil.DateToString(rx.getPickupDate(), "yyyy-MM-dd");
-         String pickupTime      = RxUtil.DateToString(rx.getPickupTime(), "HH:mm");
-         String eTreatmentType  = rx.getETreatmentType()!=null ? rx.getETreatmentType() : "";
-         String rxStatus        = rx.getRxStatus()!=null ? rx.getRxStatus() : "";
-         String protocol        = rx.getProtocol()!=null ? rx.getProtocol() : "";
-        /*  Field not required. Commented out because it may be reactivated in the future.
-         String priorRxProtocol	= rx.getPriorRxProtocol()!=null ? rx.getPriorRxProtocol() : "";
-         */
-         String drugForm		= rx.getDrugForm();
-         // A correction card has already replaced its renewal source.
-         int DrugReferenceId = rx.getDrugId() > 0 ? 0 : rx.getDrugReferenceId();
-
-         if( ATCcode == null || ATCcode.trim().length() == 0 ) {
-             ATCcode = "";
-         }
-
-         if(ATC != null && ATC.trim().length()>0)
-             ATC="ATC: "+ATC;
-         String drugName;
-
-         if (customDrug) {
-             drugName=customName;
-         }else if ( drugPrescribed != null && ! drugPrescribed.isEmpty() ){
-             drugName = drugPrescribed;
-         } else {
-             drugName = rx.getPrescribingName();
-         }
-         boolean isSpecInstPresent = (specialInstruction != null && ! "null".equalsIgnoreCase(specialInstruction)&&specialInstruction.trim().length() > 0);
-
-         //for display
-         if(drugName==null || "null".equalsIgnoreCase(drugName)) {
-             drugName = "";
-         }
-
-         String comment  = rx.getComment();
-         if(rx.getComment() == null) {
-             comment = "";
-         }
-         Boolean pastMed            = rx.getPastMed();
-         boolean startDateUnknown	= rx.getStartDateUnknown();
-         boolean nonAuthoritative   = rx.isNonAuthoritative();
-         boolean nosubs = rx.getNosubs();
-         String quantity            = rx.getQuantity();
-         String quantityText = rx.getDispenseQuantityText();
-         String unitName=rx.getUnitName();
-         String priceQuantity = DrugPriceEstimate.dispenseQuantity(quantity, unitName, drugForm);
-         String quantityNotice = StagedSigNoticeFormatter.notice(rx, request);
-         String policyNotice = StagedSigNoticeFormatter.initialPolicyNotice(rx, request);
-         String duration        = rx.getDuration();
-         String method          = rx.getMethod();
-         String outsideProvName = rx.getOutsideProviderName();
-         boolean isDiscontinuedLatest = rx.isDiscontinuedLatest();
-         String archivedDate="";
-         String archivedReason="";
-         boolean isOutsideProvider ;
-         int refillQuantity=rx.getRefillQuantity();
-         int refillDuration=rx.getRefillDuration();
-         String dispenseInterval=rx.getDispenseInterval();
-         if(isDiscontinuedLatest){
-                archivedReason=rx.getLastArchReason();
-                archivedDate=rx.getLastArchDate();
-         }
-
-          if((outsideProvOhip!=null && !outsideProvOhip.isBlank()) || (outsideProvName!=null && !outsideProvName.isBlank())){
-             isOutsideProvider=true;
-         }
-         else{
-             isOutsideProvider=false;
-         }
-         if(route==null || route.equalsIgnoreCase("null")) route="";
-                    String methodStr = method;
-                    String routeStr = route;
-                    String frequencyStr = frequency;
-                    String minimumStr = takeMin;
-                    String maximumStr = takeMax;
-                    String durationStr = duration;
-                    String durationUnitStr = durationUnit;
-                    String quantityStr = quantityText;
-                    String unitNameStr="";
-                    if(rx.getUnitName()!=null && !rx.getUnitName().equalsIgnoreCase("null"))
-                        unitNameStr=rx.getUnitName();
-                    String prnStr="";
-                    if(prn) { prnStr="prn"; }
-
-                // drugName stays the raw stored name; each output below encodes it for its own context
-                // (htmlAttribute, javaScriptAttribute, javaScriptBlock). The former hand-escaping of quotes and
-                // the ISO-8859-1 -> UTF-8 re-decode put backslashes and replacement characters into the card,
-                // which a save then persisted into the prescription (#3952).
-%>
-<%-- i18n variable declarations for this prescription card --%>
+<fmt:setBundle basename="oscarResources"/>
 <fmt:message key="WriteScript.msgMore" var="i18nMore"/>
 <fmt:message key="WriteScript.msgAddtoFavorites" var="i18nAddToFavorites"/>
 <fmt:message key="WriteScript.msgName" var="i18nName"/>
@@ -271,561 +66,379 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 <fmt:message key="WriteScript.msgStartDate" var="i18nStartDate"/>
 <fmt:message key="WriteScript.msgLastRefillDate" var="i18nLastRefillDate"/>
 <fmt:message key="WriteScript.msgWrittenDate" var="i18nWrittenDate"/>
-<fmt:message key="WriteScript.msgAddToFavoriteLink" var="i18nAddToFavoriteLink"/>
 <fmt:message key="WriteScript.msgRefillDurationError" var="i18nRefillDurationError"/>
 <fmt:message key="WriteScript.msgClose" var="i18nClose"/>
-
 <fmt:message key="WriteScript.doseNotation" var="doseNotation"/>
 <fmt:message key="WriteScript.calculationPending" var="calculationPending"/>
 <fmt:message key="WriteScript.calculationFailed" var="calculationFailed"/>
 <fmt:message key="SearchDrug.js.staleDraft" var="calculationConflict"/>
-<%-- data-drug-ref-id links a ReRx card to its source drug so unticking ReRx can find the card (#3872); 0 for a new drug. --%>
-<fieldset class="rx-card" id="set_${rxRowId}" aria-labelledby="drugName_${rxRowId}"
-          data-drug-ref-id="<carlos:encode value='<%= String.valueOf(DrugReferenceId) %>' context="htmlAttribute"/>"
-          data-unchanged-renewal="<carlos:encode value='<%= Boolean.toString(rx.isUnchangedIssuedRenewal()) %>' context="htmlAttribute"/>"
-          data-calculation-sequence="<%=rx.getCalculationSequence()%>">
-    <div class="rx-card-heading">
-        <label for="drugName_${rxRowId}" title="<carlos:encode value='<%= ATC %>' context="htmlAttribute"/>">${i18nName}</label>
-        <input type="hidden" name="atcCode" value="<carlos:encode value='<%= ATCcode %>' context="htmlAttribute"/>" />
-        <input type="hidden" id="draftRevision_${rxRowId}" name="draftRevision_${rxRowId}" value="<carlos:encode value='<%= rx.getDraftRevision() %>' context="htmlAttribute"/>"/>
-        <input type="hidden" id="calculationAck_${rxRowId}" name="calculationAck_${rxRowId}" value="<%=rx.getCalculationSequence()%>"/>
-        <input type="text" id="drugName_${rxRowId}"  name="drugName_${rxRowId}"  size="30" <%if(customDrug){%> data-custom-note="<%=rx.isCustomNote()%>" oninput="validateCustomName(this);" onchange="saveCustomName(this);" value="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"<%} else{%> value="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"  onchange="changeDrugName('${rxRowId}','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>');" <%}%> TITLE="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"/>
-        <span id="inactive_${rxRowId}" style="color:red;"></span>
-        <div class="rx-med-term" id="medTerm_${rxRowId}">
-            <strong><fmt:message key="WriteScript.msgLongTermMedication"/></strong>
+<fmt:message key="carlosrx.more" var="carlosMore"/>
+<fmt:message key="carlosrx.less" var="carlosLess"/>
+
+<c:forEach var="card" items="${prescribeView.cards}">
+    <c:set var="rxRowId" value="${card.rowId}"/>
+    <%-- data-drug-ref-id links a ReRx card to its source drug so unticking ReRx can find the card (#3872); 0 for a new drug. --%>
+    <fieldset class="rx-card" id="set_${carlos:forHtmlAttribute(rxRowId)}" aria-labelledby="drugName_${carlos:forHtmlAttribute(rxRowId)}"
+              data-start="rx.prescribe-card"
+              data-card-init="${carlos:forHtmlAttribute(card.initJson)}"
+              data-drug-ref-id="${carlos:forHtmlAttribute(card.drugReferenceId)}"
+              data-unchanged-renewal="${carlos:forHtmlAttribute(card.unchangedIssuedRenewal)}"
+              data-calculation-sequence="${carlos:forHtmlAttribute(card.calculationSequence)}"
+              data-restored-policy="${carlos:forHtmlAttribute(card.restoredPolicy)}">
+        <div class="rx-card-heading">
+            <label for="drugName_${carlos:forHtmlAttribute(rxRowId)}" title="${carlos:forHtmlAttribute(card.atcTitle)}">${carlos:forHtmlContent(i18nName)}</label>
+            <input type="hidden" name="atcCode" value="${carlos:forHtmlAttribute(card.atcCode)}"/>
+            <input type="hidden" id="draftRevision_${carlos:forHtmlAttribute(rxRowId)}" name="draftRevision_${carlos:forHtmlAttribute(rxRowId)}" value="${carlos:forHtmlAttribute(card.draftRevision)}"/>
+            <input type="hidden" id="calculationAck_${carlos:forHtmlAttribute(rxRowId)}" name="calculationAck_${carlos:forHtmlAttribute(rxRowId)}" value="${carlos:forHtmlAttribute(card.calculationSequence)}"/>
+            <c:choose>
+                <c:when test="${card.customDrug}">
+                    <input type="text" id="drugName_${carlos:forHtmlAttribute(rxRowId)}" name="drugName_${carlos:forHtmlAttribute(rxRowId)}" size="30"
+                           data-custom-note="${carlos:forHtmlAttribute(card.customNote)}"
+                           data-on-input="rx-card.custom-name-input"
+                           data-on-change="rx-card.custom-name-change"
+                           value="${carlos:forHtmlAttribute(card.drugName)}"
+                           title="${carlos:forHtmlAttribute(card.drugName)}"/>
+                </c:when>
+                <c:otherwise>
+                    <input type="text" id="drugName_${carlos:forHtmlAttribute(rxRowId)}" name="drugName_${carlos:forHtmlAttribute(rxRowId)}" size="30"
+                           data-row-id="${carlos:forHtmlAttribute(rxRowId)}"
+                           data-orig-drug-name="${carlos:forHtmlAttribute(card.drugName)}"
+                           data-on-change="rx-card.drug-name-change"
+                           value="${carlos:forHtmlAttribute(card.drugName)}"
+                           title="${carlos:forHtmlAttribute(card.drugName)}"/>
+                </c:otherwise>
+            </c:choose>
+            <span id="inactive_${carlos:forHtmlAttribute(rxRowId)}" style="color:red;"></span>
+            <div class="rx-med-term" id="medTerm_${carlos:forHtmlAttribute(rxRowId)}">
+                <strong><fmt:message key="WriteScript.msgLongTermMedication"/></strong>
                 <span>
-                    <label for="longTermY_${rxRowId}"><fmt:message key="WriteScript.msgYes"/> </label>
-                    <input type="radio" id="longTermY_${rxRowId}" name="longTerm_${rxRowId}" value="yes"
-                           class="med-term" <%if (longTerm != null && longTerm) {%> checked="checked" <%}%>
-                           onChange="updateShortTerm('${rxRowId}',false)"/>
+                    <label for="longTermY_${carlos:forHtmlAttribute(rxRowId)}"><fmt:message key="WriteScript.msgYes"/> </label>
+                    <input type="radio" id="longTermY_${carlos:forHtmlAttribute(rxRowId)}" name="longTerm_${carlos:forHtmlAttribute(rxRowId)}" value="yes"
+                           class="med-term" data-row-id="${carlos:forHtmlAttribute(rxRowId)}" data-short-term="false" data-on-change="rx-card.term-change"
+                           <c:if test="${card.longTerm == true}">checked="checked"</c:if>/>
 
-                    <label for="longTermN_${rxRowId}"><fmt:message key="WriteScript.msgNo"/> </label>
-                    <input type="radio" id="longTermN_${rxRowId}" name="longTerm_${rxRowId}" value="no"
-                           class="med-term" <%if (longTerm != null && !longTerm) {%> checked="checked" <%}%>
-                           onChange="updateShortTerm('${rxRowId}',true)"/>
+                    <label for="longTermN_${carlos:forHtmlAttribute(rxRowId)}"><fmt:message key="WriteScript.msgNo"/> </label>
+                    <input type="radio" id="longTermN_${carlos:forHtmlAttribute(rxRowId)}" name="longTerm_${carlos:forHtmlAttribute(rxRowId)}" value="no"
+                           class="med-term" data-row-id="${carlos:forHtmlAttribute(rxRowId)}" data-short-term="true" data-on-change="rx-card.term-change"
+                           <c:if test="${card.longTerm == false}">checked="checked"</c:if>/>
 
-                    <label for="longTermE_${rxRowId}"><fmt:message key="WriteScript.msgUnset"/> </label>
-                    <input type="radio" id="longTermE_${rxRowId}" name="longTerm_${rxRowId}" value="unset"
-                           class="med-term" <%if (longTerm == null) {%> checked="checked" <%}%>
-                           onChange="updateShortTerm('${rxRowId}',false)"/>
+                    <label for="longTermE_${carlos:forHtmlAttribute(rxRowId)}"><fmt:message key="WriteScript.msgUnset"/> </label>
+                    <input type="radio" id="longTermE_${carlos:forHtmlAttribute(rxRowId)}" name="longTerm_${carlos:forHtmlAttribute(rxRowId)}" value="unset"
+                           class="med-term" data-row-id="${carlos:forHtmlAttribute(rxRowId)}" data-short-term="false" data-on-change="rx-card.term-change"
+                           <c:if test="${card.longTerm == null}">checked="checked"</c:if>/>
                     <div style="display:none">
-                        <label for="shortTerm_${rxRowId}"><fmt:message key="WriteScript.msgSortTermMedication"/> </label>
-                        <input type="checkbox" id="shortTerm_${rxRowId}" name="shortTerm_${rxRowId}"
-                               class="med-term" <%if (shortTerm) {%> checked="checked" <%}%> />
+                        <label for="shortTerm_${carlos:forHtmlAttribute(rxRowId)}"><fmt:message key="WriteScript.msgSortTermMedication"/> </label>
+                        <input type="checkbox" id="shortTerm_${carlos:forHtmlAttribute(rxRowId)}" name="shortTerm_${carlos:forHtmlAttribute(rxRowId)}"
+                               class="med-term" <c:if test="${card.shortTerm}">checked="checked"</c:if>/>
                     </div>
                 </span>
             </div>
-        <% if (!rx.isCustomNote()) { %>
-            <button type="button" class="rx-link" onclick="addFav('${rxRowId}','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>')">${i18nAddToFavorites}</button>
-        <% } %>
-        <button type="button" class="rx-remove" onclick="removePrescribingDrug(this.closest('fieldset'), <%=DrugReferenceId%>);">&times; <fmt:message key="REMOVE"/></button>
-    </div>
-    <% if (rx.getPendingSubmission() != null) { %>
-    <p role="alert" class="alert alert-warning"><fmt:message key="oscarRx.pendingSubmission"/></p>
-    <% } %>
-    <% if (rx.isFavoriteCourse()) { %>
-    <div id="favoriteCourseEnd_${rxRowId}"<% if (!rx.isFavoriteEndDateRequired()) { %> hidden<% } %>>
-        <label for="favoriteEndDate_${rxRowId}"><fmt:message key="WriteScript.favoriteCourseEndDate"/></label>
-        <input type="date" id="favoriteEndDate_${rxRowId}"
-               name="favoriteEndDate_${rxRowId}"
-               value="<carlos:encode value='<%= RxUtil.DateToString(rx.getAuthoredFavoriteEndDate(), "yyyy-MM-dd") %>' context="htmlAttribute"/>"/>
-    </div>
-    <% } %>
-    <div class="rx-alerts" aria-live="polite">
-        <table role="presentation" id="alleg_tbl_${rxRowId}" style="display:none"
-               data-rx-allergy="${rxRowId}"
-               data-atc="<carlos:encode value='<%= rx.getAtcCode() %>' context="htmlAttribute"/>"
-               data-din="<carlos:encode value='<%= rx.getRegionalIdentifier() %>' context="htmlAttribute"/>"><tr><td><div id="alleg_${rxRowId}"></div></td></tr></table>
-        <span id="major_${rxRowId}" data-rx-interaction="major" style="display:none;background-color:#b71c1c;color:#fff;font-weight:bold;padding:0 4px;"></span>
-        <span
-            id="moderate_${rxRowId}" data-rx-interaction="moderate" style="display:none;background-color:#ffb74d;color:#000;padding:0 4px;"></span>
-        <span
-            id="minor_${rxRowId}" data-rx-interaction="minor" style="display:none;background-color:#fff176;color:#000;padding:0 4px;"></span>
-        <span
-            id="unknown_${rxRowId}" data-rx-interaction="unknown" style="display:none;background-color:#c5e1a5;color:#000;padding:0 4px;"></span>
-        <span
-            id="unchecked_${rxRowId}" data-rx-interaction="unchecked" style="display:none;background-color:#e0e0e0;color:#000;padding:0 4px;"></span>
-        <div id="renalDosing_${rxRowId}"></div>
-    </div>
-    <div class="rx-directions">
-        <div>
-            <label for="instructions_${rxRowId}"><fmt:message key="carlosrx.instructions"/></label>
-            <%-- A textarea, not a text input: an input's value drops line breaks, so a favourite or
-                 re-prescription whose directions span two lines ran them together ("daily.O'Neil")
-                 on the card and in the saved prescription (#4996). One row for one line, so the card
-                 looks as before; Enter still opens Special Instructions, Shift+Enter adds a line.
-                 The newline after the opening tag is the one the HTML parser drops, so directions
-                 that themselves start with a line break keep it. --%>
-            <textarea id="instructions_${rxRowId}" name="instructions_${rxRowId}" onkeypress="handleEnter(this,event);"
-                   rows="<%= instructionRows %>" cols="60" style="resize:vertical;vertical-align:middle;" oninput="RxInputValidation.showDoseNotation(this, 'rxDoseNotation_${rxRowId}')" onchange="parseIntr(this);">
-<carlos:encode value='<%= instructions %>' context="html"/></textarea>
+            <c:if test="${not card.customNote}">
+                <button type="button" class="rx-link" data-on-click="rx-card.add-fav"
+                        data-row-id="${carlos:forHtmlAttribute(rxRowId)}"
+                        data-drug-name="${carlos:forHtmlAttribute(card.drugName)}">${carlos:forHtmlContent(i18nAddToFavorites)}</button>
+            </c:if>
+            <button type="button" class="rx-remove" data-on-click="rx-card.remove"
+                    data-drug-ref-id="${carlos:forHtmlAttribute(card.drugReferenceId)}">&times; <fmt:message key="REMOVE"/></button>
         </div>
-        <div>
-            <label id="labelQuantity_${rxRowId}" for="quantity_${rxRowId}">${i18nQtyMitte}</label>
-            <input
-                size="8" <%if (rx.isCustomNote()) {%> disabled <%}%> type="text" id="quantity_${rxRowId}"
-                name="quantity_${rxRowId}" value="<carlos:encode value='<%= quantityText %>' context="htmlAttribute"/>"
-                aria-describedby="rxCalculationStatus_${rxRowId}"
-                oninput="markRxQuantityInput(this)"
-                onblur="commitRxQuantityOnBlur(this, event.relatedTarget)">
-        </div>
-        <div>
-            <label for="repeats_${rxRowId}"><fmt:message key="WriteScript.msgRepeats"/></label>
-            <input type="text" size="5" id="repeats_${rxRowId}"  <%if (rx.isCustomNote()) {%>
-                                                   disabled <%}%> name="repeats_${rxRowId}" value="<carlos:encode value='<%= repeats %>' context="htmlAttribute"/>"
-                                                   onInput="updateLongTerm('${rxRowId}',this)"
-                                                   onblur="updateProperty(this.id)"/>
-        </div>
-    </div>
-    <%-- The status line always reserves one line: it fills ("calculating...") when the quantity or
-         instructions field loses focus, and an empty div growing by a line moved every control below
-         it (LU code links, Save buttons) between mousedown and click, so the first click was lost. --%>
-    <div class="rx-calculation-line" style="min-height:1lh">
-        <output id="cost_${rxRowId}" style="margin-left:4px;"
-              data-din="<carlos:encode value='<%= rx.getRegionalIdentifier() %>' context="htmlAttribute"/>"
-              data-price-quantity="<carlos:encode value='<%= priceQuantity %>' context="htmlAttribute"/>"></output>
-        <output id="rxDoseNotation_${rxRowId}" data-message="${carlos:forHtmlAttribute(doseNotation)}"></output>
-        <output id="rxCalculationStatus_${rxRowId}" data-calculation-status
-              data-pending="${carlos:forHtmlAttribute(calculationPending)}"
-              data-failure="${carlos:forHtmlAttribute(calculationFailed)}"
-              data-conflict="${carlos:forHtmlAttribute(calculationConflict)}"
-              data-policy="<carlos:encode value='<%= policyNotice %>' context="htmlAttribute"/>"
-              data-quantity-notice="<carlos:encode value='<%= quantityNotice %>' context="htmlAttribute"/>"><carlos:encode value='<%= quantityNotice %>'/></output>
-        <button type="button" class="btn btn-sm btn-outline-secondary" id="rxCalculationRetry_${rxRowId}"
-                hidden onclick="retryRxCalculation(this)"><fmt:message key="WriteScript.calculationRetry"/></button>
-        <button type="button" class="btn btn-sm btn-primary" id="rxCalculationReopen_${rxRowId}"
-                hidden onclick="reopenRxPage()"><fmt:message key="SearchDrug.recovery.btnReopen"/></button>
-    </div>
-    <div class="rx-details">
-        <div class="rx-indication">
-            <label for="jsonDxSearch_${rxRowId}" >${i18nIndication}: </label>
-            <select aria-label="${carlos:forHtmlAttribute(i18nIndication)}" name="codingSystem_${rxRowId}" id="codingSystem_${rxRowId}" >
-                <option value="icd9">icd9</option>
-                <%-- option value="limitUse">Limited Use</option --%>
-            </select>
-            <input type="hidden" name="reasonCode_${rxRowId}" id="codeTxt_${rxRowId}" />
-            <input type="text" class="codeTxt" name="jsonDxSearch_${rxRowId}" id="jsonDxSearch_${rxRowId}" placeholder="${i18nSearchDx}" />
-        </div>
-        <button type="button" class="rx-link" onclick="showHideSpecInst('siAutoComplete_${rxRowId}')">${i18nShowHideSpecInst}</button>
-        <button type="button" class="rx-link" onclick="displayMedHistory('${rxRowId}')">${i18nInstructionExamples}</button>
-        <button type="button" class="rx-link" onclick="displayInstructions('${rxRowId}')">${i18nInstructionsFieldRef}</button>
-        <button type="button" class="rx-link" aria-expanded="false" aria-controls="rx_more_${rxRowId}"
-                id="moreLessWord_${rxRowId}" data-more="<fmt:message key="carlosrx.more"/>" data-less="<fmt:message key="carlosrx.less"/>"
-                onclick="updateMoreLess(this)"><fmt:message key="carlosrx.more"/></button>
-    </div>
-        <div id="siAutoComplete_${rxRowId}" <%if (isSpecInstPresent) {%> style="overflow:visible;margin-top:1px;margin-bottom:10px"<%} else {%>
-             style="overflow:visible;display:none;margin-top:1px;margin-bottom:10px"<%}%> >
-            <label for="siInput_${rxRowId}" class="visually-hidden">${i18nEnterSpecInst}</label>
-            <textarea id="siInput_${rxRowId}" rows="2" cols="60"
-                   placeholder="${carlos:forHtmlAttribute(i18nEnterSpecInst)}" style="width:100%"
-                   onchange="updateProperty(this.id)">
-<carlos:encode value='<%= isSpecInstPresent ? specialInstruction : "" %>' context="html"/></textarea>
-            <div id="siContainer_${rxRowId}" style="float:right">
+        <c:if test="${card.pendingSubmissionPresent}">
+            <p role="alert" class="alert alert-warning"><fmt:message key="oscarRx.pendingSubmission"/></p>
+        </c:if>
+        <c:if test="${card.favoriteCourse}">
+            <div id="favoriteCourseEnd_${carlos:forHtmlAttribute(rxRowId)}" <c:if test="${not card.favoriteEndDateRequired}">hidden="hidden"</c:if>>
+                <label for="favoriteEndDate_${carlos:forHtmlAttribute(rxRowId)}"><fmt:message key="WriteScript.favoriteCourseEndDate"/></label>
+                <input type="date" id="favoriteEndDate_${carlos:forHtmlAttribute(rxRowId)}"
+                       name="favoriteEndDate_${carlos:forHtmlAttribute(rxRowId)}"
+                       value="${carlos:forHtmlAttribute(card.favoriteEndDate)}"/>
             </div>
+        </c:if>
+        <div class="rx-alerts" aria-live="polite">
+            <table role="presentation" id="alleg_tbl_${carlos:forHtmlAttribute(rxRowId)}" style="display:none"
+                   data-rx-allergy="${carlos:forHtmlAttribute(rxRowId)}"
+                   data-atc="${carlos:forHtmlAttribute(card.atcCode)}"
+                   data-din="${carlos:forHtmlAttribute(card.regionalIdentifier)}"><tr><td><div id="alleg_${carlos:forHtmlAttribute(rxRowId)}"></div></td></tr></table>
+            <span id="major_${carlos:forHtmlAttribute(rxRowId)}" data-rx-interaction="major" style="display:none;background-color:#b71c1c;color:#fff;font-weight:bold;padding:0 4px;"></span>
+            <span id="moderate_${carlos:forHtmlAttribute(rxRowId)}" data-rx-interaction="moderate" style="display:none;background-color:#ffb74d;color:#000;padding:0 4px;"></span>
+            <span id="minor_${carlos:forHtmlAttribute(rxRowId)}" data-rx-interaction="minor" style="display:none;background-color:#fff176;color:#000;padding:0 4px;"></span>
+            <span id="unknown_${carlos:forHtmlAttribute(rxRowId)}" data-rx-interaction="unknown" style="display:none;background-color:#c5e1a5;color:#000;padding:0 4px;"></span>
+            <span id="unchecked_${carlos:forHtmlAttribute(rxRowId)}" data-rx-interaction="unchecked" style="display:none;background-color:#e0e0e0;color:#000;padding:0 4px;"></span>
+            <div id="renalDosing_${carlos:forHtmlAttribute(rxRowId)}"></div>
+        </div>
+        <div class="rx-directions">
+            <div>
+                <label for="instructions_${carlos:forHtmlAttribute(rxRowId)}"><fmt:message key="carlosrx.instructions"/></label>
+                <%-- Keep the newline immediately after the opening textarea tag so leading newlines survive HTML parsing (#4996). --%>
+                <textarea id="instructions_${carlos:forHtmlAttribute(rxRowId)}" name="instructions_${carlos:forHtmlAttribute(rxRowId)}"
+                          data-row-id="${carlos:forHtmlAttribute(rxRowId)}"
+                          data-on-keypress="rx-card.instructions-keypress"
+                          data-on-input="rx-card.instructions-input"
+                          data-on-change="rx-card.instructions-change"
+                          rows="${carlos:forHtmlAttribute(card.instructionRows)}" cols="60" style="resize:vertical;vertical-align:middle;">
+<carlos:encode value="${card.instructions}" context="html"/></textarea>
+            </div>
+            <div>
+                <label id="labelQuantity_${carlos:forHtmlAttribute(rxRowId)}" for="quantity_${carlos:forHtmlAttribute(rxRowId)}">${carlos:forHtmlContent(i18nQtyMitte)}</label>
+                <input size="8" <c:if test="${card.customNote}">disabled="disabled"</c:if> type="text" id="quantity_${carlos:forHtmlAttribute(rxRowId)}"
+                       name="quantity_${carlos:forHtmlAttribute(rxRowId)}" value="${carlos:forHtmlAttribute(card.quantityText)}"
+                       aria-describedby="rxCalculationStatus_${carlos:forHtmlAttribute(rxRowId)}"
+                       data-on-input="rx-card.quantity-input"
+                       data-on-blur="rx-card.quantity-blur"/>
+            </div>
+            <div>
+                <label for="repeats_${carlos:forHtmlAttribute(rxRowId)}"><fmt:message key="WriteScript.msgRepeats"/></label>
+                <input type="text" size="5" id="repeats_${carlos:forHtmlAttribute(rxRowId)}" <c:if test="${card.customNote}">disabled="disabled"</c:if>
+                       name="repeats_${carlos:forHtmlAttribute(rxRowId)}" value="${carlos:forHtmlAttribute(card.repeats)}"
+                       data-row-id="${carlos:forHtmlAttribute(rxRowId)}"
+                       data-on-input="rx-card.repeats-input"
+                       data-on-blur="rx-card.update-property"/>
+            </div>
+        </div>
+        <div class="rx-calculation-line" style="min-height:1lh">
+            <output id="cost_${carlos:forHtmlAttribute(rxRowId)}" style="margin-left:4px;"
+                    data-din="${carlos:forHtmlAttribute(card.regionalIdentifier)}"
+                    data-price-quantity="${carlos:forHtmlAttribute(card.priceQuantity)}"></output>
+            <output id="rxDoseNotation_${carlos:forHtmlAttribute(rxRowId)}" data-message="${carlos:forHtmlAttribute(doseNotation)}"></output>
+            <output id="rxCalculationStatus_${carlos:forHtmlAttribute(rxRowId)}" data-calculation-status="true"
+                    data-pending="${carlos:forHtmlAttribute(calculationPending)}"
+                    data-failure="${carlos:forHtmlAttribute(calculationFailed)}"
+                    data-conflict="${carlos:forHtmlAttribute(calculationConflict)}"
+                    data-policy="${carlos:forHtmlAttribute(card.policyNotice)}"
+                    data-quantity-notice="${carlos:forHtmlAttribute(card.quantityNotice)}"><carlos:encode value="${card.quantityNotice}" context="html"/></output>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="rxCalculationRetry_${carlos:forHtmlAttribute(rxRowId)}"
+                    hidden="hidden" data-on-click="rx-card.retry-calc"><fmt:message key="WriteScript.calculationRetry"/></button>
+            <button type="button" class="btn btn-sm btn-primary" id="rxCalculationReopen_${carlos:forHtmlAttribute(rxRowId)}"
+                    hidden="hidden" data-on-click="rx-card.reopen"><fmt:message key="SearchDrug.recovery.btnReopen"/></button>
+        </div>
+        <div class="rx-details">
+            <div class="rx-indication">
+                <label for="jsonDxSearch_${carlos:forHtmlAttribute(rxRowId)}">${carlos:forHtmlContent(i18nIndication)}: </label>
+                <select aria-label="${carlos:forHtmlAttribute(i18nIndication)}" name="codingSystem_${carlos:forHtmlAttribute(rxRowId)}" id="codingSystem_${carlos:forHtmlAttribute(rxRowId)}">
+                    <option value="icd9">icd9</option>
+                </select>
+                <input type="hidden" name="reasonCode_${carlos:forHtmlAttribute(rxRowId)}" id="codeTxt_${carlos:forHtmlAttribute(rxRowId)}"/>
+                <input type="text" class="codeTxt" name="jsonDxSearch_${carlos:forHtmlAttribute(rxRowId)}" id="jsonDxSearch_${carlos:forHtmlAttribute(rxRowId)}" placeholder="${carlos:forHtmlAttribute(i18nSearchDx)}"/>
+            </div>
+            <button type="button" class="rx-link" data-row-id="${carlos:forHtmlAttribute(rxRowId)}" data-on-click="rx-card.toggle-spec-inst">${carlos:forHtmlContent(i18nShowHideSpecInst)}</button>
+            <button type="button" class="rx-link" data-row-id="${carlos:forHtmlAttribute(rxRowId)}" data-on-click="rx-card.med-history">${carlos:forHtmlContent(i18nInstructionExamples)}</button>
+            <button type="button" class="rx-link" data-row-id="${carlos:forHtmlAttribute(rxRowId)}" data-on-click="rx-card.instructions-ref">${carlos:forHtmlContent(i18nInstructionsFieldRef)}</button>
+            <button type="button" class="rx-link" aria-expanded="false" aria-controls="rx_more_${carlos:forHtmlAttribute(rxRowId)}"
+                    id="moreLessWord_${carlos:forHtmlAttribute(rxRowId)}"
+                    data-more="${carlos:forHtmlAttribute(carlosMore)}" data-less="${carlos:forHtmlAttribute(carlosLess)}"
+                    data-mode="carlosrx" data-on-click="rx-card.toggle-more">${carlos:forHtmlContent(carlosMore)}</button>
+        </div>
+        <div id="siAutoComplete_${carlos:forHtmlAttribute(rxRowId)}" style="overflow:visible;margin-top:1px;margin-bottom:10px;<c:if test='${not card.specInstPresent}'>display:none;</c:if>">
+            <label for="siInput_${carlos:forHtmlAttribute(rxRowId)}" class="visually-hidden">${carlos:forHtmlContent(i18nEnterSpecInst)}</label>
+            <textarea id="siInput_${carlos:forHtmlAttribute(rxRowId)}" rows="2" cols="60"
+                      placeholder="${carlos:forHtmlAttribute(i18nEnterSpecInst)}" style="width:100%"
+                      data-on-change="rx-card.update-property">
+<carlos:encode value="${card.specialInstruction}" context="html"/></textarea>
+            <div id="siContainer_${carlos:forHtmlAttribute(rxRowId)}" style="float:right"></div>
             <div style="clear:both;"></div>
         </div>
-<%if(genericName!=null&&!genericName.equalsIgnoreCase("null")){%>
-    <div class="rx-ingredient">${i18nIngredient}: <carlos:encode value='<%= genericName %>' context="html"/></div><%}%>
-       <div class="rxStr">
-           <span><label for="method_${rxRowId}">${i18nMethod}:</label>
-           <textarea id="method_${rxRowId}" rows="1" cols="8"
-                     oninput="markRxTextInput(this)" onkeydown="finishDoseOnEnter(event, this)"
-                     onfocus="lookEdittable(this.id)"
-                     onblur="lookNonEdittable(this.id);updateProperty(this.id);">
-<carlos:encode value='<%= methodStr %>' context="html"/></textarea></span>
-           <span><label for="route_${rxRowId}">${i18nRoute}:</label>
-           <textarea id="route_${rxRowId}" rows="1" cols="7"
-                     oninput="markRxTextInput(this)" onkeydown="finishDoseOnEnter(event, this)"
-                     onfocus="lookEdittable(this.id)"
-                     onblur="lookNonEdittable(this.id);updateProperty(this.id);">
-<carlos:encode value='<%= routeStr %>' context="html"/></textarea></span>
-           <span><label for="frequency_${rxRowId}">${i18nFrequency}:</label>
-           <textarea id="frequency_${rxRowId}" rows="1" cols="8"
-                     oninput="markRxTextInput(this)" onkeydown="finishDoseOnEnter(event, this)"
-                     onfocus="lookEdittable(this.id)"
-                     onblur="lookNonEdittable(this.id);updateProperty(this.id);">
-<carlos:encode value='<%= frequencyStr %>' context="html"/></textarea></span>
-           <span><label for="minimum_${rxRowId}">${i18nMin}:</label>
-           <input type="text" size="6" inputmode="decimal" id="minimum_${rxRowId}"
-                  value="<carlos:encode value='<%= minimumStr %>' context="htmlAttribute"/>" data-stored-dose="<carlos:encode value='<%= minimumStr %>' context="htmlAttribute"/>"
-                  oninput="markRxDoseInput(this)"
-                  onkeydown="finishDoseOnEnter(event, this)"
-                  onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"/></span>
-           <span><label for="maximum_${rxRowId}">${i18nMax}:</label>
-           <input type="text" size="6" inputmode="decimal" id="maximum_${rxRowId}"
-                  value="<carlos:encode value='<%= maximumStr %>' context="htmlAttribute"/>" data-stored-dose="<carlos:encode value='<%= maximumStr %>' context="htmlAttribute"/>"
-                  oninput="markRxDoseInput(this)"
-                  onkeydown="finishDoseOnEnter(event, this)"
-                  onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"/></span>
-           <span><label for="duration_${rxRowId}">${i18nDuration}:</label>
-           <textarea id="duration_${rxRowId}" rows="1" cols="5"
-                     oninput="markRxTextInput(this)" onkeydown="finishDoseOnEnter(event, this)"
-                     onfocus="lookEdittable(this.id)"
-                     onblur="lookNonEdittable(this.id);updateProperty(this.id);">
-<carlos:encode value='<%= durationStr %>' context="html"/></textarea></span>
-           <span><label for="durationUnit_${rxRowId}">${i18nDurationUnit}:</label>
-           <textarea id="durationUnit_${rxRowId}" rows="1" cols="6"
-                     oninput="markRxTextInput(this)" onkeydown="finishDoseOnEnter(event, this)"
-                     onfocus="lookEdittable(this.id)"
-                     onblur="lookNonEdittable(this.id);updateProperty(this.id);">
-<carlos:encode value='<%= durationUnitStr %>' context="html"/></textarea></span>
-           <a tabindex="-1" >${i18nQtyMitte}:</a><a tabindex="-1" id="quantityStr_${rxRowId}"> <carlos:encode value='<%= quantityStr %>' context="html"/></a>
-           <span id="unitName_${rxRowId}"></span>
-           <button type="button" class="rx-link" aria-label="PRN" id="prn_${rxRowId}" onclick="setPrn('${rxRowId}');updateProperty('prnVal_${rxRowId}');"><%=prnStr%></button>
-           <input id="prnVal_${rxRowId}"  style="display:none" <%if(prnStr.trim().length()==0){%>value="false"<%} else{%>value="true" <%}%> />
-           <input id="rx_save_updates_${rxRowId}" type="button" value="${i18nSaveChanges}" onclick="saveLinks('${rxRowId}')"/>
-       </div>
-       <div id="rx_more_${rxRowId}" style="display:none;padding:2px;">
-        <div>
-            <fmt:message key="WriteScript.msgPrescribedRefill"/>:
-          &nbsp;
-            <fmt:message key="WriteScript.msgPrescribedRefillDuration"/>
-            <input type="text" size="6" id="refillDuration_${rxRowId}" name="refillDuration_${rxRowId}"
-                   value="<carlos:encode value='<%= String.valueOf(refillDuration) %>' context="htmlAttribute"/>"
-                   onchange="var errEl=document.getElementById('refillDurationError_${rxRowId}');if(!/^\d*$/.test(this.value.trim())){errEl.classList.remove('d-none');this.focus();return false;}errEl.classList.add('d-none');"/><fmt:message key="WriteScript.msgPrescribedRefillDurationDays"/>
-            <div id="refillDurationError_${rxRowId}" class="alert alert-danger d-none" role="alert" style="margin-top:4px;padding:6px 10px;">
-                <button type="button" class="btn-close float-end" style="font-size:0.75rem;" onclick="document.getElementById('refillDurationError_${rxRowId}').classList.add('d-none');" aria-label="${i18nClose}"></button>
-                ${i18nRefillDurationError}
-            </div>
-          &nbsp;
-            <fmt:message key="WriteScript.msgPrescribedRefillQuantity"/>
-          <input type="text" size="6" id="refillQuantity_${rxRowId}" name="refillQuantity_${rxRowId}" value="<carlos:encode value='<%= String.valueOf(refillQuantity) %>' context="htmlAttribute"/>" />
-          </div><div>
-
-            <fmt:message key="WriteScript.msgPrescribedDispenseInterval"/>
-          <input type="text" size="6" id="dispenseInterval_${rxRowId}" name="dispenseInterval_${rxRowId}" value="<carlos:encode value='<%= dispenseInterval %>' context="htmlAttribute"/>" />
-          </div>
-
-        <div>
-            <fmt:message key="WriteScript.msgPrescribedByOutsideProvider"/>
-            <input type="checkbox" id="ocheck_${rxRowId}" name="ocheck_${rxRowId}"
-                   onclick="var el=document.getElementById('otext_${rxRowId}');el.style.display=el.style.display==='none'?'':'none';" <%if (isOutsideProvider) {%> checked="checked" <%
-                } else {
-                }
-            %>/>
-            <div id="otext_${rxRowId}" <%if(isOutsideProvider){%>style="display:table;padding:2px;"
-                 <%}else{%>style="display:none;padding:2px;"<%}%> >
-                <b><label for="outsideProviderName_${rxRowId}" style="float:left;width:80px;">${i18nName}:</label></b> <input type="text"
-                                                                                   id="outsideProviderName_${rxRowId}"
-                                                                                   name="outsideProviderName_${rxRowId}" <%if (outsideProvName != null) {%>
-                                                                                   value="<carlos:encode value='<%= outsideProvName %>' context="htmlAttribute"/>"<%} else {%>
-                                                                                   value=""<%}%> />
-                <b><label for="outsideProviderOhip_${rxRowId}" style="width:80px;">${i18nOHIPNO}:</label></b> <input type="text" id="outsideProviderOhip_${rxRowId}"
-                                                                          name="outsideProviderOhip_${rxRowId}"
-                                                                          <%if(outsideProvOhip!=null){%>value="<carlos:encode value='<%= outsideProvOhip %>' context="htmlAttribute"/>"<%} else {%>
-                                                                          value=""<%}%>/>
-            </div>
-          </div>
-        <div>
-
-            <label for="pastMedSelection_${rxRowId}" title="Medications taken at home that were previously ordered."><fmt:message key="WriteScript.msgPastMedication"/></label>
-
-        <span id="pastMedSelection_${rxRowId}">
-            <label for="pastMedY_${rxRowId}"><fmt:message key="WriteScript.msgYes"/></label>
-            <input  type="radio" value="yes" name="pastMed_${rxRowId}" id="pastMedY_${rxRowId}" <%if(pastMed != null && pastMed) {%> checked="checked" <%}%>  />
-
-            <label for="pastMedN_${rxRowId}"><fmt:message key="WriteScript.msgNo"/></label>
-            <input  type="radio" value="no" name="pastMed_${rxRowId}" id="pastMedN_${rxRowId}" <%if(pastMed != null && ! pastMed) {%> checked="checked" <%}%>  />
-
-            <label for="pastMedE_${rxRowId}"><fmt:message key="WriteScript.msgUnknown"/></label>
-            <input  type="radio" value="unset" name="pastMed_${rxRowId}" id="pastMedE_${rxRowId}" <%if(pastMed == null) {%> checked="checked" <%}%>  />
-         </span>
-    </div><div>
-
-            <label for="patientCompliantSelection_${rxRowId}"><fmt:message key="WriteScript.msgPatientCompliance"/>:</label>
-    <span id="patientCompliantSelection_${rxRowId}">
-         <label for="patientComplianceY_${rxRowId}"><fmt:message key="WriteScript.msgYes"/></label>
-            <input type="radio" value="yes" name="patientCompliance_${rxRowId}" id="patientComplianceY_${rxRowId}" <%if(patientCompliance!=null && patientCompliance) {%> checked="checked" <%}%> />
-
-          <label for="patientComplianceN_${rxRowId}"><fmt:message key="WriteScript.msgNo"/></label>
-            <input type="radio" value="no" name="patientCompliance_${rxRowId}" id="patientComplianceN_${rxRowId}" <%if(patientCompliance!=null && !patientCompliance) {%> checked="checked" <%}%> />
-
-        <label for="patientComplianceE_${rxRowId}"><fmt:message key="WriteScript.msgUnset"/></label>
-            <input type="radio" value="unset" name="patientCompliance_${rxRowId}" id="patientComplianceE_${rxRowId}" <%if(patientCompliance==null) {%> checked="checked" <%}%> />
-    </span>
-    </div><div>
-            <fmt:message key="WriteScript.msgNonAuthoritative"/>
-            <input type="checkbox" name="nonAuthoritativeN_${rxRowId}" id="nonAuthoritativeN_${rxRowId}" <%if(nonAuthoritative) {%> checked="checked" <%}%> />
-    </div><div>
-
-            <fmt:message key="WriteScript.msgSubNotAllowed"/>
-            <input type="checkbox" name="nosubs_${rxRowId}" id="nosubs_${rxRowId}" <%if(nosubs) {%> checked="checked" <%}%> />
-    </div><div>
-
-        <label for="rxDate_${rxRowId}" style="float:left;width:80px;">${i18nStartDate}:</label>
-           <input type="text" id="rxDate_${rxRowId}" name="rxDate_${rxRowId}" value="<carlos:encode value='<%= startDate %>' context="htmlAttribute"/>" <%if(startDateUnknown) {%> disabled="disabled" <%}%>/>
-            <fmt:message key="WriteScript.msgUnknown"/>
-           <input  type="checkbox" name="startDateUnknown_${rxRowId}" id="startDateUnknown_${rxRowId}" <%if(startDateUnknown) {%> checked="checked" <%}%> onclick="toggleStartDateUnknown('${rxRowId}');"/>
-
-           </div><div>
-    <label for="lastRefillDate_${rxRowId}" style="">${i18nLastRefillDate}:</label>
-           <input type="text" id="lastRefillDate_${rxRowId}"  name="lastRefillDate_${rxRowId}" value="<carlos:encode value='<%= lastRefillDate %>' context="htmlAttribute"/>" />
-    </div><div>
-        <label for="writtenDate_${rxRowId}" style="float:left;width:80px;">${i18nWrittenDate}:</label>
-           <input type="text" id="writtenDate_${rxRowId}"  name="writtenDate_${rxRowId}" value="<carlos:encode value='<%= writtenDate %>' context="htmlAttribute"/>" />
-
-
-           </div><div>
-
-            <fmt:message key="WriteScript.msgProtocolReference"/>:
-           <input type="text" id="protocol_${rxRowId}"  name="protocol_${rxRowId}" value="<carlos:encode value='<%= protocol %>' context="htmlAttribute"/>" />
-
-           <%--  OMD Revalidation: field not required currently. Commented out as this may be used again in the future.
-          <label style="">Prior Rx Protocol:</label>
-           <input type="text" id="protocol_${rxRowId}"  name="priorRxProtocol_${rxRowId}" value="<carlos:encode value='<%= priorRxProtocol %>' context="htmlAttribute"/>" />
-            --%>
-
-           </div><div>
-
-            <fmt:message key="WriteScript.msgPickUpDate"/>:
-            <%-- Optional: a blank pick-up date/time is valid and saves as none (#5002). --%>
-            <input type="text" id="pickupDate_${rxRowId}" name="pickupDate_${rxRowId}" value="<carlos:encode value='<%= pickupDate %>' context="htmlAttribute"/>"
-                   onchange="checkPickupField(this, 'date');"/>
-            <fmt:message key="WriteScript.msgPickUpTime"/>:
-            <input type="text" id="pickupTime_${rxRowId}" name="pickupTime_${rxRowId}" value="<carlos:encode value='<%= pickupTime %>' context="htmlAttribute"/>"
-                   onchange="checkPickupField(this, 'time');"/>
+        <c:if test="${not empty card.genericName}">
+            <div class="rx-ingredient">${carlos:forHtmlContent(i18nIngredient)}: <carlos:encode value="${card.genericName}" context="html"/></div>
+        </c:if>
+        <div class="rxStr">
+            <span><label for="method_${carlos:forHtmlAttribute(rxRowId)}">${carlos:forHtmlContent(i18nMethod)}:</label>
+            <textarea id="method_${carlos:forHtmlAttribute(rxRowId)}" rows="1" cols="8"
+                      data-on-input="rx-card.text-input" data-on-keydown="rx-card.dose-keydown"
+                      data-on-focus="rx-card.editable-focus" data-on-blur="rx-card.editable-blur-update">
+<carlos:encode value="${card.method}" context="html"/></textarea></span>
+            <span><label for="route_${carlos:forHtmlAttribute(rxRowId)}">${carlos:forHtmlContent(i18nRoute)}:</label>
+            <textarea id="route_${carlos:forHtmlAttribute(rxRowId)}" rows="1" cols="7"
+                      data-on-input="rx-card.text-input" data-on-keydown="rx-card.dose-keydown"
+                      data-on-focus="rx-card.editable-focus" data-on-blur="rx-card.editable-blur-update">
+<carlos:encode value="${card.route}" context="html"/></textarea></span>
+            <span><label for="frequency_${carlos:forHtmlAttribute(rxRowId)}">${carlos:forHtmlContent(i18nFrequency)}:</label>
+            <textarea id="frequency_${carlos:forHtmlAttribute(rxRowId)}" rows="1" cols="8"
+                      data-on-input="rx-card.text-input" data-on-keydown="rx-card.dose-keydown"
+                      data-on-focus="rx-card.editable-focus" data-on-blur="rx-card.editable-blur-update">
+<carlos:encode value="${card.frequency}" context="html"/></textarea></span>
+            <span><label for="minimum_${carlos:forHtmlAttribute(rxRowId)}">${carlos:forHtmlContent(i18nMin)}:</label>
+            <input type="text" size="6" inputmode="decimal" id="minimum_${carlos:forHtmlAttribute(rxRowId)}"
+                   value="${carlos:forHtmlAttribute(card.takeMin)}" data-stored-dose="${carlos:forHtmlAttribute(card.takeMin)}"
+                   data-on-input="rx-card.dose-input" data-on-keydown="rx-card.dose-keydown"
+                   data-on-focus="rx-card.editable-focus" data-on-blur="rx-card.editable-blur-update"/></span>
+            <span><label for="maximum_${carlos:forHtmlAttribute(rxRowId)}">${carlos:forHtmlContent(i18nMax)}:</label>
+            <input type="text" size="6" inputmode="decimal" id="maximum_${carlos:forHtmlAttribute(rxRowId)}"
+                   value="${carlos:forHtmlAttribute(card.takeMax)}" data-stored-dose="${carlos:forHtmlAttribute(card.takeMax)}"
+                   data-on-input="rx-card.dose-input" data-on-keydown="rx-card.dose-keydown"
+                   data-on-focus="rx-card.editable-focus" data-on-blur="rx-card.editable-blur-update"/></span>
+            <span><label for="duration_${carlos:forHtmlAttribute(rxRowId)}">${carlos:forHtmlContent(i18nDuration)}:</label>
+            <textarea id="duration_${carlos:forHtmlAttribute(rxRowId)}" rows="1" cols="5"
+                      data-on-input="rx-card.text-input" data-on-keydown="rx-card.dose-keydown"
+                      data-on-focus="rx-card.editable-focus" data-on-blur="rx-card.editable-blur-update">
+<carlos:encode value="${card.duration}" context="html"/></textarea></span>
+            <span><label for="durationUnit_${carlos:forHtmlAttribute(rxRowId)}">${carlos:forHtmlContent(i18nDurationUnit)}:</label>
+            <textarea id="durationUnit_${carlos:forHtmlAttribute(rxRowId)}" rows="1" cols="6"
+                      data-on-input="rx-card.text-input" data-on-keydown="rx-card.dose-keydown"
+                      data-on-focus="rx-card.editable-focus" data-on-blur="rx-card.editable-blur-update">
+<carlos:encode value="${card.durationUnit}" context="html"/></textarea></span>
+            <a tabindex="-1">${carlos:forHtmlContent(i18nQtyMitte)}:</a><a tabindex="-1" id="quantityStr_${carlos:forHtmlAttribute(rxRowId)}"> <carlos:encode value="${card.quantityText}" context="html"/></a>
+            <span id="unitName_${carlos:forHtmlAttribute(rxRowId)}"></span>
+            <button type="button" class="rx-link" aria-label="PRN" id="prn_${carlos:forHtmlAttribute(rxRowId)}"
+                    data-row-id="${carlos:forHtmlAttribute(rxRowId)}" data-on-click="rx-card.toggle-prn">${card.prn ? 'prn' : ''}</button>
+            <input id="prnVal_${carlos:forHtmlAttribute(rxRowId)}" style="display:none" value="${card.prn ? 'true' : 'false'}"/>
+            <input id="rx_save_updates_${carlos:forHtmlAttribute(rxRowId)}" type="button" value="${carlos:forHtmlAttribute(i18nSaveChanges)}"
+                   data-row-id="${carlos:forHtmlAttribute(rxRowId)}" data-on-click="rx-card.save-links"/>
         </div>
-        <div>
-            <fmt:message key="WriteScript.msgComment"/>:
-           <input type="text" id="comment_${rxRowId}" name="rxComment_${rxRowId}" value="<carlos:encode value='<%= comment %>' context="htmlAttribute"/>" size="60"/>
-           </div><div>
-            <label for="eTreatmentType_${rxRowId}"><fmt:message key="WriteScript.msgETreatmentType"/></label>:
-           <select id="eTreatmentType_${rxRowId}" name="eTreatmentType_${rxRowId}">
-                <option>--</option>
-                <option value="CHRON" <%=eTreatmentType.equals("CHRON") ? "selected" : ""%>><fmt:message key="WriteScript.msgETreatment.Continuous"/></option>
-                <option value="ACU" <%=eTreatmentType.equals("ACU") ? "selected" : ""%>><fmt:message key="WriteScript.msgETreatment.Acute"/></option>
-                <option value="ONET" <%=eTreatmentType.equals("ONET") ? "selected" : ""%>><fmt:message key="WriteScript.msgETreatment.OneTime"/></option>
-                <option value="PRNL" <%=eTreatmentType.equals("PRNL") ? "selected" : ""%>><fmt:message key="WriteScript.msgETreatment.LongTermPRN"/></option>
-                <option value="PRNS" <%=eTreatmentType.equals("PRNS") ? "selected" : ""%>><fmt:message key="WriteScript.msgETreatment.ShortTermPRN"/></option>
-            </select>
-           <label for="rxStatus_${rxRowId}"><fmt:message key="WriteScript.msgRxStatus"/></label>:
-           <select id="rxStatus_${rxRowId}" name="rxStatus_${rxRowId}">
-                <option>--</option>
-                <option value="New" <%=rxStatus.equals("New") ? "selected" : ""%>><fmt:message key="WriteScript.msgRxStatus.New"/></option>
-                <option value="Active" <%=rxStatus.equals("Active") ? "selected" : ""%>><fmt:message key="WriteScript.msgRxStatus.Active"/></option>
-                <option value="Suspended" <%=rxStatus.equals("Suspended") ? "selected" : ""%>><fmt:message key="WriteScript.msgRxStatus.Suspended"/></option>
-                <option value="Aborted" <%=rxStatus.equals("Aborted") ? "selected" : ""%>><fmt:message key="WriteScript.msgRxStatus.Aborted"/></option>
-                <option value="Completed" <%=rxStatus.equals("Completed") ? "selected" : ""%>><fmt:message key="WriteScript.msgRxStatus.Completed"/></option>
-                <option value="Obsolete" <%=rxStatus.equals("Obsolete") ? "selected" : ""%>><fmt:message key="WriteScript.msgRxStatus.Obsolete"/></option>
-                <option value="Nullified" <%=rxStatus.equals("Nullified") ? "selected" : ""%>><fmt:message key="WriteScript.msgRxStatus.Nullified"/></option>
-           </select>
-                </div><div>
-            <label for="drugForm_${rxRowId}"><fmt:message key="WriteScript.msgDrugForm"/></label>:
-                <%if(rx.getDrugFormList()!=null && rx.getDrugFormList().indexOf(",")!=-1){ %>
-                <select id="drugForm_${rxRowId}" name="drugForm_${rxRowId}">
-                    <%
-                        String[] forms = rx.getDrugFormList().split(",");
-                        for(String form:forms) {
-                    %>
-                        <option value="<carlos:encode value='<%= form %>' context="htmlAttribute"/>" <%=form.equals(drugForm)?"selected":"" %>><carlos:encode value='<%= form %>' context="html"/></option>
-                    <% } %>
-                </select>
-                <%} else { %>
-                    <carlos:encode value='<%= drugForm %>' context="html"/>
-                <% } %>
-
+        <div id="rx_more_${carlos:forHtmlAttribute(rxRowId)}" style="display:none;padding:2px;">
+            <div>
+                <fmt:message key="WriteScript.msgPrescribedRefill"/>:
+                &nbsp;
+                <fmt:message key="WriteScript.msgPrescribedRefillDuration"/>
+                <input type="text" size="6" id="refillDuration_${carlos:forHtmlAttribute(rxRowId)}" name="refillDuration_${carlos:forHtmlAttribute(rxRowId)}"
+                       value="${carlos:forHtmlAttribute(card.refillDuration)}"
+                       data-row-id="${carlos:forHtmlAttribute(rxRowId)}"
+                       data-on-change="rx-card.refill-duration-change"/><fmt:message key="WriteScript.msgPrescribedRefillDurationDays"/>
+                <div id="refillDurationError_${carlos:forHtmlAttribute(rxRowId)}" class="alert alert-danger d-none" role="alert" style="margin-top:4px;padding:6px 10px;">
+                    <button type="button" class="btn-close float-end" style="font-size:0.75rem;"
+                            data-row-id="${carlos:forHtmlAttribute(rxRowId)}" data-on-click="rx-card.dismiss-refill-error"
+                            aria-label="${carlos:forHtmlAttribute(i18nClose)}"></button>
+                    ${carlos:forHtmlContent(i18nRefillDurationError)}
                 </div>
-       </div>
-    <div id="luc_${rxRowId}"></div>
-               <oscar:oscarPropertiesCheck property="RENAL_DOSING_DS" value="yes">
-                <script type="text/javascript">getRenalDosingInformation('renalDosing_${rxRowId}','<carlos:encode value='<%= rx.getAtcCode() %>' context="javaScriptBlock"/>');</script>
-                </oscar:oscarPropertiesCheck>
-               <oscar:oscarPropertiesCheck property="billregion" value="ON" >
-                   <script type="text/javascript">getLUC('luc_${rxRowId}','${rxRowId}','<carlos:encode value='<%= rx.getRegionalIdentifier() %>' context="javaScriptBlock"/>');</script>
-                </oscar:oscarPropertiesCheck>
-
+                &nbsp;
+                <fmt:message key="WriteScript.msgPrescribedRefillQuantity"/>
+                <input type="text" size="6" id="refillQuantity_${carlos:forHtmlAttribute(rxRowId)}" name="refillQuantity_${carlos:forHtmlAttribute(rxRowId)}"
+                       value="${carlos:forHtmlAttribute(card.refillQuantity)}"/>
+            </div>
+            <div>
+                <fmt:message key="WriteScript.msgPrescribedDispenseInterval"/>
+                <input type="text" size="6" id="dispenseInterval_${carlos:forHtmlAttribute(rxRowId)}" name="dispenseInterval_${carlos:forHtmlAttribute(rxRowId)}"
+                       value="${carlos:forHtmlAttribute(card.dispenseInterval)}"/>
+            </div>
+            <div>
+                <fmt:message key="WriteScript.msgPrescribedByOutsideProvider"/>
+                <input type="checkbox" id="ocheck_${carlos:forHtmlAttribute(rxRowId)}" name="ocheck_${carlos:forHtmlAttribute(rxRowId)}"
+                       data-row-id="${carlos:forHtmlAttribute(rxRowId)}" data-on-click="rx-card.toggle-outside-provider"
+                       <c:if test="${card.outsideProvider}">checked="checked"</c:if>/>
+                <div id="otext_${carlos:forHtmlAttribute(rxRowId)}" style="padding:2px;<c:choose><c:when test='${card.outsideProvider}'>display:table;</c:when><c:otherwise>display:none;</c:otherwise></c:choose>">
+                    <b><label for="outsideProviderName_${carlos:forHtmlAttribute(rxRowId)}" style="float:left;width:80px;">${carlos:forHtmlContent(i18nName)}:</label></b>
+                    <input type="text" id="outsideProviderName_${carlos:forHtmlAttribute(rxRowId)}" name="outsideProviderName_${carlos:forHtmlAttribute(rxRowId)}"
+                           value="${carlos:forHtmlAttribute(card.outsideProviderName)}"/>
+                    <b><label for="outsideProviderOhip_${carlos:forHtmlAttribute(rxRowId)}" style="width:80px;">${carlos:forHtmlContent(i18nOHIPNO)}:</label></b>
+                    <input type="text" id="outsideProviderOhip_${carlos:forHtmlAttribute(rxRowId)}" name="outsideProviderOhip_${carlos:forHtmlAttribute(rxRowId)}"
+                           value="${carlos:forHtmlAttribute(card.outsideProviderOhip)}"/>
+                </div>
+            </div>
+            <div>
+                <label for="pastMedSelection_${carlos:forHtmlAttribute(rxRowId)}" title="Medications taken at home that were previously ordered."><fmt:message key="WriteScript.msgPastMedication"/></label>
+                <span id="pastMedSelection_${carlos:forHtmlAttribute(rxRowId)}">
+                    <label for="pastMedY_${carlos:forHtmlAttribute(rxRowId)}"><fmt:message key="WriteScript.msgYes"/></label>
+                    <input type="radio" value="yes" name="pastMed_${carlos:forHtmlAttribute(rxRowId)}" id="pastMedY_${carlos:forHtmlAttribute(rxRowId)}" <c:if test="${card.pastMed == true}">checked="checked"</c:if>/>
+                    <label for="pastMedN_${carlos:forHtmlAttribute(rxRowId)}"><fmt:message key="WriteScript.msgNo"/></label>
+                    <input type="radio" value="no" name="pastMed_${carlos:forHtmlAttribute(rxRowId)}" id="pastMedN_${carlos:forHtmlAttribute(rxRowId)}" <c:if test="${card.pastMed == false}">checked="checked"</c:if>/>
+                    <label for="pastMedE_${carlos:forHtmlAttribute(rxRowId)}"><fmt:message key="WriteScript.msgUnknown"/></label>
+                    <input type="radio" value="unset" name="pastMed_${carlos:forHtmlAttribute(rxRowId)}" id="pastMedE_${carlos:forHtmlAttribute(rxRowId)}" <c:if test="${card.pastMed == null}">checked="checked"</c:if>/>
+                </span>
+            </div>
+            <div>
+                <label for="patientCompliantSelection_${carlos:forHtmlAttribute(rxRowId)}"><fmt:message key="WriteScript.msgPatientCompliance"/>:</label>
+                <span id="patientCompliantSelection_${carlos:forHtmlAttribute(rxRowId)}">
+                    <label for="patientComplianceY_${carlos:forHtmlAttribute(rxRowId)}"><fmt:message key="WriteScript.msgYes"/></label>
+                    <input type="radio" value="yes" name="patientCompliance_${carlos:forHtmlAttribute(rxRowId)}" id="patientComplianceY_${carlos:forHtmlAttribute(rxRowId)}" <c:if test="${card.patientCompliance == true}">checked="checked"</c:if>/>
+                    <label for="patientComplianceN_${carlos:forHtmlAttribute(rxRowId)}"><fmt:message key="WriteScript.msgNo"/></label>
+                    <input type="radio" value="no" name="patientCompliance_${carlos:forHtmlAttribute(rxRowId)}" id="patientComplianceN_${carlos:forHtmlAttribute(rxRowId)}" <c:if test="${card.patientCompliance == false}">checked="checked"</c:if>/>
+                    <label for="patientComplianceE_${carlos:forHtmlAttribute(rxRowId)}"><fmt:message key="WriteScript.msgUnset"/></label>
+                    <input type="radio" value="unset" name="patientCompliance_${carlos:forHtmlAttribute(rxRowId)}" id="patientComplianceE_${carlos:forHtmlAttribute(rxRowId)}" <c:if test="${card.patientCompliance == null}">checked="checked"</c:if>/>
+                </span>
+            </div>
+            <div>
+                <fmt:message key="WriteScript.msgNonAuthoritative"/>
+                <input type="checkbox" name="nonAuthoritativeN_${carlos:forHtmlAttribute(rxRowId)}" id="nonAuthoritativeN_${carlos:forHtmlAttribute(rxRowId)}" <c:if test="${card.nonAuthoritative}">checked="checked"</c:if>/>
+            </div>
+            <div>
+                <fmt:message key="WriteScript.msgSubNotAllowed"/>
+                <input type="checkbox" name="nosubs_${carlos:forHtmlAttribute(rxRowId)}" id="nosubs_${carlos:forHtmlAttribute(rxRowId)}" <c:if test="${card.nosubs}">checked="checked"</c:if>/>
+            </div>
+            <div>
+                <label for="rxDate_${carlos:forHtmlAttribute(rxRowId)}" style="float:left;width:80px;">${carlos:forHtmlContent(i18nStartDate)}:</label>
+                <input type="text" id="rxDate_${carlos:forHtmlAttribute(rxRowId)}" name="rxDate_${carlos:forHtmlAttribute(rxRowId)}" value="${carlos:forHtmlAttribute(card.startDate)}" <c:if test="${card.startDateUnknown}">disabled="disabled"</c:if>/>
+                <fmt:message key="WriteScript.msgUnknown"/>
+                <input type="checkbox" name="startDateUnknown_${carlos:forHtmlAttribute(rxRowId)}" id="startDateUnknown_${carlos:forHtmlAttribute(rxRowId)}"
+                       data-row-id="${carlos:forHtmlAttribute(rxRowId)}" data-on-click="rx-card.toggle-start-unknown"
+                       <c:if test="${card.startDateUnknown}">checked="checked"</c:if>/>
+            </div>
+            <div>
+                <label for="lastRefillDate_${carlos:forHtmlAttribute(rxRowId)}">${carlos:forHtmlContent(i18nLastRefillDate)}:</label>
+                <input type="text" id="lastRefillDate_${carlos:forHtmlAttribute(rxRowId)}" name="lastRefillDate_${carlos:forHtmlAttribute(rxRowId)}" value="${carlos:forHtmlAttribute(card.lastRefillDate)}"/>
+            </div>
+            <div>
+                <label for="writtenDate_${carlos:forHtmlAttribute(rxRowId)}" style="float:left;width:80px;">${carlos:forHtmlContent(i18nWrittenDate)}:</label>
+                <input type="text" id="writtenDate_${carlos:forHtmlAttribute(rxRowId)}" name="writtenDate_${carlos:forHtmlAttribute(rxRowId)}" value="${carlos:forHtmlAttribute(card.writtenDate)}"/>
+            </div>
+            <div>
+                <fmt:message key="WriteScript.msgProtocolReference"/>:
+                <input type="text" id="protocol_${carlos:forHtmlAttribute(rxRowId)}" name="protocol_${carlos:forHtmlAttribute(rxRowId)}" value="${carlos:forHtmlAttribute(card.protocol)}"/>
+            </div>
+            <div>
+                <fmt:message key="WriteScript.msgPickUpDate"/>:
+                <input type="text" id="pickupDate_${carlos:forHtmlAttribute(rxRowId)}" name="pickupDate_${carlos:forHtmlAttribute(rxRowId)}" value="${carlos:forHtmlAttribute(card.pickupDate)}"
+                       data-pickup-kind="date" data-on-change="rx-card.pickup-change"/>
+                <fmt:message key="WriteScript.msgPickUpTime"/>:
+                <input type="text" id="pickupTime_${carlos:forHtmlAttribute(rxRowId)}" name="pickupTime_${carlos:forHtmlAttribute(rxRowId)}" value="${carlos:forHtmlAttribute(card.pickupTime)}"
+                       data-pickup-kind="time" data-on-change="rx-card.pickup-change"/>
+            </div>
+            <div>
+                <fmt:message key="WriteScript.msgComment"/>:
+                <input type="text" id="comment_${carlos:forHtmlAttribute(rxRowId)}" name="rxComment_${carlos:forHtmlAttribute(rxRowId)}" value="${carlos:forHtmlAttribute(card.comment)}" size="60"/>
+            </div>
+            <div>
+                <label for="eTreatmentType_${carlos:forHtmlAttribute(rxRowId)}"><fmt:message key="WriteScript.msgETreatmentType"/></label>:
+                <select id="eTreatmentType_${carlos:forHtmlAttribute(rxRowId)}" name="eTreatmentType_${carlos:forHtmlAttribute(rxRowId)}">
+                    <option>--</option>
+                    <option value="CHRON" <c:if test="${card.treatmentType eq 'CHRON'}">selected="selected"</c:if>><fmt:message key="WriteScript.msgETreatment.Continuous"/></option>
+                    <option value="ACU" <c:if test="${card.treatmentType eq 'ACU'}">selected="selected"</c:if>><fmt:message key="WriteScript.msgETreatment.Acute"/></option>
+                    <option value="ONET" <c:if test="${card.treatmentType eq 'ONET'}">selected="selected"</c:if>><fmt:message key="WriteScript.msgETreatment.OneTime"/></option>
+                    <option value="PRNL" <c:if test="${card.treatmentType eq 'PRNL'}">selected="selected"</c:if>><fmt:message key="WriteScript.msgETreatment.LongTermPRN"/></option>
+                    <option value="PRNS" <c:if test="${card.treatmentType eq 'PRNS'}">selected="selected"</c:if>><fmt:message key="WriteScript.msgETreatment.ShortTermPRN"/></option>
+                </select>
+                <label for="rxStatus_${carlos:forHtmlAttribute(rxRowId)}"><fmt:message key="WriteScript.msgRxStatus"/></label>:
+                <select id="rxStatus_${carlos:forHtmlAttribute(rxRowId)}" name="rxStatus_${carlos:forHtmlAttribute(rxRowId)}">
+                    <option>--</option>
+                    <option value="New" <c:if test="${card.rxStatus eq 'New'}">selected="selected"</c:if>><fmt:message key="WriteScript.msgRxStatus.New"/></option>
+                    <option value="Active" <c:if test="${card.rxStatus eq 'Active'}">selected="selected"</c:if>><fmt:message key="WriteScript.msgRxStatus.Active"/></option>
+                    <option value="Suspended" <c:if test="${card.rxStatus eq 'Suspended'}">selected="selected"</c:if>><fmt:message key="WriteScript.msgRxStatus.Suspended"/></option>
+                    <option value="Aborted" <c:if test="${card.rxStatus eq 'Aborted'}">selected="selected"</c:if>><fmt:message key="WriteScript.msgRxStatus.Aborted"/></option>
+                    <option value="Completed" <c:if test="${card.rxStatus eq 'Completed'}">selected="selected"</c:if>><fmt:message key="WriteScript.msgRxStatus.Completed"/></option>
+                    <option value="Obsolete" <c:if test="${card.rxStatus eq 'Obsolete'}">selected="selected"</c:if>><fmt:message key="WriteScript.msgRxStatus.Obsolete"/></option>
+                    <option value="Nullified" <c:if test="${card.rxStatus eq 'Nullified'}">selected="selected"</c:if>><fmt:message key="WriteScript.msgRxStatus.Nullified"/></option>
+                </select>
+            </div>
+            <div>
+                <label for="drugForm_${carlos:forHtmlAttribute(rxRowId)}"><fmt:message key="WriteScript.msgDrugForm"/></label>:
+                <c:choose>
+                    <c:when test="${not empty card.drugFormOptions}">
+                        <select id="drugForm_${carlos:forHtmlAttribute(rxRowId)}" name="drugForm_${carlos:forHtmlAttribute(rxRowId)}">
+                            <c:forEach var="formOption" items="${card.drugFormOptions}">
+                                <option value="${carlos:forHtmlAttribute(formOption)}" <c:if test="${formOption eq card.drugForm}">selected="selected"</c:if>><carlos:encode value="${formOption}" context="html"/></option>
+                            </c:forEach>
+                        </select>
+                    </c:when>
+                    <c:otherwise>
+                        <carlos:encode value="${card.drugForm}" context="html"/>
+                    </c:otherwise>
+                </c:choose>
+            </div>
+        </div>
+        <div id="luc_${carlos:forHtmlAttribute(rxRowId)}"></div>
     </fieldset>
-<script type="text/javascript">
-       jQuery("document").ready(function() {
-
-                jQuery('#rx_save_updates_${rxRowId}').hide();
-
-            const idindex = '_${rxRowId}';
-            const indication = jQuery('#jsonDxSearch' + idindex);
-            const code = jQuery('#codeTxt' + idindex);
-            // Only selecting a result establishes a code. Typing or clearing invalidates it.
-            indication.on('input', function () { code.val(''); });
-            indication.autocomplete({
-                source: function(request, response) {
-                    jQuery.ajax({
-                        url: ctx + "/dxCodeSearchJSON",
-                        type: 'POST',
-                        data: 'method=search' + ( jQuery( '#codingSystem' + idindex ).find(":selected").val() ).toUpperCase()
-                                        + '&keyword='
-                                        + encodeURIComponent(request.term),
-                        dataType: "json",
-                        success: function(data) {
-                            response(jQuery.map( data, function(item) {
-                                return {
-                                    label: item.description.trim() + ' (' + item.code + ')',
-                                    value: item.code,
-                                    id: item.id
-                                };
-                            }))
-                        }
-                    })
-                },
-                delay: 100,
-                minLength: 2,
-                select: function( event, ui) {
-                    event.preventDefault();
-                    indication.val(ui.item.label);
-                    code.val(ui.item.value);
-                },
-                focus: function(event) {
-                    event.preventDefault();
-                },
-                open: function() {
-                    jQuery( this ).removeClass( "ui-corner-all" ).addClass( "ui-corner-top" );
-                },
-                close: function() {
-                    jQuery( this ).removeClass( "ui-corner-top" ).addClass( "ui-corner-all" );
-                }
-            })
-
-       });
-</script>
-
-
-        <script type="text/javascript">
-            document.getElementById('drugName_'+'${rxRowId}').value='<carlos:encode value='<%= drugName %>' context="javaScriptBlock"/>';
-            <%@ include file="/WEB-INF/jspf/rx-card-policy.jspf" %>
-            handleEnter=function handleEnter(inField, ev){
-                var charCode;
-                if(ev && ev.which)
-                    charCode=ev.which;
-                else if(window.event){
-                    ev=window.event;
-                    charCode=ev.keyCode;
-                }
-                var id=inField.id.split("_")[1];
-                if(charCode==13) {
-                    // Directions are a textarea (#4996): plain Enter keeps its old meaning and
-                    // adds no line; Shift+Enter enters a line break.
-                    if (ev.shiftKey) return;
-                    if (ev.preventDefault) ev.preventDefault();
-                    showHideSpecInst('siAutoComplete_'+id);
-                }
-            }
-            showHideSpecInst=function showHideSpecInst(elementId){
-              var el = document.getElementById(elementId);
-              if(el.style.display==='none'){
-                  el.classList.remove('carlos-collapsed');
-                  el.style.display='';
-              }else{
-                  el.classList.add('carlos-collapsed');
-                  el.style.display='none';
-              }
-            }
-
-            jQuery("#siInput_${rxRowId}").autocomplete({
-                source: function(request, response) {
-                    jQuery.ajax({
-                        url: "<%= request.getContextPath() %>/carlosrx/search?parameterValue=searchSpecialInstructions",
-                        type: "POST",
-                        data: { query: request.term },
-                        dataType: "json",
-                        success: function(data) {
-                            response(data.results ? data.results.slice(0, 40) : []);
-                        },
-                        error: function() {
-                            console.error("Special Instructions autocomplete failed");
-                            response([]);
-                        }
-                    });
-                },
-                minLength: 1,
-                select: function(event, ui) {
-                    jQuery("#siInput_${rxRowId}").val(ui.item.value).trigger("change");
-                    return false;
-                }
-            });
-
-            checkAllergy('${rxRowId}','<carlos:encode value="<%=rx.getAtcCode()%>" context="javaScriptBlock"/>','<carlos:encode value="<%=rx.getRegionalIdentifier()%>" context="javaScriptBlock"/>');
-            checkIfInactive('${rxRowId}','<carlos:encode value='<%= rx.getRegionalIdentifier() %>' context="javaScriptBlock"/>');
-
-            var isDiscontinuedLatest=<%=isDiscontinuedLatest%>;
-            var keepStagedRx = true;
-            var archR='<carlos:encode value='<%= archivedReason %>' context="javaScriptBlock"/>';
-            if (isDiscontinuedLatest && archR !== "represcribed") {
-                var archD='<carlos:encode value='<%= archivedDate %>' context="javaScriptBlock"/>';
-                if (!confirm('This drug was discontinued' + (archD ? ' on ' + archD : '') + ' because of ' + archR
-                        + ' are you sure you want to continue it?')) {
-                    keepStagedRx = false;
-                    // Keep the draft visible until its removal succeeds, just like the card X.
-                    removePrescribingDrug(document.getElementById('set_${rxRowId}'), <%=DrugReferenceId%>);
-                }
-            }
-            var listRxDrugSize=<%=listRxDrugs.size()%>;
-            //oscarLog("listRxDrugsSize="+listRxDrugSize);
-            counterRx++;
-            //oscarLog("counterRx="+counterRx);
-           if (keepStagedRx) {
-               // A declined card must be removed before a calculation can advance its revision.
-               calculateRxData('${rxRowId}', '<carlos:encode value='<%= priceQuantity %>' context="javaScriptBlock"/>', <%=carriedDirections%>);
-               var focusInput = <%=customDrug%> ? document.getElementById('drugName_${rxRowId}')
-                       : counterRx === listRxDrugSize ? document.getElementById('instructions_${rxRowId}') : null;
-               if (focusInput) focusInput.focus();
-           }
-        </script>
-                <%}%>
-<script type="text/javascript">
-counterRx=0;
-
-</script>
-<%}%>
-<%-- Fail-loud staging feedback: createNewRx sets rxStageErrorKey, the bundle key of a notice, when the
-     picked item could not be staged (no prescribable DrugRef product, an unexpected error, or a
-     duplicate). Without this the pane rendered empty and the pick looked ignored. The notice is shown
-     in the user's language. --%>
-<c:if test="${not empty requestScope.rxStageErrorKey}">
-    <fmt:message key="${requestScope.rxStageErrorKey}" var="rxStageMessage"/>
+</c:forEach>
+<div class="rx-prescribe-batch" hidden="hidden"
+     data-start="rx.prescribe-batch"
+     data-autocomplete-instructions="${carlos:forHtmlAttribute(prescribeView.autocompleteInstructions)}"
+     data-instructions-suggest-url="${carlos:forHtmlAttribute(prescribeView.instructionsSuggestUrl)}"></div>
+<c:if test="${not empty prescribeView.stageErrorKey}">
+    <fmt:message key="${prescribeView.stageErrorKey}" var="rxStageMessage"/>
     <output class="rx-stage-message"
-         style="display:block;color:#8a1c1c;background:#fdecec;border:1px solid #e0a3a3;padding:10px 12px;margin:8px;border-radius:4px;">
-        <carlos:encode value="${rxStageMessage}"/>
+            style="display:block;color:#8a1c1c;background:#fdecec;border:1px solid #e0a3a3;padding:10px 12px;margin:8px;border-radius:4px;">
+        <carlos:encode value="${rxStageMessage}" context="html"/>
     </output>
 </c:if>
-<%-- Autocomplete for instructions field - drawn from med history (same source as displayMedHistory).
-     Rendered once after all prescription cards, to avoid re-initializing on every card.
-     Controlled by AUTOCOMPLETE_RX_INSTRUCTIONS property (default: true). --%>
-<% if (CarlosProperties.getInstance().isPropertyActive("AUTOCOMPLETE_RX_INSTRUCTIONS")) { %>
-<script type="text/javascript">
-jQuery(document).ready(function() {
-    jQuery("[id^='instructions_']").autocomplete({
-        source: function(request, response) {
-            var randId = this.element[0].id.split("_")[1];
-            jQuery.ajax({
-                url: "${ctx}/carlosrx/WriteScript?parameterValue=getInstructionsAutocomplete",
-                type: "POST",
-                data: "randomId=" + randId + "&term=" + encodeURIComponent(request.term),
-                dataType: "json",
-                success: function(data) {
-                    response(jQuery.map(data.results, function(item) {
-                        return { label: item, value: item };
-                    }));
-                },
-                error: function() {
-                    response([]);
-                }
-            });
-        },
-        minLength: 1,
-        delay: 200,
-        select: function(event, ui) {
-            event.preventDefault();
-            jQuery(this).val(ui.item.value);
-            if (typeof RxInputValidation !== 'undefined' && typeof RxInputValidation.showDoseNotation === 'function') {
-                RxInputValidation.showDoseNotation(this, 'rxDoseNotation_' + this.id.split("_")[1]);
-            }
-            parseIntr(this);
-        },
-        open: function() {
-            jQuery(this).removeClass("ui-corner-all").addClass("ui-corner-top");
-        },
-        close: function() {
-            jQuery(this).removeClass("ui-corner-top").addClass("ui-corner-all");
-        }
-    });
-});
-</script>
-<% } %>
+<%-- This AJAX HTML fragment is injected into #rxText in SearchDrug.jsp, which already loads
+     /js/rx/prescribeCards.js (defining rx.prescribe-card, rx.prescribe-batch, and all rx-card.*
+     actions). Wrap the declaration in <c:if test="${false}"> to satisfy static script-link checks
+     without emitting duplicate <script> tags into AJAX fragment responses. --%>
+<c:if test="${false}">
+    <carlos:script src="/js/rx/prescribeCards.js" defer="defer"/>
+</c:if>

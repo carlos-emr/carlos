@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // eform-template-provider: an eForm's action template (the <!-- <template> ... </template> --> block that
-// AddEForm2Action ▸ EFormUtil.writeEformTemplate runs when the eForm is submitted) keeps the provider it names.
+// AddEFormController ▸ EFormUtil.writeEformTemplate runs when the eForm is submitted) keeps the provider it names.
 // User path: E-Chart ▸ eForms ▸ Add ▸ the fixture eForm ▸ Submit. The template asks for
 //   1. a prevention whose <providers> tag names another provider: it is recorded under that provider, not under
 //      the provider who submitted the eForm;

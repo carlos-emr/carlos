@@ -29,11 +29,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.carlos_emr.carlos.billings.ca.on.BillingDates;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
+import io.github.carlos_emr.carlos.billings.ca.on.web.ThirdPartyPaymentForm;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONItemDao;
@@ -55,15 +60,18 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * <p>The full ~10-write sequence (header {@code paid} merge, 5 ext-key
  * upserts, payment row, per-item ItemPayment + Transaction rows) runs under
  * one {@code @Transactional} boundary, so any throw aborts the entire save
- * and leaves the DB exactly as it was before the call. The action is a thin
- * gate: parse + validate upfront, build a {@link Command}, hand it off,
- * render the JSON response.</p>
+ * and leaves the DB exactly as it was before the call.</p>
  *
  * @since 2026-04-30
  */
 @Service
 @Transactional
 public class BillingPaymentSaveService {
+
+    private static final String PAYMENT = "payment";
+    private static final String REFUND = "refund";
+    private static final String CREDIT = "credit";
+    private static final List<String> SELECTIONS = List.of(PAYMENT, REFUND, CREDIT);
 
     private final BillingONCHeader1Dao bCh1Dao;
     private final BillingONExtDao bExtDao;
@@ -90,13 +98,83 @@ public class BillingPaymentSaveService {
     }
 
     /**
+     * Records what the payments window sends: the amounts of its rows, the settled invoice, or both.
+     *
+     * @throws BillingValidationException with the reason for the user; nothing is recorded then
+     */
+    public void save(ThirdPartyPaymentForm form, String providerNo) {
+        Command payment = read(form, providerNo);
+        if (Stream.of(payment.sumPaid, payment.sumDiscount, payment.sumRefund, payment.sumCredit)
+                .anyMatch(sum -> sum.signum() > 0)) {
+            saveThirdPartyPayment(payment);
+        } else if (payment.newStatus == null || !updateStatusOnly(payment.billNo, payment.newStatus)) {
+            throw new BillingValidationException("Payments, discounts and refunds can't be all zeros!!");
+        }
+    }
+
+    private static Command read(ThirdPartyPaymentForm form, String providerNo) {
+        if (form.billingNo() == null) {
+            throw new BillingValidationException("Missing 'billingNo' parameter; payment not saved");
+        }
+        int rows = form.itemId().size();
+        if (form.sel().size() != rows || form.payment().size() != rows || form.discount().size() != rows) {
+            throw new BillingValidationException("The rows of the form are not complete; payment not saved");
+        }
+        List<Line> lines = IntStream.range(0, rows).mapToObj(row -> line(form, row)).toList();
+        int paymentType = Objects.requireNonNullElse(form.paymentType(), 0);
+        return new Command(form.billingNo(), paymentDate(form.paymentDate()), providerNo, paymentType,
+                Integer.toString(paymentType), sum(lines, PAYMENT, line -> line.amount),
+                sum(lines, PAYMENT, line -> line.discount), sum(lines, REFUND, line -> line.amount),
+                sum(lines, CREDIT, line -> line.amount), form.status(), lines);
+    }
+
+    private static Line line(ThirdPartyPaymentForm form, int row) {
+        Integer itemId = form.itemId().get(row);
+        String selection = form.sel().get(row);
+        if (itemId == null || !SELECTIONS.contains(selection)) {
+            throw new BillingValidationException("Row " + row + " of the form is not complete; payment not saved");
+        }
+        return new Line(itemId, selection, amount(form.payment().get(row), row),
+                PAYMENT.equals(selection) ? amount(form.discount().get(row), row) : BigDecimal.ZERO);
+    }
+
+    /** An empty field counts as zero. */
+    private static BigDecimal amount(String typed, int row) {
+        if (typed.isBlank()) {
+            return BigDecimal.ZERO;
+        }
+        String problem = "cannot be negative";
+        try {
+            BigDecimal amount = new BigDecimal(typed.trim());
+            if (amount.signum() >= 0) {
+                return amount;
+            }
+        } catch (NumberFormatException _) {
+            problem = "is not a valid number";
+        }
+        throw new BillingValidationException(
+                "Invalid amount on row " + row + ": [" + typed + "] " + problem + "; payment not saved");
+    }
+
+    private static Date paymentDate(String typed) {
+        try {
+            return java.sql.Date.valueOf(BillingDates.normalizeIsoDateText(typed, "paymentDate"));
+        } catch (IllegalArgumentException notADate) {
+            throw new BillingValidationException(
+                    "Missing or unparseable 'paymentDate' parameter; payment not saved", notADate);
+        }
+    }
+
+    private static BigDecimal sum(List<Line> lines, String selection, Function<Line, BigDecimal> value) {
+        return lines.stream().filter(line -> line.selection.equals(selection)).map(value)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /**
      * Atomically apply the payment-save sequence. Any failure rolls back
-     * the entire batch. Returns silently on success; the caller writes its
-     * JSON response.
+     * the entire batch.
      *
      * @throws BillingValidationException if the bill row no longer exists
-     *         (a concurrent delete between the action's pre-check and the
-     *         transactional re-fetch).
      */
     public void saveThirdPartyPayment(Command cmd) {
         Objects.requireNonNull(cmd, "cmd");
@@ -176,62 +254,54 @@ public class BillingPaymentSaveService {
         // 7. billing_on_item_payment + billing_on_transaction per row
         Timestamp paymentTimestamp = new Timestamp(cmd.paymentDate.getTime());
         for (Line line : cmd.items) {
-            BillingONItem billItem = billItemsById.get(line.itemId);
-            BillingOnItemPayment ip = new BillingOnItemPayment();
-            ip.setBillingOnItemId(line.itemId);
-            ip.setBillingOnPaymentId(billPayment.getId());
-            ip.setCh1Id(cmd.billNo);
-            ip.setPaymentTimestamp(paymentTimestamp);
-
-            switch (line.selection) {
-                case "payment" -> {
-                    if (line.amount.signum() == 0 && line.discount.signum() == 0) continue;
-                    ip.setPaid(line.amount);
-                    ip.setDiscount(line.discount);
-                    bItemPaymentDao.persist(ip);
-                    BillingOnTransaction t = bTransactionDao.getTransTemplate(
-                            cheader1, billItem, billPayment, cmd.creatorProviderNo, ip.getId());
-                    t.setServiceCodePaid(line.amount);
-                    t.setServiceCodeDiscount(line.discount);
-                    bTransactionDao.persist(t);
-                }
-                case "refund" -> {
-                    if (line.amount.signum() == 0) continue;
-                    ip.setRefund(line.amount);
-                    bItemPaymentDao.persist(ip);
-                    BillingOnTransaction t = bTransactionDao.getTransTemplate(
-                            cheader1, billItem, billPayment, cmd.creatorProviderNo, ip.getId());
-                    t.setServiceCodeRefund(line.amount);
-                    bTransactionDao.persist(t);
-                }
-                case "credit" -> {
-                    if (line.amount.signum() == 0) continue;
-                    ip.setCredit(line.amount);
-                    bItemPaymentDao.persist(ip);
-                    BillingOnTransaction t = bTransactionDao.getTransTemplate(
-                            cheader1, billItem, billPayment, cmd.creatorProviderNo, ip.getId());
-                    t.setServiceCodeCredit(line.amount);
-                    bTransactionDao.persist(t);
-                }
-                default -> {
-                    // Unknown selection — skip rather than fail the whole
-                    // batch, but log so a typo in the form (or a future
-                    // selection value the switch hasn't caught up with)
-                    // doesn't silently drop a payment row out of balance.
-                    MiscUtils.getLogger().warn(
-                            "Skipping payment-save row for itemId={} with unknown selection [{}]",
-                            line.itemId,
-                            LogSafe.sanitize(line.selection));
-                }
+            if (isActionable(line)) {
+                saveLine(line, billItemsById.get(line.itemId), cheader1, billPayment, paymentTimestamp);
+            } else if (!SELECTIONS.contains(line.selection)) {
+                // Skipped rather than failing the whole batch, but logged: a typo in the form, or a selection that this
+                // class does not know yet, must not drop a payment row out of balance silently.
+                MiscUtils.getLogger().warn("Skipping payment-save row for itemId={} with unknown selection [{}]",
+                        () -> line.itemId, () -> LogSafe.sanitize(line.selection));
             }
         }
+    }
+
+    /** One row of billing_on_item_payment and its row of billing_on_transaction, in the column of the selection. */
+    private void saveLine(Line line, BillingONItem item, BillingONCHeader1 invoice, BillingONPayment payment, Timestamp paidAt) {
+        BillingOnItemPayment itemPayment = new BillingOnItemPayment();
+        itemPayment.setBillingOnItemId(line.itemId);
+        itemPayment.setBillingOnPaymentId(payment.getId());
+        itemPayment.setCh1Id(payment.getBillingNo());
+        itemPayment.setPaymentTimestamp(paidAt);
+        switch (line.selection) {
+            case REFUND -> itemPayment.setRefund(line.amount);
+            case CREDIT -> itemPayment.setCredit(line.amount);
+            default -> {
+                itemPayment.setPaid(line.amount);
+                itemPayment.setDiscount(line.discount);
+            }
+        }
+        bItemPaymentDao.persist(itemPayment);
+
+        BillingOnTransaction transaction = bTransactionDao.getTransTemplate(invoice, item, payment, payment.getCreator(),
+                itemPayment.getId());
+        switch (line.selection) {
+            case REFUND -> transaction.setServiceCodeRefund(line.amount);
+            case CREDIT -> transaction.setServiceCodeCredit(line.amount);
+            default -> {
+                transaction.setServiceCodePaid(line.amount);
+                transaction.setServiceCodeDiscount(line.discount);
+            }
+        }
+        bTransactionDao.persist(transaction);
     }
 
     /**
      * Atomically apply a header-status-only update under the same row lock used
      * by full payment saves.
+     *
+     * @return whether the status has changed
      */
-    public void updateStatusOnly(int billNo, String newStatus) {
+    public boolean updateStatusOnly(int billNo, String newStatus) {
         BillingONCHeader1 cheader1 = bCh1Dao.findForUpdate(billNo);
         if (cheader1 == null) {
             throw new BillingValidationException(
@@ -239,11 +309,12 @@ public class BillingPaymentSaveService {
         }
         requireThirdPartyBill(cheader1, "status not updated");
         if (newStatus == null || newStatus.equals(cheader1.getStatus())) {
-            return;
+            return false;
         }
         requireSettlement(cheader1, newStatus, "status not updated");
         cheader1.setStatusStrict(newStatus);
         bCh1Dao.merge(cheader1);
+        return true;
     }
 
     /** Payments belong to third-party bills; a Ministry (HCP, RMB, WCB) or deleted bill takes none (#7154 F2). */
@@ -290,6 +361,13 @@ public class BillingPaymentSaveService {
                             "Billing item " + line.itemId + " does not belong to bill " + cmd.billNo
                                     + "; payment not saved");
                 }
+                if (billItem.isDeleted()) {
+                    // A correction keeps the row and marks it. Its payment would count in the total of the invoice, and the
+                    // window would not list it any more.
+                    throw new BillingValidationException(
+                            "Service " + billItem.getServiceCode() + " is not on bill " + cmd.billNo
+                                    + " any more; payment not saved. Open the payments window again.");
+                }
                 billItemsById.put(line.itemId, billItem);
             }
         }
@@ -298,8 +376,8 @@ public class BillingPaymentSaveService {
 
     private static boolean isActionable(Line line) {
         return switch (line.selection) {
-            case "payment" -> line.amount.signum() != 0 || line.discount.signum() != 0;
-            case "refund", "credit" -> line.amount.signum() != 0;
+            case PAYMENT -> line.amount.signum() != 0 || line.discount.signum() != 0;
+            case REFUND, CREDIT -> line.amount.signum() != 0;
             default -> false;
         };
     }
@@ -317,10 +395,7 @@ public class BillingPaymentSaveService {
         return value == null ? BigDecimal.ZERO.setScale(2) : value.setScale(2, RoundingMode.HALF_UP);
     }
 
-    /**
-     * One row from the payment form. Already parsed and validated by the
-     * action; the service only persists.
-     */
+    /** One row of the payment form, already parsed and validated. */
     public static final class Line {
         public final int itemId;
         /** "payment", "refund", or "credit". Other values are ignored. */
@@ -339,8 +414,7 @@ public class BillingPaymentSaveService {
     }
 
     /**
-     * Pre-validated, pre-parsed payment-save input. Built by the action layer
-     * after upfront parsing. Holds primitive / immutable values only — no
+     * The payment form, parsed and validated. Holds primitive / immutable values only — no
      * Hibernate-managed entities — so the caller cannot accidentally hand the
      * service a stale entity attached to a different session.
      */

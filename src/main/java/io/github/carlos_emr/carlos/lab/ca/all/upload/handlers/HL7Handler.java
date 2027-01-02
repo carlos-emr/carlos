@@ -46,7 +46,9 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
+import io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 
 /**
@@ -69,7 +71,15 @@ public class HL7Handler implements MessageHandler {
      * @param ipAddr legacy caller address
      * @return success after all messages and rechecks succeed, or null after cleanup on failure
      */
+    @Override
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
+        throw new IllegalStateException("MessageUploader must be supplied");
+    }
+
+    @Override
+    public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr,
+                        MessageUploader messageUploader, RepeatedLabReport repeatedLabReport,
+                        PhsStarHandlerFactory phsStarHandlerFactory) {
         logger.info("ABOUT TO PARSE!");
 
         int i = 0;
@@ -80,7 +90,7 @@ public class HL7Handler implements MessageHandler {
 
                 String msg = messages.get(i);
                 var result = new io.github.carlos_emr.carlos.lab.ca.all.upload.RouteReportResults();
-                MessageUploader.routeReport(loggedInInfo, "", "HL7", msg, fileId, result);
+                messageUploader.routeReport(loggedInInfo, "", "HL7", msg, fileId, result);
                 if (result.segmentId <= 0) throw new IllegalStateException("Upload did not return a stored report identity");
                 createdIds.add(result.segmentId);
 
@@ -94,7 +104,7 @@ public class HL7Handler implements MessageHandler {
             updateLabStatus(createdIds);
             logger.info("Parsed OK");
         } catch (Exception e) {
-            MessageUploader.clean(fileId);
+            messageUploader.clean(fileId);
             logger.error("Could not upload message: {}", LogSafe.exceptionTrace(e));
             return null;
         }

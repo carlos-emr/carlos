@@ -112,7 +112,8 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
     }
 
     private boolean authenticate(String credential) {
-        return WsUtils.checkAuthenticationAndSetLoggedInInfo(request, USER, account, credential);
+        return WsUtils.checkAuthenticationAndSetLoggedInInfo(request, USER, account, credential,
+                providers, passwords, liveness, tokens);
     }
 
     private LoginCheckLogin lockout() {
@@ -167,7 +168,8 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseAuthentication_whenTheRequestIsMissing() {
-        assertThat(WsUtils.checkAuthenticationAndSetLoggedInInfo(null, USER, account, TOKEN)).isFalse();
+        assertThat(WsUtils.checkAuthenticationAndSetLoggedInInfo(null, USER, account, TOKEN,
+                providers, passwords, liveness, tokens)).isFalse();
         verifyNoInteractions(providers, passwords, tokens);
     }
 
@@ -190,7 +192,8 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldSpendTheDecoyCheckAndCountTheFailure_whenTheAccountIsUnknown() {
-        assertThat(WsUtils.checkAuthenticationAndSetLoggedInInfo(request, "nosuchuser", null, PASSWORD)).isFalse();
+        assertThat(WsUtils.checkAuthenticationAndSetLoggedInInfo(request, "nosuchuser", null, PASSWORD,
+                providers, passwords, liveness, tokens)).isFalse();
         verify(passwords).validatePassword(eq(PASSWORD),
                 argThat(candidate -> candidate != null && DECOY_HASH.equals(candidate.getPassword())));
         verifyNoInteractions(tokens);
@@ -202,7 +205,8 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"a-name-longer-than-thirty-chars"})
     void shouldShareOneLockName_whenTheClaimedNameCannotExist(String claimed) {
         // No security row can carry such a name, so one shared bucket reveals nothing.
-        assertThat(WsUtils.checkAuthenticationAndSetLoggedInInfo(request, claimed, null, PASSWORD)).isFalse();
+        assertThat(WsUtils.checkAuthenticationAndSetLoggedInInfo(request, claimed, null, PASSWORD,
+                providers, passwords, liveness, tokens)).isFalse();
         verify(lockout()).updateLoginList(WAN_IP, "Invalid Username");
     }
 
@@ -343,7 +347,8 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldBucketUnknownSecurityIds() {
-        assertThat(WsUtils.checkAuthenticationAndSetLoggedInInfo(request, "securityId:41", null, PASSWORD)).isFalse();
+        assertThat(WsUtils.checkAuthenticationAndSetLoggedInInfo(request, "securityId:41", null, PASSWORD,
+                providers, passwords, liveness, tokens)).isFalse();
         verify(lockout()).isBlockAndReserve(WAN_IP, WsUtils.UNUSABLE_NAME_LOCK);
     }
 
@@ -455,7 +460,7 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldDelegateIssuance_toTheTransactionalTokenService() {
         when(tokens.issue(account)).thenReturn(TOKEN);
-        assertThat(WsUtils.generateSecurityToken(account)).isEqualTo(TOKEN);
+        assertThat(WsUtils.generateSecurityToken(account, tokens)).isEqualTo(TOKEN);
         verify(tokens).issue(account);
     }
 

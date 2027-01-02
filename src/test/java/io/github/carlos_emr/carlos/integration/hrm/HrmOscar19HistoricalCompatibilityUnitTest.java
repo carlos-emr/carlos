@@ -29,7 +29,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -59,8 +58,11 @@ import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutati
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService;
 import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmDigestCalculator;
 import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmReportDigests;
-import io.github.carlos_emr.carlos.integration.hrm.web.HrmBinaryDownload2Action;
-import io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategory2Action;
+import io.github.carlos_emr.carlos.integration.hrm.web.HrmAttachmentService;
+import io.github.carlos_emr.carlos.integration.hrm.web.HrmBinaryDownloadController;
+import io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategoryController;
+import io.github.carlos_emr.carlos.integration.hrm.web.HrmReportListForm;
+import io.github.carlos_emr.carlos.integration.hrm.web.HrmReportListLoader;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -73,7 +75,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -81,12 +82,13 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.InOrder;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 /**
  * Regression suite proving 100% compatibility with migrated OSCAR 19 historical HRM records:
@@ -225,37 +227,26 @@ class HrmOscar19HistoricalCompatibilityUnitTest extends CarlosUnitTestBase {
 
         // 1. DataTables listing of historical OSCAR 19 row
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/hospitalReportManager/hrm");
-        req.getSession(true).setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
-        req.setParameter("start", "0");
-        req.setParameter("length", "10");
         MockHttpServletResponse resp = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> ctxMock = mockStatic(ServletActionContext.class)) {
-            ctxMock.when(ServletActionContext::getRequest).thenReturn(req);
-            ctxMock.when(ServletActionContext::getResponse).thenReturn(resp);
+        new HrmInboxListAndCategoryController(sec, new HrmReportListLoader(sec, docDao, catDao, toDemoDao, toProvDao),
+                catDao, registered(HrmReportMutationService.class))
+                .list(new HrmReportListForm(null, 0, 10, null, false, false, false, null, false), loggedInInfo, req, resp);
+        assertThat(resp.getStatus()).isEqualTo(200);
+        JsonNode listJson = JSON.readTree(resp.getContentAsString());
+        assertThat(listJson.path("data")).hasSize(1);
+        assertThat(listJson.path("data").get(0).path("category").asText()).isEqualTo("CTCHEST:FAKE-Imaging");
 
-            new HrmInboxListAndCategory2Action(sec, docDao, catDao, toDemoDao, toProvDao).execute();
-            assertThat(resp.getStatus()).isEqualTo(200);
-            JsonNode listJson = JSON.readTree(resp.getContentAsString());
-            assertThat(listJson.path("data")).hasSize(1);
-            assertThat(listJson.path("data").get(0).path("category").asText()).isEqualTo("CTCHEST:FAKE-Imaging");
+        // 2. Duplicate-hash binary download succeeds deterministically with nosniff + inline PDF
+        MockHttpServletResponse dlResp = new MockHttpServletResponse();
 
-            // 2. Duplicate-hash binary download succeeds deterministically with nosniff + inline PDF
-            MockHttpServletRequest dlReq = new MockHttpServletRequest("GET", "/hospitalReportManager/HRMDownloadFile");
-            dlReq.getSession(true).setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
-            dlReq.setParameter("hash", pdfDigest.fullReportMd5());
-            dlReq.setParameter("disposition", "inline");
-            MockHttpServletResponse dlResp = new MockHttpServletResponse();
-            ctxMock.when(ServletActionContext::getRequest).thenReturn(dlReq);
-            ctxMock.when(ServletActionContext::getResponse).thenReturn(dlResp);
-
-            new HrmBinaryDownload2Action(sec, docDao, toDemoDao).execute();
-            assertThat(dlResp.getStatus()).isEqualTo(200);
-            assertThat(dlResp.getContentType()).isEqualTo("application/pdf");
-            assertThat(dlResp.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
-            assertThat(dlResp.getHeader("Content-Disposition")).startsWith("inline;");
-            assertThat(new String(dlResp.getContentAsByteArray(), StandardCharsets.UTF_8)).startsWith("%PDF-1.4");
-        }
+        new HrmBinaryDownloadController(new HrmAttachmentService(docDao, toDemoDao, sec))
+                .send(null, pdfDigest.fullReportMd5(), "inline", loggedInInfo, dlResp);
+        assertThat(dlResp.getStatus()).isEqualTo(200);
+        assertThat(dlResp.getContentType()).isEqualTo("application/pdf");
+        assertThat(dlResp.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(dlResp.getHeader("Content-Disposition")).startsWith("inline;");
+        assertThat(new String(dlResp.getContentAsByteArray(), StandardCharsets.UTF_8)).startsWith("%PDF-1.4");
 
         // 3. Version chaining via HrmVersionService on historical initial & amended docs
         HRMDocument v1Doc = new HRMDocument();

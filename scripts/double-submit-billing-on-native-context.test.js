@@ -68,9 +68,9 @@ function fixture(body, options = {}) {
       if(state.goes.length>1 && options.reloadSite)state.current=options.reloadSite;
     }};
   const helper=load(path.join(REPO,'scripts/lib/native-schedule-context.js'),{'./playwright-harness':h});
-  const jsp=fs.readFileSync(path.join(REPO,'src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp'),'utf8');
-  assert.ok(jsp.includes('String sitename = appointment.getLocation() != null ? appointment.getLocation().trim() : "";'));
-  assert.ok(jsp.includes('if (!bMultisites || (selectedSite == null && CurrentSiteMap.get(sitename) != null) || sitename.equals(selectedSite))'));
+  const dayAssembler=fs.readFileSync(path.join(REPO,'src/main/java/io/github/carlos_emr/carlos/provider/web/ScheduleDayViewModelAssembler.java'),'utf8');
+  assert.ok(dayAssembler.includes('String sitename = currentAppt.getLocation() == null ? "" : currentAppt.getLocation().trim();'));
+  assert.match(dayAssembler,/boolean isSiteShown = !bMultisites\s*\|\|\s*\(selectedSite == null && currentSiteMap\.get\(sitename\) != null\)\s*\|\|\s*sitename\.equals\(selectedSite\);/);
   function visible(row) {
     const site=String(row.location || '').trim();const selected=state.current==='none'?null:state.current;
     return !state.multisites || (selected===null && ['West Clinic','East Clinic'].includes(site)) || site===selected;
@@ -82,7 +82,7 @@ function fixture(body, options = {}) {
       if(selector==='select#site[name="site"]')return{count:async()=>Number(state.multisites),
         inputValue:async()=>state.current,locator:()=>({evaluateAll:async()=>state.options.map(value=>({value,disabled:false}))}),
         selectOption:()=>assert.fail('Native site selection must not be changed')};
-      assert.match(selector,/^a\[onclick\*="\/billing\?billRegion"\]\[onclick\*="appointment_no=\d+&"\]$/);
+      assert.match(selector,/^a\[onclick\*="\/billing\?billRegion"\]\[onclick\*="appointment_no=\d+&"\](?:,\s*a\[data-url\*="\/billing\?billRegion"\]\[data-url\*="appointment_no=\d+&"\])?$/);
       state.billLocators.push(selector);const id=Number(selector.match(/appointment_no=(\d+)&/)[1]);
       const locator={first:()=>locator,waitFor:async()=>{
         const row=db.prepare('SELECT * FROM appointment WHERE appointment_no=?').get(id);
@@ -107,7 +107,7 @@ test('actual caller INSERT uses the displayed authorized named site so the nativ
   await openOwnedLink(f);const [a]=f.appointments();assert.equal(a.location,'West Clinic');assert.equal(a.appointment_date,'2024-05-06');
   assert.equal(a.provider_no,'999998');assert.equal(a.demographic_no,41);assert.equal(a.name,`${MARKER},Workflow`);
   assert.equal(a.reason,`${MARKER}-dblclick bill`);assert.equal(a.notes,a.reason);assert.ok(f.visible(a));
-  assert.equal(f.state.billLocators[0],`a[onclick*="/billing?billRegion"][onclick*="appointment_no=${a.appointment_no}&"]`);
+  assert.equal(f.state.billLocators[0],`a[onclick*="/billing?billRegion"][onclick*="appointment_no=${a.appointment_no}&"], a[data-url*="/billing?billRegion"][data-url*="appointment_no=${a.appointment_no}&"]`);
 }));
 test('an already displayed All Clinics view uses a real authorized site without changing the view',{ skip: !DatabaseSync }, ()=>fixture(async f=>{
   await openOwnedLink(f);assert.equal(f.state.current,'none');assert.equal(f.appointments()[0].location,'West Clinic');

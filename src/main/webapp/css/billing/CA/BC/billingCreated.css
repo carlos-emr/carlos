@@ -1,0 +1,83 @@
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Styles extracted from billingCreated.jsp. Header IDs shifted from oscar* to carlos*.
+ */
+
+:root * {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif, 'Glyphicons Halflings';
+    font-size: 12px;
+    line-height: 1 !important;
+}
+
+.button-bar {
+    margin-bottom: 15px;
+}
+
+tr.table-heading td {
+    font-weight: bold;
+    background-color: #EAEAFF !important;
+}
+
+table tr th {
+    text-align: right;
+}
+
+table {
+    border-collapse: collapse;
+    margin: 5px 0 0 0;
+    width: 100%;
+}
+
+table tr td {
+    vertical-align: top;
+}
+
+.wrapper {
+    margin: auto 15px;
+}
+
+#carlosBillingHeader {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: .5%;
+}
+
+table#carlosBillingHeader tr td {
+    padding: 1px 5px;
+    background-color: #F3F3F3;
+    vertical-align: middle;
+}
+
+#carlosBillingHeader #carlosBillingHeaderLeftColumn {
+    width: 19.5% !important;
+    background-color: white;
+    padding: 0;
+    padding-right: .5% !important;
+}
+
+#carlosBillingHeader #carlosBillingHeaderLeftColumn h1 {
+    margin: 0;
+    padding: 7px !important;
+    display: block;
+    font-size: large !important;
+    background-color: black;
+    color: white;
+    font-weight: bold;
+}
+
+#carlosBillingHeaderRightColumn {
+    vertical-align: top !important;
+    text-align: right;
+    padding-top: 3px !important;
+    padding-right: 3px !important;
+}
+
+span.HelpAboutLogout a {
+    font-size: x-small;
+    color: black;
+    float: right;
+    padding: 0 3px;
+}

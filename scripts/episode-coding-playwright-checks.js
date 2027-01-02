@@ -48,7 +48,7 @@ async function workflow(s) {
   });
   await s.step(literal ? 'reopen an episode containing an apostrophe with its complete description and dates'
     : 'reopen a coded episode and preserve its diagnosis when changing the end date', async () => {
-    const link = chart.locator(`a[onclick*="episode.id=${id}"]`).first();
+    const link = chart.locator(`a[onclick*="/EpisodeEdit?id=${id}'"]`).first();
     editor = await ui.clickOpensPopup(chart, link, {context:s.context, recorder:s.recorder, label:'episode-edit',position:{x:8,y:9}});
     h.assert(await editor.locator('#description').inputValue() === description, 'Reopening lost the episode description');
     h.assert(await editor.locator('#startDate').inputValue() === '2026-01-02', 'Reopening lost the start date');
@@ -70,7 +70,7 @@ async function workflow(s) {
       await editor.close();
       sql.execute(`UPDATE Episode SET description=${h.sqlString(description)} WHERE id=${id} AND demographicNo=${patient}`);
       await expectValue(sql, `SELECT description FROM Episode WHERE id=${id}`, description, 'Script fixture changed on save');
-      const link = chart.locator(`a[onclick*="episode.id=${id}"]`).first();
+      const link = chart.locator(`a[onclick*="/EpisodeEdit?id=${id}'"]`).first();
       editor = await ui.clickOpensPopup(chart, link, {context:s.context, recorder:s.recorder, label:'episode-edit-literal-script',position:{x:8,y:9}});
       h.assert(await editor.locator('#description').inputValue() === description, 'Reopening changed the literal script fixture');
       h.assert(await editor.locator('#startDate').inputValue() === '2026-01-02', 'Script fixture broke the episode dates');

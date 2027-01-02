@@ -3,14 +3,14 @@
 // rx-search-keyboard: the Rx page's drug search box (#searchString, SearchDrug3.jsp) from the keyboard. Typing
 // three or more letters opens a jQuery UI autocomplete list of DrugRef products. A keypress guard stops Enter from
 // submitting #drugForm, and the widget's own Enter picks the highlighted row: searchResultsHandler posts
-// rx/WriteScript parameterValue=createNewRx with the row's drug id and name, and the card it returns is staged in
+// rx/writeScriptNewDrug with the row's drug id and name, and the card it returns is staged in
 // the session (nothing is saved). Other checks pick a row with the mouse (rx-edit-discontinue,
 // boundary-rx-drug-name, allergy-rx-alert) or use the Search popup (popup-opener-rx-drug-search); none used the
 // keyboard.
 // User path: Schedule ▸ Search ▸ Master Record ▸ Prescriptions ▸ type in the drug search box ▸ arrow keys, Enter,
 // Escape.
 //   1. typing a product name lists its products; Enter with nothing highlighted picks nothing and submits nothing;
-//   2. ArrowDown highlights the first row without filling the box, and Enter stages it: one createNewRx naming
+//   2. ArrowDown highlights the first row without filling the box, and Enter stages it: one writeScriptNewDrug request naming
 //      that row's drug id and name, and one new card;
 //   3. ArrowDown twice then Enter stages the second row;
 //   4. Escape closes the list, and Enter then picks nothing;
@@ -62,8 +62,7 @@ async function workflow(s) {
 
   const picks = [];
   rx.on('request', request => {
-    if (request.method() === 'POST' && h.pathOnly(request.url()).endsWith('/rx/WriteScript')
-        && formOf(request).get('parameterValue') === 'createNewRx') {
+    if (request.method() === 'POST' && h.pathOnly(request.url()).endsWith('/rx/writeScriptNewDrug')) {
       picks.push({ drugId: formOf(request).get('drugId'), text: formOf(request).get('text') });
     }
   });
@@ -74,7 +73,7 @@ async function workflow(s) {
   async function search(term) {
     await box.fill('');
     const [response] = await Promise.all([
-      answered(rx, response => isPost('/rx/searchDrug')(response) && formOf(response.request()).get('query') === term.toUpperCase(),
+      answered(rx, response => isPost('/rx/searchDrugSuggestions')(response) && formOf(response.request()).get('query') === term.toUpperCase(),
         `the drug search for ${term}`),
       box.pressSequentially(term, { delay: 30 }),
     ]);
@@ -86,11 +85,11 @@ async function workflow(s) {
     await rows.first().waitFor({ state: 'visible', timeout: 60000 });
     return rows.evaluateAll(lis => lis.map(li => ({ id: li.querySelector('a') && li.querySelector('a').id, text: li.innerText.trim() })));
   }
-  /** Presses Enter and waits for the pick's createNewRx and its new card; returns the request and the card id. */
+  /** Presses Enter and waits for the pick's writeScriptNewDrug request and its new card; returns the request and the card id. */
   async function enterStages(row) {
     const before = await cardIds();
     const [response] = await Promise.all([
-      answered(rx, response => isPost('/rx/WriteScript')(response) && formOf(response.request()).get('parameterValue') === 'createNewRx',
+      answered(rx, response => isPost('/rx/writeScriptNewDrug')(response),
         `staging ${row.text}`),
       box.press('Enter'),
     ]);
@@ -115,7 +114,7 @@ async function workflow(s) {
     for (const [selector, wildcard] of [['#wildCardRight', 'true'], ['#wildCardBoth', 'false']]) {
       const [response] = await Promise.all([
         answered(rx, response => {
-          if (!isPost('/rx/searchDrug')(response)) return false;
+          if (!isPost('/rx/searchDrugSuggestions')(response)) return false;
           const form = formOf(response.request());
           return form.get('query') === SEARCH_TERM.toUpperCase() && form.get('wildcard') === wildcard;
         }, `the live search for wildcard=${wildcard}`),

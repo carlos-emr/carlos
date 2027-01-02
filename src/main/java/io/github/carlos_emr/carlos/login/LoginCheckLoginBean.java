@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.owasp.encoder.Encode;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -88,7 +87,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * <p>Usage pattern:
  * <pre>
- * LoginCheckLoginBean bean = new LoginCheckLoginBean();
+ * LoginCheckLoginBean bean = new LoginCheckLoginBean(securityManager, securityDao, providerDao, secUserRoleDao);
  * bean.ini(username, password, pin, ipAddress);
  * String[] result = bean.authenticate();
  * if (result != null &amp;&amp; result.length > 1) {
@@ -134,7 +133,32 @@ public final class LoginCheckLoginBean {
             "{bcrypt}$2b$10$YzOXP.2axkRiYS07sVHWkuyvQjcuwR.bGeZd5WHQVJ23py57UES8C"; // NOSONAR java:S2068,secrets:S8215 -- BCrypt decoy hash for timing equalization; not a usable credential // nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- BCrypt decoy hash for missing-user timing equalization; not a credential
 
     /** Security manager for password encoding, validation, and hash migration */
-    private final SecurityManager securityManager = SpringUtils.getBean(SecurityManager.class);
+    private final SecurityManager securityManager;
+
+    /** DAO for security account records */
+    private final SecurityDao securityDao;
+
+    /** DAO for provider profile records */
+    private final ProviderDao providerDao;
+
+    /** DAO for active provider role assignments */
+    private final SecUserRoleDao secUserRoleDao;
+
+    /**
+     * Constructs a credential validation bean with its required collaborators.
+     *
+     * @param securityManager SecurityManager password encoding, validation, and hash migration service
+     * @param securityDao SecurityDao DAO for security account records
+     * @param providerDao ProviderDao DAO for provider profile records
+     * @param secUserRoleDao SecUserRoleDao DAO for active provider role assignments
+     */
+    public LoginCheckLoginBean(SecurityManager securityManager, SecurityDao securityDao,
+            ProviderDao providerDao, SecUserRoleDao secUserRoleDao) {
+        this.securityManager = securityManager;
+        this.securityDao = securityDao;
+        this.providerDao = providerDao;
+        this.secUserRoleDao = secUserRoleDao;
+    }
 
     /** Username being authenticated */
     private String username = "";
@@ -570,7 +594,6 @@ public final class LoginCheckLoginBean {
      */
     private Security getUserID() {
 
-        SecurityDao securityDao = (SecurityDao) SpringUtils.getBean(SecurityDao.class);
         List<Security> results = securityDao.findByUserName(username);
         Security security = null;
         if (results.size() > 0) security = results.get(0);
@@ -580,7 +603,6 @@ public final class LoginCheckLoginBean {
         }
 
         // Populate provider information from provider table
-        ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
         Provider provider = providerDao.getProvider(security.getProviderNo());
 
         if (provider != null) {
@@ -591,7 +613,6 @@ public final class LoginCheckLoginBean {
         }
 
         // Build comma-separated role list from sec_user_role table
-        SecUserRoleDao secUserRoleDao = (SecUserRoleDao) SpringUtils.getBean(SecUserRoleDao.class);
         List<SecUserRole> roles = secUserRoleDao.getUserRoles(security.getProviderNo());
         for (SecUserRole role : roles) {
             // Only active (activeyn = 1) role assignments belong in the session role string;

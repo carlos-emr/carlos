@@ -69,6 +69,7 @@ class BillingCorrectionRecordServiceUnbillIntegrationTest extends CarlosTestBase
 
     private static final String PROVIDER_NO = "999998";
     private static final int APPOINTMENT_NO = 880_041;
+    private static final int PATIENT_NO = 700_052;
 
     @Autowired private BillingONCHeader1Dao headerDao;
     @Autowired private BillingONItemDao itemDao;
@@ -132,10 +133,32 @@ class BillingCorrectionRecordServiceUnbillIntegrationTest extends CarlosTestBase
     }
 
     @Test
+    void shouldDeleteTheClaim_whenItBelongsToThePatientOfThePage() {
+        int id = persistClaim("O", 2);
+
+        assertThat(service.unbillClaimOfPatient(id, PATIENT_NO, PROVIDER_NO)).isEqualTo(UnbillOutcome.DELETED);
+
+        assertThat(storedHeaderStatus(id)).isEqualTo("D");
+        assertThat(storedItemStatuses(id)).containsExactly("D", "D");
+    }
+
+    @Test
+    void shouldLeaveTheClaim_whenItBelongsToAnotherPatientThanThePage() {
+        int id = persistClaim("O", 2);
+
+        assertThat(service.unbillClaimOfPatient(id, PATIENT_NO + 1, PROVIDER_NO)).isEqualTo(UnbillOutcome.NOT_FOUND);
+
+        assertThat(storedHeaderStatus(id)).isEqualTo("O");
+        assertThat(storedItemStatuses(id)).containsExactly("O", "O");
+        assertThat(auditActions(id)).isEmpty();
+    }
+
+    @Test
     void shouldReportNotFoundAndWriteNothing_whenNoClaimHasTheId() {
         UnbillOutcome outcome = service.unbillClaim(Integer.MAX_VALUE, PROVIDER_NO);
 
         assertThat(outcome).isEqualTo(UnbillOutcome.NOT_FOUND);
+        assertThat(service.unbillClaimOfPatient(Integer.MAX_VALUE, PATIENT_NO, PROVIDER_NO)).isEqualTo(UnbillOutcome.NOT_FOUND);
         assertThat(auditActions(Integer.MAX_VALUE)).isEmpty();
     }
 
@@ -197,7 +220,7 @@ class BillingCorrectionRecordServiceUnbillIntegrationTest extends CarlosTestBase
     private int persistClaim(String status, int itemCount, int appointmentNo) {
         BillingONCHeader1 header = new BillingONCHeader1();
         header.setHeaderId(0);
-        header.setDemographicNo(700052);
+        header.setDemographicNo(PATIENT_NO);
         header.setProviderNo(PROVIDER_NO);
         header.setStatus(status);
         header.setBillingDate(new Date());

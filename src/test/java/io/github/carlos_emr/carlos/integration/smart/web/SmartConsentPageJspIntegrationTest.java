@@ -293,10 +293,11 @@ class SmartConsentPageJspIntegrationTest {
 
     private Document render(String jsp, Locale locale, MockHttpServletRequest prepared) throws Exception {
         assertThat(response.getForwardedUrl()).isEqualTo(jsp);
-        return server.request(jsp).header("Accept-Language", locale.toLanguageTag()).render(request ->
-                Collections.list(prepared.getAttributeNames()).stream().filter(name -> name.startsWith("smart"))
-                        .forEach(name -> request.setAttribute(name, prepared.getAttribute(name))))
-                .assertOk().document();
+        return server.request(jsp).header("Accept-Language", locale.toLanguageTag()).render(request -> {
+            Collections.list(prepared.getAttributeNames()).stream().filter(name -> name.startsWith("smart"))
+                    .forEach(name -> request.setAttribute(name, prepared.getAttribute(name)));
+            request.setAttribute("smartLocale", locale);
+        }).assertOk().document();
     }
 
     /** Opens the consent page as the clinician the launch belongs to. */

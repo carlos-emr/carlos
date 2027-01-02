@@ -37,7 +37,6 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.managers.PrescriptionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.beans.BeanUtils;
 
@@ -161,9 +160,16 @@ public final class PrescriptionTransfer {
         return (prescriptionTransfer);
     }
 
-    public static PrescriptionTransfer[] getTransfers(LoggedInInfo loggedInInfo, List<Prescription> prescriptions) {
-        PrescriptionManager prescriptionManager = SpringUtils.getBean(PrescriptionManager.class);
-
+    /**
+     * Converts prescriptions and their drugs into transfer objects using the supplied manager.
+     *
+     * @param loggedInInfo LoggedInInfo authenticated caller
+     * @param prescriptions List of Prescription records to convert
+     * @param prescriptionManager PrescriptionManager manager used to load drugs per script
+     * @return PrescriptionTransfer[] converted transfer objects
+     */
+    public static PrescriptionTransfer[] getTransfers(LoggedInInfo loggedInInfo, List<Prescription> prescriptions,
+                                                      PrescriptionManager prescriptionManager) {
         ArrayList<PrescriptionTransfer> results = new ArrayList<PrescriptionTransfer>();
 
         for (Prescription prescription : prescriptions) {

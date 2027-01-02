@@ -481,7 +481,7 @@ class CdsExportHistoryCurrentContextUnitTest {
 
     @Test
     void shouldNotTurnATicklerMarker_intoAProblem() throws Exception {
-        // A tickler note (DbTicklerAdd2Action) links the TicklerNote system issue; the note is a
+        // A tickler note (AddTicklerController) links the TicklerNote system issue; the note is a
         // clinical note and the marker travels in its native context only.
         edit("issue", "code", "TicklerNote");
         edit("issue", "type", "system");

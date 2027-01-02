@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.webserv.AbstractWs;
 import io.github.carlos_emr.carlos.webserv.SoapServlet;
 import io.github.carlos_emr.carlos.webserv.SoapRequestContext;
 import jakarta.xml.ws.BindingProvider;
@@ -72,6 +73,7 @@ import static org.mockito.Mockito.when;
 public abstract class CarlosSoapTestBase extends CarlosUnitTestBase {
 
     private WSEndpoint<?> endpoint;
+    private Object service;
     private final String serviceAddress = "local://soap-" + UUID.randomUUID();
     private AutoCloseable mockitoCloseable;
     private final Set<String> requestHeaderNames = new HashSet<>();
@@ -141,17 +143,39 @@ public abstract class CarlosSoapTestBase extends CarlosUnitTestBase {
             .thenReturn(true);
         when(policy.isAllowedAccessToPatientRecord(same(mockLoggedInInfo), anyInt())).thenReturn(true);
 
-        Object service = getServiceBean();
+        Object published = getServiceBean();
+        this.service = published;
+        if (published instanceof AbstractWs
+                && org.springframework.test.util.ReflectionTestUtils.getField(published, "securityInfoManager") == null) {
+            injectDependency(published, "securityInfoManager", policy);
+        }
         var invoker = new Invoker() {
             @Override public void start(com.sun.xml.ws.api.server.WSWebServiceContext context, WSEndpoint owner) { }
 
             @Override public Object invoke(Packet request, Method method, Object... args)
                     throws InvocationTargetException, IllegalAccessException {
-                return method.invoke(service, args);
+                return method.invoke(published, args);
             }
         };
         endpoint = WSEndpoint.create(getServiceInterface(), false, invoker, null, null, Container.NONE,
                 BindingID.SOAP11_HTTP.createBinding(), null, List.of(), null, true);
+    }
+
+    /**
+     * Grants only the named objects and operation, and re-injects the resulting policy into
+     * the published {@link AbstractWs} service because {@code AbstractWs} holds its checker in a field.
+     *
+     * @param operation String privilege operation such as {@code r} or {@code w}
+     * @param securityObjects String security object names to grant
+     * @return SecurityInfoManager the newly registered authorization mock
+     */
+    @Override
+    protected SecurityInfoManager authorizeEndpoint(String operation, String... securityObjects) {
+        SecurityInfoManager security = super.authorizeEndpoint(operation, securityObjects);
+        if (service instanceof AbstractWs) {
+            injectDependency(service, "securityInfoManager", security);
+        }
+        return security;
     }
 
     @AfterEach
@@ -159,6 +183,7 @@ public abstract class CarlosSoapTestBase extends CarlosUnitTestBase {
         try {
             if (endpoint != null) endpoint.dispose();
         } finally {
+            service = null;
             if (mockitoCloseable != null) mockitoCloseable.close();
         }
     }

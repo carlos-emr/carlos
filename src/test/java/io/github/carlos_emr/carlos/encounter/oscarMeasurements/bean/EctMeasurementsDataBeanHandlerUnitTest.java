@@ -207,7 +207,9 @@ class EctMeasurementsDataBeanHandlerUnitTest extends CarlosUnitTestBase {
             var info = new MeasurementInfo("3");
             info.getMeasurements(sheet.getMeasurementList());
 
-            assertThat(sheet.getDisplayedItems(info)).containsExactly(new MeasurementFlowSheet.DisplayedItem("ECGT", "ECGT"));
+            var measurementTypes = new EctMeasurementTypeBeanHandler(measurementTypeDao, mock(ValidationsDao.class));
+            assertThat(sheet.getDisplayedItems(info, measurementTypes))
+                    .containsExactly(new MeasurementFlowSheet.DisplayedItem("ECGT", "ECGT"));
             var reading = (EctMeasurementsDataBean) info.getMeasurementData("ECGT").get(0);
             assertThat(reading.getId()).isEqualTo(5);
             assertThat(reading.getTypeDisplayName()).isEqualTo("ECGT");

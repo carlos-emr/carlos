@@ -16,16 +16,20 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const JSP = path.join(__dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'billing', 'CA', 'BC', 'billingEditCode.jsp');
+const SCRIPT = path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'billing', 'CA', 'BC', 'billingEditCode.js');
 
 function shownDate() {
-  const source = fs.readFileSync(JSP, 'utf8');
+  const jsp = fs.readFileSync(JSP, 'utf8');
+  assert.match(jsp, /<carlos:script\s+src="\/js\/billing\/CA\/BC\/billingEditCode\.js"/,
+    'billingEditCode.jsp loads billingEditCode.js');
+  const source = fs.readFileSync(SCRIPT, 'utf8');
   const start = source.indexOf('function shownDate(value) {');
-  assert.ok(start >= 0, 'billingEditCode.jsp defines shownDate');
+  assert.ok(start >= 0, 'billingEditCode.js defines shownDate');
   // The function ends at the first line that closes it at its own indentation.
-  const end = source.indexOf('\n                    }', start);
+  const end = source.indexOf('\n    }', start);
   assert.ok(end > start, 'shownDate has a closing brace');
   const context = {};
-  vm.runInNewContext(`${source.slice(start, end + '\n                    }'.length)}\nthis.shownDate = shownDate;`, context);
+  vm.runInNewContext(`${source.slice(start, end + '\n    }'.length)}\nthis.shownDate = shownDate;`, context);
   return context.shownDate;
 }
 

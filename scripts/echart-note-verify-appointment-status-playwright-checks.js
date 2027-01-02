@@ -12,7 +12,7 @@
  * appended to the status (S for signed, V for verified) is the only trace of the signing on the schedule.
  *
  * User path: Schedule day sheet > the appointment's "E" link (the chart opens carrying the appointment) > type
- * a note > Sign & Save or Verify & Sign (CaseManagementEntry method=saveAndExit with sign=on and, for Verify &
+ * a note > Sign & Save or Verify & Sign (CaseManagementEntrySaveAndExit with sign=on and, for Verify &
  * Sign, verify=on) > the chart closes and reloads the day sheet. Also Schedule > Search > Master Record >
  * E-Chart (no appointment), where the Encounter Date is picked in the calendar and Save / Sign & Save are used.
  *
@@ -84,6 +84,7 @@ const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { releaseChartLocks } = require('./lib/chart-lock-cleanup');
 const g = require('./lib/gap-billing-support');
 const { createBillingFixture } = require('./billing-on-ohip-simulation-report-playwright-checks');
+const { isNotePost, noteOperation } = require('./lib/chart-note-addresses');
 
 const TIMEOUT = 30000;
 const NOTE = 'textarea[name="caseNote_note"]';
@@ -286,7 +287,7 @@ async function workflow(s) {
     await assertScheduleContext(s, scheduleContext);
     excuseStoreAppointmentAborts(s.recorder);
   }
-  const statusLink = id => schedule.locator(`a.apptStatus[onclick*="appointment_no=${id}&"]`);
+  const statusLink = id => schedule.locator(`a.apptStatus[onclick*="appointment_no=${id}&"], a.apptStatus[data-url*="appointment_no=${id}&"]`);
   /** The status letter's link, icon and titles the day sheet shows for an appointment. */
   async function daySheetStatus(id) {
     await reloadDaySheet();
@@ -346,8 +347,7 @@ async function workflow(s) {
     await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note_lock WHERE demographic_no=${patient}`, '0',
       'Leaving the chart left a note lock behind');
   }
-  const chartSaveRequest = method => request => request.method() === 'POST' && /\/CaseManagementEntry(\?|$)/.test(request.url())
-    && new URLSearchParams(request.postData() || '').get('method') === method;
+  const chartSaveRequest = method => request => isNotePost(request, method);
   /** Press a toolbar button that submits the page and closes the chart window (saveAndExit). */
   async function pressAndExit(chart, button, opener = null, method = 'saveAndExit') {
     const closed = chart.waitForEvent('close', { timeout: TIMEOUT });
@@ -393,7 +393,7 @@ async function workflow(s) {
 
   if (PIN === 'billing') {
     // Pinned to finding 228. The appointment edit, the status link and the chart's legacy encounter save archive the
-    // appointment BEFORE changing its status; the Ontario bill save (BillingOnSave2Action >
+    // appointment BEFORE changing its status; the Ontario bill save (ReviewedBillService >
     // BillingClaimSubmissionService.updateApptStatus > BillingOnLookupService.updateApptStatus) archives the
     // appointment before it sets Billed (fixed for #4589).
     await s.step('an Ontario OHIP bill saved from the To Do appointment writes the claim and marks the appointment Billed (B)', async () => {
@@ -683,8 +683,8 @@ async function workflow(s) {
     // same request is what the browser sends for a time later today (the calendar's default time is 12:00).
     const tomorrow = sql.value(`SELECT DATE_FORMAT(DATE_ADD(CURDATE(), INTERVAL 1 DAY), '%d-%b-%Y 09:00')`);
     await chart.route('**/CaseManagementEntry*', async (route) => {
-      const params = new URLSearchParams(route.request().postData() || '');
-      if (route.request().method() === 'POST' && params.get('method') === 'save') {
+      if (isNotePost(route.request(), 'save')) {
+        const params = new URLSearchParams(route.request().postData() || '');
         params.set('observation_date', tomorrow);
         await route.continue({ postData: params.toString() });
       } else {
@@ -706,13 +706,13 @@ async function workflow(s) {
     h.assert(await noteField(chart).inputValue() === rolledBackText, 'The editor lost the refused draft');
     const refusals = s.recorder.badResponses.slice(marks.bad);
     h.assert(refusals.length === 1 && refusals[0].status === 400
-      && new URL(refusals[0].url).pathname.endsWith('/CaseManagementEntry'),
+      && noteOperation(refusals[0].url) === 'save',
     'The future-date refusal was not the only bad response');
     s.recorder.badResponses.splice(marks.bad, 1);
     for (let i = s.recorder.consoleIssues.length - 1; i >= marks.console; i--) {
       const entry = s.recorder.consoleIssues[i];
       if (entry.type === 'error' && /status of 400\b/.test(entry.text) && entry.location
-          && new URL(entry.location.url).pathname.endsWith('/CaseManagementEntry')) {
+          && noteOperation(entry.location.url) === 'save') {
         s.recorder.consoleIssues.splice(i, 1);
       }
     }

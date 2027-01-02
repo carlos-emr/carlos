@@ -78,6 +78,9 @@ class MrpRoutingServiceUnitTest extends CarlosUnitTestBase {
     private ProviderDao providerDao;
     private HrmProviderRoutingService hrmRouting;
     private org.springframework.transaction.PlatformTransactionManager transactionManager;
+    private PatientLabRoutingDao patientLabRoutingDao;
+    private ProviderLabRoutingDao providerLabRoutingDao;
+    private io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao cmlDao;
     private MockedStatic<CommonLabResultData> labResults;
     private MrpRoutingService service;
     private MockedConstruction<CommonLabResultData> matchingLabs;
@@ -86,12 +89,24 @@ class MrpRoutingServiceUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         // CommonLabResultData resolves these in its static initializer.
-        createAndRegisterMock(PatientLabRoutingDao.class);
-        var messages = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        patientLabRoutingDao = createAndRegisterMock(PatientLabRoutingDao.class);
+        var messages = mock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
         when(messages.find(anyInt())).thenReturn(new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage());
-        createAndRegisterMock(ProviderLabRoutingDao.class);
+        providerLabRoutingDao = createAndRegisterMock(ProviderLabRoutingDao.class);
         createAndRegisterMock(QueueDocumentLinkDao.class);
-        createAndRegisterMock(SecurityInfoManager.class);
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        cmlDao = mock(io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao.class);
+        var measurements = mock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class);
+        var review = new LabAssignmentReviewService(
+                patientLabRoutingDao,
+                measurements,
+                security,
+                mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao.class),
+                mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao.class),
+                messages,
+                mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class),
+                cmlDao,
+                mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MessageDao.class));
         labResults = mockStatic(CommonLabResultData.class);
         matchingLabs = mockConstruction(CommonLabResultData.class, (mock, context) ->
                 when(mock.getMatchingLabsForMutation(anyString(), anyString())).thenReturn("555"));
@@ -102,7 +117,11 @@ class MrpRoutingServiceUnitTest extends CarlosUnitTestBase {
         providerDao = mock(ProviderDao.class);
         hrmRouting = mock(HrmProviderRoutingService.class);
         transactionManager = mock(org.springframework.transaction.PlatformTransactionManager.class);
-        service = new MrpRoutingService(rules, demographicDao, providerDao, hrmRouting, transactionManager);
+        service = new MrpRoutingService(rules, demographicDao, providerDao, hrmRouting, transactionManager,
+                providerLabRoutingDao, patientLabRoutingDao,
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao.class),
+                measurements, messages, mock(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class),
+                review, mock(io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService.class));
     }
 
     @AfterEach
@@ -269,8 +288,7 @@ class MrpRoutingServiceUnitTest extends CarlosUnitTestBase {
         givenProvider(MRP, "1");
         var match = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
         match.setDemographicNo(PATIENT);
-        when(io.github.carlos_emr.carlos.utility.SpringUtils.getBean(PatientLabRoutingDao.class)
-                .findByLabNoAndLabType(555, "HL7")).thenReturn(java.util.List.of(match));
+        when(patientLabRoutingDao.findByLabNoAndLabType(555, "HL7")).thenReturn(java.util.List.of(match));
         assertThat(service.routeUploadedFallbackToMrp("555", "actor")).isTrue();
         verify(routers.constructed().get(0)).reconcileMrpRouting(555, "HL7", PATIENT, MRP);
         verifyNoInteractions(rules);
@@ -282,8 +300,7 @@ class MrpRoutingServiceUnitTest extends CarlosUnitTestBase {
         givenProvider(MRP, "0");
         var match = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
         match.setDemographicNo(PATIENT);
-        when(io.github.carlos_emr.carlos.utility.SpringUtils.getBean(PatientLabRoutingDao.class)
-                .findByLabNoAndLabType(555, "HL7")).thenReturn(java.util.List.of(match));
+        when(patientLabRoutingDao.findByLabNoAndLabType(555, "HL7")).thenReturn(java.util.List.of(match));
         assertThat(service.routeUploadedFallbackToMrp("555", "actor")).isFalse();
         assertThat(routers.constructed()).isEmpty();
         verifyNoInteractions(rules);
@@ -502,7 +519,6 @@ class MrpRoutingServiceUnitTest extends CarlosUnitTestBase {
         @DisplayName("should execute non-HL7 patient match directly in TransactionTemplate without measurement filing")
         void shouldExecuteDirectlyWithoutFiling_whenLabTypeIsCml() {
             givenPatientWithMrp(MRP);
-            var cmlDao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao.class);
             when(cmlDao.find(555)).thenReturn(new io.github.carlos_emr.carlos.commn.model.LabPatientPhysicianInfo());
             labResults.when(() -> CommonLabResultData.updatePatientLabRouting(
                             org.mockito.ArgumentMatchers.anyList(), eq(Integer.toString(PATIENT)), eq("CML")))

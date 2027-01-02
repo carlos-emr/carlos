@@ -5,7 +5,6 @@
 package io.github.carlos_emr.carlos.integration.olis.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -17,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisConfigUpdateRequest;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService;
@@ -24,10 +24,9 @@ import io.github.carlos_emr.carlos.integration.olis.crypto.OlisVaultStatus;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisAlertEventDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisPollRunDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisProviderPollStateDao;
-import io.github.carlos_emr.carlos.integration.olis.dao.OlisRequestNomenclatureDao;
-import io.github.carlos_emr.carlos.integration.olis.dao.OlisResultNomenclatureDao;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisAlertEvent;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
+import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -45,15 +44,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.ResourceBundle;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.jsoup.Connection;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.FormElement;
 import org.jsoup.select.Elements;
 import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -66,6 +61,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+
 
 /**
  * The OLIS settings page as a clinic meets it once the HL7 connection and polling are offered: each test opens the
@@ -92,6 +88,7 @@ class OlisPollingSettingsIntegrationTest {
     private final StoredTargets targets = new StoredTargets();
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final LoggedInInfo administrator = new LoggedInInfo();
+    private MockHttpServletRequest request;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -118,12 +115,6 @@ class OlisPollingSettingsIntegrationTest {
                 new Provider("102", "FAKE-<Brown>", "nurse", "F", "", "Bea"),
                 new Provider("101", "FAKE-Smith", "doctor", "M", "", "Al")));
         administrator.setLoggedInProvider(new Provider("999998"));
-        ActionContext.of().bind();
-    }
-
-    @AfterEach
-    void clearTheRequest() {
-        ActionContext.clear();
     }
 
     @Test
@@ -453,7 +444,7 @@ class OlisPollingSettingsIntegrationTest {
 
         MockHttpServletResponse response = acknowledge("POST", "41");
 
-        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(response.getStatus()).isEqualTo(302);
         assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/olis/settings?outcome=ALERT_ACKNOWLEDGED");
         verify(alerts).acknowledge(41L, "999998", NOW);
         assertThat(open("en-CA", Map.of("outcome", "ALERT_ACKNOWLEDGED")).select("main > .alert-success[role=status]").eachText())
@@ -482,11 +473,10 @@ class OlisPollingSettingsIntegrationTest {
     }
 
     @Test
-    void shouldRefuseToAcknowledge_withoutTheRightToWrite() {
+    void shouldRefuseToAcknowledge_withoutTheRightToWrite() throws Exception {
         when(rights.hasPrivilege(any(), eq("_admin.olis"), eq("w"), isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> acknowledge("POST", "41")).isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin.olis)");
+        assertThat(acknowledge("POST", "41").getStatus()).isEqualTo(403);
 
         verify(alerts, never()).acknowledge(any(), any(), any());
     }
@@ -525,11 +515,7 @@ class OlisPollingSettingsIntegrationTest {
         Map<String, String> parameters = new LinkedHashMap<>();
         parameters.put("alertId", alertId);
         request(method, parameters);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        ServletActionContext.setResponse(response);
-        assertThat(new AcknowledgeOlisAlert2Action(rights, offered, alerts, clock).execute())
-                .isEqualTo(ActionSupport.NONE);
-        return response;
+        return pages().send("/admin/olis/alert/acknowledge", request);
     }
 
     private Document openForEdit(OlisProviderPollState row) throws Exception {
@@ -596,9 +582,9 @@ class OlisPollingSettingsIntegrationTest {
 
     private Document open(String tag, Map<String, String> parameters) throws Exception {
         MockHttpServletRequest request = request("GET", parameters);
-        assertThat(new ViewOlisSettings2Action(rights, offered, vault, targets, runs, alerts,
-                mock(OlisRequestNomenclatureDao.class), mock(OlisResultNomenclatureDao.class), providers).execute())
-                .isEqualTo(ActionSupport.SUCCESS);
+        IntegrationPages pages = pages();
+        pages.send("/admin/olis/settings", request);
+        assertThat(pages.page()).isEqualTo("admin/olis/settings");
         Document page = server.request(SETTINGS).header("Accept-Language", tag).render(shown ->
                 Collections.list(request.getAttributeNames())
                         .forEach(name -> shown.setAttribute(name, request.getAttribute(name)))).assertOk().document();
@@ -624,12 +610,14 @@ class OlisPollingSettingsIntegrationTest {
 
     private String save(Map<String, String> form) throws Exception {
         request("POST", form);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        ServletActionContext.setResponse(response);
-        assertThat(new SaveOlisSettings2Action(rights, offered, vault, targets, providers, clock).execute())
-                .isEqualTo(ActionSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(303);
+        MockHttpServletResponse response = pages().send("/admin/olis/settings/save", request);
+        assertThat(response.getStatus()).isEqualTo(302);
         return response.getHeader("Location").substring("/carlos/admin/olis/settings?outcome=".length());
+    }
+
+    private IntegrationPages pages() {
+        return IntegrationPages.of(OlisSettingsController.class, rights, offered, vault, targets, runs, alerts,
+                mock(OlisNomenclatureLoaderService.class), providers, clock);
     }
 
     private OlisConfigUpdateRequest savedSettings() {
@@ -639,12 +627,10 @@ class OlisPollingSettingsIntegrationTest {
     }
 
     private MockHttpServletRequest request(String method, Map<String, String> parameters) {
-        MockHttpServletRequest request = new MockHttpServletRequest(method, "/carlos/admin/olis/settings");
+        request = new MockHttpServletRequest(method, "/carlos/admin/olis/settings");
         request.setContextPath("/carlos");
         request.getSession(true).setAttribute(administrator.LOGGED_IN_INFO_KEY, administrator);
         parameters.forEach(request::setParameter);
-        ServletActionContext.setRequest(request);
-        ServletActionContext.setResponse(new MockHttpServletResponse());
         return request;
     }
 
@@ -667,6 +653,11 @@ class OlisPollingSettingsIntegrationTest {
             return rows.stream().filter(row -> row.getScopeType().equals(scopeType)
                     && row.getLicenseType().equalsIgnoreCase(licenseType)
                     && row.getLicenseNumber().equals(number)).findFirst();
+        }
+
+        @Override
+        public OlisProviderPollState lockForUpdate(OlisProviderPollState row) {
+            return row;
         }
 
         @Override

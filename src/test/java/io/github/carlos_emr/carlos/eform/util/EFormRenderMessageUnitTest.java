@@ -160,25 +160,31 @@ class EFormRenderMessageUnitTest {
     @DisplayName("should build the document preview's render-failure dialog from bundle text")
     void shouldTranslateThePreviewDialog_inTheAttachmentPage() throws IOException {
         String jsp = Files.readString(JSP.resolve("documentManager/attachDocument.jsp"), StandardCharsets.UTF_8);
+        String js = Files.readString(
+                Path.of("src/main/webapp/js/documentManager/attachDocument.js"), StandardCharsets.UTF_8);
         assertThat(jsp)
                 .contains("<fmt:message var=\"lblYes\" key=\"eform.renderIssue.yes\"/>")
                 .contains("<fmt:message var=\"lblNo\" key=\"eform.renderIssue.no\"/>")
                 .contains("<fmt:message var=\"msgPreviewFailed\" key=\"document.preview.msgFailed\"/>")
                 .contains("<fmt:message var=\"msgConfirmApprove\" key=\"eform.preview.confirmApprove\"/>")
                 .contains("<fmt:message var=\"msgAdvisoryScriptErrors\" key=\"eform.preview.advisoryScriptErrors\"/>")
-                .contains("\"${carlos:forJavaScript(msgAdvisoryScriptErrors)}\".replace(\"{0}\", count)")
+                .contains("data-lbl-yes=\"${carlos:forHtmlAttribute(lblYes)}\"")
+                .contains("data-msg-advisory-script-errors=\"${carlos:forHtmlAttribute(msgAdvisoryScriptErrors)}\"")
+                .contains("<carlos:script src=\"/js/documentManager/attachDocument.js\"/>")
                 .doesNotContain("Approve these issues and render?")
                 .doesNotContain("A preview of this document could not be generated.")
                 .doesNotContain("This form reported ");
+        assertThat(js)
+                .contains("(formSettings().msgAdvisoryScriptErrors || \"\").replace(\"{0}\", count)");
         for (String flag : FLAGS) {
-            assertThat(jsp).as(flag).contains("yesNo(data." + flag + ")").doesNotContain("+ data." + flag);
+            assertThat(js).as(flag).contains("yesNo(data." + flag + ")").doesNotContain("+ data." + flag);
         }
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"eform/actions/AddEForm2Action.java", "fax/action/Fax2Action.java",
-            "eform/util/EFormSavedRenderResponse.java", "documentManager/actions/DocumentPreview2Action.java"})
-    @DisplayName("should keep no English render-failure text in the actions that show it")
+    @ValueSource(strings = {"eform/actions/EFormResultPageComposer.java", "fax/action/FaxController.java",
+            "eform/util/EFormSavedRenderResponse.java", "documentManager/actions/EFormPreviewController.java"})
+    @DisplayName("should keep no English render-failure text in the classes that show it")
     void shouldTakeTheTextFromTheBundle_inEveryCallSite(String source) throws IOException {
         String java = Files.readString(JAVA.resolve(source), StandardCharsets.UTF_8);
         assertThat(java)
@@ -194,39 +200,38 @@ class EFormRenderMessageUnitTest {
                 .doesNotContain("The document could not be prepared for faxing");
     }
 
-    /** Each action's own render-failure messages, as it takes them from {@link EFormRenderMessage}. */
+    /** Each class's own render-failure messages, as it takes them from {@link EFormRenderMessage}. */
     static Stream<Arguments> callSiteMessages() {
         return Stream.of(
-                Arguments.of("eform/actions/AddEForm2Action.java", List.of(
-                        "EFormRenderMessage.NOT_ADDED_TO_DOCUMENTS.text(request)",
-                        "EFormRenderMessage.NOT_DOWNLOADED.text(request)",
-                        "EFormRenderMessage.EDOC_FAILURE.text(request)",
-                        "EFormRenderMessage.DOWNLOAD_FAILURE.text(request)",
+                Arguments.of("eform/actions/EFormResultPageComposer.java", List.of(
+                        "operation == Operation.EDOC ? EFormRenderMessage.EDOC_FAILURE",
+                        ": EFormRenderMessage.DOWNLOAD_FAILURE",
                         "EFormRenderMessage.PREVIEW_NOT_GENERATED.text(request)")),
-                Arguments.of("fax/action/Fax2Action.java", List.of(
+                Arguments.of("fax/action/FaxController.java", List.of(
                         "EFormRenderMessage.NOT_FAXED.text(request)",
-                        "EFormRenderMessage.FAX_NOT_PREPARED.text(request)",
                         "EFormRenderMessage.FAX_DOCUMENT_NOT_PREPARED.text(request)")),
+                Arguments.of("fax/action/FaxPreparationService.java", List.of(
+                        "EFormRenderMessage.FAX_NOT_PREPARED.text(request)")),
                 Arguments.of("eform/util/EFormSavedRenderResponse.java", List.of(
                         "(edoc ? EFormRenderMessage.NOT_ADDED_TO_DOCUMENTS : EFormRenderMessage.NOT_DOWNLOADED).text(request)",
                         "request.setAttribute(\"missingContentMessage\", message);")),
-                Arguments.of("documentManager/actions/DocumentPreview2Action.java", List.of(
-                        "EFORM_RENDER_FAILED(\"eform_render_failed\", EFormRenderMessage.PREVIEW_RENDER_FAILED)",
-                        "EFORM_RENDER_BUSY(\"eform_render_busy\", EFormRenderMessage.PREVIEW_RENDER_BUSY)",
-                        "EFORM_APPROVAL_INVALID(\"eform_approval_invalid\", EFormRenderMessage.PREVIEW_APPROVAL_INVALID)",
-                        "EFORM_MISSING_CONTENT(\"eform_missing_content\", EFormRenderMessage.PREVIEW_MISSING_CONTENT)",
-                        "return translated == null ? message : translated.text(request);")));
+                Arguments.of("documentManager/actions/EFormPreviewController.java", List.of(
+                        "EFormRenderMessage.PREVIEW_RENDER_FAILED, request)",
+                        "EFormRenderMessage.PREVIEW_RENDER_BUSY, request)",
+                        "EFormRenderMessage.PREVIEW_APPROVAL_INVALID, request)",
+                        "EFormRenderMessage.PREVIEW_MISSING_CONTENT, request)",
+                        "message.text(request)")));
     }
 
     /**
-     * The check above only finds English left behind; this one fails when an action stops using one
+     * The check above only finds English left behind; this one fails when a class stops using one
      * of its render-failure messages (dropped, or replaced by a blank string). The behaviour on each
-     * failure path is covered by the actions' own tests, such as {@code Fax2ActionIncompleteRenderUnitTest}
+     * failure path is covered by the classes' own tests, such as {@code FaxControllerIncompleteRenderUnitTest}
      * and {@code EFormSavedRenderResponseUnitTest}.
      */
     @ParameterizedTest(name = "{0}")
     @MethodSource("callSiteMessages")
-    @DisplayName("should keep taking each action's render-failure messages from EFormRenderMessage")
+    @DisplayName("should keep taking each class's render-failure messages from EFormRenderMessage")
     void shouldUseItsRenderMessages_inEveryCallSite(String source, List<String> uses) throws IOException {
         String java = Files.readString(JAVA.resolve(source), StandardCharsets.UTF_8);
         assertThat(java).contains(uses);
@@ -234,8 +239,8 @@ class EFormRenderMessageUnitTest {
 
     @Test
     @DisplayName("should give the document fax path's preparation failure from the bundle")
-    void shouldTranslateTheDocumentFaxFailure_inFax2Action() throws IOException {
-        String java = Files.readString(JAVA.resolve("fax/action/Fax2Action.java"), StandardCharsets.UTF_8);
+    void shouldTranslateTheDocumentFaxFailure_inFaxController() throws IOException {
+        String java = Files.readString(JAVA.resolve("fax/action/FaxController.java"), StandardCharsets.UTF_8);
         assertThat(java).contains("EFormRenderMessage.FAX_DOCUMENT_NOT_PREPARED.text(request)");
     }
 
@@ -243,6 +248,8 @@ class EFormRenderMessageUnitTest {
     @DisplayName("should show the document preview's busy notice, cancel button and frame title from bundle text, encoded")
     void shouldTranslateTheBusyNotice_inTheAttachmentPage() throws IOException {
         String jsp = Files.readString(JSP.resolve("documentManager/attachDocument.jsp"), StandardCharsets.UTF_8);
+        String js = Files.readString(
+                Path.of("src/main/webapp/js/documentManager/attachDocument.js"), StandardCharsets.UTF_8);
         assertThat(jsp)
                 .contains("<fmt:message key=\"eform.preview.msgRenderBusy\" var=\"previewBusyText\"/>")
                 .contains("<fmt:message key=\"document.preview.btnCancel\" var=\"previewCancelText\"/>")
@@ -250,18 +257,18 @@ class EFormRenderMessageUnitTest {
                 .contains("<span id=\"preview-waiting-text\"><carlos:encode value=\"${previewBusyText}\"/></span>")
                 .contains("<carlos:encode value=\"${previewCancelText}\"/></button>")
                 .contains("title=\"${carlos:forHtmlAttribute(previewFrameTitle)}\"")
-                // The server's busy message replaces the line as text, never as markup.
-                .contains("document.getElementById('preview-waiting-text').textContent = message;")
                 .doesNotContain("Waiting for your preview")
                 .doesNotContain(">Cancel preview<")
                 .doesNotContain("title=\"Attachment preview\"");
+        // The server's busy message replaces the line as text, never as markup.
+        assertThat(js).contains("document.getElementById(\"preview-waiting-text\").textContent = message;");
     }
 
     @Test
     @DisplayName("should load the attachment page's bundle in the language the server's busy message uses")
     void shouldNegotiateLikeTheServer_inTheAttachmentPage() throws IOException {
         String jsp = Files.readString(JSP.resolve("documentManager/attachDocument.jsp"), StandardCharsets.UTF_8);
-        String setLocale = "<fmt:setLocale value=\"<%= io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request) %>\"/>";
+        String setLocale = "<fmt:setLocale value=\"${not empty bundleLocale ? bundleLocale : pageContext.request.locale}\"/>";
         // The busy line starts as the page's own text and is then replaced by the server's: both must pick one language.
         assertThat(jsp).contains(setLocale);
         assertThat(jsp.indexOf(setLocale)).isLessThan(jsp.indexOf("<fmt:setBundle basename=\"oscarResources\"/>"));

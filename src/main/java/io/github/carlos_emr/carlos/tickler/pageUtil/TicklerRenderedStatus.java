@@ -10,7 +10,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.carlos.commn.model.Tickler;
@@ -19,10 +18,10 @@ import io.github.carlos_emr.carlos.commn.model.Tickler;
  * The status each ticked task showed when a task list was rendered, and the tasks a bulk action
  * left alone because that status had changed.
  *
- * <p>The task lists post only the ticked task numbers. A list loaded before another user
- * completed or deleted a task still shows it as Active, and its Complete used to write over the
- * other user's change (a Deleted task came back as Completed). The lists now also post, in the one
- * field {@value #PARAMETER}, what each ticked row showed ({@code <tickler_no>:<status>} pairs
+ * <p>A list loaded before another user completed or deleted a task still shows it as Active, and its
+ * Complete must not write over the other user's change (a Deleted task would come back as
+ * Completed). So the lists post, in the one field {@value #PARAMETER}, what each ticked row
+ * showed ({@code <tickler_no>:<status>} pairs
  * separated by commas), and the bulk actions pass it to
  * {@code TicklerManager.updateStatusIfCurrent}, which compares it with the locked row.</p>
  *
@@ -47,30 +46,24 @@ public final class TicklerRenderedStatus {
      * Reads the rendered statuses a bulk form posted. Malformed pairs are ignored: the task is
      * then handled as one whose rendered status is unknown.
      *
-     * @param request the bulk form post
+     * @param posted the value of the field, {@code null} when the form posted none
      * @return the status each ticked row showed, by tickler number; empty when the form posted none
      */
-    public static Map<Integer, Tickler.STATUS> read(HttpServletRequest request) {
+    static Map<Integer, Tickler.STATUS> read(String posted) {
         Map<Integer, Tickler.STATUS> rendered = new HashMap<>();
-        String[] values = request.getParameterValues(PARAMETER);
-        if (values == null) {
+        if (posted == null) {
             return rendered;
         }
-        for (String value : values) {
-            if (value == null) {
+        for (String pair : posted.split(",")) {
+            int separator = pair.indexOf(':');
+            if (separator <= 0) {
                 continue;
             }
-            for (String pair : value.split(",")) {
-                int separator = pair.indexOf(':');
-                if (separator <= 0) {
-                    continue;
-                }
-                try {
-                    rendered.put(Integer.valueOf(pair.substring(0, separator).trim()),
-                            Tickler.STATUS.valueOf(pair.substring(separator + 1).trim()));
-                } catch (IllegalArgumentException malformed) {
-                    // Not "<number>:<A|C|D>": no rendered status for that task.
-                }
+            try {
+                rendered.put(Integer.valueOf(pair.substring(0, separator).trim()),
+                        Tickler.STATUS.valueOf(pair.substring(separator + 1).trim()));
+            } catch (IllegalArgumentException malformed) {
+                // Not "<number>:<A|C|D>": no rendered status for that task.
             }
         }
         return rendered;
@@ -83,7 +76,7 @@ public final class TicklerRenderedStatus {
      * @param ticklerNos the refused tasks; nothing is stored when empty
      */
     public static void rememberRefused(HttpSession session, List<Integer> ticklerNos) {
-        if (ticklerNos == null || ticklerNos.isEmpty()) {
+        if (session == null || ticklerNos == null || ticklerNos.isEmpty()) {
             return;
         }
         session.setAttribute(REFUSED_ATTRIBUTE,

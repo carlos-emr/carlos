@@ -80,6 +80,22 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         registerMock(EFormDocsDao.class, mock(EFormDocsDao.class));
     }
 
+    private MDSResultsData newMdsResultsData() {
+        return newMdsResultsData(mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class));
+    }
+
+    private MDSResultsData newMdsResultsData(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao plrDao) {
+        return new MDSResultsData(
+                mock(ConsultDocsDao.class),
+                mock(ConsultResponseDocDao.class),
+                dao,
+                mock(PatientLabRoutingDao.class),
+                mock(EFormDocsDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class),
+                plrDao,
+                mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class));
+    }
+
     /** One row as the DAO returns it: the candidate's id, its service date, and the requested lab's service date. */
     private static Object[] row(int id, String serviceDate, String requestedServiceDate) {
         return new Object[] {id, serviceDate, requestedServiceDate, patient(), patient(), "20260901", "09:30"};
@@ -109,7 +125,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         daoReturns(42, row(40, "20260829", "20260901"), row(41, "20260831", "20260901"),
                 row(42, "20260901", "20260901"));
 
-        assertThat(new MDSResultsData().getMatchingCMLLabs("42")).isEqualTo("40,41,42");
+        assertThat(newMdsResultsData().getMatchingCMLLabs("42")).isEqualTo("40,41,42");
     }
 
     @Test
@@ -119,7 +135,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         daoReturns(51, row(50, "20260801", "20260901"), row(49, "20260815", "20260901"),
                 row(51, "20260901", "20260901"));
 
-        assertThat(new MDSResultsData().getMatchingCMLLabs("51")).isEqualTo("50,49,51");
+        assertThat(newMdsResultsData().getMatchingCMLLabs("51")).isEqualTo("50,49,51");
     }
 
     @Test
@@ -128,7 +144,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         daoReturns(40, row(40, "20260829", "20260829"), row(41, "20260831", "20260829"),
                 row(42, "20260901", "20260829"));
 
-        assertThat(new MDSResultsData().getMatchingCMLLabs("40")).isEqualTo("40,41,42");
+        assertThat(newMdsResultsData().getMatchingCMLLabs("40")).isEqualTo("40,41,42");
     }
 
     @Test
@@ -137,7 +153,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         daoReturns(42, row(9, "20200901", "20260901"), row(41, "20260831", "20260901"),
                 row(42, "20260901", "20260901"));
 
-        assertThat(new MDSResultsData().getMatchingCMLLabs("42")).isEqualTo("41,42");
+        assertThat(newMdsResultsData().getMatchingCMLLabs("42")).isEqualTo("41,42");
     }
 
     @ParameterizedTest(name = "candidate dated {0} against a requested report of 20260901: chained={1}")
@@ -151,7 +167,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
     void shouldApplyFourMonthWindow_toTheServiceDateGap(String candidateDate, boolean chained) {
         daoReturns(42, row(7, candidateDate, "20260901"), row(42, "20260901", "20260901"));
 
-        assertThat(new MDSResultsData().getMatchingCMLLabs("42")).isEqualTo(chained ? "7,42" : "42");
+        assertThat(newMdsResultsData().getMatchingCMLLabs("42")).isEqualTo(chained ? "7,42" : "42");
     }
 
     @Test
@@ -159,7 +175,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
     void shouldAcceptIsoDates_whenServiceDateIsHyphenated() {
         daoReturns(42, row(41, "2026-08-31", "2026-09-01"), row(42, "2026-09-01", "2026-09-01"));
 
-        assertThat(new MDSResultsData().getMatchingCMLLabs("42")).isEqualTo("41,42");
+        assertThat(newMdsResultsData().getMatchingCMLLabs("42")).isEqualTo("41,42");
     }
 
     @Test
@@ -168,7 +184,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         // Strictness is about the calendar and about trailing text, not about whitespace around a real date.
         daoReturns(42, row(41, " 20260831 ", " 20260901"), row(42, "20260901 ", " 20260901"));
 
-        assertThat(new MDSResultsData().getMatchingCMLLabs("42")).isEqualTo("41,42");
+        assertThat(newMdsResultsData().getMatchingCMLLabs("42")).isEqualTo("41,42");
     }
 
     @Test
@@ -179,7 +195,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         daoReturns(42, row(7741, "not-a-date", "20260901"), row(7742, "20261301", "20260901"),
                 row(7743, null, "20260901"), row(42, "20260901", "20260901"));
 
-        assertThat(new MDSResultsData().getMatchingCMLLabs("42")).isEqualTo("42");
+        assertThat(newMdsResultsData().getMatchingCMLLabs("42")).isEqualTo("42");
     }
 
     @Test
@@ -189,7 +205,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         // sibling out would match or route some versions of the order and not the others.
         daoReturns(42, row(41, "not-a-date", "20260901"), row(42, "20260901", "20260901"));
 
-        MDSResultsData data = new MDSResultsData();
+        MDSResultsData data = newMdsResultsData();
         assertThatThrownBy(() -> data.getMatchingCMLLabs("42", true))
                 .isInstanceOf(IllegalStateException.class).hasMessage("Lab version chain could not be determined");
     }
@@ -202,9 +218,9 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         // No candidate can be placed against an unreadable date, so the chain is the report itself.
         daoReturns(42, row(41, "20260831", requestedDate), row(42, requestedDate, requestedDate));
 
-        assertThat(new MDSResultsData().getMatchingCMLLabs("42")).isEqualTo("42");
+        assertThat(newMdsResultsData().getMatchingCMLLabs("42")).isEqualTo("42");
         // ... but it cannot be placed against its siblings, so a mutation refuses rather than guesses.
-        MDSResultsData data = new MDSResultsData();
+        MDSResultsData data = newMdsResultsData();
         assertThatThrownBy(() -> data.getMatchingCMLLabs("42", true))
                 .isInstanceOf(IllegalStateException.class).hasMessage("Lab version chain could not be determined");
     }
@@ -216,8 +232,8 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         // the page renders its acknowledgement status from this chain, and an empty one hides it.
         daoReturns(42);
 
-        assertThat(new MDSResultsData().getMatchingCMLLabs("42")).isEqualTo("42");
-        assertThat(new MDSResultsData().getMatchingCMLLabs("42", true)).isEqualTo("42");
+        assertThat(newMdsResultsData().getMatchingCMLLabs("42")).isEqualTo("42");
+        assertThat(newMdsResultsData().getMatchingCMLLabs("42", true)).isEqualTo("42");
     }
 
     @Test
@@ -227,7 +243,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         // Missing headers are now retained by the DAO and validated separately.
         daoReturns(42, row(41, "20260831", "20260901"));
 
-        assertThat(new MDSResultsData().getMatchingCMLLabs("42")).isEqualTo("42");
+        assertThat(newMdsResultsData().getMatchingCMLLabs("42")).isEqualTo("42");
     }
 
     @Test
@@ -238,7 +254,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         // leave the order's other versions behind.
         daoReturns(42, row(41, "20260831", "20260901"));
 
-        MDSResultsData data = new MDSResultsData();
+        MDSResultsData data = newMdsResultsData();
         assertThatThrownBy(() -> data.getMatchingCMLLabs("42", true))
                 .isInstanceOf(IllegalStateException.class).hasMessage("Lab version chain could not be determined");
     }
@@ -249,7 +265,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         // The strict form is called by MrpRoutingService; it used to rethrow the cast as an IllegalStateException.
         daoReturns(42, row(41, "20260831", "20260901"), row(42, "20260901", "20260901"));
 
-        assertThat(new MDSResultsData().getMatchingCMLLabs("42", true)).isEqualTo("41,42");
+        assertThat(newMdsResultsData().getMatchingCMLLabs("42", true)).isEqualTo("41,42");
     }
 
     @Test
@@ -258,7 +274,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         daoReturns(42, row(41, "20260831", "20260901"), row(42, "20260901", "20260901"));
 
         try (LogCapture capture = LogCapture.forLogger(MDSResultsData.class)) {
-            new MDSResultsData().getMatchingCMLLabs("42");
+            newMdsResultsData().getMatchingCMLLabs("42");
 
             assertThat(errorsLogged(capture)).isEmpty();
         }
@@ -271,7 +287,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
                 row(42, "20260901", "20260901"));
 
         try (LogCapture capture = LogCapture.forLogger(MDSResultsData.class)) {
-            new MDSResultsData().getMatchingCMLLabs("42");
+            newMdsResultsData().getMatchingCMLLabs("42");
 
             assertThat(capture.events()).filteredOn(event -> event.getLevel() == Level.WARN).hasSize(1);
             // None of the report numbers (left out or selected) and none of the dates (unreadable or selected).
@@ -287,7 +303,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         when(dao.findLabServiceDatesByLabId(42)).thenThrow(new IllegalStateException("fixture lookup failure"));
 
         try (LogCapture capture = LogCapture.forLogger(MDSResultsData.class)) {
-            assertThat(new MDSResultsData().getMatchingCMLLabs("42")).isEqualTo("42");
+            assertThat(newMdsResultsData().getMatchingCMLLabs("42")).isEqualTo("42");
 
             assertThat(errorsLogged(capture)).hasSize(1);
         }
@@ -298,7 +314,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
     void shouldPropagateLookupFailure_whenResolvingForMutation() {
         when(dao.findLabServiceDatesByLabId(42)).thenThrow(new IllegalStateException("fixture lookup failure"));
 
-        MDSResultsData data = new MDSResultsData();
+        MDSResultsData data = newMdsResultsData();
         assertThatThrownBy(() -> data.getMatchingCMLLabs("42", true))
                 .isInstanceOf(IllegalStateException.class).hasMessage("Lab version chain could not be determined");
     }
@@ -309,7 +325,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         try {
             TimeZone.setDefault(TimeZone.getTimeZone(zone));
             daoReturns(42, row(41, first, last), row(42, last, last));
-            assertThat(new MDSResultsData().getMatchingCMLLabs("42", true)).isEqualTo("42");
+            assertThat(newMdsResultsData().getMatchingCMLLabs("42", true)).isEqualTo("42");
         } finally {
             TimeZone.setDefault(original);
         }
@@ -320,7 +336,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         Object[] sibling = row(41, "20260831", "20260901");
         ((LabPatientPhysicianInfo) sibling[3]).setPatientHin("OTHER-HIN");
         daoReturns(42, sibling, row(42, "20260901", "20260901"));
-        var data = new MDSResultsData();
+        var data = newMdsResultsData();
         assertThat(data.getCmlVersionChain("42")).isEqualTo(new MDSResultsData.CmlVersionChain("42", false));
         assertThatThrownBy(() -> data.getMatchingCMLLabs("42", true)).isInstanceOf(IllegalStateException.class);
     }
@@ -332,7 +348,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         if (correctName) ((LabPatientPhysicianInfo) sibling[3]).setPatientFirstName("Corrected");
         else ((LabPatientPhysicianInfo) sibling[3]).setPatientDob("19810101");
         daoReturns(42, sibling, row(42, "20260901", "20260901"));
-        assertThat(new MDSResultsData().getMatchingCMLLabs("42", true)).isEqualTo("41,42");
+        assertThat(newMdsResultsData().getMatchingCMLLabs("42", true)).isEqualTo("41,42");
     }
 
     @Test
@@ -341,9 +357,9 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         ((LabPatientPhysicianInfo) sibling[3]).setPatientHin(null);
         ((LabPatientPhysicianInfo) sibling[3]).setPatientFirstName(" TEST ");
         daoReturns(42, sibling, row(42, "20260901", "20260901"));
-        assertThat(new MDSResultsData().getMatchingCMLLabs("42", true)).isEqualTo("41,42");
+        assertThat(newMdsResultsData().getMatchingCMLLabs("42", true)).isEqualTo("41,42");
         ((LabPatientPhysicianInfo) sibling[3]).setPatientDob(null);
-        assertThatThrownBy(() -> new MDSResultsData().getMatchingCMLLabs("42", true)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> newMdsResultsData().getMatchingCMLLabs("42", true)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -352,8 +368,8 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         sibling[5] = null;
         sibling[6] = null;
         daoReturns(42, sibling, row(42, "20260901", "20260901"));
-        assertThat(new MDSResultsData().getCmlVersionChain("42").reliable()).isFalse();
-        assertThatThrownBy(() -> new MDSResultsData().getMatchingCMLLabs("42", true)).isInstanceOf(IllegalStateException.class);
+        assertThat(newMdsResultsData().getCmlVersionChain("42").reliable()).isFalse();
+        assertThatThrownBy(() -> newMdsResultsData().getMatchingCMLLabs("42", true)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -362,7 +378,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         ((LabPatientPhysicianInfo) sibling[3]).setPatientFirstName("Different");
         ((LabPatientPhysicianInfo) sibling[3]).setPatientDob("19810101");
         daoReturns(42, sibling, row(42, "20260901", "20260901"));
-        assertThatThrownBy(() -> new MDSResultsData().getMatchingCMLLabs("42", true)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> newMdsResultsData().getMatchingCMLLabs("42", true)).isInstanceOf(IllegalStateException.class);
     }
 
     @ParameterizedTest
@@ -372,8 +388,8 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         sibling[5] = date;
         sibling[6] = time;
         daoReturns(42, sibling, row(42, "20260901", "20260901"));
-        assertThat(new MDSResultsData().getCmlVersionChain("42").reliable()).isFalse();
-        assertThatThrownBy(() -> new MDSResultsData().getMatchingCMLLabs("42", true)).isInstanceOf(IllegalStateException.class);
+        assertThat(newMdsResultsData().getCmlVersionChain("42").reliable()).isFalse();
+        assertThatThrownBy(() -> newMdsResultsData().getMatchingCMLLabs("42", true)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -401,7 +417,7 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         when(plrDao.findMdsResultResultDataByLabNo(101)).thenReturn(List.<Object[]>of(nonNumericSuffixRow));
 
         List<io.github.carlos_emr.carlos.lab.ca.on.LabResultData> reports =
-                new MDSResultsData().populateMDSResultsData2("999998", null, null, null, null, "N", 101);
+                newMdsResultsData(plrDao).populateMDSResultsData2("999998", null, null, null, null, "N", 101);
 
         assertThat(reports).hasSize(1);
         assertThat(reports.get(0).accessionNumber).isEqualTo("12345");

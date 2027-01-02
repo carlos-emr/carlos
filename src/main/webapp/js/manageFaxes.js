@@ -97,8 +97,7 @@
     }
 
     function getPageCount(id, callback) {
-        var url = config.contextPath + "/admin/ManageFaxes?method=getPageCount&jobId=" + id;
-        var post = $.post(url, function (resultdata) {
+        $.getJSON(config.contextPath + "/admin/ManageFaxesPageCount", {jobId: id}, function (resultdata) {
             if (id == resultdata.jobId && typeof callback == "function") {
                 callback(resultdata.pageCount);
             }
@@ -109,7 +108,7 @@
 
         getPageCount(id, function (pageCount) {
 
-            var url = config.contextPath + "/admin/ManageFaxes?method=viewFax&showAs=image&jobId=" + id;
+            var url = config.contextPath + "/admin/ManageFaxesView?jobId=" + id;
             var imageContainer = $("<ul />")
                 .css("list-style-type", "none")
                 .css("padding", "0px")
@@ -169,9 +168,9 @@
             if (reading?.ext) alert(manageFaxesExtensionNotice);
             // An untouched default reuses the stored queue destination on the server.
             const replacement = unchanged ? null : (reading?.shown ?? answer);
-            var url = $("#reportForm").attr("action");
+            var url = config.contextPath + "/admin/ManageFaxesResend";
             // Let jQuery encode '+' as %2B; concatenating a form body turns it into a space.
-            var data = { method: 'ResendFax', jobId: id, faxNumber: replacement };
+            var data = { jobId: id, faxNumber: replacement };
 
             // disable the action buttons
             $(".btn-link").prop("disabled", true);
@@ -217,8 +216,8 @@
         // disable the action buttons
         $(".btn-link").prop("disabled", true);
 
-        var url = $("#reportForm").attr("action");
-        var data = "method=CancelFax&jobId=" + jobId + (localOnly ? "&localOnly=true" : "");
+        var url = config.contextPath + (localOnly ? "/admin/ManageFaxesCancelLocally" : "/admin/ManageFaxesCancel");
+        var data = { jobId: jobId };
 
         $.ajax({
             url: url,
@@ -251,7 +250,9 @@
         if (!confirm('Confirm that sending has stopped and you checked with the fax service. '
                 + 'Fax ' + id + ' was ' + decision + '. This records the result without sending a fax.')) return;
         const buttons = $('#results button:enabled').prop('disabled', true);
-        $.post($('#reportForm').attr('action'), {method: 'VerifyDelivery', jobId: id, outcome: outcome})
+        $.post(config.contextPath + '/admin/ManageFaxesVerifyDelivery', {
+            jobId: id, outcome: outcome === 'delivered' ? 'DELIVERED' : 'NOT_DELIVERED'
+        })
             .done(function (data) {
                 if (data?.success !== true) alert('The fax may still be sending or its status has changed. Check its status again.');
                 $('#reportForm').trigger('submit');
@@ -273,8 +274,8 @@
         // disable the action buttons
         $(".btn-link").prop("disabled", true);
 
-        var url = $("#reportForm").attr("action");
-        var data = "method=SetCompleted&jobId=" + id;
+        var url = config.contextPath + "/admin/ManageFaxesResolve";
+        var data = { jobId: id };
 
         $.ajax({
             url: url,

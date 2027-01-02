@@ -29,126 +29,50 @@
 
 --%>
 <%--
-    Displays the medication, dates, prescriber and indications for id. The action provides
-    reviewedDrug after checking read access to its owner. The form editor uses the same record id.
+    Displays the medication, dates, prescriber and indications for id. The controller provides
+    rxRecordDetails and page after checking read access to its owner.
 
     @since 2026-12-26
 --%>
-<%@page import="io.github.carlos_emr.carlos.commn.model.DrugReason" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DrugReasonDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.PartialDate" %>
-<%@page import="io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.PartialDateDao" %>
-<%@page import="io.github.carlos_emr.carlos.managers.CodingSystemManager" %>
-<%@page import="io.github.carlos_emr.carlos.managers.PharmacyManager" %>
-
-
-<%@page import="io.github.carlos_emr.carlos.commn.model.PharmacyInfo" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="java.text.SimpleDateFormat" %>
-<%@page import="io.github.carlos_emr.carlos.rx.StaticScriptBean" %>
-<%@page import="java.util.List" %>
-<%@page import="org.apache.commons.lang3.StringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Drug, io.github.carlos_emr.carlos.utility.SpringUtils, io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao, io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_rx" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_rx");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
-    DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
-
-    Drug drug = (Drug) request.getAttribute("reviewedDrug");
-    Integer drugId = drug.getId();
-
-%>
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
-
-<%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
+<html lang="${pageContext.request.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath()%>/js/global.js"></script>
-    <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
+    <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
     <title><fmt:message key="oscarRx.DisplayRxRecord.title"/></title>
-    <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css">
-    <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-    <style>
-        .label {
-            font-weight: bold;
-        }
-    </style>
-    <script>
-
-        function updateForm() {
-            popup(250, 500, '<%=request.getContextPath()%>/carlosrx/ViewUpdateForm?id=<%=drugId%>', '<%=drugId%>');
-        }
-
-        function popup(height, width, url, windowName) {
-            return popup2(height, width, 0, 0, url, windowName);
-        }
-
-
-        function popup2(height, width, top, left, url, windowName) {
-            var page = url;
-            windowprops = "height=" + height + ",width=" + width + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=" + top + ",left=" + left;
-            var popup = window.open(url, windowName, windowprops);
-            if (popup != null) {
-                if (popup.opener == null) {
-                    popup.opener = self;
-                }
-            }
-            popup.focus();
-            return false;
-        }
-
-
-    </script>
-    <style>
-        :where(.rx-report, .rx-report-header) > tbody > tr > td { padding: 0; }
-        .rx-report-header > tbody > tr > td { padding: 3px; }
-    </style>
+    <carlos:stylesheet href="/share/css/OscarStandardLayout.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css" media="all"/>
+    <carlos:stylesheet href="/css/rx/displayRxRecord.css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/rx/displayRxRecord.js" defer="defer"/>
 </head>
-
-
-<body>
-<table role="presentation" class="rx-report" style="width: 100%; height: 100%; border-spacing: 0">
+<body data-start="rx.displayRecord"
+      data-update-form-url="${carlos:forHtmlAttribute(page.updateFormUrl)}"
+      data-window-name="${carlos:forHtmlAttribute(page.windowName)}">
+<table role="presentation" class="rx-report">
     <tr>
-        <td style="vertical-align: top">
-
-            <table role="presentation" class="rx-report-header" style="width: 100%; border-spacing: 0; background-color: black">
+        <td>
+            <table role="presentation" class="rx-report-header">
                 <tr>
-                    <td class="Cell" style="width: 66%; text-align: left">
-                        <div style="color:white;margin-left:5px;" class="Field2"><fmt:message key="oscarMDS.segmentDisplay.formDetailResults"/></div>
+                    <td class="Cell rx-report-title-cell">
+                        <div class="Field2 rx-report-title"><fmt:message key="oscarMDS.segmentDisplay.formDetailResults"/></div>
                     </td>
-                    <td style="text-align: right">
-                        <input type="button" value="<fmt:message key="global.btnClose"/>" onClick="window.close()"/>
-                        <input type="button" value="<fmt:message key="global.btnPrint"/>" onClick="window.print()"/>
+                    <td class="rx-report-actions">
+                        <input type="button" value="<fmt:message key="global.btnClose"/>" data-on-click="close-window"/>
+                        <input type="button" value="<fmt:message key="global.btnPrint"/>" data-on-click="print-page"/>
                     </td>
                 </tr>
             </table>
 
             <br/>
 
-                <%@ include file="/WEB-INF/jsp/common/rxRecordDetails.jspf" %>
+            <%@ include file="/WEB-INF/jsp/common/rxRecordDetails.jspf" %>
         </td>
     </tr>
 </table>

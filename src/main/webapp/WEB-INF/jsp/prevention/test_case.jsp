@@ -28,37 +28,22 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-
+<%--
+    DHIR FHIR test case view. Displays a prepared FHIR bundle message JSON payload
+    if supplied in the model; no scriptlets, tag-based access checks, or inline scripts.
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_prevention" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_prevention");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<!DOCTYPE >
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>DHIR FHIR Test Case</title>
 </head>
 <body>
 <h1>DHIR FHIR Test Case</h1>
-
-${carlos:forHtml(fhirBundleBuilder.messageJson)}
-
+<carlos:encode value="${fhirBundleBuilder.messageJson}"/>
 </body>
 </html>

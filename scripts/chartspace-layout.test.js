@@ -147,7 +147,7 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   assert.ok(jsp.includes('<c:if test="${not empty csPage.patientAge}">\n        <span class="cs-patient-age" data-header-item="age">'
     + '<carlos:encode value="${csPage.patientAge}"/></span>'), 'the age is an item of its own, only with an age');
   assert.ok(jsp.includes('<%@ include file="/WEB-INF/jspf/bootstrap-css.jspf" %>'));
-  assert.ok(jsp.includes('${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/global.css'));
+  assert.ok(jsp.includes('<carlos:stylesheet href="/share/css/global.css"/>'));
   assert.ok(!jsp.includes('/library/bootstrap/'), 'Bootstrap asset versions belong in the shared include');
   // Every external script of the page, in order: each is loaded through the encoded context path,
   // like the stylesheet links, including the linked initializer.
@@ -183,7 +183,7 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   // The layout editor is loaded only when it is needed (chartspace.js startEditor), with the same version.
   assert.ok(jsp.includes('data-editor-src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forUriComponent(csPage.assetVersion)}"'),
     'the editor script is named for chartspace.js, not loaded with the page');
-  assert.ok(jsp.includes('/css/chartspace.css?v=${carlos:forUriComponent(csPage.assetVersion)}"'));
+  assert.ok(jsp.includes('<carlos:stylesheet href="/css/chartspace.css"/>'));
   // The shared block request loads before the blocks that use it, and the shell last.
   assert.ok(jsp.includes('data-catalogue="${carlos:forHtmlAttribute(csPage.layout.catalogueJson)}"'));
   assert.ok(jsp.includes('data-legacy-boxes="${carlos:forHtmlAttribute(csPage.chart.legacyBoxesJson)}"'));

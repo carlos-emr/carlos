@@ -1,0 +1,20 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Styles extracted from BC billing code administration pages:
+ * billingAddCode.jsp, billingAddPrivateCode.jsp, and billingCodeAdjust.jsp.
+ */
+
+.bc-fee-message {
+    color: red;
+}
+
+.bc-fee-code-input {
+    width: 100px;
+}
+
+.bc-fee-prefix-note {
+    margin-top: -10px;
+    margin-bottom: 10px;
+}

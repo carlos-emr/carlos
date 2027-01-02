@@ -7,7 +7,7 @@
  *
  * The seeded doctor role holds _admin.flowsheet READ only (database/mysql/migration/{on,bc}/V1.0.2).
  * The Administration left nav and manageFlowsheets.jsp admit that right, so the page has to open
- * for it; ManageFlowsheets2Action used to demand WRITE for every request and answered the link with
+ * for it; ManageFlowsheetsController used to demand WRITE for every request and answered the link with
  * HTTP 403. Viewing the list is a read; enabling or disabling a flowsheet, and uploading a custom
  * one, are writes.
  *
@@ -21,8 +21,8 @@
  *    provider has none here), and is offered NO enable/disable link and NO upload form (a control
  *    the login cannot use is not shown);
  *  - a doctor role that also carries an explicit no-rights (`o`) row on _admin.misc still gets the
- *    list: the page defers to the action's per-object decision instead of a second, combined check;
- *  - the same login's direct POST of enable and of disable (a valid CSRF token, so the action's own
+ *    list: the page defers to the controller's per-object decision instead of a second, combined check;
+ *  - the same login's direct POST of enable and of disable (a valid CSRF token, so the controller's own
  *    privilege check is what answers) is refused with the application's HTTP 403 and the Flowsheet
  *    table is unchanged;
  *  - the same login given _admin.flowsheet WRITE (a row keyed by its own provider number, as the
@@ -82,7 +82,8 @@ async function workflow(s) {
     await h.assertNotErrorPage(frame, label);
     return { admin, frame };
   }
-  const toggleControls = frame => frame.locator('a[onclick^="submitFlowsheetAction("]');
+  const toggle = operation => `button[formaction$="/admin/ManageFlowsheets${operation}"]`;
+  const toggleControls = frame => frame.locator(`${toggle('Enable')}, ${toggle('Disable')}`);
   const uploadForm = frame => frame.locator('form[action$="/admin/ManageFlowsheetsUpload"]');
 
   let flowsheet;
@@ -127,7 +128,7 @@ async function workflow(s) {
     // The page used to re-check _admin, _admin.misc and _admin.flowsheet in ONE security tag, and
     // OscarRoleObjectPrivilege keeps a single privilege per role across those objects, so a
     // role's `_admin.misc` `o` row could mask its `_admin.flowsheet` `r` and bounce a reader the
-    // action had admitted. The action's decision is the only one now. The row is clinic-wide for
+    // controller had admitted. The controller's decision is the only one. The row is clinic-wide for
     // the few seconds this step needs and is removed in `finally`, and again by cleanup.
     const where = `roleUserGroup='doctor' AND objectName='_admin.misc'`;
     h.assert(sql.value(`SELECT COUNT(*) FROM secObjPrivilege WHERE ${where}`) === '0', 'The doctor role already carries a _admin.misc row');
@@ -155,9 +156,9 @@ async function workflow(s) {
     const session = await throwawaySession('manage-flowsheets-reader-post');
     try {
       const token = await csrfToken(session.schedule, config.baseUrl);
-      for (const method of ['disable', 'enable']) {
-        const response = await session.context.request.post(h.appUrl(config.baseUrl, `/${ROUTE}`), {
-          form: { method, name: flowsheet, 'CSRF-TOKEN': token }, maxRedirects: 0, failOnStatusCode: false });
+      for (const method of ['Disable', 'Enable']) {
+        const response = await session.context.request.post(h.appUrl(config.baseUrl, `/${ROUTE}${method}`), {
+          form: { name: flowsheet, 'CSRF-TOKEN': token }, maxRedirects: 0, failOnStatusCode: false });
         const status = response.status();
         const fromApplication = Object.prototype.hasOwnProperty.call(response.headers(), APPLICATION_HEADER);
         await response.dispose();
@@ -193,20 +194,20 @@ async function workflow(s) {
         has: frame.locator(`a[href*="/ViewEditFlowsheet?flowsheet=${encodeURIComponent(flowsheet)}&"]`) });
       const stored = () => sql.value(`SELECT enabled FROM Flowsheet WHERE name=${name} ORDER BY id LIMIT 1`);
 
-      const disable = row(opened).locator('a[onclick^="submitFlowsheetAction(\'disable\'"]');
+      const disable = row(opened).locator(toggle('Disable'));
       h.assert(await disable.count() === 1, `${flowsheet} does not offer Disable while it is enabled`);
-      const { response: disabled, frame: afterDisable } = await submitInFrame(admin, disable, ROUTE);
+      const { response: disabled, frame: afterDisable } = await submitInFrame(admin, disable, `${ROUTE}Disable`, { afterRoute: ROUTE });
       h.assert(disabled.status() === 302, `Disable answered HTTP ${disabled.status()}, expected the PRG redirect`);
       h.assert(stored() === '0', 'Disable did not store the flowsheet as disabled');
       await h.assertNotErrorPage(afterDisable, 'manage flowsheets after disable');
-      h.assert(await row(afterDisable).locator('a[onclick^="submitFlowsheetAction(\'enable\'"]').count() === 1,
+      h.assert(await row(afterDisable).locator(toggle('Enable')).count() === 1,
         `${flowsheet} does not offer Enable once disabled`);
 
-      const enable = row(afterDisable).locator('a[onclick^="submitFlowsheetAction(\'enable\'"]');
-      const { response: enabled, frame: afterEnable } = await submitInFrame(admin, enable, ROUTE);
+      const enable = row(afterDisable).locator(toggle('Enable'));
+      const { response: enabled, frame: afterEnable } = await submitInFrame(admin, enable, `${ROUTE}Enable`, { afterRoute: ROUTE });
       h.assert(enabled.status() === 302, `Enable answered HTTP ${enabled.status()}, expected the PRG redirect`);
       h.assert(stored() === '1', 'Enable did not store the flowsheet as enabled');
-      h.assert(await row(afterEnable).locator('a[onclick^="submitFlowsheetAction(\'disable\'"]').count() === 1,
+      h.assert(await row(afterEnable).locator(toggle('Disable')).count() === 1,
         `${flowsheet} does not offer Disable once enabled again`);
     } finally { await session.context.close(); }
   });

@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
@@ -16,8 +17,9 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
 import io.github.carlos_emr.carlos.commn.model.Flowsheet;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService;
-import io.github.carlos_emr.carlos.commn.web.FlowSheetCustom2Action;
+import io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeLoader;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RecommendationCondition;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -29,14 +31,11 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.apache.commons.lang3.StringUtils;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -72,6 +71,9 @@ class UpdateFlowsheetJspIntegrationTest {
     private static final String UPDATE = "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/UpdateFlowsheet.jsp";
     private static final String EDIT = "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp";
     private static final Path SHIPPED_FLOWSHEETS = Path.of("src/main/resources/oscar/encounter/oscarMeasurements/flowsheets");
+    private static final String CHANGE = "/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomUpdateMeasurement";
+    private static final String STORED = "/carlos/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomEditor";
+    private static final String REFUSED = EDIT;
     private static final String PROVIDER = "999998";
     private static final String CUSTOM_ITEM = """
             <flowsheet name="fakesheet" display_name="FAKE sheet"><item measurement_type="WT" display_name="Weight" value_name="Weight">
@@ -81,6 +83,12 @@ class UpdateFlowsheetJspIntegrationTest {
     Path files;
 
     private final FlowSheetCustomizationDao stored = mock(FlowSheetCustomizationDao.class);
+    private final FlowSheetCustomizationService customizationService = mock(FlowSheetCustomizationService.class);
+    private final DemographicDao patients = mock(DemographicDao.class);
+    private final DemographicManager demographicManager = mock(DemographicManager.class);
+    private final MeasurementTypeDao measurementTypeDao = mock(MeasurementTypeDao.class);
+    private final ValidationsDao validationsDao = mock(ValidationsDao.class);
+    private final MeasurementTypeLoader measurementTypeLoader = mock(MeasurementTypeLoader.class);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private MeasurementTemplateFlowSheetConfig previousConfiguration;
     private JspRenderServer server;
@@ -97,28 +105,27 @@ class UpdateFlowsheetJspIntegrationTest {
             setting.setEnabled(true);
             return setting;
         });
-        DemographicDao patients = mock(DemographicDao.class);
         when(patients.getDemographic("1001")).thenReturn(new Demographic());
         server = JspRenderServer.builder(files)
                 .jsp(UPDATE, EDIT)
                 .grantRole("doctor", "x", security)
                 .bean(FlowSheetCustomizationDao.class, stored)
-                .bean(FlowSheetCustomizationService.class, mock(FlowSheetCustomizationService.class))
+                .bean(FlowSheetCustomizationService.class, customizationService)
                 .bean(FlowSheetUserCreatedDao.class, mock(FlowSheetUserCreatedDao.class))
                 .bean(FlowSheetDxDao.class, mock(FlowSheetDxDao.class))
                 .bean(FlowsheetDao.class, settings)
-                .bean(MeasurementTypeDao.class, mock(MeasurementTypeDao.class))
-                .bean(ValidationsDao.class, mock(ValidationsDao.class))
+                .bean(MeasurementTypeDao.class, measurementTypeDao)
+                .bean(ValidationsDao.class, validationsDao)
+                .bean(MeasurementTypeLoader.class, measurementTypeLoader)
                 .bean(DemographicDao.class, patients)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
-                .bean(DemographicManager.class, mock(DemographicManager.class))
+                .bean(DemographicManager.class, demographicManager)
                 .start();
         previousConfiguration = MeasurementTemplateFlowSheetConfig.INSTANCE.get();
     }
 
     @AfterEach
     void stopClinic() throws Exception {
-        ActionContext.clear();
         if (server != null) {
             MeasurementTemplateFlowSheetConfig.INSTANCE.set(previousConfiguration);
             server.close();
@@ -130,7 +137,7 @@ class UpdateFlowsheetJspIntegrationTest {
     void shouldKeepTheShippedRules_whenTheyAreNotTouched(String item) throws Exception {
         use(periodicHealthVisit());
 
-        assertThat(update("phv", item)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(update("phv", item)).isEqualTo(STORED);
 
         assertThat(rules(storedItem().getRecommendations())).isNotEmpty()
                 .isEqualTo(rules(shippedItem("phv", item).getRecommendations()));
@@ -143,7 +150,7 @@ class UpdateFlowsheetJspIntegrationTest {
         Document page = open("fakesheet", "WT");
         assertThat(page.select("select[name=type1c1] option[selected]").eachText()).containsExactly(kind);
 
-        assertThat(send(page)).as("another kind of rule must not take its place").isEqualTo(ActionSupport.ERROR);
+        assertThat(send(page)).as("another kind of rule must not take its place").isEqualTo(REFUSED);
         verify(stored, never()).persist(any());
     }
 
@@ -151,7 +158,7 @@ class UpdateFlowsheetJspIntegrationTest {
     void shouldRefuseTheUpdate_whenTheStrengthIsUnknown() throws Exception {
         use(Files.writeString(files.resolve("fakesheet.xml"), CUSTOM_ITEM.formatted("urgent", "monthrange")));
 
-        assertThat(update("fakesheet", "WT")).isEqualTo(ActionSupport.ERROR);
+        assertThat(update("fakesheet", "WT")).isEqualTo(REFUSED);
         verify(stored, never()).persist(any());
     }
 
@@ -161,7 +168,7 @@ class UpdateFlowsheetJspIntegrationTest {
         Document page = open("phv", "BCTR");
 
         choose(page, "type1c1", "-1");
-        assertThat(send(page)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(send(page)).isEqualTo(STORED);
 
         assertThat(storedItem().getRecommendations()).isEmpty();
     }
@@ -173,7 +180,7 @@ class UpdateFlowsheetJspIntegrationTest {
 
         choose(page, "strength2", "hidden");
         choose(page, "type2c1", "isMale");
-        assertThat(send(page)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(send(page)).isEqualTo(STORED);
 
         assertThat(rules(storedItem().getRecommendations())).containsExactly("hidden/: patientAge//>49", "hidden/: isMale//");
     }
@@ -183,7 +190,7 @@ class UpdateFlowsheetJspIntegrationTest {
         use(periodicHealthVisit());
 
         for (String language : List.of("en", "es", "fr", "pl", "pt-BR")) {
-            Document page = render(server.request(UPDATE).header("Accept-Language", language), "phv", "BCTR");
+            Document page = render(server.request(UPDATE).header("Accept-Language", language), false, "phv", "BCTR");
             assertThat(page.select("select[name=type1c1] option").eachAttr("value")).contains("-1")
                     .containsAll(RecommendationCondition.TYPES).hasSize(RecommendationCondition.TYPES.size() + 1);
             assertThat(page.select("select[name=type1c1] option, select[name=strength1] option").eachText()).as(language)
@@ -202,11 +209,26 @@ class UpdateFlowsheetJspIntegrationTest {
         Document page = open(flowsheet, item);
 
         page.expectFirst("input[name=display_name]").val("FAKE label");
-        assertThat(send(page)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(send(page)).isEqualTo(STORED);
 
         MeasurementFlowSheet updated = updated(flowsheet);
         assertThat(updated.getFlowSheetItem(item).getDisplayName()).isEqualTo("FAKE label");
         assertThat(mark(updated, item, high)).as("the marks of the sheet's rules file").isEqualTo("HIGH 1");
+    }
+
+    /** Three colours overlap on purpose: a value gets the last one whose limit it has passed. */
+    @Test
+    void shouldKeepEveryMark_whenNothingIsChanged() throws Exception {
+        use(shipped("painAssistant.xml"));
+        MeasurementFlowSheet before = MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet("pain");
+        assertThat(List.of(mark(before, "ORSK", "2"), mark(before, "ORSK", "5"), mark(before, "ORSK", "8")))
+                .containsExactly("LOW", "HIGH", "HIGH 1");
+
+        assertThat(update("pain", "ORSK")).isEqualTo(STORED);
+
+        MeasurementFlowSheet after = updated("pain");
+        assertThat(List.of(mark(after, "ORSK", "2"), mark(after, "ORSK", "5"), mark(after, "ORSK", "8")))
+                .containsExactly("LOW", "HIGH", "HIGH 1");
     }
 
     @Test
@@ -220,7 +242,7 @@ class UpdateFlowsheetJspIntegrationTest {
         choose(page, "targettype1c1", "getNumberFromSplit");
         page.expectFirst("input[name=targetvalue1c1]").val(">160/");
         page.expectFirst("input[name=col1][value=HIGH]").attr("checked", "checked");
-        assertThat(send(page)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(send(page)).isEqualTo(STORED);
 
         MeasurementFlowSheet updated = updated("diab2");
         assertThat(mark(updated, "BP", "165/100")).isEqualTo("HIGH");
@@ -231,7 +253,7 @@ class UpdateFlowsheetJspIntegrationTest {
     void shouldKeepTheGuidelineEmpty_whenTheItemHasNone() throws Exception {
         use(shipped("omdDiabetesFlowsheet.xml"));
 
-        assertThat(update("diab2", "ECG")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(update("diab2", "ECG")).isEqualTo(STORED);
 
         assertThat(storedItem().getGuideline()).isEmpty();
     }
@@ -249,7 +271,7 @@ class UpdateFlowsheetJspIntegrationTest {
     void shouldNameTheListOfMeasurements_whenAnItemIsAddedToTheFlowsheet() throws Exception {
         use(shipped("omdDiabetesFlowsheet.xml"));
 
-        Document page = render(server.request(EDIT), "diab2", "ECG");
+        Document page = render(server.request(EDIT), true, "diab2", "ECG");
 
         assertThat(FieldNames.of(page, "select[name=measurement]")).containsExactly("Select a Measurement");
     }
@@ -258,30 +280,34 @@ class UpdateFlowsheetJspIntegrationTest {
     void shouldKeepVisitInLinksAndCustomizations_whenEditingFromTracker() throws Exception {
         use(shipped("omdDiabetesFlowsheet.xml"));
         Document page = render(server.request(EDIT).parameter("demographic", "1001")
-                .parameter("htracker", "true").parameter("appointmentNo", "501"), "diab2", "ECG");
+                .parameter("htracker", "true").parameter("appointmentNo", "501"), true, "diab2", "ECG");
 
         assertThat(page.expectFirst("a[href*=ViewHealthTracker]").attr("href")).contains("&appointmentNo=501");
         assertThat(page.select("a[href*=ViewUpdateFlowsheet]").eachAttr("href"))
                 .isNotEmpty().allSatisfy(link -> assertThat(link).contains("&htracker&appointmentNo=501"));
-        assertThat(page.expectFirst("script:containsData(function submitFlowsheetCustom)").data())
-                .contains("params.appointmentNo = '501'");
+        assertThat(page.expectFirst("#editFlowsheetBody").attr("data-settings"))
+                .contains("\"fromTracker\":true", "\"appointmentNo\":\"501\"");
         assertThat(page.expectFirst("#FlowSheetCustomActionForm input[type=hidden][name=appointmentNo]").val())
                 .isEqualTo("501");
     }
 
     @Test
     void shouldRejectMalformedVisit_whenOpeningEditorFromTracker() throws Exception {
-        var response = renderPage(server.request(EDIT).parameter("demographic", "1001")
-                .parameter("htracker", "true").parameter("appointmentNo", "abc"), "diab2", "ECG");
-
-        assertThat(response.status()).isEqualTo(400);
+        use(shipped("omdDiabetesFlowsheet.xml"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> renderPage(
+                        server.request(EDIT).parameter("demographic", "1001")
+                                .parameter("htracker", "true").parameter("appointmentNo", "abc"), true, "diab2", "ECG"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasCauseInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .satisfies(ex -> assertThat(((org.springframework.web.server.ResponseStatusException) ex.getCause())
+                        .getStatusCode().value()).isEqualTo(400));
     }
 
     @Test
     void shouldKeepVisitOnSubmitAndCancel_whenEditingFromTracker() throws Exception {
         use(shipped("omdDiabetesFlowsheet.xml"));
         Document page = render(server.request(UPDATE).parameter("htracker", "true")
-                .parameter("appointmentNo", "501"), "diab2", "ECG");
+                .parameter("appointmentNo", "501"), false, "diab2", "ECG");
 
         assertThat(page.expectFirst("form input[name=appointmentNo]").val()).isEqualTo("501");
         assertThat(page.expectFirst("a:contains(Cancel)").attr("href")).contains("htracker", "appointmentNo=501");
@@ -301,6 +327,25 @@ class UpdateFlowsheetJspIntegrationTest {
         var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         MeasurementTemplateFlowSheetConfig configuration = constructor.newInstance();
+        FlowsheetDao settings = mock(FlowsheetDao.class);
+        when(settings.findByName(anyString())).thenAnswer(call -> {
+            Flowsheet setting = new Flowsheet();
+            setting.setExternal(true);
+            setting.setEnabled(true);
+            return setting;
+        });
+        var importService = mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.class);
+        when(importService.importMeasurementsIsolatingFailures(org.mockito.ArgumentMatchers.anyList(), any(Boolean.class)))
+                .thenReturn(new io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.BatchImportResult(List.of(), false));
+        configuration.setFlowsheetDao(settings);
+        configuration.setFlowSheetUserCreatedDao(mock(FlowSheetUserCreatedDao.class));
+        configuration.setMeasurementTypeImportService(importService);
+        configuration.setFlowsheetConfigPersistenceService(
+                new io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.FlowsheetConfigPersistenceService(settings, importService));
+        configuration.setMeasurementTypeBeanHandler(
+                new io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler(
+                        measurementTypeDao, validationsDao));
+        configuration.setValidationsDao(validationsDao);
         configuration.setFlowSheets(List.of(flowsheet.toFile()));
         MeasurementTemplateFlowSheetConfig.INSTANCE.set(configuration);
         // Loaded here and not by the first page: compiled rules are kept for the whole JVM, and rules compiled
@@ -312,20 +357,25 @@ class UpdateFlowsheetJspIntegrationTest {
         return MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(flowsheet).getFlowSheetItem(item);
     }
 
-    private Object update(String flowsheet, String item) throws Exception {
+    private String update(String flowsheet, String item) throws Exception {
         return send(open(flowsheet, item));
     }
 
     private Document open(String flowsheet, String item) throws Exception {
-        return render(server.request(UPDATE), flowsheet, item);
+        return render(server.request(UPDATE), false, flowsheet, item);
     }
 
-    private Document render(JspRenderServer.Request request, String flowsheet, String item) throws Exception {
-        return renderPage(request, flowsheet, item).assertOk().document();
-    }
-
-    private JspRenderServer.RenderedPage renderPage(JspRenderServer.Request request, String flowsheet, String item)
+    private Document render(JspRenderServer.Request request, boolean edit, String flowsheet, String item)
             throws Exception {
+        return renderPage(request, edit, flowsheet, item).assertOk().document();
+    }
+
+    private JspRenderServer.RenderedPage renderPage(JspRenderServer.Request request, boolean edit,
+            String flowsheet, String item) throws Exception {
+        var updateAssembler = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil
+                .CarlosUpdateFlowsheetViewModelAssembler(demographicManager);
+        var editAssembler = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil
+                .CarlosEditFlowsheetViewModelAssembler(customizationService, patients, measurementTypeLoader);
         return request.parameter("flowsheet", flowsheet).parameter("measurement", item).render(page -> {
             page.getSession().setAttribute("user", PROVIDER);
             page.getSession().setAttribute("userrole", "doctor");
@@ -333,6 +383,33 @@ class UpdateFlowsheetJspIntegrationTest {
             WebApplicationContext beans = mock(WebApplicationContext.class);
             when(beans.getBean(FlowSheetCustomizationDao.class)).thenReturn(stored);
             page.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, beans);
+            var templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
+            String scope = page.getParameter("scope");
+            String demographic = io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil
+                    .CarlosEditFlowsheetViewModelAssembler.resolveDemographic(page, null);
+            Integer patientId = (demographic != null && !demographic.isEmpty() && demographic.matches("\\d+"))
+                    ? Integer.valueOf(demographic) : null;
+            List<FlowSheetCustomization> custList;
+            if ("clinic".equals(scope)) {
+                custList = stored.getFlowSheetCustomizations(flowsheet);
+            } else if (patientId == null) {
+                custList = stored.getFlowSheetCustomizations(flowsheet, PROVIDER);
+            } else {
+                custList = stored.getFlowSheetCustomizations(flowsheet, PROVIDER, patientId);
+            }
+            if (custList == null) {
+                custList = List.of();
+            }
+            MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(flowsheet, PROVIDER, patientId, custList);
+            if (edit) {
+                MeasurementFlowSheet savedFlowsheet = templateConfig.getFlowSheet(flowsheet, PROVIDER, patientId);
+                boolean forAllPatients = templateConfig.getFlowSheet(flowsheet) != null;
+                boolean forProvider = patientId == null || templateConfig.getFlowSheet(flowsheet, PROVIDER, null) != null;
+                page.setAttribute("page", editAssembler.assemble(page, user, flowsheet, null, null,
+                        savedFlowsheet, mFlowsheet, custList, forAllPatients, forProvider, templateConfig));
+            } else {
+                page.setAttribute("page", updateAssembler.assemble(page, user, page.getLocale(), mFlowsheet));
+            }
         });
     }
 
@@ -342,18 +419,30 @@ class UpdateFlowsheetJspIntegrationTest {
         assertThat(options.select("[value=" + value + "]").attr("selected", "selected")).as(list + " offers " + value).hasSize(1);
     }
 
-    /** Sends the form of the page to the action behind it. */
-    private Object send(Document page) {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/FlowSheetCustomAction");
-        for (var entry : page.expectForm("form[action=FlowSheetCustomAction]").formData()) {
-            request.addParameter(entry.key(), entry.value());
+    /** Sends the form of the page to its address, and says where the user is afterwards. */
+    private String send(Document page) throws Exception {
+        var editAssembler = mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil
+                .CarlosEditFlowsheetViewModelAssembler.class);
+        var service = new io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService(
+                stored, mock(SecurityInfoManager.class));
+        var security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), any(Integer.class))).thenReturn(true);
+        var persister = new io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationPersister(stored, service);
+        var patientHeaders = mock(io.github.carlos_emr.carlos.demographic.PatientHeaderViewModelAssembler.class);
+        try (PageServletFixture pages = PageServletFixture.with(security, FlowSheetCustomController.class,
+                () -> new FlowSheetCustomController(persister, stored, service, security, patientHeaders, editAssembler,
+                        new io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler(
+                                measurementTypeDao, validationsDao)))) {
+            MockHttpServletRequest request = pages.signedIn("POST", CHANGE);
+            for (var entry : page.expectForm("form[action$=" + CHANGE + "]").formData()) {
+                request.addParameter(entry.key(), entry.value());
+            }
+            request.addPreferredLocale(Locale.ENGLISH);
+            MockHttpServletResponse response = pages.send(request);
+            return response.getForwardedUrl() == null ? StringUtils.substringBefore(response.getRedirectedUrl(), "?")
+                    : response.getForwardedUrl();
         }
-        request.addPreferredLocale(Locale.ENGLISH);
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        ActionContext.of(new HashMap<>()).bind();
-        ServletActionContext.setRequest(request);
-        ServletActionContext.setResponse(new MockHttpServletResponse());
-        return new FlowSheetCustom2Action().update();
     }
 
     private FlowSheetItem storedItem() {

@@ -620,3 +620,32 @@ test('shouldAccountOnlyForNewCompletedCharts_whenTheSelectedChecksExportPatients
     rowCounts[table]--;
   }
 });
+
+test('shouldReportALostLedgerRow_andAHeldPatient_whileAnExportIsExpected', () => {
+  const ledger = ['cds_export_run', 'cds_export_attempt', 'cds_export_event'];
+  const rowCounts = { cds_export_run: 1, cds_export_attempt: 1, cds_export_event: 15, cds_export_held_patient: 0 };
+  const sql = fakeSql({ rowCounts });
+  const rows = sql.rows;
+  const completed = [['old', '15']];
+  sql.rows = query => query.startsWith('SELECT SHA2(') ? completed : rows(query);
+  const since = captureBaseline({ sql, expectedCdsExports: 1 });
+  for (const table of ledger) {
+    rowCounts[table]--;
+    assert.deepEqual(auditResidue({ sql, since }), [{ table, count: 1, kind: ROWS_REMOVED }]);
+    rowCounts[table]++;
+  }
+
+  rowCounts.cds_export_run++;
+  rowCounts.cds_export_attempt++;
+  rowCounts.cds_export_event += 15;
+  completed.push(['new', '15']);
+  assert.deepEqual(auditResidue({ sql, since }), [], 'the finished export is accounted for');
+  rowCounts.cds_export_held_patient++;
+  assert.deepEqual(auditResidue({ sql, since }), [{ table: 'cds_export_held_patient', count: 1, kind: ROWS_ADDED }]);
+  rowCounts.cds_export_held_patient--;
+  for (const table of ledger) {
+    rowCounts[table]--;
+    assert.notDeepEqual(auditResidue({ sql, since }), [], `a row of ${table} was lost while the export added one`);
+    rowCounts[table]++;
+  }
+});

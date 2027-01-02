@@ -48,7 +48,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Import, then an edit through the document edit page, then export. The page
- * ({@code AddEditDocument2Action.editDocument} with {@code EDocUtil.editDocumentSQL}) rewrites a
+ * ({@code AddEditDocumentController.editDocument} with {@code EDocUtil.editDocumentSQL}) rewrites a
  * fixed set of columns; the user's edit supersedes the imported value, a first review becomes
  * one more ReportReviewed, and every superseded imported value travels in the report's edit
  * context. An unedited imported document is not touched.

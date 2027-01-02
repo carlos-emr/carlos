@@ -22,246 +22,78 @@
     Hamilton
     Ontario, Canada
 
-
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
-
 --%>
 <%--
     Rx Indication (drug reason) popup
 
     Purpose:
     Files and archives the indications (ICD9 reasons) of one prescribed medication. Opened from the
-    Reason link of a drug in the Rx profile (ListDrugs.jsp, popupRxReasonWindow) through the
-    carlosrx/RxReason action (RxReason2Action), which renders this page and handles its posts.
-
-    Features:
-    - Patient Dx Registry: the patient's diagnoses; a link puts its ICD9 code in the indication box
-      Save validates, and shows the description beside the box (#5000)
-    - Indication search (dxJSONCodeSearch.jsp) with comments and a primary-indication flag
-    - The drug's current indications, each with an Archive form and reason
-
-    Parameters:
-    - demographicNo: the patient (request parameter or the demoNo attribute after a post)
-    - drugId: the medication whose indications are shown and filed
+    Reason link of a drug in the Rx profile through the carlosrx/RxReason address (DrugReasonController).
+    Its forms are sent to addDrugReason and archiveDrugReason.
 
     @since 2026-08-04
 --%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-
-<%@ page
-        import="java.util.*, io.github.carlos_emr.carlos.commn.dao.DrugReasonDao, io.github.carlos_emr.carlos.commn.model.DrugReason" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils,io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page
-        import="io.github.carlos_emr.carlos.commn.dao.DxresearchDAO, io.github.carlos_emr.carlos.commn.model.Dxresearch, io.github.carlos_emr.carlos.commn.dao.Icd9Dao" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@page import="io.github.carlos_emr.carlos.managers.CodingSystemManager" %>
-<%
-    CodingSystemManager codingSystemManager = SpringUtils.getBean(CodingSystemManager.class);
-%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_rx" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_rx");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-
-            <%-- <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/prototype.js"></script>
-            <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
-            <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script> --%>
-
-        <script type="text/javascript" src="${ oscar_context_path }/library/jquery/jquery-3.7.1.min.js"></script>
-        <script type="text/javascript" src="${ oscar_context_path }/library/jquery/jquery-compat.js"></script>
-        <script type="text/javascript" src="${ oscar_context_path }/library/jquery/jquery-ui-1.14.2.min.js"></script>
-        <script type="text/javascript">var ctx = '${ oscar_context_path }';</script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title>Drug Reason</title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-
-
-        <%
-            SecurityManager sm = new SecurityManager();
-            String demoStr = request.getParameter("demographicNo");
-            String drugIdStr = request.getParameter("drugId");
-            Integer drugId = null;
-            Integer demoNo = null;
-
-            if (drugIdStr != null) {
-                drugId = Integer.parseInt(drugIdStr);
-            }
-
-            if (drugId == null) {
-                drugId = (Integer) request.getAttribute("drugId");
-                drugIdStr = drugId.toString();
-            }
-
-            if (demoStr != null) {
-                demoNo = Integer.parseInt(demoStr);
-            }
-
-            if (demoNo == null) {
-                demoNo = (Integer) request.getAttribute("demoNo");
-                demoStr = demoNo.toString();
-            }
-
-            boolean showQuicklist = false;
-
-/* if(sm.hasWriteAccess("_dx.quicklist", roleName$)) {
-    showQuicklist=true;
-} */
-
-            DxresearchDAO dxResearchDAO = (DxresearchDAO) SpringUtils.getBean(DxresearchDAO.class);
-            List<Dxresearch> dxList = dxResearchDAO.getByDemographicNo(demoNo);
-            Icd9Dao icd9Dao = (Icd9Dao) SpringUtils.getBean(Icd9Dao.class);
-
-            pageContext.setAttribute("showQuicklist", showQuicklist);
-
-        %>
-
-        <style type="text/css">
-            body {
-                margin: 0;
-                padding: 3;
-            }
-
-            .label {
-                width: 33%;
-            }
-
-            table td label {
-                width: 100%;
-                display: table;
-                text-align: right;
-
-            }
-
-            table {
-                width: 100%;
-                border-collapse: collapse;
-                float: left;
-                clear: both;
-
-            }
-
-            table td {
-                padding: 3px;
-            }
-        </style>
-        <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/carlosrx/styles.css">
-        <script type="text/javascript">
-
-            // A Patient Dx Registry link files that diagnosis: Save reads and validates the visible
-            // jsonDxSearch box as the ICD9 code, so the code goes there and the description is shown
-            // beside it. Putting the description in the box made every registry pick fail as an
-            // invalid code (#5000).
-            function assignPatientDxLink(id, name) {
-                $("#codeTxt").val(id);
-                $("#jsonDxSearch").val(id).prop('title', id + ' - ' + name).css('color', 'black');
-                $("#jsonDxSearchDescription").text(name);
-            }
-
-            // Typing a different code makes the shown registry description stale.
-            $(document).on('input', '#jsonDxSearch', function () {
-                $("#codeTxt").val('');
-                $(this).prop('title', '');
-                $("#jsonDxSearchDescription").text('');
-            });
-
-            function toggleArchiveMenu(id) {
-                $('#' + id).toggle();
-            }
-        </script>
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/carlosrx/forms.css">
-</head>
-
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/css/rx/selectReason.css"/>
+        <carlos:stylesheet href="/carlosrx/styles.css"/>
+        <carlos:stylesheet href="/carlosrx/forms.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/rx/selectReason.js" defer="defer"/>
+    </head>
     <body>
-
-    <table role="presentation" id="AutoNumber1">
-
-        <%@ include file="TopLinks.jsp"%><!-- Row One included here-->
+    <table role="presentation" id="AutoNumber1" data-start="rx.selectReason"
+           data-settings="${carlos:forJsonAttribute(page.settings)}">
+        <jsp:include page="/carlosrx/TopLinksFragment"/>
         <tr>
-            <td style="width:25%;vertical-align:top;"> <!-- left column -->
-
+            <td class="rx-reason-left">
                 <fieldset>
                     <legend>Patient Dx Registry</legend>
                     <table role="presentation">
-                        <% for (Dxresearch dx : dxList) {
-                            String idc9Desc = "N/A";
-                            try {
-                                idc9Desc = icd9Dao.getIcd9Code(dx.getDxresearchCode()).get(0).getDescription();
-                            } catch (Exception dxException) {
-                                MiscUtils.getLogger().error("ICD9 Code not found ", dxException);
-                            }
-                        %>
-                        <tr>
-                            <td>
-                                <button type="button" class="rx-link"
-                                   onclick="assignPatientDxLink('<carlos:encode value='<%= dx.getDxresearchCode() %>' context="javaScriptAttribute"/>', '<carlos:encode value='<%= idc9Desc %>' context="javaScriptAttribute"/>')"
-                                   title="<carlos:encode value='<%= dx.getDxresearchCode() %>' context="htmlAttribute"/> - <carlos:encode value='<%= idc9Desc %>' context="htmlAttribute"/>">
-                                    <carlos:encode value='<%= dx.getDxresearchCode() %>' context="html"/>
-                                    - <carlos:encode value='<%= StringUtils.maxLenString(idc9Desc, 10, 6, StringUtils.ELLIPSIS) %>' context="html"/>
-                                </button>
-                            </td>
-                        </tr>
-                        <%}%>
+                        <c:forEach items="${page.dxList}" var="dx">
+                            <tr>
+                                <td>
+                                    <button type="button" class="rx-link"
+                                            data-on-click="rx.assignPatientDx"
+                                            data-code="${carlos:forHtmlAttribute(dx.code)}"
+                                            data-name="${carlos:forHtmlAttribute(dx.description)}"
+                                            title="${carlos:forHtmlAttribute(dx.title)}">
+                                        <carlos:encode value="${dx.code}" context="html"/>
+                                        - <carlos:encode value="${dx.shortDescription}" context="html"/>
+                                    </button>
+                                </td>
+                            </tr>
+                        </c:forEach>
                     </table>
                 </fieldset>
                 <fieldset>
                     <legend>Dx Quick List</legend>
-
-                        <%-- DX QUICK LIST - returns a table
-                            <c:if test="${showQuicklist}">
-                            <tr>
-                                <td>
-                                <jsp:include page="/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxQuickList.jsp" >
-                                    <jsp:param value="false" name="disable"/>
-                                    <jsp:param value="${ param.quickList }" name="quickList" />
-                                    <jsp:param value="${ demographicNo }" name="demographicNo"/>
-                                    <jsp:param value="${ providerNo }" name="providerNo"/>
-                                </jsp:include>
-                                </td>
-                            </tr>
-                            </c:if>--%>
-                        <%-- DX QUICK LIST --%>
                 </fieldset>
+            </td>
 
-            </td> <!--   Side Bar File --->
+            <td class="rx-reason-main">
+                <c:if test="${not empty page.message}">
+                    <span class="rx-reason-message"><carlos:encode value="${page.message}" context="html"/></span>
+                </c:if>
 
-
-            <td style="border-left: 2px solid #A9A9A9;">
-
-                <%if (request.getAttribute("message") != null) { %>
-                <span style="color:red;"><carlos:encode value='<%= String.valueOf(request.getAttribute("message")) %>' context="html"/></span>
-                <%} %>
-
-                <form action="${pageContext.request.contextPath}/carlosrx/RxReason" method="post" id="rxReasonForm">
-
+                <form action="${pageContext.request.contextPath}/carlosrx/addDrugReason" method="post" id="rxReasonForm">
                     <fieldset>
-                        <input type="hidden" name="method" value="addDrugReason"/>
-                        <input type="hidden" name="demographicNo" value="<carlos:encode value='<%= demoStr %>' context="htmlAttribute"/>"/>
-                        <input type="hidden" name="drugId" value="<carlos:encode value='<%= drugIdStr %>' context="htmlAttribute"/>"/>
-
+                        <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(page.demoNo)}"/>
+                        <input type="hidden" name="drugId" value="${carlos:forHtmlAttribute(page.drugId)}"/>
                         <legend>Assign Indication</legend>
-
                         <input type="hidden" name="code" id="codeTxt"/>
                         <jsp:include page="/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxJSONCodeSearch.jsp">
                             <jsp:param value="true" name="enableCodeSystemSelect"/>
@@ -273,34 +105,23 @@
                                 <td class="label"><label for="comments">Additional Comments</label></td>
                                 <td><textarea name="comments" id="comments"></textarea></td>
                             </tr>
-
                             <tr>
                                 <td colspan="2">
-                                    <input type="checkbox" name="primaryReasonFlag" id="primaryReasonFlag"
-                                           value="true"/>
+                                    <input type="checkbox" name="primaryReasonFlag" id="primaryReasonFlag" value="true"/>
                                     <label for="primaryReasonFlag">Primary Indication</label>
                                 </td>
-
                             </tr>
-
                             <tr>
                                 <td colspan="2"><input type="submit" id="saveRxReason" value="Save"/></td>
                             </tr>
-
                         </table>
                     </fieldset>
                 </form>
 
                 <table role="presentation">
                     <tr>
-                        <td style="padding:0px;margin:0px;">
-                            <%
-                                DrugReasonDao drugReasonDao = (DrugReasonDao) SpringUtils.getBean(DrugReasonDao.class);
-
-                                List<DrugReason> drugReasons = drugReasonDao.getReasonsForDrugID(drugId, true);
-                            %>
-
-                            <fieldset style="height:200px; overflow:auto;">
+                        <td class="rx-reason-table-cell">
+                            <fieldset class="rx-reason-current">
                                 <legend>Current Indications</legend>
                                 <table>
                                     <tr>
@@ -313,77 +134,56 @@
                                         <th scope="col"><fmt:message key="SelectReason.table.dateCoded"/></th>
                                         <th scope="col">Archive</th>
                                     </tr>
-
-                                    <%for (DrugReason drugReason : drugReasons) { %>
-                                    <tr>
-                                        <td><carlos:encode value='<%= drugReason.getCodingSystem() %>' context="html"/>
-                                        </td>
-                                        <td><carlos:encode value='<%= drugReason.getCode() %>' context="html"/>
-                                        </td>
-                                        <td>
-                                            <%
-                                                String descr = codingSystemManager.getCodeDescription(drugReason.getCodingSystem(), drugReason.getCode());
-                                                descr = org.apache.commons.lang3.StringUtils.trimToEmpty(descr);
-                                            %>
-                                            <carlos:encode value='<%= descr %>' context="html"/>
-                                        </td>
-                                        <td><%=SafeEncode.forHtmlContent(drugReason.getComments()) %>
-                                        </td>
-                                        <td>
-                                            <%if (drugReason.getPrimaryReasonFlag()) { %>
-                                            True
-                                            <%}%>
-                                        </td>
-                                        <td><carlos:encode value='<%= drugReason.getProviderNo() %>' context="html"/>
-                                        </td>
-                                        <td><%=drugReason.getDateCoded() %>
-                                        </td>
-                                        <td>
-                                            <button type="button" class="rx-link" onclick="toggleArchiveMenu('archive<%=drugReason.getId()%>')">archive</button>
-                                        </td>
-                                    </tr>
-                                    <tr id="archive<%=drugReason.getId()%>" style="display:none;">
-                                        <td colspan="7">
-                                            <div>
-
-                                                <form action="${pageContext.request.contextPath}/carlosrx/RxReason" method="post">
-                                                    <fieldset>
-                                                        <legend>Archive Coding
-                                                            System: <carlos:encode value='<%= drugReason.getCodingSystem() %>' context="html"/>
-                                                            Code: <carlos:encode value='<%= drugReason.getCode() %>' context="html"/>
-                                                        </legend>
-                                                        <input type="hidden" name="method" value="archiveReason"/>
-                                                        <input type="hidden" name="reasonId"
-                                                               value="<%=drugReason.getId()%>"/>
-                                                        <label>Reason: <input type="text" name="archiveReason"/></label>
-                                                        <input type="submit" value="Archive"/>
-                                                    </fieldset>
-                                                </form>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                    <%}%>
-
+                                    <c:forEach items="${page.reasons}" var="drugReason">
+                                        <tr>
+                                            <td><carlos:encode value="${drugReason.codingSystem}" context="html"/></td>
+                                            <td><carlos:encode value="${drugReason.code}" context="html"/></td>
+                                            <td><carlos:encode value="${drugReason.description}" context="html"/></td>
+                                            <td><carlos:encode value="${drugReason.comments}" context="html"/></td>
+                                            <td><c:if test="${drugReason.primaryReason}">True</c:if></td>
+                                            <td><carlos:encode value="${drugReason.providerNo}" context="html"/></td>
+                                            <td><carlos:encode value="${drugReason.dateCoded}" context="html"/></td>
+                                            <td>
+                                                <button type="button" class="rx-link"
+                                                        data-on-click="rx.toggleArchiveMenu"
+                                                        data-target-id="${carlos:forHtmlAttribute(drugReason.archiveRowId)}">archive</button>
+                                            </td>
+                                        </tr>
+                                        <tr id="${carlos:forHtmlAttribute(drugReason.archiveRowId)}" class="rx-hidden">
+                                            <td colspan="7">
+                                                <div>
+                                                    <form action="${pageContext.request.contextPath}/carlosrx/archiveDrugReason" method="post">
+                                                        <fieldset>
+                                                            <legend>Archive Coding
+                                                                System: <carlos:encode value="${drugReason.codingSystem}" context="html"/>
+                                                                Code: <carlos:encode value="${drugReason.code}" context="html"/>
+                                                            </legend>
+                                                            <input type="hidden" name="reasonId" value="${carlos:forHtmlAttribute(drugReason.id)}"/>
+                                                            <label>Reason: <input type="text" name="archiveReason"/></label>
+                                                            <input type="submit" value="Archive"/>
+                                                        </fieldset>
+                                                    </form>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </c:forEach>
                                 </table>
                             </fieldset>
-
                         </td>
                     </tr>
                 </table>
             </td>
         </tr>
         <tr>
-            <td style="height: 0%; border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
-            <td style="height: 0%; border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
+            <td class="rx-reason-divider"></td>
+            <td class="rx-reason-divider"></td>
         </tr>
         <tr>
-            <td colspan="2" style="width: 100%; height: 0%">&nbsp;</td>
+            <td colspan="2" class="rx-reason-spacer">&nbsp;</td>
         </tr>
         <tr>
-            <td style="width: 100%; height: 0%; background-color: #DCDCDC; padding: 5px" colspan="2"></td>
+            <td class="rx-reason-footer" colspan="2"></td>
         </tr>
     </table>
-
     </body>
-
 </html>

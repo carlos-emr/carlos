@@ -23,70 +23,36 @@
 <%--
   Purpose: Supports billingDigSearch in the Ontario billing workflow.
   Expected request model data includes: digSearchModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<!DOCTYPE html>
 <%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%
-    // ViewBillingDiagSearch2Action enforces _billing r and assembles the
-    // view model with the DiagnosticCodeDao lookups + name2 JS-path
-    // parsing the JSP body used to perform inline. Defensive fallback:
-    // empty stub if forwarded here without the canonical action.
-    %>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="billing.billingDigSearch.title"/></title>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-        <script>
-            function CodeAttach(File2) {
-                // The parent callback exists before this document's single-result auto-selection runs.
-                if (self.parent !== self && typeof self.parent.selectDefaultDiagnosticCode === 'function') {
-                    self.parent.selectDefaultDiagnosticCode(File2);
-                    return;
-                }
-                if (!self.opener || self.opener.closed) {
-                    alert("Unable to transfer diagnostic code: the calling window is unavailable.");
-                    return;
-                }
-                if (typeof self.opener.callChangeCodeDesc === 'function') self.opener.callChangeCodeDesc();
-
-                <c:choose>
-                    <c:when test="${digSearchModel.hasTargetElement}">
-                self.opener.document.forms[${digSearchModel.targetFormIdx}].elements["<carlos:encode value='${digSearchModel.targetElement}' context='javaScriptBlock'/>"].value = File2.substring(0, 3);
-                    </c:when>
-                    <c:when test="${digSearchModel.name2ParseError}">
-                alert("Error: Unable to transfer diagnostic code to the billing form. Please close this window and try again.");
-                return;
-                    </c:when>
-                    <c:otherwise>
-                self.opener.document.forms[1].xml_diagnostic_detail.value = File2;
-                    </c:otherwise>
-                </c:choose>
-                setTimeout("self.close();", 100);
-            }
-
-            function setfocus() {
-                this.focus();
-                document.forms[0].codedesc.focus();
-                document.forms[0].codedesc.select();
-            }
-        </script>
-
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/billing/CA/ON/billingDigSearch.js" defer="defer"/>
     </head>
 
-    <body onLoad="setfocus()">
-    <c:if test="${digSearchModel.name2ParseError}">
-    <script>alert("Warning: The diagnostic code field reference could not be parsed. Selecting a code may not work correctly. Please close this window and try again from the billing form.");</script>
-    </c:if>
+    <body>
+    <div id="billingDigSearchConfig" hidden
+         data-start="billing.digSearch"
+         data-has-target="${digSearchModel.hasTargetElement ? 'true' : 'false'}"
+         data-target-form-idx="${carlos:forHtmlAttribute(digSearchModel.targetFormIdx)}"
+         data-target-element="${carlos:forHtmlAttribute(digSearchModel.targetElement)}"
+         data-name2-parse-error="${digSearchModel.name2ParseError ? 'true' : 'false'}"
+         data-auto-select="${digSearchModel.autoSelect ? 'true' : 'false'}"
+         data-auto-select-code="${carlos:forHtmlAttribute(digSearchModel.autoSelectCode)}"
+         data-auto-select-desc="${carlos:forHtmlAttribute(digSearchModel.autoSelectDesc)}"></div>
     <table style="width:100%">
         <tr>
             <th style="text-align:center; background-color:silver;"><fmt:message key="billing.billingDigSearch.msgDiagnostic"/><fmt:message key="billing.billingDigSearch.msgMaxSelections"/></th>
@@ -100,8 +66,8 @@
                value="<carlos:encode value='${digSearchModel.name2}' context='htmlAttribute'/>"/>
         </c:if>
         <p><b><fmt:message key="billing.billingDigSearch.msgRefine"/></b><br>
-            <fmt:message key="billing.billingDigSearch.msgCodeRange"/>: <select
-                    name="coderange">
+            <label for="coderange"><fmt:message key="billing.billingDigSearch.msgCodeRange"/></label>: <select
+                    id="coderange" name="coderange">
                 <option value="0" selected>000-099</option>
                 <option value="1">100-199</option>
                 <option value="2">200-299</option>
@@ -113,8 +79,8 @@
                 <option value="8">800-899</option>
                 <option value="9">900-999</option>
             </select> <fmt:message key="billing.billingDigSearch.msgOR"/> <br/>
-            <fmt:message key="billing.billingDigSearch.msgDescription"/>: <input
-                    type="text" name="codedesc" value=""> <input type="submit" class="btn btn-secondary"
+            <label for="codedesc"><fmt:message key="billing.billingDigSearch.msgDescription"/></label>: <input
+                    type="text" id="codedesc" name="codedesc" value=""> <input type="submit" class="btn btn-secondary"
                                                                  name="search1"
                                                                  value="<fmt:message key="billing.billingDigSearch.btnSearch"/>"/>
         </p>
@@ -122,9 +88,7 @@
                value="<fmt:message key="billing.billingDigSearch.btnSearch"/>"/>
     </form>
 
-    <form name="diagcode" id="diagcode" method="post"
-          action="${pageContext.request.contextPath}/billing/CA/ON/BillingDigUpdate">
-        <table style="width:800px; margin:auto" class="table-striped table-sm">
+        <table id="diagcode" style="width:800px; margin:auto" class="table-striped table-sm">
             <thead>
             <tr>
                 <th style="width:12%"><b><fmt:message key="billing.billingDigSearch.formCode"/></b></th>
@@ -135,17 +99,15 @@
             <c:forEach var="__row" items="${digSearchModel.rows}">
             <tr>
                 <td style="width:12%"><a
-                        href="javascript:CodeAttach('<carlos:encode value='${__row.code}' context='javaScriptAttribute'/>|<carlos:encode value='${__row.description}' context='javaScriptAttribute'/>')"><carlos:encode value="${__row.code}" context="html"/>
+                        href="#" data-on-click="billing.digSearch.attach"
+                        data-code="${carlos:forHtmlAttribute(__row.code)}"
+                        data-description="${carlos:forHtmlAttribute(__row.description)}"><carlos:encode value="${__row.code}" context="html"/>
                 </a></td>
-                <%-- Prefixed name: a control named with a bare numeric dx code made
-                     CSRFGuard's form.elements[...] lookup resolve it as an index and
-                     throw, so the update form never received its token (#4130).
-                     BillingDiagUpdate2Action reads desc_<code>. --%>
-                <td style="width:88%"><input type="text" class="form-control" style="margin-bottom: 0px;"
-                                             name="desc_<carlos:encode value='${__row.code}' context='htmlAttribute'/>"
-                                             value="<carlos:encode value='${__row.description}' context='htmlAttribute'/>">&nbsp;<input type="submit" class="btn btn-secondary"
-                                                                                 name="update"
-                                                                                 value="<fmt:message key="billing.billingDigSearch.btnUpdate"/> <carlos:encode value='${__row.code}' context='htmlAttribute'/>">
+                <td style="width:88%"><form method="post" action="${pageContext.request.contextPath}/billing/CA/ON/BillingDigUpdate"><input
+                        type="hidden" name="code" value="<carlos:encode value='${__row.code}' context='htmlAttribute'/>"><input
+                        type="text" class="form-control" style="margin-bottom: 0px;" name="description" aria-label="<carlos:encode value='${__row.code}' context='htmlAttribute'/>"
+                        value="<carlos:encode value='${__row.description}' context='htmlAttribute'/>">&nbsp;<input type="submit" class="btn btn-secondary"
+                        value="<fmt:message key="billing.billingDigSearch.btnUpdate"/> <carlos:encode value='${__row.code}' context='htmlAttribute'/>"></form>
                 </td>
             </tr>
             </c:forEach>
@@ -156,16 +118,8 @@
             </tr>
             </c:if>
 
-            <c:if test="${digSearchModel.autoSelect}">
-            <script LANGUAGE="JavaScript">
-                <!--
-                CodeAttach('<carlos:encode value="${digSearchModel.autoSelectCode}" context="javaScript"/>|<carlos:encode value="${digSearchModel.autoSelectDesc}" context="javaScript"/>');
-                -->
-            </script>
-            </c:if>
             </tbody>
         </table>
-    </form>
     <p>&nbsp;</p>
     </body>
 </html>

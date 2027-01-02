@@ -28,53 +28,41 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-%>
-<%@ page import="java.util.*" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="encounter.Measurements.msgAddMeasurementType"/></title>
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-
-        <script type="text/javascript">
-            function set(target) {
-                document.forms[0].forward.value = target;
-            };
-        </script>
-
+        <carlos:stylesheet href="/css/encounterStyles.css"/>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/encounter/measurements/carlosMeasurementTypes.js" defer="defer"/>
     </head>
 
-    <body class="BodyStyle" vlink="#0000FF">
-    <!--  -->
-    <% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><%= error %></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
-    <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/AddMeasurementType" method="post" onsubmit="return validateForm()">
-        <table class="MainTable" id="scrollNumber1" name="encounterTable">
+    <body class="BodyStyle">
+    <c:if test="${not empty actionErrors}">
+        <div class="action-errors">
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+        </div>
+    </c:if>
+    <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/AddMeasurementType"
+          method="post"
+          data-on-submit="measurements.type.validate"
+          data-msg-type="Please enter a type"
+          data-msg-desc="Please enter a type description"
+          data-msg-display="Please enter a display name">
+        <table class="MainTable" id="scrollNumber1" role="presentation">
             <tr class="MainTableTopRow">
                 <td class="MainTableTopRowLeftColumn"><fmt:message key="encounter.Measurements.msgMeasurements"/></td>
                 <td class="MainTableTopRowRightColumn">
-                    <table class="TopStatusBar">
+                    <table class="TopStatusBar" role="presentation">
                         <tr>
                             <td><fmt:message key="encounter.Measurements.msgAddMeasurementType"/></td>
                         </tr>
@@ -84,104 +72,70 @@
             <tr>
                 <td class="MainTableLeftColumn"></td>
                 <td class="MainTableRightColumn">
-                    <table border=0 cellspacing=4 width=400>
+                    <table role="presentation" style="border-spacing:4px; width:400px;">
                         <tr>
                             <td>
-                                <table>
-                                    <tr>
-                                        <td>
+                                <table role="presentation">
                                     <tr>
                                         <td colspan="2">
-                                            <c:if test="${not empty messages}">
-                                                <c:forEach var="msg" items="${messages}">
-                                                    ${carlos:forHtml(msg)}
-                                                    <br>
-                                                </c:forEach>
-                                            </c:if>
+                                            <carlos:messages value="${actionMessages}" cssClass="actionMessage"/>
                                         </td>
                                     </tr>
                                     <tr>
-                                        <th align="left" class="td.tite" width="5"><fmt:message key="encounter.oscarMeasurements.Measurements.headingType"/>
-
-                                        </th>
-                                        <td><input type="text" name="type" id="type" /></td>
+                                        <th align="left" class="td.tite" style="width:5px;"><label for="type"><fmt:message key="encounter.oscarMeasurements.Measurements.headingType"/></label></th>
+                                        <td><input type="text" name="type" id="type"/></td>
                                     </tr>
                                     <tr>
-                                        <th align="left" class="td.tite"><fmt:message key="encounter.oscarMeasurements.Measurements.headingTypeDesc"/>
-                                        </th>
-                                        <td><input type="text" name="typeDesc" id="typeDesc" /></td>
+                                        <th align="left" class="td.tite"><label for="typeDesc"><fmt:message key="encounter.oscarMeasurements.Measurements.headingTypeDesc"/></label></th>
+                                        <td><input type="text" name="typeDesc" id="typeDesc"/></td>
                                     </tr>
                                     <tr>
-                                        <th align="left" class="td.tite" width="50"><fmt:message key="encounter.oscarMeasurements.Measurements.headingDisplayName"/>
-                                        </th>
-                                        <td><input type="text" name="typeDisplayName" id="typeDisplayName" /></td>
+                                        <th align="left" class="td.tite" style="width:50px;"><label for="typeDisplayName"><fmt:message key="encounter.oscarMeasurements.Measurements.headingDisplayName"/></label></th>
+                                        <td><input type="text" name="typeDisplayName" id="typeDisplayName"/></td>
                                     </tr>
                                     <tr>
-                                        <th align="left" class="td.tite"><fmt:message key="encounter.oscarMeasurements.Measurements.headingMeasuringInstrc"/>
-                                        </th>
-                                        <td><input type="text" name="measuringInstrc" id="measuringInstrc" /></td>
+                                        <th align="left" class="td.tite"><label for="measuringInstrc"><fmt:message key="encounter.oscarMeasurements.Measurements.headingMeasuringInstrc"/></label></th>
+                                        <td><input type="text" name="measuringInstrc" id="measuringInstrc"/></td>
                                     </tr>
                                     <tr>
-                                        <th align="left" class="td.tite"><fmt:message key="encounter.oscarMeasurements.Measurements.headingValidation"/>
-                                        </th>
+                                        <th align="left" class="td.tite"><label for="validation"><fmt:message key="encounter.oscarMeasurements.Measurements.headingValidation"/></label></th>
                                         <td><select name="validation" id="validation">
-                                            <c:forEach var="validation" items="${validations}">
-                                                <option value="${validation.id}">
-                                                        ${validation.name}
+                                            <c:forEach var="validation" items="${page.rules}">
+                                                <option value="${carlos:forHtmlAttribute(validation.id)}">
+                                                    <carlos:encode value="${validation.name}"/>
                                                 </option>
-                                            </c:forEach>\
+                                            </c:forEach>
                                         </select></td>
                                     </tr>
                                     <tr>
                                         <td>
-                                            <table>
+                                            <table role="presentation">
                                                 <tr>
                                                     <td><input type="button" name="Button"
-                                                               value="<fmt:message key="global.btnClose"/>"
-                                                               onClick="window.close()"></td>
+                                                               value="<fmt:message key='global.btnClose'/>"
+                                                               data-on-click="close-window"></td>
                                                     <td><input type="submit" name="submit"
-                                                               value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.addBtn"/>"/>
+                                                               value="<fmt:message key='encounter.oscarMeasurements.MeasurementsAction.addBtn'/>"/>
                                                     </td>
                                                 </tr>
                                             </table>
                                         </td>
                                     </tr>
-                                    <input type="hidden" name="msgBetween"
-                                           value="<fmt:message key="encounter.oscarMeasurements.AddMeasurementType.duplicateType"/>"/>
-                                    <input type="hidden" name="msgBetween"
-                                           value="<fmt:message key="encounter.oscarMeasurements.AddMeasurementType.successful"/>"/>
+                                </table>
+                                <input type="hidden" name="msgBetween"
+                                       value="<fmt:message key='encounter.oscarMeasurements.AddMeasurementType.duplicateType'/>"/>
+                                <input type="hidden" name="msgBetween"
+                                       value="<fmt:message key='encounter.oscarMeasurements.AddMeasurementType.successful'/>"/>
                             </td>
                         </tr>
                     </table>
                 </td>
             </tr>
-        </table>
-        </td>
-        </tr>
-        <tr>
-            <td class="MainTableBottomRowLeftColumn"></td>
-            <td class="MainTableBottomRowRightColumn"></td>
-        </tr>
+            <tr>
+                <td class="MainTableBottomRowLeftColumn"></td>
+                <td class="MainTableBottomRowRightColumn"></td>
+            </tr>
         </table>
     </form>
-
-    <script type="text/javascript">
-        function validateForm() {
-            var a = document.forms[0]["type"].value;
-            var b = document.forms[0]["typeDesc"].value;
-            var c = document.forms[0]["typeDisplayName"].value;
-
-            if (a == null || a == "") {
-                alert("Please enter a type");
-                return false;
-            } else if (b == null || b == "") {
-                alert("Please enter a type description");
-                return false;
-            } else if (c == null || c == "") {
-                alert("Please enter a display name");
-                return false;
-            }
-        }
-    </script>
     </body>
 </html>

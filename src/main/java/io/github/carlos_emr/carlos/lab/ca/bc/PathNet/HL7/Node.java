@@ -29,7 +29,6 @@
 
 package io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7;
 
-import java.sql.SQLException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -49,9 +48,6 @@ public abstract class Node {
     protected Hashtable<String, String> data;
 
     protected abstract String[] getProperties();
-
-    public abstract int ToDatabase(int parent)
-            throws SQLException;
 
     public abstract Node Parse(String line);
 

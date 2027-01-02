@@ -22,7 +22,7 @@ tools: ["*"]
 **Regulatory**: HIPAA/PIPEDA compliance REQUIRED - PHI protection is CRITICAL
 
 **Tech Stack** (April 2026):
-- Java 25, Spring 7.0.6, Struts 7.1.1, Hibernate 7.2.7, Maven 3
+- Java 25, Spring 7.0.11 (web pages: Spring MVC), Hibernate 7.2.7, Maven 3
 - Tomcat 11.0, MariaDB/MySQL, Spring Security 7.0.4
 - JUnit 5, AssertJ, H2 in-memory database for testing
 
@@ -57,6 +57,15 @@ src/test/                              -- All tests (JUnit 5)
 | `CarlosTestBase` | Integration | H2 (real DB) | `src/test/` | Testing DAOs, Spring context, database queries |
 | `CarlosUnitTestBase` | Unit | None (mocked) | `src/test/` | Testing Managers, business logic, no DB needed |
 | Domain-specific bases (e.g., `DemographicUnitTestBase`) | Unit | None | `src/test/` | Tests with pre-built test data builders |
+
+### Tests of Page Controllers
+
+A handler is an ordinary method: create the controller with mocks, call the handler, and compare the page name it returns. Such a call does not go through the declared right, the HTTP method or the form values. For those use the helpers in `src/test/java/io/github/carlos_emr/carlos/app/mvc/`:
+
+- `DeclaredRights` -- asks for the right of a handler as the page servlet does
+- `PageServletFixture` -- the real page servlet without a container: address, HTTP method, right, form object, files
+
+Cover the page for a user with the right, the refusal without it, values that are missing or unreadable, the wrong HTTP method for a write, and that nothing was saved in the refused cases. Examples: `docs/web-pages.md`, "Testing a page".
 
 ### Integration Tests (CarlosTestBase)
 - Handles SpringUtils anti-pattern via reflection

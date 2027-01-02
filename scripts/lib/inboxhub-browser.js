@@ -5,10 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const web = path.resolve(__dirname, '../../src/main/webapp');
-const list = fs.readFileSync(path.join(web, 'WEB-INF/jsp/web/inboxhub/InboxhubListMode.jsp'), 'utf8');
-const listScript = list.match(/<script>([\s\S]*?)<\/script>/)[1]
-    .replace(/<carlos:encode[^>]*\/>/g, '/carlos')
-    .replace(/\$\{carlos:forJavaScript\([^)]+\)\}/g, 'Test label');
+const listScript = fs.readFileSync(path.join(web, 'js/inboxhub/inboxhubListMode.js'), 'utf8');
 
 async function loadInboxhubAssets(page) {
     for (const asset of [

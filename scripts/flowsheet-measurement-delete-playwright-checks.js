@@ -27,10 +27,11 @@
  */
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
+const { isLeavingBeacon } = require('./lib/chart-note-addresses');
 
 const TEMPLATE = 'diab2';
 const MEASUREMENT = 'NRTF';
-const DELETE_ROUTE = '/encounter/oscarMeasurements/DeleteData2';
+const DELETE_ROUTE = '/encounter/oscarMeasurements/DeleteData';
 
 async function openFlowsheet(session, chart) {
   const link = chart.locator(`a[onclick*="ViewTemplateFlowSheet"][onclick*="template=${TEMPLATE}'"]`).first();
@@ -38,9 +39,9 @@ async function openFlowsheet(session, chart) {
   return session.popup(chart, link, 'diabetes-flowsheet');
 }
 
-/** The flowsheet's cell for one saved reading; its onclick carries &id=<measurement id>. */
+/** The flowsheet's cell for one saved reading; its data-popup-url carries &id=<measurement id>. */
 function readingCell(flowsheet, id) {
-  return flowsheet.locator(`.preventionProcedure[onclick*="measurement=${MEASUREMENT}"][onclick*="&id=${id}&"]`);
+  return flowsheet.locator(`.preventionProcedure[data-popup-url*="measurement=${MEASUREMENT}"][data-popup-url*="&id=${id}&"]`);
 }
 
 // close.jsp refreshes the chart behind the flowsheet (the flowsheet's refreshEncounter) as well as the
@@ -50,7 +51,7 @@ function readingCell(flowsheet, id) {
 function consumeUnloadBeacon(recorder, since) {
   const added = recorder.requestFailures.splice(since);
   recorder.requestFailures.push(...added.filter((entry) => !(entry.resourceType === 'ping'
-    && entry.errorText === 'net::ERR_ABORTED' && new URL(entry.url).pathname.endsWith('/CaseManagementEntry'))));
+    && entry.errorText === 'net::ERR_ABORTED' && isLeavingBeacon(entry.url))));
 }
 
 function insertReading(sql, { patient, provider }) {

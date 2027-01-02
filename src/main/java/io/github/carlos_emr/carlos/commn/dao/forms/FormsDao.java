@@ -123,7 +123,7 @@ public class FormsDao {
     }
 
     /** Keep the legacy requisition contract stable across Hibernate versions.
-     * Hibernate 7 discovers SQL DATE as LocalDate; LinkReq expects java.util.Date
+     * Hibernate 7 discovers SQL DATE as LocalDate; RequisitionLinkService expects java.util.Date
      * both when listing requisitions and when saving the selected link.
      */
     private Query requisitionRowsQuery(Query query) {

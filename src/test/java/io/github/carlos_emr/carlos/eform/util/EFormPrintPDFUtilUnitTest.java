@@ -15,7 +15,8 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
-import io.github.carlos_emr.carlos.form.Growth0To36FormService;
+import io.github.carlos_emr.carlos.form.model.FormGrowth0To36;
+import io.github.carlos_emr.carlos.form.model.Growth0To36Measurement;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -50,14 +51,12 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
 
     private MeasurementDao measurementDao;
     private FormGrowth0To36Dao growthDao;
-    private Growth0To36FormService growthService;
     private DemographicManager demographicManager;
     private LoggedInInfo actor;
 
     @BeforeEach
     void setUp() {
         growthDao = createAndRegisterMock(FormGrowth0To36Dao.class);
-        growthService = createAndRegisterMock(Growth0To36FormService.class);
         demographicManager = createAndRegisterMock(DemographicManager.class);
         measurementDao = createAndRegisterMock(MeasurementDao.class);
         // The FrmRecord base constructor fetches it; the Growth 0-36 router never uses it.
@@ -76,20 +75,21 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
         // The shortcut selects the February form that was edited in June.
         when(growthDao.findLatestEdited(PATIENT)).thenReturn(
                 new FormGrowth0To36Dao.Version(3, PATIENT, date(2026, Calendar.FEBRUARY, 1), date(2026, Calendar.JUNE, 1)));
-        Properties saved = new Properties();
-        saved.setProperty("date_1", "2026/06/01");
-        saved.setProperty("weight_1", "7.2");
-        saved.setProperty("length_1", "66.0");
-        saved.setProperty("headCirc_1", "43.1");
-        saved.setProperty("comments", "not plotted");
-        when(growthService.load(actor, PATIENT, 3)).thenReturn(saved);
+        FormGrowth0To36 saved = new FormGrowth0To36();
+        Growth0To36Measurement first = new Growth0To36Measurement();
+        first.setDate(date(2026, Calendar.JUNE, 1));
+        first.setWeight("7.2");
+        first.setLength("66.0");
+        first.setHeadCirc("43.1");
+        first.setComment("not plotted");
+        saved.setMeasurement(1, first);
+        when(growthDao.findForPatient(PATIENT, 3)).thenReturn(saved);
 
-        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, graphRequest());
+        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, graphRequest(), demographicManager, measurementDao, growthDao);
 
         verify(growthDao).findLatestEdited(PATIENT);
+        verify(growthDao).findForPatient(PATIENT, 3);
         verifyNoMoreInteractions(growthDao);
-        verify(growthService).load(actor, PATIENT, 3);
-        verifyNoMoreInteractions(growthService);
         assertThat(graph.getProperty("date_1")).isEqualTo("2026-06-01");
         assertThat(graph.getProperty("weight_1")).isEqualTo("7.2");
         assertThat(graph.getProperty("length_1")).isEqualTo("66.0");
@@ -100,10 +100,10 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should not load a Growth 0-36 record when the patient has none")
     void shouldSkipGrowthRecord_whenPatientHasNoSavedGrowthForm() {
-        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, graphRequest());
+        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, graphRequest(), demographicManager, measurementDao, growthDao);
 
         verify(growthDao).findLatestEdited(PATIENT);
-        verifyNoInteractions(growthService);
+        verifyNoMoreInteractions(growthDao);
         assertThat(graph.getProperty("__startDate")).isEqualTo("2028-01-01");
         assertThat(graph.stringPropertyNames()).noneMatch(name -> name.startsWith("weight_"));
     }
@@ -119,7 +119,7 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
                 request.setProperty("__graphType", graphType);
             }
 
-            assertThatThrownBy(() -> EFormPrintPDFUtil.getFrmRourkeGraph(actor, request))
+            assertThatThrownBy(() -> EFormPrintPDFUtil.getFrmRourkeGraph(actor, request, demographicManager, measurementDao, growthDao))
                     .as("graph type %s", graphType)
                     .isInstanceOfSatisfying(GrowthGraphUnavailableException.class, refusal -> {
                         assertThat(refusal.getStatus()).isEqualTo(400);
@@ -139,7 +139,7 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
         request.setProperty("__template", "GrowthChartRourke2009Girlspg2");
         request.setProperty("headcirc_2m", "39.5");
 
-        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, request);
+        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, request, demographicManager, measurementDao, growthDao);
 
         assertThat(graph.getProperty("headcirc_2m")).isEqualTo("39.5");
         assertThat(graph.getProperty("c_Age")).matches("-?\\d+");
@@ -150,7 +150,7 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
     void shouldRefuseGraph_whenPatientIsNotOnFile() {
         when(demographicManager.getDemographic(actor, Integer.valueOf(PATIENT))).thenReturn(null);
 
-        assertThatThrownBy(() -> EFormPrintPDFUtil.getFrmRourkeGraph(actor, graphRequest()))
+        assertThatThrownBy(() -> EFormPrintPDFUtil.getFrmRourkeGraph(actor, graphRequest(), demographicManager, measurementDao, growthDao))
                 .isInstanceOfSatisfying(GrowthGraphUnavailableException.class, refusal -> {
                     assertThat(refusal.getStatus()).isEqualTo(404);
                     assertThat(refusal.getMessageKey()).isEqualTo("eform.growthChart.noPatient");
@@ -177,7 +177,7 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
         for (Demographic patient : List.of(noBirthDate, blankBirthDate, unreadableBirthDate)) {
             when(demographicManager.getDemographic(actor, Integer.valueOf(PATIENT))).thenReturn(patient);
 
-            assertThatThrownBy(() -> EFormPrintPDFUtil.getFrmRourkeGraph(actor, graphRequest()))
+            assertThatThrownBy(() -> EFormPrintPDFUtil.getFrmRourkeGraph(actor, graphRequest(), demographicManager, measurementDao, growthDao))
                     .isInstanceOfSatisfying(GrowthGraphUnavailableException.class, refusal -> {
                         assertThat(refusal.getStatus()).isEqualTo(409);
                         assertThat(refusal.getMessageKey()).isEqualTo("eform.growthChart.noBirthDate");
@@ -190,7 +190,7 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should ask for a date of birth when the record holds the no-date placeholders or a date that does not exist")
     void shouldRefuseGraph_whenBirthDateIsAPlaceholderOrNoRealDate() {
-        // DemographicEdit2Action stores 0000-00-00 for a record saved without a date of birth; the
+        // DemographicEditController stores 0000-00-00 for a record saved without a date of birth; the
         // calendar would roll it into a date in the year before year 1 rather than refuse it.
         List<String[]> birthDates = List.of(
                 new String[] {"0000", "00", "00"},
@@ -207,7 +207,7 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
             patient.setDateOfBirth(parts[2]);
             when(demographicManager.getDemographic(actor, Integer.valueOf(PATIENT))).thenReturn(patient);
 
-            assertThatThrownBy(() -> EFormPrintPDFUtil.getFrmRourkeGraph(actor, graphRequest()))
+            assertThatThrownBy(() -> EFormPrintPDFUtil.getFrmRourkeGraph(actor, graphRequest(), demographicManager, measurementDao, growthDao))
                     .as("birth date %s-%s-%s", (Object[]) parts)
                     .isInstanceOfSatisfying(GrowthGraphUnavailableException.class, refusal -> {
                         assertThat(refusal.getStatus()).isEqualTo(409);
@@ -226,7 +226,7 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
         Properties request = graphRequest();
         request.setProperty("__template", "GrowthChartRourke2009undefineds0_24m");
 
-        assertThatThrownBy(() -> EFormPrintPDFUtil.getFrmRourkeGraph(actor, request))
+        assertThatThrownBy(() -> EFormPrintPDFUtil.getFrmRourkeGraph(actor, request, demographicManager, measurementDao, growthDao))
                 .isInstanceOfSatisfying(GrowthGraphUnavailableException.class, refusal -> {
                     assertThat(refusal.getStatus()).isEqualTo(409);
                     assertThat(refusal.getMessageKey()).isEqualTo("eform.growthChart.noChartForSex");
@@ -253,7 +253,7 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
         when(measurementDao.findByType(PATIENT, "Wt")).thenReturn(List.of(
                 measurement(2027, "10"), measurement(2029, "14"), measurement(2046, "75")));
 
-        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, request);
+        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, request, demographicManager, measurementDao, growthDao);
 
         assertThat(graph).containsEntry("yVal_0_1_0", "86").containsEntry("yVal_1_1_0", "96")
                 .containsEntry("yVal_2_1_0", "175").containsEntry("yVal_3_0_0", "14")
@@ -272,12 +272,12 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
                 measurement(2028, "86"), measurement(2029, "96"), measurement(2046, "180")));
         when(measurementDao.findByType(PATIENT, "Wt")).thenReturn(List.of(measurement(2027, "10"), weight));
 
-        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, request);
+        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, request, demographicManager, measurementDao, growthDao);
 
         assertThat(graph).containsEntry("yVal_0_1_0", "86").containsEntry("yVal_1_1_1", "96")
                 .containsEntry("yVal_2_0_0", "10").containsEntry("yVal_3_0_1", "14").doesNotContainValue("180");
         request.setProperty("__graphType", "HEAD_CIRC");
-        assertThat(EFormPrintPDFUtil.getFrmRourkeGraph(actor, request))
+        assertThat(EFormPrintPDFUtil.getFrmRourkeGraph(actor, request, demographicManager, measurementDao, growthDao))
                 .containsEntry("xVal_1_1_1", "96").containsEntry("yVal_1_1_1", "14");
     }
 

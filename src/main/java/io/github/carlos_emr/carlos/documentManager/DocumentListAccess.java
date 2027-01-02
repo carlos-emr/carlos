@@ -9,6 +9,7 @@ import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
 import io.github.carlos_emr.carlos.documentManager.annotation.DocumentPatientLink;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -90,7 +91,7 @@ public final class DocumentListAccess {
                 try {
                     var patients = DocumentPatientLink.requireAccess(info, document, access,
                             links.getOrDefault(id, List.of()), routes.getOrDefault(id, List.of()),
-                            queues.getOrDefault(id, List.of()));
+                            queues.getOrDefault(id, List.of()), () -> SpringUtils.getBean(ProgramManager2.class));
                     if (patients.stream().allMatch(patient -> canReadPatient.computeIfAbsent(patient,
                             number -> access.hasPrivilegeOrThrow("_edoc", "r", number.toString())))) {
                         visible.add(document);

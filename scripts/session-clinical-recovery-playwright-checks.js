@@ -18,6 +18,7 @@ const {newOwnedMarker,createOwnedPatient,removeOwnedPatient,eformRows}=require('
 const {reserveInstanceIds}=require('./eform-deployed-page-exclusion-playwright-checks');
 const {multipartFields}=require('./lib/get-reject-probe');
 const {readPatientState}=require('./echart-two-patient-isolation-playwright-checks');
+const { isNotePost, noteOperation } = require('./lib/chart-note-addresses');
 const NOTE='#caseManagementEntryForm textarea[name="caseNote_note"]',STATUS='[id="autosaveTime"][data-autosave-state]',q=h.sqlString;
 // Since #7232 the eForm toolbar carries prose (a spaced value) in "carlos-eform-prose" and leaves
 // "carlos-eform-prose:<nonce>:<n>" in the author-named field. Resolve only this submission's reference.
@@ -164,7 +165,7 @@ async function workflow(s){
         const request=response.request(),url=new URL(request.url());
         if(request.method()==='POST'&&url.pathname.includes('CaseManagementEntry')){
           const data=new URLSearchParams(request.postData()||'');
-          console.log('  EVIDENCE native note response '+JSON.stringify({method:data.get('method'),status:response.status(),durableDraftLiteral:data.get('note')?.includes(draft)||false}));
+          console.log('  EVIDENCE native note response '+JSON.stringify({operation:noteOperation(url.href),status:response.status(),durableDraftLiteral:data.get('note')?.includes(draft)||false}));
         }
       });
       chart=await openChart(original.context,original.master,s.recorder,20000);await waitForNavbars(chart,20000);
@@ -181,8 +182,7 @@ async function workflow(s){
       chart=await openChart(original.context,original.master,s.recorder,20000);await waitForNavbars(chart,20000);
       await chart.waitForLoadState('networkidle');
       await chart.waitForFunction(()=>typeof issueUpdatesPending==='number'&&issueUpdatesPending===0&&!noteSwitchSavePending&&!issueRefreshPending);
-      const response=chart.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
-        &&new URLSearchParams(r.request().postData()||'').get('method')==='autosave'&&new URLSearchParams(r.request().postData()||'').get('note')?.includes(draft),{timeout:60000});response.catch(()=>{});
+      const response=chart.waitForResponse(r=>isNotePost(r.request(), 'saveDraft')&&new URLSearchParams(r.request().postData()||'').get('note')?.includes(draft),{timeout:60000});response.catch(()=>{});
       await note(chart).click();await note(chart).press('Control+End');await note(chart).pressSequentially(' '+draft,{delay:10});
       h.assert((await response).status()===200,'Baseline draft autosave failed');
       await expectValue(sql,`SELECT CONCAT(COUNT(*),'/',SUM(LOCATE(${q(draft)},note)>0)) FROM casemgmt_tmpsave WHERE demographic_no=${patient} AND provider_no=${q(writer.providerNo)}`,'1/1','Draft was not durably autosaved');
@@ -214,7 +214,7 @@ async function workflow(s){
         if(url.pathname.endsWith('/status/SessionHeartbeat'))return {kind:'heartbeat',write:false};
         if(request.method()!=='POST')return null;const type=request.headers()['content-type']||'';
         const data=/multipart\/form-data/i.test(type)?new URLSearchParams(multipartFields(request.postDataBuffer(),type)):new URLSearchParams(request.postData()||'');
-        if(url.pathname.endsWith('/CaseManagementEntry')&&data.get('method')==='autosave'){
+        if(isNotePost(request,'saveDraft')){
           h.assert(data.get('demographicNo')===patient&&request.frame().page()===chart,'Owned autosave names another patient/editor');return {kind:'note',write:true};}
         if(eformFieldValue(data,field)===formPending){
           h.assert(url.pathname.endsWith('/eform/addEForm'),'Pending eForm used an unrecognized native save route');
@@ -283,10 +283,16 @@ async function workflow(s){
       consumeRefusalDiagnostics(s.recorder,expiredMark,observed);
     });
     await s.step('the native expired heartbeat closes the old chart and returns its schedule to login',async()=>{
-      const after=failureMark(s.recorder);held.release('note');held.release('heartbeat');
-      const beat=await held.wait(r=>r.kind==='heartbeat'&&r.state==='acknowledged'&&JSON.parse(r.body.toString()).valid===false,90000);
-      h.assert(beat.status===200,'Native expired heartbeat failed');
-      await waitUntil(()=>chart.isClosed(),'expired clinical chart closure',75000);await original.schedule.locator('#username').waitFor({timeout:75000});
+      const after=failureMark(s.recorder);
+      // The pending text goes beyond the acknowledged draft, so the browser asks before the window goes (#7849).
+      const questions=await h.withExpectedDialogs(chart,async()=>{
+        held.release('note');held.release('heartbeat');
+        const beat=await held.wait(r=>r.kind==='heartbeat'&&r.state==='acknowledged'&&JSON.parse(r.body.toString()).valid===false,90000);
+        h.assert(beat.status===200,'Native expired heartbeat failed');
+        await waitUntil(()=>chart.isClosed(),'expired clinical chart closure',75000);
+      });
+      h.assert(questions.length===1&&questions[0].type==='beforeunload',`The expired chart did not ask exactly once before the unsaved text was lost (${questions.map(d=>d.type).join(',')||'no question'})`);
+      await original.schedule.locator('#username').waitFor({timeout:75000});
       for(const page of original.context.pages())if(!page.isClosed()&&await page.locator('#username').count()){
         const body=(await page.content())+'\n'+await page.locator('body').innerText();
         h.assert(unauthenticatedSecrets.every(text=>!body.includes(text)),'Login/error page exposed patient identity or saved/draft/pending clinical text');

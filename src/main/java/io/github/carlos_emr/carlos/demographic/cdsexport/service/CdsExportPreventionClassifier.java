@@ -53,7 +53,7 @@ public final class CdsExportPreventionClassifier {
         CATCH_ALL_INJECTION,
         /**
          * An Rh immune globulin injection (type {@code RH}), which the Rh Immune Globulin form
-         * records through {@code AddPrevention2Action} without any configured prevention item.
+         * records through {@code PreventionRecordController} without any configured prevention item.
          * It is exported as an Immunizations entry without ImmunizationType; a configured
          * {@code RH} item is classified by its configuration instead.
          */
@@ -110,7 +110,7 @@ public final class CdsExportPreventionClassifier {
     /** The catch-all prevention type of the shipped configuration and of the CARLOS importer. */
     static final String CATCH_ALL_TYPE = "OtherA";
 
-    /** The prevention type the Rh Immune Globulin form saves (AddPrevention2Action.RH_INJECTION_TYPE). */
+    /** The prevention type the Rh Immune Globulin form saves (PreventionCommand.INJECTION). */
     static final String RH_TYPE = "RH";
 
     private static final Set<String> VACCINE_COLUMNS =
@@ -457,7 +457,7 @@ public final class CdsExportPreventionClassifier {
                             ? Rule.CATCH_ALL_INJECTION
                             : Rule.CONFIGURED_IMMUNIZATION);
         if (byName || byCode) return new Decision(Kind.IMMUNIZATION, Rule.CVC_IMMUNIZATION);
-        // AddPrevention2Action accepts RH without a configured item (the Rh Immune Globulin form).
+        // PreventionRecordController accepts RH without a configured item (the Rh Immune Globulin form).
         if (configuredKind == null && RH_TYPE.equals(nativeType))
             return new Decision(Kind.IMMUNIZATION, Rule.RH_IMMUNE_GLOBULIN);
         if (configuredKind == Kind.NON_IMMUNIZATION)

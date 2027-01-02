@@ -24,6 +24,7 @@ class NewNoteAppointmentUnitTest extends CarlosUnitTestBase {
         visit.setReason("Synthetic visit");
         when(appointments.find(7)).thenReturn(visit);
         var manager = new CaseManagementManagerImpl();
+        manager.setOscarAppointmentDao(appointments);
 
         var note = manager.makeNewNote("900001", "101", "", "7", Locale.CANADA);
         assertThat(note.getAppointmentNo()).isEqualTo(7);

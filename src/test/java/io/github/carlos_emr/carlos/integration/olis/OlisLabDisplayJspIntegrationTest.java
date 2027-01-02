@@ -18,6 +18,7 @@ import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRequestReportLinkDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
@@ -30,9 +31,12 @@ import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver;
 import io.github.carlos_emr.carlos.lab.LabRequestReportLink;
 import io.github.carlos_emr.carlos.lab.ca.all.AcknowledgementData;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
+import io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayAjaxViewModelAssembler;
+import io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayViewModelAssembler;
 import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
 import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettings;
 import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettingsService;
+import io.github.carlos_emr.carlos.managers.AppointmentManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
@@ -85,6 +89,8 @@ class OlisLabDisplayJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static LabDisplayViewModelAssembler viewerAssembler;
+    private static LabDisplayAjaxViewModelAssembler previewAssembler;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -106,6 +112,18 @@ class OlisLabDisplayJspIntegrationTest {
         when(resolver.openElements(any())).thenReturn(OPEN);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
+        UserPropertyDAO userProps = mock(UserPropertyDAO.class);
+        PropertyDao props = mock(PropertyDao.class);
+        MeasurementMapDao measurementMap = mock(MeasurementMapDao.class);
+        TicklerManager ticklers = mock(TicklerManager.class);
+        ProviderManager2 providerManager = mock(ProviderManager2.class);
+        LabAssignmentReviewService assignmentReview = mock(LabAssignmentReviewService.class);
+        AppointmentManager appointments = mock(AppointmentManager.class);
+        viewerAssembler = new LabDisplayViewModelAssembler(
+                security, patients, userProps, measurementMap, previews, messages, infos, ticklers,
+                providerManager, props, assignmentReview, resolver, appointments);
+        previewAssembler = new LabDisplayAjaxViewModelAssembler(
+                userProps, patients, infos, ticklers, previews, appointments);
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE, PREVIEW)
                 .isolateClass(Hl7textResultsData.class)
@@ -118,17 +136,19 @@ class OlisLabDisplayJspIntegrationTest {
                 .bean(OlisPatientResolver.class, resolver)
                 .bean(Hl7TextInfoDao.class, infos)
                 .bean(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class))
-                .bean(MeasurementMapDao.class, mock(MeasurementMapDao.class))
+                .bean(MeasurementMapDao.class, measurementMap)
                 .bean(MeasurementsExtDao.class, mock(MeasurementsExtDao.class))
                 .bean(LabRequestReportLinkDao.class, mock(LabRequestReportLinkDao.class))
                 .bean(ConsultDocsDao.class, mock(ConsultDocsDao.class))
                 .bean(ConsultResponseDocDao.class, mock(ConsultResponseDocDao.class))
                 .bean(EFormDocsDao.class, mock(EFormDocsDao.class))
-                .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
-                .bean(PropertyDao.class, mock(PropertyDao.class))
-                .bean(TicklerManager.class, mock(TicklerManager.class))
-                .bean(ProviderManager2.class, mock(ProviderManager2.class))
-                .bean(LabAssignmentReviewService.class, mock(LabAssignmentReviewService.class))
+                .bean(OscarLogDao.class, mock(OscarLogDao.class))
+                .bean(UserPropertyDAO.class, userProps)
+                .bean(PropertyDao.class, props)
+                .bean(TicklerManager.class, ticklers)
+                .bean(ProviderManager2.class, providerManager)
+                .bean(LabAssignmentReviewService.class, assignmentReview)
+                .bean(AppointmentManager.class, appointments)
                 .start();
     }
 
@@ -152,6 +172,21 @@ class OlisLabDisplayJspIntegrationTest {
                     request.getSession().setAttribute("userrole", "doctor");
                     request.getSession().setAttribute("user", "999998");
                     request.getSession().setAttribute(new LoggedInInfo().LOGGED_IN_INFO_KEY, user);
+                    String segId = Integer.toString(labNo);
+                    if (PAGE.equals(jsp)) {
+                        LabDisplayViewModelAssembler.DisplayRequest displayRequest =
+                                new LabDisplayViewModelAssembler.DisplayRequest(
+                                        segId, "999998", request.getParameter("searchProviderNo"),
+                                        request.getParameter("remoteFacilityId"), request.getParameter("remoteLabKey"),
+                                        request.getParameter("demographicId"), request.getParameter("all"),
+                                        request.getParameter("multiID"), request.getParameter("showLatest"),
+                                        request.getParameter("inWindow"));
+                        request.setAttribute("page", viewerAssembler.assemble(
+                                displayRequest, null, user, request, false, false));
+                    } else if (PREVIEW.equals(jsp)) {
+                        request.setAttribute("page", previewAssembler.assemble(
+                                segId, "999998", request.getParameter("searchProviderNo"), user, request, false));
+                    }
                 }).assertOk().document();
         assertThat(page.text()).contains("FAKE-LAST", "FAKE Creatinine");
         return page;

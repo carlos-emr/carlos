@@ -1,4 +1,4 @@
-<%@ page import="io.github.carlos_emr.CarlosProperties" %><%--
+<%--
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
@@ -28,41 +28,16 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin.reporting,_admin" rights="r"
-                   reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin.reporting&type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<% java.util.Properties oscarVariables = CarlosProperties.getInstance(); %>
-<%
-    if (session.getAttribute("user") == null)
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String user_no;
-    user_no = (String) session.getAttribute("user");
-    String docdownload = oscarVariables.getProperty("project_home");
-    ;
-    session.setAttribute("homepath", docdownload);
-
-%>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
     <title>Teleplan Billing Report Generator</title>
 </head>
 
@@ -70,8 +45,8 @@
 <p><font face="Arial, Helvetica, sans-serif" size="2"><b>Teleplan
     Billing Report Generator</b></font></p>
 <form name="form1" method="post"
-      action="<%= request.getContextPath() %>/servlet/oscar.DocumentTeleplanReportUploadServlet"
-      ENCTYPE="multipart/form-data"><font
+      action="${pageContext.request.contextPath}/billing/CA/BC/TeleplanReportUpload"
+      enctype="multipart/form-data"><font
         face="Arial, Helvetica, sans-serif" size="2"> </font>
     <table width="400" border="0">
         <tr>

@@ -85,7 +85,7 @@ public class PrescriptionWs extends AbstractWs {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         List<Prescription> prescriptions = prescriptionManager.getPrescriptionUpdatedAfterDateForSync(loggedInInfo,
                 updatedAfterThisDateExclusive, itemsToReturn, rows -> readableRows(RX_OBJECT, rows, Prescription::getDemographicId));
-        return (PrescriptionTransfer.getTransfers(loggedInInfo, prescriptions));
+        return (PrescriptionTransfer.getTransfers(loggedInInfo, prescriptions, prescriptionManager));
     }
 
     public PrescriptionTransfer[] getPrescriptionsByProgramProviderDemographicDate(Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateExclusive, int itemsToReturn) {
@@ -99,7 +99,7 @@ public class PrescriptionWs extends AbstractWs {
         if (demographicId == null) {
             prescriptions = readableRows(RX_OBJECT, prescriptions, Prescription::getDemographicId);
         }
-        return (PrescriptionTransfer.getTransfers(loggedInInfo, prescriptions));
+        return (PrescriptionTransfer.getTransfers(loggedInInfo, prescriptions, prescriptionManager));
     }
 
     public PrescriptionTransfer[] getPrescriptionsByDemographicIdAfter(@WebParam(name = "lastUpdate") Calendar lastUpdate, @WebParam(name = "demographicId") Integer demographicId) {
@@ -110,7 +110,7 @@ public class PrescriptionWs extends AbstractWs {
         requirePatientAccess(RX_OBJECT, "r", demographicId);
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         List<Prescription> prescriptions = prescriptionManager.getPrescriptionByDemographicIdUpdatedAfterDate(loggedInInfo, demographicId, lastUpdate.getTime());
-        return (PrescriptionTransfer.getTransfers(loggedInInfo, prescriptions));
+        return (PrescriptionTransfer.getTransfers(loggedInInfo, prescriptions, prescriptionManager));
     }
 
 }

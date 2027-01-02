@@ -6,7 +6,7 @@ const { signIn } = require('./authz-read-probe');
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
 const q = h.sqlString;
 
-/** The CAISI owner action must apply the same linked-chart message policy as the modern chart. */
+/** The older chart page must apply the same linked-chart message policy as the modern chart. */
 async function checkLegacyMessageHandoff(s, { patient, otherPatient, trackEditorModules }) {
   const { sql, marker, provider, config, context } = s;
   h.assert([patient, otherPatient].every(value => /^[1-9]\d*$/.test(String(value))),

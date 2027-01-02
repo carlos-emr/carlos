@@ -309,7 +309,7 @@ async function workflow(s) {
       await search(inbox);
       const row = inbox.locator(`tr[data-lab-type="HL7"][data-segment-id="${correctedLabNo}"]`);
       await row.waitFor({ state: 'visible', timeout: TIMEOUT });
-      report = await ui.clickOpensPopup(inbox, row.locator('a[onclick*="reportWindow"]').first(),
+      report = await ui.clickOpensPopup(inbox, row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(),
         { context, recorder, label: 'meas-filing-report', timeout: TIMEOUT });
       await settled(report);
       await h.assertNotErrorPage(report, 'corrected lab display');

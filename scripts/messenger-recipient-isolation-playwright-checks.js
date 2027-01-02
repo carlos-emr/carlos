@@ -82,13 +82,13 @@ async function workflow(s) {
     ext:sql.rows(`SELECT * FROM demographicExt WHERE demographic_no=${patient} ORDER BY id`)});
   const beforeClinical=clinical();
   const admin=await openAdmin(s);
-  const adminLink=admin.locator('a.contentLink[href$="/messenger?method=fetch"]');
+  const adminLink=admin.locator('a.contentLink[href$="/messenger"]');
   await revealAuditLink(admin,adminLink,TIMEOUT);
   await ui.clickInjectsPanel(admin,adminLink,{marker:'#local-contacts',timeout:TIMEOUT});
   const idle=()=>admin.waitForFunction(()=>!window.jQuery||window.jQuery.active===0,null,{timeout:TIMEOUT});
-  async function mutate(control,method) {
+  async function mutate(control,operation) {
     const [response]=await Promise.all([admin.waitForResponse(r=>r.request().method()==='POST'
-      &&new URL(r.url()).pathname.endsWith('/messenger')&&new URL(r.url()).searchParams.get('method')===method,{timeout:TIMEOUT}),control.click()]);
+      &&new URL(r.url()).pathname.endsWith(`/messenger/${operation}`),{timeout:TIMEOUT}),control.click()]);
     h.assert(response.status()===200,'Native group/contact mutation did not succeed');await idle();
   }
   async function add(group,user) {
@@ -96,14 +96,14 @@ async function workflow(s) {
     await admin.locator(`a.nav-link[href="#group-${group}"]`).click();
     const id=await ui.typeAutocomplete(admin,admin.locator(`input.search-provider[id="${group}"]`),user.name,{option:user.name,hidden:`#add-member-id-${group}`,timeout:TIMEOUT});
     h.assert(id.startsWith(user.fixture.providerNo+'-'),'Autocomplete chose another group member');
-    await mutate(admin.locator(`#add-${group}`),'add');
+    await mutate(admin.locator(`#add-${group}`),'AddMember');
     await expectValue(sql,`SELECT COUNT(*) FROM groupMembers_tbl WHERE groupID=${group} AND provider_No=${q(user.fixture.providerNo)}`,'1','Native group add did not create one exact membership');
   }
   async function remove(group,user) {
     await admin.locator('a.nav-link[href="#manageGroups"]').click();await admin.locator(`a.nav-link[href="#group-${group}"]`).click();
     const entry=admin.locator(`#group-member-list-${group} [data-member-key^="${user.fixture.providerNo}-"]`);
     h.assert(await entry.count()===1,'Native group removal has ambiguous member identity');
-    await mutate(entry.locator('xpath=..').locator(`i.group-member[data-group-id="${group}"][data-member-id^="${user.fixture.providerNo}-"]`),'remove');
+    await mutate(entry.locator('xpath=..').locator(`i.group-member[data-group-id="${group}"][data-member-id^="${user.fixture.providerNo}-"]`),'RemoveGroupMember');
     await expectValue(sql,`SELECT COUNT(*) FROM groupMembers_tbl WHERE groupID=${group} AND provider_No=${q(user.fixture.providerNo)}`,'0','Native group remove retained the membership');
   }
   const groups=[];
@@ -111,7 +111,7 @@ async function workflow(s) {
     for(const name of groupNames) {
       await admin.locator('a.nav-link[href="#manageGroups"]').click();await admin.locator('a.nav-link[href="#new-group"]').click();
       await admin.locator('#new-group-name').fill(name);
-      await Promise.all([admin.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname.endsWith('/messenger')&&new URL(r.url()).searchParams.get('method')==='fetch',{timeout:TIMEOUT}),admin.locator('#add-group-btn').click()]);
+      await Promise.all([admin.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname.endsWith('/messenger'),{timeout:TIMEOUT}),admin.locator('#add-group-btn').click()]);
       await idle();const id=sql.value(`SELECT GROUP_CONCAT(groupID) FROM groups_tbl WHERE groupDesc=${q(name)}`);
       h.assert(/^[1-9]\d*$/.test(id),'Native group creation did not produce one owned ID');groups.push(id);
     }
@@ -195,18 +195,18 @@ async function workflow(s) {
   async function bulk(user,button,from,status) {
     await toBox(user,from);const checkbox=user.page.locator(`input[name="messageNo"][value="${original.id}"]`);await checkbox.check();
     const selected=await user.page.locator('input[name="messageNo"]:checked').inputValue();h.assert(selected===original.id&&await user.page.locator('input[name="messageNo"]:checked').count()===1,'Bulk action selected another message');
-    await clickLoad(user.page,user.page.locator(`button[name="${button}"]`).first());
+    await clickLoad(user.page,user.page.locator(`button[formaction*="/messenger/${button}?"]`).first());
     await expectValue(sql,`SELECT status FROM messagelisttbl WHERE message=${original.id} AND provider_no=${q(user.fixture.providerNo)}`,status,'Bulk action changed the wrong delivery state');
   }
   await s.step('A read, unread, archive and restore preserve B delivery and the shared message and second-message control',async()=>{
     const beforeB=JSON.stringify(delivery(b));await open(a);unchangedOther(b,beforeB);await view(a,original,'read');await view(b,original,'new');
-    for(const [button,from,status] of [['btnUnread','0','new'],['btnDelete','0','del'],['btnUnarchive','2','read']]) {
+    for(const [button,from,status] of [['MarkMessagesUnread','0','new'],['ArchiveMessages','0','del'],['ReDisplayMessages','2','read']]) {
       await bulk(a,button,from,status);unchangedOther(b,beforeB);await view(a,original,status,status==='del'?'2':'0');await view(b,original,'new');
     }
   });
   await s.step('B read and archive remain independent while A stays logged in and sender Sent retains immutable content',async()=>{
     const beforeA=JSON.stringify(delivery(a));await open(b);unchangedOther(a,beforeA);await view(a,original,'read');
-    await bulk(b,'btnDelete','0','del');unchangedOther(a,beforeA);await view(b,original,'del','2');await view(a,original,'read');await view(c,original,'new');
+    await bulk(b,'ArchiveMessages','0','del');unchangedOther(a,beforeA);await view(b,original,'del','2');await view(a,original,'read');await view(c,original,'new');
     await toBox(sender,'0');await toBox(sender,'1');await clickLoad(sender.page,sender.page.locator(`a[href*="/messenger/ViewMessage?messageID=${original.id}&"]`).first());
     h.assert((await sender.page.locator('#msgSubject').innerText()).trim()===original.subject,'Sender Sent copy is no longer available');
     unchangedOther(a,beforeA);h.assert(unrelated()===beforeUnrelated&&clinical()===beforeClinical,'Delivery lifecycle changed unrelated or clinical state');

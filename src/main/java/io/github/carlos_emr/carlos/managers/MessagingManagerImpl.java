@@ -32,13 +32,11 @@
 package io.github.carlos_emr.carlos.managers;
 
 
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -54,20 +52,25 @@ import io.github.carlos_emr.carlos.commn.model.MsgDemoMap;
 import io.github.carlos_emr.carlos.commn.model.OscarCommLocations;
 
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
-
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
 import io.github.carlos_emr.carlos.messenger.data.MessengerSystemMessage;
 import io.github.carlos_emr.carlos.messenger.data.MsgDisplayMessage;
-import io.github.carlos_emr.carlos.messenger.data.MsgMessageData;
-import io.github.carlos_emr.carlos.messenger.data.MsgProviderData;
+import io.github.carlos_emr.carlos.messenger.service.MessageDeliveryService;
+import io.github.carlos_emr.carlos.messenger.service.MessageDeliveryService.Message;
+import io.github.carlos_emr.carlos.messenger.service.MessageDeliveryService.Recipients;
 import io.github.carlos_emr.carlos.messenger.util.LocalMessageRecipients;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -87,6 +90,14 @@ public class MessagingManagerImpl implements MessagingManager {
     private OscarCommLocationsDao oscarCommLocationsDao;
     @Autowired
     private MessengerDemographicManager messengerDemographicManager;
+    @Autowired
+    private MessageDeliveryService messageDeliveryService;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+    @Autowired
+    private UserPropertyDAO userPropertyDao;
+    @Autowired
+    private ProviderDataDao providerDataDao;
 
     /**
      * PREFERRED METHOD
@@ -120,42 +131,8 @@ public class MessagingManagerImpl implements MessagingManager {
         }
 
         MessageTbl messageTbl = getMessage(loggedInInfo, messageId);
-        MsgDisplayMessage msgDisplayMessage = new MsgDisplayMessage();
-        String attachedDemographics = messengerDemographicManager.getAttachedDemographicNamesAndAges(loggedInInfo, messageTbl.getId());
-
-        String sentDate = new SimpleDateFormat("dd-MM-yyyy").format(messageTbl.getDate());
-        String sentTime = messageTbl.getTime().toString();
-
-        Integer messageType = messageTbl.getType();
-        if (messageType == null) {
-            messageType = 0;
-        }
-
-        msgDisplayMessage.setStatus(messageTbl.getActionStatus());
-        msgDisplayMessage.setMessageId(messageTbl.getId() + "");
-        msgDisplayMessage.setSentby(messageTbl.getSentBy());
-        msgDisplayMessage.setSentto(messageTbl.getSentTo());
-        msgDisplayMessage.setThedate(sentDate);
-        msgDisplayMessage.setThetime(sentTime);
-        msgDisplayMessage.setThesubject(messageTbl.getSubject());
-        msgDisplayMessage.setNameage(attachedDemographics);
-        msgDisplayMessage.setMessageBody(messageTbl.getMessage());
-        msgDisplayMessage.setType(messageType);
-        msgDisplayMessage.setTypeLink(messageTbl.getType_link());
-
-        String attachment = messageTbl.getAttachment();
-        byte[] pdfAttachment = messageTbl.getPdfAttachment();
-
-        if (attachment == null || "".equals(attachment)) {
-            msgDisplayMessage.setAttach("0");
-        } else {
-            msgDisplayMessage.setAttach("1");
-        }
-        if (pdfAttachment == null) {
-            msgDisplayMessage.setPdfAttach("0");
-        } else {
-            msgDisplayMessage.setPdfAttach("1");
-        }
+        MsgDisplayMessage msgDisplayMessage = MsgDisplayMessage.of(messageTbl);
+        msgDisplayMessage.setNameage(messengerDemographicManager.getAttachedDemographicNamesAndAges(loggedInInfo, messageTbl.getId()));
 
         return msgDisplayMessage;
     }
@@ -283,7 +260,12 @@ public class MessagingManagerImpl implements MessagingManager {
      * @param status the new status
      * @return the message ID
      */
+    @Transactional
     public Long setMessageStatus(LoggedInInfo loggedInInfo, MessageList messageList, String status) {
+        return applyMessageStatus(loggedInInfo, messageList, status);
+    }
+
+    private Long applyMessageStatus(LoggedInInfo loggedInInfo, MessageList messageList, String status) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.UPDATE, null)) {
             throw new SecurityException("missing required sec object (_msg)");
         }
@@ -303,6 +285,7 @@ public class MessagingManagerImpl implements MessagingManager {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    @Transactional
     public void setMessageRead(LoggedInInfo loggedInInfo, Long messageId, String providerNo) {
         Set<Integer> localLocations = LocalMessageRecipients.locationIds(oscarCommLocationsDao);
         List<MessageList> messageList = messageListDao.findByProviderNoAndMessageNo(providerNo, messageId);
@@ -310,7 +293,7 @@ public class MessagingManagerImpl implements MessagingManager {
             if (!MessageList.STATUS_DELETED.equalsIgnoreCase(message.getStatus())
                     && !MessageList.STATUS_SENT.equalsIgnoreCase(message.getStatus())
                     && LocalMessageRecipients.includes(message, localLocations)) {
-                setMessageStatus(loggedInInfo, message, MessageList.STATUS_READ);
+                applyMessageStatus(loggedInInfo, message, MessageList.STATUS_READ);
             }
         }
     }
@@ -322,13 +305,53 @@ public class MessagingManagerImpl implements MessagingManager {
      * @param loggedInInfo LoggedInInfo the authenticated mailbox owner
      * @param messageId int the message whose local mailbox entries should be archived
      */
+    @Transactional
     public void deleteMessage(LoggedInInfo loggedInInfo, int messageId) {
         Set<Integer> localLocations = LocalMessageRecipients.locationIds(oscarCommLocationsDao);
         List<MessageList> messageList = messageListDao.findByProviderNoAndMessageNo(loggedInInfo.getLoggedInProviderNo(), (long) messageId);
         for (MessageList message : messageList) {
             if (LocalMessageRecipients.includes(message, localLocations)) {
-                setMessageStatus(loggedInInfo, message, MessageList.STATUS_DELETED);
+                applyMessageStatus(loggedInInfo, message, MessageList.STATUS_DELETED);
             }
+        }
+    }
+
+    // Each message is a change of its own: no transaction holds them together, so the others stay changed when one fails.
+    @Override
+    public int setStatusOfMessages(LoggedInInfo loggedInInfo, List<Long> messageIds, String status) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.WRITE, null)) {
+            throw new SecurityException("missing required sec object (_msg)");
+        }
+        Set<Integer> localLocations = LocalMessageRecipients.locationIds(oscarCommLocationsDao);
+        int unchanged = 0;
+        for (Long messageId : messageIds) {
+            if (!setStatusOfMessage(loggedInInfo, messageId, status, localLocations)) {
+                unchanged++;
+            }
+        }
+        return unchanged;
+    }
+
+    private boolean setStatusOfMessage(LoggedInInfo loggedInInfo, Long messageId, String status, Set<Integer> localLocations) {
+        if (messageId == null || messageId <= 0) {
+            return false;
+        }
+        try {
+            TransactionTemplate each = new TransactionTemplate(transactionManager);
+            each.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            return Boolean.TRUE.equals(each.execute(tx -> {
+                List<MessageList> received = messageListDao.findByProviderNoAndMessageNo(loggedInInfo.getLoggedInProviderNo(), messageId);
+                List<MessageList> receivedHere = received.stream()
+                        .filter(message -> LocalMessageRecipients.includes(message, localLocations)).toList();
+                for (MessageList message : receivedHere) {
+                    message.setStatus(status);
+                    messageListDao.merge(message);
+                }
+                return received.isEmpty() || !receivedHere.isEmpty();
+            }));
+        } catch (DataAccessException failure) {
+            logger.error("The status of message {} was not changed: {}", messageId, LogSafe.exceptionTrace(failure));
+            return false;
         }
     }
 
@@ -340,7 +363,6 @@ public class MessagingManagerImpl implements MessagingManager {
         String subject = "";
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
-        UserPropertyDAO userPropertyDao = SpringUtils.getBean(UserPropertyDAO.class);
         UserProperty prop = userPropertyDao.getProp(providerNo, UserProperty.LAB_RECALL_MSG_SUBJECT);
         if (prop == null) {
             // A subject saved by Lab Recall Settings before #4720 is under the old name.
@@ -362,7 +384,6 @@ public class MessagingManagerImpl implements MessagingManager {
         String delegate = "";
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
-        UserPropertyDAO userPropertyDao = SpringUtils.getBean(UserPropertyDAO.class);
         UserProperty prop = userPropertyDao.getProp(providerNo, UserProperty.LAB_RECALL_DELEGATE);
 
         if (prop != null) {
@@ -375,8 +396,7 @@ public class MessagingManagerImpl implements MessagingManager {
     public String getDelegateName(String delegate) {
 
         String delegateName = "";
-        ProviderDataDao dao = SpringUtils.getBean(ProviderDataDao.class);
-        ProviderData pd = dao.findByProviderNo(delegate);
+        ProviderData pd = providerDataDao.findByProviderNo(delegate);
         // The lab recall delegate is a saved preference and can name a provider record that has
         // since been removed; opening Lab Recall then failed with HTTP 500 (#6934, BUG-D14-07).
         if (pd == null) {
@@ -416,50 +436,41 @@ public class MessagingManagerImpl implements MessagingManager {
             return null;
         }
 
-        //TODO transition from using the MsgMessageData Object.
-        MsgMessageData messageData = new MsgMessageData();
-        String[] recipients = removeDuplicates(systemMessage.getRecipients());
-
-        ArrayList<MsgProviderData> providerListing = messageData.getProviderStructure(loggedInInfo, recipients);
+        Recipients recipients = messageDeliveryService.find(loggedInInfo, Arrays.asList(systemMessage.getRecipients()));
         // A deactivated or unknown provider cannot receive a message. The ordinary send leaves them
         // out and still writes the message for the others; its callers (eForm notices, the bulk
         // patient dashboard) learn nothing of the omission, so the log says so. A caller that needs
         // every recipient gets null instead, and nothing is written. The log names neither the
         // recipients nor the subject, which can identify a patient.
-        int unavailable = recipients.length - providerListing.size();
-        if (providerListing.isEmpty()) {
+        int unavailable = recipients.missed();
+        if (recipients.reached().isEmpty()) {
             logger.warn("System message not sent: none of its {} recipient(s) is an active provider", unavailable);
             return null;
         }
         if (unavailable > 0 && everyRecipient) {
             logger.warn("System message not sent: {} of its {} recipients are not active providers,"
-                    + " and it must reach all of them", unavailable, recipients.length);
+                    + " and it must reach all of them", unavailable, recipients.chosen());
             return null;
         }
         if (unavailable > 0) {
             logger.warn("System message not delivered to {} of its {} recipients, who are not active providers",
-                    unavailable, recipients.length);
+                    unavailable, recipients.chosen());
         }
-        String sentToWho = messageData.createSentToString(providerListing);
-        String messageId = messageData.sendMessageReview(
-                systemMessage.getMessage(),
+        Integer messageId = messageDeliveryService.send(new Message(
                 systemMessage.getSubject(),
+                systemMessage.getMessage(),
                 systemMessage.getSentBy(),
-                sentToWho,
                 systemMessage.getSentByNo(),
-                providerListing,
                 systemMessage.getAttachment(),
                 systemMessage.getPdfAttachment(),
                 systemMessage.getType(),
-                systemMessage.getType_link());
+                systemMessage.getType_link()), recipients, () -> { });
 
-        // sendMessageReview has already read this id as a number for every recipient row it wrote.
-        Integer messageIdInteger = Integer.valueOf(messageId);
-        if (systemMessage.getAttachedDemographicNo() != null) {
-            messengerDemographicManager.attachDemographicToMessage(loggedInInfo, messageIdInteger, systemMessage.getAttachedDemographicNo());
+        if (messageId != null && systemMessage.getAttachedDemographicNo() != null) {
+            messengerDemographicManager.attachDemographicToMessage(loggedInInfo, messageId, systemMessage.getAttachedDemographicNo());
         }
 
-        return messageIdInteger;
+        return messageId;
     }
 
     /**
@@ -689,21 +700,6 @@ public class MessagingManagerImpl implements MessagingManager {
             currentLocationId = oscarCommLocationsID;
         }
         return currentLocationId;
-    }
-
-    // HELPER METHODS.
-
-    /**
-     * remove duplicate values from any string array.
-     *
-     * @param strarray
-     * @return
-     */
-    public String[] removeDuplicates(String[] strarray) {
-        List<String> arrayList = new ArrayList<String>(Arrays.asList(strarray));
-        Set<String> hashSet = new HashSet<String>(arrayList);
-        String[] outputArray = new String[hashSet.size()];
-        return hashSet.toArray(outputArray);
     }
 
     private static final void sortByDate(List<MessageTbl> list) {

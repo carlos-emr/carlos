@@ -194,6 +194,6 @@ class FileUploadCheckSavedFileUnitTest extends CarlosUnitTestBase {
 
     private FileUploadCheck.StoreOutcome store(FileUploadCheck.ContentStore step) throws Exception {
         return FileUploadCheck.storeSavedFileIfNew(saved.toFile(), documentDir.toFile(), saved.getFileName().toString(),
-                "999998", step);
+                "999998", dao, transactions, step);
     }
 }

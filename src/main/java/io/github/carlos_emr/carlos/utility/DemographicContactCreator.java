@@ -43,6 +43,7 @@ import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -55,22 +56,34 @@ public class DemographicContactCreator {
 
     static Logger logger = MiscUtils.getLogger();
 
-    public static List<DemographicContact> addContactDetailsToDemographicContact(List<DemographicContact> demographicContactList) {
-        return fillContactNames(demographicContactList);
+    public static List<DemographicContact> addContactDetailsToDemographicContact(
+            List<DemographicContact> demographicContactList, ContactDao contactDao,
+            ContactSpecialtyDao contactSpecialtyDao, CtlRelationshipsDao ctlRelationshipsDao,
+            ProviderDao providerDao, ProfessionalSpecialistDao professionalSpecialistDao) {
+        return fillContactNames(demographicContactList, contactDao, contactSpecialtyDao, ctlRelationshipsDao,
+                providerDao, professionalSpecialistDao);
     }
 
-    public static DemographicContact addContactDetailsToDemographicContact(DemographicContact demographicContact) {
-        return fillContactName(demographicContact);
+    public static DemographicContact addContactDetailsToDemographicContact(
+            DemographicContact demographicContact, ContactDao contactDao,
+            ContactSpecialtyDao contactSpecialtyDao, CtlRelationshipsDao ctlRelationshipsDao,
+            ProviderDao providerDao, ProfessionalSpecialistDao professionalSpecialistDao) {
+        return fillContactName(demographicContact, contactDao, contactSpecialtyDao, ctlRelationshipsDao,
+                providerDao, professionalSpecialistDao);
     }
 
-    private static List<DemographicContact> fillContactNames(List<DemographicContact> demographicContacts) {
+    private static List<DemographicContact> fillContactNames(
+            List<DemographicContact> demographicContacts, ContactDao contactDao,
+            ContactSpecialtyDao contactSpecialtyDao, CtlRelationshipsDao ctlRelationshipsDao,
+            ProviderDao providerDao, ProfessionalSpecialistDao professionalSpecialistDao) {
 
         if (demographicContacts == null || demographicContacts.size() < 1) {
             return demographicContacts;
         }
 
         for (DemographicContact demographicContact : demographicContacts) {
-            fillContactName(demographicContact);
+            fillContactName(demographicContact, contactDao, contactSpecialtyDao, ctlRelationshipsDao,
+                    providerDao, professionalSpecialistDao);
         }
 
         return demographicContacts;
@@ -78,7 +91,10 @@ public class DemographicContactCreator {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static DemographicContact fillContactName(DemographicContact demographicContact) {
+    private static DemographicContact fillContactName(
+            DemographicContact demographicContact, ContactDao contactDao,
+            ContactSpecialtyDao contactSpecialtyDao, CtlRelationshipsDao ctlRelationshipsDao,
+            ProviderDao providerDao, ProfessionalSpecialistDao professionalSpecialistDao) {
         if (demographicContact == null) {
             return demographicContact;
         }
@@ -88,11 +104,6 @@ public class DemographicContactCreator {
         ContactSpecialty specialty;
         CtlRelationships contactRelationship;
         String providerFormattedName = "";
-        ContactDao contactDao = SpringUtils.getBean(ContactDao.class);
-        ContactSpecialtyDao contactSpecialtyDao = SpringUtils.getBean(ContactSpecialtyDao.class);
-        CtlRelationshipsDao ctlRelationshipsDao = SpringUtils.getBean(CtlRelationshipsDao.class);
-        ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-        ProfessionalSpecialistDao professionalSpecialistDao = SpringUtils.getBean(ProfessionalSpecialistDao.class);
         String demographicContactRole = demographicContact.getRole();
         Integer roleid = null;
 
@@ -278,21 +289,29 @@ public class DemographicContactCreator {
     /**
      * The directory specialist a contact-editor form edits, with the form's values applied: the
      * {@code professionalSpecialists} row whose id is the contact's id (a new one for an id below
-     * 1), as {@code Contact2Action} saves it for a {@code TYPE_PROFESSIONALSPECIALIST} contact.
+     * 1), as the editor of a professional contact saves it for a {@code TYPE_PROFESSIONALSPECIALIST} contact.
      * Not for a consultation letter's health-care-team consultant, whose id is a {@code Contact}
      * id: that is {@link ProfessionalSpecialist#healthCareTeamConsultant}.
      *
+     * @param loggedInInfo LoggedInInfo caller context checked for {@code _demographic} read rights
+     * @param contact ProfessionalContact form values to convert
+     * @param securityInfoManager SecurityInfoManager used to verify {@code _demographic} read rights
+     * @param professionalSpecialistDao ProfessionalSpecialistDao used when updating an existing specialist ID
+     * @return ProfessionalSpecialist newly created or updated specialist entity
      * @throws SecurityException without {@code _demographic} read rights
      */
-    public static ProfessionalSpecialist convertProfessionalContactAsProfessionalSpecialist(LoggedInInfo loggedInInfo, ProfessionalContact contact) {
-        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
+    public static ProfessionalSpecialist convertProfessionalContactAsProfessionalSpecialist(
+            LoggedInInfo loggedInInfo, ProfessionalContact contact, SecurityInfoManager securityInfoManager,
+            ProfessionalSpecialistDao professionalSpecialistDao) {
+        if (!Objects.requireNonNull(securityInfoManager, "SecurityInfoManager is required")
+                .hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
-        return convertProfessionalContactAsProfessionalSpecialist(contact);
+        return convertProfessionalContactAsProfessionalSpecialist(contact, professionalSpecialistDao);
     }
 
-    private static ProfessionalSpecialist convertProfessionalContactAsProfessionalSpecialist(final ProfessionalContact contact) {
+    private static ProfessionalSpecialist convertProfessionalContactAsProfessionalSpecialist(
+            final ProfessionalContact contact, final ProfessionalSpecialistDao professionalSpecialistDao) {
 
         Integer contactId = contact.getId();
         ProfessionalSpecialist professionalSpecialist = null;
@@ -308,7 +327,8 @@ public class DemographicContactCreator {
         // edits are merged into it. Never use this for a Contact-table contact: its id names no
         // specialist. A consultation letter uses ProfessionalSpecialist.healthCareTeamConsultant.
         if (contactId > 0) {
-            professionalSpecialist = SpringUtils.getBean(ProfessionalSpecialistDao.class).find(contactId);
+            professionalSpecialist = Objects.requireNonNull(professionalSpecialistDao,
+                    "ProfessionalSpecialistDao is required").find(contactId);
         } else {
             professionalSpecialist = new ProfessionalSpecialist();
         }
@@ -329,22 +349,31 @@ public class DemographicContactCreator {
         var form = new io.github.carlos_emr.carlos.phone.PhoneColumnForm(request, "professionalSpecialists",
                 "demographic.contactForm.note");
         String label = "demographic.contactForm.";
-        form.addJoined("phone", "pcontact.workPhone", label + "workPhone", shown.getWorkPhone(),
-                "pcontact.workPhoneExtension", label + "ext", shown.getWorkPhoneExtension(), row.getPhoneNumber(),
+        form.addJoined("phone", "workPhone", label + "workPhone", shown.getWorkPhone(),
+                "workPhoneExtension", label + "ext", shown.getWorkPhoneExtension(), row.getPhoneNumber(),
                 row::setPhoneNumber, () -> row.getPhoneNumber() == null ? null : row.phoneNumberAsNumber().stored());
-        form.add("privatePhoneNumber", "pcontact.residencePhone", label + "resPhone", shown.getResidencePhone(),
+        form.add("privatePhoneNumber", "residencePhone", label + "resPhone", shown.getResidencePhone(),
                 row::setPrivatePhoneNumber, () -> row.privatePhoneNumberAsNumber().stored());
-        form.add("cellPhoneNumber", "pcontact.cellPhone", label + "cellPhone", shown.getCellPhone(),
+        form.add("cellPhoneNumber", "cellPhone", label + "cellPhone", shown.getCellPhone(),
                 row::setCellPhoneNumber, () -> row.cellPhoneNumberAsNumber().stored());
-        form.add("fax", "pcontact.fax", label + "fax", shown.getFax(), row::setFaxNumber,
+        form.add("fax", "fax", label + "fax", shown.getFax(), row::setFaxNumber,
                 () -> row.getFaxNumber() == null ? null : row.faxNumberAsNumber().stored());
         return form;
     }
 
-    /** Copy the non-phone fields of the authorized directory specialist editor. */
-    public static void copySpecialistDetails(LoggedInInfo info, ProfessionalContact contact, ProfessionalSpecialist row) {
-        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-        if (!securityInfoManager.hasPrivilege(info, "_demographic", "r", null)) {
+    /**
+     * Copy the non-phone fields of the authorized directory specialist editor.
+     *
+     * @param info LoggedInInfo caller context checked for {@code _demographic} read rights
+     * @param contact ProfessionalContact source fields
+     * @param row ProfessionalSpecialist target entity
+     * @param securityInfoManager SecurityInfoManager used to verify {@code _demographic} read rights
+     * @throws SecurityException without {@code _demographic} read rights
+     */
+    public static void copySpecialistDetails(LoggedInInfo info, ProfessionalContact contact,
+                                             ProfessionalSpecialist row, SecurityInfoManager securityInfoManager) {
+        if (!Objects.requireNonNull(securityInfoManager, "SecurityInfoManager is required")
+                .hasPrivilege(info, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
         copySpecialistDetails(contact, row);

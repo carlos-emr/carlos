@@ -83,7 +83,7 @@ class ChartSessionCarrierSourceUnitTest extends CarlosUnitTestBase {
             + "|casemgmt_msgBeans|casemgmt_labsbeans|casemgmt_oscar_bean|demographicNo|demographicId|clientAge"
             + "|clientGender|demoInfo|patientWaitingList|allDiagnostics|cur_appointment_no|PDFAttachment"
             + "|billingSessionBean|attachedDemographics|viewMessage[A-Za-z]*|CaseManagementViewAction_filter_\\w*"
-            + "|billingViewBean|summary|noteId)";
+            + "|billingViewBean|billView|summary|noteId)";
     private static final List<Pattern> FORBIDDEN = List.of(
             Pattern.compile(SESSION_ACCESS + "casemgmt_DemoNo\""),
             Pattern.compile("sessionScope\\.readonly"),
@@ -96,7 +96,7 @@ class ChartSessionCarrierSourceUnitTest extends CarlosUnitTestBase {
             Pattern.compile("(?<!request)\\.setAttribute\\(\\s*\"casemgmt_oscar_bean\"\\s*,"),
             // A patient number, or a patient's data, under a generic session name: every page that
             // resolves ${demographicNo} (or the others) through EL falls back to it whenever its own
-            // action sets no attribute of that name, i.e. to whichever patient's page wrote it last.
+            // controller sets no attribute of that name, i.e. to whichever patient's page wrote it last.
             Pattern.compile(SESSION_RECEIVER + "\\.(get|set)Attribute\\(\\s*\"(demographicNo|demographicId|"
                     + "clientAge|clientGender|demoInfo|patientWaitingList|allDiagnostics)\""),
             // The day sheet's last-opened appointment, for any patient. It is now filed per patient
@@ -112,8 +112,8 @@ class ChartSessionCarrierSourceUnitTest extends CarlosUnitTestBase {
             Pattern.compile("findAttribute\\(\\s*\"billingSessionBean\""),
             // The BC invoice a view renders, the Ontario year-end statement's totals and the note
             // a PMM client search attaches: each request names or recomputes its own.
-            Pattern.compile(SESSION_RECEIVER + "\\.(get|set|remove)Attribute\\(\\s*\"(billingViewBean|summary|noteId)\""),
-            Pattern.compile("findAttribute\\(\\s*\"billingViewBean\""),
+            Pattern.compile(SESSION_RECEIVER + "\\.(get|set|remove)Attribute\\(\\s*\"(billingViewBean|billView|summary|noteId)\""),
+            Pattern.compile("findAttribute\\(\\s*\"(billingViewBean|billView)\""),
             // The same names through EL's session scope, JSTL or a page-context session write.
             Pattern.compile("sessionScope\\." + REPLACED_NAMES + "\\b"),
             Pattern.compile("sessionScope\\[\\s*['\"]" + REPLACED_NAMES + "['\"]\\s*\\]"),
@@ -122,7 +122,7 @@ class ChartSessionCarrierSourceUnitTest extends CarlosUnitTestBase {
     /**
      * The login's Messenger bean no longer carries compose attachments: each compose window stages
      * its own (MsgAttachmentStaging). In the Messenger sources the session bean is always named
-     * {@code bean}; the attachment builder in MsgAttachPDF2Action is a scratch instance.
+     * {@code bean}; the attachment builder in MsgAttachPDFController is a scratch instance.
      */
     private static final Pattern MESSENGER_BEAN_ATTACHMENT = Pattern.compile(
             "\\bbean\\.(nullAttachment|nullPDFAttachment|getAttachment|getPDFAttachment|setAttachment"
@@ -172,9 +172,8 @@ class ChartSessionCarrierSourceUnitTest extends CarlosUnitTestBase {
                 writers.add(ROOT.relativize(source).toString().replace('\\', '/'));
             }
         }
-        assertThat(writers).containsExactlyInAnyOrder(
-                "src/main/webapp/WEB-INF/jsp/rx/setDefaultAddr.jsp",
-                "src/main/webapp/WEB-INF/jsp/carlosrx/setDefaultAddr.jsp");
+        assertThat(writers).containsExactly(
+                "src/main/java/io/github/carlos_emr/carlos/prescript/web/PrescriberSettingController.java");
     }
 
     @Test
@@ -183,8 +182,8 @@ class ChartSessionCarrierSourceUnitTest extends CarlosUnitTestBase {
             String jsp = read(ROOT.resolve("src/main/webapp/WEB-INF/jsp/casemgmt").resolve(page));
             assertThat(jsp).as(page).contains("requestScope.readonly");
         }
-        String action = read(ROOT.resolve("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java"));
-        assertThat(action).contains("request.setAttribute(\"readonly\"");
+        String controller = read(ROOT.resolve("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementViewController.java"));
+        assertThat(controller).contains("model.addAttribute(\"readonly\"");
     }
 
     @Test

@@ -181,6 +181,20 @@ class CdsExportSavedFormXmlUnitTest {
     }
 
     @Test
+    void shouldDistinguishAllStorageKinds_whenEveryValueIsEmpty() throws Exception {
+        var values = Map.of("absent", Value.sqlNull(), "blank", Value.text(""), "file", binary(""));
+        assertThat(values.values()).extracting(Value::storage).containsExactlyInAnyOrder(Storage.values());
+        var group = single(new Row("trail", "private-key", values));
+
+        var fields = fields(children(parse(CdsExportSavedFormXml.write(group))).getLast(), "trail");
+
+        assertThat(fields.get("absent").getLocalName()).isEqualTo("null");
+        assertThat(fields.get("blank").getLocalName()).isEqualTo("text");
+        assertThat(fields.get("file").getLocalName()).isEqualTo("binary");
+        assertThat(fields.get("file").getAttribute("bytes")).isEqualTo("0");
+    }
+
+    @Test
     void shouldReportOnlyTheExportError_whenXmlWritingFails() throws Exception {
         var group = single(new Row("trail", "key", Map.of("answer", Value.text("private answer"))));
         var factory = mock(XMLOutputFactory.class);

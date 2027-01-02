@@ -22,29 +22,27 @@
 --%>
 <%--
   Purpose: Supports onGenRASummary in the Ontario billing workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%-- Data assembly + RaHeader audit merge run in ViewOnGenRaSummary2Action via
-     OnRaSummaryViewModelAssembler. The view model is stashed on the request as
-     ${model}; this JSP only renders. The "no rano" early return in the legacy
-     JSP becomes a no-op render. --%>
+<carlos:scriptPolicy/>
+<%-- ${model} is an OnRaSummaryViewModel. Without a remittance number nothing is shown. --%>
 <c:if test="${not empty model.raNo}">
-<html>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<carlos:encode value='${pageContext.request.contextPath}' context='htmlAttribute'/>/js/global.js"></script>
-    <script type="text/javascript" src="<carlos:encode value='${pageContext.request.contextPath}' context='htmlAttribute'/>/library/jquery/jquery-3.7.1.min.js"></script>
-    <script type="text/javascript" src="<carlos:encode value='${pageContext.request.contextPath}' context='htmlAttribute'/>/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
-    <link rel="stylesheet" type="text/css" href="<carlos:encode value='${pageContext.request.contextPath}' context='htmlAttribute'/>/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"/>
-    <link rel="stylesheet" type="text/css" href="billingON.css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/onGenRASummary.js" defer="defer"/>
+    <carlos:stylesheet href="/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"/>
+    <carlos:stylesheet href="/billing/CA/ON/billingON.css"/>
     <title>Billing Reconcilliation</title>
     <style>
         <c:choose>
@@ -81,14 +79,16 @@
                 </select>
                 <input type='submit' name='submit' value='Generate' ${empty model.providerOptions ? 'disabled' : ''}>
                 <input type="hidden" name="rano" value="<carlos:encode value='${model.raNo}' context='htmlAttribute'/>">
-                <input type='button' name='print' value='Print' onClick='window.print()'>
-                <input type='button' name='close' value='Close' onClick='window.close()'>
+                <input type='button' name='print' value='Print' data-on-click="print-page">
+                <input type='button' name='close' value='Close' data-on-click="close-window">
             </th>
         </tr>
     </form>
 </table>
 
-<table id="ra_table" width="100%" border="0" cellspacing="1" cellpadding="0" class="myIvory">
+<table id="ra_table" width="100%" border="0" cellspacing="1" cellpadding="0" class="myIvory"
+       data-start="billing.raSummary"
+       data-multisites="${carlos:forHtmlAttribute(model.multisitesEnabled)}">
     <thead>
     <tr class="myYellow">
         <th width="6%">Billing No</th>
@@ -151,54 +151,6 @@
     </tr>
     </tfoot>
 </table>
-
-<script type="text/javascript">
-    document.getElementById('loadingMsg').style.display = 'none';
-
-    $(document).ready(function () {
-        var sumCols = [7, 8, 9, 10, 11];
-        var sumIds = ['amountSubmit', 'amountPay', 'clinicPay', 'hospitalPay', 'OBPay'];
-
-        function updateSums(api) {
-            sumCols.forEach(function (colIdx, i) {
-                var total = api.column(colIdx, {search: 'applied'}).data().reduce(function (a, b) {
-                    return a + (parseFloat(String(b).replace(/[^\d.-]/g, '')) || 0);
-                }, 0);
-                document.getElementById(sumIds[i]).textContent = total.toFixed(2);
-            });
-        }
-
-        var multisites = ${model.multisitesEnabled};
-
-        var table = $('#ra_table').DataTable({
-            paging: false,
-            info: false,
-            searching: multisites,
-            ordering: true,
-            autoWidth: false,
-            columnDefs: [{targets: 13, visible: false}],
-            initComplete: function () {
-                if (!multisites) return;
-                var api = this.api();
-                var siteCol = api.column(13);
-                var $select = $('<select class="positionFilter"></select>');
-                $select.append($('<option>').val('').text(' [ Show all clinics ] '));
-                siteCol.data().unique().sort().each(function (d) {
-                    if (d && d.trim()) $select.append($('<option>').val(d.trim()).text(d.trim()));
-                });
-                $select.on('change', function () {
-                    siteCol.search($(this).val() ? '^' + $.fn.dataTable.util.escapeRegex($(this).val()) + '$' : '', true, false).draw();
-                });
-                $(api.table().container()).before($select);
-            },
-            drawCallback: function () {
-                updateSums(this.api());
-            }
-        });
-
-        updateSums(table);
-    });
-</script>
 
 </body>
 </html>

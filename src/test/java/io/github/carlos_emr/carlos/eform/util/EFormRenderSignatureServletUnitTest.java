@@ -45,26 +45,26 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
- * Unit tests for {@link EFormRenderSignatureServlet}.
+ * Unit tests for {@link EFormRenderSignatureController}.
  *
  * @since 2026-12-19
  */
 @Tag("unit")
 @Tag("eform")
-@DisplayName("EFormRenderSignatureServlet Unit Tests")
+@DisplayName("EFormRenderSignatureController Unit Tests")
 class EFormRenderSignatureServletUnitTest extends CarlosUnitTestBase {
 
     private EFormValueDao eFormValueDao;
     private EFormDataDao eFormDataDao;
     private DigitalSignatureManager digitalSignatureManager;
-    private EFormRenderSignatureServlet servlet;
+    private EFormRenderSignatureController controller;
 
     @BeforeEach
     void setUp() {
         eFormValueDao = createAndRegisterMock(EFormValueDao.class);
         eFormDataDao = createAndRegisterMock(EFormDataDao.class);
         digitalSignatureManager = createAndRegisterMock(DigitalSignatureManager.class);
-        servlet = new EFormRenderSignatureServlet();
+        controller = new EFormRenderSignatureController(eFormValueDao, eFormDataDao, digitalSignatureManager);
     }
 
     @Test
@@ -86,7 +86,7 @@ class EFormRenderSignatureServletUnitTest extends CarlosUnitTestBase {
             MockHttpServletRequest request = requestWithCookie(session, "42");
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            servlet.doGet(request, response);
+            controller.renderSignature(request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getContentType()).isEqualTo("image/png");
@@ -104,17 +104,17 @@ class EFormRenderSignatureServletUnitTest extends CarlosUnitTestBase {
         EFormValue rtlLetter = value(
                 "Letter",
                 "&lt;img src=&quot;/imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=77&quot;/&gt;");
-        assertThat(EFormRenderSignatureServlet.formReferencesSignatureId(List.of(rtlLetter), "77"))
+        assertThat(EFormRenderSignatureController.formReferencesSignatureId(List.of(rtlLetter), "77"))
                 .isTrue();
-        assertThat(EFormRenderSignatureServlet.formReferencesSignatureId(List.of(rtlLetter), "7"))
+        assertThat(EFormRenderSignatureController.formReferencesSignatureId(List.of(rtlLetter), "7"))
                 .isFalse();
 
         EFormValue malformed = value(
                 "signatureValue",
                 "/imageRenderingServlet?amp;digitalSignatureId=77");
-        assertThat(EFormRenderSignatureServlet.formReferencesSignatureId(List.of(malformed), "77"))
+        assertThat(EFormRenderSignatureController.formReferencesSignatureId(List.of(malformed), "77"))
                 .isFalse();
-        assertThat(EFormRenderSignatureServlet.formReferencesSignatureId(null, "77"))
+        assertThat(EFormRenderSignatureController.formReferencesSignatureId(null, "77"))
                 .isFalse();
     }
 
@@ -126,7 +126,7 @@ class EFormRenderSignatureServletUnitTest extends CarlosUnitTestBase {
 
             // Overflow 32-bit int -> 400
             MockHttpServletResponse overflowResp = new MockHttpServletResponse();
-            servlet.doGet(requestWithCookie(session, "999999999999"), overflowResp);
+            controller.renderSignature(requestWithCookie(session, "999999999999"), overflowResp);
             assertThat(overflowResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
             // Cross-patient signature -> 403
@@ -137,7 +137,7 @@ class EFormRenderSignatureServletUnitTest extends CarlosUnitTestBase {
                     .thenReturn(signatureMetadata(ModuleType.E_FORM, 2002));
 
             MockHttpServletResponse crossPatientResp = new MockHttpServletResponse();
-            servlet.doGet(requestWithCookie(session, "88"), crossPatientResp);
+            controller.renderSignature(requestWithCookie(session, "88"), crossPatientResp);
             assertThat(crossPatientResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
 
             // Zero-byte signature -> 404
@@ -147,7 +147,7 @@ class EFormRenderSignatureServletUnitTest extends CarlosUnitTestBase {
                     .thenReturn(signatureWithBytes(ModuleType.E_FORM, 1001, new byte[0]));
 
             MockHttpServletResponse emptyResp = new MockHttpServletResponse();
-            servlet.doGet(requestWithCookie(session, "88"), emptyResp);
+            controller.renderSignature(requestWithCookie(session, "88"), emptyResp);
             assertThat(emptyResp.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         }
     }
@@ -169,33 +169,33 @@ class EFormRenderSignatureServletUnitTest extends CarlosUnitTestBase {
             EFormRenderTokenService.RenderSession session = tokenService.exchange(lease.token(), null);
 
             MockHttpServletResponse own = new MockHttpServletResponse();
-            servlet.doGet(requestWithCookie(session, "91"), own);
+            controller.renderSignature(requestWithCookie(session, "91"), own);
             assertThat(own.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(own.getContentAsByteArray()).isEqualTo(pngBytes);
 
             MockHttpServletResponse otherPatient = new MockHttpServletResponse();
-            servlet.doGet(requestWithCookie(session, "91"), otherPatient);
+            controller.renderSignature(requestWithCookie(session, "91"), otherPatient);
             assertThat(otherPatient.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
 
             // The form names signature 91 only; the same render may not read another one.
             MockHttpServletResponse otherSignature = new MockHttpServletResponse();
-            servlet.doGet(requestWithCookie(session, "92"), otherSignature);
+            controller.renderSignature(requestWithCookie(session, "92"), otherSignature);
             assertThat(otherSignature.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         }
     }
 
     @Test
     void shouldDetectMagicByteMimeTypesAndFallbackToJpeg_forImagePayloads() {
-        assertThat(EFormRenderSignatureServlet.detectImageMimeType(
+        assertThat(EFormRenderSignatureController.detectImageMimeType(
                 new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}))
                 .isEqualTo("image/png");
-        assertThat(EFormRenderSignatureServlet.detectImageMimeType(
+        assertThat(EFormRenderSignatureController.detectImageMimeType(
                 new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x00}))
                 .isEqualTo("image/jpeg");
-        assertThat(EFormRenderSignatureServlet.detectImageMimeType(
+        assertThat(EFormRenderSignatureController.detectImageMimeType(
                 new byte[] {'G', 'I', 'F', '8', '9', 'a'}))
                 .isEqualTo("image/gif");
-        assertThat(EFormRenderSignatureServlet.detectImageMimeType(
+        assertThat(EFormRenderSignatureController.detectImageMimeType(
                 new byte[] {0x01, 0x02, 0x03}))
                 .isEqualTo("image/jpeg");
     }

@@ -182,6 +182,12 @@ class WebServiceLoggingAdviceTransactionIntegrationTest extends CarlosRestTestBa
         var resource = new TicklerWebService();
         injectDependency(resource, "ticklerManager", ticklerManager);
         injectDependency(resource, "securityInfoManager", securityInfoManager);
+        injectDependency(resource, "userPropertyDAO", mock(io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO.class));
+        injectDependency(resource, "providerDao", mock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class));
+        injectDependency(resource, "demographicDao", mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
+        injectDependency(resource, "ticklerDocsDao", mock(io.github.carlos_emr.carlos.commn.dao.TicklerDocsDao.class));
+        injectDependency(resource, "programDao", mock(io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao.class));
+        injectDependency(resource, "ticklerAttachmentService", mock(io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService.class));
 
         context = new GenericApplicationContext();
         new XmlBeanDefinitionReader(context).loadBeanDefinitions(

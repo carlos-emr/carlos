@@ -7,6 +7,7 @@ const { chartContextFields } = require('./chart-context-token');
 const { signIn } = require('./authz-read-probe');
 const { waitForNavbars } = require('../echart-navbar-modules-playwright-checks');
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
+const { noteAddress } = require('./chart-note-addresses');
 const q = h.sqlString;
 
 function startupCases(program) {
@@ -193,8 +194,8 @@ async function checkChartProgramStartup(s, { fixture, program, role, facility, s
               h.assert(beforeLocks.every(row => row[1] === login.providerNo && row[2] === patient
                 && row[3] === form.note && sessionIds.has(row[4])), 'Startup acquired an unrelated lock');
               const release = await reader.context.request.post(h.appUrl(config.baseUrl,
-                `/CaseManagementEntry?${new URLSearchParams({ chartContext: form.token })}`), {
-                form: { method: 'releaseNoteLock', demographicNo: patient, providerNo: login.providerNo,
+                `${noteAddress('releaseNoteLock')}?${new URLSearchParams({ chartContext: form.token })}`), {
+                form: { demographicNo: patient, providerNo: login.providerNo,
                   noteId: form.note, 'CSRF-TOKEN': form.csrf }, maxRedirects: 0, timeout: 15000,
               });
               try {

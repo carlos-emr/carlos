@@ -27,6 +27,8 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
 
 <%--
@@ -36,43 +38,30 @@
              favorites list.
 
     Features:
-    - Requires _report or _admin read privilege
+    - Enforced by QueryByExampleFavouriteController (_report or _admin read privilege)
+    - Strict script policy with carlosPage.js navigation action
     - Localized favorite-name and SQL editing form
     - POST-only submission to RptByExamplesFavorite
 
-    Parameters (set by backing action):
-    - favoriteName — Display name for the favorite
-    - newQuery     — SQL text being edited
+    Data (from QueryByExampleFavouriteController):
+    - favorite — the favorite (id, name, query); a new one has no id
 
     @since 2001-2002
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
+<fmt:message key="global.btnAdd" var="addLabel"/>
+<fmt:message key="oscarReport.RptByExample.MsgCancel" var="cancelLabel"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-        <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
-        <link rel="stylesheet" type="text/css"
-              href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/encounterStyles.css"/>
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <carlos:stylesheet href="/encounter/encounterStyles.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
         <style>
             .report-favorite-layout {
                 display: grid;
@@ -114,8 +103,8 @@
     </head>
 
     <body vlink="#0000FF" class="BodyStyle">
-    <form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/oscarReport/RptByExamplesFavorite" method="post">
-        <input type="hidden" name="id" value="${carlos:forHtmlAttribute(id)}"/>
+    <form action="${pageContext.request.contextPath}/oscarReport/RptByExamplesFavorite" method="post">
+        <input type="hidden" name="id" value="${carlos:forHtmlAttribute(favorite.id)}"/>
         <div class="MainTable report-favorite-layout" id="scrollNumber1">
             <div class="MainTableTopRowLeftColumn report-favorite-title">
                 <fmt:message key="oscarReport.CDMReport.msgReport"/>
@@ -132,17 +121,17 @@
                     <div class="report-favorite-field">
                         <label for="favoriteName"><fmt:message key="oscarReport.RptByExample.MsgMyFavorites"/></label>
                         <input id="favoriteName" type="text" name="favoriteName" size="40"
-                               value="${carlos:forHtmlAttribute(favoriteName)}"/>
+                               value="${carlos:forHtmlAttribute(favorite.name)}"/>
                     </div>
                     <div class="report-favorite-field report-favorite-query-field">
                         <label for="query"><fmt:message key="oscarReport.RptByExample.MsgQuery"/></label>
-                        <textarea id="query" name="query" cols="80" rows="3">${carlos:forHtmlContent(query)}</textarea>
+                        <textarea id="query" name="query" cols="80" rows="3">${carlos:forHtmlContent(favorite.query)}</textarea>
                     </div>
                     <div class="report-favorite-field report-favorite-actions">
-                        <input type="submit" value="<fmt:message key='global.btnAdd'/>"/>
+                        <input type="submit" value="${carlos:forHtmlAttribute(addLabel)}"/>
                         <input type="button"
-                               value="<fmt:message key='oscarReport.RptByExample.MsgCancel'/>"
-                               onclick="history.back();"/>
+                               value="${carlos:forHtmlAttribute(cancelLabel)}"
+                               data-on-click="go-back"/>
                     </div>
                 </div>
             </div>

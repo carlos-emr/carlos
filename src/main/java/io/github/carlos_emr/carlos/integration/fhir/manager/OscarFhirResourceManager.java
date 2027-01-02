@@ -35,6 +35,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 
+import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.integration.fhir.model.Patient;
 import org.hl7.fhir.dstu3.model.Identifier;
@@ -49,18 +50,62 @@ import io.github.carlos_emr.carlos.integration.fhir.model.AbstractOscarFhirResou
 import io.github.carlos_emr.carlos.integration.fhir.model.PerformingPractitioner;
 import io.github.carlos_emr.carlos.integration.fhir.model.Practitioner;
 import io.github.carlos_emr.carlos.integration.fhir.resources.types.PublicHealthUnitType;
+import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
+import io.github.carlos_emr.carlos.prevention.PreventionDateService;
+import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.stereotype.Service;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.log.LogAction;
 
 @Service
 public class OscarFhirResourceManager {
+
+    private final PreventionManager preventionManager;
+    private final DemographicManager demographicManager;
+    private final DemographicExtDao demographicExtDao;
+    private final ProviderManager2 providerManager2;
+    private final LookupListManager lookupListManager;
+    private final CVCImmunizationDao cvcImmunizationDao;
+    private final CdsLegacyProjectionService cdsLegacyProjectionService;
+    private final PreventionDateService preventionDateService;
+
+    /**
+     * Creates the FHIR resource manager with its required Spring collaborators.
+     *
+     * @param preventionManager PreventionManager immunization and prevention manager
+     * @param demographicManager DemographicManager patient demographic manager
+     * @param demographicExtDao DemographicExtDao patient extension DAO
+     * @param providerManager2 ProviderManager2 provider lookup manager
+     * @param lookupListManager LookupListManager lookup-list manager for PHU resolution
+     * @param cvcImmunizationDao CVCImmunizationDao optional CVC immunization DAO
+     * @param cdsLegacyProjectionService CdsLegacyProjectionService CDS compatibility guard
+     * @param preventionDateService PreventionDateService prevention date precision service
+     */
+    @SuppressWarnings("java:S107")
+    public OscarFhirResourceManager(
+            PreventionManager preventionManager,
+            DemographicManager demographicManager,
+            DemographicExtDao demographicExtDao,
+            ProviderManager2 providerManager2,
+            LookupListManager lookupListManager,
+            CVCImmunizationDao cvcImmunizationDao,
+            CdsLegacyProjectionService cdsLegacyProjectionService,
+            PreventionDateService preventionDateService) {
+        this.preventionManager = preventionManager;
+        this.demographicManager = demographicManager;
+        this.demographicExtDao = demographicExtDao;
+        this.providerManager2 = providerManager2;
+        this.lookupListManager = lookupListManager;
+        this.cvcImmunizationDao = cvcImmunizationDao;
+        this.cdsLegacyProjectionService = cdsLegacyProjectionService;
+        this.preventionDateService = preventionDateService;
+    }
 
     /**
      * Gets immunizations for a patient by demographic number.
@@ -69,9 +114,7 @@ public class OscarFhirResourceManager {
      * @param demographicNo the patient's demographic ID
      * @return list of immunization records for the patient
      */
-    public static final List<Immunization<Prevention>> getImmunizationsByDemographicNo(OscarFhirConfigurationManager configurationManager, int demographicNo) {
-        PreventionManager preventionManager = SpringUtils.getBean(PreventionManager.class);
-
+    public List<Immunization<Prevention>> getImmunizationsByDemographicNo(OscarFhirConfigurationManager configurationManager, int demographicNo) {
         //TODO what kind of sec check goes here?
 
         List<Immunization<Prevention>> immunizations = null;
@@ -92,7 +135,8 @@ public class OscarFhirResourceManager {
                     if (immunizations == null) {
                         immunizations = new ArrayList<Immunization<Prevention>>();
                     }
-                    Immunization<Prevention> immunization = new Immunization<Prevention>(prevention, configurationManager);
+                    Immunization<Prevention> immunization = new Immunization<Prevention>(
+                            prevention, configurationManager, cvcImmunizationDao);
                     immunizations.add(immunization);
                 }
             }
@@ -106,8 +150,7 @@ public class OscarFhirResourceManager {
      * @param preventionId
      * @return io.github.carlos_emr.carlos.integration.fhir.model.Immunization<Prevention>
      */
-    public static final Immunization<Prevention> getImmunizationById(OscarFhirConfigurationManager configurationManager, int preventionId) {
-        PreventionManager preventionManager = SpringUtils.getBean(PreventionManager.class);
+    public Immunization<Prevention> getImmunizationById(OscarFhirConfigurationManager configurationManager, int preventionId) {
         Prevention prevention = preventionManager.getPrevention(configurationManager.getLoggedInInfo(), preventionId);
 
         Immunization<Prevention> immunization = null;
@@ -118,27 +161,26 @@ public class OscarFhirResourceManager {
             // precision and lot/route/dose/site extensions are already present here.
             requireExactImmunizationDate(prevention);
             LogAction.addLogSynchronous(configurationManager.getLoggedInInfo(), "OscarFhirResourceManager.getImmunizationsByDemographicNo", "Retrieved Immunization list for FHIR transport ");
-            immunization = new Immunization<Prevention>(prevention, configurationManager);
+            immunization = new Immunization<Prevention>(
+                    prevention, configurationManager, cvcImmunizationDao);
         }
 
         return immunization;
     }
 
-    private static void requireStructuredProjectionSupported(int demographicNo, String category) {
+    private void requireStructuredProjectionSupported(int demographicNo, String category) {
         try {
-            SpringUtils.getBean(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService.class)
-                    .requireSupported(demographicNo, java.util.Set.of(category));
-        } catch (io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException unsupported) {
+            cdsLegacyProjectionService.requireSupported(demographicNo, java.util.Set.of(category));
+        } catch (CdsLegacyProjectionException unsupported) {
             throw new ca.uhn.fhir.rest.server.exceptions.UnprocessableEntityException(unsupported.getMessage());
         }
     }
 
-    private static void requireExactImmunizationDate(Prevention prevention) {
+    private void requireExactImmunizationDate(Prevention prevention) {
         if (!prevention.isCdsImported()) return;
         try {
-            SpringUtils.getBean(io.github.carlos_emr.carlos.prevention.PreventionDateService.class)
-                    .getDate(prevention).requireExact();
-        } catch (io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException review) {
+            preventionDateService.getDate(prevention).requireExact();
+        } catch (PreventionDatePrecisionException review) {
             throw new ca.uhn.fhir.rest.server.exceptions.UnprocessableEntityException(
                     "Prevention timing requires a precision-aware representation before FHIR transport");
         }
@@ -149,16 +191,14 @@ public class OscarFhirResourceManager {
      * @param demographic_no
      * @return io.github.carlos_emr.carlos.integration.fhir.model.Patient
      */
-    public static final Patient getPatientByDemographicNumber(OscarFhirConfigurationManager configurationManager, int demographic_no) {
-        DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-
+    public Patient getPatientByDemographicNumber(OscarFhirConfigurationManager configurationManager, int demographic_no) {
         Demographic demographic = demographicManager.getDemographic(configurationManager.getLoggedInInfo(), demographic_no);
         Patient patient = null;
 
         if (demographic != null) {
             requireStructuredProjectionSupported(demographic_no, "Demographics");
             patient = new Patient(demographic, configurationManager).applyPhoneExtras(
-                        SpringUtils.getBean(DemographicExtDao.class).getAllValuesForDemo(demographic.getDemographicNo()));
+                        demographicExtDao.getAllValuesForDemo(demographic.getDemographicNo()));
             LogAction.addLogSynchronous(configurationManager.getLoggedInInfo(), "OscarFhirResourceManager.getPatientByDemographicNumber", "Retrieved demographic " + demographic_no);
         }
 
@@ -173,9 +213,7 @@ public class OscarFhirResourceManager {
      * @param hcnType the type of health card
      * @return list of patients matching the health card number
      */
-    public static final List<Patient> getPatientsByPHN(OscarFhirConfigurationManager configurationManager, String hcn, String hcnType) {
-        DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-
+    public List<Patient> getPatientsByPHN(OscarFhirConfigurationManager configurationManager, String hcn, String hcnType) {
         List<Demographic> demographicList = demographicManager.getActiveDemosByHealthCardNo(configurationManager.getLoggedInInfo(), hcn, hcnType);
         List<Patient> patientList = null;
 
@@ -191,7 +229,7 @@ public class OscarFhirResourceManager {
                     patientList = new ArrayList<Patient>();
                 }
                 Patient patient = new Patient(demographic, configurationManager).applyPhoneExtras(
-                        SpringUtils.getBean(DemographicExtDao.class).getAllValuesForDemo(demographic.getDemographicNo()));
+                        demographicExtDao.getAllValuesForDemo(demographic.getDemographicNo()));
                 patientList.add(patient);
             }
         }
@@ -199,8 +237,7 @@ public class OscarFhirResourceManager {
         return patientList;
     }
 
-    public static final Practitioner getDemographicMostResponsiblePractitioner(OscarFhirConfigurationManager configurationManager, int demographic_no) {
-        DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
+    public Practitioner getDemographicMostResponsiblePractitioner(OscarFhirConfigurationManager configurationManager, int demographic_no) {
         Demographic demographic = demographicManager.getDemographic(configurationManager.getLoggedInInfo(), demographic_no);
         Provider mrp = demographic.getProvider();
         List<Provider> providerList = Collections.emptyList();
@@ -226,10 +263,8 @@ public class OscarFhirResourceManager {
      * @param providerNo
      * @return io.github.carlos_emr.carlos.integration.fhir.model.PerformingPractitioner
      */
-    public static final PerformingPractitioner getPerformingPractitionerByProviderNumber(OscarFhirConfigurationManager configurationManager, String providerNo) {
-        ProviderManager2 providerManager = SpringUtils.getBean(ProviderManager2.class);
-
-        Provider provider = providerManager.getProvider(configurationManager.getLoggedInInfo(), providerNo);
+    public PerformingPractitioner getPerformingPractitionerByProviderNumber(OscarFhirConfigurationManager configurationManager, String providerNo) {
+        Provider provider = providerManager2.getProvider(configurationManager.getLoggedInInfo(), providerNo);
         PerformingPractitioner practitioner = null;
 
         if (provider != null) {
@@ -245,10 +280,8 @@ public class OscarFhirResourceManager {
      * @param providerNo
      * @return io.github.carlos_emr.carlos.integration.fhir.model.Practitioner
      */
-    public static final Practitioner getPractitionerByProviderNumber(OscarFhirConfigurationManager configurationManager, String providerNo) {
-        ProviderManager2 providerManager = SpringUtils.getBean(ProviderManager2.class);
-
-        Provider provider = providerManager.getProvider(configurationManager.getLoggedInInfo(), providerNo);
+    public Practitioner getPractitionerByProviderNumber(OscarFhirConfigurationManager configurationManager, String providerNo) {
+        Provider provider = providerManager2.getProvider(configurationManager.getLoggedInInfo(), providerNo);
         Practitioner practitioner = null;
 
         if (provider != null) {
@@ -267,11 +300,11 @@ public class OscarFhirResourceManager {
      * - SubmittingPractitioner
      * - PerformingPractitioner
      */
-    public static final HashSet<AbstractOscarFhirResource<?, ?>> getImmunizationResourceBundle(OscarFhirConfigurationManager configurationManager, Patient patient, HashSet<AbstractOscarFhirResource<?, ?>> resourceList) {
+    public HashSet<AbstractOscarFhirResource<?, ?>> getImmunizationResourceBundle(OscarFhirConfigurationManager configurationManager, Patient patient, HashSet<AbstractOscarFhirResource<?, ?>> resourceList) {
 
-        List<Immunization<Prevention>> immunizations = OscarFhirResourceManager.getImmunizationsByDemographicNo(configurationManager, patient.getOscarResource().getDemographicNo());
+        List<Immunization<Prevention>> immunizations = getImmunizationsByDemographicNo(configurationManager, patient.getOscarResource().getDemographicNo());
         if (immunizations != null) {
-            OscarFhirResourceManager.linkPerformingPractitionerAndPatient(configurationManager, immunizations, patient, resourceList);
+            linkPerformingPractitionerAndPatient(configurationManager, immunizations, patient, resourceList);
         }
 
         return resourceList;
@@ -285,11 +318,11 @@ public class OscarFhirResourceManager {
      * - SubmittingPractitioner
      * - PerformingPractitioner
      */
-    public static final HashSet<AbstractOscarFhirResource<?, ?>> getImmunizationResourceBundle(OscarFhirConfigurationManager configurationManager, Patient patient, int preventionId, HashSet<AbstractOscarFhirResource<?, ?>> resourceList) {
+    public HashSet<AbstractOscarFhirResource<?, ?>> getImmunizationResourceBundle(OscarFhirConfigurationManager configurationManager, Patient patient, int preventionId, HashSet<AbstractOscarFhirResource<?, ?>> resourceList) {
 
-        Immunization<Prevention> immunization = OscarFhirResourceManager.getImmunizationById(configurationManager, preventionId);
+        Immunization<Prevention> immunization = getImmunizationById(configurationManager, preventionId);
         if (immunization != null) {
-            OscarFhirResourceManager.linkPerformingPractitionerAndPatient(configurationManager, immunization, patient, resourceList);
+            linkPerformingPractitionerAndPatient(configurationManager, immunization, patient, resourceList);
         } else {
             MiscUtils.getLogger().warn("Requested Immunization id " + preventionId + " was not found.");
         }
@@ -301,9 +334,8 @@ public class OscarFhirResourceManager {
      * @param demographicNo
      * @return org.hl7.fhir.dstu3.model.Organization
      */
-    public static final org.hl7.fhir.dstu3.model.Organization getPublicHealthUnit(OscarFhirConfigurationManager configurationManager, int demographicNo) {
+    public org.hl7.fhir.dstu3.model.Organization getPublicHealthUnit(OscarFhirConfigurationManager configurationManager, int demographicNo) {
 
-        DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
         DemographicExt demographicExt = demographicManager.getDemographicExt(configurationManager.getLoggedInInfo(), demographicNo, DemographicExt.DemographicProperty.PHU);
         String phuId = null;
         org.hl7.fhir.dstu3.model.Organization organization = null;
@@ -339,14 +371,14 @@ public class OscarFhirResourceManager {
      * @param resourceList
      * @return HashSet<OscarFhirResource < ?, ?>>
      */
-    private static final HashSet<AbstractOscarFhirResource<?, ?>> linkPerformingPractitionerAndPatient(
+    private HashSet<AbstractOscarFhirResource<?, ?>> linkPerformingPractitionerAndPatient(
         OscarFhirConfigurationManager configurationManager,
         Immunization<Prevention> immunization,
         Patient patient, HashSet<AbstractOscarFhirResource<?, ?>> resourceList) {
 
         String performingProviderNo = immunization.getOscarResource().getProviderNo();
         if (performingProviderNo != null && !"-1".equals(performingProviderNo)) {
-            PerformingPractitioner performingPractitioner = OscarFhirResourceManager.getPerformingPractitionerByProviderNumber(configurationManager, performingProviderNo);
+            PerformingPractitioner performingPractitioner = getPerformingPractitionerByProviderNumber(configurationManager, performingProviderNo);
             if (performingPractitioner != null) {
                 immunization.addPerformingPractitioner(performingPractitioner.getReference());
                 resourceList.add(performingPractitioner);
@@ -375,7 +407,7 @@ public class OscarFhirResourceManager {
      * @param resourceList
      * @return HashSet<OscarFhirResource < ?, ?>>
      */
-    private static final HashSet<AbstractOscarFhirResource<?, ?>> linkPerformingPractitionerAndPatient(
+    private HashSet<AbstractOscarFhirResource<?, ?>> linkPerformingPractitionerAndPatient(
         OscarFhirConfigurationManager configurationManager,
         List<Immunization<Prevention>> immunizations,
         Patient patient, HashSet<AbstractOscarFhirResource<?, ?>> resourceList) {
@@ -396,7 +428,7 @@ public class OscarFhirResourceManager {
      * @param phuId
      * @return
      */
-    private static final PublicHealthUnitType getPublicHealthUnitType(OscarFhirConfigurationManager configurationManager, String phuId) {
+    private PublicHealthUnitType getPublicHealthUnitType(OscarFhirConfigurationManager configurationManager, String phuId) {
 
         PublicHealthUnitType publicHealthUnitType = null;
         LookupListItem lookupListItem = null;
@@ -405,7 +437,6 @@ public class OscarFhirResourceManager {
             phuId = CarlosProperties.getInstance().getProperty(PublicHealthUnitType.PhuKey.default_phu.name(), null);
         }
 
-        LookupListManager lookupListManager = SpringUtils.getBean(LookupListManager.class);
         LookupList lookupList = lookupListManager.findLookupListByName(configurationManager.getLoggedInInfo(), PublicHealthUnitType.PhuKey.phu.name());
 
         if (lookupList != null) {

@@ -37,100 +37,38 @@
     missing or repeated values preserve the exclusion default.
     @since 2026-09-26 (status opt-ins)
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin.reporting,_admin" rights="r"
-                   reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin.reporting&type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%
-    String user_no = (String) session.getAttribute("user");
-    int nItems = 0;
-    String strLimit1 = "0";
-    String strLimit2 = "5";
-    if (request.getParameter("limit1") != null) strLimit1 = request.getParameter("limit1");
-    if (request.getParameter("limit2") != null) strLimit2 = request.getParameter("limit2");
-    String providerview = request.getParameter("providerview") == null ? "all" : request.getParameter("providerview");
-%>
-<%@ page import="java.util.*, java.sql.*" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ReportProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.projection.ReporterRow" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    ReportProviderDao reportProviderDao = SpringUtils.getBean(ReportProviderDao.class);
-%>
-
-<%
-    GregorianCalendar now = new GregorianCalendar();
-    int curYear = now.get(Calendar.YEAR);
-    int curMonth = (now.get(Calendar.MONTH) + 1);
-    int curDay = now.get(Calendar.DAY_OF_MONTH);
-
-
-%>
-<% 
-    String xml_vdate = request.getParameter("xml_vdate") == null ? "" : request.getParameter("xml_vdate");
-    String xml_appointment_date = request.getParameter("xml_appointment_date") == null ? "" : request.getParameter("xml_appointment_date");
-%>
-<html>
+<fmt:message key="billing.bc.report.billed" var="billedLabel"/>
+<fmt:message key="billing.bc.report.unsettled" var="unsettledLabel"/>
+<fmt:message key="billing.unbilled.label" var="unbilledFilterLabel"/>
+<fmt:message key="billing.unbilled.includeNoShow" var="includeNoShowLabel"/>
+<fmt:message key="billing.unbilled.includeCancelled" var="includeCancelledLabel"/>
+<c:set var="control" value="${billingReportControlModel}"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <title>Billing Report</title>
-
-    <script language="JavaScript">
-        <!--
-
-        function selectprovider(s) {
-            if (self.location.href.lastIndexOf("&providerview=") > 0) a = self.location.href.substring(0, self.location.href.lastIndexOf("&providerview="));
-            else a = self.location.href;
-            self.location.href = a + "&providerview=" + s.options[s.selectedIndex].value;
-        }
-
-        function openBrWindow(theURL, winName, features) { //v2.0
-            window.open(theURL, winName, features);
-        }
-
-        function refresh() {
-            var u = self.location.href;
-            if (u.lastIndexOf("view=1") > 0) {
-                self.location.href = u.substring(0, u.lastIndexOf("view=1")) + "view=0" + u.substring(eval(u.lastIndexOf("view=1") + 6));
-            } else {
-                history.go(0);
-            }
-        }
-
-        //-->
-    </script>
-
-
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/BC/billingReportCenter.js" defer="defer"/>
 </head>
 
 <body bgcolor="#FFFFFF" text="#000000" leftmargin="0" rightmargin="0"
       topmargin="10">
 <table width="100%" border="0" cellspacing="0" cellpadding="0">
     <tr bgcolor="#FFFFFF">
-        <div align="right"><a href=#
-                              onClick="popupPage(700,720,'<%= request.getContextPath() %>/oscarReport/ViewManageProvider?action=billingreport')"><font
+        <td align="right"><a href="${pageContext.request.contextPath}/oscarReport/ViewManageProvider?action=billingreport"
+                             data-on-click="open-window"
+                             data-window="manageProvider"
+                             data-window-size="720x700"><font
                 face="Arial, Helvetica, sans-serif" size="1">Manage Provider
-            List </font></a></div>
+            List </font></a></td>
     </tr>
 </table>
 <table width="100%" border="0" cellspacing="0" cellpadding="0">
@@ -139,49 +77,31 @@
         <td width="90%" align="left">
             <p><font face="Verdana, Arial, Helvetica, sans-serif"
                      color="#FFFFFF"><b><font
-                    face="Arial, Helvetica, sans-serif" size="4">oscar<font
+                    face="Arial, Helvetica, sans-serif" size="4">CARLOS <font
                     size="3">Billing</font></font></b></font></p>
         </td>
     </tr>
 </table>
 
 <table width="100%" border="0" bgcolor="#EEEEFF">
-    <form name="serviceform" method="get" action="<%= request.getContextPath() %>/billing/CA/BC/ViewBillingReportControl">
+    <form name="serviceform" method="get" action="${pageContext.request.contextPath}/billing/CA/BC/ViewBillingReportControl">
         <tr>
             <td width="30%" align="right"><font size="2" color="#333333"
                                                 face="Verdana, Arial, Helvetica, sans-serif"> <input
                     type="radio" name="reportAction" id="reportUnbilled" value="unbilled"> <label for="reportUnbilled">Unbilled</label> <input
-                    type="radio" name="reportAction" id="reportBilled" value="billed"> <label for="reportBilled"><fmt:message key="billing.bc.report.billed"/></label> <input
-                    type="radio" name="reportAction" id="reportUnsettled" value="unsettled"> <label for="reportUnsettled"><fmt:message key="billing.bc.report.unsettled"/></label></font>
-                <!--<input type="radio" name="reportAction" value="billob">
-        OB
-         <input type="radio" name="reportAction" value="flu">
-        FLU--></td>
+                    type="radio" name="reportAction" id="reportBilled" value="billed"> <label for="reportBilled"><carlos:encode value="${billedLabel}"/></label> <input
+                    type="radio" name="reportAction" id="reportUnsettled" value="unsettled"> <label for="reportUnsettled"><carlos:encode value="${unsettledLabel}"/></label></font></td>
             <td width="50%">
                 <div align="right"></div>
                 <div align="center"><font
                         face="Verdana, Arial, Helvetica, sans-serif" size="2" color="#333333"><b>Select
                     provider </b></font> <select name="providerview">
-                    <% String proFirst = "";
-                        String proLast = "";
-                        String proOHIP = "";
-                        String specialty_code;
-                        String billinggroup_no;
-                        int Count = 0;
-                        for (ReporterRow result : reportProviderDao.search_reportprovider("billingreport")) {
-                            proFirst = result.firstName();
-                            proLast = result.lastName();
-                            proOHIP = result.providerNo();
-
-                    %>
-                    <option value="<carlos:encode value='<%= proOHIP %>' context="htmlAttribute"/>"
-                            <%=providerview.equals(proOHIP) ? "selected" : ""%>><carlos:encode value='<%= proLast %>' context="html"/>,
-                        <carlos:encode value='<%= proFirst %>' context="html"/>
-                    </option>
-                    <%
-                        }
-
-                    %>
+                    <c:forEach var="providerOption" items="${control.providerOptions}">
+                        <option value="${carlos:forHtmlAttribute(providerOption.providerNo)}"
+                                ${control.providerView eq providerOption.providerNo ? 'selected' : ''}><carlos:encode value="${providerOption.lastName}"/>,
+                            <carlos:encode value="${providerOption.firstName}"/>
+                        </option>
+                    </c:forEach>
                 </select></div>
             </td>
             <td width="20%"><font color="#333333" size="2"
@@ -197,25 +117,29 @@
             </td>
             <td width="41%">
                 <div align="center"><input type="text" name="xml_vdate"
-                                           value="<carlos:encode value='<%= xml_vdate %>' context="htmlAttribute"/>"> <font size="1"
-                                                                         face="Arial, Helvetica, sans-serif"><a href="#"
-                                                                                                                onClick="openBrWindow('<%= request.getContextPath() %>/billing/CA/BC/ViewBillingCalendarPopup?type=&returnItem=xml_vdate&returnForm=serviceform&year=<%=curYear%>&month=<%=curMonth%>','','width=300,height=300')">Begin:</a></font>
+                                           value="${carlos:forHtmlAttribute(control.xmlVdate)}"> <font size="1"
+                                                                         face="Arial, Helvetica, sans-serif"><a href="${pageContext.request.contextPath}/billing/CA/BC/ViewBillingCalendarPopup?type=&amp;returnItem=xml_vdate&amp;returnForm=serviceform&amp;year=${carlos:forUriComponent(control.curYear)}&amp;month=${carlos:forUriComponent(control.curMonth)}"
+                                                                                                                data-on-click="open-window"
+                                                                                                                data-window="calendarPopup"
+                                                                                                                data-window-size="300x300">Begin:</a></font>
                 </div>
             </td>
             <td width="40%"><input type="text" name="xml_appointment_date"
-                                   value="<carlos:encode value='<%= xml_appointment_date %>' context="htmlAttribute"/>"> <font size="1"
+                                   value="${carlos:forHtmlAttribute(control.xmlAppointmentDate)}"> <font size="1"
                                                                             face="Arial, Helvetica, sans-serif"><a
-                    href="#"
-                    onClick="openBrWindow('<%= request.getContextPath() %>/billing/CA/BC/ViewBillingCalendarPopup?type=&returnItem=xml_appointment_date&returnForm=serviceform&year=<%=curYear%>&month=<%=curMonth%>','','width=300,height=300')">End:</a></font>
+                    href="${pageContext.request.contextPath}/billing/CA/BC/ViewBillingCalendarPopup?type=&amp;returnItem=xml_appointment_date&amp;returnForm=serviceform&amp;year=${carlos:forUriComponent(control.curYear)}&amp;month=${carlos:forUriComponent(control.curMonth)}"
+                    data-on-click="open-window"
+                    data-window="calendarPopup"
+                    data-window-size="300x300">End:</a></font>
             </td>
         </tr>
         <tr>
             <%-- Unbilled report only: No-Show / Cancelled visits stay excluded unless
                  opted in (issue #3960; filter UI from open-osp/Open-O PR #134/#186). --%>
             <td style="width:30%;text-align:right;font-size:small;color:#333;font-family:Verdana,Arial,Helvetica,sans-serif">
-                <b><fmt:message key="billing.unbilled.label"/>:</b>
-                <label><input type="checkbox" name="includeNoShow" value="true"><fmt:message key="billing.unbilled.includeNoShow"/></label>
-                <label><input type="checkbox" name="includeCancelled" value="true"><fmt:message key="billing.unbilled.includeCancelled"/></label>
+                <b><carlos:encode value="${unbilledFilterLabel}"/>:</b>
+                <label><input type="checkbox" name="includeNoShow" value="true"><carlos:encode value="${includeNoShowLabel}"/></label>
+                <label><input type="checkbox" name="includeCancelled" value="true"><carlos:encode value="${includeCancelledLabel}"/></label>
             </td>
             <td></td>
             <td></td>

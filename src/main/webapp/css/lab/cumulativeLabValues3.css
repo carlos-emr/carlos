@@ -1,0 +1,35 @@
+/* Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * Now maintained by the CARLOS EMR Project (2026+). SPDX-License-Identifier: GPL-3.0-or-later */
+body {
+    padding: 0.75rem;
+}
+
+#cumulativeLabTable th,
+#cumulativeLabTable td {
+    white-space: nowrap;
+    font-size: 0.8rem;
+}
+
+.lab-section-header > td {
+    font-weight: 600;
+    background-color: #e8eaf6;
+    padding: 0.2rem 0.4rem;
+}
+
+td.abn-Y,
+td.abn-H {
+    color: #d32f2f;
+    font-weight: 600;
+}
+
+td.abn-A,
+td.abn-L {
+    color: #e65100;
+    font-weight: 600;
+}
+
+.dataTables_wrapper .dataTables_filter,
+.dataTables_wrapper .dataTables_info,
+.dataTables_wrapper .dataTables_paginate {
+    font-size: 0.8rem;
+}

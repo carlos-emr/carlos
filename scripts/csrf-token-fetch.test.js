@@ -219,20 +219,46 @@ test('rejects instead of posting when no token can be obtained', async () => {
 });
 
 test('the lab and document macro and comment POSTs ensure a token before fetch', () => {
-  const root = path.join(__dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp');
+  const webapp = path.join(__dirname, '..', 'src', 'main', 'webapp');
+  const root = path.join(webapp, 'WEB-INF', 'jsp');
   const lab = fs.readFileSync(path.join(root, 'lab', 'CA', 'ALL', 'labDisplay.jsp'), 'utf8');
+  const labJs = fs.readFileSync(path.join(webapp, 'js', 'lab', 'labDisplay.js'), 'utf8');
   const doc = fs.readFileSync(path.join(root, 'documentManager', 'showDocument.jsp'), 'utf8');
+  const docJs = fs.readFileSync(path.join(webapp, 'js', 'documentManager', 'showDocumentViewer.js'), 'utf8');
+  const carlosPageJs = fs.readFileSync(path.join(webapp, 'js', 'carlosPage.js'), 'utf8');
+  const carlosCsrfJs = fs.readFileSync(path.join(webapp, 'share', 'javascript', 'carlosCsrfForm.js'), 'utf8');
   // The fetch must be issued inside the helper's .then(), so it waits for the token.
   const chained = /carlosEnsureCsrfParam\(params,[^\n]*?\)\.then\(function \(\) \{\s*return fetch\(url, \{/g;
 
-  // labDisplay: the Acknowledge/Comment link check, Add Comment, the macro link check and Run Macro;
-  // showDocument: the macro link check and Run Macro.
-  for (const [name, source, sites] of [['labDisplay.jsp', lab, 4], ['showDocument.jsp', doc, 2]]) {
-    assert.doesNotMatch(source, /params\.has\(\s*['"]CSRF-TOKEN['"]\s*\)/, `${name} still treats an empty token as present`);
-    assert.equal((source.match(/carlosEnsureCsrfParam\(params,/g) || []).length, sites, `${name} token-ensured POSTs`);
-    assert.equal((source.match(chained) || []).length, sites, `${name} POSTs wait for the token before fetch`);
-    assert.match(source, /share\/javascript\/csrfTokenFetch\.js/, `${name} loads the helper`);
+  // showDocument: the macro link check and Run Macro moved to showDocumentViewer.js.
+  assert.doesNotMatch(doc + docJs, /params\.has\(\s*['"]CSRF-TOKEN['"]\s*\)/, 'showDocument still treats an empty token as present');
+  assert.equal((docJs.match(/carlosEnsureCsrfParam\(params,/g) || []).length, 2, 'showDocumentViewer.js token-ensured POSTs');
+  assert.equal((docJs.match(chained) || []).length, 2, 'showDocumentViewer.js POSTs wait for the token before fetch');
+  assert.match(doc, /WEB-INF\/jspf\/csrf-token\.jspf/, 'standalone showDocument.jsp bootstraps the token');
+  assert.match(doc, /share\/javascript\/csrfTokenFetch\.js/, 'embedded showDocument.jsp loads the helper');
+  assert.match(doc, /\/js\/documentManager\/showDocumentViewer\.js/, 'showDocument.jsp loads showDocumentViewer.js');
+
+  // labDisplay: Acknowledge/Comment link check, Add Comment, macro link check and Run Macro moved to labDisplay.js
+  // and send through carlosPage.send(), which awaits CarlosCsrf.token() before fetch().
+  assert.match(lab, /share\/javascript\/csrfTokenFetch\.js/, 'labDisplay.jsp loads csrfTokenFetch.js');
+  assert.match(lab, /share\/javascript\/carlosCsrfForm\.js/, 'labDisplay.jsp loads carlosCsrfForm.js');
+  assert.match(lab, /\/js\/carlosPage\.js/, 'labDisplay.jsp loads carlosPage.js');
+  assert.match(lab, /\/js\/lab\/labDisplay\.js/, 'labDisplay.jsp loads labDisplay.js');
+  assert.doesNotMatch(lab + labJs, /params\.has\(\s*['"]CSRF-TOKEN['"]\s*\)/, 'labDisplay still treats an empty token as present');
+  assert.doesNotMatch(labJs, /\bfetch\s*\(/, 'labDisplay.js must not bypass carlosPage.send with a raw fetch');
+  for (const fn of ['addComment', 'handleLab', 'runMacroInternal', 'runMacro']) {
+    const start = labJs.indexOf(`function ${fn}(`);
+    assert.ok(start >= 0, `labDisplay.js defines ${fn}()`);
+    const next = labJs.indexOf('\n    function ', start + 1);
+    const body = labJs.slice(start, next > start ? next : labJs.length);
+    assert.match(body, /carlosPage\.send\(/, `labDisplay.js ${fn}() must send via carlosPage.send()`);
   }
+  assert.match(carlosPageJs, /async function send\([\s\S]*?const token = await window\.CarlosCsrf\.token\(\);\s*return ask\(address, \{method: 'POST', headers: \{'CSRF-TOKEN': token\}/,
+    'carlosPage.send() must await a token before sending POST');
+  assert.match(carlosCsrfJs, /if \(inputs\[i\]\.value\)\s*\{\s*return inputs\[i\]\.value;/,
+    'CarlosCsrf.currentToken() must skip empty token inputs');
+  assert.match(carlosCsrfJs, /if \(!value\)\s*\{\s*throw new Error\('Empty CSRF token'\);/,
+    'CarlosCsrf.token() must reject instead of resolving an empty token');
 });
 
 test('ignores inputs the CSRF-TOKEN selector does not match', async () => {

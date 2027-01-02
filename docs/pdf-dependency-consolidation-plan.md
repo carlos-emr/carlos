@@ -50,13 +50,13 @@ These files create PDFs programmatically using `Document`, `PdfWriter`, `PdfPTab
 |------|---------|------|
 | `prevention/pageUtil/PreventionPrintPdf.java` | Immunization records | Medium |
 | `prevention/pageUtil/HeaderPageEvent.java` | Page headers for prevention PDFs | Low |
-| `prevention/pageUtil/PreventionPrint2Action.java` | Prevention print controller | Low |
+| `prevention/pageUtil/PreventionPrintController.java` | Prevention print controller | Low |
 | `lab/ca/all/pageUtil/LabPDFCreator.java` | Lab result PDFs (1500+ lines) | **High** |
 | `fax/util/PdfCoverPageCreator.java` | Fax cover pages | Medium |
 | `encounter/.../ConsultationPDFCreator.java` | Consultation request PDFs | Medium |
 | `encounter/.../EctConsultationFormRequestPrintPdf.java` | Consultation print PDFs | Medium |
 | `encounter/.../ImagePDFCreator.java` | Image-based consultation PDFs | Medium |
-| `report/pageUtil/GenerateEnvelopes2Action.java` | Mailing envelopes | Low |
+| `report/service/PatientEnvelopePdfService.java` | Mailing envelopes | Low |
 | `report/pageUtil/GeneratePatientSpreadSheetList2Action.java` | Spreadsheet exports | Low |
 | `hospitalReportManager/HRMPDFCreator.java` | Hospital report PDFs | Medium |
 | `jobs/OscarOnCallClinic.java` | On-call clinic PDF schedules | Low |
@@ -68,7 +68,7 @@ These files create PDFs programmatically using `Document`, `PdfWriter`, `PdfPTab
 | `casemgmt/print/OscarChartPrinter.java` | E-chart printing | Medium |
 | `casemgmt/service/CaseManagementPrint.java` | Case management interface | Low |
 | `casemgmt/util/ExtPrint.java` | Extended print utility | Low |
-| `casemgmt/web/EChartPrint2Action.java` | E-chart print controller | Low |
+| `casemgmt/web/EChartPrintController.java` | E-chart print controller | Low |
 
 #### Group B: PDF Form Filling / AcroForms (4 files)
 These files open existing PDF templates and fill in AcroForm fields.
@@ -86,7 +86,7 @@ These use `PdfReader` and `PdfStamper` for reading, stamping, or merging.
 | File | Feature | Risk |
 |------|---------|------|
 | `encounter/.../ConsultationAttachDocs2Action.java` | Consultation document attachment | Low |
-| `encounter/.../EctConsultationFormRequest2Action.java` | Consultation form controller | Low |
+| `encounter/.../ConsultationRequestController.java` | Consultation form controller | Low |
 | `encounter/.../EctConsultationFormFax2Action.java` | Fax consultation form | Low |
 | `encounter/.../EctConsultationFormRequestPrintAction22Action.java` | Print consultation controller | Low |
 | `fax/core/FaxImporter.java` | Fax import PDF reading | Medium |
@@ -95,8 +95,8 @@ These use `PdfReader` and `PdfStamper` for reading, stamping, or merging.
 | `managers/DocumentManagerImpl.java` | Document management | Medium |
 | `managers/LabManagerImpl.java` | Lab PDF page counting | Low |
 | `documentManager/IncomingDocUtil.java` | Incoming document processing | Medium |
-| `documentManager/actions/ManageDocument2Action.java` | Document page insertion | Medium |
-| `documentManager/actions/AddEditDocument2Action.java` | Document page counting | Low |
+| `documentManager/actions/ManageDocumentController.java` | Document page insertion | Medium |
+| `documentManager/actions/AddEditDocumentController.java` | Document page counting | Low |
 
 #### Group D: Factories & Utilities (4 files)
 Cross-cutting utilities used by Groups A-C.
@@ -200,7 +200,7 @@ These files use only `org.apache.pdfbox` and required no import migration.
 These files use **both** PDFBox and OpenPDF. Their `com.itextpdf` imports were migrated
 to `org.openpdf` as part of Group C; their PDFBox usage was unchanged:
 
-- `documentManager/actions/ManageDocument2Action.java` — Document management (PDFBox for rendering, OpenPDF for page insertion)
+- `documentManager/actions/ManageDocumentController.java` — Document management (PDFBox for rendering, OpenPDF for page insertion)
 - `documentManager/IncomingDocUtil.java` — Incoming document processing (PDFBox for page counting, OpenPDF for rotation/extraction)
 - `managers/DocumentManagerImpl.java` — Document management (PDFBox for page counting, OpenPDF for stamping)
 - `lab/ca/all/upload/handlers/FHIRCommunicationRequestHandler.java` — FHIR handler (PDFBox for parsing, OpenPDF for reading)
@@ -212,8 +212,8 @@ to `org.openpdf` as part of Group C; their PDFBox usage was unchanged:
 Three files embed **Acrobat JavaScript** (PDF-internal JS for auto-printing). This is NOT browser-side JavaScript. These are executed by the PDF viewer (Adobe Acrobat, etc.) when the PDF opens:
 
 1. **`PDFController.java`** — `addJavaScript("this.print({bUI: true, bSilent: true})")` for BPMH auto-print
-2. **`GenerateEnvelopes2Action.java`** — `PdfAction.javaScript()` for envelope auto-print
-3. **`PrinterList2Action.java`** — `PdfAction.javaScript()` for silent printing
+2. **`PatientEnvelopePdfService.java`** — `PdfAction.javaScript()` for envelope auto-print
+3. **`PrinterListController.java`** — `PdfAction.javaScript()` for silent printing
 
 OpenPDF 3.0.2 supports `PdfAction.javaScript()` and `PdfWriter.addJavaScript()` identically to iText. No changes needed beyond import renaming.
 
@@ -353,20 +353,20 @@ import java.awt.Color;
 **Goal**: Migrate files that create standalone PDFs (not form-filling)
 
 **Batch 2a — Simple PDF creators (7 files):**
-1. `report/pageUtil/GenerateEnvelopes2Action.java` — Envelope PDFs + embedded JS
+1. `report/service/PatientEnvelopePdfService.java` — Envelope PDFs + embedded JS
 2. `report/pageUtil/GeneratePatientSpreadSheetList2Action.java` — Spreadsheet export
 3. `jobs/OscarOnCallClinic.java` — On-call schedule PDFs
-4. `printer/PrinterList2Action.java` — Printer list PDFs + embedded JS
+4. `printer/PrinterListController.java` — Printer list PDFs + embedded JS
 5. `fax/util/PdfCoverPageCreator.java` — Fax cover pages
 6. `hospitalReportManager/HRMPDFCreator.java` — Hospital reports
-7. `prevention/pageUtil/PreventionPrintPdf.java` + `PreventionPrint2Action.java` + `HeaderPageEvent.java` — Immunization records
+7. `prevention/pageUtil/PreventionPrintPdf.java` + `PreventionPrintController.java` + `HeaderPageEvent.java` — Immunization records
 
 **Batch 2b — Consultation PDFs (5 files):**
 1. `encounter/.../ConsultationPDFCreator.java`
 2. `encounter/.../EctConsultationFormRequestPrintPdf.java`
 3. `encounter/.../ImagePDFCreator.java`
 4. `encounter/.../ConsultationAttachDocs2Action.java`
-5. `encounter/.../EctConsultationFormRequest2Action.java` + `EctConsultationFormFax2Action.java` + `EctConsultationFormRequestPrintAction22Action.java`
+5. `encounter/.../ConsultationRequestController.java` + `EctConsultationFormFax2Action.java` + `EctConsultationFormRequestPrintAction22Action.java`
 
 **Key change pattern**:
 ```java
@@ -396,7 +396,7 @@ Color.LIGHT_GRAY  // or new Color(192, 192, 192) for exact match
 3. `casemgmt/print/OscarChartPrinter.java` — E-chart printer
 4. `casemgmt/service/CaseManagementPrint.java` — Interface/base class
 5. `casemgmt/util/ExtPrint.java` — Extended print support
-6. `casemgmt/web/EChartPrint2Action.java` — Controller
+6. `casemgmt/web/EChartPrintController.java` — Controller
 
 **Batch 3b — Lab & Generic Record Printing (3 files):**
 1. `lab/ca/all/pageUtil/LabPDFCreator.java` — **1500+ line lab PDF creator** (highest complexity)
@@ -440,8 +440,8 @@ Color.LIGHT_GRAY  // or new Color(192, 192, 192) for exact match
 4. `managers/LabManagerImpl.java` — Lab management
 5. `fax/core/FaxImporter.java` — Fax import
 6. `documentManager/IncomingDocUtil.java` — Incoming docs
-7. `documentManager/actions/ManageDocument2Action.java` — Document management
-8. `documentManager/actions/AddEditDocument2Action.java` — Document editing
+7. `documentManager/actions/ManageDocumentController.java` — Document management
+8. `documentManager/actions/AddEditDocumentController.java` — Document editing
 9. `documentManager/ConvertToEdoc.java` — Update catch clause (already uses com.lowagie fallback)
 10. `eform/util/EFormPDFServlet.java` — E-form PDF
 11. `lab/ca/all/upload/handlers/FHIRCommunicationRequestHandler.java` — FHIR handler

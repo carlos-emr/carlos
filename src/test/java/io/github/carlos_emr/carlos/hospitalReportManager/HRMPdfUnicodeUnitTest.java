@@ -37,7 +37,10 @@ class HRMPdfUnicodeUnitTest extends CarlosUnitTestBase {
         var output = new ByteArrayOutputStream();
         try (var parser = mockStatic(HRMReportParser.class)) {
             parser.when(() -> HRMReportParser.parseReport(user, "synthetic-unicode.xml")).thenReturn(report);
-            new HRMPDFCreator(output, 4173, user).printPdf();
+            new HRMPDFCreator(output, 4173, user, new HRMPDFCreator.Collaborators(
+                    mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class),
+                    mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class),
+                    dao, null)).printPdf();
         }
         try (var pdf = Loader.loadPDF(output.toByteArray())) {
             assertThat(new PDFTextStripper().getText(pdf)).contains("Nguyễn Łukasz", "İstanbul ≥ 5 ≤ 9");
@@ -61,7 +64,10 @@ class HRMPdfUnicodeUnitTest extends CarlosUnitTestBase {
         var output = new ByteArrayOutputStream();
         try (var parser = mockStatic(HRMReportParser.class)) {
             parser.when(() -> HRMReportParser.parseReport(user, "synthetic-cjk.xml")).thenReturn(report);
-            new HRMPDFCreator(output, 5046, user).printPdf();
+            new HRMPDFCreator(output, 5046, user, new HRMPDFCreator.Collaborators(
+                    mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class),
+                    mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class),
+                    dao, null)).printPdf();
         }
         try (var pdf = Loader.loadPDF(output.toByteArray())) {
             for (var page : pdf.getPages()) {

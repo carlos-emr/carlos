@@ -29,54 +29,31 @@
 
 --%>
 
-<%-- 
-    Document   : listGuidelines
-    Created on : 29-Jun-2009, 1:14:43 AM
-    Author     : apavel
+<%--
+    Document   : guidelineList
+    Purpose    : Displays decision support guidelines for a provider and optional patient evaluation summary.
+    Features   : Backed by CarlosGuidelineListViewModel from DSGuidelineController with pre-formatted dates
+                 and context-encoded values.
 --%>
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
-"http://www.w3.org/TR/html4/loose.dtd">
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_eChart" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_eChart");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 
-
-
-<%
-    pageContext.setAttribute("demographic_no", request.getParameter("demographic_no"));
-    pageContext.setAttribute("provider_no", request.getParameter("provider_no"));
-%>
-
-<html>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>GuidelineList</title>
-    <link rel="stylesheet" href="decisionSupport.css" type="text/css"></link>
+    <carlos:stylesheet href="/encounter/decisionSupport/decisionSupport.css"/>
 </head>
 <body>
 <div style="font-size: 16px; font-weight: bold;"><fmt:message key="encounter.guidelinelist.youcurrently"/></div>
-<c:if test="${not empty demographic_no}">
-    <div style="font-size: 10px;"><fmt:message key="encounter.guidelinelist.demographicno"/> ${carlos:forHtml(demographic_no)}</div>
+<c:if test="${not empty page.demographicNo}">
+    <div style="font-size: 10px;"><fmt:message key="encounter.guidelinelist.demographicno"/> ${carlos:forHtml(page.demographicNo)}</div>
 </c:if>
 <br>
 <table class="dsTable">
@@ -86,51 +63,42 @@
         <th><fmt:message key="encounter.guidelinelist.author"/></th>
         <th><fmt:message key="encounter.guidelinelist.dateimported"/></th>
         <th><fmt:message key="oscarrx.showallergies.status"/></th>
-        <c:if test="${not empty demographic_no}">
+        <c:if test="${page.showEvaluation}">
             <th><fmt:message key="encounter.guidelinelist.evaluated"/></th>
         </c:if>
-
     </tr>
-    <c:forEach var="guideline" items="${guidelines}" varStatus="index" >
-        <c:set var="cssClass" value="${index.index % 2 == 0 ? 'even' : 'odd'}"/>
-        <tr class="${cssClass}">
-            <td>${guideline.version}</td>
-            <td>${carlos:forHtml(guideline.title)}</td>
-            <td>${carlos:forHtml(guideline.author)}</td>
-            <td><fmt:formatDate value="${guideline.dateStart}" pattern="MMM d, yyyy"/></td>
+    <c:forEach var="row" items="${page.rows}">
+        <tr class="${carlos:forHtmlAttribute(row.rowCssClass)}">
+            <td>${carlos:forHtml(row.versionText)}</td>
+            <td>${carlos:forHtml(row.title)}</td>
+            <td>${carlos:forHtml(row.author)}</td>
+            <td>${carlos:forHtml(row.startDateText)}</td>
             <td>
                 <c:choose>
-                    <c:when test="${guideline.status.toString() == 'A'}">
+                    <c:when test="${row.active}">
                         <span class="good"><fmt:message key="encounter.guidelinelist.active"/></span>
                     </c:when>
-                    <c:when test="${guideline.status.toString() == 'F'}">
-                    <span class="bad">
-                        <fmt:message key="encounter.guidelinelist.failedon"/>
-                        <fmt:formatDate value="${guideline.dateDecomissioned}" pattern="MMM d, yyyy"/>
-                        <fmt:message key="encounter.guidelinelist.invalid"/>
-                    </span>
+                    <c:when test="${row.failedStatus}">
+                        <span class="bad">
+                            <fmt:message key="encounter.guidelinelist.failedon"/>
+                            ${carlos:forHtml(row.decommissionedDateText)}
+                            <fmt:message key="encounter.guidelinelist.invalid"/>
+                        </span>
                     </c:when>
                 </c:choose>
             </td>
 
-            <c:if test="${not empty param.demographic_no}">
-                <c:set var="passed" value="${guidelineResults[guideline.id]}"/>
+            <c:if test="${page.showEvaluation}">
                 <td>
                     <c:choose>
-                        <c:when test="${passed}">
+                        <c:when test="${row.passed}">
                             <span class="good"><fmt:message key="encounter.guidelinelist.passed"/></span>
                         </c:when>
                         <c:otherwise>
                             <span class="bad"><fmt:message key="encounter.guidelinelist.failed"/></span>
                         </c:otherwise>
                     </c:choose>
-                    <c:url var="detailUrl" value="/encounter/decisionSupport/guidelineAction">
-                        <c:param name="method" value="detail"/>
-                        <c:param name="guidelineId" value="${guideline.id}"/>
-                        <c:param name="provider_no" value="${provider_no}"/>
-                        <c:param name="demographic_no" value="${demographic_no}"/>
-                    </c:url>
-                    - <a href="${carlos:forHtmlAttribute(detailUrl)}">
+                    - <a href="${pageContext.request.contextPath}${carlos:forHtmlAttribute(row.detailUrl)}">
                     <fmt:message key="encounter.guidelinelist.moreinfo"/>
                 </a>
                 </td>

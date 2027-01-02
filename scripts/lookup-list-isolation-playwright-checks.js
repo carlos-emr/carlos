@@ -64,6 +64,8 @@ async function workflow(s) {
   const appointment=seedScheduleAppointment(s,schedule,{time:'13:15:00',tag:'Lookup'});
   const refs=referralsUI.ownedReferrals(s), reason=marker+' lookup consumer';
   const request=refs.seed({reason});
+  // This one never stores an instruction, so it shows only what the server offers now.
+  const plainReason=marker+' lookup without instruction', plain=refs.seed({reason:plainReason});
   let admin=await openAdmin(s);
   async function section(name,ready) {
     if(admin.isClosed()||await admin.locator('#adminNav').count()===0) {
@@ -78,7 +80,7 @@ async function workflow(s) {
   }
   const manager=()=>section('Manage Lookup Lists','#lookupListItems_'+lists[0].id);
   async function post(frame,action) {
-    const pending=admin.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/lookupListManagerAction')&&r.request().frame()===frame);
+    const pending=admin.waitForResponse(r=>r.request().method()==='POST'&&/\/lookupListManager(Add|Remove)Item$/.test(new URL(r.url()).pathname)&&r.request().frame()===frame);
     const [,response]=await settleOperations([Promise.resolve().then(action),pending]);
     h.assert(response.status()===200,'Native lookup mutation failed');
     await frame.waitForFunction(()=>window.jQuery&&window.jQuery.active===0);
@@ -149,17 +151,34 @@ async function workflow(s) {
     for(const item of items)h.assert(options.filter(o=>o.value===expectedValue(list,item)&&o.text===item.label&&(list.name!=='reasonCode'||o.id===item.value)).length===1,'Consumer lost exact lookup value/label/list identity: '+list.name);
     for(const item of absent) {
       const matches=options.filter(o=>o.value===expectedValue(list,item));
-      // The provider and the patient keep the identity they were saved with; it is no choice for anybody else.
+      // The provider, the patient and the consultation keep the identity they were saved with; it is no choice for anybody else.
       const stored=list.name==='practitionerNoType'?sql.value(`SELECT practitionerNoType FROM provider WHERE provider_no=${q(fixture.providerNo)}`)
-        :list.name==='phu'?sql.value(`SELECT value FROM demographicExt WHERE demographic_no=${patient} AND key_val='PHU'`):null;
+        :list.name==='phu'?sql.value(`SELECT value FROM demographicExt WHERE demographic_no=${patient} AND key_val='PHU'`)
+        :list.name==='consultApptInst'?refs.field(request,'appointmentInstructions'):null;
       const currentRetired=stored===item.value;
-      if(currentRetired) {
+      if(currentRetired&&list.name==='consultApptInst') {
+        // The consultation shows the stored instruction by its label alone: without the option, the next Update would clear it.
+        h.assert(matches.length===1&&matches[0].selected&&matches[0].text===item.label,
+          'Stored retired instruction must remain selected in its own consultation: '+list.name);
+      }else if(currentRetired) {
         h.assert(matches.length===1&&matches[0].retired&&matches[0].selected
           &&matches[0].text.startsWith(item.label+' (')&&matches[0].text.endsWith(')'),
           'Stored retired identity must remain selected and visibly marked inactive: '+list.name);
       }else h.assert(matches.length===0,'Consumer retained removed item without cache eviction: '+list.name);
     }
     if(!['practitionerNoType','phu'].includes(list.name))await page.close();
+    if(list.name==='consultApptInst')await offeredWithoutInstruction(list,items,absent);
+  }
+  // A consultation shows its own stored instruction whether the list still has it or not. Only one without an instruction
+  // tells whether a removed item is still offered: from a cache that was not evicted, or to other consultations.
+  async function offeredWithoutInstruction(list,items,absent) {
+    h.assert(refs.field(plain,'appointmentInstructions')==='','The consultation without an instruction has one');
+    const page=await referralsUI.openFromChart(s,plain,plainReason,'lookup-consultation-without-instruction');
+    const options=await optionRows(page.locator('#appointmentInstructions'));
+    h.assert(options.some(o=>o.value===''&&o.selected),'A consultation without an instruction shows one');
+    for(const item of items)h.assert(options.filter(o=>o.value===item.value&&o.text===item.label).length===1,'Another consultation does not offer the active item once: '+list.name);
+    for(const item of absent)h.assert(!options.some(o=>o.value===item.value||o.text===item.label),'Another consultation still offers the removed item: '+list.name);
+    await page.close();
   }
   const items=[];let primary,duplicate;
   try {
@@ -181,10 +200,13 @@ async function workflow(s) {
         const list=lists[i],item=items[i],{page,select}=await consumer(list);
         await select.selectOption(expectedValue(list,item));
         if(i===0) {
+          // The saved appointment loads the schedule behind it again; a new document has no such mark.
+          await s.schedule.evaluate(()=>{window.carlosBeforeSave=true;});
           const pending=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/appointment/UpdateRecord'));
           const [,response]=await settleOperations([page.locator('#updateButton').click(),pending]);
           h.assert(response.status()===200,'Appointment lookup selection was refused');
           await expectValue(sql,`SELECT reasonCode FROM appointment WHERE appointment_no=${appointment} AND demographic_no=${patient}`,item.id,'Appointment did not store lookup item ID');
+          await s.schedule.waitForFunction(()=>!window.carlosBeforeSave);await s.schedule.waitForLoadState('load');
           if(!page.isClosed())await page.close();
         }else if(i===1) {
           await referralsUI.save(page,'update',referralsUI.UPDATED);await page.close();
@@ -219,10 +241,10 @@ async function workflow(s) {
     const options=await optionRows(add.locator('#practitionerNoType'));
     h.assert(!options.some(o=>[items[2].value,duplicate.value].includes(o.value)||o.retired),'New provider offers an inactive identity type');
   });}catch(error){failures.push(error);}
-  if(items[1]&&!failures.some(error=>error.message.includes('Native removal')))try{await s.step('tokenless POST and authenticated GET cannot reorder a lookup row',async()=>{
-    const item=items[1], before=JSON.stringify(rows(lists[1]));
-    const params={method:'order',lookupListItemId:item.id,lookupListItemDisplayOrder:'9000'};
-    const url=h.appUrl(s.config.baseUrl,'/lookupListManagerAction');
+  if(items[1]&&!failures.some(error=>error.message.includes('Native removal')))try{await s.step('tokenless POST and authenticated GET cannot add a lookup row',async()=>{
+    const before=JSON.stringify(rows(lists[1]));
+    const params={lookupListId:lists[1].id,lookupListItemLabel:marker+' probe'};
+    const url=h.appUrl(s.config.baseUrl,'/lookupListManagerAddItem');
     const tokenless=await s.context.request.post(url,{form:params,maxRedirects:0});
     try{h.assert(tokenless.status()===403,'Tokenless lookup POST was not refused');}finally{await tokenless.dispose();}
     h.assert(JSON.stringify(rows(lists[1]))===before,'Tokenless lookup POST changed state');

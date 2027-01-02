@@ -19,7 +19,7 @@ mvn -B test org.jacoco:jacoco-maven-plugin:0.8.14:report
 python3 scripts/coverage/changed_line_audit.py target/site/jacoco/jacoco.xml d182f254cd HEAD
 ```
 
-Across 133 changed production Java files since the alpha12 `main` baseline, JaCoCo mapped every changed file. It covered 1,732 of 2,770 executable changed lines (62.5%); 30 files have no covered changed lines. The largest gaps are `FaxRecipientSearch2Action` (75 missed), `FaxDocument2Action` (69), `DocumentTextBoxes2Action` (68), lab `Utilities` (54), `AnnotateDocument2Action` (49), `FaxManagerImpl` (33), and the ON/BC lab upload actions (30/22). The script prints all 30 files so follow-up tests can be prioritized against actual execution.
+Across 133 changed production Java files since the alpha12 `main` baseline, JaCoCo mapped every changed file. It covered 1,732 of 2,770 executable changed lines (62.5%); 30 files have no covered changed lines. The largest gaps are `FaxRecipientSearchController` (75 missed), `FaxDocumentController` (69), `DocumentTextBoxesController` (68), lab `Utilities` (54), `AnnotateDocumentController` (49), `FaxManagerImpl` (33), and the ON/BC lab upload actions (30/22). The script prints all 30 files so follow-up tests can be prioritized against actual execution.
 
 This release measurement uses a different head from the ticket's original `develop` run. It also precedes the five still-open coverage PRs. It is a measured gap inventory, not a completion claim. Additional release PRs should address the fax/document and lab groups first, then rerun this audit after integration.
 
@@ -29,15 +29,15 @@ This historical baseline comes from the completed combined promotion-validation 
 
 | Class | Covered lines | Missed lines | Covered branches | Missed branches |
 | --- | ---: | ---: | ---: | ---: |
-| `SupServiceCodeAssoc2Action` | 0 | 51 | 0 | 24 |
+| `SupServiceCodeAssocController` | 0 | 51 | 0 | 24 |
 | `ConsultRequestDaoImpl` | 74 | 12 | 36 | 18 |
 | `EmailConfigDaoImpl` | 2 | 16 | 0 | 2 |
 | `ProviderDataDaoImpl` | 74 | 51 | 21 | 15 |
 | `SecurityDaoImpl` | 27 | 17 | 1 | 5 |
 | `FrmBCAR2007Record` | 0 | 68 | 0 | 12 |
 | `FrmBCAR2012Record` | 0 | 61 | 0 | 10 |
-| `FrmFormRHPrevention2Action` | 0 | 62 | 0 | 14 |
-| `ManageInboxhub2Action` | 0 | 74 | 0 | 16 |
+| `FrmFormRHPreventionController` | 0 | 62 | 0 | 14 |
+| `ManageInboxhubController` | 0 | 74 | 0 | 16 |
 | `MammogramReport` | 0 | 209 | 0 | 122 |
 | `PapReport` | 0 | 199 | 0 | 110 |
 | `RxDsMessageTo1` | 0 | 135 | 0 | 22 |

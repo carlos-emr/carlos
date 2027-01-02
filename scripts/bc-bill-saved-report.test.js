@@ -27,17 +27,59 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const PAGES = path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/billing/CA/BC');
+const SCRIPTS = path.join(__dirname, '../src/main/webapp/js/billing/CA/BC');
+
+const PAGE_CONFIG = {
+  'billingBC.jsp': {
+    script: 'billingBC.js',
+    startAction: 'billing.bc.form',
+    dataset: {ctx: '/carlos', patientNo: '42'},
+  },
+  'adjustBill.jsp': {
+    script: 'adjustBill.js',
+    startAction: 'billing.bc.adjustBill.init',
+    dataset: {contextPath: '/carlos', demoNo: '42'},
+  },
+};
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 /** The functions of the page itself, with the list of reports of patient 42 on the screen. */
 function bill(name, reports = 1) {
-  const source = fs.readFileSync(path.join(PAGES, name), 'utf8');
-  const part = (from, to) => source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)) + to.length);
-  const script = (part('function callReplacementWebService(', '\n        }') + part('function replaceWCB(', '\n        }')
-    + part("window.addEventListener('carlos:form-saved'", '\n        });'))
-    .replaceAll(/<%=\s*bean.*?%>/g, '42').replaceAll(/<%=.*?%>/g, '/carlos').replaceAll(/<carlos:encode [^>]*>/g, '42');
-  const calls = [], window = new EventTarget();
-  vm.runInNewContext(script, {window, String, Math, oscarLog() {}, document: {getElementById: id => ({childElementCount: id === 'wcbForms' ? reports : 0})},
-    CarlosAjax: {updater: (...call) => calls.push(call)}});
+  const cfg = PAGE_CONFIG[name];
+  const jsp = fs.readFileSync(path.join(PAGES, name), 'utf8');
+  assert.match(jsp, new RegExp(`<carlos:script\\s+src="/js/billing/CA/BC/${escapeRegExp(cfg.script)}"`),
+    `${name} loads ${cfg.script}`);
+  assert.ok(jsp.includes(`data-start="${cfg.startAction}"`),
+    `${name} starts ${cfg.startAction}`);
+  const script = fs.readFileSync(path.join(SCRIPTS, cfg.script), 'utf8');
+  const calls = [], window = new EventTarget(), startHandlers = {};
+  const jq = {attr: () => jq, on: () => jq, validate: () => jq};
+  window.oscarLog = () => {};
+  window.focus = () => {};
+  window.close = () => {};
+  window.jQuery = () => jq;
+  window.CarlosAjax = {updater: (...call) => calls.push(call)};
+  window.carlosPage = {
+    load: (target, fullUrl) => {
+      const cut = fullUrl.indexOf('&demographicNo=');
+      assert.ok(cut > 0, `expected demographicNo parameter in ${fullUrl}`);
+      calls.push([target.id, fullUrl.slice(0, cut), {parameters: fullUrl.slice(cut + 1)}]);
+      return Promise.resolve();
+    },
+  };
+  const carlosPage = {
+    start: (action, fn) => { startHandlers[action] = fn; },
+    on() {},
+  };
+  vm.runInNewContext(script, {
+    window, carlosPage, console, String, Math, encodeURIComponent,
+    document: {getElementById: id => ({id, childElementCount: id === 'wcbForms' ? reports : 0}), forms: {}},
+  });
+  assert.equal(typeof startHandlers[cfg.startAction], 'function', `${cfg.script} registers ${cfg.startAction}`);
+  startHandlers[cfg.startAction]({dataset: cfg.dataset});
   return {calls, saved: detail => window.dispatchEvent(new CustomEvent('carlos:form-saved', {detail}))};
 }
 

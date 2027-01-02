@@ -29,18 +29,8 @@
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<fmt:setBundle basename="oscarResources"/>
-<c:set var="roleName$" value="${sessionScope.userrole},${sessionScope.user}"/>
-<c:set var="canReadProgram" value="${false}"/>
-<security:oscarSec roleName="${roleName$}" objectName="_program" rights="r"><c:set var="canReadProgram" value="${true}"/></security:oscarSec>
-<c:if test="${not canReadProgram}">
-    <c:redirect url="/securityError?type=_program"/>
-</c:if>
-<c:set var="canWriteProgram" value="${false}"/>
-<security:oscarSec roleName="${roleName$}" objectName="_program" rights="w"><c:set var="canWriteProgram" value="${true}"/></security:oscarSec>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
@@ -48,7 +38,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title>Programs &amp; Waitlist</title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
 </head>
 <body class="bg-light">
 <div class="container-fluid py-3">
@@ -131,15 +122,15 @@
             <table class="table table-striped table-hover align-middle mb-0">
                 <thead class="table-light">
                 <tr>
-                    <th>Program</th>
-                    <th>Patient</th>
-                    <th style="width: 95px;">Priority</th>
-                    <th style="width: 105px;">Status</th>
-                    <th style="width: 100px;">Wait Days</th>
-                    <th>Assigned</th>
-                    <th>Reason</th>
+                    <th scope="col">Program</th>
+                    <th scope="col">Patient</th>
+                    <th scope="col" style="width: 95px;">Priority</th>
+                    <th scope="col" style="width: 105px;">Status</th>
+                    <th scope="col" style="width: 100px;">Wait Days</th>
+                    <th scope="col">Assigned</th>
+                    <th scope="col">Reason</th>
                     <c:if test="${canWriteProgram}">
-                        <th style="width: 280px;" class="text-end">Actions</th>
+                        <th scope="col" style="width: 280px;" class="text-end">Actions</th>
                     </c:if>
                 </tr>
                 </thead>
@@ -158,11 +149,11 @@
                                 <td>
                                     <div class="fw-semibold">${carlos:forHtml(row.programName)}</div>
                                     <c:if test="${row.atCapacity}">
-                                        <span class="badge text-bg-warning">Enrolled: ${row.enrolledCount} / ${row.capacity} (At Capacity)</span>
+                                        <span class="badge text-bg-warning">Enrolled: <carlos:encode value="${row.enrolledCount}"/> / <carlos:encode value="${row.capacity}"/> (At Capacity)</span>
                                     </c:if>
                                 </td>
                                 <td>
-                                    <a href="${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forHtmlAttribute(row.displayDemographicNo)}"
+                                    <a href="${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(row.displayDemographicNo)}"
                                        target="_blank" rel="noopener">
                                         ${carlos:forHtml(row.patientName)}
                                     </a>
@@ -178,7 +169,7 @@
                                 <td>
                                     <span class="badge text-bg-primary">${carlos:forHtml(row.referral.status)}</span>
                                 </td>
-                                <td>${row.waitDays} d</td>
+                                <td><carlos:encode value="${row.waitDays}"/> d</td>
                                 <td>
                                     ${carlos:forHtml(row.assignedProviderName)}
                                     <c:if test="${row.reassignmentNeeded}">
@@ -198,9 +189,8 @@
                                     <td class="text-end text-nowrap">
                                         <c:if test="${row.referral.status == 'WAITLISTED' or row.referral.status == 'ON_HOLD'}">
                                             <c:if test="${row.programActive}">
-                                                <form action="${pageContext.request.contextPath}/programs/ProgramWaitlist" method="post" class="d-inline"
-                                                      <c:if test="${row.atCapacity}">onsubmit="return confirm('This program is currently at capacity (' + '${row.enrolledCount}/${row.capacity}' + '). Enroll patient anyway?');"</c:if>>
-                                                    <input type="hidden" name="method" value="enroll"/>
+                                                <form action="${pageContext.request.contextPath}/programs/ProgramWaitlistEnroll" method="post" class="d-inline"
+                                                      <c:if test="${row.atCapacity}">data-on-submit="confirm-submit" data-confirm="This program is currently at capacity (${carlos:forHtmlAttribute(row.enrolledCount)}/${carlos:forHtmlAttribute(row.capacity)}). Enroll patient anyway?"</c:if>>
                                                     <input type="hidden" name="referralId" value="${carlos:forHtmlAttribute(row.referral.id)}"/>
                                                     <c:if test="${not empty selectedProgramId}"><input type="hidden" name="programId" value="${carlos:forHtmlAttribute(selectedProgramId)}"/></c:if>
                                                     <c:if test="${not empty selectedStatus}"><input type="hidden" name="status" value="${carlos:forHtmlAttribute(selectedStatus)}"/></c:if>
@@ -211,8 +201,7 @@
                                             </c:if>
                                             <c:choose>
                                                 <c:when test="${row.referral.status == 'WAITLISTED'}">
-                                                    <form action="${pageContext.request.contextPath}/programs/ProgramWaitlist" method="post" class="d-inline">
-                                                        <input type="hidden" name="method" value="hold"/>
+                                                    <form action="${pageContext.request.contextPath}/programs/ProgramWaitlistHold" method="post" class="d-inline">
                                                         <input type="hidden" name="referralId" value="${carlos:forHtmlAttribute(row.referral.id)}"/>
                                                         <c:if test="${not empty selectedProgramId}"><input type="hidden" name="programId" value="${carlos:forHtmlAttribute(selectedProgramId)}"/></c:if>
                                                         <c:if test="${not empty selectedStatus}"><input type="hidden" name="status" value="${carlos:forHtmlAttribute(selectedStatus)}"/></c:if>
@@ -221,8 +210,7 @@
                                                     </form>
                                                 </c:when>
                                                 <c:otherwise>
-                                                    <form action="${pageContext.request.contextPath}/programs/ProgramWaitlist" method="post" class="d-inline">
-                                                        <input type="hidden" name="method" value="resume"/>
+                                                    <form action="${pageContext.request.contextPath}/programs/ProgramWaitlistResume" method="post" class="d-inline">
                                                         <input type="hidden" name="referralId" value="${carlos:forHtmlAttribute(row.referral.id)}"/>
                                                         <c:if test="${not empty selectedProgramId}"><input type="hidden" name="programId" value="${carlos:forHtmlAttribute(selectedProgramId)}"/></c:if>
                                                         <c:if test="${not empty selectedStatus}"><input type="hidden" name="status" value="${carlos:forHtmlAttribute(selectedStatus)}"/></c:if>
@@ -231,16 +219,14 @@
                                                     </form>
                                                 </c:otherwise>
                                             </c:choose>
-                                            <form action="${pageContext.request.contextPath}/programs/ProgramWaitlist" method="post" class="d-inline">
-                                                <input type="hidden" name="method" value="decline"/>
+                                            <form action="${pageContext.request.contextPath}/programs/ProgramWaitlistDecline" method="post" class="d-inline">
                                                 <input type="hidden" name="referralId" value="${carlos:forHtmlAttribute(row.referral.id)}"/>
                                                 <c:if test="${not empty selectedProgramId}"><input type="hidden" name="programId" value="${carlos:forHtmlAttribute(selectedProgramId)}"/></c:if>
                                                 <c:if test="${not empty selectedStatus}"><input type="hidden" name="status" value="${carlos:forHtmlAttribute(selectedStatus)}"/></c:if>
                                                 <c:if test="${not empty selectedAssignedProviderNo}"><input type="hidden" name="assignedProviderNo" value="${carlos:forHtmlAttribute(selectedAssignedProviderNo)}"/></c:if>
                                                 <button type="submit" class="btn btn-outline-danger btn-sm">Decline</button>
                                             </form>
-                                            <form action="${pageContext.request.contextPath}/programs/ProgramWaitlist" method="post" class="d-inline">
-                                                <input type="hidden" name="method" value="withdraw"/>
+                                            <form action="${pageContext.request.contextPath}/programs/ProgramWaitlistWithdraw" method="post" class="d-inline">
                                                 <input type="hidden" name="referralId" value="${carlos:forHtmlAttribute(row.referral.id)}"/>
                                                 <c:if test="${not empty selectedProgramId}"><input type="hidden" name="programId" value="${carlos:forHtmlAttribute(selectedProgramId)}"/></c:if>
                                                 <c:if test="${not empty selectedStatus}"><input type="hidden" name="status" value="${carlos:forHtmlAttribute(selectedStatus)}"/></c:if>
@@ -249,16 +235,14 @@
                                             </form>
                                         </c:if>
                                         <c:if test="${row.referral.status == 'ENROLLED'}">
-                                            <form action="${pageContext.request.contextPath}/programs/ProgramWaitlist" method="post" class="d-inline">
-                                                <input type="hidden" name="method" value="complete"/>
+                                            <form action="${pageContext.request.contextPath}/programs/ProgramWaitlistComplete" method="post" class="d-inline">
                                                 <input type="hidden" name="referralId" value="${carlos:forHtmlAttribute(row.referral.id)}"/>
                                                 <c:if test="${not empty selectedProgramId}"><input type="hidden" name="programId" value="${carlos:forHtmlAttribute(selectedProgramId)}"/></c:if>
                                                 <c:if test="${not empty selectedStatus}"><input type="hidden" name="status" value="${carlos:forHtmlAttribute(selectedStatus)}"/></c:if>
                                                 <c:if test="${not empty selectedAssignedProviderNo}"><input type="hidden" name="assignedProviderNo" value="${carlos:forHtmlAttribute(selectedAssignedProviderNo)}"/></c:if>
                                                 <button type="submit" class="btn btn-primary btn-sm">Complete</button>
                                             </form>
-                                            <form action="${pageContext.request.contextPath}/programs/ProgramWaitlist" method="post" class="d-inline">
-                                                <input type="hidden" name="method" value="withdraw"/>
+                                            <form action="${pageContext.request.contextPath}/programs/ProgramWaitlistWithdraw" method="post" class="d-inline">
                                                 <input type="hidden" name="referralId" value="${carlos:forHtmlAttribute(row.referral.id)}"/>
                                                 <c:if test="${not empty selectedProgramId}"><input type="hidden" name="programId" value="${carlos:forHtmlAttribute(selectedProgramId)}"/></c:if>
                                                 <c:if test="${not empty selectedStatus}"><input type="hidden" name="status" value="${carlos:forHtmlAttribute(selectedStatus)}"/></c:if>

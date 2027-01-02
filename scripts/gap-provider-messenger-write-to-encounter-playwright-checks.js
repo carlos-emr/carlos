@@ -28,6 +28,7 @@
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
+const { noteAddress } = require('./lib/chart-note-addresses');
 
 const TIMEOUT = 20000;
 
@@ -146,8 +147,8 @@ async function workflow(s) {
     const probes = [{ id: 'not-a-number' }, { id: '2147483648', wafMayRefuse: true }, { id: '0' }];
     for (const { id, wafMayRefuse } of probes) {
       const rowsBefore = written();
-      const response = await s.context.request.get(`${s.config.baseUrl}/CaseManagementEntry`, {
-        params: { method: 'setUpMainEncounter', demographicNo: patient, msgId: id }, maxRedirects: 0,
+      const response = await s.context.request.get(`${s.config.baseUrl}${noteAddress('openChart')}`, {
+        params: { demographicNo: patient, msgId: id }, maxRedirects: 0,
       });
       const status = response.status();
       if (wafMayRefuse && h.isWafPage(status, await response.text().catch(() => ''))) {

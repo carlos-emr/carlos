@@ -34,7 +34,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
+import io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 
 public class EpsilonHandler implements MessageHandler {
@@ -67,6 +69,13 @@ public class EpsilonHandler implements MessageHandler {
     */
     @Override
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
+        throw new IllegalStateException("MessageUploader must be supplied");
+    }
+
+    @Override
+    public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr,
+                        MessageUploader messageUploader, RepeatedLabReport repeatedLabReport,
+                        PhsStarHandlerFactory phsStarHandlerFactory) {
         int i = 0;
         try {
 
@@ -75,7 +84,7 @@ public class EpsilonHandler implements MessageHandler {
             for (i = 0; i < messages.size(); i++) {
 
                 String msg = messages.get(i);
-                String auditLine = MessageUploader.routeReport(loggedInInfo, serviceName, "EPSILON", msg, fileId) + "\n";
+                String auditLine = messageUploader.routeReport(loggedInInfo, serviceName, "EPSILON", msg, fileId) + "\n";
                 audit.append(auditLine);
 
             }
@@ -84,7 +93,7 @@ public class EpsilonHandler implements MessageHandler {
             return (audit.toString());
 
         } catch (Exception e) {
-            MessageUploader.clean(fileId);
+            messageUploader.clean(fileId);
             logger.error("Could not parse message: {}", LogSafe.exceptionTrace(e));
             return null;
         }

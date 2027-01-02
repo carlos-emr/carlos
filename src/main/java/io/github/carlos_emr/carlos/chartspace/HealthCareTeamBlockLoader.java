@@ -35,14 +35,12 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * The ChartSpace Health Care Team box (#4349): the patient's active professional contacts, as the
- * legacy box lists them ({@code EctDisplayContacts2Action}): personal contacts are left out. A row
+ * legacy box lists them ({@code EctDisplayContactsController}): personal contacts are left out. A row
  * is the name, specialty and work phone, starred when the patient has not consented to contact;
  * the tooltip says the consent. A row opens the contact's editor, as on the legacy box (an internal
  * provider has none). Like the legacy box it has no privilege of its own beyond the chart's; the
@@ -139,14 +137,13 @@ public class HealthCareTeamBlockLoader implements ChartSpaceBlockLoader {
             return "";
         }
         if (careTeam) {
-            return contact.getId() == null ? "" : "/demographic/Contact?method=editHealthCareTeam&contactId=" + contact.getId()
-                    + "&role=" + URLEncoder.encode(contact.getRole() == null ? "" : contact.getRole(), StandardCharsets.UTF_8);
+            return contact.getId() == null ? "" : "/demographic/ContactEditTeamMember?id=" + contact.getId();
         }
         Integer id = parse(contact.getContactId());
         if (id == null) {
             return "";
         }
-        return type == DemographicContact.TYPE_CONTACT ? "/demographic/Contact?method=editProContact&pcontact.id=" + id
+        return type == DemographicContact.TYPE_CONTACT ? "/demographic/ContactEditProfessional?id=" + id
                 : type == DemographicContact.TYPE_PROFESSIONALSPECIALIST ? "/encounter/EditSpecialists?specId=" + id : "";
     }
 

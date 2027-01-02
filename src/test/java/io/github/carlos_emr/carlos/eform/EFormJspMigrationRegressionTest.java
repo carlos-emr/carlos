@@ -21,37 +21,35 @@
  */
 package io.github.carlos_emr.carlos.eform;
 
+import io.github.carlos_emr.carlos.app.mvc.PageDispatcherServlet;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.ShippedServlets;
+import io.github.carlos_emr.carlos.eform.actions.AddEFormController;
+import io.github.carlos_emr.carlos.eform.actions.DisplayImageController;
+import io.github.carlos_emr.carlos.eform.actions.OpenEFormByNameController;
+import io.github.carlos_emr.carlos.eform.actions.PrintPDFController;
+import io.github.carlos_emr.carlos.eform.actions.RtlPreventionsController;
+import io.github.carlos_emr.carlos.eform.util.EFormBrowserRenderPageController;
+import io.github.carlos_emr.carlos.eform.web.EFormListController;
+import io.github.carlos_emr.carlos.library.eforms.SignatureControlController;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.w3c.dom.Element;
-import org.w3c.dom.NamedNodeMap;
-import org.w3c.dom.Node;
-import org.w3c.dom.NodeList;
-import org.xml.sax.InputSource;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Locks the migrated eForm callers onto Struts-backed endpoints and prevents
+ * Locks the migrated eForm callers onto routed page addresses and prevents
  * regressions back to dead or publicly reachable JSP routes.
  *
  * @since 2026-04-15
@@ -80,56 +78,67 @@ class EFormJspMigrationRegressionTest {
             Path.of("src/main/webapp/WEB-INF/jsp/eform/efmimagemanager.jsp");
     private static final Path ADMIN_LEFT_NAV_JSPF =
             Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf");
-    private static final Path STRUTS_EFORM_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts-eform.xml");
-    private static final Path STRUTS_FORM_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts-form.xml");
-    private static final Path STRUTS_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts.xml");
+    private static final Path ADMIN_INDEX_JSP =
+            Path.of("src/main/webapp/WEB-INF/jsp/administration/index.jsp");
+    private static final Path ADMIN_LEFT_NAV_JS =
+            Path.of("src/main/webapp/js/administration/leftNav.js");
     private static final Path RTL_ATTACHMENT_ROUTE_FIX_SQL =
             Path.of("database/mysql/updates/update-2026-06-29-rtl-attachment-route-fix.sql");
     private static final Path RTL_MODERNIZE_MIGRATION =
             Path.of("database/mysql/updates/update-2026-03-22-rtl-2026.3.0-modernize.sql");
-    private static final Path WEB_XML =
-            Path.of("src/main/webapp/WEB-INF/web.xml");
     private static final Path EFORM_FAX_MISSING_CONTENT_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/fax/EFormMissingContent.jsp");
-    private static final Pattern STRUTS_ACTION_EXCLUDE_PATTERN = Pattern.compile(
-            "<constant name=\"struts\\.action\\.excludePattern\" value=\"([^\"]+)\"\\s*/>");
+    private static final Path EFORM_FAX_MISSING_CONTENT_JS =
+            Path.of("src/main/webapp/js/fax/eformMissingContent.js");
+    private static final Path EFORM_UPLOAD_PARTIAL_JS =
+            Path.of("src/main/webapp/js/eform/eformUploadPartial.js");
+    private static final Path EFORM_RENDERED_PAGE_ASSEMBLER =
+            Path.of("src/main/java/io/github/carlos_emr/carlos/eform/web/EFormRenderedPageAssembler.java");
+    private static final Path WEBAPP = Path.of("src/main/webapp");
 
     @Test
-    @DisplayName("should keep the legacy render URL mapped to the renamed browser render page servlet")
-    void shouldKeepLegacyRenderUrl_mappedToBrowserRenderPageServlet() throws IOException {
+    @DisplayName("should keep the legacy render URL mapped to the browser render page controller")
+    void shouldKeepLegacyRenderUrl_mappedToBrowserRenderPageController(@TempDir Path directory) throws Exception {
         // The retained /EFormViewForPdfGenerationServlet URL is what the loopback render
-        // navigation, the LoginFilter/CSRF exclusions, and the Struts exclude pattern all key on;
-        // each of those is tested individually, but only this pin closes the loop on the
-        // servlet-name -> renamed-class mapping itself.
-        String webXml = Files.readString(WEB_XML, StandardCharsets.UTF_8);
-
-        assertThat(webXml).containsSubsequence(
-                "<servlet-name>EFormViewForPdfGenerationServlet</servlet-name>",
-                "<servlet-class>io.github.carlos_emr.carlos.eform.util.EFormBrowserRenderPageServlet</servlet-class>");
-        assertThat(webXml).containsSubsequence(
-                "<servlet-name>EFormViewForPdfGenerationServlet</servlet-name>",
-                "<url-pattern>/EFormViewForPdfGenerationServlet</url-pattern>");
+        // navigation and the LoginFilter/CSRF exclusions key on;
+        // each of those is tested individually, and this pin closes the loop on the
+        // route -> controller mapping itself.
+        PageRoutes.Route renderRoute = PageRoutes.of("/EFormViewForPdfGenerationServlet");
+        assertThat(renderRoute.controllerType()).isEqualTo(EFormBrowserRenderPageController.class);
+        assertThat(renderRoute.methods()).containsExactly("GET");
+        assertThat(renderRoute.flags()).contains("public", "bare", "no-head");
+        try (ShippedServlets servlets = ShippedServlets.start(directory)) {
+            assertThat(servlets.answering("/EFormViewForPdfGenerationServlet"))
+                    .isEqualTo(PageDispatcherServlet.NAME);
+        }
     }
 
     @Test
     @DisplayName("incomplete eForm fax approval should show progress and prevent duplicate submission")
     void shouldPreventDuplicateSubmission_whenApprovingIncompleteEFormFax() throws IOException {
         String jsp = Files.readString(EFORM_FAX_MISSING_CONTENT_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(EFORM_FAX_MISSING_CONTENT_JS, StandardCharsets.UTF_8);
 
         assertThat(jsp)
                 .contains("id=\"approve-incomplete-eform-fax\"")
-                .contains("form.dataset.submitting === \"true\"")
-                .contains("submit.disabled = true")
+                .contains("data-start=\"fax.eform-missing-content\"")
+                .contains("data-submitting-label=\"${carlos:forHtmlAttribute(preparingFaxLabel)}\"")
+                .contains("/js/fax/eformMissingContent.js")
                 .contains("spinner-border-sm")
                 .contains("<output id=\"approve-incomplete-eform-fax-status\"")
                 .contains("fax.eformMissingContent.btnPreparingFax")
                 .contains("aria-live=\"polite\"")
                 .contains("id=\"cancel-incomplete-eform-fax\"")
-                .contains("name=\"method\" value=\"cancelStagedEFormFax\"")
+                .contains("/fax/CancelStagedEFormFax\">")
+                .doesNotContain("name=\"method\"")
                 .doesNotContainPattern("(?s)\\b(?:window\\s*\\.\\s*)?history\\s*\\.\\s*back\\s*\\(");
+        assertThat(js)
+                .contains("carlosPage.start('fax.eform-missing-content'")
+                .contains("form.dataset.submitting === 'true'")
+                .contains("event.preventDefault();")
+                .contains("submit.disabled = true;")
+                .contains(".spinner-border")
+                .contains("status.textContent = submit.dataset.submittingLabel || '';");
     }
 
     @Test
@@ -144,27 +153,28 @@ class EFormJspMigrationRegressionTest {
     }
 
     @Test
-    @DisplayName("struts eForm config should forward only to internal WEB-INF views, not invented WEB-INF .do routes")
-    void strutsEFormConfigShouldNotForwardToWebInfDoRoutes() throws IOException {
-        String struts = Files.readString(STRUTS_EFORM_XML, StandardCharsets.UTF_8);
-
-        assertThat(struts).doesNotContainPattern("/WEB-INF/jsp/eform/[^<\"]+\\.do");
-        assertThat(struts).contains("<action name=\"eform/efmshowform_data\"");
-        assertThat(struts).contains("<action name=\"eform/efmformadd_data\"");
+    @DisplayName("eForm routes should show only existing internal WEB-INF pages")
+    void shouldShowOnlyInternalPages_forEveryEFormRoute() throws IOException {
+        assertThat(PageRoutes.has("/eform/efmshowform_data")).isTrue();
+        assertThat(PageRoutes.has("/eform/efmformadd_data")).isTrue();
+        assertInternalPages("/eform/");
     }
 
     @Test
     @DisplayName("addEForm results should render the internal eForm JSP directly so POST save flows do not hit the GET-only gate")
     void shouldRenderInternalShowFormJsp_whenAddEFormReturnsResults() throws IOException {
-        String struts = Files.readString(STRUTS_EFORM_XML, StandardCharsets.UTF_8);
+        PageRoutes.Route addEForm = PageRoutes.of("/eform/addEForm");
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"), StandardCharsets.UTF_8);
+        String assembler = Files.readString(EFORM_RENDERED_PAGE_ASSEMBLER, StandardCharsets.UTF_8);
 
-        assertThat(struts)
-                .contains("<action name=\"eform/addEForm\" class=\"io.github.carlos_emr.carlos.eform.actions.AddEForm2Action\">")
-                .contains("<result name=\"close\">/WEB-INF/jsp/eform/efmshowform_data.jsp</result>")
-                .contains("<result name=\"download\">/WEB-INF/jsp/eform/efmshowform_data.jsp</result>")
-                .contains("<result name=\"error\">/WEB-INF/jsp/eform/efmshowform_data.jsp</result>");
-        assertThat(jsp).contains("request.getParameter(\"error\") != null ? request.getParameter(\"error\") : (String) request.getAttribute(\"error\")");
+        assertThat(addEForm.controllerType()).isEqualTo(AddEFormController.class);
+        assertThat(addEForm.pages()).contains("/WEB-INF/jsp/eform/efmshowform_data.jsp");
+        assertThat(jsp).contains("EFormRenderedPageAssembler").contains(".buildStoredFormHtml(request)");
+        assertThat(assembler).containsPattern(
+                "(?s)eForm\\.addHiddenInputElement\\(\"error\",\\s*"
+                        + "request\\.getParameter\\(\"error\"\\) != null\\s*"
+                        + "\\? request\\.getParameter\\(\"error\"\\)\\s*"
+                        + ": \\(String\\) request\\.getAttribute\\(\"error\"\\)\\);");
     }
 
 
@@ -172,8 +182,12 @@ class EFormJspMigrationRegressionTest {
     @DisplayName("admin eForm preview should resolve image placeholders through the active request context")
     void shouldUseRequestContextForImagePath_whenAdminEFormPreviewRenders() throws IOException {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"), StandardCharsets.UTF_8);
+        String assembler = Files.readString(EFORM_RENDERED_PAGE_ASSEMBLER, StandardCharsets.UTF_8);
 
-        assertThat(jsp).contains("eForm.setImagePath(request.getContextPath());")
+        assertThat(jsp).contains("EFormRenderedPageAssembler").contains(".buildStoredFormHtml(request)")
+                .doesNotContain("eForm.setImagePath();");
+        assertThat(assembler).contains("String contextPath = request.getContextPath();")
+                .contains("eForm.setImagePath(contextPath);")
                 .doesNotContain("eForm.setImagePath();");
     }
 
@@ -181,12 +195,16 @@ class EFormJspMigrationRegressionTest {
     @DisplayName("saved eForm previews should resolve image placeholders through the active request context")
     void shouldResolveImagePath_whenSavedEFormPreviewRenders() throws IOException {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"), StandardCharsets.UTF_8);
+        String assembler = Files.readString(EFORM_RENDERED_PAGE_ASSEMBLER, StandardCharsets.UTF_8);
 
-        assertThat(jsp).containsPattern(
-                "(?s)eForm = new EForm\\(fdid\\);\\s*"
-                        + "eForm\\.setContextPath\\(request\\.getContextPath\\(\\)\\);\\s*"
-                        + "eForm\\.setOscarOPEN\\(request\\.getContextPath\\(\\) \\+ \"/eform/efmshowform_data\", session, signedInProvider\\);\\s*"
-                        + "eForm\\.setImagePath\\(request\\.getContextPath\\(\\)\\);");
+        assertThat(jsp).contains("EFormRenderedPageAssembler").contains(".buildStoredFormHtml(request)");
+        assertThat(assembler)
+                .contains("private static final String STORED_FORM_ROUTE = \"/eform/efmshowform_data\";")
+                .containsPattern(
+                        "(?s)eForm = new EForm\\(fdid\\);\\s*"
+                                + "eForm\\.setContextPath\\(contextPath\\);\\s*"
+                                + "eForm\\.setOscarOPEN\\(contextPath \\+ STORED_FORM_ROUTE, session, signedInProvider\\);\\s*"
+                                + "eForm\\.setImagePath\\(contextPath\\);");
     }
 
     @Test
@@ -194,14 +212,19 @@ class EFormJspMigrationRegressionTest {
     void shouldOpenPublicRoutes_whenOscarOpenButtonsRender() throws IOException {
         String add = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/efmformadd_data.jsp"), StandardCharsets.UTF_8);
         String show = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"), StandardCharsets.UTF_8);
+        String assembler = Files.readString(EFORM_RENDERED_PAGE_ASSEMBLER, StandardCharsets.UTF_8);
 
         // Both pages are forwarded to from their actions, so request.getRequestURI() is the
         // /WEB-INF/jsp/... path, which the browser cannot open.
-        assertThat(add + show).doesNotContain("setOscarOPEN(request.getRequestURI())");
-        assertThat(add).contains(
-                "thisEForm.setOscarOPEN(request.getContextPath() + \"/eform/efmformadd_data\", session, provider_no);");
-        assertThat(show.split(Pattern.quote(
-                "eForm.setOscarOPEN(request.getContextPath() + \"/eform/efmshowform_data\", session, signedInProvider);"), -1))
+        assertThat(add + show + assembler).doesNotContain("setOscarOPEN(request.getRequestURI())");
+        assertThat(add).contains("EFormRenderedPageAssembler").contains(".buildNewFormHtml(request)");
+        assertThat(show).contains("EFormRenderedPageAssembler").contains(".buildStoredFormHtml(request)");
+        assertThat(assembler)
+                .contains("private static final String NEW_FORM_ROUTE = \"/eform/efmformadd_data\";")
+                .contains("private static final String STORED_FORM_ROUTE = \"/eform/efmshowform_data\";")
+                .contains("thisEForm.setOscarOPEN(contextPath + NEW_FORM_ROUTE, session, providerNo);");
+        assertThat(assembler.split(Pattern.quote(
+                "eForm.setOscarOPEN(contextPath + STORED_FORM_ROUTE, session, signedInProvider);"), -1))
                 .as("the saved-copy view and the admin preview").hasSize(3);
     }
 
@@ -232,11 +255,13 @@ class EFormJspMigrationRegressionTest {
     @Test
     @DisplayName("eForm editor save should return the popup to the library without navigating the main CARLOS window")
     void shouldRedirectCurrentWindow_whenAdminEditorSaveSucceeds() throws IOException {
-        String jsp = Files.readString(EFM_FORM_MANAGER_EDIT_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(Path.of("src/main/webapp/js/eform/eformFormManagerEdit.js"), StandardCharsets.UTF_8);
+        String assembler = Files.readString(Path.of("src/main/java/io/github/carlos_emr/carlos/eform/web/EFormLibraryViewModelAssembler.java"), StandardCharsets.UTF_8);
 
-        assertThat(jsp)
-                .contains("window.location.href = '<%=request.getContextPath()%>/eform/efmformmanager';")
-                .doesNotContain("window.opener.location.href = '<%=request.getContextPath()%>/administration?show=Forms';");
+        assertThat(assembler).contains("ctx + \"/eform/efmformmanager\"");
+        assertThat(js)
+                .contains("window.location.href = settings.libraryUrl;")
+                .doesNotContain("window.opener.location");
     }
 
     @Test
@@ -254,8 +279,9 @@ class EFormJspMigrationRegressionTest {
             assertThat(partial)
                     .contains("<c:if test=\"${param.scheduleNav eq '1'}\">")
                     .contains("<input type=\"hidden\" name=\"scheduleNav\" value=\"1\"")
-                    .contains("/administration?show=Forms${param.scheduleNav eq '1' ? '&scheduleNav=1' : ''}")
-                    .doesNotContain("/administration?show=Forms&scheduleNav=1\"");
+                    .contains("/administration?show=Forms${param.scheduleNav eq '1' ? '&amp;scheduleNav=1' : ''}")
+                    .doesNotContain("/administration?show=Forms&scheduleNav=1\"")
+                    .doesNotContain("/administration?show=Forms&amp;scheduleNav=1\"");
         }
     }
 
@@ -272,14 +298,13 @@ class EFormJspMigrationRegressionTest {
         // administration page with no way back to the schedule. upload.jsp/import.jsp already did;
         // this path did not.
         assertThat(topNav)
-                .contains("String efmScheduleNavSuffix = \"1\".equals(request.getParameter(\"scheduleNav\"))")
-                .contains("/eform/efmimagemanager<%= efmScheduleNavSuffix %>");
+                .contains("/eform/efmimagemanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}");
         assertThat(imageManager)
-                .contains("/eform/partials/upload_image<%= \"1\".equals(request.getParameter(\"scheduleNav\"))");
+                .contains("/eform/partials/upload_image${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}");
         assertThat(uploadImage)
                 .contains("<c:if test=\"${param.scheduleNav eq '1'}\">")
                 .contains("<input type=\"hidden\" name=\"scheduleNav\" value=\"1\"")
-                .contains("/administration?show=ImageUpload${param.scheduleNav eq '1' ? '&scheduleNav=1' : ''}")
+                .contains("/administration?show=ImageUpload${param.scheduleNav eq '1' ? '&amp;scheduleNav=1' : ''}")
                 .doesNotContain("/administration?show=ImageUpload\"");
     }
 
@@ -287,6 +312,8 @@ class EFormJspMigrationRegressionTest {
     @DisplayName("administration deep links should survive an entry whose panel is named differently")
     void shouldSurviveMismatchedPanelName_whenDeepLinkingIntoAdministration() throws IOException {
         String leftNav = Files.readString(ADMIN_LEFT_NAV_JSPF, StandardCharsets.UTF_8);
+        String adminIndex = Files.readString(ADMIN_INDEX_JSP, StandardCharsets.UTF_8);
+        String leftNavJs = Files.readString(ADMIN_LEFT_NAV_JS, StandardCharsets.UTF_8);
 
         // ?show=X selects an ANCHOR by its .defaultX class, but expanded #collapseX -- and
         // .defaultImageUpload lives inside #collapseForms, so #collapseImageUpload does not exist.
@@ -294,106 +321,80 @@ class EFormJspMigrationRegressionTest {
         // died in the catch: an empty content pane with no explanation. That is what every eForm
         // image upload landed on.
         assertThat(leftNav)
+                .contains("/js/administration/leftNav.js")
+                .doesNotContain("bootstrap.Collapse.getOrCreateInstance(document.getElementById('collapse'+show)).show();");
+        assertThat(adminIndex)
+                .contains("<carlos:script src=\"/js/administration/leftNav.js\" defer=\"defer\"/>");
+        assertThat(leftNavJs)
                 .contains("$target.closest('.accordion-collapse').get(0)")
                 .contains("if (panel) {")
                 .doesNotContain("bootstrap.Collapse.getOrCreateInstance(document.getElementById('collapse'+show)).show();");
     }
 
     @Test
-    @DisplayName("struts eForm config should keep both extensionless and legacy displayImage routes")
-    void shouldKeepDisplayImageCompatibilityRoutes_whenReadingStrutsEFormConfig() throws IOException {
-        String struts = Files.readString(STRUTS_EFORM_XML, StandardCharsets.UTF_8);
-
-        assertThat(struts).contains("<action name=\"eform/displayImage\"");
-        assertThat(struts).contains("<action name=\"eform/displayImage.do\"");
+    @DisplayName("displayImage should keep both its extensionless and its legacy .do address")
+    void shouldKeepDisplayImageCompatibilityRoute_forStoredForms() {
+        assertAlias("/eform/displayImage.do", "/eform/displayImage", DisplayImageController.class);
     }
 
     @Test
-    @DisplayName("struts eForm config should keep the legacy .do routes the OSCAR 19 Rourke eForm calls")
-    void shouldKeepRourkeEFormCompatibilityRoutes_whenReadingStrutsEFormConfig() throws Exception {
-        Map<String, Element> actions = strutsEFormActions();
-
+    @DisplayName("the legacy .do addresses that the OSCAR 19 Rourke eForm calls should stay")
+    void shouldKeepRourkeEFormCompatibilityRoutes_forInstalledForms() {
         // rbr2014.js posts its growth graphs to efmPrintPDF.do and, after Sign & Save, opens the
-        // next well-baby form at efmOpenEformByName.do. Each alias must reach the same action as
-        // its extensionless route. Read the parsed mappings, not the file's text: an alias inside
-        // a comment, or one left behind when its extensionless route changes class or results,
-        // has to fail here.
-        Map<String, String> actionClassByRoute = Map.of(
-                "eform/efmPrintPDF", "io.github.carlos_emr.carlos.eform.actions.PrintPDF2Action",
-                "eform/efmOpenEformByName", "io.github.carlos_emr.carlos.eform.actions.OpenEFormByName2Action");
-
-        actionClassByRoute.forEach((route, actionClass) -> {
-            assertThat(actions.keySet()).as("struts-eform.xml action routes").contains(route, route + ".do");
-            assertThat(actions.get(route).getAttribute("class")).as("%s action class", route).isEqualTo(actionClass);
-            assertThat(wiringOf(actions.get(route + ".do")))
-                    .as("%s.do must be wired exactly as %s", route, route)
-                    .isEqualTo(wiringOf(actions.get(route)));
-        });
+        // next well-baby form at efmOpenEformByName.do.
+        assertAlias("/eform/efmPrintPDF.do", "/eform/efmPrintPDF", PrintPDFController.class);
+        assertAlias("/eform/efmOpenEformByName.do", "/eform/efmOpenEformByName", OpenEFormByNameController.class);
     }
 
     @Test
-    @DisplayName("struts eForm config should keep the rtlPreventions.do alias the shipped letter calls")
-    void shouldKeepRtlPreventionsCompatibilityRoute_whenReadingStrutsEFormConfig() throws IOException {
-        String struts = Files.readString(STRUTS_EFORM_XML, StandardCharsets.UTF_8);
+    @DisplayName("the rtlPreventions.do alias that the shipped letter calls should stay")
+    void shouldKeepRtlPreventionsCompatibilityRoute_forTheShippedLetter() throws IOException {
         String letterMigration = Files.readString(RTL_MODERNIZE_MIGRATION, StandardCharsets.UTF_8);
 
         // The stored form_html hardcodes the .do spelling; the alias must exist as long as it does.
         // The relative URL form appears only in the stored form_html, not in the file's SQL comment.
         assertThat(letterMigration).contains("../eform/rtlPreventions.do");
-        assertThat(struts).contains("<action name=\"eform/rtlPreventions\"");
-        assertThat(struts).contains("<action name=\"eform/rtlPreventions.do\"");
+        assertAlias("/eform/rtlPreventions.do", "/eform/rtlPreventions", RtlPreventionsController.class);
     }
 
     @Test
-    @DisplayName("struts eForm config should keep the legacy Rich Text Letter template JSP compatibility route")
-    void shouldKeepLegacyRichTextLetterTemplateCompatibilityRoute_whenReadingStrutsConfigs()
-            throws IOException {
-        String struts = Files.readString(STRUTS_EFORM_XML, StandardCharsets.UTF_8);
-        String globalStruts = Files.readString(STRUTS_XML, StandardCharsets.UTF_8);
-        Matcher matcher = STRUTS_ACTION_EXCLUDE_PATTERN.matcher(globalStruts);
-
-        assertThat(struts).contains("<action name=\"eform/efmformrtl_templates\"");
-        assertThat(struts).contains("<action name=\"eform/efmformrtl_templates.jsp\"");
-        assertThat(matcher.find()).isTrue();
-
-        Pattern excludePattern = Pattern.compile(matcher.group(1));
-        assertThat(excludePattern.matcher("/eform/efmformrtl_templates.jsp").matches()).isFalse();
-        assertThat(excludePattern.matcher("/carlos/eform/efmformrtl_templates.jsp").matches()).isFalse();
-        assertThat(excludePattern.matcher("/eform/other.jsp").matches()).isTrue();
+    @DisplayName("the legacy Rich Text Letter template .jsp address should reach the page, no other .jsp should")
+    void shouldKeepLegacyRichTextLetterTemplateCompatibilityRoute_forInstalledLetters(@TempDir Path directory)
+            throws Exception {
+        assertAlias("/eform/efmformrtl_templates.jsp", "/eform/efmformrtl_templates", EFormListController.class);
+        try (ShippedServlets servlets = ShippedServlets.start(directory)) {
+            assertThat(servlets.answering("/eform/efmformrtl_templates.jsp")).isEqualTo(PageDispatcherServlet.NAME);
+            assertThat(servlets.answering("/eform/efmformrtl_templates")).isEqualTo(PageDispatcherServlet.NAME);
+            assertThat(servlets.answering("/eform/other.jsp")).isEqualTo(ShippedServlets.JSPS);
+            assertThat(servlets.answering("/WEB-INF/jsp/eform/efmformrtl_templates.jsp")).isEqualTo("404");
+        }
     }
 
     @Test
-    @DisplayName("struts global config should let rendering servlet routes reach web.xml mappings")
-    void shouldExcludeRenderingServletRoutes_whenReadingStrutsGlobalConfig() throws IOException {
-        String globalStruts = Files.readString(STRUTS_XML, StandardCharsets.UTF_8);
-        Matcher matcher = STRUTS_ACTION_EXCLUDE_PATTERN.matcher(globalStruts);
+    @DisplayName("the rendering servlets should answer their own addresses")
+    void shouldLetRenderingServletsAnswer_forTheirAddresses(@TempDir Path directory) throws Exception {
+        try (ShippedServlets servlets = ShippedServlets.start(directory)) {
+            assertThat(servlets.answering("/imageRenderingServlet")).isEqualTo(PageDispatcherServlet.NAME);
+            assertThat(servlets.answering("/EFormSignatureViewForPdfGenerationServlet"))
+                    .isEqualTo(PageDispatcherServlet.NAME);
+            assertThat(servlets.answering("/contentRenderingServlet/prescription_qr_code_1.png")).isEqualTo(PageDispatcherServlet.NAME);
 
-        assertThat(matcher.find()).isTrue();
-
-        Pattern excludePattern = Pattern.compile(matcher.group(1));
-        assertThat(excludePattern.matcher("/imageRenderingServlet").matches()).isTrue();
-        assertThat(excludePattern.matcher("/carlos/imageRenderingServlet").matches()).isTrue();
-        assertThat(excludePattern.matcher("/EFormSignatureViewForPdfGenerationServlet").matches()).isTrue();
-        assertThat(excludePattern.matcher("/carlos/EFormSignatureViewForPdfGenerationServlet").matches()).isTrue();
-        assertThat(excludePattern.matcher("/contentRenderingServlet/document/1").matches()).isTrue();
-        assertThat(excludePattern.matcher("/carlos/contentRenderingServlet/document/1").matches()).isTrue();
-
-        // The signature-control library page must reach Struts (its compatibility-alias action),
-        // not be excluded as a static .jsp — otherwise legacy eForms 404 loading the signature pad.
-        assertThat(excludePattern.matcher("/library/eforms/signatureControl.jsp").matches()).isFalse();
-        assertThat(excludePattern.matcher("/carlos/library/eforms/signatureControl.jsp").matches()).isFalse();
-        // A different library .jsp stays excluded.
-        assertThat(excludePattern.matcher("/library/eforms/other.jsp").matches()).isTrue();
+            // The signature-control library page must reach the page servlet (its compatibility alias),
+            // not be drawn as a public .jsp — otherwise legacy eForms 404 loading the signature pad.
+            assertThat(servlets.answering("/library/eforms/signatureControl.jsp")).isEqualTo(PageDispatcherServlet.NAME);
+            // A different library .jsp stays outside.
+            assertThat(servlets.answering("/library/eforms/other.jsp")).isEqualTo(ShippedServlets.JSPS);
+        }
+        assertAlias("/library/eforms/signatureControl.jsp", "/library/eforms/signatureControl",
+                SignatureControlController.class);
     }
 
     @Test
-    @DisplayName("struts form config should forward only to internal WEB-INF views, not invented WEB-INF .do routes")
-    void strutsFormConfigShouldNotForwardToWebInfDoRoutes() throws IOException {
-        String struts = Files.readString(STRUTS_FORM_XML, StandardCharsets.UTF_8);
-
-        assertThat(struts).doesNotContainPattern("/WEB-INF/jsp/form/[^<\"]+\\.do");
-        assertThat(struts).contains("<action name=\"form/xmlUpload\"");
-        assertThat(struts).contains("<action name=\"form/formname\"");
+    @DisplayName("form routes should show only existing internal WEB-INF pages")
+    void shouldShowOnlyInternalPages_forEveryFormRoute() throws IOException {
+        assertThat(PageRoutes.has("/form/xmlUpload")).isTrue();
+        assertThat(PageRoutes.has("/form/SaveForm")).isTrue();
+        assertInternalPages("/form/");
     }
 
     @Test
@@ -419,24 +420,28 @@ class EFormJspMigrationRegressionTest {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/attachEform.jsp"), StandardCharsets.UTF_8);
 
         assertThat(jsp)
-                .contains("SafeEncode.forHtmlAttribute(labLabelId + \" \" + labDateId)")
-                .contains("SafeEncode.forHtmlAttribute(labVersionLabelId + \" \" + labVersionDateId)")
-                .contains("SafeEncode.forHtmlAttribute(hrmLabelId + \" \" + hrmDateId)")
-                .contains("SafeEncode.forHtmlAttribute(eformLabelId)")
-                .contains("SafeEncode.forHtmlAttribute(formLabelId + \" \" + formDateId)");
+                .contains("aria-labelledby=\"${carlos:forHtmlAttribute(lab.labelId)} ${carlos:forHtmlAttribute(lab.dateId)}\"")
+                .contains("aria-labelledby=\"${carlos:forHtmlAttribute(version.labelId)} ${carlos:forHtmlAttribute(version.dateId)}\"")
+                .contains("aria-labelledby=\"${carlos:forHtmlAttribute(hrm.labelId)} ${carlos:forHtmlAttribute(hrm.dateId)}\"")
+                .contains("aria-labelledby=\"${carlos:forHtmlAttribute(eForm.labelId)}\"")
+                .contains("aria-labelledby=\"${carlos:forHtmlAttribute(form.labelId)} ${carlos:forHtmlAttribute(form.dateId)}\"");
     }
 
     @Test
     @DisplayName("attachment popup should preserve already-attached older encounter form revisions")
     void shouldPreserveAlreadyAttachedOlderEncounterForms_whenRenderingAttachPopup() throws IOException {
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/eform/web/EFormListViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/attachEform.jsp"), StandardCharsets.UTF_8);
 
-        assertThat(jsp)
-                .contains("getEncounterFormsbyDemographicNumber(loggedInInfo, demographicNo, false, true)")
-                .contains("getEncounterFormsbyDemographicNumber(loggedInInfo, demographicNo, true, true)")
+        assertThat(assembler)
+                .contains("getEncounterFormsbyDemographicNumber(user, demographicNo, false, true)")
+                .contains("getEncounterFormsbyDemographicNumber(user, demographicNo, true, true)")
                 .contains("List<EctFormData.PatientForm> attachedOlderForms = new ArrayList<>()")
-                .contains("!currentFormIds.contains(attachedFormId)")
-                .contains("allForms.isEmpty() && attachedOlderForms.isEmpty()")
+                .contains("!currentFormIds.contains(attachedFormId)");
+        assertThat(jsp)
+                .contains("empty page.forms and empty page.olderForms")
                 .contains("Earlier version");
     }
 
@@ -446,27 +451,29 @@ class EFormJspMigrationRegressionTest {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/attachEform.jsp"), StandardCharsets.UTF_8);
 
         assertThat(jsp)
-                .contains("SafeEncode.forHtmlAttribute(documentCheckboxId)")
-                .contains("SafeEncode.forHtmlAttribute(documentId)")
-                .contains("SafeEncode.forHtmlAttribute(labCheckboxId)")
-                .contains("SafeEncode.forHtmlAttribute(labVersionCheckboxId)")
-                .contains("SafeEncode.forHtmlAttribute(hrmCheckboxId)")
-                .contains("SafeEncode.forHtmlAttribute(eformCheckboxId)")
-                .contains("SafeEncode.forHtmlAttribute(formCheckboxId)");
+                .contains("id=\"${carlos:forHtmlAttribute(document.checkboxId)}\"")
+                .contains("value=\"${carlos:forHtmlAttribute(document.id)}\"")
+                .contains("id=\"${carlos:forHtmlAttribute(lab.checkboxId)}\"")
+                .contains("id=\"${carlos:forHtmlAttribute(version.checkboxId)}\"")
+                .contains("id=\"${carlos:forHtmlAttribute(hrm.checkboxId)}\"")
+                .contains("id=\"${carlos:forHtmlAttribute(eForm.checkboxId)}\"")
+                .contains("id=\"${carlos:forHtmlAttribute(form.checkboxId)}\"");
     }
 
     @Test
     @DisplayName("attached file sidebar should gate category lookups by category privileges")
     void shouldGateAttachedSidebarLookupsByCategoryPrivilege_whenRenderingDisplayAttachedFiles() throws IOException {
-        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/displayAttachedFiles.jsp"), StandardCharsets.UTF_8);
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/eform/web/EFormListViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
 
-        assertThat(jsp)
-                .contains("hasPrivilege(loggedInInfo, \"_edoc\", \"r\", null)")
-                .contains("hasPrivilege(loggedInInfo, \"_lab\", \"r\", null)")
-                .contains("hasPrivilege(loggedInInfo, \"_hrm\", \"r\", null)")
-                .contains("hasPrivilege(loggedInInfo, \"_eform\", \"r\", null)")
-                .contains("hasPrivilege(loggedInInfo, \"_form\", \"r\", null)")
-                .contains("Collections.emptyList()");
+        assertThat(assembler)
+                .contains("hasPrivilege(user, \"_edoc\", SecurityInfoManager.READ, null)")
+                .contains("hasPrivilege(user, \"_lab\", SecurityInfoManager.READ, null)")
+                .contains("hasPrivilege(user, \"_hrm\", SecurityInfoManager.READ, null)")
+                .contains("hasPrivilege(user, \"_eform\", SecurityInfoManager.READ, null)")
+                .contains("hasPrivilege(user, \"_form\", SecurityInfoManager.READ, null)")
+                .contains("List.of()");
     }
 
     @Test
@@ -490,14 +497,12 @@ class EFormJspMigrationRegressionTest {
     @Test
     @DisplayName("eForm editor should navigate current window to eForm library after save, not the opener window")
     void shouldNavigateCurrentWindow_afterSave() throws IOException {
-        String jsp = Files.readString(EFM_FORM_MANAGER_EDIT_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(Path.of("src/main/webapp/js/eform/eformFormManagerEdit.js"), StandardCharsets.UTF_8);
 
-        // window.opener.location navigates the main CARLOS window (opener of the admin popup),
-        // which would replace Schedule/Search/Inbox with the admin page — "losing the Carlos menu"
-        assertThat(jsp)
-            .doesNotContain("window.opener.location.href")
-            .doesNotContain("window.opener.location")
-            .contains("window.location.href");
+        assertThat(js)
+                .doesNotContain("window.opener.location.href")
+                .doesNotContain("window.opener.location")
+                .contains("window.location.href");
     }
 
     @Test
@@ -506,37 +511,40 @@ class EFormJspMigrationRegressionTest {
         String jsp = Files.readString(IMPORT_PARTIAL_JSP, StandardCharsets.UTF_8);
 
         assertThat(jsp).contains("<%@ taglib uri=\"carlos\" prefix=\"carlos\" %>");
-        // The multipart-rejection loop was renamed from `error` to `uploadError` when it moved
-        // OUT of the importErrors guard: reaching this page through the action's "input" result
-        // means the action never ran, so importErrors is never set and a block nested inside its
-        // guard could not report the rejection. The encoding requirement is what this test is
-        // for, and it still holds on both loops.
-        assertThat(jsp).contains("<carlos:encode value='<%= uploadError %>' context=\"html\"/>");
-        assertThat(jsp).contains("<carlos:encode value='<%= importError %>' context=\"html\"/>");
-        assertThat(jsp).doesNotContain("<li><%= uploadError %></li>");
+        // The errors of a refused upload stand OUTSIDE the importErrors guard: reaching this page
+        // through the action's "input" result means the action never ran, so importErrors is never
+        // set and a block nested inside its guard could not report the rejection. The encoding
+        // requirement is what this test is for, and it holds for both lists.
+        assertThat(jsp).contains("<carlos:messages value=\"${actionErrors}\" cssClass=\"action-errors mb-0\"/>");
+        assertThat(jsp).contains("<carlos:encode value=\"${importError}\"/>");
         assertThat(jsp).doesNotContain("<li><%= error %></li>");
         assertThat(jsp).doesNotContain("<%=importError%>");
     }
 
     @Test
-    @DisplayName("upload partial JS strings containing localized messages should use carlos:forJavaScript so neither apostrophes nor double quotes in any locale break JavaScript")
+    @DisplayName("upload partial should pass localized messages through encoded data attributes to external JS so neither apostrophes nor double quotes in any locale break JavaScript")
     void shouldUseJavaScriptEncoding_forLocalizedMessagesInCheckFormAndDisable() throws IOException {
         // Two locales expose two different failure modes if messages are placed raw in JS strings:
         //   Polish (msgFileMissing): kliknąć przycisk "Prześlij" — double quotes break a double-quoted string
         //   French (msgFileMissing): Veuillez d'abord... — apostrophe breaks a single-quoted string
-        // The safe solution for both is to capture the message into a JSTL var and encode it with
-        // ${carlos:forJavaScript(var)}, which escapes backslashes, quotes, and control characters.
+        // Keeping the strings out of inline JS and binding them via ${carlos:forHtmlAttribute(var)}
+        // onto data-* attributes read by eformUploadPartial.js prevents quoting breakage across locales.
         String jsp = Files.readString(UPLOAD_PARTIAL_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(EFORM_UPLOAD_PARTIAL_JS, StandardCharsets.UTF_8);
 
         assertThat(jsp)
-            .doesNotContain("alert(\"<fmt:message")
-            .doesNotContain("alert('<fmt:message")
-            .doesNotContain(".subm.value = \"<fmt:message")
-            .doesNotContain(".subm.value = '<fmt:message")
-            .contains("<fmt:message key=\"eform.uploadhtml.msgFileMissing\" var=")
-            .contains("<fmt:message key=\"eform.uploadimages.processing\" var=")
-            .containsPattern("alert\\(\"\\$\\{carlos:forJavaScript\\([^)]+\\)\\}\"\\)")
-            .containsPattern("\\.subm\\.value = \"\\$\\{carlos:forJavaScript\\([^)]+\\)\\}\"");
+                .doesNotContain("alert(\"<fmt:message")
+                .doesNotContain("alert('<fmt:message")
+                .doesNotContain(".subm.value = \"<fmt:message")
+                .doesNotContain(".subm.value = '<fmt:message")
+                .contains("<fmt:message key=\"eform.uploadhtml.msgFileMissing\" var=\"fileMissingMsg\"/>")
+                .contains("<fmt:message key=\"eform.uploadimages.processing\" var=\"processingMsg\"/>")
+                .contains("/js/eform/eformUploadPartial.js")
+                .contains("data-file-missing-msg=\"${carlos:forHtmlAttribute(fileMissingMsg)}\"")
+                .contains("data-processing-msg=\"${carlos:forHtmlAttribute(processingMsg)}\"");
+        assertThat(js)
+                .contains("window.alert(form.dataset.fileMissingMsg || '');")
+                .contains("form.subm.value = form.dataset.processingMsg || '';");
     }
 
     @Test
@@ -554,15 +562,17 @@ class EFormJspMigrationRegressionTest {
                 Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"),
                 Path.of("src/main/webapp/WEB-INF/jsp/eform/efmformadd_data.jsp"))) {
             String jsp = Files.readString(hostPage, StandardCharsets.UTF_8);
-
             assertThat(jsp)
-                    .as("%s must load DOMPurify", hostPage)
-                    .contains("/library/dompurify/purify.min.js");
-            assertThat(jsp.indexOf("/library/jquery/jquery-3.7.1.min.js"))
-                    .as("%s: DOMPurify must be registered after jQuery, so it is emitted before it",
-                            hostPage)
-                    .isLessThan(jsp.indexOf("/library/dompurify/purify.min.js"));
+                    .as("%s must delegate to EFormRenderedPageAssembler", hostPage)
+                    .contains("EFormRenderedPageAssembler");
         }
+        String assembler = Files.readString(EFORM_RENDERED_PAGE_ASSEMBLER, StandardCharsets.UTF_8);
+        assertThat(assembler)
+                .as("EFormRenderedPageAssembler must load DOMPurify")
+                .contains("/library/dompurify/purify.min.js");
+        assertThat(assembler.indexOf("/library/jquery/jquery-3.7.1.min.js"))
+                .as("EFormRenderedPageAssembler: DOMPurify must be registered after jQuery, so it is emitted before it")
+                .isLessThan(assembler.indexOf("/library/dompurify/purify.min.js"));
     }
 
     @Test
@@ -575,15 +585,18 @@ class EFormJspMigrationRegressionTest {
         for (Path hostPage : List.of(
                 Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"),
                 Path.of("src/main/webapp/WEB-INF/jsp/eform/efmformadd_data.jsp"))) {
-            List<String> emitted = headScriptsInDocumentOrder(Files.readString(hostPage, StandardCharsets.UTF_8));
-
-            int jquery = emitted.indexOf("/library/jquery/jquery-3.7.1.min.js");
-            assertThat(jquery).as("%s must load jQuery", hostPage).isNotNegative();
-            assertThat(emitted.indexOf("/library/jquery/jquery-compat.js"))
-                    .as("%s: the compatibility script must be the script right after jQuery, ahead of"
-                            + " every plugin; emitted order is %s", hostPage, emitted)
-                    .isEqualTo(jquery + 1);
+            assertThat(Files.readString(hostPage, StandardCharsets.UTF_8))
+                    .as("%s must delegate to EFormRenderedPageAssembler", hostPage)
+                    .contains("EFormRenderedPageAssembler");
         }
+        List<String> emitted = headScriptsInDocumentOrder(Files.readString(EFORM_RENDERED_PAGE_ASSEMBLER, StandardCharsets.UTF_8));
+
+        int jquery = emitted.indexOf("/library/jquery/jquery-3.7.1.min.js");
+        assertThat(jquery).as("EFormRenderedPageAssembler must load jQuery").isNotNegative();
+        assertThat(emitted.indexOf("/library/jquery/jquery-compat.js"))
+                .as("EFormRenderedPageAssembler: the compatibility script must be the script right after jQuery, ahead of"
+                        + " every plugin; emitted order is %s", emitted)
+                .isEqualTo(jquery + 1);
     }
 
     @Test
@@ -596,81 +609,56 @@ class EFormJspMigrationRegressionTest {
         for (Path hostPage : List.of(
                 Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"),
                 Path.of("src/main/webapp/WEB-INF/jsp/eform/efmformadd_data.jsp"))) {
-            List<String> emitted = headScriptsInDocumentOrder(Files.readString(hostPage, StandardCharsets.UTF_8));
-
-            int jqueryUi = emitted.indexOf("/library/jquery/jquery-ui-1.14.2.min.js");
-            assertThat(jqueryUi).as("%s must load jQuery UI", hostPage).isNotNegative();
-            assertThat(emitted.indexOf("/eform/eformFloatingToolbar/eform_page_jquery.js"))
-                    .as("%s: the jQuery keeper must be the head script right after jQuery UI; emitted order is %s",
-                            hostPage, emitted)
-                    .isEqualTo(jqueryUi + 1);
+            assertThat(Files.readString(hostPage, StandardCharsets.UTF_8))
+                    .as("%s must delegate to EFormRenderedPageAssembler", hostPage)
+                    .contains("EFormRenderedPageAssembler");
         }
+        List<String> emitted = headScriptsInDocumentOrder(Files.readString(EFORM_RENDERED_PAGE_ASSEMBLER, StandardCharsets.UTF_8));
+
+        int jqueryUi = emitted.indexOf("/library/jquery/jquery-ui-1.14.2.min.js");
+        assertThat(jqueryUi).as("EFormRenderedPageAssembler must load jQuery UI").isNotNegative();
+        assertThat(emitted.indexOf("/eform/eformFloatingToolbar/eform_page_jquery.js"))
+                .as("EFormRenderedPageAssembler: the jQuery keeper must be the head script right after jQuery UI; emitted order is %s",
+                        emitted)
+                .isEqualTo(jqueryUi + 1);
     }
 
     /**
      * The context-relative head scripts a renderer registers, in the order the browser loads them:
      * {@code EForm.addHeadJavascript} inserts each one ahead of those already added, so document
-     * order is the reverse of the JSP's call order.
+     * order is the reverse of the registration call order.
      */
-    private static List<String> headScriptsInDocumentOrder(String jsp) {
+    private static List<String> headScriptsInDocumentOrder(String source) {
         List<String> scripts = new ArrayList<>();
         java.util.regex.Matcher call = java.util.regex.Pattern.compile(
-                "\\.addHeadJavascript\\(\\s*request\\.getContextPath\\(\\)\\s*\\+\\s*\"([^\"]+)\"").matcher(jsp);
+                "\\.addHeadJavascript\\(\\s*(?:request\\.getContextPath\\(\\)|contextPath)\\s*\\+\\s*\"([^\"]+)\"").matcher(source);
         while (call.find()) {
             scripts.add(0, call.group(1));
         }
         return scripts;
     }
 
-    /** Every {@code <action>} of struts-eform.xml by route name, as Struts itself reads the file. */
-    private static Map<String, Element> strutsEFormActions() throws Exception {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        // A trusted local file, but its DOCTYPE names the Struts DTD on the web: parse it without
-        // fetching anything, so the test never depends on the network.
-        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        factory.setXIncludeAware(false);
-        factory.setExpandEntityReferences(false);
-        DocumentBuilder builder = factory.newDocumentBuilder();
-        builder.setEntityResolver((publicId, systemId) -> new InputSource(new StringReader("")));
-
-        Map<String, Element> actions = new LinkedHashMap<>();
-        try (InputStream in = Files.newInputStream(STRUTS_EFORM_XML)) {
-            NodeList nodes = builder.parse(in).getElementsByTagName("action");
-            for (int i = 0; i < nodes.getLength(); i++) {
-                Element action = (Element) nodes.item(i);
-                assertThat(actions.put(action.getAttribute("name"), action))
-                        .as("struts-eform.xml maps %s more than once", action.getAttribute("name"))
-                        .isNull();
+    /** Every page below an address is a JSP that exists and that no browser can open itself. */
+    private static void assertInternalPages(String below) throws IOException {
+        List<String> pages = PageRoutes.all().stream().filter(route -> route.address().startsWith(below))
+                .flatMap(route -> route.pages().stream()).distinct().toList();
+        assertThat(pages).hasSizeGreaterThan(5);
+        for (String page : pages) {
+            assertThat(page).startsWith("/WEB-INF/jsp/").endsWith(".jsp");
+            // A star stands for a part that the handler chooses.
+            Path file = WEBAPP.resolve(page.substring(1));
+            try (DirectoryStream<Path> named = Files.newDirectoryStream(file.getParent(), file.getFileName().toString())) {
+                assertThat(named).as(page).isNotEmpty();
             }
         }
-        return actions;
     }
 
-    /** What an action mapping does apart from its route name: its attributes, then each child element. */
-    private static List<String> wiringOf(Element action) {
-        List<String> wiring = new ArrayList<>();
-        wiring.add(attributesOf(action).toString());
-        NodeList children = action.getChildNodes();
-        for (int i = 0; i < children.getLength(); i++) {
-            if (children.item(i) instanceof Element child) {
-                wiring.add(child.getTagName() + attributesOf(child) + "=" + child.getTextContent().strip());
-            }
-        }
-        return wiring;
-    }
-
-    private static Map<String, String> attributesOf(Element element) {
-        Map<String, String> attributes = new TreeMap<>();
-        NamedNodeMap nodes = element.getAttributes();
-        for (int i = 0; i < nodes.getLength(); i++) {
-            Node attribute = nodes.item(i);
-            if (!(element.getTagName().equals("action") && attribute.getNodeName().equals("name"))) {
-                attributes.put(attribute.getNodeName(), attribute.getNodeValue());
-            }
-        }
-        return attributes;
+    /** An address of OSCAR 19 must do exactly what the present address does. */
+    private static void assertAlias(String alias, String address, Class<?> controller) {
+        PageRoutes.Route present = PageRoutes.of(address);
+        assertThat(present.controllerType()).as("%s controller", address).isEqualTo(controller);
+        assertThat(PageRoutes.of(alias)).as("%s must be answered exactly as %s", alias, address).isEqualTo(new PageRoutes.Route(
+                alias, present.methods(), present.controller(), present.handler(), present.flags(), present.outcomes(),
+                present.answers()));
     }
 }

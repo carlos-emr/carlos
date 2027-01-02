@@ -52,7 +52,6 @@ import java.io.Serializable;
  * @version 1.0
  * @since 2002
  * @see MsgProviderData
- * @see MsgAddressBook
  */
 public class ContactIdentifier implements Serializable {
 
@@ -107,6 +106,18 @@ public class ContactIdentifier implements Serializable {
     public ContactIdentifier(String compositeId) {
         this();
         setCompositeId(compositeId);
+    }
+
+    /** The contact that a sent id names, or {@code null} if it is none, such as {@code 1-x} or {@code 5-}. */
+    public static ContactIdentifier read(String compositeId) {
+        if (compositeId == null) {
+            return null;
+        }
+        try {
+            return new ContactIdentifier(compositeId);
+        } catch (NumberFormatException | ArrayIndexOutOfBoundsException unreadable) {
+            return null;
+        }
     }
 
     /**
@@ -234,11 +245,11 @@ public class ContactIdentifier implements Serializable {
             this.contactId = theSplit[0].trim();
             this.facilityId = Integer.parseInt(theSplit[1].trim());
             // Optional clinic location number
-            if (theSplit.length == 3) {
+            if (theSplit.length >= 3) {
                 this.clinicLocationNo = Integer.parseInt(theSplit[2].trim());
             }
             // Optional group ID
-            if (theSplit.length == 4) {
+            if (theSplit.length >= 4) {
                 this.groupId = Integer.parseInt(theSplit[3].trim());
             }
         } else {

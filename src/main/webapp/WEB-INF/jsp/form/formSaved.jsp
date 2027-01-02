@@ -1,7 +1,7 @@
 <%-- Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later.
      Successful form Save redirect: refresh the owning patient's panels without
      closing this form or disturbing the encounter draft, then redisplay the saved
-     record. The authenticated forwardname action validates the form and supplies
+     record. The controller of /form/forwardname checks the form and supplies
      savedFormUrl; it deliberately omits saved=true to prevent a redirect loop.
 --%>
 <%@ taglib uri="carlos" prefix="carlos" %>

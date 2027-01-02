@@ -76,16 +76,20 @@ class NativeFormListsJspIntegrationTest {
         if (server != null) server.close();
     }
 
-    private static Document render(String page, String attribute, Object value) throws Exception {
-        return server.render(page, request -> {
+    private static Document render(String jsp, Object page) throws Exception {
+        return server.render(jsp, request -> {
             LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), WebFixture.USER);
-            request.setAttribute(attribute, value);
+            request.setAttribute("page", page);
         }).assertOk().document();
     }
 
     private static HistoryPage history(String language, List<HistoryPage.Row> rows, List<HistoryPage.Problem> problems, int page, int pages) {
+        return history(language, rows, problems, page, pages, "");
+    }
+
+    private static HistoryPage history(String language, List<HistoryPage.Row> rows, List<HistoryPage.Problem> problems, int page, int pages, String confidentiality) {
         return new HistoryPage(language, WebFixture.PATIENT, HOSTILE, rows, problems, rows.size(), page, pages, page > 1 ? "/form/nativeHistory?a=1&page=1" : null,
-                page < pages ? "/form/nativeHistory?a=1&page=3" : null, "/encounter/ViewFormlist?demographic_no=12");
+                page < pages ? "/form/nativeHistory?a=1&page=3" : null, "/encounter/ViewFormlist?demographic_no=12", confidentiality);
     }
 
     @Test
@@ -142,7 +146,7 @@ class NativeFormListsJspIntegrationTest {
                 "/form/native?form=a&formId=2&view=print", "/form/nativeExport?form=a&formId=2");
         var closed = new HistoryPage.Row(1, "FAKE other name", "", "", "", "", null, false, "FAKE reason <b>x</b>", "/form/native?source=a&formId=1", null, null);
 
-        Document html = render(HISTORY, "formHistory", history("en", List.of(open, closed), List.of(), 2, 3));
+        Document html = render(HISTORY, history("en", List.of(open, closed), List.of(), 2, 3));
 
         var rows = html.select("#form-history tbody tr");
         assertThat(rows).hasSize(2);
@@ -161,27 +165,21 @@ class NativeFormListsJspIntegrationTest {
 
     @Test
     void shouldEndThePaperWithTheStatementOfTheClinic_whenItHasOne() throws Exception {
-        var page = history("en", List.of(), List.of(), 1, 1);
-
-        Document html = server.render(HISTORY, request -> {
-            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), WebFixture.USER);
-            request.setAttribute("formHistory", page);
-            request.setAttribute("confidentiality", "FAKE statement");
-        }).assertOk().document();
+        Document html = render(HISTORY, history("en", List.of(), List.of(), 1, 1, "FAKE statement"));
 
         assertThat(html.select("main + #printed-end.d-none.d-print-block").eachText()).containsExactly("FAKE statement END OF PRINTED DOCUMENT");
-        assertThat(render(HISTORY, "formHistory", page).text()).doesNotContain("END OF PRINTED DOCUMENT");
+        assertThat(render(HISTORY, history("en", List.of(), List.of(), 1, 1)).text()).doesNotContain("END OF PRINTED DOCUMENT");
     }
 
     @Test
     void shouldNotSayThatNothingIsSaved_whenItCouldNotBeRead() throws Exception {
-        Document failed = render(HISTORY, "formHistory", history("fr", List.of(), List.of(new HistoryPage.Problem(null, "FAKE sentence")), 1, 1));
+        Document failed = render(HISTORY, history("fr", List.of(), List.of(new HistoryPage.Problem(null, "FAKE sentence")), 1, 1));
         assertThat(failed.select("[role=alert]").eachText()).containsExactly("FAKE sentence");
         assertThat(failed.select("#form-history, #form-history-none, #form-history-pages")).isEmpty();
         assertThat(failed.selectFirst("html").attr("lang")).isEqualTo("fr");
         assertThat(failed.selectFirst("h1").text()).startsWith("Fiches enregistrées");
 
-        Document empty = render(HISTORY, "formHistory", history("en", List.of(), List.of(), 1, 1));
+        Document empty = render(HISTORY, history("en", List.of(), List.of(), 1, 1));
         assertThat(empty.selectFirst("#form-history-none").text()).isEqualTo("No records of this form are saved for this patient.");
     }
 
@@ -194,7 +192,7 @@ class NativeFormListsJspIntegrationTest {
     void shouldShowTheReport_withWhatToDo() throws Exception {
         var faulty = new Line(Kind.FORM, HOSTILE, "a", "1.0.0", "history", true, "INVALID", true, 1234L, LocalDateTime.of(2025, 6, 7, 8, 9), null, HOSTILE);
 
-        Document html = render(HANDLERS, "availability", report(false, faulty));
+        Document html = render(HANDLERS, report(false, faulty));
 
         var row = html.selectFirst("#form-report tbody tr");
         assertThat(row.text()).contains("Installed form", HOSTILE, "1.0.0", "Saved records only", "Required", "Faulty package", "1234", "2025-06-07 08:09",
@@ -206,21 +204,22 @@ class NativeFormListsJspIntegrationTest {
         assertThat(html.selectFirst("#filter-text").val()).isEqualTo(HOSTILE);
         assertThat(html.select(".nav-link.active").eachText()).containsExactly("Needs attention 1");
         assertThat(html.select("form input[type=hidden]").eachAttr("name")).containsExactly("show", "sort", "order");
+        assertThat(html.select("a[href^=/carlos/form/nativeHandlersExport?show=attention&kind=FORM&state=INVALID&text=]")).as("link to the CSV file").hasSize(1);
         assertThat(html.select("img, script:not([src]), [onerror]")).isEmpty();
         assertThat(html.text()).doesNotContain("???");
     }
 
     @Test
     void shouldSayThatAllIsWell_whenNothingNeedsAttention() throws Exception {
-        assertThat(render(HANDLERS, "availability", report(false)).selectFirst(".alert-success").text()).isEqualTo("Nothing needs attention.");
-        assertThat(render(HANDLERS, "availability", report(true)).select(".alert-success, #form-report, #not-listed")).isEmpty();
+        assertThat(render(HANDLERS, report(false)).selectFirst(".alert-success").text()).isEqualTo("Nothing needs attention.");
+        assertThat(render(HANDLERS, report(true)).select(".alert-success, #form-report, #not-listed")).isEmpty();
     }
 
     @Test
     void shouldSayHowManyRecordsTheChartLeavesOut_onEveryTab() throws Exception {
         var old = new Line(Kind.SOURCE, "FAKE old", "old", null, null, false, "NOT_LISTED", false, 12L, null, null, "listed = 'suppressed'");
 
-        var link = render(HANDLERS, "availability", report(false, old)).selectFirst("#not-listed");
+        var link = render(HANDLERS, report(false, old)).selectFirst("#not-listed");
 
         assertThat(link.text()).isEqualTo("Saved records that are kept but not shown in the chart: 12");
         assertThat(link.selectFirst("a").attr("href")).endsWith("/form/nativeHandlers?show=all&state=NOT_LISTED");

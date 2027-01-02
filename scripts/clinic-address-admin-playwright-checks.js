@@ -3,7 +3,7 @@
 /*
  * clinic-address-admin — the clinic's own name and address, edited the way an administrator does:
  *   Schedule ▸ Administration ▸ System Management ▸ Clinic/Agency Address (admin/ManageClinic, in the
- *   shell's iframe) ▸ change every field ▸ Submit (POST method=update) ▸ open the page again.
+ *   shell's iframe) ▸ change every field ▸ Submit (POST admin/ManageClinicUpdate) ▸ open the page again.
  * Asserts:
  *   - The page opens on the stored `clinic` row: every input shows its column.
  *   - Submit stores the phone and fax fields in canonical form and preserves punctuation and
@@ -15,7 +15,7 @@
  *     the rxAddress/rxPhone/faxnumber preferences, the provider's address, work phone or xml_p_fax); a new referral
  *     (E-Chart ▸ Consultations "+") offers the clinic letterhead with the edited name, address, phone and fax, and
  *     its Submit Consultation Request And Print Preview PDF carries them at the top.
- *   - GET and HEAD carrying the save (method=update) are refused and change nothing.
+ *   - GET and HEAD at the address of the save are refused and change nothing.
  * Fixtures: the owned FAKE- patient, with its custom drug and script and its referral (to a service and specialist
  * the install already has; removed in cleanup and asserted gone). The clinic row is clinic-wide: the check snapshots every
  * column first (as HEX, NULL kept apart from '') and restores it with UNHEX in cleanup, verifying it the same way,
@@ -35,16 +35,16 @@ const { runWorkflow } = require('./lib/workflow-session');
 const TIMEOUT = 20000;
 const SECTION = '/admin/ManageClinic';
 const COLUMNS = {
-  'clinic.clinicName': 'clinic_name',
-  'clinic.clinicAddress': 'clinic_address',
-  'clinic.clinicCity': 'clinic_city',
-  'clinic.clinicPostal': 'clinic_postal',
-  'clinic.clinicPhone': 'clinic_phone',
-  'clinic.clinicFax': 'clinic_fax',
-  'clinic.clinicLocationCode': 'clinic_location_code',
-  'clinic.clinicProvince': 'clinic_province',
-  'clinic.clinicDelimPhone': 'clinic_delim_phone',
-  'clinic.clinicDelimFax': 'clinic_delim_fax',
+  clinicName: 'clinic_name',
+  clinicAddress: 'clinic_address',
+  clinicCity: 'clinic_city',
+  clinicPostal: 'clinic_postal',
+  clinicPhone: 'clinic_phone',
+  clinicFax: 'clinic_fax',
+  clinicLocationCode: 'clinic_location_code',
+  clinicProvince: 'clinic_province',
+  clinicDelimPhone: 'clinic_delim_phone',
+  clinicDelimFax: 'clinic_delim_fax',
 };
 
 const squash = text => String(text ?? '').replace(/\s+/g, ' ').trim();
@@ -64,13 +64,13 @@ function rxLetterhead(sql, providerNo, typed) {
   const xmlFax = ((comments || '').match(/<xml_p_fax>([^<]*)<\/xml_p_fax>/) || [])[1] || '';
   const rxAddress = prop('rxAddress');
   return {
-    name: typed['clinic.clinicName'],
-    address: rxAddress || address || typed['clinic.clinicAddress'],
-    city: rxAddress ? prop('rxCity') : typed['clinic.clinicCity'],
-    province: rxAddress ? prop('rxProvince') : typed['clinic.clinicProvince'],
-    postal: rxAddress ? prop('rxPostal') : typed['clinic.clinicPostal'],
-    phone: shownPhone(prop('rxPhone') || workPhone || typed['clinic.clinicPhone']),
-    fax: shownPhone(prop('faxnumber') || xmlFax || typed['clinic.clinicFax']),
+    name: typed.clinicName,
+    address: rxAddress || address || typed.clinicAddress,
+    city: rxAddress ? prop('rxCity') : typed.clinicCity,
+    province: rxAddress ? prop('rxProvince') : typed.clinicProvince,
+    postal: rxAddress ? prop('rxPostal') : typed.clinicPostal,
+    phone: shownPhone(prop('rxPhone') || workPhone || typed.clinicPhone),
+    fax: shownPhone(prop('faxnumber') || xmlFax || typed.clinicFax),
   };
 }
 
@@ -78,7 +78,7 @@ function rxLetterhead(sql, providerNo, typed) {
 async function rxPreviewFrame(page, timeout = 60000) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
-    const script = page.frames().find(f => /\/rx\/viewScript\?/.test(f.url()));
+    const script = page.frames().find(f => /\/rx\/viewScript(?:WithStamp)?\?/.test(f.url()));
     const preview = script && script.childFrames().find(f => /\/rx\/ViewPreview2\?/.test(f.url()));
     if (preview && await preview.locator('#clinicAddress').count()) return preview;
     await page.waitForTimeout(250);
@@ -114,23 +114,23 @@ async function workflow(s) {
   });
 
   const typed = {
-    'clinic.clinicName': `FAKE ${tag} Clinique & Co. (Test)`,
-    'clinic.clinicAddress': `12-B O'Neil Street, Suite #3`,
-    'clinic.clinicCity': 'Trois-Rivières',
-    'clinic.clinicPostal': 'A1A 1A1',
-    'clinic.clinicPhone': '613-555-0199',
-    'clinic.clinicFax': '613-555-0198',
-    'clinic.clinicLocationCode': `F${tag.slice(0, 3)}`,
-    'clinic.clinicProvince': 'QC',
-    'clinic.clinicDelimPhone': '613-555-0199 ext. 12',
-    'clinic.clinicDelimFax': '613-555-0198',
+    clinicName: `FAKE ${tag} Clinique & Co. (Test)`,
+    clinicAddress: `12-B O'Neil Street, Suite #3`,
+    clinicCity: 'Trois-Rivières',
+    clinicPostal: 'A1A 1A1',
+    clinicPhone: '613-555-0199',
+    clinicFax: '613-555-0198',
+    clinicLocationCode: `F${tag.slice(0, 3)}`,
+    clinicProvince: 'QC',
+    clinicDelimPhone: '613-555-0199 ext. 12',
+    clinicDelimFax: '613-555-0198',
   };
   const expectedStorage = {
     ...typed,
-    'clinic.clinicPhone': '+16135550199',
-    'clinic.clinicFax': '+16135550198',
-    'clinic.clinicDelimPhone': '+16135550199;ext=12',
-    'clinic.clinicDelimFax': '+16135550198',
+    clinicPhone: '+16135550199',
+    clinicFax: '+16135550198',
+    clinicDelimPhone: '+16135550199;ext=12',
+    clinicDelimFax: '+16135550198',
   };
   const stored = () => {
     const [row] = sql.rows(`SELECT ${Object.values(COLUMNS).join(',')} FROM clinic WHERE clinic_no=${clinicNo}`);
@@ -175,7 +175,7 @@ async function workflow(s) {
     for (const [name, value] of Object.entries(typed)) {
       await frame.locator(`input[name="${name}"]`).fill(value);
     }
-    await frameNavigation(() => frame.locator('form[action$="/admin/ManageClinic"] input[type="submit"]').click(), 'the page after Submit');
+    await frameNavigation(() => frame.locator('form[action$="/admin/ManageClinicUpdate"] input[type="submit"]').click(), 'the page after Submit');
     const after = stored();
     for (const [name, value] of Object.entries(expectedStorage)) {
       h.assert(after[name] === value, `${name} was stored as "${after[name]}", not "${value}"`);
@@ -231,8 +231,8 @@ async function workflow(s) {
 
   let referralPdf;
   await s.step('a new referral offers the edited clinic as its letterhead and prints a PDF', async () => {
-    const clinicAddress = squash([typed['clinic.clinicAddress'], typed['clinic.clinicCity'], typed['clinic.clinicProvince'],
-      typed['clinic.clinicPostal']].join(' '));
+    const clinicAddress = squash([typed.clinicAddress, typed.clinicCity, typed.clinicProvince,
+      typed.clinicPostal].join(' '));
     const chart = await s.chart();
     const form = await s.popup(chart, chart.locator('a[onclick*="ViewConsultationFormRequest?de="]').first(), 'consult-new');
     await form.locator('#EctConsultationFormRequest2Form').waitFor({ state: 'attached' });
@@ -244,13 +244,13 @@ async function workflow(s) {
     // A new referral starts on the signed-in provider's letterhead unless the user chose another default
     // (consultation_letterheadname_default); the clinic is chosen here the way the clinician does.
     const select = form.locator('#letterheadName');
-    h.assert(await select.locator('option').first().getAttribute('value') === typed['clinic.clinicName'],
+    h.assert(await select.locator('option').first().getAttribute('value') === typed.clinicName,
       'The Letterhead list does not offer the edited clinic name');
-    await select.selectOption({ value: typed['clinic.clinicName'] });
+    await select.selectOption({ value: typed.clinicName });
     const span = async id => squash(await form.locator(`#${id}`).textContent());
     h.assert(await span('letterheadAddressSpan') === clinicAddress, `The clinic letterhead shows the address "${await span('letterheadAddressSpan')}"`);
-    h.assert(await span('letterheadPhoneSpan') === typed['clinic.clinicPhone'], 'The clinic letterhead does not show the edited phone');
-    h.assert(await span('letterheadFaxSpan') === typed['clinic.clinicFax'], 'The clinic letterhead does not show the edited fax');
+    h.assert(await span('letterheadPhoneSpan') === typed.clinicPhone, 'The clinic letterhead does not show the edited phone');
+    h.assert(await span('letterheadFaxSpan') === typed.clinicFax, 'The clinic letterhead does not show the edited fax');
     // The pickers' lists load after the page, and the specialist list is cached, so a specialist added by SQL would
     // not be offered: the referral goes to a specialist the form already lists, under one of its services, picked
     // the way the clinician does (type to filter, click the entry) so the posted hidden ids come from the pickers.
@@ -295,8 +295,8 @@ async function workflow(s) {
       const text = squash(pdfTextBuffer(referralPdf));
       h.assert(text.includes(reason), 'The PDF is not the new referral');
       const header = text.slice(0, Math.max(0, text.indexOf(reason)));
-      for (const [field, value] of Object.entries({ name: typed['clinic.clinicName'], address: typed['clinic.clinicAddress'],
-        city: typed['clinic.clinicCity'], phone: typed['clinic.clinicPhone'], fax: typed['clinic.clinicFax'] })) {
+      for (const [field, value] of Object.entries({ name: typed.clinicName, address: typed.clinicAddress,
+        city: typed.clinicCity, phone: typed.clinicPhone, fax: typed.clinicFax })) {
         h.assert(header.includes(squash(value)), `The referral PDF's letterhead does not carry the edited ${field}: ${JSON.stringify(header.slice(0, 300))}`);
       }
     });
@@ -307,11 +307,11 @@ async function workflow(s) {
     const where = `clinic_no=${clinicNo} AND clinic_name=${q(probeName)}`;
     for (const method of ['GET', 'HEAD']) {
       const response = await authenticatedProbe({context, config: s.config}, h.appUrl(s.config.baseUrl, SECTION)
-        + `?method=update&clinic.id=${clinicNo}&clinic.clinicName=${encodeURIComponent(probeName)}`,
+        + `Update?id=${clinicNo}&clinicName=${encodeURIComponent(probeName)}`,
       { method, maxRedirects: 0, failOnStatusCode: false });
-      await h.assertRefused(s, { label: `${method} admin/ManageClinic method=update`, table: 'clinic', where, before: '0', response });
+      await h.assertRefused(s, { label: `${method} admin/ManageClinicUpdate`, table: 'clinic', where, before: '0', response });
     }
-    h.assert(stored()['clinic.clinicName'] === typed['clinic.clinicName'], 'A refused request changed the clinic name');
+    h.assert(stored().clinicName === typed.clinicName, 'A refused request changed the clinic name');
   });
 }
 

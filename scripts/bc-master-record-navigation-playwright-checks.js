@@ -28,6 +28,10 @@ const ELIGIBILITY_FRAGMENT = 'Failure-claim &lt;unsafe&gt; &amp; &quot;quoted&qu
   + '<style>body{display:none}</style><a href="javascript:globalThis.eligibilityInjected=true">unsafe link</a>'
   + '<math><mtext><table><mglyph><style><!--</style><img title="--><img src=/eligibility-fragment-probe onerror=globalThis.eligibilityInjected=true>">';
 const ELIGIBILITY_ERROR = '-Error in teleplan connection : Test &lt;connection&gt; &amp; retry';
+/** Every address through which CARLOS talks to Teleplan; none of these requests may leave the browser. */
+const TELEPLAN_ADDRESSES = /\/billing\/CA\/BC\/ManageTeleplan/;
+const asksEligibility = request =>
+  new URL(request.url()).pathname.endsWith('/billing/CA/BC/ManageTeleplanCheckEligibility');
 
 async function assertEligibilityFragment(page) {
   const result = page.locator('#returnTeleplanMsg');
@@ -68,7 +72,7 @@ async function checkViewport(browser, config, viewport) {
   });
   // Install before login, so even a regression that checks eligibility on hover cannot
   // send a real request. Holding the response proves the menu opens while loading.
-  await context.route('**/billing/CA/BC/ManageTeleplan**', async route => {
+  await context.route(TELEPLAN_ADDRESSES, async route => {
     const responseIndex = requests++;
     await new Promise(resolve => { pendingResponses.push(resolve); });
     await route.fulfill({ contentType: 'text/html', body: responseIndex === 0 ? ELIGIBILITY_FRAGMENT : ELIGIBILITY_ERROR });
@@ -105,18 +109,16 @@ async function checkViewport(browser, config, viewport) {
 
     await assertCenterIsClickable(trigger);
     const [eligibilityRequest] = await Promise.all([
-      masterPage.waitForRequest(request => request.url().includes('/billing/CA/BC/ManageTeleplan'), { timeout: TIMEOUT }),
+      masterPage.waitForRequest(asksEligibility, { timeout: TIMEOUT }),
       trigger.click(),
     ]);
     // Inspect the intercepted browser request, including the real CSRFGuard XHR hook.
     // The server's verb guard is covered separately with mocked Teleplan dependencies.
-    h.assert(eligibilityRequest.method() === 'POST', 'Eligibility must POST to the guarded action');
+    h.assert(eligibilityRequest.method() === 'POST', 'Eligibility must POST to the guarded address');
     const headers = await eligibilityRequest.allHeaders();
     h.assert(headers['content-type']?.startsWith('application/x-www-form-urlencoded'),
       'Eligibility parameters must be form encoded');
     const parameters = new URLSearchParams(eligibilityRequest.postData() || '');
-    h.assert(parameters.getAll('method').length === 1 && parameters.get('method') === 'checkElig',
-      'Eligibility POST must contain method=checkElig');
     const demographic = await masterPage.locator('#menu2').getAttribute('data-demographic');
     h.assert(demographic && parameters.getAll('demographic').length === 1 && parameters.get('demographic') === demographic,
       'Eligibility POST must contain the displayed patient demographic');
@@ -141,7 +143,7 @@ async function checkViewport(browser, config, viewport) {
     h.assert(await trigger.getAttribute('aria-expanded') === 'false', 'Closed eligibility must report collapsed');
 
     await Promise.all([
-      masterPage.waitForRequest(request => request.url().includes('/billing/CA/BC/ManageTeleplan'), { timeout: TIMEOUT }),
+      masterPage.waitForRequest(asksEligibility, { timeout: TIMEOUT }),
       trigger.click(),
     ]);
     h.assert(requests === 2, 'Explicit reopening after completion must check eligibility again');
@@ -178,5 +180,5 @@ async function main() {
   return 'BC navigation centre clicks, eligibility POST parameters and CSRF header verified at 1280x720 and 1600x1000; eligibility response stubbed, no external integration tested';
 }
 if (require.main === module) h.runCheck({ name: 'bc-master-record-navigation', run: main });
-module.exports = { VIEWPORTS, ELIGIBILITY_FRAGMENT, ELIGIBILITY_ERROR, assertEligibilityFragment,
+module.exports = { VIEWPORTS, ELIGIBILITY_FRAGMENT, ELIGIBILITY_ERROR, TELEPLAN_ADDRESSES, assertEligibilityFragment,
   assertCenterIsClickable, checkViewport, main };

@@ -99,7 +99,7 @@ class HrmRoutingAndDisplayUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"invalid", " 42a ", "2147483648"})
     void shouldReturnNoReportsWithoutQueryingTheInbox_whenPatientNumberIsInvalid(String patientNumber) {
-        HRMResultsData inbox = new HRMResultsData();
+        HRMResultsData inbox = new HRMResultsData(null);
         assertThat(inbox.populateHRMdocumentsResultsData(mock(LoggedInInfo.class), "999998",
                 null, null, null, patientNumber, "N", null, null, true, 0, 20)).isEmpty();
         assertThat(inbox.isPageOccupied()).isFalse();
@@ -112,15 +112,12 @@ class HrmRoutingAndDisplayUnitTest {
         HrmVersionService versions = mock(HrmVersionService.class);
         when(versions.inboxVersions("999998", 0)).thenReturn(new HrmVersionService.InboxVersions(Map.of(), Set.of()));
 
-        try (MockedStatic<SpringUtils> spring = Mockito.mockStatic(SpringUtils.class)) {
-            spring.when(() -> SpringUtils.getBean(HRMDocumentToProviderDao.class)).thenReturn(routes);
-            spring.when(() -> SpringUtils.getBean(HrmVersionService.class)).thenReturn(versions);
+        new HRMResultsData(new HRMResultsData.Collaborators(
+                null, routes, null, null, null, versions, null))
+                .populateHRMdocumentsResultsData(info, "999998",
+                        null, null, null, " 42 ", "N", null, null, true, 0, 20);
 
-            new HRMResultsData().populateHRMdocumentsResultsData(info, "999998",
-                    null, null, null, " 42 ", "N", null, null, true, 0, 20);
-
-            verify(routes).findForInbox("999998", List.of(42), null, null, null, 2, 0, true, 0, 20, null, Set.of());
-        }
+        verify(routes).findForInbox("999998", List.of(42), null, null, null, 2, 0, true, 0, 20, null, Set.of());
     }
 
     @Test
@@ -131,14 +128,11 @@ class HrmRoutingAndDisplayUnitTest {
         SecurityException denied = new SecurityException("Demographic read denied");
         doThrow(denied).when(patients).checkPrivilege(info, SecurityInfoManager.READ);
 
-        try (MockedStatic<SpringUtils> spring = Mockito.mockStatic(SpringUtils.class)) {
-            spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(patients);
-            spring.when(() -> SpringUtils.getBean(HRMDocumentToProviderDao.class)).thenReturn(routes);
-
-            assertThatThrownBy(() -> new HRMResultsData().populateHRMdocumentsResultsData(info, "999998",
-                    "FAKE-Alice", null, null, "   ", "N", null, null, true, 0, 20)).isSameAs(denied);
-            Mockito.verifyNoInteractions(routes);
-        }
+        assertThatThrownBy(() -> new HRMResultsData(new HRMResultsData.Collaborators(
+                patients, routes, null, null, null, null, null))
+                .populateHRMdocumentsResultsData(info, "999998",
+                        "FAKE-Alice", null, null, "   ", "N", null, null, true, 0, 20)).isSameAs(denied);
+        Mockito.verifyNoInteractions(routes);
     }
 
     @Test
@@ -282,14 +276,10 @@ class HrmRoutingAndDisplayUnitTest {
         doc.setAccompanyingSubClasses(Set.of(inactiveLowerId, activeHigherId));
 
         HrmFacilitySubClassRuleRepository rules = mock(HrmFacilitySubClassRuleRepository.class);
-        try (MockedStatic<SpringUtils> spring = Mockito.mockStatic(SpringUtils.class)) {
-            spring.when(() -> SpringUtils.getBean(HrmFacilitySubClassRuleRepository.class)).thenReturn(rules);
-
-            HrmDisplayNameResolver.ResolvedLabels resolved = HrmDisplayNameResolver.resolve(doc, null);
-            assertThat(resolved.displaySubClass()).isEqualTo("Clinician Selected CT");
-            assertThat(resolved.displayName()).isEqualTo("(Cancelled) Clinician Selected CT");
-            verify(rules, only()).findApplicable("Diagnostic Imaging Report", "CT", facility, mnemonic);
-        }
+        HrmDisplayNameResolver.ResolvedLabels resolved = HrmDisplayNameResolver.resolve(doc, null, null, rules);
+        assertThat(resolved.displaySubClass()).isEqualTo("Clinician Selected CT");
+        assertThat(resolved.displayName()).isEqualTo("(Cancelled) Clinician Selected CT");
+        verify(rules, only()).findApplicable("Diagnostic Imaging Report", "CT", facility, mnemonic);
     }
 
     @Test
@@ -305,14 +295,10 @@ class HrmRoutingAndDisplayUnitTest {
         HrmFacilitySubClassRuleRepository rules = mock(HrmFacilitySubClassRuleRepository.class);
         when(rules.findApplicable("Cardio Respiratory Report", "ECG", null, "REST")).thenReturn(blank, edited);
 
-        try (MockedStatic<SpringUtils> spring = Mockito.mockStatic(SpringUtils.class)) {
-            spring.when(() -> SpringUtils.getBean(HrmFacilitySubClassRuleRepository.class)).thenReturn(rules);
-
-            assertThat(HrmDisplayNameResolver.resolve(null, report).displayName()).isEqualTo("Resting ECG");
-            assertThat(HrmDisplayNameResolver.resolve(null, report).displayName()).isEqualTo("Updated ECG");
-            verify(rules, times(2)).findApplicable("Cardio Respiratory Report", "ECG", null, "REST");
-            verifyNoMoreInteractions(rules);
-        }
+        assertThat(HrmDisplayNameResolver.resolve(null, report, null, rules).displayName()).isEqualTo("Resting ECG");
+        assertThat(HrmDisplayNameResolver.resolve(null, report, null, rules).displayName()).isEqualTo("Updated ECG");
+        verify(rules, times(2)).findApplicable("Cardio Respiratory Report", "ECG", null, "REST");
+        verifyNoMoreInteractions(rules);
     }
 
     @Test
@@ -504,8 +490,11 @@ class HrmRoutingAndDisplayUnitTest {
             parserMock.when(() -> HRMReportParser.parseReport(info, "matched.xml")).thenReturn(matchedReport);
             parserMock.when(() -> HRMReportParser.parseReport(info, "unmatched.xml")).thenReturn(unmatchedReport);
 
-            Collection<LabResultData> rows = new HRMResultsData().populateHRMdocumentsResultsData(
-                    info, "999998", "N", null, null, false, 0, 20);
+            Collection<LabResultData> rows = new HRMResultsData(new HRMResultsData.Collaborators(
+                    demoMgr, toProvDao, toDemoDao, docDao, sec,
+                    new HrmVersionService(docDao, toDemoDao, sec),
+                    new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class))))
+                    .populateHRMdocumentsResultsData(info, "999998", "N", null, null, false, 0, 20);
             assertThat(rows).hasSize(2);
 
             LabResultData matchedRow = rows.stream()

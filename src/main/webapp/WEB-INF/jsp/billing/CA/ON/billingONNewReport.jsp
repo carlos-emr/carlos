@@ -22,90 +22,35 @@
 --%>
 <%--
   Purpose: Supports billingONNewReport in the Ontario billing workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<!DOCTYPE html>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%-- Data assembly runs in ViewBillingOnNewReport2Action via
+<fmt:message key="global.i18n.datatablescode" var="dtLanguageCode"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<%-- Data assembly runs in BillingReportController via
      BillingOnNewReportViewModelAssembler. The view model is stashed on the request
      as ${model}; this JSP only renders. The four inline JDBC queries (unbilled
      / billed / paid / unpaid) and the multisite + provider dropdown lookups
      the legacy JSP performed inline now live in the assembler. --%>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
     <title>Ontario Billing Report</title>
 
-    <link href="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css" rel="stylesheet">
-
-    <script src="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
-    <script src="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
-
-    <script>
-        function selectprovider(s) {
-            var a;
-            if (self.location.href.lastIndexOf("&providerview=") > 0) a = self.location.href.substring(0, self.location.href.lastIndexOf("&providerview="));
-            else a = self.location.href;
-            self.location.href = a + "&providerview=" + s.options[s.selectedIndex].value;
-        }
-
-        function openBrWindow(theURL, winName, features) {
-            window.open(theURL, winName, features);
-        }
-
-        function refresh() {
-            var u = self.location.href;
-            if (u.lastIndexOf("view=1") > 0) {
-                var idx = u.lastIndexOf("view=1");
-                self.location.href = u.substring(0, idx) + "view=0" + u.substring(idx + 6);
-            } else {
-                history.go(0);
-            }
-        }
-
-        function calToday(field) {
-            var calDate = new Date();
-            var varMonth = calDate.getMonth() + 1;
-            varMonth = varMonth > 9 ? varMonth : ("0" + varMonth);
-            var varDate = calDate.getDate() > 9 ? calDate.getDate() : ("0" + calDate.getDate());
-            field.value = calDate.getFullYear() + '/' + varMonth + '/' + varDate;
-        }
-
-        // Multisite provider lookup: maps clinic name -> array of {value, text}.
-        var _providers = {};
-        <c:if test="${model.multisitesEnabled}">
-            <c:forEach var="site" items="${model.siteOptions}">
-                _providers["<carlos:encode value='${site.name}' context='javaScript'/>"] = [
-                    <c:forEach var="prov" items="${site.providers}">
-                    {value: '<carlos:encode value="${prov.providerNo}" context="javaScript"/>', text: '<carlos:encode value="${prov.displayName}" context="javaScript"/>'},
-                    </c:forEach>
-                ];
-            </c:forEach>
-        </c:if>
-
-        function changeSite(sel) {
-            var provSelect = sel.form.providerview;
-            provSelect.length = 0;
-            if (sel.value !== "none") {
-                var providers = _providers[sel.value];
-                for (var i = 0; i < providers.length; i++) {
-                    var opt = document.createElement('option');
-                    opt.value = providers[i].value;
-                    opt.textContent = providers[i].text;
-                    provSelect.add(opt);
-                }
-            }
-            sel.style.backgroundColor = sel.options[sel.selectedIndex].style.backgroundColor;
-        }
-    </script>
+    <carlos:stylesheet href="/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js" defer="defer"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingONNewReport.js" defer="defer"/>
 
     <style type="text/css" media="print">
         .searchBox { display: none; }
@@ -113,7 +58,11 @@
 </head>
 
 <body>
-<div class="container">
+<div class="container"
+     data-start="billing.newReport"
+     data-site-providers="${carlos:forJsonAttribute(model.siteProvidersMap)}"
+     data-selected-provider="${carlos:forHtmlAttribute(model.providerView)}"
+     data-dt-language-url="${pageContext.request.contextPath}/library/DataTables/i18n/${carlos:forUriComponent(dtLanguageCode)}.json">
 <div class="searchBox">
 
     <div class="page-header-bar">
@@ -125,7 +74,7 @@
         </h4>
     </div>
 
-    <form name="serviceform" method="post" action="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingONReport">
+    <form name="serviceform" method="post" action="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingONNewReport">
         <div class="d-flex flex-wrap align-items-center gap-2" style="margin-bottom:10px;">
             <div class="form-check form-check-inline">
                 <input class="form-check-input" type="radio" name="reportAction" value="unbilled" ${model.reportAction == 'unbilled' ? 'checked' : ''}>
@@ -139,7 +88,7 @@
             &nbsp;&nbsp;Provider
             <c:choose>
                 <c:when test="${model.multisitesEnabled}">
-                    <select id="site" name="site" class="form-select form-select-sm" style="width:auto; display:inline-block;" onchange="changeSite(this)">
+                    <select id="site" name="site" class="form-select form-select-sm" style="width:auto; display:inline-block;" data-on-change="billing.newReport.changeSite">
                         <option value="none" style="background-color:white">---select clinic---</option>
                         <c:forEach var="site" items="${model.siteOptions}">
                             <option value="<carlos:encode value='${site.name}' context='htmlAttribute'/>"
@@ -150,12 +99,6 @@
                         </c:forEach>
                     </select>
                     <select id="providerview" name="providerview" class="form-select form-select-sm" style="width:auto; display:inline-block;"></select>
-                    <c:if test="${not empty model.providerView and model.providerView != 'all'}">
-                        <script>
-                            changeSite(document.getElementById("site"));
-                            document.getElementById("providerview").value = '<carlos:encode value="${model.providerView}" context="javaScript"/>';
-                        </script>
-                    </c:if>
                 </c:when>
                 <c:otherwise>
                     <select name="providerview" class="form-select form-select-sm" style="width:auto; display:inline-block;">
@@ -178,7 +121,9 @@
 
             <input type="submit" name="Submit" class="btn btn-sm btn-primary" value="Create Report">
         </div>
-        <a href="#" onClick="popupPage(700,720,'${pageContext.request.contextPath}/oscarReport/ViewManageProvider?action=billingreport'); return false;" class="btn btn-sm btn-secondary">Manage Provider List</a>
+        <a href="${pageContext.request.contextPath}/oscarReport/ViewManageProvider?action=billingreport"
+           data-on-click="open-window" data-window="billcorrection" data-window-size="720x700"
+           class="btn btn-sm btn-secondary">Manage Provider List</a>
     </form>
 
     <table id="reportTbl" class="table table-sm table-striped table-hover" style="margin-top:10px;">
@@ -198,8 +143,10 @@
                     <td>
                         <c:choose>
                             <c:when test="${not empty cell and not empty cell.popupUrl}">
-                                <a href="#"
-                                   onclick="popupPage(${cell.popupHeight},${cell.popupWidth}, '<carlos:encode value="${cell.popupUrl}" context="javaScriptAttribute"/>'); return false;"
+                                <a href="${carlos:forHtmlAttribute(cell.popupUrl)}"
+                                   data-on-click="open-window"
+                                   data-window="billcorrection"
+                                   data-window-size="${carlos:forHtmlAttribute(cell.popupWidth)}x${carlos:forHtmlAttribute(cell.popupHeight)}"
                                    title="<carlos:encode value="${cell.title}" context="htmlAttribute"/>">
                                     <carlos:encode value="${cell.text}" context="html"/>
                                 </a>
@@ -227,15 +174,6 @@
 
 </div>
 </div>
-
-<script>
-    $('#reportTbl').DataTable({
-        "order": [],
-        "language": {
-            "url": "${pageContext.request.contextPath}/library/DataTables/i18n/<fmt:message key="global.i18n.datatablescode"/>.json"
-        }
-    });
-</script>
 
 </body>
 </html>

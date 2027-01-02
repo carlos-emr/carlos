@@ -159,7 +159,7 @@
   }
 
   /**
-   * GET several blocks in one request (ChartSpaceBlockAction, ids=a,b,c): the page's first load
+   * GET several blocks in one request (ChartSpaceBlockController, ids=a,b,c): the page's first load
    * asks for its boxes in a few requests rather than one each. Always resolves: an object of block
    * id to that block's JSON, as fetchBlock would give it. A block the answer leaves out (an unknown
    * id) and every block of a request that failed, timed out or did not answer JSON is
@@ -170,7 +170,7 @@
   function fetchBlocks(contextPath, blockIds, demographicNo, fetchImpl, options) {
     var ids = Array.isArray(blockIds) ? blockIds : [];
     var opts = Object.assign({ timeoutMs: BATCH_TIMEOUT_MS }, options || {});
-    var url = contextPath + '/encounter/chartspace/block?ids=' + ids.map(encodeURIComponent).join(',')
+    var url = contextPath + '/encounter/chartspace/blocks?ids=' + ids.map(encodeURIComponent).join(',')
       + '&demographicNo=' + encodeURIComponent(demographicNo) + contextQuery() + keysQuery(ids);
     return getJson(url, fetchImpl, opts).then(function (result) {
       var blocks = result && result.blocks && typeof result.blocks === 'object' ? result.blocks : {};
@@ -184,7 +184,7 @@
   }
 
   function fetchHeader(contextPath, ids, demographicNo, fetchImpl) {
-    var url = contextPath + '/encounter/chartspace?demographicNo=' + encodeURIComponent(demographicNo)
+    var url = contextPath + '/encounter/chartspaceHeaderItems?demographicNo=' + encodeURIComponent(demographicNo)
       + '&headerItems=' + ids.map(encodeURIComponent).join(',') + contextQuery();
     return getJson(url, fetchImpl);
   }

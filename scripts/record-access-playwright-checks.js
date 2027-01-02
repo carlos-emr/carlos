@@ -34,15 +34,17 @@ async function workflow(s) {
   endpoint.search = '';
   await s.step('episode from another patient cannot be read through this chart', async () => {
     const url = new URL(endpoint);
-    url.search = new URLSearchParams({method: 'edit', demographicNo: patient, 'episode.id': episode}).toString();
+    url.search = new URLSearchParams({demographicNo: patient, id: episode}).toString();
     const response = await context.request.get(url.href);
     assert(response.status() === 404, 'Cross-patient episode read was not rejected');
     assert(!(await response.text()).includes(marker), 'Cross-patient episode content was exposed');
   });
   await s.step('episode cannot be reassigned by posting another patient identifier', async () => {
-    const response = await context.request.post(endpoint.href, {headers: {'CSRF-TOKEN': token}, form: {
-      'CSRF-TOKEN': token, method: 'save', 'episode.id': episode, 'episode.demographicNo': patient,
-      'episode.description': marker + '-CHANGED', 'episode.startDateStr': '2026-01-02', 'episode.status': 'Current',
+    const saving = await editor.locator('#description').evaluate(field => field.form.action);
+    assert(new URL(saving).pathname.endsWith('/EpisodeSave'), 'The episode form does not send to the address that saves');
+    const response = await context.request.post(saving, {headers: {'CSRF-TOKEN': token}, form: {
+      'CSRF-TOKEN': token, id: episode, demographicNo: patient,
+      description: marker + '-CHANGED', startDate: '2026-01-02', status: 'Current',
     }});
     assert(response.status() === 404, `Cross-patient episode update returned HTTP ${response.status()}, expected 404`);
     assert(sql.value(`SELECT CONCAT(demographicNo,'|',description) FROM Episode WHERE id=${episode}`) === `${otherPatient}|${marker}`,
@@ -60,24 +62,21 @@ async function workflow(s) {
   const scratch = await s.popup(s.schedule, s.schedule.getByTitle(/Scratch\s*Pad/i).first(), 'scratch-access');
   await scratch.waitForFunction(() => document.querySelector('input[name="CSRF-TOKEN"]')?.value);
   const scratchToken = await scratch.locator('input[name="CSRF-TOKEN"]').first().inputValue();
-  const scratchEndpoint = await scratch.locator('form#scratch').evaluate(form => form.action);
+  const scratchAddress = await scratch.locator('form#scratch').evaluate(form => form.action);
+  const readVersion = id => context.request.get(new URL(`ScratchShowVersion?id=${id}`, scratchAddress).href);
+  const deleteVersion = fields => context.request.post(new URL('ScratchDeleteVersion', scratchAddress).href,
+    {headers: {'CSRF-TOKEN': scratchToken}, form: {'CSRF-TOKEN': scratchToken, ...fields}});
   await s.step('another provider scratch version cannot be read or deleted', async () => {
-    const url = new URL(scratchEndpoint);
-    url.search = new URLSearchParams({method: 'showVersion', id: scratchIds[1]}).toString();
-    const response = await context.request.get(url.href);
+    const response = await readVersion(scratchIds[1]);
     assert(response.status() === 404 && !(await response.text()).includes(marker), 'Foreign scratch version was exposed');
-    const deleted = await context.request.post(scratchEndpoint, {headers: {'CSRF-TOKEN': scratchToken},
-      form: {'CSRF-TOKEN': scratchToken, method: 'delete', id: scratchIds[1], providerNo: otherProvider}});
-    assert(deleted.status() === 404 && (await deleted.json()).success === false, 'Foreign scratch deletion was not rejected');
+    const deleted = await deleteVersion({id: scratchIds[1], providerNo: otherProvider});
+    assert(deleted.status() === 404, 'Foreign scratch deletion was not rejected');
     assert(sql.value(`SELECT status FROM scratch_pad WHERE id=${scratchIds[1]}`) === '1', 'Foreign scratch version changed');
   });
   await s.step('the owner can read and delete the same kind of scratch version', async () => {
-    const url = new URL(scratchEndpoint);
-    url.search = new URLSearchParams({method: 'showVersion', id: scratchIds[0]}).toString();
-    const response = await context.request.get(url.href);
+    const response = await readVersion(scratchIds[0]);
     assert(response.status() === 200 && (await response.text()).includes(marker), 'Owned scratch version did not open');
-    const deleted = await context.request.post(scratchEndpoint, {headers: {'CSRF-TOKEN': scratchToken},
-      form: {'CSRF-TOKEN': scratchToken, method: 'delete', id: scratchIds[0]}});
+    const deleted = await deleteVersion({id: scratchIds[0]});
     assert(deleted.status() === 200 && (await deleted.json()).success === true, 'Owned scratch deletion failed');
     assert(sql.value(`SELECT status FROM scratch_pad WHERE id=${scratchIds[0]}`) === '0', 'Owned scratch deletion did not persist');
   });

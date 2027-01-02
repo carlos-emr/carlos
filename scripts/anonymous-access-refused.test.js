@@ -8,6 +8,7 @@ const {
   NOT_PROTECTED, PINNED_ROUTES, REFUSED_STATUSES, contextPathOf, isLoginSurface, notProtectedReason,
   printableRoute, resolveRoute, verdictFor, withPinnedRoutes,
 } = require('./anonymous-access-refused-playwright-checks');
+const { pageRoutes } = require('./lib/page-routes');
 
 const SOURCE = fs.readFileSync(
   path.join(__dirname, 'anonymous-access-refused-playwright-checks.js'), 'utf8',
@@ -60,12 +61,12 @@ test('a redirect OFF SITE is not a refusal, however it is spelled', () => {
 test('a protected route whose last segment is "index" is still probed', () => {
   // The exemption was /\/(logoutPage|logout|login|index|...)(\?|$)/ over the
   // whole url, which matched ANY path ending in /index -- including
-  // /carlos/administration/index, which struts-admin.xml maps to
-  // ViewAdministrationIndex2Action, the privileged Administration gate. That
+  // /carlos/administration/index, which belongs to
+  // AdministrationController, the privileged Administration gate. That
   // route was dropped from the probe entirely: a clinician-reachable protected
   // page excluded from the check that exists to prove it refuses a session-less
-  // request. Every login-surface action is a single context-root segment
-  // (struts-login.xml), so the exemption is scoped to exactly that shape.
+  // request. Every address of the sign-in is a single context-root segment
+  // (ViewPublicPageController), so the exemption is scoped to exactly that shape.
   assert.equal(notProtectedReason(`${BASE}/index`, '/carlos'), 'the login surface itself');
   assert.equal(notProtectedReason(`${BASE}/`, '/carlos'), 'the login surface itself');
   assert.equal(notProtectedReason(`${BASE}/administration/index`, '/carlos'), null,
@@ -180,12 +181,12 @@ test('the anonymous half uses a context of its own', () => {
 });
 
 test('the routes are catalogued from the UI, not listed or swept', () => {
-  // Comments stripped first: the header explains at length that it is NOT a
-  // struts-*.xml sweep, and matching that prose was this test failing on the
-  // very sentence promising the thing it checks.
+  // Comments stripped first: the header explains at length that it does NOT
+  // sweep the route table, and matching that prose was this test failing on
+  // the very sentence promising the thing it checks.
   const code = SOURCE.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   assert.match(code, /catalogueLinks/);
-  assert.ok(!/struts-.*\.xml/.test(code), 'a config sweep would answer a question about the config');
+  assert.ok(!/page-routes/.test(code), 'a sweep of the route table would answer a question about the table');
   assert.ok(!/'\/admin\/ViewAdmin'|"\/demographic\/DemographicEdit"/.test(code),
     'a hand-written route list would answer a question about the list');
 });
@@ -347,12 +348,10 @@ test('a catalogued route that is not pinned is passed through unchanged', () => 
   assert.equal(withPinnedRoutes(catalogued, BASE)[0], catalogued[0]);
 });
 
-test('every pinned route is a real struts mapping, so a 404 means the pin went stale', () => {
-  const classes = path.join(__dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'classes');
-  const struts = fs.readdirSync(classes).filter((name) => /^struts.*\.xml$/.test(name))
-    .map((name) => fs.readFileSync(path.join(classes, name), 'utf8')).join('\n');
+test('every pinned route is a real address, so a 404 means the pin went stale', () => {
+  const addresses = new Set(pageRoutes().map((route) => route.address));
   for (const route of PINNED_ROUTES) {
-    assert.ok(struts.includes(`<action name="${route}"`), `${route} has no struts action mapping`);
+    assert.ok(addresses.has(`/${route}`), `no controller answers ${route}`);
   }
 });
 

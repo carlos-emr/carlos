@@ -165,28 +165,38 @@ const fs = require('node:fs');
 const path = require('node:path');
 const messengerJsp = name => fs.readFileSync(
   path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/messenger', name), 'utf8');
+const messengerJs = name => fs.readFileSync(
+  path.join(__dirname, '../src/main/webapp/js/messenger', name), 'utf8');
 
 test('the message view shows the stored body without escaping it again', () => {
   const view = messengerJsp('ViewMessage.jsp');
   assert.doesNotMatch(view, /literalEntities|messengerMarkdown\.js/);
+  assert.doesNotMatch(messengerJs('viewMessage.js'), /literalEntities|messengerMarkdown\.js/);
 });
 
 test('the compose page escapes what the editor gives before it is sent', () => {
-  const compose = messengerJsp('CreateMessage.jsp');
+  const composeJsp = messengerJsp('CreateMessage.jsp');
+  assert.match(composeJsp, /<carlos:script\s+src="\/share\/javascript\/messengerMarkdown\.js"/);
+  assert.match(composeJsp, /<carlos:script\s+src="\/js\/messenger\/createMessage\.js"/);
+  assert.doesNotMatch(composeJsp, /editor\.getMarkdown\(/);
+  const compose = messengerJs('createMessage.js');
   assert.doesNotMatch(compose, /\.value\s*=\s*editor\.getMarkdown\(\)/, 'a raw editor body is copied into the form');
-  assert.equal(compose.match(/\.value\s*=\s*editorMarkdown\(\)/g)?.length, 2, 'both send paths copy the escaped body');
+  assert.match(compose, /function writeToMessage\(\)\s*\{[^}]*field\.value\s*=\s*editorMarkdown\(\);/);
+  assert.match(compose, /'messenger\.prepareSend':\s*\([^)]*\)\s*=>\s*\{\s*writeToMessage\(\);/);
+  assert.match(compose, /function validateFields\(form\)\s*\{\s*writeToMessage\(\);/);
+  assert.match(compose, /'messenger\.sendAndArchive':[\s\S]*?validateFields\(form\)/);
   assert.match(compose, /function editorMarkdown\(\)\s*\{[^}]*carlosMessengerMarkdown\.literalEntities\(/);
 });
 
 // In the Markdown tab the author writes CommonMark and sees it previewed with entities decoded,
 // exactly as the viewer will show it; only text typed in the WYSIWYG tab needs escaping.
 test('the compose page escapes only what the WYSIWYG tab gives', () => {
-  const compose = messengerJsp('CreateMessage.jsp');
+  const compose = messengerJs('createMessage.js');
   assert.match(compose, /function editorMarkdown\(\)\s*\{[^}]*editor\.isWysiwygMode\(\)[^}]*literalEntities\(/);
 });
 
 test('the compose page restores a draft or quote without escaping it again', () => {
-  const compose = messengerJsp('CreateMessage.jsp');
+  const compose = messengerJs('createMessage.js');
   const restore = compose.slice(compose.indexOf('editor.setMarkdown('), compose.indexOf('editor.moveCursorToStart()'));
   assert.ok(restore.length > 0, 'the restore call was not found');
   assert.doesNotMatch(restore, /literalEntities/);

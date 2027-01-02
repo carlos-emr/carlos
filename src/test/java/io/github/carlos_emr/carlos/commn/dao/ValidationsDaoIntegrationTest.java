@@ -27,7 +27,6 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctValidatio
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctValidationsBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValidation;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -37,14 +36,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mockStatic;
 
 /**
  * Integration tests for {@link ValidationsDao}.
@@ -86,27 +83,24 @@ public class ValidationsDaoIntegrationTest extends CarlosTestBase {
             neutrophils.setIsNumeric("1");
             neutrophils.setMinValue("0");
 
-            try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
-                spring.when(() -> SpringUtils.getBean(ValidationsDao.class)).thenReturn(dao);
-                EctValidationsBeanHandler handler = new EctValidationsBeanHandler();
-                assertThat(handler.findValidation(neutrophils)).isEqualTo(-1);
-                int id = handler.addValidation(neutrophils);
-                Validations created = dao.find(id);
-                assertThat(id).isNotEqualTo(bounded.getId());
-                assertThat(created.getMinValue()).isEqualTo(0.0);
-                assertThat(created.getMaxValue()).isNull();
-                assertThat(created.isNumeric()).isTrue();
-                assertThat(created.isDate()).isNull();
-                assertThat(created.getMaxLength()).isZero();
-                neutrophils.setName("A different descriptive name");
-                assertThat(handler.findValidation(neutrophils)).isEqualTo(id);
+            EctValidationsBeanHandler handler = new EctValidationsBeanHandler(dao);
+            assertThat(handler.findValidation(neutrophils)).isEqualTo(-1);
+            int id = handler.addValidation(neutrophils);
+            Validations created = dao.find(id);
+            assertThat(id).isNotEqualTo(bounded.getId());
+            assertThat(created.getMinValue()).isEqualTo(0.0);
+            assertThat(created.getMaxValue()).isNull();
+            assertThat(created.isNumeric()).isTrue();
+            assertThat(created.isDate()).isNull();
+            assertThat(created.getMaxLength()).isZero();
+            neutrophils.setName("A different descriptive name");
+            assertThat(handler.findValidation(neutrophils)).isEqualTo(id);
 
-                EctValidation validation = new EctValidation();
-                assertThat(validation.isInRange(bounded.getMaxValue(), bounded.getMinValue(), "15")).isFalse();
-                // Measurement actions translate the absent maximum to zero before validating.
-                assertThat(validation.isInRange(0.0, created.getMinValue(), "15")).isTrue();
-                assertThat(validation.isNumeric(created.isNumeric(), "15")).isTrue();
-            }
+            EctValidation validation = new EctValidation();
+            assertThat(validation.isInRange(bounded.getMaxValue(), bounded.getMinValue(), "15")).isFalse();
+            // The measurement pages translate the absent maximum to zero before validating.
+            assertThat(validation.isInRange(0.0, created.getMinValue(), "15")).isTrue();
+            assertThat(validation.isNumeric(created.isNumeric(), "15")).isTrue();
         }
 
         @ParameterizedTest
@@ -153,18 +147,15 @@ public class ValidationsDaoIntegrationTest extends CarlosTestBase {
             rule.setMaxLength("");
             rule.setIsNumeric(flag);
             rule.setIsDate(flag);
-            try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
-                spring.when(() -> SpringUtils.getBean(ValidationsDao.class)).thenReturn(dao);
-                EctValidationsBeanHandler handler = new EctValidationsBeanHandler();
-                int id = handler.addValidation(rule);
-                Validations created = dao.find(id);
-                Boolean expected = flag == null ? null : "1".equals(flag) || Boolean.parseBoolean(flag);
-                assertThat(created.isNumeric()).isEqualTo(expected);
-                assertThat(created.isDate()).isEqualTo(expected);
-                assertThat(created.getMaxLength()).isZero();
-                assertThat(handler.findValidation(rule)).isEqualTo(id);
-                assertThat(dao.findByName(rule.getName())).hasSize(1);
-            }
+            EctValidationsBeanHandler handler = new EctValidationsBeanHandler(dao);
+            int id = handler.addValidation(rule);
+            Validations created = dao.find(id);
+            Boolean expected = flag == null ? null : "1".equals(flag) || Boolean.parseBoolean(flag);
+            assertThat(created.isNumeric()).isEqualTo(expected);
+            assertThat(created.isDate()).isEqualTo(expected);
+            assertThat(created.getMaxLength()).isZero();
+            assertThat(handler.findValidation(rule)).isEqualTo(id);
+            assertThat(dao.findByName(rule.getName())).hasSize(1);
         }
 
         @Test
@@ -184,15 +175,12 @@ public class ValidationsDaoIntegrationTest extends CarlosTestBase {
             assertThat(exported.getIsNumeric()).isEqualTo("true");
             assertThat(exported.getIsDate()).isEqualTo("true");
 
-            try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
-                spring.when(() -> SpringUtils.getBean(ValidationsDao.class)).thenReturn(dao);
-                EctValidationsBeanHandler handler = new EctValidationsBeanHandler();
-                assertThat(handler.findValidation(exported)).isEqualTo(original.getId());
-                Validations imported = dao.find(handler.addValidation(exported));
-                assertThat(imported.isNumeric()).isTrue();
-                assertThat(imported.isDate()).isTrue();
-                assertThat(new EctValidation().isNumeric(imported.isNumeric(), "not-a-number")).isFalse();
-            }
+            EctValidationsBeanHandler handler = new EctValidationsBeanHandler(dao);
+            assertThat(handler.findValidation(exported)).isEqualTo(original.getId());
+            Validations imported = dao.find(handler.addValidation(exported));
+            assertThat(imported.isNumeric()).isTrue();
+            assertThat(imported.isDate()).isTrue();
+            assertThat(new EctValidation().isNumeric(imported.isNumeric(), "not-a-number")).isFalse();
         }
     }
 

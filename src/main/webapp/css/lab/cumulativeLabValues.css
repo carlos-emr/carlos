@@ -1,0 +1,42 @@
+/* Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * Now maintained by the CARLOS EMR Project (2026+). SPDX-License-Identifier: GPL-3.0-or-later */
+div.leftBox {
+    border: 1px solid #ccccff;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+div.headPrevention {
+    border: 1px solid #999;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+div.preventionProcedure {
+    border: 1px solid #999;
+    border-radius: 4px;
+    overflow: hidden;
+    text-align: justify;
+}
+
+.lab-sidebar-list {
+    background-color: #EEEEFF;
+}
+
+.carlos-lab-row-abn {
+    background: #FFDDDD;
+}
+
+.carlos-lab-row-warn {
+    background: #FFCC24;
+}
+
+.lab-value-link {
+    display: block;
+    width: 100%;
+    text-decoration: none;
+}
+
+.lab-hidden-target {
+    display: none;
+}

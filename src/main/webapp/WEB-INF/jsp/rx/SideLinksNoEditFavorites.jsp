@@ -28,80 +28,31 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@page import="io.github.carlos_emr.carlos.prescript.data.RxPatientData" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %><%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
-<%@page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Allergy" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-%>
-
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    // This fragment is shared by prescription and allergy pages. Authorize each clinical
-    // section separately: lacking allergy access must not terminate an authorized Rx page.
-    RxSessionBean bean2 = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r");
-    RxSessionBean rxSidebarAllergyBean = RxRequestedPatientAccess.resolveAuthorised(request, "_allergy", "r");
-    if (bean2 == null) bean2 = rxSidebarAllergyBean;
-    if (bean2 == null) {
-        // No Rx open for the request's patient (or a malformed demographicNo): nothing to render,
-        // and never another patient's (#3908).
-        response.sendError(jakarta.servlet.http.HttpServletResponse.SC_NOT_FOUND);
-        return;
-    }
+<c:if test="${rxSideMenu.authorized}">
+    <div class="PropSheetMenu" data-choose-favorite-base-url="${carlos:forHtmlAttribute(rxSideMenu.chooseFavoriteBaseUrl)}">
+        <carlos:stylesheet href="/css/rx/sideMenu.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/rx/sideMenu.js" defer="defer"/>
 
-    io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.Sidebar rxSidebarReview = rxSidebarAllergyBean == null ? null
-            : io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.forSidebar(
-                    LoggedInInfo.getLoggedInInfoFromSession(request), rxSidebarAllergyBean.getDemographicNo(),
-                    RxPatientData.getPatient(LoggedInInfo.getLoggedInInfoFromSession(request),
-                            rxSidebarAllergyBean.getDemographicNo()).getActiveAllergies());
-    boolean rxSidebarComplete = rxSidebarReview != null && rxSidebarReview.complete();
-    Allergy[] allergies = rxSidebarReview == null ? new Allergy[0] : rxSidebarReview.entries();
-    String alle = "";
-    if (allergies.length > 0) {
-        alle = "Red";
-    }
+        <c:if test="${rxSideMenu.canReadAllergy}">
+            <p class="${carlos:forHtmlAttribute(rxSideMenu.allergyHeadingClass)}"><fmt:message key="oscarRx.sideLinks.msgAllergies"/></p>
+            <c:set var="rxSidebarAllergies" value="${rxSideMenu.allergies}"/>
+            <%@ include file="activeAllergies.jspf" %>
+        </c:if>
 
-%>
+        <p class="PropSheetLevel1CurrentItem"><fmt:message key="oscarRx.sideLinks.msgFavorites"/></p>
+        <c:forEach var="favorite" items="${rxSideMenu.allFavorites}">
+            <p class="PropSheetMenuItemLevel1">
+                <button type="button" class="rx-favorite-template"
+                        data-on-click="rx.sideMenu.useFavorite"
+                        data-favorite-id="${carlos:forHtmlAttribute(favorite.id)}"
+                        title="${carlos:forHtmlAttribute(favorite.name)}"><carlos:encode value="${favorite.shortName}" context="html"/></button>
+            </p>
+        </c:forEach>
 
-
-<div class="PropSheetMenu">
-
-    <% if (rxSidebarAllergyBean != null) { %>
-    <security:oscarSec roleName="<%=roleName$%>" objectName="_allergy" rights="r" reverse="<%=false%>">
-
-        <p class="PropSheetLevel1CurrentItem<%=alle%>"><fmt:message key="oscarRx.sideLinks.msgAllergies"/></p>
-        <%@ include file="activeAllergies.jspf" %>
-    </security:oscarSec>
-    <% } %>
-
-    <p class="PropSheetLevel1CurrentItem"><fmt:message key="oscarRx.sideLinks.msgFavorites"/></p>
-    <p class="PropSheetMenuItemLevel1">
-            <%
-        RxPrescriptionData.Favorite[] favorites = new RxPrescriptionData().getFavorites(bean2.getProviderNo());
-        for (int j=0; j<favorites.length; j++){ %>
-
-    <p class="PropSheetMenuItemLevel1"><a href="javascript:void(0);"
-                                          onclick="goSD3('<%= favorites[j].getFavoriteId() %>');"
-                                          title="<carlos:encode value='<%= favorites[j].getFavoriteName() %>' context="htmlAttribute"/>"><%if (favorites[j].getFavoriteName().length() > 13) { %>
-        <carlos:encode value='<%= favorites[j].getFavoriteName().substring(0, 10) + "..." %>' context="html"/> <%} else {%>
-        <carlos:encode value='<%= favorites[j].getFavoriteName() %>' context="html"/> <%}%></a></p>
-    <%}%>
-
-</div>
-
-<script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
-<script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-<script type="text/javascript">
-
-    function goSD3(favoriteId) {
-        const target = "<%= request.getContextPath() %>/rx/choosePatient?demographicNo=<%= bean2.getDemographicNo() %>&usefav=true&favid=" + encodeURIComponent(favoriteId);
-        location.href = window.RxPatientContext ? RxPatientContext.withPatient(target) : target;
-    }
-
-</script>
+    </div>
+</c:if>

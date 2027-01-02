@@ -42,7 +42,7 @@ import io.github.carlos_emr.carlos.commn.model.Security;
 
 /**
  * Rebuilds {@link LoggedInInfo} from the authenticated HTTP session before
- * Struts action execution.
+ * the controller or servlet of the request runs.
  *
  * <p>The filter intentionally uses {@link HttpServletRequest#getSession(boolean)}
  * so anonymous or static requests do not create new sessions. Only sessions

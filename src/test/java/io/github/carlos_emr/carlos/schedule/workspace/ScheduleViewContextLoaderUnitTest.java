@@ -28,7 +28,7 @@ import jakarta.servlet.http.HttpSession;
 
 /**
  * {@link ScheduleViewContextLoader} reads the session's site, mobile flag and schedule view, the
- * saved view included, as one snapshot under the lock the context action changes them under
+ * saved view included, as one snapshot under the lock the controller changes them under
  * (#7452).
  *
  * @since 2026-12-21
@@ -127,7 +127,7 @@ class ScheduleViewContextLoaderUnitTest {
         CompletableFuture<ScheduleRangeComposer.ViewContext> read =
                 CompletableFuture.supplyAsync(() -> loader.load(request, SELF));
         assertThat(reading.await(10, TimeUnit.SECONDS)).isTrue();
-        // What ScheduleWorkspaceContext2Action does under the same context write lock: save the group,
+        // What ScheduleWorkspaceContextController does under the same context write lock: save the group,
         // then update the session site under the memory-only session mutex.
         Thread change = new Thread(() -> {
             writeLock.lock();

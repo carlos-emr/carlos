@@ -26,6 +26,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -33,7 +34,6 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -51,6 +51,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+
 /** Tests the appointment utility through the real patient-search JSON action. */
 // @Isolated because the workflow_enhance switch this contract turns on lives in the process-wide
 // CarlosProperties singleton. If JUnit in-process parallelism is enabled, a concurrent test
@@ -58,8 +59,8 @@ import static org.mockito.Mockito.*;
 @Isolated
 @DisplayName("Patient search next appointment contract")
 class SearchDemographicNextAppointmentUnitTest extends CarlosUnitTestBase {
-    private final MockHttpServletRequest request = new MockHttpServletRequest();
-    private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private MockHttpServletRequest request;
+    private PageServletFixture pages;
     private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
     private final DemographicDao demographics = mock(DemographicDao.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
@@ -76,18 +77,19 @@ class SearchDemographicNextAppointmentUnitTest extends CarlosUnitTestBase {
         registerMock(ProviderDao.class, mock(ProviderDao.class));
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        pages = PageServletFixture.withRegisteredMocks(DemographicLookupController.class);
+        request = pages.signedIn("POST", "/demographic/SearchDemographic");
         request.getSession().setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
         when(security.hasPrivilege(loggedInInfo, "_demographic", "r", null)).thenReturn(true);
         request.setParameter("term", "Synthetic");
         request.setParameter("jqueryJSON", "true");
         // Keep this appointment contract independent of the site's program defaults.
         request.setParameter("outofdomain", "true");
-        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
     }
 
     @AfterEach
     void restoreRequestAndProperties() {
-        ActionContext.clear();
+        pages.close();
         if (previousWorkflowEnhance == null) {
             CarlosProperties.getInstance().remove("workflow_enhance");
         } else {
@@ -114,7 +116,8 @@ class SearchDemographicNextAppointmentUnitTest extends CarlosUnitTestBase {
     }
 
     private List<Map<String, Object>> search() throws Exception {
-        new SearchDemographicAutoComplete2Action().execute();
+        MockHttpServletResponse response = pages.send(request);
+        assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).startsWith("application/json");
         return new ObjectMapper().readValue(response.getContentAsString(), new TypeReference<>() { });
     }
@@ -164,19 +167,18 @@ class SearchDemographicNextAppointmentUnitTest extends CarlosUnitTestBase {
     @DisplayName("should propagate database failure rather than report no appointment")
     void shouldPropagateFailure_whenAppointmentDatabaseFails() throws Exception {
         returnPatients(1);
-        IllegalStateException outage = new IllegalStateException("synthetic database outage");
-        when(appointments.findNextAppointmentDates(anyCollection())).thenThrow(outage);
+        when(appointments.findNextAppointmentDates(anyCollection()))
+                .thenThrow(new IllegalStateException("synthetic database outage"));
 
-        assertThatThrownBy(this::search).isSameAs(outage);
-        assertThat(response.getContentAsString()).isEmpty();
+        assertThat(pages.send(request).getStatus()).isEqualTo(500);
     }
 
     @Test
     @DisplayName("should reject unauthorized search before any appointment lookup")
-    void shouldRejectSearch_whenDemographicReadDenied() {
+    void shouldRejectSearch_whenDemographicReadDenied() throws Exception {
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull()))
                 .thenReturn(false);
-        assertThatThrownBy(this::search).isInstanceOf(SecurityException.class);
+        assertThat(pages.send(request).getStatus()).isEqualTo(403);
         verifyNoInteractions(appointments, demographics);
     }
 }

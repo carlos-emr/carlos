@@ -90,8 +90,8 @@ SECURITY_FILES = {
     "OAuth1SignatureVerifierImplementation.java",
     "OAuth1ParamParser.java",
     "OscarRequestTokenService.java",
-    "ManageDocument2Action.java",
-    "DocumentUpload2Action.java",
+    "ManageDocumentController.java",
+    "DocumentUploadService.java",
     "SRFaxProviderClient.java",
     "EForm.java",
     "SecurityInfoManagerImpl.java",
@@ -100,7 +100,7 @@ SECURITY_FILES = {
     "AuthenticationInInterceptor.java",
     "AuthorizeResource.java",
     "LocalOnlyUserAgent.java",
-    "EctDisplayAction.java",
+    "EctDisplayController.java",
 }
 TRUST_TOKEN = re.compile(
     r"scheme|https?|\bhost\b|content-?type|x-www-form|\.pdf|getRequestURI|oauth"

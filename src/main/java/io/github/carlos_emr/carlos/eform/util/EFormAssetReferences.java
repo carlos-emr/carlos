@@ -47,7 +47,7 @@ import org.jsoup.nodes.Range;
 import org.jsoup.select.Elements;
 import org.jsoup.parser.Parser;
 
-import io.github.carlos_emr.carlos.eform.actions.DisplayImage2Action;
+import io.github.carlos_emr.carlos.eform.EFormImageFolder;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 /**
@@ -99,7 +99,7 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
  * <p>Values containing a path separator, a scheme, a query, a fragment, or an existing
  * {@code ${...}} marker are never candidates, so traversal is structurally excluded before the
  * name is validated — and it is validated anyway, through the same
- * {@link PathValidationUtils#validatePathComponent} and {@link DisplayImage2Action#getImageFile}
+ * {@link PathValidationUtils#validatePathComponent} and {@link EFormImageFolder#getImageFile}
  * lookup the asset route itself uses. Rewriting is idempotent: the rewritten value contains
  * {@code ${...}}, so a second pass skips it.</p>
  *
@@ -651,7 +651,7 @@ public final class EFormAssetReferences {
     /**
      * Whether the eForm asset route could actually serve this name.
      *
-     * <p>Resolved through {@link DisplayImage2Action#getImageFile}, or {@link EFormAssetResolver} for a
+     * <p>Resolved through {@link EFormImageFolder#getImageFile}, or {@link EFormAssetResolver} for a
      * name with folders: the same validated lookup the route itself performs, so this cannot come out
      * true for a name the route would refuse.
      * Emptiness counts as absence for the reason the render composer already treats it that way:
@@ -664,7 +664,7 @@ public final class EFormAssetReferences {
                         && EFormAssetResolver.hasContentInSubfolder(name);
             }
             PathValidationUtils.validatePathComponent(name, "eform asset reference");
-            File asset = DisplayImage2Action.getImageFile(name);
+            File asset = EFormImageFolder.getImageFile(name);
             return asset.isFile() && asset.length() > 0;
         } catch (Exception e) {
             // A name the asset route would refuse, or an unreadable/absent asset directory. Either

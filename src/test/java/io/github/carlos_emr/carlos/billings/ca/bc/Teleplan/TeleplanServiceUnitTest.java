@@ -37,7 +37,6 @@ import com.sun.net.httpserver.HttpServer;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanResponseLogDao;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,7 +53,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 /**
- * Logging on to Teleplan, the first request of every Teleplan action, for a Send's client
+ * Logging on to Teleplan, the first request of every Teleplan operation, for a Send's client
  * ({@link TeleplanService#getTeleplanAPIForSend}) and every other one ({@link TeleplanService#getTeleplanAPI}). A log
  * on Teleplan accepts returns the client. One it refuses fails with Teleplan's own message, and one that gets no answer
  * at all (here a redirect, which the client never follows) fails with a message of its own rather than a
@@ -66,7 +65,7 @@ import static org.mockito.Mockito.verify;
 @DisplayName("TeleplanService log on")
 @Tag("unit")
 @Tag("billing")
-class TeleplanServiceUnitTest extends CarlosUnitTestBase {
+class TeleplanServiceUnitTest {
 
     private static final String USERNAME = "fake-user";
     private static final String PASSWORD = "fake-pass";
@@ -85,8 +84,6 @@ class TeleplanServiceUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() throws IOException {
-        // Each answer is logged through SpringUtils, mocked by CarlosUnitTestBase, which also closes the mock.
-        registerMock(TeleplanResponseLogDao.class, responseLog);
         // Each answer is copied to a file in DOCUMENT_DIR as it is read.
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR",
                 Files.createDirectories(dir.resolve("documents")).toString());
@@ -149,7 +146,7 @@ class TeleplanServiceUnitTest extends CarlosUnitTestBase {
     }
 
     private TeleplanAPI logOn(boolean forSend) throws Exception {
-        TeleplanService service = new TeleplanService();
+        TeleplanService service = new TeleplanService(responseLog);
         return forSend ? service.getTeleplanAPIForSend(USERNAME, PASSWORD) : service.getTeleplanAPI(USERNAME, PASSWORD);
     }
 

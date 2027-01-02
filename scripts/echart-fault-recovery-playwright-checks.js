@@ -9,8 +9,8 @@
  *    an HTTP 500 error displays `.carlos-admin-request-failed[role="alert"]`, preserves the typed
  *    group name, and keeps the submit control usable.
  * 2. (#6310) A user lacking `_newCasemgmt.otherMeds` / `_newCasemgmt.riskFactors` receives HTTP 403
- *    (not empty HTTP 200) on `CaseManagementView?method=listNotes` for those CPP sections.
- * 3. (#6143) In the live E-Chart, when an autosave POST to `CaseManagementEntry` is answered by a
+ *    (not empty HTTP 200) on `CaseManagementViewListNotes` for those CPP sections.
+ * 3. (#6143) In the live E-Chart, when an autosave POST to `CaseManagementEntrySaveDraft` is answered by a
  *    sign-in page HTML response, the clinician's typed draft stays intact in the editor textarea and
  *    autosave surfaces a failure state instead of silently claiming success.
  */
@@ -22,6 +22,7 @@ const { sessionToken } = require('./lib/mutation-replay');
 const { failureMark, consumeExpectedFailure } = require('./lib/concurrency-support');
 const { releaseChartLocks } = require('./lib/chart-lock-cleanup');
 const { runWorkflow } = require('./lib/workflow-session');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 async function workflow(s) {
   const { sql, marker, patient, provider } = s;
@@ -93,7 +94,7 @@ async function workflow(s) {
       restrictedSession = await signIn(s, cppRestricted);
       const token = await sessionToken(restrictedSession.page, s.config.baseUrl);
       const postListNotes = issueCode => restrictedSession.context.request.post(
-        urlFor(s.config, '/CaseManagementView'),
+        urlFor(s.config, '/CaseManagementViewListNotes'),
         {
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
@@ -103,7 +104,6 @@ async function workflow(s) {
             'CSRF-TOKEN': token,
           },
           data: new URLSearchParams({
-            method: 'listNotes',
             demographicNo: String(patient),
             issue_code: issueCode,
           }).toString(),
@@ -143,8 +143,7 @@ async function workflow(s) {
       let intercepted = false;
       const loginHtml = '<!doctype html><html><head><title>CARLOS Login</title></head><body><form id="loginForm"><input id="username" name="username"><input id="password" name="password"></form></body></html>';
       const saveHandler = async route => {
-        const postData = route.request().postData() || '';
-        if (route.request().method() === 'POST' && /(?:^|&)method=autosave(?:&|$)/.test(postData)) {
+        if (isNotePost(route.request(), 'saveDraft')) {
           intercepted = true;
           await route.fulfill({
             status: 200,
@@ -164,7 +163,7 @@ async function workflow(s) {
         while (!intercepted && Date.now() < deadline) {
           await new Promise(resolve => setTimeout(resolve, 100));
         }
-        h.assert(intercepted, 'E-Chart autoSave did not issue a CaseManagementEntry method=autosave POST');
+        h.assert(intercepted, 'E-Chart autoSave did not send its draft to CaseManagementEntrySaveDraft');
 
         const statusEl = chart.locator('#autosaveTime');
         await statusEl.waitFor({ state: 'attached', timeout: 10000 });

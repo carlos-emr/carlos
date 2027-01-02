@@ -74,7 +74,7 @@ async function workflow(s) {
     await inbox.waitForLoadState('networkidle', { timeout: 45000 }).catch(() => {});
     const row = inbox.locator(`tr[data-segment-id="${labNo}"][data-lab-type="HL7"]`).first();
     await row.waitFor({ state: 'attached', timeout: 45000 });
-    lab = await s.popup(inbox, row.locator('a[onclick*="reportWindow"]').first(), 'lab-display');
+    lab = await s.popup(inbox, row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(), 'lab-display');
     await lab.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     h.assert((await lab.locator('body').innerText()).includes(accession), 'The lab display is not the owned lab');
   });

@@ -129,7 +129,7 @@ async function saveOnly(page) {
   // Wait for the save itself so a refused or failed save is reported with its status and the
   // server's answer, not only as a missing row once the database poll times out.
   const saved = page.waitForResponse((response) => response.request().method() === 'POST'
-    && /\/rx\/WriteScript\?[^#]*parameterValue=updateSaveAllDrugs/.test(response.url()), { timeout: 30000 });
+    && /\/rx\/writeScriptSaveAllDrugs(?:\?|$)/.test(response.url()), { timeout: 30000 });
   await page.locator('#saveOnlyButton').click();
   const response = await saved;
   if (response.status() >= 400) {
@@ -145,11 +145,11 @@ function drugsFor(sql, demographicNo, marker) {
 
 // Only consume the exact HTTP conflict asserted by a negative workflow step. All other
 // browser errors, responses, failed requests and dialogs remain subject to strict checks.
-function consumeExpectedConflict(recorder, response, since, baseUrl, endpoint = '/rx/WriteScript') {
+function consumeExpectedConflict(recorder, response, since, baseUrl, endpoint = '/rx/writeScriptSaveAllDrugs') {
   const appUrl = new URL(baseUrl);
   const contextPath = appUrl.pathname.replace(/\/$/, '');
   const responseUrl = new URL(response.url());
-  h.assert(responseUrl.origin === appUrl.origin && ['/rx/WriteScript', '/rx/rePrescribe2', '/rx/rxStashDelete'].includes(endpoint)
+  h.assert(responseUrl.origin === appUrl.origin && ['/rx/writeScriptSaveAllDrugs', '/rx/writeScriptRemoveFromReRxList', '/rx/rePrescribeSelected', '/rx/deleteStashCard'].includes(endpoint)
     && responseUrl.pathname === `${contextPath}${endpoint}`,
     'the expected conflict must belong to this application prescription endpoint');
   const errors = recorder.badResponses.slice(since.responses);
@@ -225,7 +225,7 @@ async function workflow(session) {
     await rx.locator(`#instructions_${retained}`).fill('1 od');
     const [parsed] = await Promise.all([
       rx.waitForResponse(response => response.request().method() === 'POST'
-        && new URL(response.url()).pathname.endsWith('/rx/UpdateScript')
+        && new URL(response.url()).pathname.endsWith('/rx/writeScriptParseInstructions')
         && new URLSearchParams(response.request().postData() || '').get('randomId') === retained
         && new URLSearchParams(response.request().postData() || '').get('instruction') === '1 od'),
       rx.locator(`label[for="jsonDxSearch_${retained}"]`).click(),
@@ -258,7 +258,7 @@ async function workflow(session) {
       && saved[3] === parsedFields.frequency && Number(saved[4]) === Number(quantity || '0')
       && Number(saved[5]) === Number(repeats || '0'),
     `Saving the retained medication changed its short directions or structured dose: ${JSON.stringify(saved)}`);
-    console.log(`    short-directions receipt: UpdateScript HTTP 200; instruction="1 od"; dose=1; frequency=${saved[3]}; stored=${JSON.stringify(saved[0].replace(`${marker}-B`, '<owned custom drug>'))}; quantity/repeats match the card`);
+    console.log(`    short-directions receipt: writeScriptParseInstructions HTTP 200; instruction="1 od"; dose=1; frequency=${saved[3]}; stored=${JSON.stringify(saved[0].replace(`${marker}-B`, '<owned custom drug>'))}; quantity/repeats match the card`);
     h.assert(!drugsFor(sql, patient, marker).some(([name]) => name === `${marker}-A`),
       'the drug closed with its X was saved anyway');
     await rx.close();
@@ -285,10 +285,9 @@ async function workflow(session) {
     let received;
     const held = new Promise(resolve => { release = resolve; });
     const committed = new Promise(resolve => { received = resolve; });
-    const pattern = /\/rx\/WriteScript(?:\?|$)/;
+    const pattern = /\/rx\/writeScriptSaveAllDrugs(?:\?|$)/;
     const handler = async route => {
       const request = route.request();
-      if (!request.url().includes('parameterValue=updateSaveAllDrugs')) return route.continue();
       h.assert(new URLSearchParams(request.postData()).get('clearSaved') === 'true',
         'Save Only did not request cleanup as part of the save');
       const response = await route.fetch();
@@ -330,7 +329,7 @@ async function workflow(session) {
     const stale = await openRx(session, patient);
     const revision = await stale.locator(`input[name="draftRevision_${key}"]`).inputValue();
     const response = first.waitForResponse(response => response.request().method() === 'POST'
-      && response.url().includes('parameterValue=updateSaveAllDrugs'));
+      && response.url().includes('/rx/writeScriptSaveAllDrugs'));
     await first.locator('#saveButton').click();
     h.assert((await response).ok(), 'Save And Print failed');
     await first.locator('#carlosModal').waitFor({state: 'visible'});
@@ -348,7 +347,7 @@ async function workflow(session) {
     let refusal;
     const dialogs = await h.withExpectedDialogs(stale, async () => {
       const pending = stale.waitForResponse(response => response.request().method() === 'POST'
-        && response.url().includes('parameterValue=updateSaveAllDrugs'));
+        && response.url().includes('/rx/writeScriptSaveAllDrugs'));
       refusal = await retryCommittedSave(stale, stale.locator('#saveOnlyButton'), pending, [name]);
       h.assert(refusal.status() === 409, 'a duplicate submission of the same card version was accepted');
     });
@@ -384,7 +383,7 @@ async function workflow(session) {
     const dialogs = await h.withExpectedDialogs(first, async () => {
       const [response] = await Promise.all([
         first.waitForResponse(response => response.request().method() === 'POST'
-          && /\/rx\/WriteScript\?[^#]*parameterValue=updateSaveAllDrugs/.test(response.url())),
+          && /\/rx\/writeScriptSaveAllDrugs(?:\?|$)/.test(response.url())),
         first.waitForEvent('dialog'),
         first.locator('#saveOnlyButton').click(),
       ]);
@@ -435,11 +434,10 @@ async function workflow(session) {
       AND last_name=${h.sqlString(marker)}`));
     const box = rx.locator(`#reRxCheckBox_${source}`);
     await box.check();
-    const pattern = /\/rx\/rePrescribe2(?:\?|$)/;
+    const pattern = /\/rx\/rePrescribeSelected(?:\?|$)/;
     const handler = async route => {
       const request = route.request();
       const data = new URLSearchParams(request.postData() || '');
-      if (data.get('method') !== 'represcribeMultiple') return route.continue();
       data.set('demographicNo', unopened);
       const url = new URL(request.url());
       url.searchParams.delete('demographicNo');
@@ -451,7 +449,7 @@ async function workflow(session) {
     let refusal;
     try {
       const dialogs = await h.withExpectedDialogs(rx, async () => {
-        const pending = rx.waitForResponse(response => new URL(response.url()).pathname.endsWith('/rx/rePrescribe2')
+        const pending = rx.waitForResponse(response => new URL(response.url()).pathname.endsWith('/rx/rePrescribeSelected')
           && response.request().method() === 'POST');
         await rx.locator('#reRxConfirmBox input[name="stage"]').click();
         refusal = await pending;
@@ -459,7 +457,7 @@ async function workflow(session) {
       });
       h.assert(dialogs.length === 1 && dialogs[0].text === await rx.evaluate(() => jsMsg.requestRefused),
         'refused staging did not report its failure');
-      consumeExpectedConflict(session.recorder, refusal, since, session.config.baseUrl, '/rx/rePrescribe2');
+      consumeExpectedConflict(session.recorder, refusal, since, session.config.baseUrl, '/rx/rePrescribeSelected');
       h.assert(await box.isChecked(), 'refused staging unchecked the selected medication');
       h.assert(await rx.locator('#selectedCount').innerText() === '1', 'refused staging lost the selection');
       h.assert(await rx.locator('#rxText').innerText() === '', 'the staging pane contains a refused response');
@@ -496,13 +494,12 @@ async function workflow(session) {
     session.cleanup(() => sql.execute(`DELETE FROM demographic WHERE demographic_no=${unopened}
       AND last_name=${h.sqlString(marker)}`));
     const isRemoval = request => request.method() === 'POST'
-      && new URL(request.url()).pathname.endsWith('/rx/WriteScript')
-      && new URLSearchParams(request.postData() || '').get('action') === 'removeFromReRxDrugIdList';
+      && new URL(request.url()).pathname.endsWith('/rx/writeScriptRemoveFromReRxList');
     let release;
     let intercepted;
     const hold = new Promise(resolve => { release = resolve; });
     const received = new Promise(resolve => { intercepted = resolve; });
-    const routePattern = /\/rx\/WriteScript(?:\?|$)/;
+    const routePattern = /\/rx\/writeScriptRemoveFromReRxList(?:\?|$)/;
     const handler = async route => {
       const request = route.request();
       if (!isRemoval(request)) return route.continue();
@@ -537,7 +534,8 @@ async function workflow(session) {
         h.assert(await card.isVisible(), 'refused ReRx removal hid the staged card');
       });
       h.assert(dialogs.length === 1 && dialogs[0].type === 'alert', 'refused ReRx removal did not explain its failure');
-      consumeExpectedConflict(session.recorder, refusal, since, session.config.baseUrl);
+      consumeExpectedConflict(session.recorder, refusal, since, session.config.baseUrl,
+        '/rx/writeScriptRemoveFromReRxList');
     } finally {
       release();
       await rx.unroute(routePattern, handler);

@@ -503,7 +503,7 @@ public class CdsAppointmentPersister {
     /**
      * Receipts and appointment cards print {@code appointment.name} as stored, so imported
      * bookings carry the patient's name in the same "Last,First" form the scheduler writes
-     * (AppointmentAddRecord2Action).
+     * (AppointmentBookingController).
      */
     private String appointmentName(String run, long epoch, int patient) {
         PatientNameKey key = new PatientNameKey(run, epoch, patient);

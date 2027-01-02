@@ -8,20 +8,24 @@
 --%>
 <%--
     billingCannotDelete.jsp (view) - BC billing cannot-delete response.
-    Rendered by BillingDeleteWithoutNo2Action and BillingDeleteNoAppt2Action (BC) when
+    Rendered by BcClaimUnbillController when
     the billing record, or one of its Teleplan lines, was already sent to MSP or paid
     (BcClaimStatus), when a line still carries a payment received on it (paymentRecorded),
     and, without the cannotDelete attribute, when there was nothing to delete.
     @since 2026
 --%>
 <%@ page contentType="text/html;charset=UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
 </head>
 <body>
 <center>
@@ -31,13 +35,13 @@
         </tr>
     </table>
     <p>
-    <h1><%= request.getAttribute("paymentRecorded") != null
-            ? "Sorry, cannot delete a bill that has a payment recorded on it."
-            : request.getAttribute("cannotDelete") != null
-            ? "Sorry, cannot delete billed items."
-            : "Unable to delete billing record." %></h1>
+    <h1><c:choose>
+        <c:when test="${not empty paymentRecorded}">Sorry, cannot delete a bill that has a payment recorded on it.</c:when>
+        <c:when test="${not empty cannotDelete}">Sorry, cannot delete billed items.</c:when>
+        <c:otherwise>Unable to delete billing record.</c:otherwise>
+    </c:choose></h1>
 
-    <form><input type="button" value="Back to previous page" onClick="window.close()"></form>
+    <form><input type="button" value="Back to previous page" data-on-click="close-window"></form>
 </center>
 </body>
 </html>

@@ -10,6 +10,7 @@ const {after, before, test} = require('node:test');
 const assert = require('node:assert/strict');
 const { launchTestChromium } = require('./lib/test-chromium');
 const {openChart, chartNotesPanel, firstNotes} = require('./lib/echart-notes-page');
+const {noteAddress} = require('./lib/chart-note-addresses');
 
 const ITEM = 'FAKE hypertension';
 let browser;
@@ -20,23 +21,23 @@ async function historyBox({refuseFirstSave = false} = {}) {
   let refusals = refuseFirstSave ? 1 : 0;
   const opened = await openChart(browser, {
     notes: () => ({body: firstNotes()}),
-    entry: (params, query) => {
-      if (query.get('method') === 'issueNoteSave') return refusals-- > 0 ? {status: 500, body: ''} : {body: ''};
+    entry: (params, query, path) => {
+      if (path === noteAddress('boxNoteSave')) return refusals-- > 0 ? {status: 500, body: ''} : {body: ''};
       return {body: params.get('ajaxview') ? chartNotesPanel() : ''};
     },
   });
   const {page} = opened;
   await page.locator('#caseNote_note0').waitFor();
-  await page.evaluate(text => {
+  await page.evaluate(({address, text}) => {
     // What opening an item leaves behind (showEdit()).
-    document.getElementById('frmIssueNotes').action = '/CaseManagementEntry?method=issueNoteSave&noteId=0';
+    document.getElementById('frmIssueNotes').action = `${address}?noteId=0`;
     document.getElementById('containerDiv').value = 'encMainDiv';
     document.getElementById('noteEditTxt').value = text;
     document.getElementById('showEditNote').style.display = 'block';
-  }, ITEM);
+  }, {address: noteAddress('boxNoteSave'), text: ITEM});
   opened.box = page.locator('#showEditNote');
   opened.picture = name => opened.box.getByRole('button', {name, exact: true});
-  opened.saves = () => opened.requests.filter(request => request.query.get('method') === 'issueNoteSave');
+  opened.saves = () => opened.requests.filter(request => request.path === noteAddress('boxNoteSave'));
   opened.note = () => page.locator('#caseNote_note0').inputValue();
   return opened;
 }

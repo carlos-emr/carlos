@@ -44,7 +44,7 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import org.openpdf.text.*;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -67,6 +67,17 @@ public class MeasurementPrint implements ExtPrint {
 
     private static Logger logger = MiscUtils.getLogger();
 
+    private MeasurementDao measurementDao;
+
+    /**
+     * Sets the measurement DAO used to query patient measurements for printing.
+     *
+     * @param measurementDao MeasurementDao measurement persistence access
+     */
+    @Autowired
+    public void setMeasurementDao(MeasurementDao measurementDao) {
+        this.measurementDao = measurementDao;
+    }
 
     /**
      * Queries patient measurements and renders them into the PDF, grouped by
@@ -80,7 +91,7 @@ public class MeasurementPrint implements ExtPrint {
      */
     @Override
     public void printExt(CaseManagementPrintPdf engine, HttpServletRequest request) throws IOException, DocumentException {
-        MeasurementDao measurementsDao = SpringUtils.getBean(MeasurementDao.class);
+        MeasurementDao measurementsDao = this.measurementDao;
         String startDate = request.getParameter("pStartDate");
         String endDate = request.getParameter("pEndDate");
         String demographicNo = request.getParameter("demographicNo");

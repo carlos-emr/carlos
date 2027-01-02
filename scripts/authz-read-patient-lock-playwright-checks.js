@@ -108,14 +108,14 @@ async function workflow(s) {
   const routes = ids => ({
     master: `demographic/DemographicEdit?demographic_no=${ids.demo}`,
     docReport: `documentManager/ViewDocumentReport?function=demographic&functionid=${ids.demo}`,
-    docPage: `documentManager/ManageDocument?method=viewDocumentInfo&doc_no=${ids.doc}`,
+    docPage: `documentManager/ManageDocumentViewInformation?doc_no=${ids.doc}`,
     docShow: `documentManager/ViewShowDocument?segmentID=${ids.doc}&providerNo=${provider}`,
     rxPatient: `rx/choosePatient?${patientQuery(ids.demo)}`,
     rxScript: `rx/ViewStaticScript2?${patientQuery(ids.demo)}`,
     chartPrint: `OscarChartPrint?demographicNo=${ids.demo}`,
     label: `demographic/printDemoLabelAction?demographic_no=${ids.demo}`,
-    demoName: `documentManager/ManageDocument?method=getDemoNameAjax&demo_no=${ids.demo}`,
-    pharmacy: `rx/managePharmacy?method=getPharmacyFromDemographic&demographicNo=${ids.demo}`,
+    demoName: `documentManager/PatientName?demo_no=${ids.demo}`,
+    pharmacy: `rx/patientPharmacies?demographicNo=${ids.demo}`,
   });
   const pinned = ['master', 'docReport', 'docPage', 'docShow', 'rxPatient', 'rxScript', 'chartPrint', 'label', 'demoName', 'pharmacy'];
 
@@ -151,16 +151,16 @@ async function workflow(s) {
 
   // Routes the unlocked patient is served on, each with the string proving WHICH data came back.
   const leaks = [
-    ['previewDocs consult attach list', (ids, demoNo) => `previewDocs?method=fetchConsultDocuments&${patientQuery(demoNo)}&requestId=${ids.consult}`, 'doc'],
-    ['previewDocs eForm attach list', (ids, demoNo) => `previewDocs?method=fetchEFormDocuments&${patientQuery(demoNo)}`, 'doc'],
+    ['consultation attachment list', (ids, demoNo) => `chooseConsultationAttachments?${patientQuery(demoNo)}&requestId=${ids.consult}`, 'doc'],
+    ['eForm attachment list', (ids, demoNo) => `chooseEFormAttachments?${patientQuery(demoNo)}`, 'doc'],
     ['tickler list (JSON)', (ids, demoNo) => `tickler/ListTicklers?${patientQuery(demoNo)}`, 'tickler'],
     ['add tickler form (patient name)', (ids, demoNo) => `tickler/ViewAddTickler?${patientQuery(demoNo)}`, 'name'],
     ['billing patient lookup (JSON demographic record)', (ids, demoNo) => `BillingONReview?${patientQuery(demoNo)}`, 'name'],
     ['enrollment history (patient name)', (ids, demoNo) => `demographic/ViewEnrollmentHistory?${patientQuery(demoNo)}`, 'name'],
     ['label print settings (patient name)', (ids, demoNo) => `demographic/ViewDemographicLabelPrintSetting?${patientQuery(demoNo)}`, 'name'],
-    ['patient search results (name, DOB, address, HIN, chart no.)', (ids, demoNo) => `demographic/DemographicSearch?search_mode=search_name&keyword=${encodeURIComponent(demoNo === openIds.demo ? marker : lockedName)}&ptstatus=active&displaymode=Search&orderby=last_name&limit1=0&limit2=20&dboperation=search_titlename`, 'search'],
-    ['note revision history by note id', (ids, demoNo) => `CaseManagementEntry?method=history&noteId=${ids.note}&${patientQuery(demoNo)}`, 'note'],
-    ['document description search (all patients)', () => `documentManager/ManageDocument?method=searchDocumentDescriptions&term=${encodeURIComponent(marker)}`, 'doc'],
+    ['patient search results (name, DOB, address, HIN, chart no.)', (ids, demoNo) => `demographic/DemographicSearch?search_mode=search_name&keyword=${encodeURIComponent(demoNo === openIds.demo ? marker : lockedName)}&ptstatus=active&orderby=last_name&limit1=0&limit2=20`, 'search'],
+    ['note revision history by note id', (ids, demoNo) => `CaseManagementEntryHistory?noteId=${ids.note}&${patientQuery(demoNo)}`, 'note'],
+    ['document description search (all patients)', () => `documentManager/ManageDocumentSearchDescriptions?term=${encodeURIComponent(marker)}`, 'doc'],
     ['patient tickler list page', (ids, demoNo) => `tickler/ViewTicklerDemoMain?demoview=${demoNo}`, 'tickler'],
     ['schedule quick search (JSON name, DOB, HIN, phone, address)', (ids, demoNo) => `demographic/SearchDemographic?query=${encodeURIComponent(demoNo === openIds.demo ? marker : lockedName)}&outofdomain=true`, 'search'],
   ];
@@ -199,13 +199,13 @@ async function workflow(s) {
 
   await s.step('both patient search lists omit the locked patient and retain the open patient at limits 1 and 20', async () => {
     const wrong = [];
-    for (const mode of ['Search', 'Search ']) {
-      const base = `demographic/DemographicSearch?search_mode=search_name&keyword=${encodeURIComponent(marker)}&ptstatus=active&displaymode=${encodeURIComponent(mode)}&orderby=last_name&limit1=0&dboperation=search_titlename`;
+    for (const list of ['DemographicSearch', 'DemographicSearchChoosePatient']) {
+      const base = `demographic/${list}?search_mode=search_name&keyword=${encodeURIComponent(marker)}&ptstatus=active&orderby=last_name&limit1=0`;
       const asFull = await get(full(), `${base}&limit2=20`, [lockedFirst]);
-      if (classify(asFull) !== 'served' || !asFull.found.includes(lockedFirst)) wrong.push(`full ${JSON.stringify(mode)} did not contain the locked patient control`);
+      if (classify(asFull) !== 'served' || !asFull.found.includes(lockedFirst)) wrong.push(`full ${list} did not contain the locked patient control`);
       for (const limit of [1, 20]) {
         const visible = await get(doctor.context, `${base}&limit2=${limit}`, [lockedFirst, openFirst]);
-        if (classify(visible) !== 'served' || !visible.found.includes(openFirst) || visible.found.includes(lockedFirst)) wrong.push(`doctor ${JSON.stringify(mode)} limit${limit} -> ${visible.status} (missing open or leaked locked result)`);
+        if (classify(visible) !== 'served' || !visible.found.includes(openFirst) || visible.found.includes(lockedFirst)) wrong.push(`doctor ${list} limit${limit} -> ${visible.status} (missing open or leaked locked result)`);
       }
     }
     h.assert(!wrong.length, `Search locked-patient omission or open-patient retention failed: ${wrong.join('; ')}`);
@@ -222,10 +222,10 @@ async function workflow(s) {
 
   await s.step('patient-bound attachment pickers and actual-owner note history also refuse HEAD', async () => {
     const routes = [
-      `previewDocs?method=fetchConsultDocuments&${patientQuery(lockedIds.demo)}&requestId=${lockedIds.consult}`,
-      `previewDocs?method=fetchEFormDocuments&${patientQuery(lockedIds.demo)}`,
-      `previewDocs?method=fetchTicklerDocuments&${patientQuery(lockedIds.demo)}`,
-      `CaseManagementEntry?method=history&noteId=${lockedIds.note}&demographicNo=${openIds.demo}`,
+      `chooseConsultationAttachments?${patientQuery(lockedIds.demo)}&requestId=${lockedIds.consult}`,
+      `chooseEFormAttachments?${patientQuery(lockedIds.demo)}`,
+      `chooseTicklerAttachments?${patientQuery(lockedIds.demo)}`,
+      `CaseManagementEntryHistory?noteId=${lockedIds.note}&demographicNo=${openIds.demo}`,
       `casemgmt/ViewNoteBrowser?${patientQuery(lockedIds.demo)}`,
     ];
     for (const route of routes) {
@@ -235,7 +235,7 @@ async function workflow(s) {
   });
 
   await s.step('tickler attachment picker keeps full/open controls and filters the locked patient', async () => {
-    const route = demo => `previewDocs?method=fetchTicklerDocuments&${patientQuery(demo)}`;
+    const route = demo => `chooseTicklerAttachments?${patientQuery(demo)}`;
     const asFull = await get(full(), route(lockedIds.demo));
     h.assert(asFull.status === 200 && asFull.found.includes(`${lockedName}-doc`),
       'Full-login tickler picker control did not include its owned locked-patient document');
@@ -253,22 +253,22 @@ async function workflow(s) {
     h.assert(/^[1-9]\d*$/.test(String(lockedIds.doc)) && /^[1-9]\d*$/.test(String(lockedIds.eform)),
       'The owned preview fixtures have no actual record identities');
     const direct = [
-      ['renderEDocPDF', `eDocId=${lockedIds.doc}`, lockedIds.demo],
-      ['renderEFormPDF', `eFormId=${lockedIds.eform}`, lockedIds.demo],
+      ['previewStoredDocument', `eDocId=${lockedIds.doc}`, lockedIds.demo],
+      ['previewEForm', `eFormId=${lockedIds.eform}`, lockedIds.demo],
     ];
     if (lab) {
       h.assert(/^[1-9]\d*$/.test(String(lab[0])) && /^[1-9]\d*$/.test(String(lab[1])),
         'The typed HL7 preview fixture has no actual lab/patient identities');
-      direct.push(['renderLabPDF', `segmentId=${lab[0]}&labType=HL7`, lab[1]]);
+      direct.push(['previewLabReport', `segmentId=${lab[0]}&labType=HL7`, lab[1]]);
     }
-    for (const [method, identity, patient] of direct) {
+    for (const [address, identity, patient] of direct) {
       for (const requestedPatient of [patient, openIds.demo]) {
-        const route = `previewDocs?method=${method}&${identity}&demographicNo=${requestedPatient}`;
+        const route = `${address}?${identity}&demographicNo=${requestedPatient}`;
         const denied = await get(doctor.context, route, ['"base64Data"']);
         h.assert(forbiddenByApp(denied) && !denied.found.includes('"base64Data"'),
-          `Locked direct ${method} GET was not an application403 before PDF data: ${denied.status}`);
+          `Locked direct ${address} GET was not an application403 before PDF data: ${denied.status}`);
         const head = await probe(doctor.context, urlFor(config, route), { method: 'HEAD' });
-        h.assert(refusedHead(head), `Locked direct ${method} HEAD was not refused: ${head.status}`);
+        h.assert(refusedHead(head), `Locked direct ${address} HEAD was not refused: ${head.status}`);
       }
     }
   });
@@ -323,7 +323,7 @@ async function workflow(s) {
       if (result.status === 200 && result.found.includes(kind === 'name' ? lockedName : kind === 'search' ? lockedFirst : `${lockedName}-${kind}`)) open.add(name, `HTTP ${result.status}`);
     }
     // The note id belongs to the locked patient; naming an unlocked patient in the same request must not help.
-    const viaOpen = await get(doctor.context, `CaseManagementEntry?method=history&noteId=${lockedIds.note}&demographicNo=${openIds.demo}`);
+    const viaOpen = await get(doctor.context, `CaseManagementEntryHistory?noteId=${lockedIds.note}&demographicNo=${openIds.demo}`);
     if (viaOpen.status === 200 && viaOpen.found.includes(`${lockedName}-note`)) open.add('note revision history by note id naming an unlocked patient', 'the note id alone decides');
     if (lab) {
       const names = ['lab report display', 'lab report PDF', 'lab AJAX display', 'patient lab list'];

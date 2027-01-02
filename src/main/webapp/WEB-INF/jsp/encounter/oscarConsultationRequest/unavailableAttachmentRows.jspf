@@ -19,7 +19,7 @@
                    id="delegate_${carlos:forHtmlAttribute(unavailableField)}${carlos:forHtmlAttribute(unavailableRecord.key)}"
                    class="delegateAttachment" type="hidden">
             <button type="button" class="btn btn-sm btn-outline-secondary"
-                    onclick="this.closest('tr').remove()"><fmt:message key="admin.eformReportTool.remove"/></button>
+                    data-on-click="consultation.removeRow"><fmt:message key="admin.eformReportTool.remove"/></button>
         </td>
     </tr>
 </c:forEach>

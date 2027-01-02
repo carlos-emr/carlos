@@ -284,13 +284,12 @@ function wirePage(page, label) {
     if (imageIdentity(responseUrl, baseUrl.href) !== null) {
       displayImageResponses.push({ label, status, url: responseUrl, contentType });
     }
-    // getPdf() POSTs to /previewDocs with method=renderEFormPDF in the body
+    // getPdf() POSTs to /previewEForm
     // (previews are mutator-gated POSTs, not GETs with a query string).
-    if (responseUrl.includes('/previewDocs')
-        && (response.request().postData() || '').includes('method=renderEFormPDF')) {
+    if (responseUrl.includes('/previewEForm') && response.request().method() === 'POST') {
       eformPreviewResponses.push({ label, status, url: responseUrl, contentType });
     }
-    if (/\/encounter\/RequestConsultation$/.test(responseUrl) && response.request().method() === 'POST') {
+    if (/\/encounter\/RequestConsultationPrintPreview$/.test(responseUrl) && response.request().method() === 'POST') {
       let json = null;
       try {
         json = await response.json();
@@ -641,9 +640,8 @@ async function openConsultAttachmentPanelAndAttachEform(page, fdid) {
   await page.locator(`#eFormNo${fdid}`).waitFor({ state: 'visible', timeout: 15000 });
   const eformEntry = page.locator(`#eFormNo${fdid}`).locator('xpath=ancestor::li[1]');
   await Promise.all([
-    page.waitForResponse((response) => response.url().includes('/previewDocs')
-      && response.request().method() === 'POST'
-      && (response.request().postData() || '').includes('method=renderEFormPDF')),
+    page.waitForResponse((response) => response.url().includes('/previewEForm')
+      && response.request().method() === 'POST'),
     eformEntry.locator('button.preview-button').click(),
   ]);
   await eformEntry.locator(`input[type="checkbox"][value="${fdid}"]`).check();
@@ -809,7 +807,7 @@ legacyHarness.runLegacyCheck('eform-consultation-acceptance',async context=>{
     if (libraryRuntimeProbe) {
       assert(libraryRuntimeProbe.renderSurfaceUsable, `Existing library eForm ${libraryEformName} did not render a usable background-backed surface: ${JSON.stringify(libraryRuntimeProbe)}`);
     }
-    assert(eformPreviewResponses.some((response) => response.status === 200), `Consultation attachment preview never produced a 200 renderEFormPDF response: ${JSON.stringify(eformPreviewResponses, null, 2)}`);
+    assert(eformPreviewResponses.some((response) => response.status === 200), `Consultation attachment preview never produced a 200 previewEForm response: ${JSON.stringify(eformPreviewResponses, null, 2)}`);
     assert(badResponses.length === 0, `unexpected HTTP errors: ${JSON.stringify(badResponses, null, 2)}`);
     // A raw stored eForm has no icon declaration, so Chromium probes the
     // origin-root favicon outside the CARLOS context. The HTTP recorder already

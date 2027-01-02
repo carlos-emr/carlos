@@ -55,39 +55,42 @@ class ProseSinkEncodingRegressionTest extends CarlosUnitTestBase {
     static Stream<Arguments> sinks() {
         return Stream.of(
                 Arguments.of("src/main/webapp/WEB-INF/jsp/casemgmt/showHistory.jsp",
-                        "${note.note}", "${carlos:forHtmlContentWithBreaks(note.note)}"),
+                        "${note.note}", "${carlos:forHtmlContentWithBreaks(entry.noteText)}"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/casemgmt/showHistory.jsp",
-                        "${note.history}", "${carlos:forHtmlContentWithBreaks(note.history)}"),
-                Arguments.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java",
-                        ".replace(\"\\n\", \"<br/>\")", "SafeEncode.forHtmlContent(textStr).replace(\"\\n\", \"<br>\")"),
+                        "${note.history}", "${carlos:forHtmlContentWithBreaks(entry.historyText)}"),
+                Arguments.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ChartNotePrintController.java",
+                        ".replace(\"\\n\", \"<br/>\")", "SafeEncode.forHtmlContent(text).replace(\"\\n\", \"<br>\")"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/tickler/ticklerDemoMain.jsp",
-                        "<%=t.getMessage()%>", "<%=SafeEncode.forHtmlContent(t.getMessage())%>"),
+                        "<%=t.getMessage()%>", "<carlos:encode value=\"${row.message}\"/>"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/tickler/ticklerDemoMain.jsp",
-                        "<%=tc.getMessage()%>", "<%=SafeEncode.forHtmlContent(tc.getMessage())%>"),
+                        "<%=tc.getMessage()%>", "<carlos:encode value=\"${comment.message}\"/>"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf",
-                        "<%= drug.getCustomName()%>", "<%= SafeEncode.forHtmlContent(drug.getCustomName())%>"),
+                        "<%= drug.getCustomName()%>", "<carlos:encode value=\"${rxRecordDetails.customName}\" context=\"html\"/>"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf",
-                        "<%= drug.getSpecial()%>", "<%= SafeEncode.forHtmlContent(drug.getSpecial())%>"),
+                        "<%= drug.getSpecial()%>", "<carlos:encode value=\"${rxRecordDetails.rxText}\" context=\"html\"/>"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf",
                         "<%= drug.getSpecialInstruction()%>",
-                        "<%= SafeEncode.forHtmlContent(drug.getSpecialInstruction())%>"),
+                        "<carlos:encode value=\"${rxRecordDetails.specialInstructions}\" context=\"html\"/>"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/rx/SelectReason.jsp",
-                        "<%=drugReason.getComments() %>", "<%=SafeEncode.forHtmlContent(drugReason.getComments()) %>"),
+                        "<%=drugReason.getComments() %>",
+                        "<carlos:encode value=\"${drugReason.comments}\" context=\"html\"/>"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/rx/EditFavorites2.jsp",
-                        "value=\"<%= f.getCustomName() %>\"", "value=\"<%= SafeEncode.forHtmlAttribute(f.getCustomName()) %>\""),
+                        "value=\"<%= f.getCustomName() %>\"",
+                        "value=\"${carlos:forHtmlAttribute(fav.customName)}\""),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/rx/EditFavorites2.jsp",
-                        "rows=5><%=s.trim()%>", "rows=5><%=SafeEncode.forHtmlContent(s.trim())%>"),
+                        "rows=5><%=s.trim()%>",
+                        "rows=\"5\"><carlos:encode value=\"${fav.special}\"/>"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/demographic/edit-form-clinical.jsp",
-                        "rows=\"8\"><%=alert%>", "rows=\"8\"><%=SafeEncode.forHtmlContent(alert)%>"),
+                        "rows=\"8\"><%=alert%>", "<carlos:encode value=\"${editPage.alert}\" context=\"html\"/>"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/demographic/edit-form-clinical.jsp",
-                        "rows=\"8\"><%=notes%>", "rows=\"8\"><%=SafeEncode.forHtmlContent(notes)%>"),
+                        "rows=\"8\"><%=notes%>", "<carlos:encode value=\"${editPage.notes}\" context=\"html\"/>"),
                 // The provider encounter-note template body (exclusion 1142). These two already
                 // encode; the rows are here so they cannot quietly stop, now that the packaged
                 // rules no longer score six signature families on the argument that fills them.
                 Arguments.of("src/main/webapp/WEB-INF/jsp/admin/providertemplate.jsp",
-                        "<%=tValue%>", "SafeEncode.forHtml(tValue)"),
+                        "<%=tValue%>", "<carlos:encode value=\"${editTemplate.encounterTemplateValue}\" context=\"html\"/>"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/provider/providerencountersingle.jsp",
-                        "out.println(val)", "out.println(SafeEncode.forHtml(val))"));
+                        "out.println(val)", "<carlos:encode value=\"${templateValue}\" context=\"html\"/>"));
     }
 
     /**
@@ -105,14 +108,16 @@ class ProseSinkEncodingRegressionTest extends CarlosUnitTestBase {
     @DisplayName("the template insert feed should stay text/plain, because it writes the body unencoded")
     void shouldStayPlainText_forTemplateInsertFeed() throws IOException {
         String source = Files.readString(
-                resolveProjectPath(Path.of("src/main/webapp/WEB-INF/jsp/encounter/InsertTemplate2.jsp")),
+                resolveProjectPath(Path.of(
+                        "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctInsertTemplateController.java")),
                 StandardCharsets.UTF_8);
 
         assertThat(source)
-                .as("InsertTemplate2.jsp declares a non-markup content type")
-                .contains("contentType=\"text/plain; charset=UTF-8\"")
-                .as("InsertTemplate2.jsp is the raw feed, not an HTML page")
-                .doesNotContain("text/html");
+                .as("EctInsertTemplateController sets a non-markup content type for version=2")
+                .contains("response.setContentType(\"text/plain; charset=UTF-8\")")
+                .as("EctInsertTemplateController writes the raw feed directly instead of an HTML page")
+                .doesNotContain("text/html")
+                .doesNotContain("InsertTemplate2");
     }
 
     @ParameterizedTest(name = "{0}: {2}")

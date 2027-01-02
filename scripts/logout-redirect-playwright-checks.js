@@ -50,7 +50,7 @@
  *   TEST_PIN=2026
  *   GRAPH_DEMOGRAPHIC_NO=1
  *   GRAPH_MEASUREMENT_TYPE=ALT to override the default seeded measurement graph
- *   GRAPH_PATH=/encounter/GraphMeasurements?method=ChartMeds&demographic_no=1&drug=...
+ *   GRAPH_PATH=/encounter/GraphMeasurementsMedications?demographic_no=1&drug=...
  *   CARLOS_LOG_FILE=/path/to/catalina.out
  *   CARLOS_LOG_JOURNAL_UNIT=carlos-emr.service instead of CARLOS_LOG_FILE on Debian installs
  *   ALLOW_NON_LOCAL_BASE_URL=true only when intentionally targeting a non-local test app
@@ -85,9 +85,7 @@ const findings = [];
 const visited = [];
 
 const pageRoutes = [
-  { label: 'dms-index', path: '/documentManager/inboxManage?method=prepareForIndexPage' },
-  { label: 'dms-content', path: '/documentManager/inboxManage?method=prepareForContentPage&page=1&pageSize=20&view=all&status=N', fragment: true },
-  { label: 'dms-queues', path: '/documentManager/inboxManage?method=getDocumentsInQueues' },
+  { label: 'dms-queues', path: '/documentManager/InboxManageDocumentsInQueues' },
 ];
 
 const affectedRoutes = [
@@ -212,7 +210,7 @@ async function bodyText(page) {
 }
 
 function isErrorPageText(text) {
-  return /CARLOS has encountered an unexpected error|HTTP Status 500|Exception Report|Stacktrace|There is no Action mapped|InvocationTargetException/i.test(text);
+  return /CARLOS has encountered an unexpected error|HTTP Status 500|Exception Report|Stacktrace|InvocationTargetException/i.test(text);
 }
 
 function isLoginOrLogoutPage(text, url) {
@@ -388,7 +386,7 @@ function checkLogDelta(snapshot) {
   }
 
   const responseCommitFailure = /(Cannot call sendRedirect|Cannot redirect after response has been committed|response[^.\n]{0,80}committed|IllegalStateException:[^\n]*committed)/i;
-  const affectedActionStacktrace = /(?:Exception|Error)[\s\S]{0,1200}(DmsInboxManage2Action|MeasurementGraphAction22Action)|(DmsInboxManage2Action|MeasurementGraphAction22Action)[\s\S]{0,1200}(?:Exception|Error)/i;
+  const affectedActionStacktrace = /(?:Exception|Error)[\s\S]{0,1200}(DocumentInboxController|QueuedDocumentsController|DocumentQueueController|InboxPatientLinkController|DmsInboxManageController|MeasurementGraphController)|(DocumentInboxController|QueuedDocumentsController|DocumentQueueController|InboxPatientLinkController|DmsInboxManageController|MeasurementGraphController)[\s\S]{0,1200}(?:Exception|Error)/i;
   const signals = [];
   if (responseCommitFailure.test(delta)) {
     signals.push('response-commit-failure');

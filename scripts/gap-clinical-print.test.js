@@ -10,11 +10,12 @@ const test = require('node:test');
 const { pressPrint } = require('./lib/gap-clinical-print');
 const { textPdf } = require('./lib/stored-pdf-documents');
 
-const ENDPOINT = 'https://127.0.0.1/carlos/CaseManagementEntry?chartContext=owned';
-const response = (status = 200, method = 'print') => ({
-  url: () => ENDPOINT,
+const FORM = 'https://127.0.0.1/carlos/CaseManagementEntrySave?chartContext=owned';
+const ENDPOINT = 'https://127.0.0.1/carlos/CaseManagementEntryPrint?chartContext=owned';
+const response = (status = 200, url = ENDPOINT) => ({
+  url: () => url,
   status: () => status,
-  request: () => ({ method: () => 'POST', postData: () => `method=${method}&demographicNo=101` }),
+  request: () => ({ method: () => 'POST', postData: () => 'demographicNo=101' }),
 });
 
 function setup(t, trigger) {
@@ -27,7 +28,7 @@ function setup(t, trigger) {
   chart.context = () => context;
   chart.url = () => 'https://127.0.0.1/carlos/CaseManagementView?demographicNo=101';
   chart.locator = selector => {
-    if (selector === '#caseManagementEntryForm') return { evaluate: async read => read({ action: ENDPOINT }) };
+    if (selector === '#caseManagementEntryForm') return { evaluate: async read => read({ action: FORM }) };
     assert.equal(selector, '#printOp');
     return { click: async () => trigger({ context, chart, popup }) };
   };
@@ -54,7 +55,7 @@ for (const target of ['opener', 'popup']) {
     const bytes = textPdf('owned chart print');
     const printed = response();
     const box = setup(t, ({ context, chart, popup }) => {
-      context.emit('response', response(200, 'autosave'));
+      context.emit('response', response(200, FORM));
       if (target === 'popup') {
         // The first popup event can already carry the download, before an awaited
         // page event or opener-only response observer would be installed.

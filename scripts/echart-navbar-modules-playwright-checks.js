@@ -63,6 +63,7 @@ const { closeBrowserWithChartCleanup, releaseChartLocks } = require('./lib/chart
 const { clickOpensPopupOrNavigates } = require('./lib/playwright-ui');
 const { assertAuditClean, auditCatalogue, catalogueLinks, dedupe } = require('./lib/playwright-link-audit');
 const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
+const { isLeavingBeacon } = require('./lib/chart-note-addresses');
 
 /** The navbar containers newEncounterLayout.jsp renders and navBarLoader() fills. */
 const NAVBAR_SELECTOR = '#leftNavBar a, #rightNavBar a';
@@ -101,7 +102,7 @@ async function openChart(context, masterPage, recorder, timeout) {
 function consumeUnloadBeacon(recorder, since) {
   const added = recorder.requestFailures.splice(since);
   recorder.requestFailures.push(...added.filter(entry => !(entry.resourceType === 'ping'
-    && entry.errorText === 'net::ERR_ABORTED' && new URL(entry.url).pathname.endsWith('/CaseManagementEntry'))));
+    && entry.errorText === 'net::ERR_ABORTED' && isLeavingBeacon(entry.url))));
 }
 
 // Keep the strict recorder's other failures visible. Reconcile only a failed request

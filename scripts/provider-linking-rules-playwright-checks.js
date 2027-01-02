@@ -525,7 +525,7 @@ async function main({ throwIfCancelled } = {}) {
       // The demo report is linked: unlink it the way a clinician does. This is the unlink that
       // failed at flush before the bulk delete, so it is asserted, not assumed.
       const [unlink] = await Promise.all([
-        hrm.waitForResponse((r) => r.request().method() === 'POST' && /hospitalReportManager\/Modify/.test(r.url()),
+        hrm.waitForResponse((r) => r.request().method() === 'POST' && /hospitalReportManager\/ModifyRemoveDemographic/.test(r.url()),
           { timeout: 30000 }),
         hrm.locator(`#demostatus${Number(hrmId)} a`, { hasText: '(remove)' }).first().click(),
       ]);
@@ -542,7 +542,7 @@ async function main({ throwIfCancelled } = {}) {
     await choice.waitFor({ state: 'visible', timeout: 30000 });
     // The committed response refreshes the provider list in place, including revoked assignments.
     const [assignment] = await Promise.all([
-      hrm.waitForResponse((r) => r.request().method() === 'POST' && /hospitalReportManager\/Modify/.test(r.url())),
+      hrm.waitForResponse((r) => r.request().method() === 'POST' && /hospitalReportManager\/ModifyAssignDemographic/.test(r.url())),
       choice.click(),
     ]);
     assert((await assignment.json()).success === true, 'HRM patient assignment failed');
@@ -559,7 +559,7 @@ async function main({ throwIfCancelled } = {}) {
     assert(sql.value(`SELECT mrpDemographicNo FROM HRMDocumentToProvider WHERE hrmDocumentId=${sqlString(hrmId)}
       AND providerNo=${sqlString(patient.mrp)}`) === patient.demographicNo, 'HRM automatic access has no patient provenance');
     const [removed] = await Promise.all([
-      hrm.waitForResponse((r) => r.request().method() === 'POST' && /hospitalReportManager\/Modify/.test(r.url())),
+      hrm.waitForResponse((r) => r.request().method() === 'POST' && /hospitalReportManager\/ModifyRemoveDemographic/.test(r.url())),
       hrm.locator(`#demostatus${Number(hrmId)} a`, { hasText: '(remove)' }).first().click(),
     ]);
     assert((await removed.json()).success === true, 'HRM unlink failed after automatic routing');

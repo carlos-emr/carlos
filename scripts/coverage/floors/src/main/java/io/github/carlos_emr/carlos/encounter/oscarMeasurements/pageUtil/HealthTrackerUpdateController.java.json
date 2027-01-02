@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/HealthTrackerUpdateController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "0746c2a71f5d8fc84f8ea3399e8adca5bbc5acba"
+  },
+  "evidenceSha256": "59faccb13c023d56e173589715debd90e6d18073fc5e24bb49cd608ef883037d"
+}

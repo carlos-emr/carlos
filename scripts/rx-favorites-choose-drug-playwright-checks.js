@@ -27,14 +27,13 @@
  * PR #3908's review pass left them (adapted from MagentaHealth/Open-O and the CARLOS
  * contributors credited on that PR):
  *
- *   1. The "Edit favourites" side link opens the favourites page. It used to open
- *      rx/updateFavorite, the favourite WRITE action, with no favourite to update; that action
- *      is POST-only now and the link goes through the rx/ViewEditFavorites2 read gate.
+ *   1. The "Edit favourites" side link opens the favourites page at its read address, rx/ViewEditFavorites2, not at the
+ *      address that saves a favourite.
  *   2. Choosing a drug (here the custom-drug link on the results page) POSTs to rx/chooseDrug and
  *      lands on the main prescribing page. It used to be a GET link, staging a card outside CSRFGuard.
- *   3. rx/chooseDrug, the legacy rx/rePrescribe2 reprint path, rx/hideCpp and rx/reorderDrug
+ *   3. rx/chooseDrug, rx/reprintPrescription, rx/hideCpp and rx/reorderDrug
  *      refuse GET with 405 rather than mutating the chart.
- *   4. rx/useFavorite stages only the caller's own favourite: another provider's favourite is
+ *   4. rx/stageFavorite stages only the caller's own favourite: another provider's favourite is
  *      403, an unknown id 404, a malformed id 400, and the caller's own favourite is staged.
  *
  * The check owns one synthetic patient, the favourites it inserts, and any drug row it stages
@@ -73,7 +72,7 @@ function insertFavorite(sql, providerNo, name) {
 }
 
 /**
- * POST rx/useFavorite the way SearchDrug3's useFav2() does: the page's CSRF token in the
+ * POST rx/stageFavorite the way SearchDrug3's useFav2() does: the page's CSRF token in the
  * CSRF-TOKEN header, the AJAX marker, and the window's patient (CarlosAjax adds it to every Rx
  * request; staging is refused for a request that names no patient). Sent through the context's
  * request API, which shares the session cookie, so the refusals this check expects (403/404/400)
@@ -82,9 +81,9 @@ function insertFavorite(sql, providerNo, name) {
 async function useFavorite(session, page, demographicNo, favoriteId) {
   const token = await page.locator('input[name="CSRF-TOKEN"]').first().inputValue().catch(() => '');
   h.assert(token, 'the Rx page has no CSRF token to send');
-  const response = await session.context.request.post(`${String(session.config.baseUrl).replace(/\/$/, '')}/rx/useFavorite`, {
+  const response = await session.context.request.post(`${String(session.config.baseUrl).replace(/\/$/, '')}/rx/stageFavorite`, {
     headers: { 'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
-    form: { parameterValue: 'useFav2', favoriteId, randomId: '424242', demographicNo: String(demographicNo) },
+    form: { favoriteId, randomId: '424242', demographicNo: String(demographicNo) },
     maxRedirects: 0,
     timeout: 20000,
   });
@@ -119,7 +118,7 @@ async function workflow(session) {
     await rx.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     await h.assertNotErrorPage(rx, 'Edit favourites page');
     await rx.locator('form[name="DispForm"]').waitFor({ state: 'attached', timeout: 20000 });
-    await rx.locator('form[action$="/rx/deleteFavorite2"] input[name="favoriteId"]')
+    await rx.locator('form[action$="/rx/deleteFavorite"] input[name="favoriteId"]')
       .waitFor({ state: 'attached', timeout: 20000 });
     await rx.close();
   });
@@ -163,7 +162,7 @@ async function workflow(session) {
     const other = await openRx(session, otherPatient);
     await h.withExpectedDialogs(editor, async () => {
       await Promise.all([
-        editor.waitForURL(/\/rx\/deleteFavorite2/, { timeout: 30000, waitUntil: 'domcontentloaded' }),
+        editor.waitForURL(/\/rx\/ViewEditFavorites2/, { timeout: 30000, waitUntil: 'domcontentloaded' }),
         editor.locator(`a[href="javascript:deleteRow(${row});"]`).click(),
       ]);
     }, {accept: true});
@@ -171,7 +170,8 @@ async function workflow(session) {
       'the owned favorite was not deleted');
     // Trigger the real provider-selection refresh without copying another provider's data.
     await Promise.all([
-      copy.waitForURL(/\/rx\/copyFavorite2/, { timeout: 30000, waitUntil: 'domcontentloaded' }),
+      copy.waitForResponse(response => new URL(response.url()).pathname.endsWith('/rx/copyFavorite')
+        && response.request().method() === 'POST', { timeout: 30000 }),
       copy.locator('select[name="ddl_provider"]').selectOption(''),
     ]);
     for (const page of [editor, copy]) {
@@ -244,29 +244,28 @@ async function workflow(session) {
       'the copy selector disclosed a private provider');
     const changedShare = initialShare === '0' ? '1' : '0';
     await page.locator(`input[name="rb_share"][value="${changedShare}"]`).check();
-    const updated = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/rx/copyFavorite2')
+    const updated = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/rx/saveFavoriteSharing')
       && response.request().method() === 'POST');
     await page.locator('input[value="Save sharing preference"]').click();
-    h.assert((await updated).ok(), 'updating the caller sharing preference failed');
+    h.assert((await updated).status() === 302, 'updating the caller sharing preference failed');
     await page.waitForLoadState('networkidle');
     h.assert(sql.value(`SELECT opentopublic FROM favoritesprivilege WHERE provider_no=${h.sqlString(provider)}`)
       === changedShare, 'the caller sharing preference was not saved');
-    const refreshed = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/rx/copyFavorite2')
+    const refreshed = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/rx/copyFavorite')
       && response.request().method() === 'POST');
     await page.locator('select[name="ddl_provider"]').selectOption(shared.id);
     h.assert((await refreshed).ok(), 'shared favorite list refresh failed');
     await page.waitForLoadState('networkidle');
-    const rowInput = page.locator(`input[name^="fldFavoriteId"][value="${shared.favorite}"]`);
-    const row = (await rowInput.getAttribute('name')).replace('fldFavoriteId', '');
-    h.assert(await page.locator('input[name="countFavorites"]').inputValue() === '2',
+    h.assert(await page.locator('input[name="favoriteIds"]').count() === 2,
       'the form did not render both shared favorites');
-    h.assert((await page.locator(`label[for="selected${row}"]`).innerText()).includes(shared.name),
+    const choice = page.locator(`input[name="favoriteIds"][value="${shared.favorite}"]`);
+    h.assert((await page.locator(`label[for="${await choice.getAttribute('id')}"]`).innerText()).includes(shared.name),
       'stored favorite text was not rendered faithfully');
-    await page.locator(`input[name="selected${row}"]`).check();
-    const copied = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/rx/copyFavorite2')
+    await choice.check();
+    const copied = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/rx/copySelectedFavorites')
       && response.request().method() === 'POST');
     await page.locator('input[name="b_copy"]').click();
-    h.assert((await copied).ok(), 'copying a shared favorite failed');
+    h.assert((await copied).status() === 302, 'copying a shared favorite failed');
     await page.waitForLoadState('networkidle');
     h.assert((await page.locator('[role="status"]').innerText()).includes('1'),
       'copy did not acknowledge the selected favorite count');
@@ -289,20 +288,21 @@ async function workflow(session) {
     const token = await page.locator('input[name="CSRF-TOKEN"]').first().inputValue();
     h.assert(token, 'copy form has no CSRF token');
     const base = String(config.baseUrl).replace(/\/$/, '');
-    const post = form => session.context.request.post(`${base}/rx/copyFavorite2`, {
+    const get = (operation, fields) => session.context.request.get(
+      `${base}/rx/${operation}?${new URLSearchParams({demographicNo: patient, ...fields})}`, {maxRedirects: 0});
+    const post = (operation, fields) => session.context.request.post(`${base}/rx/${operation}`, {
       headers: {'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest'},
-      form: {demographicNo: patient, ...form}, maxRedirects: 0,
+      form: {demographicNo: patient, ...fields}, maxRedirects: 0,
     });
-    const copyForm = {dispatch: 'copy', ddl_provider: shared.id, countFavorites: '1', selected0: '1',
-      fldFavoriteId0: shared.favorite};
+    const copyForm = {ddl_provider: shared.id, favoriteIds: shared.favorite};
     const probes = [
-      ['GET copy', () => session.context.request.get(`${base}/rx/copyFavorite2?${new URLSearchParams({demographicNo: patient, ...copyForm})}`, {maxRedirects: 0}), 405],
-      ['GET sharing update', () => session.context.request.get(`${base}/rx/copyFavorite2?dispatch=update&rb_share=1&demographicNo=${patient}`, {maxRedirects: 0}), 405],
-      ['private source list', () => session.context.request.get(`${base}/rx/copyFavorite?demographicNo=${patient}&ddl_provider=${privateSource.id}`, {maxRedirects: 0}), 403],
-      ['private source copy', () => post({...copyForm, ddl_provider: privateSource.id, fldFavoriteId0: privateSource.favorite}), 403],
-      ['foreign sharing target', () => post({dispatch: 'update', rb_share: '1', userProviderNo: privateSource.id}), 403],
-      ['foreign copy destination', () => post({...copyForm, providerNo: privateSource.id}), 403],
-      ['mixed source batch', () => post({...copyForm, countFavorites: '2', selected1: '1', fldFavoriteId1: privateSource.favorite}), 403],
+      ['GET copy', () => get('copySelectedFavorites', copyForm), 405],
+      ['GET sharing update', () => get('saveFavoriteSharing', {rb_share: '1'}), 405],
+      ['private source list', () => get('copyFavorite', {ddl_provider: privateSource.id}), 403],
+      ['private source copy', () => post('copySelectedFavorites', {ddl_provider: privateSource.id, favoriteIds: privateSource.favorite}), 403],
+      ['foreign sharing target', () => post('saveFavoriteSharing', {rb_share: '1', userProviderNo: privateSource.id}), 403],
+      ['foreign copy destination', () => post('copySelectedFavorites', {...copyForm, providerNo: privateSource.id}), 403],
+      ['mixed source batch', () => post('copySelectedFavorites', {...copyForm, favoriteIds: `${shared.favorite},${privateSource.favorite}`}), 403],
     ];
     for (const [label, probe, status] of probes) {
       const response = await probe();
@@ -360,13 +360,11 @@ async function workflow(session) {
       form[`draftRevision_${key}`] = await pad.locator(`#draftRevision_${key}`).inputValue();
       form[`calculationAck_${key}`] = await pad.locator(`#calculationAck_${key}`).inputValue();
     }
-    for (const route of ['writeScript', 'WriteScript']) {
-      const response = await session.context.request.post(`${String(config.baseUrl).replace(/\/$/, '')}/rx/${route}`, {
-        headers: {'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest'}, form, maxRedirects: 0,
-      });
-      h.assert(response.status() === 409 && (await response.text()).includes('NOT saved'),
-        `rx/${route} did not explicitly refuse a stale legacy submission`);
-    }
+    const response = await session.context.request.post(`${String(config.baseUrl).replace(/\/$/, '')}/rx/writeScript`, {
+      headers: {'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest'}, form, maxRedirects: 0,
+    });
+    h.assert(response.status() === 405,
+      'rx/writeScript did not reject a stale legacy POST with HTTP 405');
     h.assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}`) === '0',
       'A retired editor submission persisted a medication');
     await h.gotoApp(pad, config.baseUrl, `/rx/writeScript?demographicNo=${patient}`);
@@ -378,16 +376,16 @@ async function workflow(session) {
     await pad.close();
   });
 
-  await session.step('an old stash bookmark opens the main page and removal keeps its card identity', async () => {
+  await session.step('an old bookmark opens the main page and removal keeps its card identity', async () => {
     const pad = await openRx(session, patient);
     const first = await stageCustomDrugSettled(pad, `${marker}-earlier`);
     const target = await stageCustomDrugSettled(pad, `${marker}-target`);
     const last = await stageCustomDrugSettled(pad, `${marker}-last`);
     const page = await session.context.newPage();
-    await h.gotoApp(page, config.baseUrl, `/rx/stash?parameterValue=setStashIndex&randomId=${target}&demographicNo=${patient}`);
+    await h.gotoApp(page, config.baseUrl, `/rx/writeScript?demographicNo=${patient}`);
     await page.locator(`#drugName_${target}`).waitFor({state: 'attached'});
     h.assert(await page.locator(`#drugName_${target}`).inputValue() === `${marker}-target`,
-      'The former stash link lost the selected card');
+      'The old bookmark lost a staged card');
     await pad.locator(`#set_${first} a[onclick^="removePrescribingDrug"]`).click();
     await pad.locator(`#set_${first}`).waitFor({state: 'detached'});
     await page.locator(`#set_${target} a[onclick^="removePrescribingDrug"]`).click();
@@ -423,7 +421,7 @@ async function workflow(session) {
       let receivedStash;
       const stashReceived = new Promise(resolve => { receivedStash = resolve; });
       let favoriteRequests = 0;
-      const isFavorite = request => /\/rx\/useFavorite$/.test(new URL(request.url()).pathname)
+      const isFavorite = request => /\/rx\/stageFavorite$/.test(new URL(request.url()).pathname)
         && new URLSearchParams(request.postData() || '').get('favoriteId') === favoriteId;
       page.on('request', request => { if (isFavorite(request)) favoriteRequests += 1; });
       // Staging a card re-runs the page's drug-interaction check (debounced 100 ms) on its own fetch.
@@ -442,14 +440,10 @@ async function workflow(session) {
       page.on('request', interactionStarted);
       page.on('requestfinished', interactionSettled);
       page.on('requestfailed', interactionSettled);
-      const routePattern = '**/rx/WriteScript*';
+      const routePattern = '**/rx/writeScriptShowStash*';
       await page.route(routePattern, async route => {
-        const request = route.request();
-        const params = new URLSearchParams(request.postData() || new URL(request.url()).search);
-        if (params.get('parameterValue') === 'iterateStash') {
-          receivedStash();
-          await stashGate;
-        }
+        receivedStash();
+        await stashGate;
         await route.continue();
       });
       try {
@@ -495,11 +489,11 @@ async function workflow(session) {
     });
   }
 
-  await session.step('chooseDrug, legacy reprint, hideCpp and reorderDrug refuse GET', async () => {
+  await session.step('chooseDrug, reprintPrescription, hideCpp and reorderDrug refuse GET', async () => {
     const base = String(config.baseUrl).replace(/\/$/, '');
     const probes = [
       `/rx/chooseDrug?demographicNo=${patient}&BN=&drugId=`,
-      `/rx/rePrescribe2?demographicNo=${patient}&drugList=1`,
+      `/rx/reprintPrescription?demographicNo=${patient}&scriptNo=1`,
       '/rx/hideCpp?prescriptId=1&value=true',
       '/rx/reorderDrug?prescriptId=1&position=1',
     ];
@@ -511,7 +505,7 @@ async function workflow(session) {
     h.assert(failures.length === 0, `mutator GET probe(s) not refused:\n    - ${failures.join('\n    - ')}`);
   });
 
-  await session.step('useFavorite stages only the caller\'s own favourite', async () => {
+  await session.step('stageFavorite stages only the caller\'s own favourite', async () => {
     const own = insertFavorite(sql, provider, `${marker}-own`);
     const foreign = insertFavorite(sql, FOREIGN_PROVIDER, `${marker}-foreign`);
     const rx = await openRx(session, patient);

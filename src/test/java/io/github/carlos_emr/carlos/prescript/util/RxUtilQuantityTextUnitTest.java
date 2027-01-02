@@ -353,12 +353,7 @@ class RxUtilQuantityTextUnitTest {
 
     @Test
     void shouldKeepOnlyPatientDirections_whenTheRecordedRepeatsAloneProveTheFooter() {
-        var row = new io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug();
         String text = "Take with food\nKeep refrigerated\nRepeats:2 No Subs\nLU Code: 123";
-        row.setSpecial(text);
-        row.setRepeat("2");
-        row.usePrescriptionDirections(null, "Keep refrigerated", null, false, null);
-        assertThat(row.getHow()).isEqualTo("Take with food");
         assertThat(PrescriptionDispensingFooter.beforeFooter(text, null, null, "Keep refrigerated", 3)).isEqualTo(text);
         assertThat(PrescriptionDispensingFooter.directionsForIssue("Take once\nQty:2 trial packs", "2", "trial packs", null))
                 .isEqualTo("Take once");

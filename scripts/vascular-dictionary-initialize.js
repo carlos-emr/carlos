@@ -3,7 +3,7 @@
 // One-time environment initializer for the Vascular Tracker browser checks
 // (clinical-forms-save-reopen-vascular-tracker, -save and -script).
 //
-// The first time anyone opens Vascular Tracker, FrmSetupForm2Action creates the form's
+// The first time anyone opens Vascular Tracker, FrmSetupFormController creates the form's
 // clinic-wide measurementType (and validations) rows from form/VTForm.xml. Those checks refuse
 // to start until the rows exist (requireVascularDictionaryReady), so that this one-off creation
 // never lands inside a suite run's residue window and is never deleted by a check's cleanup.

@@ -13,8 +13,8 @@ const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const inboxScript = read('src/main/webapp/share/javascript/oscarMDSIndex.js');
-const queuePage = read('src/main/webapp/WEB-INF/jsp/oscarMDS/documentsInQueues.jsp');
-const DISPLAY = /^\/carlos\/documentManager\/ManageDocument\?method=display&doc_no=42&rand=[0-9.e-]+#view=fitV&page=1$/;
+const queueScript = read('src/main/webapp/js/mds/documentsInQueues.js');
+const DISPLAY = /^\/carlos\/documentManager\/ManageDocumentDisplay\?doc_no=42&rand=[0-9.e-]+#view=fitV&page=1$/;
 
 /** One named function from a page, delimited by brace matching. */
 function functionSource(source, name) {
@@ -92,7 +92,7 @@ test('shouldEncodeTheDocumentNumber_forTheInboxPdfPreview', () => {
 
 test('shouldFrameTheDisplayRoute_forTheQueuePdfPreview', () => {
   const p = page();
-  vm.runInContext(functionSource(queuePage, 'showPDF'), p.context, {filename: 'documentsInQueues.jsp'});
+  vm.runInContext(functionSource(queueScript, 'byId') + '\n' + functionSource(queueScript, 'showPDF'), p.context, {filename: 'documentsInQueues.js'});
   p.context.showPDF('42', '/carlos');
   const frame = assertFramedPreview(p);
   // The queue page sizes its preview from the window, as its <object> did.
@@ -112,15 +112,9 @@ test('shouldLeaveTheContainerAlone_whenThePreviewIsNotOnThePage', () => {
 // application renders nothing. Comments may name the elements; markup with attributes and
 // elements built in script may not.
 //
-// Three billing pages still carry Internet Explorer's ActiveX print control in the else branch
-// of `if (window.print)`, which no supported browser takes. They are listed here, not fixed with
-// this preview, and the list must shrink when they go.
+// The IE ActiveX print control fallback previously kept in billing pages has been removed.
 const IE_PRINT_FALLBACK = '<OBJECT ID="WebBrowser1" WIDTH=0 HEIGHT=0 CLASSID="CLSID:8856F961-340A-11D0-A96B-00C04FD705A2">';
-const UNREACHABLE = new Set([
-  'src/main/webapp/WEB-INF/jsp/billing/CA/BC/adjustBill.jsp',
-  'src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingCorrection.jsp',
-  'src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingOB2.jsp',
-]);
+const UNREACHABLE = new Set();
 
 test('shouldUseNoElementThePolicyRefuses_inTheWebApplication', () => {
   const offenders = [];

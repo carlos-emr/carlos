@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao;
-import io.github.carlos_emr.carlos.commn.dao.CtlRelationshipsDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicContactDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalContactDao;
@@ -25,8 +24,7 @@ import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.web.Contact2Action;
-import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.commn.service.ContactDirectoryService;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Path;
@@ -43,7 +41,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Renders the Health Care Team pages of the Master Record for a FAKE patient who has a family member
- * and an outside professional, and the search popup its panel opens.
+ * and an outside professional.
  *
  * @since 2026-12-24
  */
@@ -52,7 +50,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 class HealthCareTeamPagesJspIntegrationTest {
     private static final String MANAGE = "/WEB-INF/jsp/demographic/manageHealthCareTeam.jsp";
     private static final String DISPLAY = "/WEB-INF/jsp/demographic/displayHealthCareTeam.jsp";
-    private static final String SEARCH = "/WEB-INF/jsp/demographic/procontactSearch.jsp";
     private static final int PATIENT = 1001;
 
     @TempDir
@@ -92,21 +89,22 @@ class HealthCareTeamPagesJspIntegrationTest {
         DemographicDao demographics = mock(DemographicDao.class);
         when(demographics.getClientByDemographicNo(anyInt())).thenReturn(patient);
 
+        var directoryService = new ContactDirectoryService(contacts, professionals, links, demographics,
+                mock(ProviderDao.class), specialists, mock(ContactSpecialtyDao.class));
+        var assembler = new io.github.carlos_emr.carlos.demographic.pageUtil.ManageHealthCareTeamViewModelAssembler(
+                directoryService, demographics, mock(ProviderDao.class), mock(ContactSpecialtyDao.class));
+        var displayAssembler = new io.github.carlos_emr.carlos.demographic.pageUtil.HealthCareTeamDisplayViewModelAssembler(
+                directoryService, demographics);
         server = JspRenderServer.builder(directory)
-                .isolateClass(Contact2Action.class)
-                .jsp(MANAGE, DISPLAY, SEARCH)
+                .jsp(MANAGE, DISPLAY)
                 .grantRole("doctor", "x")
-                .bean(ContactDao.class, contacts)
-                .bean(ProfessionalContactDao.class, professionals)
-                .bean(DemographicContactDao.class, links)
-                .bean(DemographicDao.class, demographics)
-                .bean(DemographicManager.class, mock(DemographicManager.class))
-                .bean(ProviderDao.class, mock(ProviderDao.class))
-                .bean(ProfessionalSpecialistDao.class, specialists)
-                .bean(ContactSpecialtyDao.class, mock(ContactSpecialtyDao.class))
-                .bean(CtlRelationshipsDao.class, mock(CtlRelationshipsDao.class))
                 .start();
+        teamEditor = assembler.assemble(String.valueOf(PATIENT));
+        teamDisplay = displayAssembler.assemble(String.valueOf(PATIENT));
     }
+
+    private static io.github.carlos_emr.carlos.demographic.pageUtil.ManageHealthCareTeamViewModel teamEditor;
+    private static io.github.carlos_emr.carlos.demographic.pageUtil.HealthCareTeamDisplayViewModel teamDisplay;
 
     @AfterAll
     static void stopServer() throws Exception {
@@ -125,44 +123,16 @@ class HealthCareTeamPagesJspIntegrationTest {
         assertThat(team).doesNotContain("FAKE-Family").doesNotContain("Mother");
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"Search", "Next Page", "Page suivante", "Derni\u00e8re page"})
-    void shouldSearchTheSpecialistDirectoryToo_whateverTheButtonIsCalled(String button) throws Exception {
-        // The popup's own buttons send their label, which is translated.
-        Document popup = open(server.request(SEARCH).parameter("list", "all").parameter("submit", button)
-                .parameter("keyword", "FAKE").header("Accept-Language", "fr-CA"));
-
-        assertThat(popup.body().text()).contains("FAKE-Professional", "FAKE-Specialist");
-    }
-
-    @Test
-    void shouldKeepSearchingTheDirectory_whenThePopupSearchesOrTurnsThePage() throws Exception {
-        Document panel = open(server.request(SEARCH).parameter("list", "all").parameter("submit", "Search")
-                .parameter("keyword", "FAKE"));
-        assertThat(panel.select("form[name=titlesearch] input[name=list]").eachAttr("value")).containsExactly("all");
-        assertThat(pageLinks(panel)).hasSize(2).allMatch(link -> link.contains("&list=all"));
-
-        // The Contacts editor asks for external professional contacts only.
-        Document editor = open(server.request(SEARCH).parameter("submit", "Search").parameter("keyword", "FAKE"));
-        assertThat(editor.body().text()).contains("FAKE-Professional").doesNotContain("FAKE-Specialist");
-        assertThat(editor.select("input[name=list]")).isEmpty();
-        assertThat(pageLinks(editor)).hasSize(2).noneMatch(link -> link.contains("list="));
-    }
-
     private static Document open(JspRenderServer.Request request) throws Exception {
         return request.render(call -> {
+            call.setAttribute("teamEditor", teamEditor);
+            call.setAttribute("teamDisplay", teamDisplay);
             call.getSession().setAttribute("user", "999998");
             call.getSession().setAttribute("userrole", "doctor");
             LoggedInInfo login = new LoggedInInfo();
             login.setLoggedInProvider(new Provider("999998"));
             LoggedInInfo.setLoggedInInfoIntoSession(call.getSession(), login);
         }).assertOk().document();
-    }
-
-    /** The addresses the previous and next page buttons post to. */
-    private static List<String> pageLinks(Document popup) {
-        return popup.select("script").stream().flatMap(script -> script.data().lines())
-                .filter(line -> line.contains("document.nextform.action")).toList();
     }
 
     private static DemographicContact link(int id, int contactId, String category, String role) {

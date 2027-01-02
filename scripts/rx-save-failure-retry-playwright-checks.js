@@ -23,7 +23,7 @@ function triggerIntent(name,patient,oldIds,marker) {
   return {message,body,sql:`DELIMITER //\nCREATE TRIGGER ${name} BEFORE INSERT ON drugs FOR EACH ROW\n${body}//\nDELIMITER ;`};
 }
 function consumeRxRefusal(s,mark,status) {
-  consumeExpectedFailure(s.recorder,mark,{status,path:/\/rx\/WriteScript$/});
+  consumeExpectedFailure(s.recorder,mark,{status,path:/\/rx\/writeScriptSaveAllDrugs$/});
   // CSRFGuard wraps the native XHR, so Chromium may attribute the one expected
   // resource error to that wrapper. The exact owned response above is mandatory.
   const source=new URL(h.appUrl(s.config.baseUrl,'/csrfguard'));
@@ -51,7 +51,7 @@ async function workflow(s) {
   for(const [index,card] of cards.entries()) {
     card.instructions=`${index+1} tab PO OD x ${index+10} days`;
     await rx.locator(`#instructions_${card.key}`).fill(card.instructions);
-    const [parsed]=await Promise.all([rx.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/rx/UpdateScript')),rx.locator(`label[for="jsonDxSearch_${card.key}"]`).click()]);
+    const [parsed]=await Promise.all([rx.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/rx/writeScriptParseInstructions')),rx.locator(`label[for="jsonDxSearch_${card.key}"]`).click()]);
     h.assert(parsed.status()===200,'The native direction parser refused the owned medication');await parsed.finished();
     card.quantity=await rx.locator(`#quantity_${card.key}`).inputValue();
     card.repeats=await rx.locator(`#repeats_${card.key}`).inputValue();
@@ -66,7 +66,7 @@ async function workflow(s) {
     `SELECT * FROM casemgmt_note_link WHERE note_id IN (SELECT note_id FROM casemgmt_note WHERE demographic_no=${patient}) ORDER BY id`,
     `SELECT * FROM casemgmt_note_ext WHERE note_id IN (SELECT note_id FROM casemgmt_note WHERE demographic_no=${patient}) ORDER BY id`];
   const snapshot=()=>queries.map(query=>JSON.stringify(sql.rows(query))),before=snapshot();
-  const saveMatch=r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/rx/WriteScript')&&new URL(r.url()).searchParams.get('parameterValue')==='updateSaveAllDrugs';
+  const saveMatch=r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/rx/writeScriptSaveAllDrugs');
   const button=rx.locator(print?'#saveButton':'#saveOnlyButton');
   let lostMessages,refusedMessage;
   async function saveExpected(status,error) {
@@ -120,9 +120,9 @@ async function workflow(s) {
   } else {
     await s.step('a committed save with a lost response stays distinct from server rollback',async()=>{
       let intercepted=false;const mark=failureMark(s.recorder);let committed;
-      const pattern='**/rx/WriteScript?**';
+      const pattern='**/rx/writeScriptSaveAllDrugs?**';
       const handler=async route=>{
-        const request=route.request();if(request.method()!=='POST'||new URL(request.url()).searchParams.get('parameterValue')!=='updateSaveAllDrugs'||intercepted){await route.continue();return;}
+        const request=route.request();if(request.method()!=='POST'||intercepted){await route.continue();return;}
         intercepted=true;const response=await route.fetch();h.assert(response.status()===200,'Lost-response control did not commit successfully');committed=await response.json();await response.dispose();await route.abort('failed');
       };
       await s.context.route(pattern,handler);
@@ -134,7 +134,7 @@ async function workflow(s) {
       h.assert(intercepted&&/^[1-9]\d*$/.test(String(committed?.scriptId)),'Lost-response control never observed a successful server result');
       h.assert(dialogs.length===1&&dialogs[0].type==='alert','Lost response was reported as success');lostMessages=[dialogs[0].text];
       const failures=s.recorder.requestFailures.slice(mark.failures);
-      h.assert(failures.length===1&&new URL(failures[0].url).pathname.endsWith('/rx/WriteScript')&&/ERR_FAILED/.test(failures[0].errorText),'Lost response caused an unrelated transport failure');
+      h.assert(failures.length===1&&new URL(failures[0].url).pathname.endsWith('/rx/writeScriptSaveAllDrugs')&&/ERR_FAILED/.test(failures[0].errorText),'Lost response caused an unrelated transport failure');
       const urls=new Set(failures.map(row=>row.url));urls.add(h.appUrl(s.config.baseUrl,'/csrfguard'));s.recorder.requestFailures.splice(mark.failures,1);
       for(let index=s.recorder.consoleIssues.length-1;index>=mark.console;index--){const item=s.recorder.consoleIssues[index];if(urls.has(item.location?.url)&&/^Failed to load resource:.*ERR_FAILED/.test(item.text))s.recorder.consoleIssues.splice(index,1);}
       h.assert(await rx.locator('#carlosModal:visible').count()===0,'Lost response opened a false success preview');

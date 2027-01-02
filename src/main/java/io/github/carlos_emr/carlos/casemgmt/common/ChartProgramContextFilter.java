@@ -45,7 +45,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Refuses forged or patient-mismatched chart contexts before a chart or prescribing action runs.
+ * Refuses forged or patient-mismatched chart contexts before a chart or prescribing page runs.
  * Requests without a window context preserve the legacy standalone entry points.
  *
  * <p>Skips parameter inspection whenever no authenticated HTTP session exists, and never invokes

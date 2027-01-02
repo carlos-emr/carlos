@@ -34,13 +34,13 @@ import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
-import io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.carlos.util.DateUtils;
 
 import java.io.InputStream;
@@ -78,7 +78,7 @@ public class BillingONManager {
         Properties p = new Properties();
         InputStream is = null;
         try {
-            is = BillingInvoice2Action.class.getResourceAsStream(BILLING_INVOICE_EMAIL_PROPERTIES_FILE);
+            is = BillingONManager.class.getResourceAsStream(BILLING_INVOICE_EMAIL_PROPERTIES_FILE);
             p.load(is);
         } catch (java.io.IOException e) {
             MiscUtils.getLogger().error("Error reading properties file : " + BILLING_INVOICE_EMAIL_PROPERTIES_FILE, e);
@@ -144,7 +144,7 @@ public class BillingONManager {
         //         InputStream is = null;
         //         String emailTemplate = null;
         //         try {
-        //             is = BillingInvoice2Action.class.getResourceAsStream(BILLING_INVOICE_EMAIL_TEMPLATE_FILE);
+        //             is = BillingONManager.class.getResourceAsStream(BILLING_INVOICE_EMAIL_TEMPLATE_FILE);
         //             emailTemplate = IOUtils.toString(is);
         //         } 
         //         catch (java.io.IOException e) {
@@ -177,11 +177,25 @@ public class BillingONManager {
         // }  
     }
 
+    /**
+     * Appends a localized "printed" comment to the given billing invoice header in a transaction.
+     *
+     * @param invoiceNo Integer the Ontario billing invoice number
+     * @param locale Locale the locale used for message and timestamp formatting
+     */
+    @Transactional
     public void addPrintedBillingComment(Integer invoiceNo, Locale locale) {
         String printedMsg = LocaleUtils.getMessage(locale, "billing.billing3rdInv.msgPrinted");
         addBillingComment(printedMsg, invoiceNo, locale);
     }
 
+    /**
+     * Appends a localized "emailed" comment to the given billing invoice header in a transaction.
+     *
+     * @param invoiceNo Integer the Ontario billing invoice number
+     * @param locale Locale the locale used for message and timestamp formatting
+     */
+    @Transactional
     public void addEmailedBillingComment(Integer invoiceNo, Locale locale) {
         String emailedMsg = LocaleUtils.getMessage(locale, "billing.billing3rdInv.msgEmailed");
         addBillingComment(emailedMsg, invoiceNo, locale);

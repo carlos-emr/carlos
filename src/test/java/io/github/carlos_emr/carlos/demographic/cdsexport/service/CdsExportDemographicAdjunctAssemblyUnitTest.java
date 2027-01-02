@@ -144,7 +144,7 @@ class CdsExportDemographicAdjunctAssemblyUnitTest {
         // the imported-chart path ever closed, so the job failed its closure. It now receives the
         // native property disposition: a populated value with no Demographics element is carried
         // in the native demographic NewCategory record, and an empty row (what
-        // DemographicUpdate2Action writes for a blank field) is accounted for. Neither holds.
+        // DemographicUpdateController writes for a blank field) is accounted for. Neither holds.
         current.add(property(2, "anotherKey", "Do not discard"));
         change("cust1", "Care team reference");
         var result = reconcile();

@@ -166,9 +166,15 @@ class CaseManagementPrintMessengerNotesUnitTest extends CarlosUnitTestBase {
         when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
     }
 
+    private CaseManagementPrint.Collaborators printCollaborators() {
+        return new CaseManagementPrint.Collaborators(
+                notes, null, null, security, null, null, java.util.Map.of(),
+                () -> null, () -> null, () -> null);
+    }
+
     /** As the Messenger composer asks for it: locked, archived and hidden entries left out. */
-    private static CaseManagementPrint messengerPrint() {
-        CaseManagementPrint print = new CaseManagementPrint();
+    private CaseManagementPrint messengerPrint() {
+        CaseManagementPrint print = new CaseManagementPrint(printCollaborators());
         print.leaveOutLockedNotes();
         print.leaveOutArchivedAndHiddenNotes();
         return print;
@@ -258,14 +264,14 @@ class CaseManagementPrintMessengerNotesUnitTest extends CarlosUnitTestBase {
     @DisplayName("should not repeat an older revision of a shown CPP entry in the body of the chart's own Print All")
     void shouldNotRepeatAnOlderRevisionOfAShownCppEntry_inThePrintAllBody() throws Exception {
         // The shown entry is printed in its CPP section; its older revision (same UUID) must not repeat it.
-        assertThat(printedNotes(new CaseManagementPrint(), chartRequest()))
+        assertThat(printedNotes(new CaseManagementPrint(printCollaborators()), chartRequest()))
                 .doesNotContain(cppShown, cppShownOlderRevision);
     }
 
     @Test
     @DisplayName("should keep printing archived notes and hidden CPP entries in the chart's own Print All")
     void shouldKeepArchivedNotesAndHiddenCppEntries_inTheChartsOwnPrintAll() throws Exception {
-        assertThat(printedNotes(new CaseManagementPrint(), chartRequest()))
+        assertThat(printedNotes(new CaseManagementPrint(printCollaborators()), chartRequest()))
                 .containsExactlyInAnyOrder(current, locked, archived, cppArchived, cppHidden, cppLocked,
                         cppHiddenOlderRevision);
     }

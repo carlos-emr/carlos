@@ -140,6 +140,7 @@ test('duplicate and malformed monitor evidence fail before deletion',{ skip: !Da
 }));
 test('native slot parser handles hour rollover and refuses ambiguous/foreign inputs',()=>{
  assert.deepEqual(nativeSlot(LINK,BASE),{provider:'888888',date:'2026-10-21',start:'08:55',end:'09:09',pageId:PAGE});
+ assert.deepEqual(nativeSlot('/carlos/appointment/addappointment?provider_no=888888&bFirstDisp=true&year=2026&month=10&day=21&start_time=08%3A55&end_time=08%3A69&duration=15',BASE),{provider:'888888',date:'2026-10-21',start:'08:55',end:'09:09',pageId:PAGE});
  for(const edit of [x=>x.replace('provider_no=888888','provider_no=0'),x=>x.replace('year=2026','year=2026&year=2027'),x=>x.replace('/carlos/appointment','https://foreign.invalid/carlos/appointment')])assert.throws(()=>nativeSlot(edit(LINK),BASE));
 });
 test('a slot with no template duration takes its length from the same URL end time',()=>{
@@ -161,10 +162,11 @@ function schedule(f,actor){
    throw Error('Unexpected native schedule locator '+selector);
   }};
 }
-const jsp=fs.readFileSync(path.join(__dirname,'../src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp'),'utf8');
-const expression=jsp.match(/if \((!bMultisites \|\| \(selectedSite == null && CurrentSiteMap\.get\(sitename\) != null\) \|\| sitename\.equals\(selectedSite\))\)/)?.[1];
+const dayAssembler=fs.readFileSync(path.join(__dirname,'../src/main/java/io/github/carlos_emr/carlos/provider/web/ScheduleDayViewModelAssembler.java'),'utf8');
+const expression=dayAssembler.match(/boolean isSiteShown = (!bMultisites\s*\|\|\s*\(selectedSite == null && currentSiteMap\.get\(sitename\) != null\)\s*\|\|\s*sitename\.equals\(selectedSite\));/)?.[1];
 assert(expression,'The real multisite visibility predicate must be found');
-const nativeVisible=new Function('bMultisites','selectedSite','CurrentSiteMap','sitename',`return ${expression.replace('sitename.equals(selectedSite)','(sitename === selectedSite)')};`);
+assert(dayAssembler.includes('String sitename = currentAppt.getLocation() == null ? "" : currentAppt.getLocation().trim();'),'The real multisite predicate must trim the appointment location');
+const nativeVisible=new Function('bMultisites','selectedSite','currentSiteMap','sitename',`return ${expression.replace('sitename.equals(selectedSite)','(sitename === selectedSite)')};`);
 async function replayNativeWorkflow(f,{monitorDeleteFails=false}={}){
  const caller=process.env.BOUNDARY_APPOINTMENT_CALLER_FILE||path.join(__dirname,'boundary-appointment-text-playwright-checks.js');
  const module={exports:{}},stop=Error('native edit link reached');const calls=[];f.s.schedule=schedule(f,'999998');

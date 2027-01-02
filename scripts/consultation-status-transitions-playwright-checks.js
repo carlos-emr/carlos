@@ -38,7 +38,7 @@
  * closing the window over an unsaved status changes nothing; the control referral (another referral of the same
  * patient) is unchanged throughout.
  * Booking Confirmed (status 5) is offered only on an Ocean eReferral: a referral carrying the ereferral_ref extension
- * the Ocean integration writes (EctViewRequest2Action). Such a referral is managed in Ocean, so the form renders it
+ * the Ocean integration writes (ConsultationController). Such a referral is managed in Ocean, so the form renders it
  * without any save control. With a synthetic eReferral fixture (the three ereferral_* extension rows) the check asserts
  * that Booking Confirmed is offered there, with its stored status checked, and that the form offers no Update or Submit
  * control and changes nothing when closed; the status itself is set by Ocean and cannot be driven from CARLOS (a NOTE

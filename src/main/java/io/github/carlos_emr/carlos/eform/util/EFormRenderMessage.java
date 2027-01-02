@@ -41,6 +41,13 @@ public enum EFormRenderMessage {
     /** Download failed. */
     DOWNLOAD_FAILURE("eform.download.failure",
             "This eForm (and attachments, if applicable) could not be downloaded."),
+    /** The user took longer over the list of omissions than the consent is good for. */
+    EDOC_APPROVAL_EXPIRED("eform.edoc.approvalExpired",
+            "The incomplete-render approval is no longer valid. Add the eForm to documents again to review the listed "
+                    + "issues and approve them."),
+    DOWNLOAD_APPROVAL_EXPIRED("eform.download.approvalExpired",
+            "The incomplete-render approval is no longer valid. Download the eForm again to review the listed issues and "
+                    + "approve them."),
     /** The eForm was saved, but its PDF preview failed. */
     PREVIEW_NOT_GENERATED("eform.save.previewWarning",
             "This eForm was saved, but its PDF preview could not be generated."),

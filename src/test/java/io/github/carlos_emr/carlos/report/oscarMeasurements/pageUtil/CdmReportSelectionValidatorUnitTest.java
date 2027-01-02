@@ -23,27 +23,18 @@
 
 package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
-import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -55,33 +46,22 @@ import static org.mockito.Mockito.when;
 @Tag("report")
 @Tag("security")
 @DisplayName("CdmReportSelectionValidator")
-class CdmReportSelectionValidatorUnitTest extends CarlosUnitTestBase {
+class CdmReportSelectionValidatorUnitTest {
 
     private RptMeasurementTypesBeanHandler definitions;
 
     @BeforeEach
     void buildDefinitions() {
-        MeasurementGroupDao groupDao = createAndRegisterMock(MeasurementGroupDao.class);
-        MeasurementTypeDao typeDao = createAndRegisterMock(MeasurementTypeDao.class);
-        MeasurementDao measurementDao = createAndRegisterMock(MeasurementDao.class);
-
-        MeasurementGroup aacpRow = new MeasurementGroup();
-        aacpRow.setName("FAKE-CDM");
-        aacpRow.setTypeDisplayName("Asthma Action Plan");
-        MeasurementGroup bpRow = new MeasurementGroup();
-        bpRow.setName("FAKE-CDM");
-        bpRow.setTypeDisplayName("Blood Pressure");
-        when(groupDao.findByName("FAKE-CDM")).thenReturn(new ArrayList<>(List.of(aacpRow, bpRow)));
-        // Build the stubbed types before stubbing the DAO: nesting mock setup inside when() is
-        // reported by Mockito as unfinished stubbing.
         MeasurementType aacp = type("AACP", "Asthma Action Plan", "Provided/Revised/Reviewed");
         MeasurementType bp = type("BP", "Blood Pressure", "Sitting");
-        when(typeDao.findByTypeDisplayName("Asthma Action Plan")).thenReturn(List.of(aacp));
-        when(typeDao.findByTypeDisplayName("Blood Pressure")).thenReturn(List.of(bp));
-        when(measurementDao.findDistinctMeasuringInstructionsByTypes(anyCollection()))
-                .thenReturn(Map.of("AACP", List.of("Yes/No")));
+        definitions = new RptMeasurementTypesBeanHandler(List.of(row(aacp), row(bp)), List.of(
+                new RptMeasuringInstructionBeanHandler(List.of(aacp), Map.of("AACP", List.of("Yes/No"))),
+                new RptMeasuringInstructionBeanHandler(List.of(bp), Map.of())));
+    }
 
-        definitions = new RptMeasurementTypesBeanHandler("FAKE-CDM");
+    private static RptMeasurementTypesBean row(MeasurementType type) {
+        return new RptMeasurementTypesBean(type.getId(), type.getType(), type.getTypeDisplayName(),
+                type.getTypeDescription(), type.getMeasuringInstruction(), type.getValidation());
     }
 
     @Test
@@ -146,9 +126,6 @@ class CdmReportSelectionValidatorUnitTest extends CarlosUnitTestBase {
         assertThat(validator.instructionCount(2)).isZero();
         assertThat(validator.instructionCount(-1)).isZero();
         assertThat(new CdmReportSelectionValidator(null).instructionCount(0)).isZero();
-        assertThat(CdmReportSelectionValidator.length((String[]) null)).isZero();
-        assertThat(CdmReportSelectionValidator.length((int[]) null)).isZero();
-        assertThat(CdmReportSelectionValidator.length(new int[] {1, 2, 3})).isEqualTo(3);
     }
 
     @Test
@@ -159,30 +136,26 @@ class CdmReportSelectionValidatorUnitTest extends CarlosUnitTestBase {
         assertThat(validator.acceptedMeasuringInstruction(0, null)).isNull();
     }
 
+    /** The session may hold the rows of a form that was opened later in another window. */
     @Test
-    @DisplayName("should accept nothing when the session holds no definitions")
-    void shouldRejectEverything_whenSessionHasNoDefinitions() {
-        HttpServletRequest request = mock(HttpServletRequest.class);
-        HttpSession session = mock(HttpSession.class);
-        when(request.getSession(false)).thenReturn(session);
-        when(session.getAttribute("measurementTypes")).thenReturn("not a handler");
+    @DisplayName("should accept nothing without the rows of this form")
+    void shouldRejectEverything_whenTheFormWasNotFound() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.getSession().setAttribute("measurementTypes", definitions);
 
-        CdmReportSelectionValidator validator = CdmReportSelectionValidator.fromSession(request);
+        CdmReportSelectionValidator validator = CdmReportSelectionValidator.of(request);
 
         assertThat(validator.isMeasurementType(0, "AACP")).isFalse();
         assertThat(validator.isMeasuringInstruction(0, "Yes/No")).isFalse();
-        assertThat(CdmReportSelectionValidator.fromSession(null).isMeasurementType(0, "AACP")).isFalse();
     }
 
     @Test
-    @DisplayName("should read the definitions the CDM setup page stored in the session")
-    void shouldUseSessionDefinitions_whenPresent() {
-        HttpServletRequest request = mock(HttpServletRequest.class);
-        HttpSession session = mock(HttpSession.class);
-        when(request.getSession(false)).thenReturn(session);
-        when(session.getAttribute("measurementTypes")).thenReturn(definitions);
+    @DisplayName("should read the rows of the form that was found for the request")
+    void shouldUseTheRowsOfTheForm_whenItWasFound() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setAttribute("measurementTypes", definitions);
 
-        CdmReportSelectionValidator validator = CdmReportSelectionValidator.fromSession(request);
+        CdmReportSelectionValidator validator = CdmReportSelectionValidator.of(request);
 
         assertThat(validator.isMeasurementType(1, "BP")).isTrue();
         assertThat(validator.isMeasurementType(1, "AACP")).isFalse();

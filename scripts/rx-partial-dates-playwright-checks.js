@@ -10,7 +10,7 @@
 //   3. the drug row ▸ its static script page (rx/ViewStaticScript2, which writes dates as yyyy/mm/dd) lists
 //      Start Date 2019/05 and Written Date 2019, and the row's record (rx/ViewDisplayRxRecord) shows Rx Date
 //      2019-05 and Written Date 2019.
-// The partial dates are parsed in RxWriteScript2Action (partialDateDao.getFormat) and written with the
+// The partial dates are parsed in RxWriteScriptController (partialDateDao.getFormat) and written with the
 // drug (PartialDate.DRUGS_STARTDATE / DRUGS_WRITTENDATE); ListDrugs.jsp, StaticScript2.jsp and
 // DisplayRxRecord.jsp read them back. No other Rx check types a partial date (rx-card-options types
 // full ones).
@@ -51,16 +51,16 @@ async function workflow(s) {
     const card = await stageCustomDrug(rx, `${marker} FAKE partial-date drug`);
     await rx.locator(`#instructions_${card}`).fill('1 tab PO OD x 30 days');
     const [parsed] = await Promise.all([
-      rx.waitForResponse(isPost('/rx/UpdateScript')),
+      rx.waitForResponse(isPost('/rx/writeScriptParseInstructions')),
       rx.locator(`label[for="jsonDxSearch_${card}"]`).click(),
     ]);
-    h.assert(parsed.status() === 200, `rx/UpdateScript answered HTTP ${parsed.status()}`);
+    h.assert(parsed.status() === 200, `rx/writeScriptParseInstructions answered HTTP ${parsed.status()}`);
     await rx.locator(`#moreLessWord_${card}`).click();
     await rx.locator(`#rx_more_${card}`).waitFor({ state: 'visible' });
     await rx.locator(`#rxDate_${card}`).fill('2019-05');
     await rx.locator(`#writtenDate_${card}`).fill('2019');
     const [saved] = await Promise.all([
-      rx.waitForResponse(r => isPost('/rx/WriteScript')(r) && new URL(r.url()).searchParams.get('parameterValue') === 'updateSaveAllDrugs'),
+      rx.waitForResponse(r => isPost('/rx/writeScriptSaveAllDrugs')(r)),
       rx.locator('#saveOnlyButton').click(),
     ]);
     h.assert(saved.status() === 200, `Save Only answered HTTP ${saved.status()}`);

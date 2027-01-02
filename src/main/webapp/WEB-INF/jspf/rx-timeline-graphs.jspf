@@ -2,20 +2,31 @@
     Copyright (c) 2026 CARLOS Contributors.
     SPDX-License-Identifier: AGPL-3.0-or-later
 --%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="clinical.graph.alt" var="graphAlt"/>
 <p id="graphUnavailable" hidden role="alert"><fmt:message key="clinical.graph.unavailable"/>
-    <button type="button" onclick="window.location.reload()"><fmt:message key="clinical.graph.retry"/></button>
+    <button type="button" data-timeline-retry="true"><fmt:message key="clinical.graph.retry"/></button>
 </p>
-<% List<String> imageQueries = timeline.imageQueries();
-   if (imageQueries.size() > 1) { %>
+<c:if test="${timelineView.multiplePanels}">
     <p><fmt:message key="oscarRx.timeline.panels"/></p>
-<% } %>
+</c:if>
 <div class="rx-timeline-graphs">
-    <% for (int index = 0; index < imageQueries.size(); index++) { %>
-        <img <% if (index == 0) { %>id="measurementGraph"<% } %> style="display: block; max-width: 100%; height: auto"
-             alt="${carlos:forHtmlAttribute(graphAlt)}"
-             src="<%= request.getContextPath() %>/encounter/GraphMeasurements?method=ChartMeds&amp;demographic_no=<carlos:encode value='<%= demographicNo %>' context="uriComponent"/><carlos:encode value='<%= imageQueries.get(index) %>' context="htmlAttribute"/>"/>
-    <% } %>
+    <c:forEach var="imageQuery" items="${timelineView.imageQueries}" varStatus="panel">
+        <c:choose>
+            <c:when test="${panel.first}">
+                <img id="measurementGraph" style="display: block; max-width: 100%; height: auto"
+                     alt="${carlos:forHtmlAttribute(graphAlt)}"
+                     src="${pageContext.request.contextPath}/encounter/GraphMeasurementsMedications?demographic_no=${carlos:forUriComponent(timelineView.demographicNo)}${carlos:forHtmlAttribute(imageQuery)}"/>
+            </c:when>
+            <c:otherwise>
+                <img style="display: block; max-width: 100%; height: auto"
+                     alt="${carlos:forHtmlAttribute(graphAlt)}"
+                     src="${pageContext.request.contextPath}/encounter/GraphMeasurementsMedications?demographic_no=${carlos:forUriComponent(timelineView.demographicNo)}${carlos:forHtmlAttribute(imageQuery)}"/>
+            </c:otherwise>
+        </c:choose>
+    </c:forEach>
 </div>
+<carlos:script src="/js/rx/timelineGraphs.js" defer="defer"/>

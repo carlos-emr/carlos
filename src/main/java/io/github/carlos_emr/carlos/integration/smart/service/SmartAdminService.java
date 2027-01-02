@@ -57,6 +57,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.IntSupplier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -510,31 +511,6 @@ public class SmartAdminService {
         return created;
     }
 
-    /**
-     * Immediately deactivates an active server signing key ({@code _admin.smart w}) so a
-     * compromised key is removed from {@code GET /fhir/r4/smart/jwks} without waiting for the
-     * routine retirement grace window.
-     *
-     * @param admin LoggedInInfo authenticated SMART administrator
-     * @param kid   String JWK key identifier to deactivate immediately
-     * @return int number of deactivated keys (0 or 1)
-     */
-    @Transactional
-    public int deactivateSigningKey(LoggedInInfo admin, String kid) {
-        requireAdmin(admin, "w");
-        configDao.findSingletonForUpdate();
-        String trimmed = trimToNull(kid);
-        if (trimmed == null || !trimmed.matches("^[A-Za-z0-9._-]{1,64}$")) {
-            throw new SmartProtocolException(400, "invalid_request", "Invalid signing key id");
-        }
-        int deactivated = signingKeyDao.deactivateByKid(trimmed, admin.getLoggedInProviderNo(), clock.instant());
-        if (deactivated == 0) {
-            throw new SmartProtocolException(404, "not_found", "Active signing key not found");
-        }
-        recordAdminSuccess(admin.getLoggedInProviderNo(), "SMART_SIGNING_KEY_DEACTIVATED", null);
-        return deactivated;
-    }
-
     private void invalidateClientJwksAfterCommit(String clientId) {
         if (jwtAssertionVerifier == null || clientId == null || clientId.isBlank()) {
             return;
@@ -596,7 +572,7 @@ public class SmartAdminService {
                 || (providerNo != null && (provider == null || provider.isEmpty() || providerNo.length() > 16))) {
             throw new SmartProtocolException(400, "invalid_request", "Select one revocation target");
         }
-        java.util.function.IntSupplier work = () -> {
+        return revokeAndAudit(TransactionDefinition.ISOLATION_DEFAULT, () -> {
             int count;
             String operation;
             if (client != null) {
@@ -614,11 +590,26 @@ public class SmartAdminService {
                         admin.getLoggedInProviderNo(), null, operation, "ADMIN", client, null, provider);
             }
             return count;
-        };
+        });
+    }
+
+    /** Ends only grants established through the Ontario identity service. */
+    public int revokeOneIdGrants(LoggedInInfo admin) {
+        requireAdmin(admin, "w");
+        return revokeAndAudit(TransactionDefinition.ISOLATION_READ_COMMITTED, () -> {
+            int revoked = revocationCollaborator.revokeAllOneIdBacked("ADMIN_SMART_REVOKE_ALL");
+            recordAdminSuccess(admin.getLoggedInProviderNo(), "SMART_ONEID_GRANTS_REVOKED", null);
+            return revoked;
+        });
+    }
+
+    /** Each attempt includes its audit. Join a caller's transaction or retry the complete operation in a fresh one. */
+    private int revokeAndAudit(int isolation, IntSupplier work) {
         if (transactionManager == null || TransactionSynchronizationManager.isActualTransactionActive()) {
             return work.getAsInt();
         }
         TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+        txTemplate.setIsolationLevel(isolation);
         txTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
         txTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         for (int attempt = 1; ; attempt++) {
@@ -635,14 +626,6 @@ public class SmartAdminService {
                 }
             }
         }
-    }
-
-    /** Ends only grants established through the Ontario identity service. */
-    public int revokeOneIdGrants(LoggedInInfo admin) {
-        requireAdmin(admin, "w");
-        int revoked = revocationCollaborator.revokeAllOneIdBacked("ADMIN_SMART_REVOKE_ALL");
-        recordAdminSuccess(admin.getLoggedInProviderNo(), "SMART_ONEID_GRANTS_REVOKED", null);
-        return revoked;
     }
 
     private void requireAdmin(LoggedInInfo admin, String privilege) {
@@ -765,6 +748,9 @@ public class SmartAdminService {
         beginKeyChange(actor);
         Optional<SmartSigningKey> inUse = signingKeyDao.findPrimaryActiveKey();
         if (!signingKeyDao.withdraw(kid, actor, clock.instant())) {
+            if (signingKeyDao.findByKid(kid).isEmpty()) {
+                throw new SmartProtocolException(404, "not_found", "Unknown signing key");
+            }
             return;
         }
         if (inUse.isPresent() && inUse.get().getKid().equals(kid)) {

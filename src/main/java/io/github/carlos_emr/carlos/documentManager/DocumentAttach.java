@@ -28,7 +28,10 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.commn.model.EFormDocs;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
+import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDao;
+import io.github.carlos_emr.carlos.managers.ConsultationManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachmentUtil;
 
@@ -47,8 +50,50 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 public class DocumentAttach {
-    private final ConsultDocsDao consultDocsDao = SpringUtils.getBean(ConsultDocsDao.class);
-    private final EFormDocsDao eFormDocsDao = SpringUtils.getBean(EFormDocsDao.class);
+
+    /**
+     * Spring collaborators required for transactional attachment verification and persistence.
+     *
+     * @param consultDocsDao            ConsultDocsDao consultation attachment DAO
+     * @param eFormDocsDao              EFormDocsDao eForm attachment DAO
+     * @param attachmentSelectionAccess AttachmentSelectionAccess attachment selection policy
+     * @param demographicDao            DemographicDao patient lock DAO
+     * @param transactionManager        PlatformTransactionManager transaction boundary manager
+     * @param consultationRequestDao    ConsultationRequestDao consultation parent DAO
+     * @param consultationManager       ConsultationManager visible attachment query manager
+     * @param securityInfoManager       SecurityInfoManager privilege evaluator
+     * @param eFormDataDao              EFormDataDao eForm parent DAO
+     * @param patientLabRoutingDao      PatientLabRoutingDao lab routing DAO
+     * @param eReferAttachmentDao       EReferAttachmentDao Ocean attach queue DAO
+     * @param eReferAttachmentDataDao   EReferAttachmentDataDao Ocean detach queue DAO
+     */
+    public record Collaborators(
+            ConsultDocsDao consultDocsDao,
+            EFormDocsDao eFormDocsDao,
+            AttachmentSelectionAccess attachmentSelectionAccess,
+            DemographicDao demographicDao,
+            PlatformTransactionManager transactionManager,
+            ConsultationRequestDao consultationRequestDao,
+            ConsultationManager consultationManager,
+            SecurityInfoManager securityInfoManager,
+            EFormDataDao eFormDataDao,
+            PatientLabRoutingDao patientLabRoutingDao,
+            EReferAttachmentDao eReferAttachmentDao,
+            EReferAttachmentDataDao eReferAttachmentDataDao) {
+    }
+
+    private final ConsultDocsDao consultDocsDao;
+    private final EFormDocsDao eFormDocsDao;
+    private final AttachmentSelectionAccess attachmentSelectionAccess;
+    private final DemographicDao demographicDao;
+    private final PlatformTransactionManager transactionManager;
+    private final ConsultationRequestDao consultationRequestDao;
+    private final ConsultationManager consultationManager;
+    private final SecurityInfoManager securityInfoManager;
+    private final EFormDataDao eFormDataDao;
+    private final PatientLabRoutingDao patientLabRoutingDao;
+    private final EReferAttachmentDao eReferAttachmentDao;
+    private final EReferAttachmentDataDao eReferAttachmentDataDao;
 
     /*
      * When editOnOcean is set to false, it signifies a normal consult request, performing just attach or detach operations on the consult request form.
@@ -63,18 +108,27 @@ public class DocumentAttach {
     private Integer demographicNo;
     private io.github.carlos_emr.carlos.utility.LoggedInInfo loggedInInfo;
 
-    public DocumentAttach() {
-    }
-
-    public DocumentAttach(Integer demographicNo, Boolean editOnOcean) {
-        this.demographicNo = demographicNo;
-        this.editOnOcean = editOnOcean;
+    public DocumentAttach(Integer demographicNo, Boolean editOnOcean, Collaborators collaborators) {
+        this(null, demographicNo, editOnOcean, collaborators);
     }
 
     public DocumentAttach(io.github.carlos_emr.carlos.utility.LoggedInInfo loggedInInfo,
-                          Integer demographicNo, Boolean editOnOcean) {
-        this(demographicNo, editOnOcean);
+                          Integer demographicNo, Boolean editOnOcean, Collaborators collaborators) {
         this.loggedInInfo = loggedInInfo;
+        this.demographicNo = demographicNo;
+        this.editOnOcean = editOnOcean;
+        this.consultDocsDao = collaborators.consultDocsDao();
+        this.eFormDocsDao = collaborators.eFormDocsDao();
+        this.attachmentSelectionAccess = collaborators.attachmentSelectionAccess();
+        this.demographicDao = collaborators.demographicDao();
+        this.transactionManager = collaborators.transactionManager();
+        this.consultationRequestDao = collaborators.consultationRequestDao();
+        this.consultationManager = collaborators.consultationManager();
+        this.securityInfoManager = collaborators.securityInfoManager();
+        this.eFormDataDao = collaborators.eFormDataDao();
+        this.patientLabRoutingDao = collaborators.patientLabRoutingDao();
+        this.eReferAttachmentDao = collaborators.eReferAttachmentDao();
+        this.eReferAttachmentDataDao = collaborators.eReferAttachmentDataDao();
     }
 
     private boolean validateSelection(DocumentType type, int patient, Collection<String> selected,
@@ -85,23 +139,22 @@ public class DocumentAttach {
             if (type != DocumentType.LAB) throw new SecurityException("Attachment session is required");
             return true;
         }
-        return SpringUtils.getBean(AttachmentSelectionAccess.class)
-                .validate(loggedInInfo, type, patient, selected, existing);
+        return attachmentSelectionAccess.validate(loggedInInfo, type, patient, selected, existing);
     }
 
     private void lockPatientForEFormSelection(DocumentType type) {
         // Revisions lock the patient, then the form, then its active links. Serialize both
         // attachment writers with that first lock before taking any parent or link lock.
         if (type == DocumentType.EFORM && (demographicNo == null
-                || SpringUtils.getBean(DemographicDao.class).findForUpdate(demographicNo) == null)) {
+                || demographicDao.findForUpdate(demographicNo) == null)) {
             throw new IllegalArgumentException("Missing attachment patient");
         }
     }
 
     public void attachToConsult(String[] attachments, DocumentType documentType, String providerNo, Integer requestId) {
-        new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             lockPatientForEFormSelection(documentType);
-            var owner = SpringUtils.getBean(ConsultationRequestDao.class).lockForAttachmentSync(requestId);
+            var owner = consultationRequestDao.lockForAttachmentSync(requestId);
             if (owner == null || owner.getDemographicId() == null
                     || (demographicNo != null && !demographicNo.equals(owner.getDemographicId()))) {
                 throw new IllegalArgumentException("Attachment parent does not belong to this patient");
@@ -129,7 +182,7 @@ public class DocumentAttach {
     public void verifyConsultAttachments(String[] attachments, DocumentType documentType, Integer requestId) {
         if (demographicNo == null) throw new IllegalArgumentException("Consultation patient is required");
         if (requestId != null) {
-            var parent = SpringUtils.getBean(ConsultationRequestDao.class).find(requestId);
+            var parent = consultationRequestDao.find(requestId);
             if (parent == null || !demographicNo.equals(parent.getDemographicId())) {
                 throw new IllegalArgumentException("Attachment parent does not belong to this patient");
             }
@@ -174,7 +227,7 @@ public class DocumentAttach {
             // no record left to check, and refusing it would refuse every other change with it.
             Set<String> missing = new LinkedHashSet<>(existing);
             missing.retainAll(selected);
-            missing.removeIf(id -> !SpringUtils.getBean(AttachmentSelectionAccess.class).isMissing(type, patient, id));
+            missing.removeIf(id -> !attachmentSelectionAccess.isMissing(type, patient, id));
             return validateSelection(type, patient, selected.stream().filter(id -> !missing.contains(id)).toList(),
                     existing.stream().filter(id -> !missing.contains(id)).toList());
         }
@@ -193,17 +246,15 @@ public class DocumentAttach {
 
     /** Lists only form or HRM identifiers currently available to this consultation reader. */
     private Set<String> availableConsultAttachmentIds(DocumentType type, int patient, Integer requestId) {
-        var manager = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.ConsultationManager.class);
         Set<String> available = new LinkedHashSet<>();
         if (type == DocumentType.FORM) {
             // Avoid resolving forms for denied readers. Selection validation still rejects
             // additions, while the existing unavailable relationships are retained.
-            if (SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class)
-                    .hasPrivilege(loggedInInfo, "_form", "r", Integer.toString(patient))) {
-                for (var form : manager.getAttachedForms(loggedInInfo, requestId, patient)) available.add(form.getFormId());
+            if (securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", Integer.toString(patient))) {
+                for (var form : consultationManager.getAttachedForms(loggedInInfo, requestId, patient)) available.add(form.getFormId());
             }
         } else {
-            for (var hrm : manager.getAttachedHRMDocuments(loggedInInfo, Integer.toString(patient), requestId.toString())) {
+            for (var hrm : consultationManager.getAttachedHRMDocuments(loggedInInfo, Integer.toString(patient), requestId.toString())) {
                 available.add(String.valueOf(hrm.get("id")));
             }
         }
@@ -219,7 +270,8 @@ public class DocumentAttach {
             consultDocsDao.persist(consultDoc);
 
             if (Boolean.TRUE.equals(editOnOcean)) {
-                OceanEReferralAttachmentUtil.attachOceanEReferralConsult(docId, demographicNo, documentType.getType());
+                OceanEReferralAttachmentUtil.attachOceanEReferralConsult(
+                        docId, demographicNo, documentType.getType(), eReferAttachmentDao);
             }
         }
     }
@@ -236,15 +288,16 @@ public class DocumentAttach {
             }
 
             if (Boolean.TRUE.equals(editOnOcean)) {
-                OceanEReferralAttachmentUtil.detachOceanEReferralConsult(docId, demographicNo, documentType.getType());
+                OceanEReferralAttachmentUtil.detachOceanEReferralConsult(
+                        docId, demographicNo, documentType.getType(), eReferAttachmentDataDao);
             }
         }
     }
 
     public void attachToEForm(String[] attachments, DocumentType documentType, String providerNo, Integer fdid) {
-        new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             lockPatientForEFormSelection(documentType);
-            var owner = SpringUtils.getBean(EFormDataDao.class).lockForAttachmentSync(fdid);
+            var owner = eFormDataDao.lockForAttachmentSync(fdid);
             if (owner == null || owner.getDemographicId() == null
                     || (demographicNo != null && !demographicNo.equals(owner.getDemographicId()))) {
                 throw new IllegalArgumentException("Attachment parent does not belong to this patient");
@@ -298,7 +351,6 @@ public class DocumentAttach {
     }
     private Set<LabAttachmentReference> selectedLabs(String[] values, int patient,
                                                      Set<LabAttachmentReference> existing) {
-        PatientLabRoutingDao routing = SpringUtils.getBean(PatientLabRoutingDao.class);
         Set<LabAttachmentReference> selected = new LinkedHashSet<>();
         for (String value : values) {
             if (value != null && value.startsWith(LabAttachmentReference.UNRESOLVED + ":")) {
@@ -308,7 +360,7 @@ public class DocumentAttach {
                 }
                 selected.add(unresolved);
             } else {
-                LabAttachmentReference reference = LabAttachmentReference.resolve(value, patient, routing);
+                LabAttachmentReference reference = LabAttachmentReference.resolve(value, patient, patientLabRoutingDao);
                 if (Boolean.TRUE.equals(editOnOcean) && !"HL7".equals(reference.source())) {
                     throw new DocumentAttachmentManager.OceanLabSourceException();
                 }
@@ -332,7 +384,8 @@ public class DocumentAttach {
                 row.setDeleted(ConsultDocs.DELETED);
                 consultDocsDao.merge(row);
                 if (Boolean.TRUE.equals(editOnOcean) && "HL7".equals(ref.source())) {
-                    OceanEReferralAttachmentUtil.detachOceanEReferralConsult("" + ref.id(), patient, DocumentType.LAB.getType());
+                    OceanEReferralAttachmentUtil.detachOceanEReferralConsult(
+                            "" + ref.id(), patient, DocumentType.LAB.getType(), eReferAttachmentDataDao);
                 }
             }
         }
@@ -342,7 +395,8 @@ public class DocumentAttach {
             row.setLabType(ref.storageSource());
             consultDocsDao.persist(row);
             if (Boolean.TRUE.equals(editOnOcean)) {
-                OceanEReferralAttachmentUtil.attachOceanEReferralConsult("" + ref.id(), patient, DocumentType.LAB.getType());
+                OceanEReferralAttachmentUtil.attachOceanEReferralConsult(
+                        "" + ref.id(), patient, DocumentType.LAB.getType(), eReferAttachmentDao);
             }
         }
     }

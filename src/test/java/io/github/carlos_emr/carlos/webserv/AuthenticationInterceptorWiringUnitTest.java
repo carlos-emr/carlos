@@ -12,7 +12,10 @@ import java.io.InputStream;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -31,7 +34,7 @@ import org.w3c.dom.Node;
 class AuthenticationInterceptorWiringUnitTest {
 
     @Test
-    void shouldInitializeSecurity_withoutCreatingUnrelatedRequestActions() throws Exception {
+    void shouldInitializeSecurity_withoutCreatingUnrelatedBeans() throws Exception {
         DocumentBuilderFactory factory = DocumentBuilderFactory.newDefaultInstance();
         factory.setNamespaceAware(true);
         factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
@@ -54,26 +57,38 @@ class AuthenticationInterceptorWiringUnitTest {
             child = next;
         }
 
-        AtomicInteger requestActionCreations = new AtomicInteger();
+        AtomicInteger creations = new AtomicInteger();
         SecurityDao security = mock(SecurityDao.class);
+        ProviderDao providers = mock(ProviderDao.class);
+        SecurityManager securityManager = mock(SecurityManager.class);
+        AccountLivenessResolver liveness = mock(AccountLivenessResolver.class);
+        SoapTokenService tokens = mock(SoapTokenService.class);
         try (GenericApplicationContext context = new GenericApplicationContext()) {
             AnnotationConfigUtils.registerAnnotationConfigProcessors(context);
             context.getBeanFactory().registerSingleton("securityDao", security);
+            context.getBeanFactory().registerSingleton("providerDao", providers);
+            context.getBeanFactory().registerSingleton("securityManager", securityManager);
+            context.getBeanFactory().registerSingleton("accountLivenessResolver", liveness);
+            context.getBeanFactory().registerSingleton("soapTokenService", tokens);
             // By-type Map<String, Object> injection collects Object-valued beans;
             // it does not require each candidate to implement Map. Restoring the
             // old XML autowire="byType" invokes this supplier and fails refresh.
-            RootBeanDefinition action = new RootBeanDefinition(Object.class, () -> {
-                requestActionCreations.incrementAndGet();
-                throw new IllegalStateException("Request action cannot be created outside an HTTP request");
+            RootBeanDefinition unrelated = new RootBeanDefinition(Object.class, () -> {
+                creations.incrementAndGet();
+                throw new IllegalStateException("This bean cannot be created outside an HTTP request");
             });
-            action.setScope(BeanDefinition.SCOPE_PROTOTYPE);
-            context.registerBeanDefinition("requestDependentAction", action);
+            unrelated.setScope(BeanDefinition.SCOPE_PROTOTYPE);
+            context.registerBeanDefinition("requestDependentBean", unrelated);
             new XmlBeanDefinitionReader(context).registerBeanDefinitions(document, null);
             context.refresh();
 
             var validator = context.getBean("oscarUsernameTokenValidator", OscarUsernameTokenValidator.class);
-            assertThat(requestActionCreations).hasValue(0);
+            assertThat(creations).hasValue(0);
             assertThat(ReflectionTestUtils.getField(validator, "securityDao")).isSameAs(security);
+            assertThat(ReflectionTestUtils.getField(validator, "providerDao")).isSameAs(providers);
+            assertThat(ReflectionTestUtils.getField(validator, "securityManager")).isSameAs(securityManager);
+            assertThat(ReflectionTestUtils.getField(validator, "accountLivenessResolver")).isSameAs(liveness);
+            assertThat(ReflectionTestUtils.getField(validator, "soapTokenService")).isSameAs(tokens);
             try (var authentication = new SoapHandler.Authentication(validator)) {
                 var config = (org.apache.wss4j.dom.engine.WSSConfig) ReflectionTestUtils.getField(authentication, "config");
                 assertThat(config.getValidator(org.apache.wss4j.dom.WSConstants.USERNAME_TOKEN)).isSameAs(validator);

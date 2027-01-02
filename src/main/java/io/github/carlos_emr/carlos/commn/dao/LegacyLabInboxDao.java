@@ -165,11 +165,15 @@ public class LegacyLabInboxDao {
         } else if (filter.patientSearch()) {
             selection.namedInChartOrReport();
         }
+        long offset = (long) page * (long) pageSize;
+        if (offset > Integer.MAX_VALUE) {
+            return List.of();
+        }
         String date = "MAX(" + source.date(filter.dateSearchType()) + ")";
         List<Object[]> rows = selection
                 .query("SELECT plr.lab_no, MAX(plr.status), MAX(CASE WHEN " + source.abnormal + " THEN 1 ELSE 0 END), " + date,
                         " GROUP BY plr.lab_no ORDER BY " + date + " DESC, plr.lab_no DESC")
-                .setFirstResult(Math.multiplyExact(page, pageSize)).setMaxResults(pageSize)
+                .setFirstResult((int) offset).setMaxResults(pageSize)
                 .getResultList();
         boolean received = filter.dateSearchType() == DateSearchType.RECEIVED_CREATED;
         return rows.stream().map(row -> new Row(((Number) row[0]).intValue(), NativeQueryValues.asString(row[1]),

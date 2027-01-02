@@ -31,58 +31,35 @@ import io.github.carlos_emr.carlos.commn.dao.CaisiAccessTypeDao;
 import io.github.carlos_emr.carlos.commn.model.CaisiAccessType;
 import io.github.carlos_emr.carlos.daos.security.SecroleDao;
 import io.github.carlos_emr.carlos.model.security.Secrole;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Isolated;
-import org.mockito.MockedStatic;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 
 @Tag("unit")
-@Isolated("RoleCache retains a process-wide policy snapshot")
 class RoleCacheReloadUnitTest {
     private final SecroleDao roles = mock(SecroleDao.class);
     private final CaisiAccessTypeDao types = mock(CaisiAccessTypeDao.class);
     private final DefaultRoleAccessDAO defaults = mock(DefaultRoleAccessDAO.class);
-    private Object originalSnapshot;
-    private MockedStatic<SpringUtils> spring;
+    private RoleCache cache;
 
     @BeforeEach
     void bindIsolatedDaos() {
-        spring = bindContextDaos();
-        originalSnapshot = snapshot().getAndSet(null);
-    }
-
-    private MockedStatic<SpringUtils> bindContextDaos() {
-        var context = mockStatic(SpringUtils.class);
-        context.when(() -> SpringUtils.getBean(SecroleDao.class)).thenReturn(roles);
-        context.when(() -> SpringUtils.getBean(CaisiAccessTypeDao.class)).thenReturn(types);
-        context.when(() -> SpringUtils.getBean(DefaultRoleAccessDAO.class)).thenReturn(defaults);
-        return context;
-    }
-
-    @AfterEach
-    void restoreCache() {
-        snapshot().set(originalSnapshot);
-        spring.close();
+        cache = new RoleCache(roles, defaults, types);
     }
 
     @Test
     void shouldRemainExplicitlyUnavailable_whenTheFirstDatabaseLoadIsBlocked() {
         var blocked = new IllegalStateException("synthetic maintenance barrier");
         when(types.findAll()).thenThrow(blocked);
-        assertThatThrownBy(RoleCache::reload).isSameAs(blocked);
-        assertThatThrownBy(() -> RoleCache.getRole(1L)).hasMessage("ROLE_CACHE_NOT_INITIALIZED");
-        assertThatThrownBy(() -> RoleCache.hasAccess("first", 1L))
+        assertThatThrownBy(cache::reload).isSameAs(blocked);
+        assertThatThrownBy(() -> cache.getRole(1L)).hasMessage("ROLE_CACHE_NOT_INITIALIZED");
+        assertThatThrownBy(() -> cache.hasAccess("first", 1L))
                 .hasMessage("ROLE_CACHE_NOT_INITIALIZED");
         verifyNoInteractions(roles, defaults);
     }
@@ -90,21 +67,21 @@ class RoleCacheReloadUnitTest {
     @Test
     void shouldPreserveTheWholePriorPolicy_whenALaterReloadFails() {
         Secrole first = policy(1, "first", 11);
-        RoleCache.reload();
+        cache.reload();
         policy(2, "second", 22);
         var failure = new IllegalStateException("synthetic final query failure");
         when(defaults.findAll()).thenThrow(failure);
-        assertThatThrownBy(RoleCache::reload).isSameAs(failure);
-        assertThat(RoleCache.getRole(1L)).isSameAs(first);
-        assertThat(RoleCache.getRole(2L)).isNull();
-        assertThat(RoleCache.hasAccess("first", 1L)).isTrue();
-        assertThat(RoleCache.hasAccess("second", 2L)).isFalse();
+        assertThatThrownBy(cache::reload).isSameAs(failure);
+        assertThat(cache.getRole(1L)).isSameAs(first);
+        assertThat(cache.getRole(2L)).isNull();
+        assertThat(cache.hasAccess("first", 1L)).isTrue();
+        assertThat(cache.hasAccess("second", 2L)).isFalse();
     }
 
     @Test
     void shouldPublishOnlyCompletePolicies_whenReloadAndReadsOverlap() throws Exception {
         Secrole first = policy(1, "first", 11);
-        RoleCache.reload();
+        cache.reload();
         Secrole second = policy(2, "second", 22);
         var association = new DefaultRoleAccess();
         association.setRoleId(2);
@@ -120,48 +97,44 @@ class RoleCacheReloadUnitTest {
                             return List.of(association);
                         });
         try (var worker = Executors.newSingleThreadExecutor()) {
-            var reloaded = worker.submit(() -> {
-                try (var context = bindContextDaos()) {
-                    RoleCache.reload();
-                }
-            });
+            var reloaded = worker.submit(cache::reload);
             try {
                 assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
-                assertThat(RoleCache.getRole(1L)).isSameAs(first);
-                assertThat(RoleCache.getRole(2L)).isNull();
-                assertThat(RoleCache.hasAccess("first", 1L)).isTrue();
-                assertThat(RoleCache.hasAccess("second", 2L)).isFalse();
+                assertThat(cache.getRole(1L)).isSameAs(first);
+                assertThat(cache.getRole(2L)).isNull();
+                assertThat(cache.hasAccess("first", 1L)).isTrue();
+                assertThat(cache.hasAccess("second", 2L)).isFalse();
             } finally {
                 release.countDown();
             }
             reloaded.get(5, TimeUnit.SECONDS);
         }
-        assertThat(RoleCache.getRole(1L)).isNull();
-        assertThat(RoleCache.getRole(2L)).isSameAs(second);
-        assertThat(RoleCache.hasAccess("first", 1L)).isFalse();
-        assertThat(RoleCache.hasAccess("second", 2L)).isTrue();
+        assertThat(cache.getRole(1L)).isNull();
+        assertThat(cache.getRole(2L)).isSameAs(second);
+        assertThat(cache.hasAccess("first", 1L)).isFalse();
+        assertThat(cache.hasAccess("second", 2L)).isTrue();
     }
 
     @Test
     void shouldPreservePriorPolicy_whenAReloadFailsWithAnError() {
         Secrole first = policy(1, "first", 11);
-        RoleCache.reload();
+        cache.reload();
         var failure = new AssertionError("synthetic load failure");
         when(defaults.findAll()).thenThrow(failure);
-        assertThatThrownBy(RoleCache::reload).isSameAs(failure);
-        assertThat(RoleCache.getRole(1L)).isSameAs(first);
-        assertThat(RoleCache.hasAccess("first", 1L)).isTrue();
+        assertThatThrownBy(cache::reload).isSameAs(failure);
+        assertThat(cache.getRole(1L)).isSameAs(first);
+        assertThat(cache.hasAccess("first", 1L)).isTrue();
     }
 
     @Test
     void shouldRetainPermissionPolicy_whenAnInitializedRoleIsUpdated() {
         policy(1, "first", 11);
-        RoleCache.reload();
+        cache.reload();
         var replacement = new Secrole("replacement", "synthetic role");
         replacement.setId(1L);
-        RoleCache.setRole(1L, replacement);
-        assertThat(RoleCache.getRole(1L)).isSameAs(replacement);
-        assertThat(RoleCache.hasAccess("first", 1L)).isTrue();
+        cache.setRole(1L, replacement);
+        assertThat(cache.getRole(1L)).isSameAs(replacement);
+        assertThat(cache.hasAccess("first", 1L)).isTrue();
     }
 
     @Test
@@ -169,15 +142,15 @@ class RoleCacheReloadUnitTest {
         when(types.findAll()).thenReturn(List.of());
         when(roles.getRoles()).thenReturn(List.of());
         when(defaults.findAll()).thenReturn(List.of());
-        RoleCache.reload();
-        assertThat(RoleCache.getRole(1L)).isNull();
-        assertThat(RoleCache.hasAccess("absent", 1L)).isFalse();
+        cache.reload();
+        assertThat(cache.getRole(1L)).isNull();
+        assertThat(cache.hasAccess("absent", 1L)).isFalse();
     }
 
     @Test
-    void shouldUseTheCurrentContextDaos_whenTheApplicationContextChangesBetweenReloads() {
+    void shouldUseInjectedContextDaos_whenANewCacheIsConstructedForTheNextContext() {
         policy(1, "first", 11);
-        RoleCache.reload();
+        cache.reload();
         when(defaults.findAll()).thenThrow(new AssertionError("prior context must not be retained"));
         SecroleDao nextRoles = mock(SecroleDao.class);
         CaisiAccessTypeDao nextTypes = mock(CaisiAccessTypeDao.class);
@@ -185,11 +158,9 @@ class RoleCacheReloadUnitTest {
         when(nextRoles.getRoles()).thenReturn(List.of());
         when(nextTypes.findAll()).thenReturn(List.of());
         when(nextDefaults.findAll()).thenReturn(List.of());
-        spring.when(() -> SpringUtils.getBean(SecroleDao.class)).thenReturn(nextRoles);
-        spring.when(() -> SpringUtils.getBean(CaisiAccessTypeDao.class)).thenReturn(nextTypes);
-        spring.when(() -> SpringUtils.getBean(DefaultRoleAccessDAO.class)).thenReturn(nextDefaults);
-        RoleCache.reload();
-        assertThat(RoleCache.getRole(1L)).isNull();
+        RoleCache nextCache = new RoleCache(nextRoles, nextDefaults, nextTypes);
+        nextCache.reload();
+        assertThat(nextCache.getRole(1L)).isNull();
         verify(defaults, times(1)).findAll();
         verify(nextRoles).getRoles();
         verify(nextTypes).findAll();
@@ -209,10 +180,5 @@ class RoleCacheReloadUnitTest {
         when(roles.getRoles()).thenReturn(List.of(selected));
         when(defaults.findAll()).thenReturn(List.of(access));
         return selected;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static AtomicReference<Object> snapshot() {
-        return (AtomicReference<Object>) ReflectionTestUtils.getField(RoleCache.class, "snapshot");
     }
 }

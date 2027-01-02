@@ -20,9 +20,8 @@ if (dismissal && !['close', 'escape'].includes(dismissal)) throw new Error('Unkn
 const checkName = dismissal === 'escape' ? 'rx-preview-escape-return-edit'
   : dismissal === 'close' ? 'rx-preview-close-return-edit' : 'rx-preview-return-edit';
 
-const isPost = (route, value) => response => response.request().method() === 'POST'
-  && h.pathOnly(response.url()).endsWith(route)
-  && (!value || new URL(response.url()).searchParams.get('parameterValue') === value);
+const isPost = route => response => response.request().method() === 'POST'
+  && h.pathOnly(response.url()).endsWith(route);
 
 /** The print window and its preview are frames over the Rx page; poll Playwright's frame list. */
 async function waitForFrame(page, pattern, timeout = 60000) {
@@ -37,7 +36,7 @@ async function waitForFrame(page, pattern, timeout = 60000) {
 
 async function enterDirections(rx, key, text) {
   const [parsed] = await Promise.all([
-    rx.waitForResponse(isPost('/rx/UpdateScript')),
+    rx.waitForResponse(isPost('/rx/writeScriptParseInstructions')),
     (async () => {
       await rx.locator(`#instructions_${key}`).fill(text);
       await rx.locator(`label[for="jsonDxSearch_${key}"]`).click();
@@ -83,7 +82,7 @@ async function workflow(s) {
       key = await stageCustomDrug(rx, name);
       await enterDirections(rx, key, '1 tab PO OD x 30 days');
       const [saved] = await Promise.all([
-        rx.waitForResponse(isPost('/rx/WriteScript', 'updateSaveAllDrugs')),
+        rx.waitForResponse(isPost('/rx/writeScriptSaveAllDrugs')),
         rx.locator('#saveButton').click(),
       ]);
       h.assert(saved.status() === 200, `Save And Print answered HTTP ${saved.status()}`);
@@ -93,7 +92,7 @@ async function workflow(s) {
       await modal.waitFor({ state: 'visible' });
       await rx.locator('#carlosModal.show').waitFor({ state: 'attached' });
       // Dismiss the preview the prescriber has seen: wait for the print window and its preview to load.
-      const script = await waitForFrame(rx, /\/rx\/viewScript\?/);
+      const script = await waitForFrame(rx, /\/rx\/viewScript(?:WithStamp)?\?/);
       await script.waitForLoadState('load');
       const preview = await waitForFrame(rx, /\/rx\/ViewPreview2\?/);
       await preview.waitForLoadState('load');

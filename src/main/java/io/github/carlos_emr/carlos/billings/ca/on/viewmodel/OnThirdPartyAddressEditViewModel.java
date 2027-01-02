@@ -28,13 +28,8 @@ import java.util.Map;
 import java.util.Properties;
 
 /**
- * Immutable view model for {@code billing/CA/ON/onAddEdit3rdAddr.jsp},
- * the add/edit 3rd-party billing-address admin form.
- *
- * <p>The legacy JSP scriptlet ran a state machine across two submit paths
- * (Search / Save) plus an in-page row-list dropdown rendered from
- * {@code BillingThirdPartyService#get3rdAddrNameList()}. The action now does all
- * mutation, search, and assembly so the JSP body becomes pure EL/JSTL.</p>
+ * Immutable view model for {@code billing/CA/ON/onAddEdit3rdAddr.jsp} and its twin
+ * of British Columbia, the add/edit 3rd-party billing-address admin form.
  *
  * @since 2026-04-25
  */
@@ -42,8 +37,8 @@ public final class OnThirdPartyAddressEditViewModel {
 
     /** Banner message; JSP owns all markup and escaping. */
     private final String message;
-    /** Hidden-input "action" value: "search", "edit&lt;name&gt;", or "add&lt;name&gt;". */
-    private final String action;
+    /** The name of the last search, {@code null} before one. The form can be saved under this name only. */
+    private final String searchedName;
     /** Existing form-field values keyed by name (id, attention, company_name, etc). */
     private final Properties prop;
     /** Immutable string-only view for JSP EL; avoids exposing mutable {@link Properties} to the page. */
@@ -53,7 +48,7 @@ public final class OnThirdPartyAddressEditViewModel {
 
     private OnThirdPartyAddressEditViewModel(Builder b) {
         this.message = b.message == null ? "" : b.message;
-        this.action = b.action == null ? "search" : b.action;
+        this.searchedName = b.searchedName;
         this.prop = b.prop == null ? new Properties() : (Properties) b.prop.clone();
         this.propView = Collections.unmodifiableMap(toStringMap(this.prop));
         this.companyOptions = b.companyOptions == null ? Collections.emptyList() : List.copyOf(b.companyOptions);
@@ -62,7 +57,8 @@ public final class OnThirdPartyAddressEditViewModel {
     public static Builder builder() { return new Builder(); }
 
     public String getMessage() { return message; }
-    public String getAction() { return action; }
+    public String getSearchedName() { return searchedName; }
+
     public Map<String, String> getProp() { return propView; }
     public String getProp(String key, String def) { return prop.getProperty(key, def); }
     public List<Properties> getCompanyOptions() { return companyOptions; }
@@ -80,12 +76,12 @@ public final class OnThirdPartyAddressEditViewModel {
 
     public static final class Builder {
         private String message;
-        private String action;
+        private String searchedName;
         private Properties prop;
         private List<Properties> companyOptions;
 
         public Builder message(String v) { this.message = v; return this; }
-        public Builder action(String v) { this.action = v; return this; }
+        public Builder searchedName(String v) { this.searchedName = v; return this; }
         public Builder prop(Properties v) { this.prop = v == null ? null : (Properties) v.clone(); return this; }
         public Builder companyOptions(List<Properties> v) { this.companyOptions = v == null ? null : List.copyOf(v); return this; }
 

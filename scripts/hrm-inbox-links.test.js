@@ -7,12 +7,12 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const jsp = fs.readFileSync(path.join(__dirname,
-  '../src/main/webapp/WEB-INF/jsp/web/inboxhub/InboxhubListMode.jsp'), 'utf8');
-const start = jsp.indexOf('    function reportWindow(');
-const end = jsp.indexOf('\n    }', start);
+const js = fs.readFileSync(path.join(__dirname,
+  '../src/main/webapp/js/inboxhub/inboxhubListMode.js'), 'utf8');
+const start = js.indexOf('    function reportWindow(');
+const end = js.indexOf('\n    }', start);
 assert.ok(start >= 0 && end > start, 'reportWindow function must be present');
-const reportWindow = jsp.slice(start, end + '\n    }'.length);
+const reportWindow = js.slice(start, end + '\n    }'.length);
 
 test('inbox popup preserves encoded duplicate IDs and patient search parameters', () => {
   let opened;

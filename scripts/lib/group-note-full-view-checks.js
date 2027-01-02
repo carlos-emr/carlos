@@ -7,6 +7,7 @@ const { chartContextFields } = require('./chart-context-token');
 const { enableGroupNotes, programFacilityId } = require('./group-note-settings');
 const { waitForNavbars } = require('../echart-navbar-modules-playwright-checks');
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
+const { noteAddress } = require('./chart-note-addresses');
 const q = h.sqlString;
 const positive = value => /^[1-9]\d*$/.test(String(value));
 const LEGACY_OWNER_FIELDS = Object.freeze(['phone','phone2','chart_no','family_doctor','alias','pronoun','gender',
@@ -27,11 +28,11 @@ function assertOwnedGroupLegacySeed(rows) {
 
 function assertNativeGroupRequest(request, { baseUrl, patient, noteId, token }) {
   const actual = new URL(request.url());
-  const target = new URL(h.appUrl(baseUrl, '/CaseManagementView'));
+  const target = new URL(h.appUrl(baseUrl, '/CaseManagementViewNote'));
   const body = new URLSearchParams(request.postData() || '');
   h.assert(request.method() === 'POST' && actual.origin === target.origin && actual.pathname === target.pathname,
     'Group expansion did not use the native application POST');
-  for (const [key, expected] of Object.entries({ method: 'viewNote', raw: 'false', noteId, demographicNo: patient })) {
+  for (const [key, expected] of Object.entries({ raw: 'false', noteId, demographicNo: patient })) {
     h.assert(JSON.stringify(body.getAll(key)) === JSON.stringify([String(expected)]),
       `Native group expansion changed its ${key} identity`);
   }
@@ -295,8 +296,8 @@ async function checkGroupNoteFullView(s, { fixture }) {
   });
   const apiRead = async (session, note, { raw = 'false', target = patients[0].id, token = '' } = {}) => {
     const before = snapshot();
-    const response = await session.context.request.post(h.appUrl(config.baseUrl, '/CaseManagementView'), {
-      form: { method: 'viewNote', raw, noteId: note.id, demographicNo: target, 'CSRF-TOKEN': session.csrf,
+    const response = await session.context.request.post(h.appUrl(config.baseUrl, '/CaseManagementViewNote'), {
+      form: { raw, noteId: note.id, demographicNo: target, 'CSRF-TOKEN': session.csrf,
         ...(token ? { chartContext: token } : {}) }, maxRedirects: 0,
     });
     const result = { status: response.status(), headers: response.headers(), html: await response.text() };
@@ -337,8 +338,7 @@ async function checkGroupNoteFullView(s, { fixture }) {
       h.assert(reader.csrf, 'The native group chart has no current CSRF token');
       const before = snapshot();
       const responsePromise = chart.waitForResponse(response => response.request().method() === 'POST'
-        && new URL(response.url()).pathname.endsWith('/CaseManagementView')
-        && new URLSearchParams(response.request().postData() || '').get('method') === 'viewNote');
+        && new URL(response.url()).pathname.endsWith('/CaseManagementViewNote'));
       responsePromise.catch(() => {});
       await trigger.click();
       const response = await responsePromise;
@@ -443,8 +443,8 @@ async function checkGroupNoteFullView(s, { fixture }) {
           WHERE demographic_no=${patients[0].id} ORDER BY id`);
         const ownedIds = ownedGroupLockIds(columns, { provider: allowed.providerNo, patient: form.patient,
           note: form.note, sessionCookie: cookies[0].value });
-        const response = await reader.context.request.post(h.appUrl(config.baseUrl, '/CaseManagementEntry'), {
-          form: { method: 'releaseNoteLock', demographicNo: form.patient, providerNo: form.provider,
+        const response = await reader.context.request.post(h.appUrl(config.baseUrl, noteAddress('releaseNoteLock')), {
+          form: { demographicNo: form.patient, providerNo: form.provider,
             noteId: form.note, chartContext: form.token, 'CSRF-TOKEN': form.csrf }, maxRedirects: 0,
         });
         try { h.assert(response.status() === 200 && Object.hasOwn(response.headers(), h.APPLICATION_HEADER),

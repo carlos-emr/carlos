@@ -25,22 +25,25 @@ package io.github.carlos_emr.carlos.integration.ereferral;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPatientDto;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueue2Action;
-import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkqueueController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -51,9 +54,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -65,7 +65,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
@@ -75,6 +74,7 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
+
 
 /**
  * The eReferral work queue page action over the real {@link EReferralRequestDao}: which referrals
@@ -98,9 +98,10 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
     @Autowired private EReferralRequestDao requestDao;
     @Autowired private PlatformTransactionManager transactions;
 
+    private static final String ADDRESS = "/ereferral/viewWorkqueue";
+
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final DemographicDao demographicDao = mock(DemographicDao.class);
-    private final SmartFeatureAvailability ontario = new SmartFeatureAvailability(() -> "ON");
     private final Set<Integer> refusedPatients = new HashSet<>();
     private final Set<Integer> refusedConPatients = new HashSet<>();
     private final Set<Integer> lockedPatients = new HashSet<>();
@@ -130,11 +131,6 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
         when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
     }
 
-    @AfterEach
-    void clearActionContext() {
-        ActionContext.clear();
-    }
-
     @Test
     @DisplayName("should show an open referral that sixty newer closed ones used to push off the page")
     void shouldShowOldOpenReferral_whenManyClosedOnesAreNewer() throws Exception {
@@ -143,7 +139,7 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
             save("FAKE-done-" + i, 1, "completed", i);
         }
 
-        assertThat(idsOf(open(queue()))).containsExactly("FAKE-open");
+        assertThat(idsOf(open(null, false, null))).containsExactly("FAKE-open");
     }
 
     @Test
@@ -161,13 +157,24 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
             save("FAKE-refused-" + i, 2 + i % 2, "active", 100 + i);
         }
 
-        MockHttpServletRequest first = open(queue());
+        MockHttpServletRequest first = open(null, false, null);
         assertThat(idsOf(first)).containsExactlyElementsOf(readable.subList(0, 50));
         assertThat(first.getAttribute("ereferralNextAfter")).isNotNull();
 
-        MockHttpServletRequest second = open(after(first, false));
+        MockHttpServletRequest second = open(null, false, next(first));
         assertThat(idsOf(second)).containsExactlyElementsOf(readable.subList(50, 60));
         assertThat(second.getAttribute("ereferralNextAfter")).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"_con", "_ereferral"})
+    void shouldLeaveOutThePatient_whenOneOfTheTwoRightsIsDeniedForThem(String denied) throws Exception {
+        when(security.hasPrivilegeReadOnlyOrThrow(any(), eq("_ereferral"), eq("r"), any(String.class))).thenReturn(true);
+        when(security.hasPatientDenial(any(), eq(denied), eq("r"), eq(2), eq(false))).thenReturn(true);
+        save("FAKE-readable", 1, "active", 0);
+        save("FAKE-denied", 2, "active", 1);
+
+        assertThat(idsOf(open(null, false, null))).containsExactly("FAKE-readable");
     }
 
     @Test
@@ -179,7 +186,7 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
             save("FAKE-open-" + i, 1, "active", i);
         }
 
-        MockHttpServletRequest page = open(queue());
+        MockHttpServletRequest page = open(null, false, null);
 
         assertThat(idsOf(page)).hasSize(50).doesNotContain("FAKE-refused");
         assertThat(page.getAttribute("ereferralNextAfter")).isNull();
@@ -191,12 +198,12 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
         for (int i = 0; i < 60; i++) {
             save("FAKE-open-" + i, 1, "active", i);
         }
-        MockHttpServletRequest first = open(queue());
+        MockHttpServletRequest first = open(null, false, null);
         for (int i = 50; i < 60; i++) {
             change("FAKE-open-" + i, i % 2 == 0 ? "completed" : "active", 200 + i);
         }
 
-        assertThat(idsOf(open(after(first, false)))).containsExactly(
+        assertThat(idsOf(open(null, false, next(first)))).containsExactly(
                 "FAKE-open-9", "FAKE-open-8", "FAKE-open-7", "FAKE-open-6", "FAKE-open-5",
                 "FAKE-open-4", "FAKE-open-3", "FAKE-open-2", "FAKE-open-1", "FAKE-open-0");
     }
@@ -212,16 +219,14 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
         save("FAKE-completed", 1, "Completed", 100);
         save("FAKE-revoked", 1, EReferralRequest.STATUS_REVOKED, 101);
         save("FAKE-revoked-by-partner", 1, "revoked", 102);
-        ViewEReferralWorkqueue2Action all = queue();
-        all.setIncludeClosed(true);
 
-        MockHttpServletRequest first = open(all);
+        MockHttpServletRequest first = open(null, true, null);
         assertThat(idsOf(first)).hasSize(50).allMatch(id -> id.startsWith("FAKE-open-"));
 
-        MockHttpServletRequest second = open(after(first, true));
+        MockHttpServletRequest second = open(null, true, next(first));
         assertThat(idsOf(second)).containsExactly("FAKE-revoked-by-partner", "FAKE-revoked", "FAKE-completed",
                 "FAKE-cancelled-by-specialist", "FAKE-finished-by-specialist");
-        assertThat(idsOf(open(queue()))).hasSize(50).doesNotContainAnyElementsOf(idsOf(second));
+        assertThat(idsOf(open(null, false, null))).hasSize(50).doesNotContainAnyElementsOf(idsOf(second));
     }
 
     @Test
@@ -231,13 +236,9 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
             save("FAKE-one-" + i, 1, "active", i);
             save("FAKE-other-" + i, 4, "active", i);
         }
-        ViewEReferralWorkqueue2Action one = queue();
-        one.setDemographicNo("1");
 
-        MockHttpServletRequest first = open(one);
-        ViewEReferralWorkqueue2Action next = after(first, false);
-        next.setDemographicNo("1");
-        MockHttpServletRequest second = open(next);
+        MockHttpServletRequest first = open("1", false, null);
+        MockHttpServletRequest second = open("1", false, next(first));
 
         assertThat(idsOf(first)).hasSize(50).allMatch(id -> id.startsWith("FAKE-one-"));
         assertThat(idsOf(second)).hasSize(5).allMatch(id -> id.startsWith("FAKE-one-"));
@@ -256,7 +257,7 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
         Demographic imported = patient(4, "FAKE-ROE", "SAM", "", "", "", null);
         when(demographicDao.getDemographics(List.of(4, 1))).thenReturn(List.of(complete, imported));
 
-        MockHttpServletRequest page = open(queue());
+        MockHttpServletRequest page = open(null, false, null);
 
         assertThat((Map<Integer, EReferralPatientDto>) page.getAttribute("ereferralPatients"))
                 .containsOnly(
@@ -271,13 +272,7 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
             "open_2026-12-01T09:00_1' OR 1=1"})
     @DisplayName("should refuse a page position that no page handed out")
     void shouldRefusePage_forMalformedPosition(String position) throws Exception {
-        ViewEReferralWorkqueue2Action action = queue();
-        action.setAfter(position);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        bind(response);
-
-        assertThat(action.execute()).isEqualTo("none");
-        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(queue().get(ADDRESS, "after", position).getStatus()).isEqualTo(400);
     }
 
     @Test
@@ -287,23 +282,18 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
         save("FAKE-allowed", 1, "active", 0);
         save("FAKE-con-denied", 2, "active", 1);
 
-        assertThat(idsOf(open(queue()))).containsExactly("FAKE-allowed");
+        assertThat(idsOf(open(null, false, null))).containsExactly("FAKE-allowed");
 
-        ViewEReferralWorkqueue2Action single = queue();
-        single.setDemographicNo("2");
-        bind(new MockHttpServletResponse());
-        org.assertj.core.api.Assertions.assertThatThrownBy(single::execute)
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_con)");
+        IntegrationPages single = queue();
+        single.get(ADDRESS, "demographicNo", "2");
+        assertThat(single.refusal()).isEqualTo("missing required sec object (_con)");
     }
 
     @Test
     void shouldKeepTenDigitPatientNumberScopedToItsChart() throws Exception {
         save("FAKE-ten-digits", 1234567890, "active", 0);
         save("FAKE-other", 1, "active", 1);
-        var action = queue();
-        action.setDemographicNo("1234567890");
-        assertThat(idsOf(open(action))).containsExactly("FAKE-ten-digits");
+        assertThat(idsOf(open("1234567890", false, null))).containsExactly("FAKE-ten-digits");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -311,40 +301,27 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
     @DisplayName("should refuse non-blank invalid demographicNo with 400 instead of listing all patients")
     void shouldRefuseWorkqueue_whenDemographicNoIsInvalid(String badDemographicNo) throws Exception {
         save("FAKE-open", 1, "active", 0);
-        ViewEReferralWorkqueue2Action action = queue();
-        action.setDemographicNo(badDemographicNo);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        bind(response);
-
-        assertThat(action.execute()).isEqualTo("none");
-        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(queue().get(ADDRESS, "demographicNo", badDemographicNo).getStatus()).isEqualTo(400);
     }
 
-    private ViewEReferralWorkqueue2Action queue() {
-        return new ViewEReferralWorkqueue2Action(security, ontario, requestDao,
-                mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao.class), demographicDao);
+    private IntegrationPages queue() {
+        CaseManagementManager programs = mock(CaseManagementManager.class);
+        when(programs.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
+        return IntegrationPages.of(EReferralWorkqueueController.class, security, requestDao,
+                mock(EReferralCommunicationDao.class), demographicDao, programs).as(clinician);
     }
 
-    private ViewEReferralWorkqueue2Action after(MockHttpServletRequest page, boolean includeClosed) {
-        ViewEReferralWorkqueue2Action next = queue();
-        next.setIncludeClosed(includeClosed);
-        next.setAfter((String) page.getAttribute("ereferralNextAfter"));
-        return next;
+    /** The position behind the last row of a page. */
+    private static String next(MockHttpServletRequest page) {
+        return (String) page.getAttribute("ereferralNextAfter");
     }
 
-    private MockHttpServletRequest open(ViewEReferralWorkqueue2Action action) throws Exception {
-        MockHttpServletRequest request = bind(new MockHttpServletResponse());
-        assertThat(action.execute()).isEqualTo("success");
-        return request;
-    }
-
-    private MockHttpServletRequest bind(MockHttpServletResponse response) {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/ereferral/viewWorkqueue");
-        request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
-        ActionContext.of().bind();
-        ServletActionContext.setRequest(request);
-        ServletActionContext.setResponse(response);
-        return request;
+    /** The queue of one patient or of all, from a position or from the start. */
+    private MockHttpServletRequest open(String demographicNo, boolean includeClosed, String after) throws Exception {
+        IntegrationPages queue = queue();
+        queue.get(ADDRESS, "demographicNo", demographicNo, "includeClosed", String.valueOf(includeClosed), "after", after);
+        assertThat(queue.page()).isEqualTo("integration/ereferral/workqueue");
+        return queue.request();
     }
 
     @SuppressWarnings("unchecked")

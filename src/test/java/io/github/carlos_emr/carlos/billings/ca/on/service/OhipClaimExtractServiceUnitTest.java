@@ -58,6 +58,14 @@ import io.github.carlos_emr.carlos.commn.model.Billing;
 class OhipClaimExtractServiceUnitTest {
 
     @Test
+    void shouldOpenOneTransaction_forEitherExtractEntryPoint() throws Exception {
+        assertThat(OhipClaimExtractService.class.getMethod("dbQuery")
+                .getAnnotation(Transactional.class)).isNotNull();
+        assertThat(OhipClaimExtractService.class.getMethod("dbQueryForProvider", String.class)
+                .getAnnotation(Transactional.class)).isNotNull();
+    }
+
+    @Test
     void shouldMarkSet_asBilledTransactional() throws Exception {
         assertThat(OhipClaimExtractService.class
                 .getMethod("setAsBilled", String.class)
@@ -72,7 +80,6 @@ class OhipClaimExtractServiceUnitTest {
         assertThatThrownBy(() -> extract.dbQueryForProvider(" ")).isInstanceOf(IllegalArgumentException.class);
         org.mockito.Mockito.verifyNoInteractions(bills);
 
-        extract.seteFlag("0");
         extract.setOhipVer("V03");
         extract.setProviderNo("123456");
         extract.setOhipCenter("T");
@@ -114,7 +121,6 @@ class OhipClaimExtractServiceUnitTest {
                 .thenReturn(List.of(detail));
 
         OhipClaimExtractService extract = new OhipClaimExtractService(billingDao, billingDetailDao);
-        extract.seteFlag("0");
         extract.setOhipVer("V03");
         extract.setProviderNo("123456");
         extract.setOhipCenter("T");

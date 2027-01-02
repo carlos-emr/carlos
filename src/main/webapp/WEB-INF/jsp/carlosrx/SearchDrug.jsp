@@ -22,1015 +22,445 @@
     Hamilton
     Ontario, Canada
 
-
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
 <%--
-    SearchDrug.jsp — Prescription Drug Search and Rx Writing Interface
+    SearchDrug.jsp: primary prescription workspace (CARLOS Rx).
+    Renders from RxSearchDrugViewModel (plus shared page and rxSideMenu fragment models)
+    populated by RxSearchDrugViewModelAssembler. All client behaviour lives in
+    /js/carlosrx/searchDrug.js and /js/rx/prescribeCards.js under strict scriptPolicy.
 
-    Purpose:
-    Provides the interactive drug search, Rx staging, and prescription writing UI for CARLOS EMR.
-    Displays the patient's current and archived drug profile, supports ReRx (re-prescribing),
-    allergy checking, inactive drug detection, and previewing/printing prescriptions via ViewScript2.jsp.
-
-    Features:
-    - Drug search by brand name, ingredient, or natural health product using jQuery UI autocomplete
-    - ReRx (re-prescribe) checkbox selection with allergy and inactive drug warnings
-    - Drug staging via AJAX (rePrescribeMulti, renderRxStage)
-    - Rx script preview in a Bootstrap modal (iframe loading ViewScript2.jsp)
-    - Discontinue and other medication management actions
-    - i18n support for all visible UI text via JSTL fmt:message with OWASP JS-safe encoding
-
-    Parameters (request):
-    - demographic_no  : Patient demographic ID (required)
-    - providerNo      : Provider number for session context
-    - scriptId        : Prescription script ID for preview (used by popForm2)
-    - pharmacyId      : Pharmacy ID for print/fax (optional, passed to ViewScript2.jsp)
-
-    @since 2001-01-01 (original OSCAR/McMaster); CARLOS fork maintained 2026+
+    @since 2004-02-05
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<fmt:message key="oscarRx.renal.unavailable" var="msg_renalUnavailable"/>
-<fmt:message key="oscarRx.draftReviewRequired" var="msg_rxDraftReviewRequired"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-
-<%@page import="io.github.carlos_emr.carlos.utility.WebUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %><%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.PharmacyInfo" %>
-<%@page import="io.github.carlos_emr.CarlosProperties" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager" %>
-<%@page import="java.util.*" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="java.util.List"%>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="io.github.carlos_emr.carlos.prescript.data.RxPatientData" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.model.Issue" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
-<%@ page import="io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPharmacyData" %>
-<%
-String rx_enhance = CarlosProperties.getInstance().getProperty("rx_enhance");
-
-if (rx_enhance!=null && rx_enhance.equals("true")) {
-    if (request.getParameter("ID") != null) {
-%>
-        <script>
-            window.opener.location = window.opener.location;
-            window.close();
-        </script>
-<%
-    }
-}
-    String roleName2$ = (String)session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed=true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_rx" rights="r" reverse="<%=true%>">
-    <%authed=false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_rx");%>
-</security:oscarSec>
-<%
-    if(!authed) {
-        return;
-    }
-%>
-
-
-<%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
-<%-- No bean for the request's patient (none named and none open, a patient whose Rx is not open,
-     or a malformed/conflicting demographicNo): redirect and stop here, before any scriptlet below
-     dereferences the bean (#3908). --%>
-<% { RxSessionBean rxResolvedBean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r"); if (rxResolvedBean != null) { pageContext.setAttribute("RxSessionBean", rxResolvedBean); } else { response.sendRedirect("error.html"); return; } } %>
-<c:if test="${empty pageScope.RxSessionBean}">
-  <% response.sendRedirect("error.html"); %>
-</c:if>
-<c:if test="${not empty pageScope.RxSessionBean}">
-  <c:set var="bean" value="${pageScope.RxSessionBean}" scope="page" />
-  <c:if test="${not bean.valid}">
-    <% response.sendRedirect("error.html"); %>
-  </c:if>
-</c:if>
-<c:set var="ctx" value="${pageContext.request.contextPath}" />
-<c:set var="rxActionPath" value="carlosrx"/>
-<%
-    RxSessionBean rxSessionBean = (RxSessionBean) pageContext.findAttribute("bean");
-    // Resolve clinical data only after the patient-level authorization guard has returned.
-    RxPatientData.Patient patient = RxSessionBeanResolver.resolvePatient(request);
-    // Other Rx actions can return here after the chart has disappeared.
-    if (patient == null) {
-        pageContext.forward("/WEB-INF/jsp/rx/PatientUnavailable.jsp");
-        return;
-    }
-
-    int demoNo = rxSessionBean.getDemographicNo();
-
-%>
-<security:oscarSec roleName="<%=roleName2$%>"
-    objectName='<%="_rx$"+demoNo%>' rights="o"
-    reverse="<%=false%>">
-    <fmt:message key="demographic.demographiceditdemographic.accessDenied"/>
-    <% response.sendRedirect(request.getContextPath() + "/acctLocked.html"); %>
-</security:oscarSec>
-
-<%
-    LoggedInInfo loggedInInfo=LoggedInInfo.getLoggedInInfoFromSession(request);
-    boolean hasRxWriteAccess = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
-            loggedInInfo, roleName2$, "_rx", null, SecurityInfoManager.WRITE, String.valueOf(demoNo));
-    String providerNo = rxSessionBean.getProviderNo();
-            //String reRxDrugId=request.getParameter("reRxDrugId");
-            HashMap hm=(HashMap)session.getAttribute("profileViewSpec");
-            boolean show_current=true;
-            boolean show_all=true;
-            boolean active=true;
-            boolean inactive=true;
-            //boolean all=true;
-            boolean longterm_acute=true;
-            boolean longterm_acute_inactive_external=true;
-            if(hm!=null) {
-             if(hm.get("show_current")!=null)
-                show_current=(Boolean)hm.get("show_current");
-             else
-                show_current=false;
-             if(hm.get("show_all")!=null)
-                show_all=(Boolean)hm.get("show_all");
-             else
-                 show_all=false;
-             if(hm.get("active")!=null)
-                active=(Boolean)hm.get("active");
-             else
-                 active=false ;
-             if(hm.get("inactive")!=null)
-                inactive=(Boolean)hm.get("inactive");
-             else
-                 inactive=false;
-             //if(hm.get("all")!=null)
-             //   all=(Boolean)hm.get("all");
-             //else
-             //    all=false;
-             if(hm.get("longterm_acute")!=null)
-                longterm_acute=(Boolean)hm.get("longterm_acute");
-             else
-                longterm_acute=false;
-             if(hm.get("longterm_acute_inactive_external")!=null)
-                longterm_acute_inactive_external=(Boolean)hm.get("longterm_acute_inactive_external");
-             else
-                longterm_acute_inactive_external=false;
-            }
-
-            RxPharmacyData pharmacyData = new RxPharmacyData();
-            List<PharmacyInfo> pharmacyList = pharmacyData.getPharmacyFromDemographic(Integer.toString(demoNo));
-
-            String drugref_route = CarlosProperties.getInstance().getProperty("drugref_route");
-            if (drugref_route == null) {
-                drugref_route = "";
-            }
-            String[] d_route = ("Oral," + drugref_route).split(",");
-
-            CaseManagementManager cmgmtMgr = SpringUtils.getBean(CaseManagementManager.class);
-            List<Issue> issues = cmgmtMgr.getIssueInfoByCode(loggedInInfo.getLoggedInProviderNo(),"OMeds");
-            String[] issueIds = new String[issues.size()];
-        int idx = 0;
-        for (Issue issue : issues) {
-        issueIds[idx] = String.valueOf(issue.getId());
-        }
-       List<CaseManagementNote> notes = cmgmtMgr.getNotes(demoNo+"", issueIds);
-
-%>
-
+<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="SearchDrug.js.favoriteNameTooLong" var="msg_favoriteNameTooLong"/>
+<fmt:message key="SearchDrug.js.profileLoadFailed" var="msg_profileLoadFailed"/>
+<fmt:message key="SearchDrug.js.favoriteLoadFailed" var="msg_favoriteLoadFailed"/>
+<fmt:message key="SearchDrug.js.favoriteRefreshFailed" var="msg_favoriteRefreshFailed"/>
+<fmt:message key="SearchDrug.js.drugSearchNoMatch" var="msg_drugSearchNoMatch"/>
+<fmt:message key="SearchDrug.js.handlerNotRemoved" var="msg_handlerNotRemoved"/>
+<fmt:message key="SearchDrug.js.confirmMedRecComplete" var="msg_confirmMedRecComplete"/>
+<fmt:message key="SearchDrug.js.medRecCompleted" var="msg_medRecCompleted"/>
+<fmt:message key="SearchDrug.js.customFormConflict" var="msg_customFormConflict"/>
+<fmt:message key="SearchDrug.js.confirmChangeDrugName" var="msg_confirmChangeDrugName"/>
+<fmt:message key="SearchDrug.js.confirmDeletePrescriptions" var="msg_confirmDeletePrescriptions"/>
+<fmt:message key="SearchDrug.js.confirmCustomNote" var="msg_confirmCustomNote"/>
+<fmt:message key="SearchDrug.js.confirmCustomDrug" var="msg_confirmCustomDrug"/>
+<fmt:message key="SearchDrug.js.startDateWrongFormat" var="msg_startDateWrongFormat"/>
+<fmt:message key="SearchDrug.js.startDateInvalidYear" var="msg_startDateInvalidYear"/>
+<fmt:message key="SearchDrug.js.startDateInvalidMonth" var="msg_startDateInvalidMonth"/>
+<fmt:message key="SearchDrug.js.startDateInvalidDay" var="msg_startDateInvalidDay"/>
+<fmt:message key="SearchDrug.js.startDateFuture" var="msg_startDateFuture"/>
+<fmt:message key="SearchDrug.js.writtenDateWrongFormat" var="msg_writtenDateWrongFormat"/>
+<fmt:message key="SearchDrug.js.writtenDateInvalidYear" var="msg_writtenDateInvalidYear"/>
+<fmt:message key="SearchDrug.js.writtenDateInvalidMonth" var="msg_writtenDateInvalidMonth"/>
+<fmt:message key="SearchDrug.js.writtenDateInvalidDay" var="msg_writtenDateInvalidDay"/>
+<fmt:message key="SearchDrug.js.writtenDateFuture" var="msg_writtenDateFuture"/>
+<fmt:message key="SearchDrug.js.pleaseAddDrugFirst" var="msg_pleaseAddDrugFirst"/>
+<fmt:message key="SearchDrug.js.reviewDrugSpecifyTerm" var="msg_reviewDrugSpecifyTerm"/>
+<fmt:message key="SearchDrug.js.unstagedReRxSingle" var="msg_unstagedReRxSingle"/>
+<fmt:message key="SearchDrug.js.unstagedReRxMultiple" var="msg_unstagedReRxMultiple"/>
+<fmt:message key="SearchDrug.js.saveWarning" var="msg_saveWarning"/>
+<fmt:message key="SearchDrug.js.savePrompt" var="msg_savePrompt"/>
+<fmt:message key="SearchDrug.js.saveRefused" var="msg_saveRefused"/>
+<fmt:message key="SearchDrug.js.reorderStaged" var="msg_reorderStaged"/>
+<fmt:message key="SearchDrug.js.sourceChanged" var="msg_sourceChanged"/>
+<fmt:message key="SearchDrug.js.leaveDraft" var="msg_leaveDraft"/>
+<fmt:message key="SearchDrug.js.longTermConflict" var="msg_longTermConflict"/>
+<fmt:message key="SearchDrug.js.alreadySaved" var="msg_alreadySaved"/>
+<fmt:message key="SearchDrug.js.earlierVersionSaved" var="msg_earlierVersionSaved"/>
+<fmt:message key="SearchDrug.js.reopenToContinue" var="msg_reopenToContinue"/>
+<fmt:message key="SearchDrug.js.saveIncomplete" var="msg_saveIncomplete"/>
+<fmt:message key="SearchDrug.js.saveUncertain" var="msg_saveUncertain"/>
+<fmt:message key="SearchDrug.js.discontinueFailed" var="msg_discontinueFailed"/>
+<fmt:message key="SearchDrug.js.staleDraft" var="msg_staleDraft"/>
+<fmt:message key="SearchDrug.js.removeRefused" var="msg_removeRefused"/>
+<fmt:message key="SearchDrug.js.requestRefused" var="msg_requestRefused"/>
+<fmt:message key="SearchDrug.js.dispensingReviewRequired" var="msg_dispensingReviewRequired"/>
+<fmt:message key="WriteScript.favoriteCourseEndDate" var="msg_favoriteCourseEndDate"/>
+<fmt:message key="carlosrx.print.voidedOrder" var="msg_omittedOrder"/>
+<fmt:message key="SearchDrug.js.cdsReviewRequired" var="msg_cdsReviewRequired"/>
+<fmt:message key="SearchDrug.js.limitedUseLookupFailed" var="msg_limitedUseLookupFailed"/>
+<fmt:message key="SearchDrug.js.costLookupFailed" var="msg_costLookupFailed"/>
+<fmt:message key="SearchDrug.js.quantityUpdateFailed" var="msg_quantityUpdateFailed"/>
+<fmt:message key="SearchDrug.js.deleteRefused" var="msg_deleteRefused"/>
+<fmt:message key="SearchDrug.js.previewUnavailable" var="msg_previewUnavailable"/>
+<fmt:message key="SearchDrug.js.dateNotOnCalendar" var="msg_dateNotOnCalendar"/>
+<fmt:message key="SearchDrug.js.pickupDateInvalid" var="msg_pickupDateInvalid"/>
+<fmt:message key="SearchDrug.js.pickupTimeInvalid" var="msg_pickupTimeInvalid"/>
+<fmt:message key="SearchDrug.js.doseInvalid" var="msg_doseInvalid"/>
+<fmt:message key="SearchDrug.js.doseRangeInvalid" var="msg_doseRangeInvalid"/>
+<fmt:message key="SearchDrug.js.invalidDraft" var="msg_invalidDraft"/>
+<fmt:message key="SearchDrug.js.durationInvalid" var="msg_durationInvalid"/>
+<fmt:message key="SearchDrug.js.repeatsInvalid" var="msg_repeatsInvalid"/>
+<fmt:message key="SearchDrug.js.editRx" var="msg_editRx"/>
+<fmt:message key="SearchDrug.js.reviewTreatmentType" var="msg_reviewTreatmentType"/>
+<fmt:message key="oscarRx.Prescription.changeDrugLongTermConfirm" var="msg_changeLongTermConfirm"/>
+<fmt:message key="oscarRx.drugrefUnavailableContact" var="msg_drugrefUnavailableContact"/>
+<fmt:message key="oscarRx.renal.unavailable" var="msg_renalUnavailable"/>
+<fmt:message key="oscarRx.draftReviewRequired" var="msg_draftReviewRequired"/>
+<fmt:message key="SearchDrug.checks.timeout" var="checks_timeout"/>
+<fmt:message key="SearchDrug.checks.changed" var="checks_changed"/>
+<fmt:message key="SearchDrug.checks.review" var="checks_review"/>
+<fmt:message key="SearchDrug.checks.waiting" var="checks_waiting"/>
+<fmt:message key="SearchDrug.interactions.pending" var="interaction_pending"/>
+<fmt:message key="SearchDrug.interactions.off" var="interaction_off"/>
+<fmt:message key="SearchDrug.interactions.medium" var="interaction_medium"/>
+<fmt:message key="SearchDrug.interactions.high" var="interaction_high"/>
+<fmt:message key="SearchDrug.interactions.clinic" var="interaction_clinic"/>
+<fmt:message key="SearchDrug.interactions.prescriber" var="interaction_prescriber"/>
+<fmt:message key="SearchDrug.interactions.patient" var="interaction_patient"/>
+<fmt:message key="SearchDrug.interactions.uncheckedCurrent" var="interaction_uncheckedCurrent"/>
+<fmt:message key="SearchDrug.interactions.unnamed" var="interaction_unnamed"/>
+<fmt:message key="global.btnClose" var="msg_btnClose"/>
+<fmt:message key="SearchDrug.msgCancel" var="msg_cancel"/>
+<fmt:message key="SearchDrug.msgStageMedication" var="msg_stageMedication"/>
+<fmt:message key="SearchDrug.msgStageMedications" var="msg_stageMedications"/>
+<fmt:message key="SearchDrug.searchParam.exactTitle" var="msg_exactTitle"/>
+<fmt:message key="SearchDrug.searchParam.anyTitle" var="msg_anyTitle"/>
+<fmt:message key="SearchDrug.msgSearch" var="msg_search"/>
+<fmt:message key="SearchDrug.help.Search" var="msg_helpSearch"/>
+<fmt:message key="SearchDrug.msgCustomDrugRx3" var="msg_customDrugRx3"/>
+<fmt:message key="SearchDrug.help.CustomDrug" var="msg_helpCustomDrug"/>
+<fmt:message key="SearchDrug.msgNoteRx3" var="msg_noteRx3"/>
+<fmt:message key="SearchDrug.help.CustomNote" var="msg_helpCustomNote"/>
+<fmt:message key="SearchDrug.help.clearPending" var="msg_helpClearPending"/>
+<fmt:message key="SearchDrug.msgResetPrescriptionRx3" var="msg_resetRx3"/>
+<fmt:message key="SearchDrug.msgSaveAndPrint" var="msg_saveAndPrint"/>
+<fmt:message key="SearchDrug.help.SaveAndPrint" var="msg_helpSaveAndPrint"/>
+<fmt:message key="SearchDrug.msgSaveOnly" var="msg_saveOnly"/>
+<fmt:message key="SearchDrug.help.Save" var="msg_helpSave"/>
+<fmt:message key="SearchDrug.help.OMD" var="msg_helpOMD"/>
+<fmt:message key="SearchDrug.msgShowCurrentDesc" var="msg_showCurrentDesc"/>
+<fmt:message key="SearchDrug.msgShowAllDesc" var="msg_showAllDesc"/>
+<fmt:message key="SearchDrug.msgActiveDesc" var="msg_activeDesc"/>
+<fmt:message key="SearchDrug.msgInactiveDesc" var="msg_inactiveDesc"/>
+<fmt:message key="SearchDrug.msgLongTermAcuteDesc" var="msg_longTermAcuteDesc"/>
+<fmt:message key="SearchDrug.msgLongTermAcuteInactiveExternalDesc" var="msg_longTermAcuteInactiveExternalDesc"/>
+<fmt:message key="provider.rxChangeProfileViewMessage" var="msg_changeProfileView"/>
+<fmt:message key="SearchDrug.discontinue.cancel" var="msg_disCancel"/>
+<fmt:message key="SearchDrug.discontinue.action" var="msg_disAction"/>
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-    <html lang="${pageContext.request.locale.language}">
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-
-
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-
-        <script type="text/javascript" >
-            var ctx = '${ ctx }';
-        </script>
-<script type="text/javascript" src="${ ctx }/library/jquery/jquery-3.7.1.min.js" ></script>
-<script src="${ ctx }/library/jquery/jquery-compat.js"></script>
-<script type="text/javascript" src="${ ctx }/library/jquery/jquery-ui-1.14.2.min.js" ></script>
-
+        <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-
-        <link rel="stylesheet" href="${ctx}/share/css/transitions.css" type="text/css" />
-        <script type="text/javascript" src="${ctx}/js/global.js"></script>
-        <script type="text/javascript" src="${ctx}/share/javascript/carlos-ajax.js"></script>
-        <script type="text/javascript" src="${ctx}/carlosrx/js/rx-profile-loader.js"></script>
-        <script type="text/javascript" src="${ctx}/carlosrx/js/rx.js"></script>
-        <%-- Tags every Rx request from this page with its patient (per-patient Rx state, #3875). --%>
-        <script type="text/javascript" src="${ctx}/carlosrx/js/rx-patient-context.js" data-demographic-no="<%= rxSessionBean.getDemographicNo() %>"
-                data-chart-context="<carlos:encode value='<%= io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) %>' context="htmlAttribute"/>"></script>
-        <%-- Ontario DHDR, ODB Formulary and EAP links beside "Timeline Drug Profile" (#3983); after rx-patient-context.js. --%>
-        <script src="${ctx}/share/javascript/dhdr/dhdr-rx-links.js" defer></script>
-        <script src="${ctx}/share/javascript/allergy-alerts.js"></script>
-        <script src="${ctx}/share/javascript/rx-interaction-warnings.js"></script>
-        <script src="${ctx}/share/javascript/rx-save-checks.js"></script>
-        <script type="text/javascript" src="${ctx}/share/javascript/Oscar.js"></script>
-        <script type="text/javascript" src="${ctx}/js/checkDate.js"></script>
-        <script type="text/javascript" src="${ctx}/share/javascript/rx-input-validation.js"></script>
-        <script type="text/javascript" src="${ctx}/share/javascript/rx-sig-card.js"
-                data-rx-action-path="${carlos:forHtmlAttribute(rxActionPath)}" integrity="sha384-HOP+txCsmNVCIbKNrjZO1/m36cNj+GP1q2A+7U/XAB+vI4i31XXuIcAfl83f9NPz"></script>
-        <script type="text/javascript" src="${ctx}/carlosrx/js/rx-hide-cpp.js"></script>
-
-
-        <%-- UI library includes (Bootstrap, jQuery UI) --%>
-        <link rel="stylesheet" type="text/css" href="${ctx}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
-        <script type="text/javascript" src="${ctx}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-        <link rel="stylesheet" type="text/css" href="${ctx}/library/jquery/jquery-ui-1.14.2.min.css"/>
-
-        <%-- Pre-declare all i18n messages used in JavaScript so they can be safely embedded
-             in JavaScript string literals using OWASP forJavaScript() encoding --%>
-        <fmt:message key="SearchDrug.js.handlerNotRemoved"         var="msg_handlerNotRemoved"/>
-        <fmt:message key="SearchDrug.js.confirmMedRecComplete"     var="msg_confirmMedRecComplete"/>
-        <fmt:message key="SearchDrug.js.medRecCompleted"           var="msg_medRecCompleted"/>
-        <fmt:message key="carlosrx.customFormConflict" var="msg_customFormConflict"/>
-        <fmt:message key="SearchDrug.js.confirmChangeDrugName"     var="msg_confirmChangeDrugName"/>
-        <fmt:message key="SearchDrug.js.confirmDeletePrescriptions" var="msg_confirmDeletePrescriptions"/>
-        <fmt:message key="SearchDrug.js.confirmCustomNote"         var="msg_confirmCustomNote"/>
-        <fmt:message key="SearchDrug.js.confirmCustomDrug"         var="msg_confirmCustomDrug"/>
-        <fmt:message key="SearchDrug.js.startDateWrongFormat"      var="msg_startDateWrongFormat"/>
-        <fmt:message key="SearchDrug.js.startDateInvalidYear"      var="msg_startDateInvalidYear"/>
-        <fmt:message key="SearchDrug.js.startDateInvalidMonth"     var="msg_startDateInvalidMonth"/>
-        <fmt:message key="SearchDrug.js.startDateInvalidDay"       var="msg_startDateInvalidDay"/>
-        <fmt:message key="SearchDrug.js.startDateFuture"           var="msg_startDateFuture"/>
-        <fmt:message key="SearchDrug.js.writtenDateWrongFormat"    var="msg_writtenDateWrongFormat"/>
-        <fmt:message key="SearchDrug.js.writtenDateInvalidYear"    var="msg_writtenDateInvalidYear"/>
-        <fmt:message key="SearchDrug.js.writtenDateInvalidMonth"   var="msg_writtenDateInvalidMonth"/>
-        <fmt:message key="SearchDrug.js.writtenDateInvalidDay"     var="msg_writtenDateInvalidDay"/>
-        <fmt:message key="SearchDrug.js.writtenDateFuture"         var="msg_writtenDateFuture"/>
-        <fmt:message key="SearchDrug.js.pleaseAddDrugFirst"        var="msg_pleaseAddDrugFirst"/>
-        <fmt:message key="SearchDrug.js.reviewDrugSpecifyTerm"     var="msg_reviewDrugSpecifyTerm"/>
-        <fmt:message key="SearchDrug.js.unstagedReRxSingle"        var="msg_unstagedReRxSingle"/>
-        <fmt:message key="SearchDrug.js.unstagedReRxMultiple"      var="msg_unstagedReRxMultiple"/>
-        <fmt:message key="SearchDrug.js.saveWarning"               var="msg_saveWarning"/>
-        <fmt:message key="SearchDrug.js.savePrompt"                var="msg_savePrompt"/>
-        <fmt:message key="SearchDrug.js.saveRefused"               var="msg_saveRefused"/>
-        <fmt:message key="oscarRx.reorderStaged" var="msg_reorderStaged"/>
-        <fmt:message key="oscarRx.stagedSourceChanged" var="msg_sourceChanged"/>
-        <fmt:message key="carlosrx.leaveDraft" var="msg_leaveDraft"/>
-        <fmt:message key="SearchDrug.js.longTermConflict" var="msg_longTermConflict"/>
-        <fmt:message key="oscarRx.saveAlreadySaved" var="msg_saveAlreadySaved"/>
-        <fmt:message key="oscarRx.saveEarlierVersionSaved" var="msg_saveEarlierVersionSaved"/>
-        <fmt:message key="SearchDrug.js.reopenToContinue"          var="msg_reopenToContinue"/>
-<fmt:message key="SearchDrug.js.saveIncomplete"            var="msg_saveIncomplete"/>
-        <fmt:message key="SearchDrug.js.saveUncertain"             var="msg_saveUncertain"/>
-        <fmt:message key="SearchDrug.js.discontinueFailed"     var="msg_discontinueFailed"/>
-        <fmt:message key="SearchDrug.js.staleDraft"                var="msg_staleDraft"/>
-        <fmt:message key="SearchDrug.js.removeRefused"             var="msg_removeRefused"/>
-        <fmt:message key="SearchDrug.js.requestRefused"            var="msg_requestRefused"/>
-        <fmt:message key="SearchDrug.js.dispensingReviewRequired" var="msg_dispensingReviewRequired"/>
-        <fmt:message key="WriteScript.favoriteCourseEndDate" var="msg_favoriteCourseEndDate"/>
-        <fmt:message key="carlosrx.reviewVoidedOrder" var="msg_omittedOrder"/>
-        <fmt:message key="SearchDrug.js.cdsReviewRequired" var="msg_cdsReviewRequired"/>
-        <fmt:message key="SearchDrug.js.limitedUseLookupFailed"    var="msg_limitedUseLookupFailed"/>
-        <fmt:message key="SearchDrug.js.costLookupFailed"          var="msg_costLookupFailed"/>
-        <fmt:message key="SearchDrug.js.quantityUpdateFailed"      var="msg_quantityUpdateFailed"/>
-        <fmt:message key="SearchDrug.js.deleteRefused"             var="msg_deleteRefused"/>
-        <fmt:message key="SearchDrug.js.previewUnavailable"        var="msg_previewUnavailable"/>
-        <fmt:message key="SearchDrug.js.dateNotOnCalendar"         var="msg_dateNotOnCalendar"/>
-        <fmt:message key="SearchDrug.js.pickupDateInvalid"         var="msg_pickupDateInvalid"/>
-        <fmt:message key="SearchDrug.js.pickupTimeInvalid"         var="msg_pickupTimeInvalid"/>
-        <fmt:message key="SearchDrug.js.doseInvalid"               var="msg_doseInvalid"/>
-        <fmt:message key="SearchDrug.js.doseRangeInvalid"          var="msg_doseRangeInvalid"/>
-        <fmt:message key="SearchDrug.js.invalidDraft"             var="msg_invalidDraft"/>
-        <fmt:message key="SearchDrug.js.durationInvalid" var="msg_durationInvalid"/>
-        <fmt:message key="SearchDrug.js.repeatsInvalid"            var="msg_repeatsInvalid"/>
-        <fmt:message key="oscarRx.Preview.EditRx"                  var="msg_editRx"/>
-
-        <fmt:message key="SearchDrug.js.profileLoadFailed" var="msg_profileLoadFailed"/>
-        <fmt:message key="SearchDrug.js.favoriteLoadFailed" var="msg_favoriteLoadFailed"/>
-        <fmt:message key="carlosrx.favoriteRefreshFailed" var="msg_favoriteRefreshFailed"/>
-        <fmt:message key="SearchDrug.js.drugSearchNoMatch" var="msg_drugSearchNoMatch"/>
-        <fmt:message key="oscarRx.favoriteNameLength" var="msg_favoriteNameLength"/>
-        <script type="text/javascript">
-            const selectedReRxIDs = new Set();
-            // i18n message strings for JavaScript alerts and confirm dialogs
-            var jsMsg = {
-                favoriteNameTooLong: '${carlos:forJavaScript(msg_favoriteNameLength)}',
-                profileLoadFailed: '${carlos:forJavaScript(msg_profileLoadFailed)}',
-                favoriteLoadFailed: '${carlos:forJavaScript(msg_favoriteLoadFailed)}',
-                favoriteRefreshFailed: '${carlos:forJavaScript(msg_favoriteRefreshFailed)}',
-                drugSearchNoMatch: '${carlos:forJavaScript(msg_drugSearchNoMatch)}',
-                handlerNotRemoved: '${carlos:forJavaScript(msg_handlerNotRemoved)}',
-                confirmMedRecComplete: '${carlos:forJavaScript(msg_confirmMedRecComplete)}',
-                medRecCompleted: '${carlos:forJavaScript(msg_medRecCompleted)}',
-                customFormConflict: '${carlos:forJavaScript(msg_customFormConflict)}',
-                confirmChangeDrugName: '${carlos:forJavaScript(msg_confirmChangeDrugName)}',
-                confirmDeletePrescriptions: '${carlos:forJavaScript(msg_confirmDeletePrescriptions)}',
-                confirmCustomNote: '${carlos:forJavaScript(msg_confirmCustomNote)}',
-                confirmCustomDrug: '${carlos:forJavaScript(msg_confirmCustomDrug)}',
-                startDateWrongFormat: '${carlos:forJavaScript(msg_startDateWrongFormat)}',
-                startDateInvalidYear: '${carlos:forJavaScript(msg_startDateInvalidYear)}',
-                startDateInvalidMonth: '${carlos:forJavaScript(msg_startDateInvalidMonth)}',
-                startDateInvalidDay: '${carlos:forJavaScript(msg_startDateInvalidDay)}',
-                startDateFuture: '${carlos:forJavaScript(msg_startDateFuture)}',
-                writtenDateWrongFormat: '${carlos:forJavaScript(msg_writtenDateWrongFormat)}',
-                writtenDateInvalidYear: '${carlos:forJavaScript(msg_writtenDateInvalidYear)}',
-                writtenDateInvalidMonth: '${carlos:forJavaScript(msg_writtenDateInvalidMonth)}',
-                writtenDateInvalidDay: '${carlos:forJavaScript(msg_writtenDateInvalidDay)}',
-                writtenDateFuture: '${carlos:forJavaScript(msg_writtenDateFuture)}',
-                pleaseAddDrugFirst: '${carlos:forJavaScript(msg_pleaseAddDrugFirst)}',
-                reviewDrugSpecifyTerm: '${carlos:forJavaScript(msg_reviewDrugSpecifyTerm)}',
-                unstagedReRxSingle: '${carlos:forJavaScript(msg_unstagedReRxSingle)}',
-                unstagedReRxMultiple: '${carlos:forJavaScript(msg_unstagedReRxMultiple)}',
-                saveWarning: '${carlos:forJavaScript(msg_saveWarning)}',
-                savePrompt: '${carlos:forJavaScript(msg_savePrompt)}',
-                saveRefused: '${carlos:forJavaScript(msg_saveRefused)}',
-                reorderStaged: '${carlos:forJavaScript(msg_reorderStaged)}',
-                sourceChanged: '${carlos:forJavaScript(msg_sourceChanged)}',
-                leaveDraft: '${carlos:forJavaScript(msg_leaveDraft)}',
-                longTermConflict: '${carlos:forJavaScript(msg_longTermConflict)}',
-                alreadySaved: '${carlos:forJavaScript(msg_saveAlreadySaved)}',
-                earlierVersionSaved: '${carlos:forJavaScript(msg_saveEarlierVersionSaved)}',
-                reopenToContinue: '${carlos:forJavaScript(msg_reopenToContinue)}',
-                saveIncomplete: '${carlos:forJavaScript(msg_saveIncomplete)}',
-                saveUncertain: '${carlos:forJavaScript(msg_saveUncertain)}',
-                discontinueFailed: '${carlos:forJavaScript(msg_discontinueFailed)}',
-                staleDraft: '${carlos:forJavaScript(msg_staleDraft)}',
-                removeRefused: '${carlos:forJavaScript(msg_removeRefused)}',
-                requestRefused: '${carlos:forJavaScript(msg_requestRefused)}',
-                dispensingReviewRequired: '${carlos:forJavaScript(msg_dispensingReviewRequired)}',
-                favoriteCourseEndDate: '${carlos:forJavaScript(msg_favoriteCourseEndDate)}',
-                omittedOrder: '${carlos:forJavaScript(msg_omittedOrder)}',
-                cdsReviewRequired: '${carlos:forJavaScript(msg_cdsReviewRequired)}',
-                limitedUseLookupFailed: '${carlos:forJavaScript(msg_limitedUseLookupFailed)}',
-                costLookupFailed: '${carlos:forJavaScript(msg_costLookupFailed)}',
-                quantityUpdateFailed: '${carlos:forJavaScript(msg_quantityUpdateFailed)}',
-                deleteRefused: '${carlos:forJavaScript(msg_deleteRefused)}',
-                previewUnavailable: '${carlos:forJavaScript(msg_previewUnavailable)}',
-                dateNotOnCalendar: '${carlos:forJavaScript(msg_dateNotOnCalendar)}',
-                pickupDateInvalid: '${carlos:forJavaScript(msg_pickupDateInvalid)}',
-                pickupTimeInvalid: '${carlos:forJavaScript(msg_pickupTimeInvalid)}',
-                doseInvalid: '${carlos:forJavaScript(msg_doseInvalid)}',
-                doseRangeInvalid: '${carlos:forJavaScript(msg_doseRangeInvalid)}',
-                invalidDraft: '${carlos:forJavaScript(msg_invalidDraft)}',
-                durationInvalid: '${carlos:forJavaScript(msg_durationInvalid)}',
-                repeatsInvalid: '${carlos:forJavaScript(msg_repeatsInvalid)}'
-            };
-            // The stash cannot restore save-only fields such as No substitutions or comments.
-            function confirmDraftNavigation(event) {
-                if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-                const link = event.target.closest('a[href]');
-                if (!link || (link.target && link.target !== '_self') || !/^https?:$/.test(link.protocol)
-                        || link.getAttribute('href').startsWith('#')) return;
-                if (!confirmLeavingDraft()) event.preventDefault();
-            }
-
-            function confirmLeavingDraft() {
-                return (!selectedReRxIDs.size && !document.querySelector('#rxText fieldset.rx-card'))
-                        || window.confirm(jsMsg.leaveDraft);
-            }
-            document.addEventListener('click', confirmDraftNavigation);
-
-            function saveLinks(randNumber) {
-                document.getElementById('method_'+randNumber).onblur();
-                document.getElementById('route_'+randNumber).onblur();
-                document.getElementById('frequency_'+randNumber).onblur();
-                document.getElementById('minimum_'+randNumber).onblur();
-                document.getElementById('maximum_'+randNumber).onblur();
-                document.getElementById('duration_'+randNumber).onblur();
-                document.getElementById('durationUnit_'+randNumber).onblur();
-            }
-
-
-            function handleEnter(inField, ev){
-                var charCode;
-                if(ev && ev.which) {
-                    charCode=ev.which;
-                }else if(window.event){
-                    ev=window.event;
-                    charCode=ev.keyCode;
-                }
-                var id=inField.id.split("_")[1];
-                if(charCode===13) {
-                    showHideSpecInst('siAutoComplete_'+id);
-                }
-            }
-
-        //has to be in here, not prescribe.jsp for it to work in IE 6/7 and probably 8.
-        function showHideSpecInst(elementId){
-            var el = document.getElementById(elementId);
-            if(el.style.display === 'none' || getComputedStyle(el).display === 'none'){
-                el.style.display = '';
-                el.classList.remove('carlos-collapsed');
-            }else{
-                el.classList.add('carlos-collapsed');
-                el.style.display = 'none';
-            }
-          }
-
-            function onPrint(cfgPage) {
-                var docF = document.getElementById('printFormDD');
-
-                docF.action = "<%= request.getContextPath() %>/form/createpdf?__title=Rx&__cfgfile=" + cfgPage + "&__template=a6blank";
-                docF.target="_blank";
-                docF.submit();
-               return true;
-            }
-
-            function buildRoute() {
-
-                pickRoute = "";
-            }
-
-
-
-           function popupRxSearchWindow(){
-               var winX = (document.all)?window.screenLeft:window.screenX;
-               var winY = (document.all)?window.screenTop:window.screenY;
-
-               var top = winY+70;
-               var left = winX+110;
-               var url = ctx + "/carlosrx/searchDrug?rx2=true&demographicNo=<%=demoNo%>&searchString="
-                   + encodeURIComponent(document.getElementById('searchString').value);
-               popup2(600, 800, top, left, url, 'carlosRxSearch<%=demoNo%>');
-
-           }
-
-
-           function popupRxReasonWindow(demographic,id){
-               var winX = (document.all)?window.screenLeft:window.screenX;
-               var winY = (document.all)?window.screenTop:window.screenY;
-
-               var top = winY+70;
-               var left = winX+110;
-                var url = ctx + "/carlosrx/RxReason?demographicNo=" + demographic + "&drugId=" + encodeURIComponent(id);
-               popup2(575, 650, top, left, url, 'carlosRxReason<%=demoNo%>');
-
-           }
-
-
-        </script>
-
-        <script type="text/javascript">
-addEvent(window, "load", sortables_init);
-
-
-function sortables_init() {
-    // Find all tables with class sortable and make them sortable
-
-    if (!document.getElementsByTagName) return;
-
-    tbls = document.getElementsByTagName("table");
-
-    for (ti=0;ti<tbls.length;ti++) {
-        thisTbl = tbls[ti];
-
-        if (((' '+thisTbl.className+' ').indexOf("sortable") != -1) && (thisTbl.id)) {
-            //initTable(thisTbl.id);
-            ts_makeSortable(thisTbl);
-        }
-    }
-}
-
-function ts_makeSortable(table) {
-    oscarLog('making '+table+' sortable');
-    if (table.rows && table.rows.length > 0) {
-        var firstRow = table.rows[0];
-    }
-    if (!firstRow) return;
-    oscarLog('Gets past here');
-
-    // We have a first row: assume it's the header, and make its contents clickable links
-    for (var i=0;i<firstRow.cells.length;i++) {
-        var cell = firstRow.cells[i];
-        if (cell.classList.contains('rx-action') || cell.querySelector('.sortheader')) continue;
-        var txt = ts_getInnerText(cell);
-        var link = document.createElement('a');
-        link.href = '#';
-        link.className = 'sortheader';
-        link.setAttribute('onclick', 'ts_resortTable(this, '+i+');return false;');
-        link.textContent = txt;
-        var span = document.createElement('span');
-        span.className = 'sortarrow';
-        link.appendChild(span);
-        cell.textContent = '';
-        cell.appendChild(link);
-    }
-}
-
-function ts_getInnerText(el) {
-    if (typeof el == "string") return el;
-    if (typeof el == "undefined") { return el };
-    if (el.innerText) return el.innerText;	//Not needed but it is faster
-    var str = "";
-
-    var cs = el.childNodes;
-    var l = cs.length;
-    for (var i = 0; i < l; i++) {
-        switch (cs[i].nodeType) {
-            case 1: //ELEMENT_NODE
-                str += ts_getInnerText(cs[i]);
-                break;
-            case 3:	//TEXT_NODE
-                str += cs[i].nodeValue;
-                break;
-        }
-    }
-    return str;
-}
-
-function ts_resortTable(lnk,clid) {
-    // get the span
-    var span;
-    for (var ci=0;ci<lnk.childNodes.length;ci++) {
-        if (lnk.childNodes[ci].tagName && lnk.childNodes[ci].tagName.toLowerCase() == 'span') span = lnk.childNodes[ci];
-    }
-    const td = lnk.parentNode;
-    const table = getParent(td, 'TABLE');
-    if (table.rows.length <= 1) return;
-
-    const descending = span.getAttribute('sortdir') === 'down';
-    const newRows = Array.from(table.rows).slice(1);
-    // Only Days to expiry is numeric. Dates are year-first and prescriptions are text,
-    // even when the first row starts with a number or a currency-like character.
-    newRows.sort(profileComparator(clid, td.dataset.sort === 'number', descending));
-    span.setAttribute('sortdir', descending ? 'up' : 'down');
-
-    // We appendChild rows that already exist to the tbody, so it moves them rather than creating new ones
-    // don't do sortbottom rows
-    for (let i=0;i<newRows.length;i++) { if (!newRows[i].className || (newRows[i].className && (newRows[i].className.indexOf('sortbottom') == -1))) table.tBodies[0].appendChild(newRows[i]);}
-    // do sortbottom rows only
-    for (let i=0;i<newRows.length;i++) { if (newRows[i].className && (newRows[i].className.indexOf('sortbottom') != -1)) table.tBodies[0].appendChild(newRows[i]);}
-
-    // Delete any other arrows there may be showing
-    var allspans = document.getElementsByTagName("span");
-    for (var ci=0;ci<allspans.length;ci++) {
-        if (allspans[ci].className == 'sortarrow') {
-            if (getParent(allspans[ci],"table") == getParent(lnk,"table")) { // in the same table as us?
-                allspans[ci].textContent = '';
-            }
-        }
-    }
-
-    span.textContent = descending ? '\u00a0\u00a0\u2191' : '\u00a0\u00a0\u2193';
-}
-
-function getParent(el, pTagName) {
-    if (el == null) return null;
-    else if (el.nodeType == 1 && el.tagName.toLowerCase() == pTagName.toLowerCase())	// Gecko bug, supposed to be uppercase
-        return el;
-    else
-        return getParent(el.parentNode, pTagName);
-}
-function profileComparator(column, numeric, descending) {
-    const text = row => ts_getInnerText(row.cells[column]).trim().toLowerCase();
-    return (a, b) => {
-        const left = text(a);
-        const right = text(b);
-        const direction = descending ? -1 : 1;
-        if (!numeric) return direction * left.localeCompare(right);
-        const x = Number.parseFloat(left);
-        const y = Number.parseFloat(right);
-        // A missing end date is distinct from a course expiring today. Keep it last.
-        if (Number.isNaN(x) || Number.isNaN(y)) return Number.isNaN(x) - Number.isNaN(y);
-        return direction * (x - y);
-    };
-}
-
-function addEvent(elm, evType, fn, useCapture)
-// addEvent and removeEvent
-// cross-browser event handling for IE5+,  NS6 and Mozilla
-// By Scott Andrew
-{
-  if (elm.addEventListener){
-    elm.addEventListener(evType, fn, useCapture);
-    return true;
-  } else if (elm.attachEvent){
-    var r = elm.attachEvent("on"+evType, fn);
-    return r;
-  } else {
-    alert(jsMsg.handlerNotRemoved);
-  }
-}
-// A shortcut stages a prescription once. Reloading after Save or Remove must not stage it again.
-function checkFav() {
-    const url = new URL(window.location.href);
-    if (url.searchParams.get('usefav') !== 'true') return;
-    const id = url.searchParams.get('favid');
-    url.searchParams.delete('usefav');
-    url.searchParams.delete('favid');
-    window.history.replaceState(window.history.state, '', url.href);
-    if (/^[1-9]\d*$/.test(id)) useFav2(id);
-}
-
-function renderRxStage() {
-    document.getElementById('rxText').style.display = '';
-    document.getElementById('prescriptionStageSet').style.display = '';
-}
-
-     //not used , represcribe a drug
-    function represcribeOnLoad(drugId){
-        var data="method=saveReRxDrugIdToStash&drugId="+encodeURIComponent(drugId) + "&rand=" + Math.floor(Math.random()*10001);
-        var url= ctx + "/carlosrx/rePrescribe2";
-        stageCards(url, {onFailure: reportRefusedRequest, method:'POST',parameters:data,
-          requestHeaders: { 'Accept': 'application/json' },
-          evalScripts:true,insertion: 'bottom',
-            onSuccess:function(transport){
-                renderRxStage();
-                    }
-                });
-
-    }
-
-
-    function moveDrug(direction, drugId, swapDrugId, demographicNo) {
-        CarlosAjax.request('${carlos:forJavaScript(ctx)}/carlosrx/reorderDrug', {
-            method: 'post',
-            parameters: {method: 'update', direction, drugId, swapDrugId, demographicNo},
-            onSuccess: function (transport) {
-                if (transport.responseText?.trim() === 'ok') refreshDrugProfile();
-                else reportRefusedRequest(transport);
-            },
-            onFailure: reportRefusedRequest
-        });
-    }
-
-    function showPreviousPrints(scriptNo) {
-                popupWindow(720, 1080, ctx + '/carlosrx/ViewShowPreviousPrints?scriptNo=' + scriptNo, 'carlosPreviousPrints<%=demoNo%>')
-    }
-
-    function CngClass(obj) {
-        const previous = document.querySelector('#rxViews [aria-current="true"]');
-        if (previous) previous.removeAttribute('aria-current');
-        obj.setAttribute('aria-current', 'true');
-    }
-
-    function toggleStartDateUnknown(rand) {
-        var cb = document.getElementById('startDateUnknown_'+rand);
-        var txt = document.getElementById('rxDate_'+rand);
-        if(cb.checked) {
-            <%
-                java.text.SimpleDateFormat formatter = new java.text.SimpleDateFormat("yyyy-MM-dd");
-                String today = formatter.format(new java.util.Date());
-            %>
-            txt.disabled=true;
-            txt.value='<%=today%>';
-        } else {
-            txt.disabled=false;
-        }
-    }
-
-
-    //this is a SJHH specific feature
-    function completeMedRec() {
-     var ok = confirm(jsMsg.confirmMedRecComplete);
-     if(ok) {
-                    var url = ctx + "/carlosrx/ViewCompleteMedRec";
-         var data="demographicNo=<%=rxSessionBean.getDemographicNo()%>";
-         CarlosAjax.request(url,{method: 'post',parameters:data,onSuccess:function(transport){
-                alert(jsMsg.medRecCompleted)
-            }});
-     }
-    }
-
-    function stagedRenewals() {
-        const ids = new Set();
-        for (const card of document.querySelectorAll('#rxText fieldset[data-drug-ref-id]')) {
-            const id = Number(card.dataset.drugRefId);
-            if (id > 0) ids.add(id);
-        }
-        return ids;
-    }
-
-    function retireSavedRenewals() {
-        // The saved rows replace these sources. Cards retained for corrections must
-        // not select the archived doses when printing or refreshing the profile.
-        for (const card of document.querySelectorAll('#rxText fieldset[data-drug-ref-id]')) {
-            card.dataset.drugRefId = '0';
-        }
-    }
-
-    function printDrugProfile() {
-        const ids = new Set([...selectedReRxIDs, ...stagedRenewals()]);
-        const query = ids.size ? '?ids=' + Array.from(ids).join(',') : '';
-        popupWindow(720, 1080, ctx + '/carlosrx/ViewPrintDrugProfile2' + query, 'carlosPrintProfile<%=demoNo%>');
-    }
-
-</script>
-      <style media="screen">
-        #Layer1 {
-          position: fixed;
-          box-sizing: border-box;
-          width: min(350px, 100vw - 16px);
-          max-height: calc(100vh - 16px);
-          overflow: auto;
-          overflow-wrap: anywhere;
-          visibility: hidden;
-          z-index: 101;
-          background-color: white;
-          border: 2px solid grey;
-          box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
-        }
-
-        .hiddenLayer {
-          width: 100%;
-          padding: 2px 10px 10px 10px;
-          box-sizing: border-box;
-        }
-
-        .wcblayerTitle {
-          width: 40%;
-          padding-left: 20px;
-          font-weight: bold;
-          background-color: #f2f2f2;
-          text-align: center;
-        }
-
-        .wcblayerContent {
-          padding-left: 20px;
-
-        }
-      </style>
-        <style media="print">
-                   noprint{
-                       display:none;
-                   }
-                   justforprint{
-                       float:left;
-                   }
-        </style>
-      <title>CARLOS Rx &middot; <carlos:encode value='<%= patient.getSurname() %>' context="html"/></title>
-        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/carlosrx/workspace.css"/>
+        <link rel="icon" href="${carlos:forHtmlAttribute(ctx)}/images/favicon.ico"/>
+        <carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css"/>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+        <carlos:stylesheet href="/carlosrx/workspace.css"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-ui-1.14.2.min.js" defer="defer"/>
+        <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+        <carlos:script src="/share/javascript/rx-profile-loader.js" defer="defer"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/carlosrx/js/rx.js" defer="defer"/>
+        <carlos:script src="/carlosrx/js/rx-patient-context.js" defer="defer"
+                       data-demographic-no="${searchDrugView.demographicNo}"
+                       data-chart-context="${searchDrugView.chartContext}"/>
+        <carlos:script src="/share/javascript/dhdr/dhdr-rx-links.js" defer="defer"/>
+        <carlos:script src="/share/javascript/allergy-alerts.js" defer="defer"/>
+        <carlos:script src="/share/javascript/rx-interaction-warnings.js" defer="defer"/>
+        <carlos:script src="/share/javascript/rx-save-checks.js" defer="defer"/>
+        <carlos:script src="/share/javascript/Oscar.js" defer="defer"/>
+        <carlos:script src="/js/checkDate.js" defer="defer"/>
+        <carlos:script src="/share/javascript/rx-input-validation.js" defer="defer"/>
+        <carlos:script src="/share/javascript/carlos-ajax.js" defer="defer"/>
+        <carlos:script src="/share/javascript/rx-sig-card.js" defer="defer"
+                       data-rx-action-path="carlosrx"/>
+        <carlos:script src="/share/javascript/rx-card-runtime.js" defer="defer"
+                       data-rx-action-path="carlosrx"
+                       data-msg-renal-unavailable="${msg_renalUnavailable}"
+                       data-msg-draft-review-required="${msg_draftReviewRequired}"/>
+        <carlos:script src="/share/javascript/rx-hide-cpp.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/rx/prescribeCards.js" defer="defer"/>
+        <carlos:script src="/js/carlosrx/searchDrug.js" defer="defer"/>
+        <carlos:stylesheet href="/css/rx/limitedUseCode.css"/>
+        <carlos:stylesheet href="/css/rx/renalDosing.css"/>
+        <carlos:script src="/js/rx/limitedUseCode.js" defer="defer"/>
+        <carlos:script src="/js/rx/renalDosing.js" defer="defer"/>
+        <title>Rx-<carlos:encode value="${searchDrugView.patientSurname}" context="html"/></title>
     </head>
-
-    <%
-        boolean showall = false;
-
-        if (request.getParameter("show") != null) if (request.getParameter("show").equals("all")) showall = true;
-    %>
-
-
-
-    <body class="yui-skin-sam carlosrx" onload="if (document.getElementById('drugForm')) { iterateStash(); rxPageSizeSelect(); } load();">
-    <%@ include file="TopLinks2.jspf" %>
-    <%=WebUtils.popErrorAndInfoMessagesAsHtml(session)%>
-    <div id="searchDrugWrapper" <% if (hasRxWriteAccess) { %>inert<% } %>>
-        <%@ include file="SideLinksEditFavorites2.jsp" %>
-        <main>
-            <output id="drugrefHeaderAlert" class="text-danger fw-bold" hidden></output>
-            <% if (hasRxWriteAccess) { %>
-            <div class="floatingWindow" id="reRxConfirmBox">
-                <p style="margin-bottom: 12px; font-size: 11px; text-align: end">
-                    <fmt:message key="SearchDrug.msgReRxConfirmPrefix"/> <span style="font-weight: bold" id="selectedCount">0</span> <fmt:message key="SearchDrug.msgReRxConfirmSuffix"/>
-                </p>
-                <div style="display: flex; gap: 10px; justify-content: flex-end;">
-                    <input type="button" name="cancel" class="ControlPushButton" value="<fmt:message key="SearchDrug.msgCancel"/>"
-                           onclick="cancelAndClearSelection()" title="<fmt:message key="SearchDrug.msgCancel"/>">
-                    <input type="button" name="stage" class="ControlPushButton" value="<fmt:message key="SearchDrug.msgStageMedication"/>"
-                           onclick="stageSelectedReRxMedications()" title="<fmt:message key="SearchDrug.msgStageMedications"/>">
-                </div>
-            </div>
-            <form action="${carlos:forHtmlAttribute(ctx)}/carlosrx/searchDrug" onsubmit="return checkEnterSendRx();" id="drugForm" name="drugForm" method="post">
-                <div id="searchPrescriptionRow">
-                    <div id="searchDrugAutocompleteSet">
-                        <label for="searchString"><fmt:message key="SearchDrug.drugSearchTextBox"/></label>
-                        <input type="text" class="ui-widget-content" id="searchString" name="searchString"
-                               autocomplete="off" aria-describedby="rxSearchHint">
+    <body>
+    <div id="rxSearchDrugConfig" hidden="hidden"
+         data-config="${carlos:forHtmlAttribute(searchDrugView.configJson)}"
+         data-msg-favorite-name-too-long="${carlos:forHtmlAttribute(msg_favoriteNameTooLong)}"
+         data-msg-profile-load-failed="${carlos:forHtmlAttribute(msg_profileLoadFailed)}"
+         data-msg-favorite-load-failed="${carlos:forHtmlAttribute(msg_favoriteLoadFailed)}"
+         data-msg-favorite-refresh-failed="${carlos:forHtmlAttribute(msg_favoriteRefreshFailed)}"
+         data-msg-drug-search-no-match="${carlos:forHtmlAttribute(msg_drugSearchNoMatch)}"
+         data-msg-handler-not-removed="${carlos:forHtmlAttribute(msg_handlerNotRemoved)}"
+         data-msg-confirm-med-rec-complete="${carlos:forHtmlAttribute(msg_confirmMedRecComplete)}"
+         data-msg-med-rec-completed="${carlos:forHtmlAttribute(msg_medRecCompleted)}"
+         data-msg-custom-form-conflict="${carlos:forHtmlAttribute(msg_customFormConflict)}"
+         data-msg-confirm-change-drug-name="${carlos:forHtmlAttribute(msg_confirmChangeDrugName)}"
+         data-msg-confirm-delete-prescriptions="${carlos:forHtmlAttribute(msg_confirmDeletePrescriptions)}"
+         data-msg-confirm-custom-note="${carlos:forHtmlAttribute(msg_confirmCustomNote)}"
+         data-msg-confirm-custom-drug="${carlos:forHtmlAttribute(msg_confirmCustomDrug)}"
+         data-msg-start-date-wrong-format="${carlos:forHtmlAttribute(msg_startDateWrongFormat)}"
+         data-msg-start-date-invalid-year="${carlos:forHtmlAttribute(msg_startDateInvalidYear)}"
+         data-msg-start-date-invalid-month="${carlos:forHtmlAttribute(msg_startDateInvalidMonth)}"
+         data-msg-start-date-invalid-day="${carlos:forHtmlAttribute(msg_startDateInvalidDay)}"
+         data-msg-start-date-future="${carlos:forHtmlAttribute(msg_startDateFuture)}"
+         data-msg-written-date-wrong-format="${carlos:forHtmlAttribute(msg_writtenDateWrongFormat)}"
+         data-msg-written-date-invalid-year="${carlos:forHtmlAttribute(msg_writtenDateInvalidYear)}"
+         data-msg-written-date-invalid-month="${carlos:forHtmlAttribute(msg_writtenDateInvalidMonth)}"
+         data-msg-written-date-invalid-day="${carlos:forHtmlAttribute(msg_writtenDateInvalidDay)}"
+         data-msg-written-date-future="${carlos:forHtmlAttribute(msg_writtenDateFuture)}"
+         data-msg-please-add-drug-first="${carlos:forHtmlAttribute(msg_pleaseAddDrugFirst)}"
+         data-msg-review-drug-specify-term="${carlos:forHtmlAttribute(msg_reviewDrugSpecifyTerm)}"
+         data-msg-unstaged-re-rx-single="${carlos:forHtmlAttribute(msg_unstagedReRxSingle)}"
+         data-msg-unstaged-re-rx-multiple="${carlos:forHtmlAttribute(msg_unstagedReRxMultiple)}"
+         data-msg-save-warning="${carlos:forHtmlAttribute(msg_saveWarning)}"
+         data-msg-save-prompt="${carlos:forHtmlAttribute(msg_savePrompt)}"
+         data-msg-save-refused="${carlos:forHtmlAttribute(msg_saveRefused)}"
+         data-msg-reorder-staged="${carlos:forHtmlAttribute(msg_reorderStaged)}"
+         data-msg-source-changed="${carlos:forHtmlAttribute(msg_sourceChanged)}"
+         data-msg-leave-draft="${carlos:forHtmlAttribute(msg_leaveDraft)}"
+         data-msg-long-term-conflict="${carlos:forHtmlAttribute(msg_longTermConflict)}"
+         data-msg-already-saved="${carlos:forHtmlAttribute(msg_alreadySaved)}"
+         data-msg-earlier-version-saved="${carlos:forHtmlAttribute(msg_earlierVersionSaved)}"
+         data-msg-reopen-to-continue="${carlos:forHtmlAttribute(msg_reopenToContinue)}"
+         data-msg-save-incomplete="${carlos:forHtmlAttribute(msg_saveIncomplete)}"
+         data-msg-save-uncertain="${carlos:forHtmlAttribute(msg_saveUncertain)}"
+         data-msg-discontinue-failed="${carlos:forHtmlAttribute(msg_discontinueFailed)}"
+         data-msg-stale-draft="${carlos:forHtmlAttribute(msg_staleDraft)}"
+         data-msg-remove-refused="${carlos:forHtmlAttribute(msg_removeRefused)}"
+         data-msg-request-refused="${carlos:forHtmlAttribute(msg_requestRefused)}"
+         data-msg-dispensing-review-required="${carlos:forHtmlAttribute(msg_dispensingReviewRequired)}"
+         data-msg-favorite-course-end-date="${carlos:forHtmlAttribute(msg_favoriteCourseEndDate)}"
+         data-msg-omitted-order="${carlos:forHtmlAttribute(msg_omittedOrder)}"
+         data-msg-cds-review-required="${carlos:forHtmlAttribute(msg_cdsReviewRequired)}"
+         data-msg-limited-use-lookup-failed="${carlos:forHtmlAttribute(msg_limitedUseLookupFailed)}"
+         data-msg-cost-lookup-failed="${carlos:forHtmlAttribute(msg_costLookupFailed)}"
+         data-msg-quantity-update-failed="${carlos:forHtmlAttribute(msg_quantityUpdateFailed)}"
+         data-msg-delete-refused="${carlos:forHtmlAttribute(msg_deleteRefused)}"
+         data-msg-preview-unavailable="${carlos:forHtmlAttribute(msg_previewUnavailable)}"
+         data-msg-date-not-on-calendar="${carlos:forHtmlAttribute(msg_dateNotOnCalendar)}"
+         data-msg-pickup-date-invalid="${carlos:forHtmlAttribute(msg_pickupDateInvalid)}"
+         data-msg-pickup-time-invalid="${carlos:forHtmlAttribute(msg_pickupTimeInvalid)}"
+         data-msg-dose-invalid="${carlos:forHtmlAttribute(msg_doseInvalid)}"
+         data-msg-dose-range-invalid="${carlos:forHtmlAttribute(msg_doseRangeInvalid)}"
+         data-msg-invalid-draft="${carlos:forHtmlAttribute(msg_invalidDraft)}"
+         data-msg-duration-invalid="${carlos:forHtmlAttribute(msg_durationInvalid)}"
+         data-msg-repeats-invalid="${carlos:forHtmlAttribute(msg_repeatsInvalid)}"
+         data-msg-edit-rx="${carlos:forHtmlAttribute(msg_editRx)}"
+         data-msg-review-treatment-type="${carlos:forHtmlAttribute(msg_reviewTreatmentType)}"
+         data-msg-change-long-term-confirm="${carlos:forHtmlAttribute(msg_changeLongTermConfirm)}"
+         data-msg-drugref-unavailable-contact="${carlos:forHtmlAttribute(msg_drugrefUnavailableContact)}"></div>
+    <c:if test="${not empty searchDrugView.flashMessagesHtml}">
+        <c:out value="${searchDrugView.flashMessagesHtml}" escapeXml="false"/>
+    </c:if>
+    <div id="searchDrugWrapper" <c:if test="${searchDrugView.hasRxWriteAccess}">inert="inert"</c:if>>
+        <%@ include file="TopLinks2.jspf" %>
+        <div class="rx-workspace">
+            <%@ include file="SideLinksEditFavorites2.jsp" %>
+            <main class="rx-main">
+                <div class="rx-status" id="statusDisplay">
+                    <div id="drugrefHeaderAlert" class="text-danger fw-bold" role="status" hidden="hidden"></div>
+                    <div id="drugrefHeaderMetadata">
+                        <fmt:message key="admin.admin.DrugRef.database"/>: <span id="drugDatabase"></span>
+                        <fmt:message key="admin.admin.DrugRef.databaseVersion"/>: <span id="drugDatabaseVersion"></span>
+                        <fmt:message key="admin.admin.DrugRef.updateDate"/>: <span id="dbDateTime"></span>
                     </div>
-                    <div id="searchDrugsButtonSet">
-                        <input type="button" name="search" class="btn btn-secondary btn-sm"  value="<fmt:message key="SearchDrug.msgSearch"/>" onclick="popupRxSearchWindow();" title="<fmt:message key="SearchDrug.help.Search"/>">
-                        <input id="customDrug" type="button" class="btn btn-secondary btn-sm" onclick="customWarning2();" value="<fmt:message key="SearchDrug.msgCustomDrugRx3"/>" title="<fmt:message key="SearchDrug.help.CustomDrug"/>" />
-                        <input id="customNote" type="button" class="btn btn-secondary btn-sm"  onclick="customNoteWarning();" value="<fmt:message key="SearchDrug.msgNoteRx3"/>" title="<fmt:message key="SearchDrug.help.CustomNote"/>"/>
-                        <input id="reset" type="button" class="btn btn-secondary btn-sm" title="<fmt:message key="SearchDrug.help.clearPending"/>"   onclick="resetStash();" value="<fmt:message key="SearchDrug.msgResetPrescriptionRx3"/>"/>
-                        <%if (CarlosProperties.getInstance().hasProperty("ONTARIO_MD_INCOMINGREQUESTOR")) {%>
-                        <a href="javascript:goOMD();" title="<fmt:message key="SearchDrug.help.OMD"/>"><fmt:message key="SearchDrug.msgOMDLookup"/></a>
-                        <%}%>
-                        <security:oscarSec roleName="<%=roleName2$%>" objectName="_rx" rights="x">
-                        <input id="saveButton" type="button"  class="btn btn-primary btn-sm" onpointerdown="keepQuantityFocusedUntilSaveClick(event)" onclick="this.focus(); updateSaveAllDrugsPrintCheckContinue();" value="<fmt:message key="SearchDrug.msgSaveAndPrint"/>" title="<fmt:message key="SearchDrug.help.SaveAndPrint"/>" />
-                        </security:oscarSec>
-                        <input id="saveOnlyButton" type="button"  class="btn btn-secondary btn-sm" onpointerdown="keepQuantityFocusedUntilSaveClick(event)" onclick="this.focus(); updateSaveAllDrugsCheckContinue();" value="<fmt:message key="SearchDrug.msgSaveOnly"/>" title="<fmt:message key="SearchDrug.help.Save"/>"/>
+                </div>
+
+                <div class="floatingWindow" id="reRxConfirmBox">
+                    <p>
+                        <fmt:message key="SearchDrug.msgReRxConfirmPrefix"/> <strong id="selectedCount">0</strong> <fmt:message key="SearchDrug.msgReRxConfirmSuffix"/>
+                    </p>
+                    <div>
+                        <input type="button" name="cancel" class="btn btn-sm btn-outline-secondary" value="${carlos:forHtmlAttribute(msg_cancel)}"
+                               data-on-click="rx-search.cancel-rerx" title="${carlos:forHtmlAttribute(msg_cancel)}">
+                        <input type="button" name="stage" class="btn btn-sm btn-primary" value="${carlos:forHtmlAttribute(msg_stageMedication)}"
+                               data-on-click="rx-search.stage-rerx" title="${carlos:forHtmlAttribute(msg_stageMedications)}">
                     </div>
                 </div>
-                <div id="searchDrugSet">
-                    <span id="rxSearchHint"><fmt:message key="carlosrx.searchHint"/></span>
-                    <details id="advanceSearchParameters">
-                        <summary><fmt:message key="carlosrx.searchOptions"/></summary>
-                        <fieldset id="drugCategorySet">
-                            <input type="radio" id="allCategories" name="method"
-                                   value="searchAllCategories" class="trigger"
-                                   checked="checked"/>
-                            <label for="allCategories"><fmt:message key="SearchDrug.drugCategory.all"/></label>
 
-                            <input type="radio" id="brandName" name="method"
-                                   value="searchBrandName" class="trigger" disabled/>
-                            <label for="brandName"><fmt:message key="SearchDrug.drugCategory.brand"/></label>
+                <c:choose>
+                    <c:when test="${searchDrugView.hasRxWriteAccess}">
+                    <form action="${carlos:forHtmlAttribute(ctx)}/carlosrx/prescribe"
+                          data-on-submit="rx-search.drug-form"
+                          id="drugForm" name="drugForm" method="post">
+                        <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(searchDrugView.demographicNo)}"/>
+                        <section class="rx-composer" aria-label="<fmt:message key='carlosrx.newPrescription'/>">
+                            <div class="rx-search">
+                                <label for="searchString"><fmt:message key="SearchDrug.drugSearchTextBox"/></label>
+                                <input type="text" class="ui-widget-content" id="searchString" name="searchString" autocomplete="off">
+                                <div id="autocomplete_choices"></div>
+                            </div>
+                            <div class="rx-search-options">
+                                <fieldset id="drugCategorySet">
+                                    <input type="radio" id="allCategories" name="drugCategory" value="searchAllCategories" class="trigger" checked="checked"/>
+                                    <label for="allCategories"><fmt:message key="SearchDrug.drugCategory.all"/></label>
+                                    <input type="radio" id="brandName" name="drugCategory" value="searchBrandName" class="trigger" disabled="disabled"/>
+                                    <label for="brandName"><fmt:message key="SearchDrug.drugCategory.brand"/></label>
+                                    <input type="radio" id="genericName" name="drugCategory" value="searchGenericName" class="trigger" disabled="disabled"/>
+                                    <label for="genericName"><fmt:message key="SearchDrug.drugCategory.ingredient"/></label>
+                                    <input type="radio" id="naturalRemedy" name="drugCategory" disabled="disabled" value="searchNaturalRemedy" class="trigger"/>
+                                    <label for="naturalRemedy"><fmt:message key="SearchDrug.drugCategory.natural"/></label>
+                                </fieldset>
+                                <fieldset id="searchParamSet">
+                                    <input type="radio" id="wildCardRight" name="wildcard" value="true"/>
+                                    <label title="${carlos:forHtmlAttribute(msg_exactTitle)}" for="wildCardRight"><fmt:message key="SearchDrug.searchParam.exact"/></label>
+                                    <input type="radio" id="wildCardBoth" name="wildcard" value="false" checked="checked"/>
+                                    <label title="${carlos:forHtmlAttribute(msg_anyTitle)}" for="wildCardBoth"><fmt:message key="SearchDrug.searchParam.any"/></label>
+                                </fieldset>
+                            </div>
+                            <div id="searchDrugsButtonSet" class="rx-toolbar">
+                                <input type="button" name="search" class="btn btn-secondary btn-sm" value="${carlos:forHtmlAttribute(msg_search)}" data-on-click="rx-search.popup-search" title="${carlos:forHtmlAttribute(msg_helpSearch)}">
+                                <input id="customDrug" type="button" class="btn btn-secondary btn-sm" data-on-click="rx-search.custom-drug" value="${carlos:forHtmlAttribute(msg_customDrugRx3)}" title="${carlos:forHtmlAttribute(msg_helpCustomDrug)}"/>
+                                <input id="customNote" type="button" class="btn btn-secondary btn-sm" data-on-click="rx-search.custom-note" value="${carlos:forHtmlAttribute(msg_noteRx3)}" title="${carlos:forHtmlAttribute(msg_helpCustomNote)}"/>
+                                <input id="reset" type="button" class="btn btn-secondary btn-sm" title="${carlos:forHtmlAttribute(msg_helpClearPending)}" data-on-click="rx-search.reset-stash" value="${carlos:forHtmlAttribute(msg_resetRx3)}"/>
+                                <c:if test="${searchDrugView.showOntarioMdLink}">
+                                    <a href="#" data-on-click="rx-search.omd-lookup" title="${carlos:forHtmlAttribute(msg_helpOMD)}"><fmt:message key="SearchDrug.msgOMDLookup"/></a>
+                                </c:if>
+                                <c:if test="${searchDrugView.hasRxPrintAccess}">
+                                    <input id="saveButton" type="button" class="btn btn-primary btn-sm"
+                                           data-on-pointerdown="rx-search.keep-qty-focus"
+                                           data-on-click="rx-search.save-and-print"
+                                           value="${carlos:forHtmlAttribute(msg_saveAndPrint)}" title="${carlos:forHtmlAttribute(msg_helpSaveAndPrint)}"/>
+                                </c:if>
+                                <input id="saveOnlyButton" type="button" class="btn btn-secondary btn-sm"
+                                       data-on-pointerdown="rx-search.keep-qty-focus"
+                                       data-on-click="rx-search.save-only"
+                                       value="${carlos:forHtmlAttribute(msg_saveOnly)}" title="${carlos:forHtmlAttribute(msg_helpSave)}"/>
+                            </div>
+                        </section>
 
-                            <input type="radio" id="genericName" name="method"
-                                   value="searchGenericName" class="trigger" disabled/>
-                            <label for="genericName"><fmt:message key="SearchDrug.drugCategory.ingredient"/></label>
+                        <div id="rxRecoveryNotice" class="alert alert-warning" role="alert" style="display:none">
+                            <button type="button" class="btn-close float-end" aria-label="${carlos:forHtmlAttribute(msg_btnClose)}" data-on-click="rx-search.close-recovery"></button>
+                            <p id="rxRecoveryMessage" style="margin-bottom:.5rem;"></p>
+                            <button type="button" id="rxRecoveryOpenSaved" class="btn btn-secondary btn-sm" style="display:none"><fmt:message key="SearchDrug.recovery.btnOpenSaved"/></button>
+                            <button type="button" id="rxRecoveryReopen" class="btn btn-primary btn-sm" data-on-click="rx-search.reopen"><fmt:message key="SearchDrug.recovery.btnReopen"/></button>
+                        </div>
 
-                            <input type="radio" id="naturalRemedy" name="method"
-                                   disabled="disabled"
-                                   value="searchNaturalRemedy" class="trigger" />
-                            <label for="naturalRemedy"><fmt:message key="SearchDrug.drugCategory.natural"/></label>
-                        </fieldset>
-                        <fieldset id="searchParamSet">
-                            <%-- The default is deliberately "Any" (wildcard=false: each word matched
-                                 anywhere, so "ramip 10" finds RAMIPRIL 10MG). "Exact" (wildcard=true)
-                                 anchors the query to the start of the drug name. A prior label/i18n
-                                 rework left checked on the Exact radio, regressing partial-name
-                                 searches. --%>
-                            <input type="radio" id="wildCardRight" name="wildcard"
-                                   value="true" />
-                            <label title="<fmt:message key="SearchDrug.searchParam.exactTitle"/>"
-                                   for="wildCardRight"><fmt:message key="SearchDrug.searchParam.exact"/></label>
+                        <section id="prescriptionStageSet" class="rx-stage" style="display:none" aria-label="<fmt:message key='carlosrx.newPrescription'/>">
+                            <div class="rx-stage-head">
+                                <h2><fmt:message key="carlosrx.newPrescription"/> (<span id="rxStageCount">0</span>)</h2>
+                                <output id="rxSaveStatus" hidden="hidden" aria-live="polite" class="fw-bold text-dark"
+                                        data-waiting="${carlos:forHtmlAttribute(checks_waiting)}"
+                                        data-review="${carlos:forHtmlAttribute(checks_review)}"
+                                        data-changed="${carlos:forHtmlAttribute(checks_changed)}"
+                                        data-timeout="${carlos:forHtmlAttribute(checks_timeout)}"></output>
+                                <output id="interactingDrugErrorMsg" style="display:none;color:#856404;font-weight:bold;"
+                                        data-pending="${carlos:forHtmlAttribute(interaction_pending)}"
+                                        data-off="${carlos:forHtmlAttribute(interaction_off)}"
+                                        data-medium="${carlos:forHtmlAttribute(interaction_medium)}"
+                                        data-high="${carlos:forHtmlAttribute(interaction_high)}"
+                                        data-clinic="${carlos:forHtmlAttribute(interaction_clinic)}"
+                                        data-prescriber="${carlos:forHtmlAttribute(interaction_prescriber)}"
+                                        data-patient="${carlos:forHtmlAttribute(interaction_patient)}"
+                                        data-unchecked-current="${carlos:forHtmlAttribute(interaction_uncheckedCurrent)}"
+                                        data-unnamed="${carlos:forHtmlAttribute(interaction_unnamed)}"></output>
+                            </div>
+                            <div id="rxText"></div>
+                        </section>
+                        <input type="hidden" id="rxPharmacyId" name="rxPharmacyId" value=""/>
+                    </form>
+                    <div id="previewForm" style="display:none;"></div>
+                    </c:when>
+                    <c:when test="${searchDrugView.hasRxUpdateAccess}">
+                        <%-- Profile updates still need a token when the prescribing form is absent. --%>
+                        <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
+                        <p class="rx-readonly"><fmt:message key="carlosrx.updateOnly"/></p>
+                    </c:when>
+                    <c:otherwise>
+                        <p class="rx-readonly"><fmt:message key="carlosrx.readOnly"/></p>
+                    </c:otherwise>
+                </c:choose>
 
-                            <input type="radio" id="wildCardBoth" name="wildcard"
-                                   value="false" checked="checked" />
-                            <label title="<fmt:message key="SearchDrug.searchParam.anyTitle"/>"
-                                   for="wildCardBoth"><fmt:message key="SearchDrug.searchParam.any"/></label>
-                        </fieldset>
-                    </details>
-                </div>
-                <%-- Standing recovery notice, filled by showRxRecoveryNotice(): after a save
-                     this page can no longer settle, it says what happened and offers the way on
-                     (reopen the page, or open the saved prescription) instead of leaving every
-                     further Save and Remove refused. Outside the stage set, which hides when empty. --%>
-                <div id="rxRecoveryNotice" class="alert alert-warning" role="alert" style="display:none">
-                    <button type="button" class="btn-close float-end" aria-label="<fmt:message key="global.btnClose"/>" onclick="document.getElementById('rxRecoveryNotice').style.display='none';"></button>
-                    <p id="rxRecoveryMessage" style="margin-bottom:.5rem;"></p>
-                    <button type="button" id="rxRecoveryOpenSaved" class="btn btn-secondary btn-sm" style="display:none"><fmt:message key="SearchDrug.recovery.btnOpenSaved"/></button>
-                    <button type="button" id="rxRecoveryReopen" class="btn btn-primary btn-sm" onclick="reopenRxPage();"><fmt:message key="SearchDrug.recovery.btnReopen"/></button>
-                </div>
-
-                <div id="prescriptionStageSet" style="display:none">
-                    <fmt:message key="SearchDrug.checks.timeout" var="checks_timeout"/>
-                    <fmt:message key="SearchDrug.checks.changed" var="checks_changed"/>
-                    <fmt:message key="SearchDrug.checks.review" var="checks_review"/>
-                    <fmt:message key="carlosrx.SearchDrug.checks.waiting" var="checks_waiting"/>
-                    <output id="rxSaveStatus" hidden aria-live="polite" class="fw-bold text-dark"
-                        data-waiting="${carlos:forHtmlAttribute(checks_waiting)}"
-                        data-review="${carlos:forHtmlAttribute(checks_review)}"
-                        data-changed="${carlos:forHtmlAttribute(checks_changed)}"
-                        data-timeout="${carlos:forHtmlAttribute(checks_timeout)}"></output>
-
-                    <fmt:message key="carlosrx.SearchDrug.interactions.pending" var="interaction_pending"/>
-                    <fmt:message key="carlosrx.SearchDrug.interactions.off" var="interaction_off"/>
-                    <fmt:message key="carlosrx.SearchDrug.interactions.medium" var="interaction_medium"/>
-                    <fmt:message key="carlosrx.SearchDrug.interactions.high" var="interaction_high"/>
-                    <fmt:message key="carlosrx.SearchDrug.interactions.clinic" var="interaction_clinic"/>
-                    <fmt:message key="carlosrx.SearchDrug.interactions.prescriber" var="interaction_prescriber"/>
-                    <fmt:message key="carlosrx.SearchDrug.interactions.patient" var="interaction_patient"/>
-                    <fmt:message key="carlosrx.SearchDrug.interactions.uncheckedCurrent" var="interaction_uncheckedCurrent"/>
-                    <fmt:message key="carlosrx.SearchDrug.interactions.unnamed" var="interaction_unnamed"/>
-                    <output id="interactingDrugErrorMsg" style="display:none;color:#856404;font-weight:bold;"
-                            data-pending="${carlos:forHtmlAttribute(interaction_pending)}"
-                            data-off="${carlos:forHtmlAttribute(interaction_off)}"
-                            data-medium="${carlos:forHtmlAttribute(interaction_medium)}"
-                            data-high="${carlos:forHtmlAttribute(interaction_high)}"
-                            data-clinic="${carlos:forHtmlAttribute(interaction_clinic)}"
-                            data-prescriber="${carlos:forHtmlAttribute(interaction_prescriber)}"
-                            data-patient="${carlos:forHtmlAttribute(interaction_patient)}"
-                            data-unchecked-current="${carlos:forHtmlAttribute(interaction_uncheckedCurrent)}"
-                            data-unnamed="${carlos:forHtmlAttribute(interaction_unnamed)}"></output>
-                    <div class="rx-stage-heading">
-                        <strong><fmt:message key="carlosrx.newPrescriptions"/> (<span id="rxStageCount"></span>)</strong>
-                        <span><fmt:message key="carlosrx.drafts"/></span>
-                        <span class="rx-switch"><fmt:message key="carlosrx.switchHint"/></span>
+                <section class="rx-profile">
+                    <div class="rx-section-head">
+                        <h2><fmt:message key="SearchDrug.section2Title"/></h2>
+                        <div class="rx-toolbar">
+                            <button type="button" class="rx-link" data-on-click="rx-search.print-profile"><fmt:message key="SearchDrug.Print"/></button>
+                            <c:if test="${searchDrugView.hasRxWriteAccess}">
+                                <button type="button" class="rx-link" aria-expanded="false" aria-controls="reprint" data-on-click="rx-search.toggle-reprints"><fmt:message key="SearchDrug.Reprint"/></button>
+                                <button type="button" class="rx-link" id="cmdRePrescribe" data-on-click="rx-search.represcribe-lt"><fmt:message key="SearchDrug.msgReprescribeLongTermMed"/></button>
+                            </c:if>
+                            <button type="button" class="rx-link" data-on-click="rx-search.timeline-profile"><fmt:message key="SearchDrug.timelineDrugProfile"/></button>
+                            <oscar:oscarPropertiesCheck property="billregion" value="ON"><span id="dhdrRxLinks" hidden="hidden"></span></oscar:oscarPropertiesCheck>
+                        </div>
                     </div>
-                    <div id="rxText"></div>
-                        <%-- Prescriptions are staged here via the prescribe.jsp widget --%>
 
-                    <%-- Named so the save posts its patient: the server refuses a save that does not name the window's patient (#3875). --%>
-                    <input type="hidden" name="demographicNo" value="<%=patient.getDemographicNo()%>"/>
+                    <div id="reprint" class="rx-reprints" hidden="hidden"></div>
 
-                </div>
-                <input type="hidden" id="rxPharmacyId" name="rxPharmacyId" value="" />
-            </form>
-            <div id="previewForm" style="display:none"></div>
-            <% } else if (OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
-                    loggedInInfo, roleName2$, "_rx", null, SecurityInfoManager.UPDATE, String.valueOf(demoNo))) { %>
-            <%-- Profile updates still need a token when the prescribing form is absent. --%>
-            <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
-            <p class="rx-readonly"><fmt:message key="carlosrx.updateOnly"/></p>
-            <% } else { %>
-            <p class="rx-readonly"><fmt:message key="carlosrx.readOnly"/></p>
-            <% } %>
-            <section id="patientDrugListRow">
-                <h2><fmt:message key="SearchDrug.section2Title"/></h2>
-                <div class="rx-profile-links">
-                    <button type="button" class="rx-link" onclick="printDrugProfile();return false;"><fmt:message key="SearchDrug.Print"/></button>
-                    <% if (hasRxWriteAccess) { %>
-                    <button type="button" class="rx-link" aria-controls="reprint" aria-expanded="false"
-                            onclick="toggleReprints(this)"><fmt:message key="SearchDrug.Reprint"/></button>
-                    <button type="button" class="rx-link" id="cmdRePrescribe" onclick="RePrescribeLongTerm();return false;"><fmt:message key="SearchDrug.msgReprescribeLongTermMed"/></button>
-                    <% } %>
-                    <button type="button" class="rx-link" onclick="popupWindow(720,1080,ctx + '/carlosrx/ViewChartDrugProfile?demographic_no=<%=demoNo%>', 'carlosChartProfile<%=demoNo%>');return false;"><fmt:message key="SearchDrug.timelineDrugProfile"/></button>
-                    <oscar:oscarPropertiesCheck property="billregion" value="ON"><span id="dhdrRxLinks" hidden></span></oscar:oscarPropertiesCheck>
-                    <label><input type="checkbox" id="rxColumns"/> <fmt:message key="carlosrx.allColumns"/></label>
-                </div>
-                <% if (hasRxWriteAccess) { %>
-                <div id="reprint" hidden aria-live="polite"></div>
-                <% } %>
-                <div id="rxViews">
-                    <%if(show_current){%>
-                    <button type="button" class="rx-link" data-view="current" onclick="selectDrugProfile('current', this);return false;" id="selected_default" aria-current="true" TITLE="<fmt:message key='SearchDrug.msgShowCurrentDesc'/>"> <fmt:message key="SearchDrug.msgShowCurrent"/> </button>
-                    <%}if(show_all){%>
-                    <button type="button" class="rx-link" data-view="all" onclick="selectDrugProfile('all', this);return false;" Title="<fmt:message key='SearchDrug.msgShowAllDesc'/>"> <fmt:message key="SearchDrug.msgShowAll"/> </button>
-                    <%}if(active){%>
-                    <button type="button" class="rx-link" data-view="active" onclick="selectDrugProfile('active', this);return false;" TITLE="<fmt:message key='SearchDrug.msgActiveDesc'/>"> <fmt:message key="SearchDrug.msgActive"/> </button>
-                    <%}if(inactive){%>
-                    <button type="button" class="rx-link" data-view="inactive" onclick="selectDrugProfile('inactive', this);return false;" TITLE="<fmt:message key='SearchDrug.msgInactiveDesc'/>"> <fmt:message key="SearchDrug.msgInactive"/> </button>
-                    <%} if(!CarlosProperties.getInstance().getProperty("rx.profile_legend.hide","false").equals("true")) {
-                    if(longterm_acute){%>
-                    <button type="button" class="rx-link" data-view="longTermAcute" onclick="selectDrugProfile('longTermAcute', this);return false;" TITLE="<fmt:message key='SearchDrug.msgLongTermAcuteDesc'/>"> <fmt:message key="SearchDrug.msgLongTermAcute"/> </button>
-                    <%}if(longterm_acute_inactive_external){%>
-                    <button type="button" class="rx-link" data-view="combined" onclick="selectDrugProfile('combined', this);return false;" TITLE="<fmt:message key='SearchDrug.msgLongTermAcuteInactiveExternalDesc'/>"> <fmt:message key="SearchDrug.msgLongTermAcuteInactiveExternal"/> </button>
-                    <%}
-                    }
-                    %>
-                    <button type="button" class="rx-link rx-change-view" title="<fmt:message key="provider.rxChangeProfileViewMessage"/>"
-                       onclick="popupPage(230,860,'${carlos:forJavaScriptAttribute(ctx)}/setProviderStaleDate?method=viewRxProfileView');return false;">
-                        <fmt:message key="carlosrx.changeView"/>
-                    </button>
-                </div>
-                <output id="rxProfileLoading"><fmt:message key="carlosrx.profileLoading"/></output>
-                <div id="drugProfile" aria-busy="true"></div>
-                <div id="themeLegend">
-                    <span class="currentDrug"><fmt:message key="SearchDrug.legend.currentDrug"/></span>
-                    <%if(!CarlosProperties.getInstance().getProperty("rx.delete_drug.hide","false").equals("true")) {%>
-                    <span class="archivedDrug"><fmt:message key="SearchDrug.legend.archivedDrug"/></span>
-                    <%} %>
-                    <span class="expireInReference"><fmt:message key="SearchDrug.legend.expireInReference"/></span>
-                    <span class="expiredDrug"><fmt:message key="SearchDrug.legend.expiredDrug"/></span>
-                    <span class="longTermMed"><fmt:message key="SearchDrug.legend.longTermMed"/></span>
-                    <span class="discontinued"><fmt:message key="SearchDrug.legend.discontinued"/></span>
-                    <span class="external"><fmt:message key="SearchDrug.legend.external"/></span>
-                </div>
-                <% if (hasRxWriteAccess) { %>
-                    <%-- Re-prescribing stages drugs, so carlosrx/rePrescribe is POST-only (#3908); the input needs a
-                             name to be submitted at all. --%>
-                    <form action="${pageContext.request.contextPath}/carlosrx/rePrescribe" method="post">
-                        <input type="hidden" name="drugList" />
-                        <input type="hidden" name="method">
-                </form>
-                <form action="${pageContext.request.contextPath}/carlosrx/deleteRx" method="post">
-                    <input type="hidden" name="drugList" id="drugList"/>
-                    <%-- rx.js Delete() submits this form programmatically, which the
-                         rx-patient-context submit listener never sees; archiving
-                         requires the explicitly named patient (#3875). --%>
-                    <input type="hidden" name="demographicNo" value="<%= demoNo %>"/>
-                </form>
-                <% } %>
-            </section>
-            <section class="rx-other">
-                <h2><fmt:message key="SearchDrug.otherMedications"/> <span><fmt:message key="carlosrx.otherHint"/></span></h2>
-                <table class="sortable" id="OMedsTabls">
-                    <tr>
-                        <th scope="col"><fmt:message key="SearchDrug.OMeds.dateEntered"/></th>
-                        <th scope="col"><fmt:message key="SearchDrug.OMeds.medication"/></th>
-                    </tr>
-                    <% for (CaseManagementNote note : notes) {
-                        if (!note.isLocked() && !note.isArchived()) { %>
-                        <tr>
-                            <td><%=formatter.format(note.getCreate_date())%></td>
-                            <td><carlos:encode value='<%= note.getNote() %>' context="html"/></td>
-                        </tr>
-                    <%  }
-                    } %>
-                </table>
-            </section>
-            <div id="statusDisplay">
-                <div id="drugrefHeaderMetadata">
-                <div>
-                    <label for="drugDatabase"><fmt:message key="admin.admin.DrugRef.database"/>&colon; </label>
-                    <span id="drugDatabase"></span></div>
-                <div>
-                    <label for="drugDatabaseVersion"><fmt:message key="admin.admin.DrugRef.databaseVersion"/>&colon; </label>
-                    <span id="drugDatabaseVersion"></span></div>
-                <div>
-                    <label for="dbDateTime"><fmt:message key="admin.admin.DrugRef.updateDate"/>&colon; </label>
-                    <span id="dbDateTime"></span></div>
-                </div>
-            </div>
-        </main>
+                    <div class="rx-views" id="rxViews">
+                        <c:if test="${searchDrugView.showCurrent}"><button type="button" class="rx-link" data-view="current" data-on-click="rx-search.select-view" id="selected_default" aria-current="true" title="${carlos:forHtmlAttribute(msg_showCurrentDesc)}"><fmt:message key="SearchDrug.msgShowCurrent"/></button></c:if>
+                        <c:if test="${searchDrugView.showAll}"><button type="button" class="rx-link" data-view="all" data-on-click="rx-search.select-view" title="${carlos:forHtmlAttribute(msg_showAllDesc)}"><fmt:message key="SearchDrug.msgShowAll"/></button></c:if>
+                        <c:if test="${searchDrugView.active}"><button type="button" class="rx-link" data-view="active" data-on-click="rx-search.select-view" title="${carlos:forHtmlAttribute(msg_activeDesc)}"><fmt:message key="SearchDrug.msgActive"/></button></c:if>
+                        <c:if test="${searchDrugView.inactive}"><button type="button" class="rx-link" data-view="inactive" data-on-click="rx-search.select-view" title="${carlos:forHtmlAttribute(msg_inactiveDesc)}"><fmt:message key="SearchDrug.msgInactive"/></button></c:if>
+                        <c:if test="${not searchDrugView.hideProfileLegend}">
+                            <c:if test="${searchDrugView.longTermAcute}"><button type="button" class="rx-link" data-view="longTermAcute" data-on-click="rx-search.select-view" title="${carlos:forHtmlAttribute(msg_longTermAcuteDesc)}"><fmt:message key="SearchDrug.msgLongTermAcute"/></button></c:if>
+                            <c:if test="${searchDrugView.longTermAcuteInactiveExternal}"><button type="button" class="rx-link" data-view="combined" data-on-click="rx-search.select-view" title="${carlos:forHtmlAttribute(msg_longTermAcuteInactiveExternalDesc)}"><fmt:message key="SearchDrug.msgLongTermAcuteInactiveExternal"/></button></c:if>
+                        </c:if>
+                        <button type="button" class="rx-link" title="${carlos:forHtmlAttribute(msg_changeProfileView)}" data-on-click="rx-search.change-view"><fmt:message key="provider.rxChangeProfileView"/></button>
+                    </div>
+
+                    <div id="rxProfileLoading" hidden="hidden" role="status"><fmt:message key="carlosrx.loadingProfile"/></div>
+                    <div id="drugProfile"></div>
+
+                    <div id="themeLegend" class="rx-legend">
+                        <span class="currentDrug"><fmt:message key="SearchDrug.legend.currentDrug"/></span>
+                        <c:if test="${not searchDrugView.hideDeleteDrug}">
+                            <span class="archivedDrug"><fmt:message key="SearchDrug.legend.archivedDrug"/></span>
+                        </c:if>
+                        <span class="expireInReference"><fmt:message key="SearchDrug.legend.expireInReference"/></span>
+                        <span class="expiredDrug"><fmt:message key="SearchDrug.legend.expiredDrug"/></span>
+                        <span class="longTermMed"><fmt:message key="SearchDrug.legend.longTermMed"/></span>
+                        <span class="discontinued"><fmt:message key="SearchDrug.legend.discontinued"/></span>
+                        <span class="external"><fmt:message key="SearchDrug.legend.external"/></span>
+                    </div>
+                </section>
+
+                <section class="rx-profile">
+                    <div class="rx-section-head">
+                        <h2><fmt:message key="SearchDrug.otherMedications"/></h2>
+                    </div>
+                    <table class="sortable" id="OMedsTabls">
+                        <thead>
+                            <tr>
+                                <th><fmt:message key="SearchDrug.OMeds.dateEntered"/></th>
+                                <th><fmt:message key="SearchDrug.OMeds.medication"/></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <c:forEach var="note" items="${searchDrugView.otherMedNotes}">
+                                <tr>
+                                    <td><carlos:encode value="${note.dateFormatted}" context="html"/></td>
+                                    <td><carlos:encode value="${note.noteText}" context="html"/></td>
+                                </tr>
+                            </c:forEach>
+                        </tbody>
+                    </table>
+                </section>
+            </main>
+        </div>
     </div>
 
-<div id="dragifm" style="top:0px;left:0px;"></div>
+    <div id="dragifm" style="top:0px;left:0px;"></div>
     <dialog id="discontinueUI" aria-labelledby="discontinueHeading">
         <h3 id="discontinueHeading"><fmt:message key="SearchDrug.discontinue.heading"/> <span id="disDrug"></span></h3>
         <input type="hidden" name="disDrugId" id="disDrugId"/>
         <label for="disReason"><fmt:message key="oscarRx.discontinuedReason.msgReason"/>
-            <span id="disReasonRequired" role="alert" class="text-danger ms-2" hidden><fmt:message key="carlosrx.SearchDrug.discontinue.reasonRequired"/></span>
+            <span id="disReasonRequired" role="alert" class="text-danger ms-2" hidden="hidden"><fmt:message key="SearchDrug.discontinue.reasonRequired"/></span>
         </label>
-        <select name="disReason" id="disReason" required onchange="document.getElementById('disReasonRequired').hidden=true;">
-            <option value=""><fmt:message key="carlosrx.SearchDrug.discontinue.chooseReason"/></option>
+        <select name="disReason" id="disReason" required="required" data-on-change="rx-search.discontinue-reason">
+            <option value=""><fmt:message key="SearchDrug.discontinue.chooseReason"/></option>
             <option value="adverseReaction"><fmt:message key="oscarRx.discontinuedReason.AdverseReaction"/></option>
             <option value="allergy"><fmt:message key="oscarRx.discontinuedReason.Allergy"/></option>
             <option value="cost"><fmt:message key="oscarRx.discontinuedReason.Cost"/></option>
@@ -1046,1461 +476,55 @@ function renderRxStage() {
             <option value="prescribingError"><fmt:message key="oscarRx.discontinuedReason.PrescribingError"/></option>
             <option value="simplifyingTreatment"><fmt:message key="oscarRx.discontinuedReason.SimplifyingTreatment"/></option>
             <option value="unknown"><fmt:message key="oscarRx.discontinuedReason.Unknown"/></option>
-
             <option value="other"><fmt:message key="oscarRx.discontinuedReason.Other"/></option>
         </select>
         <label for="disComment"><fmt:message key="oscarRx.discontinuedReason.msgComment"/></label>
         <textarea id="disComment" rows="3" cols="45"></textarea>
-        <p id="discontinueChanged" role="alert" hidden><fmt:message key="SearchDrug.discontinue.changed"/></p>
-        <input type="button" onclick="document.getElementById('discontinueUI').close();" value="<fmt:message key="SearchDrug.discontinue.cancel"/>"/>
-        <input type="button" onclick="Discontinue2(document.getElementById('disDrugId').value,document.getElementById('disReason').value,document.getElementById('disComment').value,document.getElementById('disDrug').textContent);" value="<fmt:message key="SearchDrug.discontinue.action"/>"/>
-
+        <p id="discontinueChanged" role="alert" hidden="hidden"><fmt:message key="SearchDrug.discontinue.changed"/></p>
+        <input type="button" data-on-click="rx-search.discontinue-cancel" value="${carlos:forHtmlAttribute(msg_disCancel)}"/>
+        <input type="button" data-on-click="rx-search.discontinue-confirm" value="${carlos:forHtmlAttribute(msg_disAction)}"/>
     </dialog>
 
-<%
-                        if (pharmacyList != null) {
-%>
+    <c:if test="${searchDrugView.hasPharmacies}">
+        <div id="Layer1">
+            <table class="hiddenLayer">
+                <tr>
+                    <td>&nbsp;</td>
+                    <td style="text-align:right">
+                        <button type="button" class="btn-close" aria-label="${carlos:forHtmlAttribute(msg_btnClose)}" data-on-click="rx-search.hide-layer"></button>
+                    </td>
+                </tr>
+                <tr><td class="wcblayerTitle"><fmt:message key="SearchDrug.pharmacy.msgName"/></td><td class="wcblayerContent" id="pharmacyName"></td></tr>
+                <tr><td class="wcblayerTitle"><fmt:message key="SearchDrug.pharmacy.msgAddress"/></td><td class="wcblayerContent" id="pharmacyAddress"></td></tr>
+                <tr><td class="wcblayerTitle"><fmt:message key="SearchDrug.pharmacy.msgCity"/></td><td class="wcblayerContent" id="pharmacyCity"></td></tr>
+                <tr><td class="wcblayerTitle"><fmt:message key="SearchDrug.pharmacy.msgProvince"/></td><td class="wcblayerContent" id="pharmacyProvince"></td></tr>
+                <tr><td class="wcblayerTitle"><fmt:message key="SearchDrug.pharmacy.msgPostalCode"/></td><td class="wcblayerContent" id="pharmacyPostalCode"></td></tr>
+                <tr><td class="wcblayerTitle"><fmt:message key="SearchDrug.pharmacy.msgPhone1"/></td><td class="wcblayerContent" id="pharmacyPhone1"></td></tr>
+                <tr><td class="wcblayerTitle"><fmt:message key="SearchDrug.pharmacy.msgPhone2"/></td><td class="wcblayerContent" id="pharmacyPhone2"></td></tr>
+                <tr><td class="wcblayerTitle"><fmt:message key="SearchDrug.pharmacy.msgFax"/></td><td class="wcblayerContent" id="pharmacyFax"></td></tr>
+                <tr><td class="wcblayerTitle"><fmt:message key="SearchDrug.pharmacy.msgEmail"/></td><td class="wcblayerContent" id="pharmacyEmail"></td></tr>
+                <tr><td class="wcblayerTitle"><fmt:message key="SearchDrug.pharmacy.msgNotes"/></td><td class="wcblayerContent" id="pharmacyNotes"></td></tr>
+            </table>
+        </div>
+    </c:if>
 
-<div id="Layer1"><!--  This should be changed to automagically fill if this changes often -->
-
-    <table role="presentation" class="hiddenLayer">
-        <tr>
-            <td>&nbsp;</td>
-            <td style="text-align: right"><button type="button" class="rx-link" onclick="hidepic('Layer1');" style="text-decoration: none;"><img src='${carlos:forHtmlAttribute(ctx)}/images/close.png' alt="Close"></button></td>
-        </tr>
-
-        <tr>
-                <td class="wcblayerTitle"><fmt:message key="SearchDrug.pharmacy.msgName"/></td>
-            <td class="wcblayerContent" id="pharmacyName"></td>
-        </tr>
-
-        <tr>
-                <td class="wcblayerTitle"><fmt:message key="SearchDrug.pharmacy.msgAddress"/></td>
-            <td class="wcblayerContent" id="pharmacyAddress"></td>
-        </tr>
-        <tr>
-                <td class="wcblayerTitle"><fmt:message key="SearchDrug.pharmacy.msgCity"/></td>
-            <td class="wcblayerContent" id="pharmacyCity"></td>
-        </tr>
-
-        <tr>
-                <td class="wcblayerTitle"><fmt:message key="SearchDrug.pharmacy.msgProvince"/></td>
-            <td class="wcblayerContent" id="pharmacyProvince"></td>
-        </tr>
-        <tr>
-                <td class="wcblayerTitle"><fmt:message key="SearchDrug.pharmacy.msgPostalCode"/></td>
-            <td class="wcblayerContent" id="pharmacyPostalCode"></td>
-        </tr>
-        <tr>
-                <td class="wcblayerTitle"><fmt:message key="SearchDrug.pharmacy.msgPhone1"/></td>
-            <td class="wcblayerContent"  id="pharmacyPhone1"></td>
-        </tr>
-        <tr>
-                <td class="wcblayerTitle"><fmt:message key="SearchDrug.pharmacy.msgPhone2"/></td>
-            <td class="wcblayerContent" id="pharmacyPhone2"></td>
-        </tr>
-        <tr>
-                <td class="wcblayerTitle"><fmt:message key="SearchDrug.pharmacy.msgFax"/></td>
-            <td class="wcblayerContent" id="pharmacyFax"></td>
-        </tr>
-        <tr>
-                <td class="wcblayerTitle"><fmt:message key="SearchDrug.pharmacy.msgEmail"/></td>
-            <td class="wcblayerContent"  id="pharmacyEmail"></td>
-        </tr>
-        <tr>
-                <td class="wcblayerTitle"><fmt:message key="SearchDrug.pharmacy.msgNotes"/></td>
-            <td class="wcblayerContent"  id="pharmacyNotes"></td>
-        </tr>
-    </table>
-
-</div>
-
-<%
-                        }
-%>
-
-<%-- Bootstrap 5 Modal (replaces LightWindow) --%>
-<div class="modal fade" id="carlosModal" tabindex="-1" aria-labelledby="carlosModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-fullscreen">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h2 id="carlosModalLabel"><fmt:message key="carlosrx.prescription"/> &middot;
-                    <carlos:encode value='<%= patient.getSurname() %>'/>, <carlos:encode value='<%= patient.getFirstName() %>'/>
-                </h2>
-                <button type="button" id="carlosModalCloseBtn" class="btn btn-light btn-sm" data-bs-dismiss="modal"><fmt:message key="global.btnClose"/></button>
+    <div class="modal fade" id="carlosModal" tabindex="-1" aria-labelledby="carlosModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="carlosModalLabel">
+                        <fmt:message key="ViewScript.section1Title"/>
+                        &mdash; <carlos:encode value="${searchDrugView.patientSurname}" context="html"/>,
+                        <carlos:encode value="${searchDrugView.patientFirstName}" context="html"/>
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" id="carlosModalBody"></div>
+                <div class="modal-footer">
+                    <button type="button" id="carlosModalCloseBtn" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+                </div>
             </div>
-            <div class="modal-body" id="carlosModalBody"></div>
         </div>
     </div>
-</div>
-
-<script type="text/javascript">
-        <fmt:message key="SearchDrug.js.reviewTreatmentType" var="msg_reviewTreatmentType"/>
-    function changeLt(element, drugId) {
-        if (!confirm('<fmt:message key="oscarRx.Prescription.changeDrugLongTermConfirm"/>')) {
-            checkboxRevertStatus(element);
-            return;
-        }
-        const data = "ltDrugId=" + encodeURIComponent(drugId) + "&isLongTerm=" + element.checked
-            + "&originalVersion=" + encodeURIComponent(element.dataset.version) + "&rand=" + Math.floor(Math.random() * 10001);
-        changeProfile(ctx + "/carlosrx/WriteScript?parameterValue=updateLongTermStatus", {
-            method: 'post',
-            parameters: data,
-            onSuccess(transport) {
-                let json;
-                try { json = JSON.parse(transport.responseText); } catch (e) {
-                    checkboxRevertStatus(element);
-                    reportRefusedRequest(transport);
-                    return;
-                }
-                if (json?.success === 'true' || json?.success === true) {
-                    // Imported medications are updated in place. Local ones are archived and replaced.
-                    refreshAfterProfileChange(element.dataset.imported === 'true' ? undefined : drugId);
-                } else {
-                    checkboxRevertStatus(element);
-                    if (json?.error === 'TREATMENT_TYPE_REQUIRES_REVIEW') alert('${carlos:forJavaScript(msg_reviewTreatmentType)}');
-                    else reportRefusedRequest(transport);
-                }
-            },
-            onFailure(transport) {
-                checkboxRevertStatus(element);
-                if (transport?.status === 409) {
-                    // A version conflict may be an in-place change. Keep the pending
-                    // renewal and its Save warning until replacement is confirmed.
-                    refreshAfterProfileChange();
-                    alert(jsMsg.longTermConflict);
-                } else reportRefusedRequest(transport);
-            }
-        });
-    }
-
-    function checkboxRevertStatus(checkbox) {
-        setTimeout(function () {
-            checkbox.checked = !checkbox.checked;
-        }, 500);
-    }
-
-    function checkReRxLongTerm() {
-        const url = new URL(window.location.href);
-        if (url.searchParams.get('ltm') !== 'true') return;
-        url.searchParams.delete('ltm');
-        window.history.replaceState(window.history.state, '', url.href);
-        RePrescribeLongTerm();
-    }
-    function changeContainerHeight(ele){
-        var ss=document.getElementById('searchString').value;
-        ss=ss.trim();
-        if(ss.length==0)
-            document.getElementById('autocomplete_choices').style.height='0%';
-        else
-            document.getElementById('autocomplete_choices').style.height='100%';
-    }
-    function addInstruction(content,randomId){
-        var instrEl = document.getElementById('instructions_'+randomId);
-        instrEl.value=content;
-        if (typeof RxInputValidation !== 'undefined' && typeof RxInputValidation.showDoseNotation === 'function') {
-            RxInputValidation.showDoseNotation(instrEl, 'rxDoseNotation_' + randomId);
-        }
-        parseIntr(instrEl);
-    }
-    function addSpecialInstruction(content,randomId){
-                var siEl = document.getElementById('siAutoComplete_'+randomId);
-                if(siEl.style.display === 'none' || getComputedStyle(siEl).display === 'none'){
-                  siEl.style.display = '';
-                  siEl.classList.remove('carlos-collapsed');
-                }
-                document.getElementById('siInput_'+randomId).value=content;
-                updateProperty('siInput_' + randomId);
-   }
-   function hideMedHistory(){
-       mb.hide();
-   }
-    <%@ include file="/WEB-INF/jspf/rx-card-history.jspf" %>
-    var mb = {
-        hide() {
-            document.getElementById('xmaskframe')?.remove();
-        }
-    };
-
-    function displayMedHistory(randomId) {
-        const selection = rxHistorySelection(randomId);
-        const refused = () => reportRefusedRequest({status: 409});
-        if (!selection) return refused();
-        const card = document.getElementById('set_' + randomId);
-        if (card?._rxCalculationPending) {
-            return waitForCardCalculations(card, [card], () => {
-                if (!selection.current()) return refused();
-                displayMedHistory(randomId);
-            }, refused);
-        }
-        const params = new URLSearchParams({randomId, draftRevision: selection.revision});
-        const ack = document.getElementById('calculationAck_' + randomId);
-        if (ack) params.set('calculationAck', ack.value);
-        const frame = document.createElement('iframe');
-        frame.id = 'xmaskframe';
-        frame.title = 'Medication history';
-        Object.assign(frame.style, {position: 'fixed', top: '0px', right: '0px', width: 'min(390px, 100vw)',
-            height: '200px', backgroundColor: '#F5F5F5', zIndex: '106'});
-        selection.guard(frame);
-        frame.src = RxPatientContext.withPatient(ctx + '/carlosrx/ViewDisplayMedHistory?' + params);
-        document.getElementById('dragifm').replaceChildren(frame);
-    }
-
-    function displayInstructions(randomId){
-        // Reuse the existing previous-instructions modal because the old displayInstructions endpoint no longer exists.
-        displayMedHistory(randomId);
-    }
-
-    <%@ include file="/WEB-INF/jspf/rx-card-properties.jspf" %>
-
-    function updateMoreLess(button) {
-        const details = document.getElementById(button.getAttribute('aria-controls'));
-        const show = details.style.display === 'none';
-        details.style.display = show ? '' : 'none';
-        button.setAttribute('aria-expanded', String(show));
-        button.textContent = show ? button.dataset.less : button.dataset.more;
-    }
-
-    function changeDrugName(randomId, origDrugName) {
-        const card = document.getElementById('set_' + randomId);
-        const input = document.getElementById('drugName_' + randomId);
-        if (!card || !input || card._rxCalculationConflict || input.value === origDrugName) return;
-        if (card._rxCalculationPending) {
-            card._rxPendingPropertyEdits = card._rxPendingPropertyEdits || {};
-            card._rxPendingPropertyEdits[input.id] = () => changeDrugName(randomId, origDrugName);
-            return;
-        }
-        // Conversion replaces the card with server values. Keep rejected edits visible for correction.
-        const invalid = card.querySelector?.('[aria-invalid="true"]');
-        if (invalid || Object.keys(card._rxFailedPropertyEdits || {}).length
-                || Object.keys(card._rxCalculationErrors || {}).length) {
-            input.value = origDrugName;
-            reportRefusedRequest({status: 409});
-            invalid?.focus?.();
-            return;
-        }
-        // Converting to a custom product clears the catalogue forms on the server. Keep the
-        // original card intact if it has a new selection the custom product cannot represent.
-        const formChoice = document.getElementById('drugForm_' + randomId);
-        if (formChoice?.options) {
-            const original = Array.from(formChoice.options).find(option => option.defaultSelected) ?? formChoice.options[0];
-            if (original && formChoice.value !== original.value) {
-                input.value = origDrugName;
-                alert(jsMsg.customFormConflict);
-                formChoice.focus();
-                return;
-            }
-        }
-        if (!input.value.trim() || Array.from(input.value).length > 120 || !confirm(jsMsg.confirmChangeDrugName)) {
-            input.value = origDrugName;
-            return;
-        }
-        const ack = document.getElementById('calculationAck_' + randomId);
-        const revision = document.getElementById('draftRevision_' + randomId);
-        const sequence = Math.max(Number(ack.value), card._rxObservedSequence ?? -1);
-        const data = new URLSearchParams({parameterValue: 'normalDrugSetCustom', randomId,
-            customDrugName: input.value, draftRevision: revision.value, calculationAck: String(sequence)});
-        const parent = card.parentNode;
-        const next = card.nextSibling;
-        card._rxCalculationPending = true;
-        card._rxCalculationErrors = card._rxCalculationErrors || {};
-        card.inert = true;
-        showRxCalculationState(card, randomId);
-        input.disabled = true;
-        function restore(failure, stale) {
-            if (!card.isConnected) parent.insertBefore(card, next?.isConnected ? next : null);
-            card._rxCalculationPending = false;
-            card.inert = false;
-            input.disabled = false;
-            input.value = origDrugName;
-            if (stale) card._rxCalculationConflict = true;
-            showRxCalculationState(card, randomId);
-            reportRefusedRequest(failure);
-        }
-        function restoreSaveFields(replacement) {
-            // These edits reach the server only on Save. The conversion already supplies
-            // the new product details, calculated directions and draft acknowledgements.
-            const keep = new Set([
-                'longTerm', 'shortTerm', 'favoriteEndDate', 'codingSystem', 'reasonCode', 'jsonDxSearch',
-                'refillDuration', 'refillQuantity', 'dispenseInterval', 'ocheck', 'outsideProviderName',
-                'outsideProviderOhip', 'pastMed', 'patientCompliance', 'nonAuthoritativeN', 'nosubs',
-                'rxDate', 'startDateUnknown', 'lastRefillDate', 'writtenDate', 'protocol', 'pickupDate',
-                'pickupTime', 'rxComment', 'eTreatmentType', 'rxStatus', 'drugForm'
-            ].map(name => name + '_' + randomId));
-            for (const source of card.elements) {
-                if (!keep.has(source.name)) continue;
-                const field = replacement.elements.namedItem(source.id);
-                if (field?.name !== source.name || field.type !== source.type) continue;
-                if (field.name === 'drugForm_' + randomId &&
-                    !Array.from(field.options).some(option => option.value === source.value)) continue;
-                if (source.type === 'radio' || source.type === 'checkbox') field.checked = source.checked;
-                else field.value = source.value;
-                if (source.id === 'rxDate_' + randomId) field.disabled = source.disabled;
-            }
-            const provider = replacement.querySelector('#otext_' + randomId);
-            if (provider) provider.style.display = replacement.elements.namedItem('ocheck_' + randomId)?.checked ? '' : 'none';
-            const more = '#moreLessWord_' + randomId;
-            if (card.querySelector(more)?.getAttribute('aria-expanded') === 'true'
-                    && replacement.querySelector(more)?.getAttribute('aria-expanded') === 'false') {
-                updateMoreLess(replacement.querySelector(more));
-            }
-        }
-        stageCards(ctx + '/carlosrx/WriteScript', {method: 'post',
-            parameters: data.toString(), evalScripts: true, insertion: 'bottom',
-            onFailure(transport) { restore(transport, isStaleRxCalculationConflict(transport)); },
-            onSuccess(transport) {
-                const fragment = new DOMParser().parseFromString(transport.responseText || '', 'text/html');
-                const accepted = fragment.getElementById('calculationAck_' + randomId);
-                const draft = fragment.getElementById('draftRevision_' + randomId);
-                if (!fragment.getElementById(card.id) || !accepted || Number(accepted.value) !== sequence + 1
-                        || !draft || draft.value !== revision.value) {
-                    restore(transport, true);
-                    throw new Error('Prescription card response could not be verified');
-                }
-                card.remove();
-            },
-            onComplete(transport) {
-                if (transport.updateSucceeded) {
-                    const replacement = document.getElementById(card.id);
-                    if (replacement && replacement !== card) restoreSaveFields(replacement);
-                    renderRxStage();
-                } else if (!card.isConnected) restore(transport, true);
-            }
-        });
-    }
-    function clearStashDisplay(renewalsToClear = selectedReRxIDs) {
-        document.getElementById('rxText').textContent = '';
-        for (const id of renewalsToClear) selectedReRxIDs.delete(id);
-        syncRenewals();
-        renderRxStage();
-        document.getElementById('searchString').focus();
-    }
-
-    function resetStash() {
-        var url = ctx + "/carlosrx/deleteRx?parameterValue=clearStash";
-        const revisions = () => Array.from(document.querySelectorAll('#rxText input[name^="draftRevision_"]'));
-        function displayedDrafts() {
-            const fields = revisions();
-            const data = new URLSearchParams({draftCount: fields.length});
-            fields.forEach(field => {
-                data.append(field.name, field.value);
-                const ack = document.getElementById(field.name.replace('draftRevision_', 'calculationAck_'));
-                if (ack) data.append(ack.name, ack.value);
-            });
-            return data.toString();
-        }
-        // Comments and written dates are saved only on submission. They do not
-        // change the server revision, so prevent edits until the reset settles.
-        const cards = document.getElementById('rxText');
-        if (cards.inert) return;
-        if (cards.querySelector?.('fieldset[inert]')) return reportRefusedRemoval();
-        // The profile stays interactive. Reset only the renewals selected when it began.
-        const renewalsToClear = new Set(selectedReRxIDs);
-        const original = revisions().map(field => ({field, revision: field.value}));
-        const pending = original.map(({field}) => document.getElementById(field.name.replace('draftRevision_', 'set_')))
-            .filter(card => card?._rxCalculationPending);
-        if (!pending.length) return sendReset();
-        waitForCardCalculations(cards, pending, () => {
-            // Only the acknowledgements may advance. Never reset a newly staged or replaced card.
-            const current = revisions();
-            if (current.length !== original.length || original.some(({field, revision}, i) =>
-                    current[i] !== field || field.value !== revision)) return reportRefusedRemoval();
-            sendReset();
-        });
-
-        function sendReset() {
-            const data = displayedDrafts();
-            cards.inert = true;
-            try {
-                changeDraft(tracked => CarlosAjax.request(url, tracked), {
-                    method: 'post', parameters: data,
-                    onSuccess() {
-                        if (displayedDrafts() === data) clearStashDisplay(renewalsToClear);
-                        else showRxRecoveryNotice(jsMsg.reopenToContinue);
-                    },
-                    onFailure(transport) {
-                        if (transport.status === 409) showRxRecoveryNotice(jsMsg.reopenToContinue);
-                        else reportRefusedRemoval(transport);
-                    },
-                    onComplete() { cards.inert = false; }
-                });
-            } catch (error) {
-                cards.inert = false;
-                throw error;
-            }
-        }
-    }
-
-    // Quantity blur starts an asynchronous calculation before the click. Keep Save blocked
-    // until this window has received its acknowledgement and drained any queued edits.
-    function waitForCardCalculations(target, pending, resume, refused = reportRefusedRemoval) {
-        const finish = afterRxChecks.beginRemoval();
-        const deadline = Date.now() + 15000;
-        target.inert = true;
-        function check() {
-            const failed = pending.some(card => !card.isConnected || card._rxCalculationConflict
-                || Object.keys(card._rxCalculationErrors || {}).length || Object.keys(card._rxFailedPropertyEdits || {}).length);
-            const busy = pending.some(card => card._rxCalculationPending || card._rxNeedsReconciliation
-                || card._rxDrainingPropertyEdits || Object.keys(card._rxPendingPropertyEdits || {}).length);
-            const expired = Date.now() >= deadline;
-            if (!failed && busy && !expired) return window.setTimeout(check, 50);
-            target.inert = false;
-            finish();
-            if (failed || expired) return refused();
-            resume();
-        }
-        check();
-    }
-
-            /*
-             * Re-iterates the medication stack on postback and load through a session rxSessionBean
-             * and action class. A portion of this code also persists parts of the medication in a local stack.
-             */
-    function iterateStash() {
-        // Staging before the initial read completes can append the same card twice.
-        const workspace = document.getElementById('searchDrugWrapper');
-        stageCards(ctx + '/carlosrx/WriteScript', {
-            method: 'POST', parameters: 'parameterValue=iterateStash',
-            requestHeaders: {'Accept': 'application/json'},
-            evalScripts: true, insertion: 'bottom',
-            onComplete(transport) {
-                workspace.inert = false;
-                if (!transport.updateSucceeded) {
-                    reportRefusedRequest(transport);
-                    showRxRecoveryNotice(jsMsg.reopenToContinue);
-                    return;
-                }
-                if (transport.responseText) renderRxStage();
-                checkFav();
-                checkReRxLongTerm();
-            }
-        });
-    }
-
-    function rxPageSizeSelect(){
-               var ran_number=Math.round(Math.random()*1000000);
-               var url=ctx + "/carlosrx/GetRxPageSizeInfo?method=view";
-               var params = "demographicNo=<%=demoNo%>&rand="+ran_number;  //hack to get around ie caching the page
-               CarlosAjax.request(url, {method: 'post',parameters:params});
-    }
-
-    // The history changes after saves and previews, independently of the selected profile.
-    let historyRequest = 0;
-    async function toggleReprints(button, refresh = false) {
-        const list = document.getElementById('reprint');
-        const request = ++historyRequest;
-        if (!refresh) list.hidden = !list.hidden;
-        button.setAttribute('aria-expanded', String(!list.hidden));
-        list.replaceChildren();
-        if (list.hidden) { list.removeAttribute('aria-busy'); return; }
-        list.setAttribute('aria-busy', 'true');
-        try {
-            const response = await fetch(RxPatientContext.withPatient(ctx + '/carlosrx/ViewListDrugs?history=true'), {cache: 'no-store'});
-            if (!response.ok || response.redirected) throw new Error();
-            const history = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById('reprintHistory');
-            if (!history) throw new Error();
-            if (request === historyRequest) list.replaceChildren(...history.childNodes);
-        } catch {
-            if (request === historyRequest) list.textContent = jsMsg.profileLoadFailed;
-        } finally {
-            if (request === historyRequest) list.removeAttribute('aria-busy');
-        }
-    }
-
-    function reprint2(scriptNo) {
-        // The POST records a print. Keep history inert until the preview closes,
-        // including while the modal backdrop is still opening.
-        const list = document.getElementById('reprint');
-        if (list.inert) return false;
-        list.inert = true;
-        const url = ctx + "/carlosrx/rePrescribe2?method=reprint2";
-        try {
-            changeDraft(tracked => CarlosAjax.request(url, tracked), {
-                method: 'post', postBody: 'scriptNo=' + encodeURIComponent(scriptNo),
-                onSuccess() {
-                    list.inert = false;
-                    // The POST has already recorded the reprint, independently of the preview.
-                    const expanded = document.querySelector('[aria-controls="reprint"][aria-expanded="true"]');
-                    if (expanded) toggleReprints(expanded, true);
-                    popForm2(scriptNo);
-                },
-                onFailure(transport) {
-                    list.inert = false;
-                    reportRefusedRequest(transport);
-                }
-            });
-        } catch (error) {
-            list.inert = false;
-            throw error;
-        }
-        return false;
-    }
-
-    /**
-     * Removes one staged card from the server-side stash.
-     *
-     * @param randomId the card's stash random id (the <rand> in set_<rand>), NOT a drug id.
-     *                 carlosrx/rxStashDelete is POST-only; CarlosAjax adds the CSRF token.
-     * @param draftRevision the rendered version that must still own this numeric stash key.
-     */
-    function deletePrescribe(randomId, draftRevision, onRemoved){
-        var card = document.getElementById('set_' + randomId);
-        const ack = document.getElementById('calculationAck_' + randomId);
-        if (!card || !ack || card.inert || card.closest?.('#rxText[inert]')) return reportRefusedRemoval();
-        if (card._rxCalculationPending) {
-            return waitForCardCalculations(card, [card], () => {
-                if (document.getElementById(card.id) !== card
-                        || document.getElementById('draftRevision_' + randomId)?.value !== draftRevision) {
-                    return reportRefusedRemoval();
-                }
-                deletePrescribe(randomId, draftRevision, onRemoved);
-            });
-        }
-        var data="randomId="+encodeURIComponent(randomId)
-            + "&draftRevision=" + encodeURIComponent(draftRevision)
-            + "&calculationAck=" + encodeURIComponent(ack.value);
-        var url=ctx + "/carlosrx/rxStashDelete";
-        data += "&parameterValue=deletePrescribe";
-        card.inert = true;
-        try {
-            changeDraft(tracked => CarlosAjax.request(url, tracked), {
-                method: 'post', parameters: data,
-                onSuccess() {
-                    // A late response must not remove a replacement with the same numeric key.
-                    if (document.getElementById('set_' + randomId) !== card) return;
-                    const revision = card.querySelector('input[name="draftRevision_' + randomId + '"]');
-                    if (!revision || revision.value !== draftRevision) return;
-                    card.remove();
-                    if (onRemoved) onRemoved();
-                },
-                onFailure: reportRefusedRemoval,
-                onComplete() { card.inert = false; }
-            });
-        } catch (error) {
-            card.inert = false;
-            throw error;
-        }
-    }
-
-    function useFav2(favoriteId){
-        var randomId=Math.round(Math.random()*1000000);
-        var data="favoriteId="+favoriteId+"&randomId="+randomId;
-        var url= ctx + "/carlosrx/useFavorite";
-        data += "&parameterValue=useFav2";
-        stageCards(url, {method:'post',parameters:data,evalScripts:true,insertion: 'bottom',
-            onComplete: function(transport) {
-                if (transport.status >= 200 && transport.status < 300) {
-                    renderRxStage();
-                }
-            },
-            onFailure: reportRefusedRequest
-        });
-    }
-
-    function calculateRxData(randomId, initialPriceQuantity, carriedDirections){
-        if (carriedDirections) {
-            const policy = document.getElementById('rxCalculationStatus_' + randomId)?.dataset?.policy;
-            if (policy) {
-                const card = document.getElementById('set_' + randomId);
-                card._rxPolicy = [policy];
-                showRxCalculationState(card, randomId);
-            }
-            refreshDrugPrice(randomId, initialPriceQuantity);
-            return false;
-        }
-        // The staging update will quote the acknowledged quantity after parsing the directions.
-        if (parseIntr(document.getElementById('instructions_'+randomId), true)) {
-            var qtyEl = document.getElementById('quantity_'+randomId);
-            if (qtyEl && typeof qtyEl.value === 'string' && qtyEl.value.trim()) {
-                updateQty(qtyEl);
-            } else if (typeof clearDrugPrice === 'function') {
-                clearDrugPrice('cost_' + randomId);
-            }
-        }
-    }
-    // Both archiving and changing long-term status can change the current medications
-    // used by interaction checks. Invalidate a pending Save as soon as the write begins.
-    function changeProfile(url, options) {
-        return changeDraft(tracked => CarlosAjax.request(url, tracked), options);
-    }
-
-    // A different view may be loading, and a clinic may hide the Delete column.
-    // Refresh the selected view without replacing the prescriber's open cards.
-    function refreshAfterProfileChange(retiredId) {
-        if (retiredId != null) selectedReRxIDs.delete(Number(retiredId));
-        refreshDrugProfile();
-        updateCurrentInteractions();
-    }
-
-    function Delete2(element) {
-        if (confirm(jsMsg.confirmDeletePrescriptions)) {
-            changeProfile(ctx + '/carlosrx/deleteRx?parameterValue=Delete2', {
-                method: 'post',
-                postBody: 'deleteRxId=' + encodeURIComponent(element.id),
-                onSuccess: () => refreshAfterProfileChange(element.id.split('_')[1]),
-                onFailure: reportRefusedDelete
-            });
-        }
-        return false;
-    }
-
-   function checkAllergy(id,atcCode,din){
-     const url = ctx + "/carlosrx/allergies";
-     const data="method=allergyData&demographicNo=<%=demoNo%>&atcCode="+encodeURIComponent(atcCode)+"&din="+encodeURIComponent(din || '')+"&id="+ encodeURIComponent(id) +"&rand="+ Math.floor(Math.random()*10001);
-     const target = document.getElementById('alleg_tbl_' + id);
-     if (!target) return;
-     // Save supersedes staging probes even if a new card reuses its ID.
-     target._rxAllergyCheck = display;
-     function display(result) {
-         if (document.getElementById('alleg_tbl_' + id) === target && target._rxAllergyCheck === display) {
-             CarlosAllergyAlert.render(document, id, result);
-         }
-     }
-     // Leave a known warning visible while waiting for the recheck.
-     if (target.dataset?.checkStatus === 'review') target.dataset.checkStatus = 'pending';
-     else display({pending: true});
-     CarlosAjax.request(url, {method: 'post', postBody: data, failureTimeoutMs: 15000,
-       requestHeaders: {'Accept': 'application/json'},
-       onSuccess: function(transport) {
-         var result = null;
-         try { result = JSON.parse(transport.responseText); } catch (error) { /* show unavailable below */ }
-         display(result);
-       },
-       onFailure: function() { display(null); }
-     });
-   }
-
-   function checkIfInactive(id,dinNumber){
-        var target = document.getElementById('inactive_' + id);
-        if (!target) return;
-        target.setAttribute('role', 'status');
-        target.dataset.checkStatus = 'pending';
-        target.textContent = 'Checking drug status\u2026';
-        function unavailable() {
-            target.textContent = 'Drug status could not be checked. Please verify before prescribing.';
-            target.dataset.checkStatus = 'review';
-        }
-        var data = 'method=inactiveDate&din=' + encodeURIComponent(dinNumber) + '&id=' + encodeURIComponent(id);
-        CarlosAjax.request(ctx + '/carlosrx/searchDrug', {method: 'post', postBody: data, failureTimeoutMs: 15000,
-            onSuccess: function(transport) {
-                var result;
-                try { result = JSON.parse(transport.responseText); } catch (error) { unavailable(); return; }
-                if (!result || result.checked !== true) { unavailable(); return; }
-                if (result.inactiveDate === null) {
-                    target.textContent = '';
-                    target.dataset.checkStatus = 'checked';
-                    return;
-                }
-                // A database DATE is a calendar date, not a browser-local instant.
-                var parts = typeof result.inactiveDate === 'string'
-                    ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(result.inactiveDate) : null;
-                if (!parts) { unavailable(); return; }
-                var year = Number(parts[1]);
-                var month = Number(parts[2]);
-                var day = Number(parts[3]);
-                var leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-                var monthDays = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-                if (month < 1 || month > 12 || day < 1 || day > monthDays[month - 1]) {
-                    unavailable(); return;
-                }
-                target.textContent = 'Inactive Drug Since: ' + result.inactiveDate;
-                target.dataset.checkStatus = 'review';
-            },
-            onFailure: unavailable
-        });
-   }
-
-
-
-    function Discontinue(event, element) {
-        const id = element.id.split('_')[1];
-        const panel = document.getElementById('discontinueUI');
-        const reason = document.getElementById('disReason');
-        document.getElementById('disDrugId').value = id;
-        document.getElementById('disDrug').textContent = document.getElementById('prescrip_' + id).textContent;
-        reason.value = '';
-        document.getElementById('disComment').value = '';
-        document.getElementById('disReasonRequired').hidden = true;
-        document.getElementById('discontinueChanged').hidden = true;
-
-        // Keep other rows selectable while a previous request is in flight.
-        if (!panel.open) panel.show();
-        const link = element.getBoundingClientRect();
-        const gap = 8;
-        const left = link.left - panel.offsetWidth - gap;
-        const top = link.top + (link.height - panel.offsetHeight) / 2;
-        panel.style.left = Math.max(gap, Math.min(left, document.documentElement.clientWidth - panel.offsetWidth - gap)) + 'px';
-        panel.style.top = Math.max(gap, Math.min(top, window.innerHeight - panel.offsetHeight - gap)) + 'px';
-        reason.focus();
-    }
-
-    function Discontinue2(id,reason,comment,drugSpecial){
-        if (!reason || !reason.trim()) {
-            document.getElementById('disReasonRequired').hidden = false;
-            document.getElementById('disReason').focus();
-            return;
-        }
-        // The same dialog may already be open for another medication when this request returns.
-        const stillSelected = () => document.getElementById('disDrugId').value === String(id);
-        var url=ctx + "/carlosrx/deleteRx?parameterValue=Discontinue"  ;
-        var demoNo='<%=patient.getDemographicNo()%>';
-        var data="drugId="+encodeURIComponent(id)+"&reason="+encodeURIComponent(reason)+"&comment="+encodeURIComponent(comment)+"&demoNo="+demoNo+"&drugSpecial="+encodeURIComponent(drugSpecial)+"&rand="+ Math.floor(Math.random()*10001);
-            changeProfile(url,{method: 'post',postBody:data,onSuccess:function(transport){
-                  var json = null;
-                  try { json = JSON.parse(transport.responseText); } catch(e) { reportRefusedRequest(); return; }
-                  if (!json || String(json.id) !== String(id)) { reportRefusedRequest(); return; }
-                  if (stillSelected()) document.getElementById('discontinueUI').close();
-                  refreshAfterProfileChange(id);
-                    }, onFailure: function (transport) {
-                        if (transport && transport.status === 409 && transport.responseJSON
-                                && transport.responseJSON.error === 'STALE_RX_DISCONTINUE') {
-                            refreshAfterProfileChange(id);
-                            if (stillSelected()) document.getElementById('discontinueChanged').hidden=false;
-                        } else if (transport && transport.responseJSON
-                                && transport.responseJSON.error === 'RX_DISCONTINUE_FAILED') {
-                            // Archive and encounter note rolled back together. Keep the selection.
-                            alert(jsMsg.discontinueFailed);
-                        } else {
-                            reportRefusedRequest();
-                        }
-                    }});
-
-    }
-
-//represcribe long term meds
-    function RePrescribeLongTerm(){
-       var demoNo='<%=patient.getDemographicNo()%>';
-        var data="demoNo="+demoNo+"&showall=<%=showall%>&rand=" +  Math.floor(Math.random()*10001);
-        var url= ctx + "/carlosrx/rePrescribe2";
-        data += "&method=repcbAllLongTerm";
-        stageCards(url, {
-            onFailure: reportRefusedRequest, method: 'post', parameters: data, insertion: 'bottom',
-            evalScripts: true, onSuccess: renderRxStage
-        });
-        return false;
-    }
-
-function customNoteWarning(){
-    if (confirm(jsMsg.confirmCustomNote)) {
-        var randomId=Math.round(Math.random()*1000000);
-        var url=ctx+ "/carlosrx/WriteScript";
-        var data="parameterValue=newCustomNote&randomId="+randomId;
-                    stageCards(url, {onFailure: reportRefusedRequest,
-                        method: 'post',
-                        parameters: data,
-                        evalScripts: true,
-                        insertion: 'bottom',
-                        onSuccess: function() {
-                            renderRxStage();
-                        }
-                    });
-    }
-}
-
-function customWarning2(){
-    if (confirm(jsMsg.confirmCustomDrug)) {
-    //call another function to bring up prescribe.jsp
-        var randomId=Math.round(Math.random()*1000000);
-        var searchString = document.getElementById("searchString").value;
-        var url=ctx+ "/carlosrx/WriteScript";
-        var data="parameterValue=newCustomDrug&name=" + encodeURIComponent(searchString) + "&randomId="+randomId;
-        stageCards(url, {onFailure: reportRefusedRequest, method:'post',parameters:data,evalScripts:true,
-            insertion: 'bottom', onComplete:function(transport){
-                if (transport.updateSucceeded) renderRxStage();
-                        }
-                    });
-
-    }
-
-}
-    <%@ include file="/WEB-INF/jspf/rx-card-custom-name.jspf" %>
-
-function openSavedPrescriptionPreview(transport) {
-    var saved;
-    try {
-        saved = JSON.parse(transport.responseText);
-    } catch (error) {
-        saved = null;
-    }
-    if (!saved || !/^[1-9]\d*$/.test(String(saved.scriptId))) {
-        reportRefusedSave(transport);
-        return;
-    }
-    retireSavedRenewals();
-    refreshDrugProfile();
-    // Only the window whose save succeeded receives the new card versions. Another window's
-    // stale form remains invalid; Edit Rx in this window can submit its acknowledged version.
-    rxSaveNeedsReconciliation = false;
-    if (saved.draftRevisions) {
-        Object.keys(saved.draftRevisions).forEach(function(key) {
-            if (!/^[0-9]+$/.test(key)) return;
-            var field = document.getElementById('drugForm').elements.namedItem('draftRevision_' + key);
-            if (field) field.value = saved.draftRevisions[key];
-            var acknowledgement = document.getElementById('calculationAck_' + key);
-            if (acknowledgement) acknowledgement.value = '0';
-            var card = document.getElementById('set_' + key);
-            if (card) {
-                card._rxSequence = 0;
-                card._rxObservedSequence = 0;
-                if (card.dataset) card.dataset.calculationSequence = '0';
-            }
-        });
-    }
-    popForm2(saved.scriptId, true);
-}
-
-function popForm2(scriptId, saveAndPrint){
-        const historyList = document.getElementById('reprint');
-        if (historyList.inert) return;
-        try{
-            var url = RxPatientContext.withPatient(ctx + "/carlosrx/viewScript?scriptId="+scriptId);
-            var calcs = jQuery("#Calcs").val();
-            if( calcs != null && calcs != "" ) {
-                try {
-                    var pharmacy = JSON.parse(calcs);
-                    if( pharmacy != null && pharmacy.id != null ) {
-                        url= RxPatientContext.withPatient(ctx + "/carlosrx/viewScript?scriptId="+scriptId+"&pharmacyId="+encodeURIComponent(pharmacy.id));
-                    }
-                } catch (e) {
-                    oscarLog(e);
-                }
-            }
-            if (saveAndPrint === true) url += '&saveAndPrint=true';
-            var modalBody = document.getElementById('carlosModalBody');
-            var csrfToken = document.querySelector('input[name="CSRF-TOKEN"]');
-            if (!csrfToken || !csrfToken.value) {
-                throw new Error('Prescription preview requires a valid CSRF token; reload the prescription page.');
-            }
-            modalBody.textContent = '';
-            var iframe = document.createElement('iframe');
-            iframe.title = document.getElementById('carlosModalLabel').textContent.trim();
-            iframe.name = 'carlosPrescriptionPreview';
-            modalBody.appendChild(iframe);
-            // The explicit save/print action may apply a signature stamp. Submit it as
-            // POST with this session's token; ordinary GET preview/reload stays read-only.
-            var previewRequest = document.createElement('form');
-            previewRequest.method = 'post';
-            previewRequest.action = url;
-            previewRequest.target = iframe.name;
-            previewRequest.hidden = true;
-            var previewToken = document.createElement('input');
-            previewToken.type = 'hidden';
-            previewToken.name = 'CSRF-TOKEN';
-            previewToken.value = csrfToken.value;
-            previewRequest.appendChild(previewToken);
-            modalBody.appendChild(previewRequest);
-            try {
-                previewRequest.submit();
-            } finally {
-                previewRequest.remove();
-            }
-            var modalDialog = document.querySelector('#carlosModal .modal-dialog');
-            modalDialog.style.maxWidth = '100vw';
-            var editRxMsg = '${carlos:forJavaScript(msg_editRx)}';
-            var closeBtn = document.getElementById('carlosModalCloseBtn');
-            closeBtn.textContent = editRxMsg;
-            // "Edit Rx" only closes the preview. It used to arm an archive-on-close flag that
-            // archived whichever saved drug the next closed card's random id mapped to (#3871).
-            closeBtn.onclick = null;
-            var modalEl = document.getElementById('carlosModal');
-            var existingModal = bootstrap.Modal.getInstance(modalEl);
-            if (existingModal) existingModal.dispose();
-            new bootstrap.Modal(modalEl).show();
-            historyList.inert = true;
-            modalEl.addEventListener('hidden.bs.modal', () => { historyList.inert = false; }, {once: true});
-        }
-        catch(er){
-            oscarLog(er);
-        }
-    }
-
-    var drugProfile = document.getElementById('drugProfile');
-    var rxProfileLoader = RxProfileLoader.create({
-        updater: CarlosAjax.updater,
-        url: '${carlos:forJavaScript(ctx)}/carlosrx/ViewListDrugs',
-        demographicNo: '<%=demoNo%>',
-        loading: function (loading) {
-            document.getElementById('rxProfileLoading').hidden = !loading;
-            if (!loading) syncRenewals();
-            drugProfile.hidden = loading;
-            drugProfile.setAttribute('aria-busy', String(loading));
-        },
-        failed: function () { drugProfile.textContent = jsMsg.profileLoadFailed; }
-    });
-
-    function selectDrugProfile(view, link) {
-        CngClass(link);
-        rxProfileLoader.select(view);
-    }
-
-    function refreshDrugProfile() {
-        const historyButton = document.querySelector('[aria-controls="reprint"][aria-expanded="true"]');
-        if (historyButton) toggleReprints(historyButton, true);
-        rxProfileLoader.refresh();
-    }
-
-    const initialView = document.querySelector('#rxViews [data-view]');
-    if (initialView) selectDrugProfile(initialView.dataset.view, initialView);
-    else refreshDrugProfile();
-
-    // Drug-drug interaction markers on the staged cards (#4506). Every way a card is staged or
-    // removed changes #rxText, so one observer re-checks after each of them; the check runs
-    // against the cards the server holds for this patient and their current medications.
-    var rxInteractionCheck = RxInteractionWarnings.create({
-        document: document,
-        url: ctx + '/carlosrx/interactionWarnings?demographicNo=<%=demoNo%>',
-        fetch: window.fetch.bind(window),
-        setTimeout: window.setTimeout.bind(window),
-        clearTimeout: window.clearTimeout.bind(window)
-    });
-
-    function updateCurrentInteractions() {
-        const staged = countStagedMedications();
-        document.getElementById('rxStageCount').textContent = staged;
-        if (!staged) afterRxChecks?.clearNotice();
-        syncRenewals();
-        rxInteractionCheck.schedule();
-    }
-
-    RxInteractionWarnings.watch(document.getElementById('rxText'), updateCurrentInteractions, window.MutationObserver);
-
-
-            // DrugRef answers a search with no match with one placeholder row, "None found", whose id is 0.
-            // It becomes a translated note that cannot be picked; every other row is a product.
-            function toDrugSearchItem(item, keyword) {
-                if (String(item.id) === '0') {
-                    return {label: jsMsg.drugSearchNoMatch, value: '', id: null, noMatch: true, keyword: keyword};
-                }
-                return {
-                    label: item.name,
-                    value: item.description,
-                    id: item.id,
-                    active: item.isInactive,
-                    keyword: keyword
-                };
-            }
-
-            function searchResultsHandler(type, args) {
-
-                var url = ctx + "/carlosrx/WriteScript";
-                var ran_number = Math.round(Math.random() * 1000000);
-                // This page's own patient (the bean authorised for this request). The EL name
-                // demographicNo used here before resolved from session scope on routes that set no
-                // attribute of that name, i.e. to the patient of the last waiting-list, registry or
-                // allergy page in any window, and the drug was then staged for that patient (#4673).
-                var params = "parameterValue=createNewRx"
-                    + "&demographicNo="
-                    + "<%= demoNo %>"
-                    + "&drugId="
-                    + encodeURIComponent(args.id)
-                    + "&text="
-                    + encodeURIComponent(args.label)
-                    + "&randomId="
-                    + ran_number;
-
-                stageCards(url, {onFailure: reportRefusedRequest,
-                    method: 'POST', parameters: params, evalScripts: true,
-          requestHeaders: { 'Accept': 'application/json' },
-                    insertion: 'top', onSuccess: function (transport) {
-                        renderRxStage();
-                    }
-                });
-
-            }
-
-            jQuery(document).ready(function () {
-
-                if (!document.getElementById('searchString')) return;
-                // block the enter key
-                jQuery("#searchString").keypress(function(e) {
-                    let code = (e.keyCode ? e.keyCode : e.which);
-                    if(code === 13) {
-                        return false;
-                    }
-                });
-
-                function setDrugSearchAlert(text) {
-                    var panel = document.getElementById('searchDrugSet');
-                    if (!panel) {
-                        return;
-                    }
-                    var alertNode = document.getElementById('drugSearchAlert');
-                    if (!text) {
-                        if (alertNode) {
-                            alertNode.remove();
-                        }
-                        return;
-                    }
-                    if (!alertNode) {
-                        alertNode = document.createElement('div');
-                        alertNode.id = 'drugSearchAlert';
-                        alertNode.className = 'text-danger';
-                        alertNode.style.fontWeight = 'bold';
-                        alertNode.setAttribute('role', 'alert');
-                        panel.appendChild(alertNode);
-                    }
-                    alertNode.textContent = text;
-                }
-
-    <%@ include file="/WEB-INF/jspf/rx-card-search.jspf" %>
-
-                drugSearchBox.data("ui-autocomplete")._renderItem = function (ul, item) {
-                    if (item.noMatch) {
-                        // ui-state-disabled: the menu ignores a click on it. No link, so nothing looks pickable.
-                        return jQuery("<li class='ui-state-disabled'></li>")
-                            .data("item.autocomplete", item)
-                            .append(jQuery("<div></div>").text(item.label))
-                            .appendTo(ul);
-                    }
-                    var inactivedrug = item.active ? " inactiveDrug" : "";
-                    const product = jQuery("<a>", {href: "#", id: item.id, class: "drugitem" + inactivedrug});
-                    const terms = new RegExp("(" + jQuery.ui.autocomplete.escapeRegex(item.keyword) + ")", "ig");
-                    String(item.label || '').split(terms).forEach(function (part, index) {
-                        product.append(index % 2 ? jQuery("<strong>").text(part) : document.createTextNode(part));
-                    });
-                    return jQuery("<li>").data("item.autocomplete", item).append(product).appendTo(ul);
-                };
-
-            })
-
-// Only replace the favourites list. Reloading the editor drops unsaved fields on every card.
-let favoriteRefresh = 0;
-function refreshFavorites() {
-    const current = ++favoriteRefresh;
-    function failed() {
-        if (current === favoriteRefresh) window.alert(jsMsg.favoriteRefreshFailed);
-    }
-    CarlosAjax.request(ctx + '/carlosrx/ViewSideLinksEditFavorites2', {
-        method: 'get', requestHeaders: {'Cache-Control': 'no-cache'},
-        onFailure: failed,
-        onSuccess(transport) {
-            if (current !== favoriteRefresh) return;
-            const page = new DOMParser().parseFromString(transport.responseText, 'text/html');
-            const list = page.querySelector('.rx-favorites');
-            const previous = document.querySelector('.rx-favorites');
-            if (!list || !previous) return failed();
-            previous.replaceWith(list);
-        }
-    });
-}
-
-function addFav(randomId, brandName) {
-    const field = document.getElementById('drugName_' + randomId);
-    // Local syntax validation cannot confirm that the server accepted a rename.
-    const reviewedName = field?.value;
-    const suggested = Array.from(field?.value ?? brandName ?? '').slice(0, 50).join('');
-    const name = window.prompt('Please enter a name for the Favorite:', suggested);
-    if (name == null || !name.trim()) return;
-    if (Array.from(name).length > 50) {
-        window.alert(jsMsg.favoriteNameTooLong);
-        return;
-    }
-    const card = document.getElementById('set_' + randomId);
-    const revision = document.getElementById('draftRevision_' + randomId)?.value;
-    const noSubs = document.getElementById('nosubs_' + randomId);
-    if (!card || !revision || !noSubs) { reportRefusedRequest({status: 409}); return; }
-    const favoriteNoSubstitutions = noSubs.checked;
-    if (card._rxSavingFavorite || card.inert) return;
-    const formChoice = card.querySelector('select[name^="drugForm_"]');
-    const favoriteDrugForm = formChoice?.value;
-    card._rxSavingFavorite = true;
-    // Wait for the reviewed edits only. A later quantity change could otherwise
-    // supersede the pending calculation while keeping the same draft revision.
-    card.inert = true;
-    function saveReviewedCard() {
-        if (document.getElementById('set_' + randomId) !== card
-                || noSubs.checked !== favoriteNoSubstitutions
-                || formChoice?.value !== favoriteDrugForm
-                || document.getElementById('draftRevision_' + randomId)?.value !== revision || card._rxCalculationConflict
-                || Object.keys(card._rxCalculationErrors || {}).length || Object.keys(card._rxFailedPropertyEdits || {}).length
-                || card._rxPolicy?.length || card.querySelector('[aria-invalid="true"]')) {
-            card.inert = false;
-            card._rxSavingFavorite = false;
-            reportRefusedRequest({status: 409});
-            return;
-        }
-        if (card._rxCalculationPending || card._rxNeedsReconciliation || card._rxDrainingPropertyEdits || card._rxTypingProperties?.size
-                || Object.keys(card._rxPendingPropertyEdits || {}).length) {
-            window.setTimeout(saveReviewedCard, 50);
-            return;
-        }
-        card.inert = false;
-        // The queued rename must have completed on the same card before we copy it.
-        if (field?.value !== reviewedName || (field?.dataset.customNote !== undefined
-                && reviewedName !== (field._rxAcceptedName ?? field.defaultValue))) {
-            card.inert = false;
-            card._rxSavingFavorite = false;
-            reportRefusedRequest({status: 409});
-            field?.focus();
-            return;
-        }
-        const acknowledgement = document.getElementById('calculationAck_' + randomId)?.value;
-        const data = new URLSearchParams({parameterValue: 'addFav2', randomId, favoriteName: name, favoriteNoSubstitutions,
-            draftRevision: revision, calculationAck: acknowledgement ?? ''});
-        if (formChoice) data.set('favoriteDrugForm', favoriteDrugForm);
-        CarlosAjax.request(ctx + "/carlosrx/addFavorite2", {method: 'post', parameters: data.toString(),
-            onFailure: reportRefusedRequest,
-            onSuccess: refreshFavorites,
-            onComplete() { card._rxSavingFavorite = false; }
-        });
-    }
-    saveReviewedCard();
-}
-    <%@ include file="/WEB-INF/jspf/rx-card-resources.jspf" %>
-
-            function setSearchedDrug(drugId, name) {
-
-                var url = ctx + "/carlosrx/WriteScript";
-                var ran_number = Math.round(Math.random() * 1000000);
-                var params = "parameterValue=createNewRx"
-          + "&demographicNo=" + <%=demoNo%>
-          + "&drugId=" + encodeURIComponent(drugId)
-          + "&text=" + encodeURIComponent(name)
-          + "&randomId="
-          + ran_number;
-                stageCards(url, {onFailure: reportRefusedRequest,
-                    method: 'POST',
-                    parameters: params,
-                    evalScripts: true,
-          requestHeaders: { 'Accept': 'application/json' },
-                    insertion: 'bottom',
-                    onSuccess: function (transport) {
-                        renderRxStage();
-                    }
-                });
-
-                document.getElementById('searchString').value = "";
-            }
-
-            var counterRx = 0;
-
-function reportRefusedRemoval(transport) {
-    // After a save this page could not settle, its cards carry versions the server has already
-    // consumed: "please try again" can never work, so say that the page has to be reopened. While
-    // the outcome is merely unconfirmed, only a conflict shows that the cards are spent.
-    // Read as properties of the page: the save state is declared with the save functions below.
-    var conflict = transport && Number(transport.status) === 409;
-    if (globalThis.rxPageNeedsReopen || (globalThis.rxSaveNeedsReconciliation && conflict)) {
-        alert(jsMsg.reopenToContinue);
-        showRxRecoveryNotice(jsMsg.reopenToContinue);
-        return;
-    }
-    alert(jsMsg.removeRefused);
-}
-
-function reportRefusedRequest(transport) {
-    const review = transport?.status === 409 && typeof transport.getResponseHeader === 'function'
-        ? transport.getResponseHeader('X-Carlos-Rx-Review') : null;
-    if (review === 'dose-range') alert(jsMsg.doseRangeInvalid);
-    else if (review === 'staged-renewal') alert(jsMsg.reorderStaged);
-    else if (review === 'dispensing') alert(jsMsg.dispensingReviewRequired);
-    else if (review === 'voided-order') alert(jsMsg.omittedOrder);
-    else if (review === 'cds-reconciliation') alert(jsMsg.cdsReviewRequired);
-    else alert(jsMsg.requestRefused);
-}
-
-function reportRefusedDelete() {
-    alert(jsMsg.deleteRefused);
-}
-
-    // Pending selections belong to this window. Stage sends the exact IDs and
-    // RxRePrescribe2Action records sources together with their replacement cards.
-    // Never remove server drafts just to dismiss an unstaged selection.
-    function setRenewalChecked(drugId, checked) {
-        // Combined profiles may show the same drug in more than one section.
-        for (const box of document.querySelectorAll('input[id="reRxCheckBox_' + drugId + '"]')) {
-            box.checked = checked;
-        }
-    }
-
-    // A bulk renewal can stage pending drugs and drugs outside the current
-    // profile view. Only a rendered card confirms staging in this window.
-    function syncRenewals() {
-        const staged = stagedRenewals();
-        for (const id of staged) selectedReRxIDs.delete(id);
-        for (const box of document.querySelectorAll('input[id^="reRxCheckBox_"]')) {
-            const id = Number(box.id.split('_')[1]);
-            box.checked = staged.has(id) || selectedReRxIDs.has(id);
-        }
-        updateReRxStageConfirmBoxVisibility();
-    }
-
-    function updateReRxStatusForPrescribedDrug(element, drugId) {
-        if (element.checked) {
-            selectedReRxIDs.add(drugId);
-        } else if (!selectedReRxIDs.delete(drugId)) {
-            // Unticking a staged renewal uses the same revision-checked operation
-            // as its Remove button. Leave it checked until removal succeeds.
-            setRenewalChecked(drugId, true);
-            const card = document.querySelector('#rxText fieldset[data-drug-ref-id="' + drugId + '"]');
-            if (card) removePrescribingDrug(card, drugId);
-            else reportRefusedRemoval();
-            return;
-        }
-        setRenewalChecked(drugId, element.checked);
-        updateReRxStageConfirmBoxVisibility();
-    }
-
-    function updateReRxStageConfirmBoxVisibility() {
-        const confirmBox = document.getElementById("reRxConfirmBox");
-        if (!confirmBox) return;
-        const count = selectedReRxIDs.size;
-        document.getElementById("selectedCount").innerText = count;
-
-        if (count > 0) {
-            confirmBox.classList.add("show");
-        } else {
-            confirmBox.classList.remove("show");
-        }
-    }
-
-    function cancelAndClearSelection() {
-        for (const id of selectedReRxIDs) setRenewalChecked(id, false);
-        selectedReRxIDs.clear();
-        updateReRxStageConfirmBoxVisibility();
-    }
-
-    function stageSelectedReRxMedications() {
-        const selected = Array.from(selectedReRxIDs);
-        if (!selected.length) return;
-        rePrescribeMulti(selected);
-    }
-
-    function rePrescribeMulti(drugIds) {
-        const url = ctx + "/carlosrx/rePrescribe2";
-        let rePrescribeMultiData = "method=represcribeMultiple&rand=" + Math.floor(Math.random() * 10001);
-        // Pass drug IDs directly to avoid race condition with async session update
-        if (drugIds && drugIds.length > 0) {
-            rePrescribeMultiData += "&drugIds=" + encodeURIComponent(drugIds.join(','));
-        }
-        stageCards(url, {
-            method: 'post', parameters: rePrescribeMultiData, synchronous: true, evalScripts: true,
-            insertion: 'bottom', onFailure: reportRefusedRequest,
-            onSuccess: function (transport) {
-                // XHR follows an expired-session redirect and reports the login page as 200.
-                // Updater invokes this callback before insertion, so suppress that response.
-                var accepted = false;
-                try {
-                    var expected = new URL(url, window.location.href);
-                    var actual = new URL(transport.responseURL);
-                    accepted = actual.origin === expected.origin && actual.pathname === expected.pathname
-                            && !/<(?:!doctype|html)\b/i.test(transport.responseText || '');
-                } catch (error) { accepted = false; }
-                if (!accepted) {
-                    transport.responseText = null;
-                    transport.status = 403;
-                    reportRefusedRequest();
-                }
-            },
-            onComplete: function (transport) {
-                if (transport.updateSucceeded) renderRxStage();
-            }
-        });
-    }
-
-/**
- * Removes a prescribing drug entry from both the UI and the backend.
- * @param cardId The card element (set_<rand>) whose X button was clicked
- * @param drugId The database id of the source drug for a ReRx card, or 0 for a new drug
- */
-function removePrescribingDrug(cardId, drugId) {
-    const uiRefId = cardId.id.split('_')[1];
-    const revision = cardId.querySelector('input[name="draftRevision_' + uiRefId + '"]');
-    if (!revision || !revision.value) {
-        reportRefusedRemoval();
-        return;
-    }
-    // One server call only: deletePrescribe removes exactly this card by its stash key and, for a
-    // re-prescribed card, also drops the source from the ReRx list. Sending
-    // removeFromReRxDrugIdList as well (as this used to) made a second, unordered request that
-    // removes the first stash entry for the source and could drop a different draft (#3908).
-    // Bind removal to the rendered draft, since a later card can reuse this numeric key.
-    deletePrescribe(uiRefId, revision.value, function () {
-        if (drugId) setRenewalChecked(drugId, false);
-    });
-}
-
-    <%@ include file="/WEB-INF/jspf/rx-card-calculation.jspf" %>
-
-    /**
-     * Counts the medications staged on this page.
-     *
-     * Each staged card renders a drugName_<rand> input inside #drugForm; a ReRx box that was
-     * only ticked produces none. This keys on the same drugName_ marker the server uses to
-     * find staged drugs in RxWriteScript2Action.updateSaveAllDrugs(), so keep the two in sync.
-     *
-     * @returns {number} the number of staged medications
-     */
-    function countStagedMedications() {
-        const form = document.getElementById('drugForm');
-        return form ? form.querySelectorAll('input[name^="drugName_"]').length : 0;
-    }
-
-    function stageCards(url, options) {
-        return changeDraft(tracked => CarlosAjax.updater({success: 'rxText'}, url, tracked), options);
-    }
-
-    const rxSaveForm = document.getElementById('drugForm');
-    const afterRxChecks = rxSaveForm && RxSaveChecks.create(rxSaveForm,
-        document.getElementById('rxSaveStatus'), () => rxInteractionCheck.refresh(), checkAllergy);
-    // Read-only profiles have no prescribing form and can still open a reprint.
-    const changeDraft = afterRxChecks ? afterRxChecks.change : (send, options) => send(options);
-
-    // Nothing staged: warn instead of posting an empty save (#3869). The ReRx selection is left
-    // intact so the prescriber can still stage it; the server also refuses an empty save, and
-    // only archives a ReRx source once its replacement is actually saved.
-    // A ticked ReRx selection that was never staged is not part of the save: ask before saving
-    // without it (the confirmation existed but no save path called it).
-    function updateSaveAllDrugsPrintCheckContinue() {
-        if (countStagedMedications() === 0) {
-            alert(jsMsg.pleaseAddDrugFirst);
-            return false;
-        }
-        if (typeof validateCardProperties === 'function' && !validateCardProperties()) {
-            return false;
-        }
-        afterRxChecks(updateSaveAllDrugsPrintContinue, showUnstagedReRxConfirmation);
-    }
-
-    function updateSaveAllDrugsCheckContinue() {
-        if (countStagedMedications() === 0) {
-            alert(jsMsg.pleaseAddDrugFirst);
-            return false;
-        }
-        if (typeof validateCardProperties === 'function' && !validateCardProperties()) {
-            return false;
-        }
-        afterRxChecks(updateSaveAllDrugsContinue, showUnstagedReRxConfirmation);
-    }
-
-    const CONFIRMATION_MESSAGE = {
-        SINGLE: jsMsg.unstagedReRxSingle,
-        MULTIPLE: (count) => jsMsg.unstagedReRxMultiple.replace('{0}', count)
-    };
-
-    const SAVE_WARNING = jsMsg.saveWarning;
-    const SAVE_PROMPT = jsMsg.savePrompt;
-
-    function showUnstagedReRxConfirmation(onConfirm) {
-        if (selectedReRxIDs.size === 0) {
-            onConfirm();
-            return;
-        }
-
-        const message = buildConfirmationMessage(selectedReRxIDs.size);
-        if (confirm(message)) {
-            cancelAndClearSelection();
-            onConfirm();
-        }
-    }
-
-    function buildConfirmationMessage(count) {
-        const statusMessage = count === 1
-            ? CONFIRMATION_MESSAGE.SINGLE
-            : CONFIRMATION_MESSAGE.MULTIPLE(count);
-        // Each locale's key is the whole first sentence; a word added here would stay in English.
-        return statusMessage + "\n" + SAVE_WARNING + "\n" + SAVE_PROMPT;
-    }
-
-<%--	<%--%>
-<%--		ArrayList<Object> args = new ArrayList<Object>();--%>
-<%--		args.add(String.valueOf(demoNo));--%>
-<%--		args.add(providerNo);--%>
-
-<%--		Study myMeds = StudyFactory.getFactoryInstance().makeStudy(Study.MYMEDS, args);--%>
-<%--		out.write(myMeds.printInitcode());--%>
-<%--	%>--%>
-
-
-    <%@ include file="/WEB-INF/jspf/rx-card-save.jspf" %>
-
-    /** Reopens prescribing for this patient: the server drops saved cards and renders current drafts. */
-    function reopenRxPage(reviewRequired) {
-        // This page can be the result of a chooseDrug POST. Reloading it would stage that drug again.
-        if (reviewRequired !== true && !confirmLeavingDraft()) return;
-        window.location.href = RxPatientContext.withPatient(ctx + "/carlosrx/prescribe");
-    }
-
-    <%@ include file="/WEB-INF/jspf/rx-card-recovery.jspf" %>
-
-<%if (CarlosProperties.getInstance().isPropertyActive("rx_strict_med_term")) {%>
-function checkMedTerm() {
-    const cards = document.querySelectorAll('#drugForm fieldset[id^="set_"]');
-    // Visit every card so each missing term is highlighted, even after a failure.
-    let valid = cards.length > 0;
-    for (const card of cards) {
-        if (!isMedTermChecked(card.id.slice(4))) valid = false;
-    }
-    if (!valid) alert(jsMsg.reviewDrugSpecifyTerm);
-    return valid;
-}
-
-function isMedTermChecked(rnd){
-    var termChecked = false;
-    var longTermY = jQuery("#longTermY_" + rnd);
-    var longTermN = jQuery("#longTermN_" + rnd);
-
-    var shortTerm = jQuery("#shortTerm_" + rnd);
-    var medTermWrap = jQuery("#medTerm_" + rnd);
-
-    if(longTermY.is(":checked") || longTermN.is(":checked")) {
-        termChecked = true;
-        medTermWrap.css('color', 'black');
-    } else {
-        termChecked = false;
-        medTermWrap.css('color', 'red');
-    }
-
-    return termChecked;
-}
-
-<%} //end rx_strict_med_term check %>
-
-
-function medTermCheckOne(rnd, el){
-    var longTerm = jQuery("#longTerm_" + rnd);
-    var shortTerm = jQuery("#shortTerm_" + rnd);
-
-    if(el.prop( "checked" )){
-        if(el.attr("id")=="longTerm_" + rnd){
-            shortTerm.attr("checked",false);
-        }else{
-            longTerm.attr("checked",false);
-        }
-    }
-}
-
-
-jQuery( document ).ready(function() {
-    jQuery( document ).on( 'change', '.med-term', function() {
-        var randId = jQuery( this ).attr("id").split("_").pop();
-
-        <%if (CarlosProperties.getInstance().isPropertyActive("rx_strict_med_term")) {%>
-        isMedTermChecked(randId);
-        <%}%>
-    });
-});
-
-function updateShortTerm(rand,val) {
-    if(val) {
-        jQuery("#shortTerm_" + rand).prop("checked",true);
-    } else {
-        jQuery("#shortTerm_" + rand).prop("checked",false);
-    }
-
-}
-
-function updateLongTerm(rand,repeatEl) {
-    <% if("true".equals(CarlosProperties.getInstance().getProperty("rx_select_long_term_when_repeat", "true"))) { %>
-    let repeats = jQuery('#repeats_' + rand).val().trim();
-    if(!isNaN(repeats) && repeats > 0) {
-        jQuery("#longTermY_" + rand).prop("checked",true);
-        updateShortTerm(rand, false);
-    }
-    <% } %>
-}
-
-
-</script>
-</body>
+    </body>
 </html>

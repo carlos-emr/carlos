@@ -53,7 +53,7 @@ class MeasurementsDeletedDaoIntegrationTest extends CarlosTestBase {
         source.setDataField(value);
         measurementDao.persist(source);
         entityManager.flush();
-        // Both EctDeleteData2Action and Hl7textResultsData construct this archive
+        // Both MeasurementHistoryController and Hl7textResultsData construct this archive
         // entity directly from the native measurement before deleting the source.
         var archived = new MeasurementsDeleted(source);
         measurementsDeletedDao.persist(archived);

@@ -22,8 +22,8 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportMeasurementTypes;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -31,18 +31,22 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /** Upload validation must reject unrelated XML before importing measurement types. */
 @Tag("unit")
 class FlowsheetValidationUnitTest extends CarlosUnitTestBase {
     private MeasurementTemplateFlowSheetConfig configuration;
+    private MeasurementTypeImportService measurementTypeImportService;
 
     @BeforeEach
     void createUnregisteredConfiguration() throws Exception {
         var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         configuration = constructor.newInstance();
+        measurementTypeImportService = mock(MeasurementTypeImportService.class);
+        configuration.setMeasurementTypeImportService(measurementTypeImportService);
     }
 
     @ParameterizedTest
@@ -50,19 +54,15 @@ class FlowsheetValidationUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {" ", "<unrelated/>", "<flowsheet/>", "<flowsheet name=' '/>", "<x:flowsheet xmlns:x='urn:unrelated' name='fixture'/>",
             "<unrelated name='fixture'><measurement type='NEVER_IMPORT'/></unrelated>", "<flowsheet"})
     void shouldRejectWithoutImports_whenXmlIsNotANamedFlowsheet(String xml) {
-        try (var imports = mockConstruction(ImportMeasurementTypes.class)) {
-            assertThat(configuration.validateFlowsheet(xml)).isNull();
-            assertThat(imports.constructed()).isEmpty();
-        }
+        assertThat(configuration.validateFlowsheet(xml)).isNull();
+        verifyNoInteractions(measurementTypeImportService);
     }
 
     @Test
     void shouldAcceptNamedDefinition_whenRootIsFlowsheet() {
-        try (var imports = mockConstruction(ImportMeasurementTypes.class)) {
-            var flowsheet = configuration.validateFlowsheet("<flowsheet name='fixture' display_name='Fixture'/>");
-            assertThat(flowsheet).isNotNull();
-            assertThat(flowsheet.getName()).isEqualTo("fixture");
-            assertThat(imports.constructed()).hasSize(1);
-        }
+        var flowsheet = configuration.validateFlowsheet("<flowsheet name='fixture' display_name='Fixture'/>");
+        assertThat(flowsheet).isNotNull();
+        assertThat(flowsheet.getName()).isEqualTo("fixture");
+        verifyNoInteractions(measurementTypeImportService);
     }
 }

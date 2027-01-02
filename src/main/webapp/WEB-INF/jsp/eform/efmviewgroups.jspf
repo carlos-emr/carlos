@@ -1,0 +1,56 @@
+<%--
+
+    Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    This software was written for the
+    Department of Family Medicine
+    McMaster University
+    Hamilton
+    Ontario, Canada
+
+
+    Now maintained by the CARLOS EMR Project (2026+).
+    https://github.com/carlos-emr/carlos
+    CARLOS has no affiliation with OSCAR or McMaster University.
+
+--%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<form action="${carlos:forHtmlAttribute(page.groupActionUrl)}" name="groupselect" method="get">
+    <input type="hidden" id="group_view" name="group_view" value="">
+    <input type="hidden" name="demographic_no" value="${carlos:forHtmlAttribute(page.demographicNo)}">
+    <input type="hidden" name="apptProvider" value="${carlos:forHtmlAttribute(param.apptProvider)}">
+    <input type="hidden" name="appointment" value="${carlos:forHtmlAttribute(page.appointment)}">
+    <input type="hidden" name="parentAjaxId" value="${carlos:forHtmlAttribute(page.parentAjaxId)}">
+    <div class="grouplist">
+        <div class="grouplistHeader"><fmt:message key="eform.showmyform.msgViewGroup"/>:</div>
+        <ul class="grouplist">
+            <li><a href="#" data-on-click="eform.showAllGroups"><b><fmt:message key="eform.showmyform.msgShowAll"/></b></a></li>
+            <c:forEach items="${page.groups}" var="group">
+            <li class="${group.isSelected() ? 'selected' : ''}"><a href="#" data-on-click="eform.selectGroup" data-group-name="${carlos:forHtmlAttribute(group.groupName)}"><carlos:encode value="${group.groupName}"/>
+                (<carlos:encode value="${group.count}"/>)</a></li>
+            </c:forEach>
+        </ul>
+        <c:if test="${page.isCanWriteLibrary()}">
+            <a href="${pageContext.request.contextPath}/administration?show=Forms&amp;load=Groups"
+               data-on-click="eform.openAdminPopup" data-window="editGroups"
+               class="eform-manage-link"><fmt:message key="eform.showmyform.msgEditGroups"/></a>
+        </c:if>
+    </div>
+</form>

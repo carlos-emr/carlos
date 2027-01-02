@@ -23,67 +23,45 @@
 <%--
   Purpose: Supports billingCalendarPopup in the Ontario billing workflow.
   Expected request model data includes: billingCalendarPopupModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    // Defensive top-of-page model resolver. The canonical entrypoint is
-    // billing/CA/ON/ViewBillingCalendarPopup; any direct forward gets the
-    // privilege check + assembler re-run inline so the body can stay 100% EL.
-    %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingCalendarPopup.js" defer="defer"/>
     <title><fmt:message key="billing.billingCalendarPopup.title"/></title>
-    <script language="JavaScript">
-        <!--
-
-        function twoDigit(value) {
-            value = String(value);
-            return value.length < 2 ? "0" + value : value;
-        }
-
-        function typeInDate(year1, month1, day1) {
-            self.close();
-            opener.document.serviceform.xml_vdate.value = year1 + "-" + twoDigit(month1) + "-" + twoDigit(day1);
-        }
-
-        function typeSrvDate(year1, month1, day1) {
-            self.close();
-            opener.document.serviceform.xml_appointment_date.value = year1 + "-" + twoDigit(month1) + "-" + twoDigit(day1);
-        }
-
-        //-->
-    </script>
 </head>
 
-<body bgcolor="ivory" onLoad="setfocus()" leftmargin="0" rightmargin="0">
+<body bgcolor="ivory" data-start="billing.calendarPopup" leftmargin="0" rightmargin="0">
 
 <table BORDER="0" CELLPADDING="0" CELLSPACING="0" WIDTH="100%">
     <tr BGCOLOR="#FFD7C4">
         <td width="5%" nowrap><a
-                href="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCalendarPopup?year=${billingCalendarPopupModel.yearMinusOne}&month=${billingCalendarPopupModel.month}&delta=0&type=<carlos:encode value='${billingCalendarPopupModel.type}' context='uriComponent'/>">
+                href="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCalendarPopup?year=${carlos:forUriComponent(billingCalendarPopupModel.yearMinusOne)}&amp;month=${carlos:forUriComponent(billingCalendarPopupModel.month)}&amp;delta=0&amp;type=${carlos:forUriComponent(billingCalendarPopupModel.type)}">
             <img src="${pageContext.request.contextPath}/billing/CA/ON/images/previous.gif" WIDTH="10" HEIGHT="9" BORDER="0"
                  ALT="Last Year" vspace="2"> <img src="${pageContext.request.contextPath}/billing/CA/ON/images/previous.gif"
                                                   WIDTH="10" HEIGHT="9" BORDER="0" ALT="Last Year" vspace="2"></a>
         </td>
         <td align="center"><a
-                href="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCalendarPopup?year=${billingCalendarPopupModel.year}&month=${billingCalendarPopupModel.month}&delta=-1&type=<carlos:encode value='${billingCalendarPopupModel.type}' context='uriComponent'/>">
+                href="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCalendarPopup?year=${carlos:forUriComponent(billingCalendarPopupModel.year)}&amp;month=${carlos:forUriComponent(billingCalendarPopupModel.month)}&amp;delta=-1&amp;type=${carlos:forUriComponent(billingCalendarPopupModel.type)}">
             <img src="${pageContext.request.contextPath}/billing/CA/ON/images/previous.gif" WIDTH="10" HEIGHT="9" BORDER="0"
                  ALT="View Last Month" vspace="2"> <fmt:message key="billing.billingCalendarPopup.btnLast"/></a> <b><span
-                CLASS=title>${billingCalendarPopupModel.year}-${billingCalendarPopupModel.month}</span></b> <a
-                href="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCalendarPopup?year=${billingCalendarPopupModel.year}&month=${billingCalendarPopupModel.month}&delta=1&type=<carlos:encode value='${billingCalendarPopupModel.type}' context='uriComponent'/>">
+                CLASS=title><carlos:encode value="${billingCalendarPopupModel.year}"/>-<carlos:encode value="${billingCalendarPopupModel.month}"/></span></b> <a
+                href="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCalendarPopup?year=${carlos:forUriComponent(billingCalendarPopupModel.year)}&amp;month=${carlos:forUriComponent(billingCalendarPopupModel.month)}&amp;delta=1&amp;type=${carlos:forUriComponent(billingCalendarPopupModel.type)}">
             <fmt:message key="billing.billingCalendarPopup.btnNext"/> <img
                 src="${pageContext.request.contextPath}/billing/CA/ON/images/next.gif" WIDTH="10" HEIGHT="9" BORDER="0"
                 ALT="View Next Month" vspace="2">&nbsp;&nbsp;</a></td>
         <td width="5%" align="right" nowrap><a
-                href="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCalendarPopup?year=${billingCalendarPopupModel.yearPlusOne}&month=${billingCalendarPopupModel.month}&delta=0&type=<carlos:encode value='${billingCalendarPopupModel.type}' context='uriComponent'/>">
+                href="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCalendarPopup?year=${carlos:forUriComponent(billingCalendarPopupModel.yearPlusOne)}&amp;month=${carlos:forUriComponent(billingCalendarPopupModel.month)}&amp;delta=0&amp;type=${carlos:forUriComponent(billingCalendarPopupModel.type)}">
             <img src="${pageContext.request.contextPath}/billing/CA/ON/images/next.gif" WIDTH="10" HEIGHT="9" BORDER="0"
                  ALT="Next Year" vspace="2"> <img src="${pageContext.request.contextPath}/billing/CA/ON/images/next.gif"
                                                   WIDTH="10" HEIGHT="9" BORDER="0" ALT="Next Year" vspace="2"></a>
@@ -96,8 +74,8 @@
     <tr align="center" bgcolor="#FFFFFF">
         <th>
             <c:forEach var="label" items="${monthLabels}" varStatus="ms">
-                <a href="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCalendarPopup?year=${billingCalendarPopupModel.year}&month=${ms.index + 1}&delta=0&type=<carlos:encode value='${billingCalendarPopupModel.type}' context='uriComponent'/>">
-                    <font SIZE="2" color='${ms.index + 1 == billingCalendarPopupModel.month ? "red" : "blue"}'>${label}</font>
+                <a href="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCalendarPopup?year=${carlos:forUriComponent(billingCalendarPopupModel.year)}&amp;month=${ms.index + 1}&amp;delta=0&amp;type=${carlos:forUriComponent(billingCalendarPopupModel.type)}">
+                    <font SIZE="2" color='${ms.index + 1 == billingCalendarPopupModel.month ? "red" : "blue"}'><carlos:encode value="${label}"/></font>
                 </a>
             </c:forEach>
         </th>
@@ -125,13 +103,13 @@
                     <c:when test="${cell.day == 0}">
                         <td></td>
                     </c:when>
-                    <c:when test="${billingCalendarPopupModel.admission}">
-                        <td align="center" bgcolor='#FBECF3'><a href="#"
-                                                                onClick="typeInDate(${billingCalendarPopupModel.year},${billingCalendarPopupModel.month},${cell.day})">${cell.day}</a></td>
-                    </c:when>
                     <c:otherwise>
                         <td align="center" bgcolor='#FBECF3'><a href="#"
-                                                                onClick="typeSrvDate(${billingCalendarPopupModel.year},${billingCalendarPopupModel.month},${cell.day})">${cell.day}</a></td>
+                                                                data-on-click="billing.calendarPopup.pick"
+                                                                data-field="${billingCalendarPopupModel.admission ? 'xml_vdate' : 'xml_appointment_date'}"
+                                                                data-year="${carlos:forHtmlAttribute(billingCalendarPopupModel.year)}"
+                                                                data-month="${carlos:forHtmlAttribute(billingCalendarPopupModel.month)}"
+                                                                data-day="${carlos:forHtmlAttribute(cell.day)}"><carlos:encode value="${cell.day}"/></a></td>
                     </c:otherwise>
                 </c:choose>
             </c:forEach>
@@ -145,7 +123,7 @@
         <td bgcolor="#FFD7C4" align="center"><input type="button"
                                                     name="Cancel"
                                                     value=" <fmt:message key="billing.billingCalendarPopup.btnExit"/> "
-                                                    onClick="window.close()"></td>
+                                                    data-on-click="close-window"></td>
     </tr>
 </table>
 

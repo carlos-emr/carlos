@@ -36,8 +36,8 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Integration tests for {@link IncomingLabRulesDao} covering persist, findByProviderNo,
- * findCurrentByProviderNo, findByProviderNoAndFrwdProvider, and findCurrentByProviderNoAndFrwdProvider.
+ * Integration tests for {@link IncomingLabRulesDao} covering persist, findCurrentByProviderNo
+ * and findCurrentByProviderNoAndFrwdProvider.
  *
  * <p>Note: findRules is not tested because it requires a cross-entity join with Provider,
  * which is complex to set up in this test context.</p>
@@ -106,30 +106,6 @@ public class IncomingLabRulesDaoIntegrationTest extends CarlosTestBase {
 
         @Test
         @Tag("query")
-        @DisplayName("should find rules by provider number")
-        void shouldFindRules_byProviderNo() throws Exception {
-            createRule("PR100", "FW100", "0");
-            createRule("PR100", "FW200", "1");
-            createRule("PR200", "FW300", "0");
-            hibernateTemplate.flush();
-
-            List<IncomingLabRules> result = dao.findByProviderNo("PR100");
-
-            assertThat(result).hasSize(2);
-            assertThat(result).allMatch(r -> r.getProviderNo().equals("PR100"));
-        }
-
-        @Test
-        @Tag("query")
-        @DisplayName("should return empty list when no rules exist for provider")
-        void shouldReturnEmptyList_whenNoRulesExistForProvider() throws Exception {
-            List<IncomingLabRules> result = dao.findByProviderNo("NONEXIST");
-
-            assertThat(result).isEmpty();
-        }
-
-        @Test
-        @Tag("query")
         @DisplayName("should find current (non-archived) rules by provider number")
         void shouldFindCurrentRules_byProviderNo() throws Exception {
             createRule("PR300", "FW100", "0");
@@ -141,21 +117,6 @@ public class IncomingLabRulesDaoIntegrationTest extends CarlosTestBase {
 
             assertThat(result).hasSize(2);
             assertThat(result).allMatch(r -> r.getArchive().equals("0"));
-        }
-
-        @Test
-        @Tag("query")
-        @DisplayName("should find rules by provider number and forward provider")
-        void shouldFindRules_byProviderNoAndFrwdProvider() throws Exception {
-            createRule("PR400", "FW400", "0");
-            createRule("PR400", "FW400", "1");
-            createRule("PR400", "FW500", "0");
-            hibernateTemplate.flush();
-
-            List<IncomingLabRules> result = dao.findByProviderNoAndFrwdProvider("PR400", "FW400");
-
-            assertThat(result).hasSize(2);
-            assertThat(result).allMatch(r -> r.getFrwdProviderNo().equals("FW400"));
         }
 
         @Test

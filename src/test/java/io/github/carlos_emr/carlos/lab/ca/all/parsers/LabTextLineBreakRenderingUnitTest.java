@@ -194,8 +194,7 @@ class LabTextLineBreakRenderingUnitTest {
     class LabViews {
 
         private static final Pattern LINE_TEXT_ENCODE = Pattern.compile(
-                "<carlos:encode value='<%=\\s*handler\\.get(?:OBXResult|OBXComment|OBRComment|OBXReferenceRange)"
-                        + "\\([^)]*\\)[^']*'\\s+context=\"([^\"]+)\"");
+                "(?:carlos:forHtmlContentWithBreakMarkers\\([^)]+\\)|<carlos:encode\\s+value=\"\\$\\{row\\.(?:resultText|refRange|result)\\}\"\\s+context=\"([^\"]+)\")");
 
         @ParameterizedTest
         @ValueSource(strings = {
@@ -208,15 +207,18 @@ class LabTextLineBreakRenderingUnitTest {
                     .as("%s must not flatten handler line breaks to spaces", jsp)
                     .doesNotContain("replaceAll(\"<br />\", \" \")");
 
-            assertThat(source.replaceAll("\\s+", ""))
-                    .contains("getOBXSubIdWithObservationValue(j,k)%>'context=\"htmlWithBreakMarkers\"");
+            assertThat(source)
+                    .containsPattern("forHtmlContentWithBreakMarkers\\(row\\.resultText\\)|context=\"htmlWithBreakMarkers\"");
             Matcher matcher = LINE_TEXT_ENCODE.matcher(source);
             int sites = 0;
             while (matcher.find()) {
                 sites++;
-                assertThat(matcher.group(1))
-                        .as("%s: %s", jsp, matcher.group())
-                        .isEqualTo("htmlWithBreakMarkers");
+                String context = matcher.group(1);
+                if (context != null) {
+                    assertThat(context)
+                            .as("%s: %s", jsp, matcher.group())
+                            .isEqualTo("htmlWithBreakMarkers");
+                }
             }
             assertThat(sites).as("%s renders handler result/comment text", jsp).isPositive();
         }
@@ -229,8 +231,8 @@ class LabTextLineBreakRenderingUnitTest {
         void shouldRenderResultWithBreakMarkers_inLabHistory(String jsp) throws IOException {
             String source = Files.readString(Path.of(jsp), StandardCharsets.UTF_8);
 
-            assertThat(source).containsPattern(
-                    "<carlos:encode value='<%= String\\.valueOf\\(h(?:Map)?\\.get\\(\"result\"\\)\\) %>' context=\"htmlWithBreakMarkers\"");
+            assertThat(source).contains(
+                    "<carlos:encode value=\"${row.result}\" context=\"htmlWithBreakMarkers\"/>");
         }
     }
 }

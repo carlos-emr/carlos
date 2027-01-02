@@ -31,7 +31,7 @@ const NAME = 'authz-bc-billing';
 /**
  * A write's refusal must be the role's. CSRFGuard rejects a POST whose token it does not accept with its own 403
  * (errorpage.jsp, which carries the application header too), so a 403 counts only as the securityError page, which
- * the action's SecurityException alone renders and which therefore also proves the token was accepted.
+ * the controller's SecurityException alone renders and which therefore also proves the token was accepted.
  */
 function postVerdict(result) {
   if (result.status === 403 && result.fromApp && result.securityError) return 'refused';
@@ -44,8 +44,8 @@ function postVerdict(result) {
 function pages(s, targets) {
   const { bill, codes } = targets;
   return [
-    `billing/CA/BC/billingView?billing_no=${bill.billingNo}&receipt=no`,
-    `billing/CA/BC/billingView?billing_no=${bill.billingNo}&receipt=yes`,
+    `billing/CA/BC/billingView?billing_no=${bill.billingNo}`,
+    `billing/CA/BC/billingViewReceipt?billing_no=${bill.billingNo}`,
     `billing/CA/BC/viewReceivePaymentAction?billNo=${bill.billingNo}&billingmasterNo=${bill.billingmasterNo}`,
     `billing/CA/BC/ViewWcbForms?demographic_no=${s.patient}`,
     `billing/CA/BC/viewformwcb?demographic_no=${s.patient}`,

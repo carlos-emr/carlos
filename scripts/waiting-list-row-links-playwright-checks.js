@@ -21,7 +21,7 @@ async function workflow(s) {
   h.assert(managerPath.startsWith(`${contextPath}/waitinglist/`), `Unexpected manager URL ${managerPath}`);
   const lastName = patient => s.sql.value(`SELECT last_name FROM demographic WHERE demographic_no=${patient}`);
   const firstName = patient => s.sql.value(`SELECT first_name FROM demographic WHERE demographic_no=${patient}`);
-  const masterButtonSelector = 'button[type="button"][onclick*="popupDemographicPage("]';
+  const masterButtonSelector = 'button[type="button"][data-on-click="waitinglist.openDemographic"]';
 
   await s.step('each row renders its own patient in the Master Record, Make Appointment and Remove controls', async () => {
     const masterButtons = f.manager.locator(masterButtonSelector);
@@ -32,25 +32,24 @@ async function workflow(s) {
       h.assert(await row.count() === 1, `No single manager row for patient ${patient}`);
       const master = row.locator(masterButtonSelector);
       h.assert(await master.count() === 1, `Row ${patient} has no single Master Record button`);
-      // Byte-for-byte the onclick the OWASP taglib expression rendered for a numeric ID.
-      h.assert(await master.getAttribute('onclick')
-        === `popupDemographicPage('${contextPath}/demographic/DemographicEdit?demographic_no=${patient}'); return false;`,
-        `Row ${patient} Master Record action changed: ${await master.getAttribute('onclick')}`);
+      h.assert(await master.getAttribute('data-demographic-url')
+        === `${contextPath}/demographic/DemographicEdit?demographic_no=${patient}`,
+        `Row ${patient} Master Record URL changed: ${await master.getAttribute('data-demographic-url')}`);
       h.assert((await master.innerText()).trim() === `${lastName(patient)}, ${firstName(patient)}`,
         `Row ${patient} button does not name its patient`);
-      const appointment = row.locator('a[onclick*="popupPage("]');
+      const appointment = row.locator('a[data-on-click="waitinglist.makeAppointment"]');
       h.assert(await appointment.count() === 1, `Row ${patient} has no single Make Appointment link`);
-      const appointmentOnClick = await appointment.getAttribute('onclick');
-      const appointmentPatient = /^popupPage\(\d+, '([1-9]\d*)', '[^']+', 400, 780, /.exec(appointmentOnClick)?.[1];
-      h.assert(appointmentPatient === patient, `Row ${patient} Make Appointment names another patient`);
-      const remove = row.locator('a[onclick*="removePatient("]');
+      h.assert(await appointment.getAttribute('data-patient') === patient,
+        `Row ${patient} Make Appointment names another patient`);
+      const remove = row.locator('a[data-on-click="waitinglist.removePatient"]');
       h.assert(await remove.count() === 1, `Row ${patient} has no single Remove link`);
-      h.assert(await remove.getAttribute('onclick') === `removePatient('${patient}', '${f.list.id}');`,
-        `Row ${patient} Remove link names another patient or list: ${await remove.getAttribute('onclick')}`);
+      h.assert(await remove.getAttribute('data-patient') === patient
+        && await remove.getAttribute('data-list-id') === f.list.id,
+        `Row ${patient} Remove link names another patient or list`);
     }
-    // No row may print an empty or literal "null" demographic number into its Master Record action.
-    for (const onclick of await masterButtons.evaluateAll(buttons => buttons.map(button => button.getAttribute('onclick')))) {
-      h.assert(/demographic_no=[1-9]\d*'\); return false;$/.test(onclick), `Malformed Master Record action: ${onclick}`);
+    // No row may print an empty or literal "null" demographic number into its Master Record URL.
+    for (const url of await masterButtons.evaluateAll(buttons => buttons.map(button => button.getAttribute('data-demographic-url')))) {
+      h.assert(/demographic_no=[1-9]\d*$/.test(url || ''), `Malformed Master Record URL: ${url}`);
     }
   });
 

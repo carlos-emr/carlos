@@ -21,7 +21,7 @@
  *   A throwaway second provider logs in > Inbox: the forwarded labs are listed.
  *   Inbox > list mode > tick the lab > File (#topFileBtn).
  *   Inbox > preview mode > the document's card > File (the document viewer's File button, which posts
- *   oscarMDS/FileLabs method=fileLabAjax).
+ *   oscarMDS/FileReport).
  *
  * Asserted, in order, on owned rows only:
  *   1. The owned items reach the test provider's Inbox as New: three synthetic HL7 labs uploaded through
@@ -43,7 +43,7 @@
  *   8. Document viewer > File on the first document: the sender's DOC row is status F (not A, comment
  *      untouched), every queue_document_link of the document is closed (status I), the document row itself
  *      stays, and the control document keeps its New row and its active queue link.
- *   9. A GET (and HEAD) replay of the real FileLabs (list form and fileLabAjax) and ReportReassign (lab
+ *   9. A GET (and HEAD) replay of the real FileLabs (list), FileReport (one document) and ReportReassign (lab
  *      popup and preview card) POSTs, aimed at the untouched control items, is refused by the application
  *      (a 403/405 it wrote, via h.assertRefused: its own header or error page, not the front door's) and
  *      writes nothing: no status moved, no routing row created, the queue link still active. The
@@ -128,8 +128,21 @@ async function setMode(inbox, mode) {
   await toggle.waitFor({ state: 'attached', timeout: TIMEOUT });
   // A CHECKED #btnViewMode2 is preview mode: its label then offers "List mode".
   if (await toggle.isChecked() !== (mode === 'preview')) await inbox.locator('#btnViewModeLabel').click();
-  if (mode === 'preview') await inbox.locator('#inboxViewItems').waitFor({ state: 'attached', timeout: TIMEOUT });
-  else await inbox.locator('#inboxhubListModeTableBody').waitFor({ state: 'attached', timeout: TIMEOUT });
+  if (mode === 'preview') {
+    // Only the list has the "load more" button that settle() presses (#7713). The preview asks for its next page
+    // while it is scrolled to the end, with this function of the page. The callers compare the cards with an exact
+    // set, so every page has to be here: a card on a later one must not stay out of sight.
+    await inbox.locator('#inboxViewItems').waitFor({ state: 'attached', timeout: TIMEOUT });
+    const deadline = Date.now() + TIMEOUT;
+    for (;;) {
+      await inbox.waitForFunction(() => !window.isFetchingData, null, { timeout: TIMEOUT });
+      h.assert(!await inbox.locator('#ajaxErrorToast').isVisible(), 'Inbox preview failed to load');
+      if (await inbox.evaluate(() => window.hasMoreData) === false) return;
+      h.assert(Date.now() < deadline, 'Inbox preview did not reach the end of the result set');
+      await inbox.evaluate(() => window.fetchInboxhubViewData());
+    }
+  }
+  await inbox.locator('#inboxhubListModeTableBody').waitFor({ state: 'attached', timeout: TIMEOUT });
   await settle(inbox, TIMEOUT);
 }
 
@@ -292,7 +305,7 @@ async function workflow(s) {
   let recipientInbox;  // the recipient's Inbox page
   let forwarded;       // the ReportReassign POST the lab popup really sent
   let filedList;       // the FileLabs POST the list's File button really sent
-  let filedDocument;   // the FileLabs (fileLabAjax) POST the document viewer's File button really sent
+  let filedDocument;   // the FileReport POST the document viewer's File button really sent
   let forwardedByCard; // the ReportReassign POST the preview card really sent
   const control = { labRows: null, docRows: null };
 
@@ -367,7 +380,7 @@ async function workflow(s) {
     const beforeOthers = others('HL7', labPopup.labNo);
     const row = sender.locator(`tr[data-lab-type="HL7"][data-segment-id="${labPopup.labNo}"]`);
     await row.first().waitFor({ state: 'visible', timeout: TIMEOUT });
-    const popup = await clickOpensPopup(sender, row.locator('a[onclick*="reportWindow"]').first(),
+    const popup = await clickOpensPopup(sender, row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(),
       { context: s.context, recorder, label: 'inbox-ff-lab-popup', timeout: TIMEOUT });
     try {
       const button = popup.getByRole('button', { name: 'Forward', exact: true }).first();
@@ -412,7 +425,7 @@ async function workflow(s) {
   // popup's Forward control: a successful HTTP response alone did not expose issue #3878.
   const forwardPopupAgain = async () => {
     const row = sender.locator(`tr[data-lab-type="HL7"][data-segment-id="${labPopup.labNo}"]`);
-    const popup = await clickOpensPopup(sender, row.locator('a[onclick*="reportWindow"]').first(),
+    const popup = await clickOpensPopup(sender, row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(),
       { context: s.context, recorder, label: 'inbox-ff-forward-again', timeout: TIMEOUT });
     try {
       await popup.getByRole('button', { name: 'Forward', exact: true }).first().click();
@@ -560,10 +573,10 @@ async function workflow(s) {
     const frame = await cardFrame(sender, 'DOC', docFile.id);
     const file = frame.locator(`[id="fileBtn_${docFile.id}"]`);
     await file.waitFor({ state: 'visible', timeout: TIMEOUT });
-    filedDocument = await captureRequest(sender, (url) => url.pathname.endsWith('/oscarMDS/FileLabs'), () => file.click());
-    h.assert(filedDocument.status === 200, `FileLabs answered HTTP ${filedDocument.status}`);
-    h.assert(filedDocument.params.get('method') === 'fileLabAjax' && filedDocument.params.get('flaggedLabId') === docFile.id
-      && filedDocument.params.get('labType') === 'DOC', 'The document viewer\'s File did not post fileLabAjax for exactly this document');
+    filedDocument = await captureRequest(sender, (url) => url.pathname.endsWith('/oscarMDS/FileReport'), () => file.click());
+    h.assert(filedDocument.status === 200, `FileReport answered HTTP ${filedDocument.status}`);
+    h.assert(filedDocument.params.get('flaggedLabId') === docFile.id && filedDocument.params.get('labType') === 'DOC',
+      'The document viewer\'s File did not post exactly this document');
     await expectValue(sql, `SELECT IFNULL(GROUP_CONCAT(status),'') FROM providerLabRouting WHERE lab_type='DOC'
       AND lab_no=${docFile.id} AND provider_no=${q(provider)}`, 'F', 'File did not set the sender\'s document routing row to F');
     const comment = sql.value(`SELECT IFNULL(comment,'<null>') FROM providerLabRouting WHERE lab_type='DOC' AND lab_no=${docFile.id}
@@ -579,15 +592,15 @@ async function workflow(s) {
       'File touched the control document\'s routing row or queue link');
   });
 
-  await s.step('a GET (and HEAD) replay of FileLabs and ReportReassign is refused and writes nothing', async () => {
+  await s.step('a GET (and HEAD) replay of FileLabs, FileReport and ReportReassign is refused and writes nothing', async () => {
     const heldLab = `provider_no=${q(provider)} AND lab_type='HL7' AND lab_no=${labControl.labNo} AND status='N'`;
     await assertReplayRefused(s, 'FileLabs flaggedLabs', filedList,
       { flaggedLabs: JSON.stringify({ files: [`${labControl.labNo}:HL7`] }) },
       { table: 'providerLabRouting', where: heldLab, expected: 1 });
-    await assertReplayRefused(s, 'FileLabs fileLabAjax', filedDocument,
+    await assertReplayRefused(s, 'FileReport', filedDocument,
       { flaggedLabId: docControl.id },
       { table: 'providerLabRouting', where: `provider_no=${q(provider)} AND lab_type='DOC' AND lab_no=${docControl.id} AND status='N'`, expected: 1 });
-    h.assert(sql.value(queueOf(docControl)) === 'A', 'The replayed fileLabAjax closed the control document\'s queue link');
+    h.assert(sql.value(queueOf(docControl)) === 'A', 'The replayed FileReport closed the control document\'s queue link');
     // The replay carries the sender's real favourites: Forward replaces the favourites with the posted
     // list, so an empty list on an accepted GET would delete them.
     for (const [label, sent] of [['ReportReassign from the lab popup', forwarded], ['ReportReassign from the preview card', forwardedByCard]]) {

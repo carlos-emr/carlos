@@ -28,15 +28,39 @@ for (const [url, accepted] of [
   });
 }
 
-function adminState() {
-  const source = fs.readFileSync(path.join(root, 'admin/updateDrugref.jsp'), 'utf8');
-  const script = source.slice(source.indexOf('var POLL_MS'), source.indexOf('document.addEventListener("DOMContentLoaded"'))
-    .replace('${canTriggerUpdate ? \'true\' : \'false\'}', 'true');
+async function flushPromises() {
+  for (let i = 0; i < 6; i++) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+}
+
+async function adminState() {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src/main/webapp/js/admin/updateDrugref.js'), 'utf8');
   const nodes = new Map();
   const timers = new Map();
+  const actions = {};
+  let starter = null;
   let sequence = 0;
+  let versionHandler = async () => ({ lastUpdate: '2026-09-10', version: 'fixture', drugDatabase: 'DPD' });
+  let statusHandler = async () => ({ state: 'IDLE' });
+  let startHandler = async () => ({ result: 'running' });
+
+  const carlosPage = {
+    start(name, fn) { if (name === 'admin.updateDrugref') starter = fn; },
+    on(type, map) { actions[type] = Object.assign(actions[type] || {}, map); },
+    async get(url) {
+      const data = url.includes('drugrefVersion') ? await versionHandler() : await statusHandler();
+      return { ok: true, status: 200, json: async () => data };
+    },
+    async send() {
+      const data = await startHandler();
+      return { ok: true, status: 200, json: async () => data };
+    },
+  };
   const context = vm.createContext({
-    URLSearchParams, console: { error() {}, warn() {} },
+    URLSearchParams, Date, Number, console: { error() {}, warn() {} },
+    carlosPage,
+    window: { CarlosCsrf: { token: async () => 'fake-csrf' } },
     document: { getElementById(id) {
       if (!nodes.has(id)) nodes.set(id, { style: {}, textContent: '' });
       return nodes.get(id);
@@ -44,87 +68,123 @@ function adminState() {
     setTimeout(fn) { const id = ++sequence; timers.set(id, fn); return id; },
     clearTimeout(id) { timers.delete(id); },
   });
-  vm.runInContext(script, context);
-  context.baselineKnown = true;
-  context.lastVerifiedUpdate = '2026-09-10';
-  return { context, nodes, timers };
+  vm.runInContext(source, context);
+  assert.ok(starter, 'admin.updateDrugref starter not registered');
+  starter({
+    dataset: {
+      canTriggerUpdate: 'true',
+      versionAddress: '/carlos/rx/drugrefVersion?fresh=true',
+      statusAddress: '/carlos/rx/drugrefUpdateStatus',
+      startAddress: '/carlos/rx/startDrugrefUpdate',
+    },
+  });
+  await flushPromises();
+
+  return {
+    nodes,
+    timers,
+    setAnswers(state, lastUpdate) {
+      statusHandler = async () => ({ state });
+      versionHandler = async () => ({ lastUpdate, version: 'fixture', drugDatabase: 'DPD' });
+    },
+    setStartHandler(fn) { startHandler = fn; },
+    async clickStart() {
+      actions.click['admin.updateDrugref.start']();
+      await flushPromises();
+    },
+    async runNextTimer() {
+      const [id, fn] = timers.entries().next().value || [];
+      assert.ok(fn, 'expected a scheduled poll timer');
+      timers.delete(id);
+      await fn();
+      await flushPromises();
+    },
+  };
 }
 
 for (const outcome of ['transport', 'null-result']) {
   test(`DrugRef ${outcome} outcome locks retries and does not trust a stale success`, async () => {
-    const { context, nodes, timers } = adminState();
+    const state = await adminState();
     let posts = 0;
-    context.callDrugref = async (method) => {
-      if (method === 'updateDB') {
-        posts++;
-        if (outcome === 'transport') throw new Error('response lost');
-        return { result: null };
-      }
-      return method === 'status' ? { state: 'SUCCEEDED' } : { lastUpdate: '2026-09-10', version: 'fixture', drugDatabase: 'DPD' };
-    };
-    context.startUpdate();
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(context.updateRequestUncertain, true);
-    assert.equal(nodes.get('updateButton').style.display, 'none');
-    context.updateDB();
-    context.startUpdate();
+    state.setStartHandler(async () => {
+      posts++;
+      if (outcome === 'transport') throw new Error('response lost');
+      return { result: null };
+    });
+    state.setAnswers('SUCCEEDED', '2026-09-10');
+    await state.clickStart();
+    assert.equal(state.nodes.get('updateButton').style.display, 'none');
+    assert.match(state.nodes.get('updateResult').textContent, /did not confirm/i);
+    await state.clickStart();
     assert.equal(posts, 1);
-    await context.pollStatus();
-    assert.equal(context.updateRequestUncertain, true);
-    assert.equal(nodes.get('updateButton').style.display, 'none');
-    assert.equal(timers.size, 1);
+    await state.runNextTimer();
+    assert.match(state.nodes.get('updateResult').textContent, /still unknown/i);
+    assert.equal(state.nodes.get('updateButton').style.display, 'none');
+    assert.equal(state.timers.size, 1);
   });
 }
 
 for (const finalState of ['SUCCEEDED', 'FAILED']) {
   test(`DrugRef permits retry only after observing the uncertain run then ${finalState}`, async () => {
-    const { context, nodes } = adminState();
-    context.baselineKnownBeforeRun = true;
-    context.lastUpdateBeforeRun = '2026-09-10';
-    context.markUpdateUncertain();
-    context.callDrugref = async method => method === 'status' ? { state: 'RUNNING' } : { lastUpdate: 'updating' };
-    await context.pollStatus();
-    assert.equal(context.observedUncertainRun, true);
-    assert.equal(nodes.get('updateButton').style.display, 'none');
-    context.callDrugref = async method => method === 'status' ? { state: finalState } : { lastUpdate: '2026-09-10', version: 'fixture', drugDatabase: 'DPD' };
-    await context.pollStatus();
-    assert.equal(context.updateRequestUncertain, false);
-    assert.equal(nodes.get('updateButton').style.display, 'block');
+    const state = await adminState();
+    state.setStartHandler(async () => ({ result: null }));
+    await state.clickStart();
+    state.setAnswers('RUNNING', 'updating');
+    await state.runNextTimer();
+    assert.match(state.nodes.get('updateResult').textContent, /running/i);
+    assert.equal(state.nodes.get('updateButton').style.display, 'none');
+    state.setAnswers(finalState, '2026-09-10');
+    await state.runNextTimer();
+    assert.equal(state.nodes.get('updateButton').style.display, 'block');
+    assert.equal(state.timers.size, 0);
   });
 }
 
 test('DrugRef can confirm a completed missed run from a changed known timestamp', async () => {
-  const { context } = adminState();
-  context.baselineKnownBeforeRun = true;
-  context.lastUpdateBeforeRun = '2026-09-10';
-  context.markUpdateUncertain();
-  context.callDrugref = async method => method === 'status' ? { state: 'UNAVAILABLE' } : { lastUpdate: '2026-09-12', version: 'fixture', drugDatabase: 'DPD' };
-  await context.pollStatus();
-  assert.equal(context.updateRequestUncertain, false);
+  const state = await adminState();
+  state.setStartHandler(async () => ({ result: null }));
+  await state.clickStart();
+  state.setAnswers('UNAVAILABLE', '2026-09-12');
+  await state.runNextTimer();
+  assert.match(state.nodes.get('updateResult').textContent, /completed update at 2026-09-12/);
+  assert.equal(state.nodes.get('updateButton').style.display, 'block');
 });
 
 for (const timestamp of ['2026-09-09', 'not-a-timestamp']) {
   test(`DrugRef does not confirm an uncertain request from ${timestamp}`, async () => {
-    const { context } = adminState();
-    context.baselineKnownBeforeRun = true;
-    context.lastUpdateBeforeRun = '2026-09-10';
-    context.markUpdateUncertain();
-    context.callDrugref = async method => method === 'status' ? { state: 'SUCCEEDED' } : { lastUpdate: timestamp, version: 'fixture', drugDatabase: 'DPD' };
-    await context.pollStatus();
-    assert.equal(context.updateRequestUncertain, true);
+    const state = await adminState();
+    state.setStartHandler(async () => ({ result: null }));
+    await state.clickStart();
+    state.setAnswers('SUCCEEDED', timestamp);
+    await state.runNextTimer();
+    assert.match(state.nodes.get('updateResult').textContent, /still unknown/i);
+    assert.equal(state.nodes.get('updateButton').style.display, 'none');
   });
 }
 
 function prescriptionHeader() {
-  const source = fs.readFileSync(path.join(root, 'rx/TopLinks2.jspf'), 'utf8');
-  const script = source.slice(source.indexOf('function getDrugRefStatus('), source.indexOf('document.addEventListener("DOMContentLoaded"'));
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src/main/webapp/js/rx/topLinks2.js'), 'utf8');
+  const assembler = fs.readFileSync(path.join(__dirname, '..',
+    'src/main/java/io/github/carlos_emr/carlos/prescript/web/RxTopLinks2ViewModelAssembler.java'), 'utf8');
+  assert.match(assembler, /workspacePrefix \+ "\/drugrefVersion"/);
+  assert.match(assembler, /!carlosRx\);/);
+  const start = source.indexOf('let settings = null;');
+  const end = source.indexOf('window.carlosPage.start(', start);
+  assert.ok(start >= 0 && end > start, 'getDrugRefStatus not found in js/rx/topLinks2.js');
+  const script = source.slice(start, end) + '\nsettings = headerSettings;';
   const nodes = Object.fromEntries(['drugrefHeaderAlert', 'drugrefHeaderMetadata', 'dbDateTime', 'drugDatabaseVersion', 'drugDatabase'].map(id => [id, { textContent: '', hidden: false }]));
   const timers = [];
   const context = vm.createContext({
-    Intl, Date, msgDrugrefUpdating: 'updating', msgDrugrefUnavailable: 'unavailable', msgDrugrefUnavailableContact: 'contact',
+    Intl, Date,
+    headerSettings: {
+      statusUrl: '/carlos/rx/drugrefVersion',
+      supportsAutoRefresh: true,
+      msgUpdating: 'updating',
+      msgUnavailable: 'unavailable',
+      msgUnavailableContact: 'contact',
+    },
     document: Object.assign(new EventTarget(), {
       hidden: false,
-      querySelector() { return null; },
       getElementById(id) {
         assert.ok(nodes[id], `must not replace metadata parent ${id}`);
         return nodes[id];
@@ -132,6 +192,7 @@ function prescriptionHeader() {
     }),
     setTimeout(fn, delay) { timers.push({ fn, delay }); },
   });
+  context.window = context;
   vm.runInContext(script, context);
   return { context, nodes, timers };
 }
@@ -144,15 +205,15 @@ function verifyResponse(lastUpdate, cached = false) {
 test('a cached prescription header rechecks once without extending the idle session', async () => {
   const { context, nodes, timers } = prescriptionHeader();
   const requests = [];
-  context.fetch = async (url, options) => {
-    requests.push(options.body);
+  context.fetch = async (url) => {
+    requests.push(url.slice(url.indexOf('/rx/')));
     return requests.length === 1 ? verifyResponse('2026-09-12', true) : verifyResponse(null);
   };
   await context.getDrugRefStatus();
   assert.equal(nodes.drugrefHeaderAlert.hidden, true);
   assert.deepEqual(timers.map(timer => timer.delay), [60000]);
   await timers.shift().fn();
-  assert.deepEqual(requests, ['method=verify', 'method=verify&autoRefresh=true']);
+  assert.deepEqual(requests, ['/rx/drugrefVersion', '/rx/drugrefVersion?autoRefresh=true']);
   assert.equal(nodes.drugrefHeaderAlert.hidden, false);
   assert.equal(nodes.drugrefHeaderAlert.textContent, 'unavailable');
   assert.equal(nodes.drugrefHeaderMetadata.hidden, true);
@@ -227,13 +288,18 @@ test('prescribing resolves one active Rx chart and requires results before and a
   const helpers = source.slice(source.indexOf('async function checkMissingChart'), source.indexOf('async function callStatus'));
   const before = source.slice(source.indexOf("    phase = 'pre-update prescribing'"), source.indexOf('    // Step 2:'));
   const after = source.slice(source.indexOf("    phase = 'post-update prescribing'"), source.indexOf("    await screenshot(popup, config.screenshotDir, 'drugref-update-done'"));
-  const run = (id, trigger, counts = [1, 1], env = {}) => {
+  const run = (id, trigger, counts = [1, 1], env = {}, rxControl = 'button.rxBtn') => {
     const visits = [];
     const row = {
       count: async () => id ? 1 : 0,
       first: () => row,
       isVisible: async () => true,
-      locator: () => row,
+      locator: selector => {
+        if (selector === '#patientResults' || selector === 'td.demoIdSearch') return row;
+        const controls = /^tr:has\((.+)\)$/.exec(selector);
+        assert.ok(controls, 'Select the patient row by its Rx control');
+        return controls[1].split(/,\s*/).includes(rxControl) ? row : { first: () => ({ count: async () => 0 }) };
+      },
       innerText: async () => id,
     };
     const picker = {
@@ -289,6 +355,12 @@ test('prescribing resolves one active Rx chart and requires results before and a
     '/rx/choosePatient?demographicNo=9', 'Patient Search',
     '/rx/choosePatient?demographicNo=7', '/rx/choosePatient?demographicNo=7',
   ]);
+  const upgrade = run('42', false, [1], {}, 'a.rxBtn');
+  assert.equal(await upgrade.result, '42');
+  assert.deepEqual(upgrade.visits, ['/rx/choosePatient?demographicNo=42']);
+  const noRx = run('42', false, [1], {}, 'a.encounterBtn');
+  await assert.rejects(noRx.result, /without prescribing access/);
+  assert.deepEqual(noRx.visits, []);
   const blocked = run(null, true);
   await assert.rejects(blocked.result, /refusing to rebuild/);
   assert.deepEqual(blocked.visits, []);

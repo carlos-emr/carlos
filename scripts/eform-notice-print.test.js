@@ -40,13 +40,34 @@ const LAB_STAND_IN = (() => {
   return text[1].replaceAll('\\\\', '\\');
 })();
 
+const RENDERER_ASSEMBLER = path.join(ROOT, 'src/main/java/io/github/carlos_emr/carlos/eform/web/EFormRenderedPageAssembler.java');
+const RENDERER_METHODS = {
+  efmshowform_data: 'buildStoredFormHtml',
+  efmformadd_data: 'buildNewFormHtml',
+};
+
 function rendererPage(renderer, head) {
   // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- renderer is one of two constants
   const jsp = fs.readFileSync(path.join(JSP_DIR, `${renderer}.jsp`), 'utf8');
+  const method = RENDERER_METHODS[renderer];
+  assert.match(jsp, new RegExp(`EFormRenderedPageAssembler\\([\\s\\S]*?\\)\\s*\\.${method}\\(request\\)`),
+    `${renderer}.jsp no longer delegates to EFormRenderedPageAssembler.${method}(request)`);
+  const assembler = fs.readFileSync(RENDERER_ASSEMBLER, 'utf8');
+  const methodStart = assembler.indexOf(`public String ${method}(HttpServletRequest request)`);
+  assert.ok(methodStart >= 0, `${method} not found in EFormRenderedPageAssembler.java`);
+  const methodEnd = assembler.indexOf('\n    }\n', methodStart);
+  assert.match(assembler.slice(methodStart, methodEnd), /attachSharedAssets\(/,
+    `${method} no longer calls attachSharedAssets`);
+  const sharedStart = assembler.indexOf('private void attachSharedAssets(');
+  assert.ok(sharedStart >= 0, 'attachSharedAssets not found in EFormRenderedPageAssembler.java');
+  const sharedEnd = assembler.indexOf('\n    }\n', sharedStart);
+  const source = `${jsp}\n${assembler.slice(sharedStart, sharedEnd)}`;
   const tags = { addCSS: '', addHeadJavascript: '', addBodyJavascript: '' };
-  for (const [, call, href] of jsp.matchAll(
-    /\.(addHeadJavascript|addCSS|addBodyJavascript)\(\s*request\.getContextPath\(\)\s*\+\s*"([^"]+)"/g)) {
-    tags[call] += call === 'addCSS' ? `<link rel="stylesheet" href="${href}">` : `<script src="${href}"></script>`;
+  for (const [, call, href] of source.matchAll(
+    /\.(addHeadJavascript|addCSS|addBodyJavascript)\(\s*(?:request\.getContextPath\(\)|contextPath)\s*\+\s*"([^"]+)"/g)) {
+    const tag = call === 'addCSS' ? `<link rel="stylesheet" href="${href}">` : `<script src="${href}"></script>`;
+    // EForm.addHeadElement prepends head scripts and stylesheets ("First is last").
+    tags[call] = call === 'addBodyJavascript' ? `${tags[call]}${tag}` : `${tag}${tags[call]}`;
   }
   assert.match(tags.addHeadJavascript, /eform-runtime-compat\.js/);
   return `<!DOCTYPE html><html><head><title>FAKE eForm</title>${tags.addCSS}${tags.addHeadJavascript}${head}</head>

@@ -36,7 +36,7 @@
  *   <dt>{@code *ViewModelAssembler}</dt>
  *   <dd>Top-level orchestrator. Builds <em>one</em> {@code *ViewModel} from
  *       primitive inputs (request, model, DAOs). Pure read; no side effects.
- *       Constructed by web-tier actions; public surface is constructor
+ *       Injected into the controllers; public surface is constructor
  *       injection plus an {@code assemble(...)} method.</dd>
  *
  *   <dt>{@code *Composer} / {@code *Loader} / {@code *Resolver}</dt>

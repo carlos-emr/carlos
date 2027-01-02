@@ -3,30 +3,27 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteExtDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
-import io.github.carlos_emr.carlos.casemgmt.dao.RoleProgramAccessDAO;
 import io.github.carlos_emr.carlos.casemgmt.dto.CaseManagementNoteSaveResult;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.service.PatientIssuesChangedException;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
-import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
-import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderDefaultProgramDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
-import io.github.carlos_emr.carlos.daos.security.SecroleDao;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
@@ -34,11 +31,13 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.util.LabelValueBean;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.hibernate.exception.SnapshotIsolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
@@ -55,6 +54,7 @@ import java.util.UUID;
 import java.util.Map;
 import java.util.Set;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -66,7 +66,7 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Tag("casemgmt")
 class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
-    private CaseManagementEntry2Action action;
+    private CaseManagementEntryController action;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private CaseManagementManager manager;
@@ -74,36 +74,32 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     private CasemgmtNoteLock lock;
     private CaseManagementEntryFormBean form;
     private CaseManagementNote note;
+    private SecurityInfoManager security;
 
     @BeforeEach
     void prepare() {
-        action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
         request.setParameter("demographicNo", "101");
         request.setParameter("nId", "501");
         request.setParameter("noteId", "501");
         request.setParameter("noteTxt", "Unsaved draft");
+        request.setParameter("caseNote_note", "Unsaved draft");
         request.setParameter("numIssues", "0");
         request.getSession().setAttribute("userrole", "doctor");
         io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.remember(request, "7");
         LoggedInInfo user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(user, "_eChart", "w", "101")).thenReturn(true);
         when(security.hasPrivilege(user, "_casemgmt.notes", "w", "101")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
-        injectDependency(action, "securityInfoManager", security);
         manager = mock(CaseManagementManager.class);
         when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
         when(manager.filterNotes(any(), any(), anyCollection(), any())).thenAnswer(call ->
                 new ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
-        action.caseManagementMgr = manager;
         locks = mock(CasemgmtNoteLockDao.class);
-        injectDependency(action, "casemgmtNoteLockDao", locks);
         OwnedNoteLockSaves.runWhileHeld(manager, locks);
         lock = new CasemgmtNoteLock();
         lock.setId(10L);
@@ -127,15 +123,14 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         form.setCaseNote(note);
         form.setIssueCheckList(new ArrayList<>());
         request.getSession().setAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.formKey(request, "101"), form);
-        WebApplicationContext context = mock(WebApplicationContext.class);
-        ProgramManager programManager = mock(ProgramManager.class);
-        AdmissionManager admissionManager = mock(AdmissionManager.class);
-        when(context.getBean(ProgramManager.class)).thenReturn(programManager);
-        when(context.getBean(AdmissionManager.class)).thenReturn(admissionManager);
-        doReturn(context).when(action).getSpringContext();
-        doReturn("Unsaved draft").when(action).getCaseNote_note();
-        doReturn("Note saved").when(action).getText("note.saved");
-        doNothing().when(action).addActionMessage(anyString());
+        createAndRegisterMock(ProgramManager.class);
+        createAndRegisterMock(AdmissionManager.class);
+        createAndRegisterMock(SecObjPrivilegeDao.class);
+        createAndRegisterMock(SystemPreferencesDao.class);
+        createAndRegisterMock(ProgramDao.class);
+        registerMock(org.springframework.transaction.PlatformTransactionManager.class,
+                new io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager());
+        action = newController(CaseManagementEntryController.class, manager, security, locks);
     }
 
     private RuntimeException snapshotConflict() {
@@ -170,11 +165,11 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         if ("full".equals(editor)) {
             when(manager.saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                     any(), any(), any(), any(), any(), any(), eq("7"), isNull(), eq(expected))).thenReturn(revision);
-            assertThat(action.save()).isEqualTo("view");
+            assertThat(action.save(request, response)).isEqualTo("casemgmt/CaseManagementEntry");
         } else {
             when(manager.saveCompactNoteRevision(any(), any(), anyList(), eq("7"), eq(expected)))
                     .thenReturn(new CaseManagementManager.CompactSaveResult(revision, List.of()));
-            assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+            assertThat(action.ajaxsave(request, response)).isEqualTo("casemgmt/noteIssueList");
         }
         assertThat(form.getCaseNote().getId()).isEqualTo(600L);
     }
@@ -185,7 +180,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         note.setDemographic_no("202");
         if (missing) form.setCaseNote(null);
 
-        action.save();
+        action.save(request, response);
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(note.getNote()).isEqualTo("Original");
@@ -212,7 +207,8 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             return submitted;
         });
 
-        assertThat(action.save()).isEqualTo(conflict ? "windowCloseError" : "view");
+        assertThat(action.save(request, response))
+                .isEqualTo(conflict ? "casemgmt/closeWithError" : "casemgmt/CaseManagementEntry");
 
         assertThat(note.getNote()).isEqualTo("Original");
         assertThat(form.getCaseNote()).isSameAs(pasted);
@@ -222,7 +218,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldPreserveUnknownEncounterDate_whenExistingImportedNoteIsSavedWithBlankDate() throws Exception {
         note.setObservation_date(null);
-        action.setObservation_date("");
+        request.setParameter("observation_date", "");
         when(manager.saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
             CaseManagementNote draft = call.getArgument(1);
@@ -232,7 +228,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             return saved;
         });
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("casemgmt/CaseManagementEntry");
         assertThat(form.getCaseNote().getObservation_date()).isNull();
         assertThat(NoteObservationDate.format(form.getCaseNote().getObservation_date())).isEmpty();
     }
@@ -252,7 +248,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             return new CaseManagementManager.CompactSaveResult(draft, call.getArgument(2));
         });
 
-        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(action.ajaxsave(request, response)).isEqualTo("casemgmt/noteIssueList");
         assertThat(note.isSigned()).isTrue();
         assertThat(note.getSigning_provider_no()).isEqualTo("999997");
     }
@@ -269,7 +265,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             return new CaseManagementManager.CompactSaveResult(saved, call.getArgument(2));
         });
 
-        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(action.ajaxsave(request, response)).isEqualTo("casemgmt/noteIssueList");
         assertThat(form.getCaseNote().getObservation_date()).isNull();
     }
 
@@ -279,7 +275,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         note.setObservation_date(null);
         when(manager.saveCppNoteRevision(any(), any(), any(), any(), any())).thenThrow(snapshotConflict());
 
-        assertThat(action.issueNoteSave()).isNull();
+        assertThat(action.issueNoteSave(request, response)).isNull();
 
         ArgumentCaptor<CaseManagementNote> submitted = ArgumentCaptor.forClass(CaseManagementNote.class);
         verify(manager).saveCppNoteRevision(submitted.capture(), any(), any(), any(), any());
@@ -310,7 +306,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             return new CaseManagementNoteSaveResult(saved, "Committed chart text");
         });
 
-        assertThat(action.issueNoteSave()).isNull();
+        assertThat(action.issueNoteSave(request, response)).isNull();
 
         ArgumentCaptor<CaseManagementNote> submitted = ArgumentCaptor.forClass(CaseManagementNote.class);
         verify(manager).saveCppNoteRevision(submitted.capture(), any(), any(), any(), any());
@@ -326,7 +322,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             return new CaseManagementManager.CompactSaveResult(saved, call.getArgument(2));
         });
 
-        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(action.ajaxsave(request, response)).isEqualTo("casemgmt/noteIssueList");
 
         logActionMock.verify(() -> LogAction.addLog("999998", LogConst.UPDATE, LogConst.CON_CME_NOTE, "600",
                 request.getRemoteAddr(), "101", "uuid=" + note.getUuid() + "; signed=false; issues=0"));
@@ -359,7 +355,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             when(manager.saveCppNoteRevision(any(), any(), any(), any(), any()))
                     .thenReturn(new CaseManagementNoteSaveResult(saved, "Committed chart text"));
 
-            assertThat(action.issueNoteSave()).isNull();
+            assertThat(action.issueNoteSave(request, response)).isNull();
 
             verify(manager).saveCppNoteRevision(any(), any(), any(), any(), any());
         } else {
@@ -369,7 +365,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
                 return new CaseManagementManager.CompactSaveResult(saved, call.getArgument(2));
             });
 
-            assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+            assertThat(action.ajaxsave(request, response)).isEqualTo("casemgmt/noteIssueList");
 
             assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isNull();
         }
@@ -409,7 +405,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             return new CaseManagementManager.CompactSaveResult(saved, call.getArgument(2));
         });
 
-        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(action.ajaxsave(request, response)).isEqualTo("casemgmt/noteIssueList");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isNull();
@@ -420,7 +416,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepDraftAndLock_whenAjaxSaveHasWrappedSnapshotConflict() throws Exception {
         when(manager.saveCompactNoteRevision(any(), any(), anyList(), any())).thenThrow(snapshotConflict());
-        assertThat(action.ajaxsave()).isNull();
+        assertThat(action.ajaxsave(request, response)).isNull();
         assertDraftRetained("Original");
         assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isNull();
     }
@@ -431,7 +427,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         doThrow(new io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException())
                 .when(manager).saveWithOwnedNoteLock(any(), any(), any());
 
-        assertThat(action.ajaxsave()).isNull();
+        assertThat(action.ajaxsave(request, response)).isNull();
 
         assertDraftRetained("Original");
         assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isEqualTo("true");
@@ -447,12 +443,13 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         doThrow(new io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException())
                 .when(manager).saveWithOwnedNoteLock(any(), any(), any());
 
-        assertThat("save".equals(operation) ? action.save() : action.saveAndExit()).isEqualTo("windowCloseError");
+        assertThat("save".equals(operation) ? action.save(request, response) : action.saveAndExit(request, response))
+                .isEqualTo("casemgmt/closeWithError");
 
         assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isEqualTo("true");
         assertThat(request.getAttribute("noteRevisionConflict")).isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute("unsavedNoteText")).isEqualTo(rawDraft);
-        assertDraftRetained();
+        assertDraftRetained(rawDraft.trim());
         verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
         verify(locks, never()).removeForSession(any(), any(), any(), any());
@@ -471,7 +468,8 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             throw snapshotConflict();
         }).when(manager).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
-        assertThat("save".equals(operation) ? action.save() : action.saveAndExit()).isEqualTo("windowCloseError");
+        assertThat("save".equals(operation) ? action.save(request, response) : action.saveAndExit(request, response))
+                .isEqualTo("casemgmt/closeWithError");
         assertThat(request.getAttribute("noteRevisionConflict")).isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute("unsavedNoteText")).isEqualTo(rawDraft);
         assertDraftRetained(processedDraft);
@@ -479,27 +477,27 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldCaptureGetterDraftBeforeSaving_whenRawRequestParameterIsAbsent(boolean exit) throws Exception {
+    void shouldCaptureRequestDraftBeforeSaving_whenConflictOccurs(boolean exit) throws Exception {
         String rawDraft = "  Original untrimmed draft\n  ";
-        doReturn(rawDraft, "Unsaved draft").when(action).getCaseNote_note();
+        request.setParameter("caseNote_note", rawDraft);
         when(manager.saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any())).thenThrow(snapshotConflict());
-        assertThat(exit ? action.saveAndExit() : action.save()).isEqualTo("windowCloseError");
+        assertThat(exit ? action.saveAndExit(request, response) : action.save(request, response))
+                .isEqualTo("casemgmt/closeWithError");
         assertThat(request.getAttribute("noteRevisionConflict")).isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute("unsavedNoteText")).isEqualTo(rawDraft);
-        assertDraftRetained();
+        assertDraftRetained(rawDraft.trim());
     }
 
     @Test
-    void shouldKeepEditorWithoutSuccessMessage_whenFullFormSaveHasNoText() throws Exception {
-        doReturn("   ").when(action).getCaseNote_note();
+    void shouldKeepTheEditor_whenFullFormSaveHasNoText() throws Exception {
+        request.setParameter("caseNote_note", "   ");
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("casemgmt/CaseManagementEntry");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(request.getAttribute("noteRevisionConflict")).isNull();
         assertThat(request.getAttribute("unsavedNoteText")).isNull();
-        verify(action, never()).addActionMessage(anyString());
         verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
         assertThat(request.getSession().getAttribute("casemgmtNoteLock101")).isSameAs(lock);
@@ -507,17 +505,17 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "issueList_ajax"})
-    void shouldKeepSuccessResultAndMessage_whenFullFormSaveSucceeds(String chain) throws Exception {
+    void shouldKeepSuccessResult_whenFullFormSaveSucceeds(String chain) throws Exception {
         request.setParameter("chain", chain);
         CaseManagementNote saved = note.copyForRevision();
         saved.setId(600L);
         when(manager.saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any())).thenReturn(saved);
 
-        assertThat(action.save()).isEqualTo(chain.isEmpty() ? "view" : chain);
+        assertThat(action.save(request, response))
+                .isEqualTo(chain.isEmpty() ? "casemgmt/CaseManagementEntry" : "casemgmt/noteIssueList");
 
         assertThat(response.getStatus()).isEqualTo(200);
-        verify(action).addActionMessage("Note saved");
         assertThat(form.getCaseNote()).isSameAs(saved);
         assertThat(lock.getNoteId()).isEqualTo(600L);
         assertThat(request.getAttribute("noteRevisionConflict")).isNull();
@@ -535,7 +533,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         when(manager.saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any())).thenReturn(saved);
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("casemgmt/CaseManagementEntry");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(saved.getProgram_no()).isEqualTo("8");
@@ -553,7 +551,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         Map<String, String> drafts = new java.util.HashMap<>(Map.of(
                 "7", "Originating draft", "8", "Independent other program draft"));
         doAnswer(call -> drafts.remove((String) call.getArgument(2))).when(manager)
-                .deleteTmpSave(eq("999998"), eq("101"), anyString());
+                .discardTmpSave(eq("999998"), eq("101"), anyString(), eq(41));
         when(manager.saveCompactNoteRevision(any(), any(), anyList(), any())).thenAnswer(call -> {
             CaseManagementNote saved = ((CaseManagementNote) call.getArgument(1)).copyForRevision();
             saved.setId(600L);
@@ -562,23 +560,21 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         });
 
         if ("compact".equals(route)) {
-            assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+            assertThat(action.ajaxsave(request, response)).isEqualTo("casemgmt/noteIssueList");
             assertThat(form.getCaseNote().getId()).isEqualTo(600L);
         } else {
-            action.setDemographicNo("101");
-            assertThat(action.cancel()).isEqualTo("windowClose");
+            request.setParameter("encounterDraftId", "41");
+            assertThat(action.cancel(request, response)).isEqualTo("casemgmt/close");
             verify(manager, never()).saveCompactNoteRevision(any(), any(), anyList(), any());
         }
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(drafts).containsExactlyEntriesOf(Map.of("8", "Independent other program draft"));
-        if ("cancel".equals(route)) verify(manager).deleteTmpSave("999998", "101", "7");
-        else {
+        if (!"cancel".equals(route)) {
             assertThat(form.getCaseNote().getProgram_no()).isEqualTo("8");
             verify(manager).saveCompactNoteRevision(any(), any(), anyList(), eq("7"));
-            verify(manager, never()).deleteTmpSave(any(), any(), any());
         }
-        verify(manager, never()).deleteTmpSave("999998", "101", "8");
+        verify(manager, never()).deleteTmpSave(any(), any(), any());
     }
 
     private void prepareOriginatingChart(boolean legacy) {
@@ -600,7 +596,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     void shouldRefuseMalformedCompactReference_beforeLoadingOrMutatingTheSelectedNote(String raw) throws Exception {
         if (raw == null) request.removeParameter("nId");
         else request.setParameter("nId", raw);
-        assertThat(action.ajaxsave()).isNull();
+        assertThat(action.ajaxsave(request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(400);
         verify(manager, never()).getNote(anyString());
         verify(manager, never()).saveCompactNoteRevision(any(), any(), anyList(), any());
@@ -612,7 +608,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"502", "01"})
     void shouldRefuseCompactSave_whenTheRequestDoesNotNameTheSelectedEditor(String raw) throws Exception {
         request.setParameter("nId", raw);
-        assertThat(action.ajaxsave()).isNull();
+        assertThat(action.ajaxsave(request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         verify(manager, never()).getNote(anyString());
         verify(manager, never()).saveCompactNoteRevision(any(), any(), anyList(), any());
@@ -629,7 +625,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         when(manager.getNote("501")).thenReturn("missing".equals(boundary) ? null : stored);
         if ("hidden".equals(boundary)) when(manager.filterNotes(any(), any(), anyCollection(), any())).thenReturn(List.of());
 
-        assertThat(action.ajaxsave()).isNull();
+        assertThat(action.ajaxsave(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(switch (boundary) {
             case "missing", "foreign" -> 404;
@@ -654,7 +650,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             return new CaseManagementManager.CompactSaveResult(saved, call.getArgument(2));
         });
 
-        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(action.ajaxsave(request, response)).isEqualTo("casemgmt/noteIssueList");
 
         assertThat(form.getCaseNote().getId()).isEqualTo(600L);
         assertThat(form.getCaseNote().getProgram_no()).isEqualTo("7");
@@ -687,7 +683,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         when(programs.getProgramBeans("999998", null)).thenReturn(List.of(
                 new LabelValueBean("Authenticated default", "11"), new LabelValueBean("Other program", "22")));
         when(programs.getDefaultProgramId("999998")).thenReturn(11);
-        WebApplicationContext context = action.getSpringContext();
+        WebApplicationContext context = mock(WebApplicationContext.class);
         when(context.getBean("ectProgramManager")).thenReturn(programs);
         request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
         String expectedProgram = captured ? "7" : "0";
@@ -702,7 +698,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             return new CaseManagementManager.CompactSaveResult(saved, call.getArgument(2));
         });
 
-        assertThat(action.ajaxsave()).isEqualTo(readOnly ? "none" : "issueList_ajax");
+        assertThat(action.ajaxsave(request, response)).isEqualTo(readOnly ? null : "casemgmt/noteIssueList");
 
         assertThat(response.getStatus()).isEqualTo(readOnly ? 403 : 200);
         assertThat(ChartProgramContext.formKey(request, "101")).isEqualTo(formKey);
@@ -724,7 +720,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnWindowCloseError_whenSaveAndExitHasLostItsSessionLock() throws Exception {
         when(locks.find(10L)).thenReturn(null);
-        assertThat(action.saveAndExit()).isEqualTo("windowCloseError");
+        assertThat(action.saveAndExit(request, response)).isEqualTo("casemgmt/closeWithError");
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(request.getAttribute("noteRevisionConflict")).isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute("unsavedNoteText")).isEqualTo("Unsaved draft");
@@ -737,113 +733,9 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     void shouldPropagateOtherDatabaseFailures_insteadOfReportingARevisionConflict() {
         RuntimeException failure = new DataIntegrityViolationException("invalid row");
         when(manager.saveCompactNoteRevision(any(), any(), anyList(), any())).thenThrow(failure);
-        assertThatThrownBy(() -> action.ajaxsave()).isSameAs(failure);
+        assertThatThrownBy(() -> action.ajaxsave(request, response)).isSameAs(failure);
         assertThat(response.getStatus()).isEqualTo(200);
         verify(manager, never()).deleteTmpSave(any(), any(), any());
-    }
-
-    @ParameterizedTest
-    @CsvSource({"true, 101", "false, 101", "false, 102"})
-    void shouldSignOnlyMatchingAppointmentAfterRevisionSucceeds_whenJsonSignAndExitIsRequested(
-            boolean conflict, int appointmentDemographic) throws Exception {
-        request.setParameter("demographic_no", "101");
-        request.setParameter("noteId", "501");
-        request.setParameter("value", "Signed draft");
-        request.setParameter("appointment_no", "42");
-        request.setParameter("sign", "true");
-        request.setParameter("signAndExit", "true");
-        note.setRevision("1");
-        createAndRegisterMock(ProgramProviderDAO.class);
-        createAndRegisterMock(ProviderDefaultProgramDao.class);
-        createAndRegisterMock(ProgramAccessDAO.class);
-        createAndRegisterMock(SecroleDao.class);
-        createAndRegisterMock(RoleProgramAccessDAO.class);
-        createAndRegisterMock(AdmissionDao.class);
-        OscarAppointmentDao appointments = createAndRegisterMock(OscarAppointmentDao.class);
-        AppointmentArchiveDao archives = createAndRegisterMock(AppointmentArchiveDao.class);
-        Appointment appointment = new Appointment();
-        appointment.setStatus("t");
-        appointment.setDemographicNo(appointmentDemographic);
-        when(appointments.find(42)).thenReturn(appointment);
-        doAnswer(call -> {
-            Appointment archived = call.getArgument(0);
-            assertThat(archived.getStatus()).isEqualTo("t");
-            return null;
-        }).when(archives).archiveAppointment(appointment);
-        if (conflict) {
-            when(manager.saveNoteRevision(any(), any(), any(), any(), any(), any())).thenThrow(snapshotConflict());
-        } else {
-            when(manager.saveNoteRevision(any(), any(), any(), any(), any(), any()))
-                    .thenReturn(new CaseManagementNoteSaveResult(note, ""));
-        }
-
-        assertThat(action.issueNoteSaveJson()).isNull();
-        assertThat(note.getNote()).isEqualTo("Original");
-        assertThat(note.isSigned()).isFalse();
-        if (conflict) {
-            assertThat(response.getStatus()).isEqualTo(409);
-            assertThat(appointment.getStatus()).isEqualTo("t");
-            verifyNoInteractions(appointments, archives);
-        } else if (appointmentDemographic == 101) {
-            assertThat(response.getStatus()).isEqualTo(200);
-            var order = inOrder(manager, appointments, archives);
-            order.verify(manager).saveNoteRevision(any(), any(), any(), any(), any(), any());
-            order.verify(appointments).find(42);
-            order.verify(archives).archiveAppointment(appointment);
-            order.verify(appointments).merge(appointment);
-            assertThat(appointment.getStatus()).isEqualTo("tS");
-        } else {
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(appointment.getStatus()).isEqualTo("t");
-            verify(appointments).find(42);
-            verify(appointments, never()).merge(any());
-            verifyNoInteractions(archives);
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldLeaveNewJsonIssuesUnpersisted_whenRevisionSaveFails(boolean conflict) throws Exception {
-        request.setParameter("demographic_no", "101");
-        request.setParameter("noteId", "0");
-        request.setParameter("value", "New JSON note");
-        request.setParameter("issue_id", "73");
-        request.setParameter("appointment_no", "42");
-        request.setParameter("sign", "true");
-        request.setParameter("signAndExit", "true");
-        createAndRegisterMock(ProgramProviderDAO.class);
-        createAndRegisterMock(ProviderDefaultProgramDao.class);
-        createAndRegisterMock(ProgramAccessDAO.class);
-        createAndRegisterMock(SecroleDao.class);
-        createAndRegisterMock(RoleProgramAccessDAO.class);
-        createAndRegisterMock(AdmissionDao.class);
-        OscarAppointmentDao appointments = createAndRegisterMock(OscarAppointmentDao.class);
-        AppointmentArchiveDao archives = createAndRegisterMock(AppointmentArchiveDao.class);
-        Issue issue = new Issue();
-        issue.setId(73L);
-        issue.setCode("SocHistory");
-        issue.setRole("doctor");
-        when(manager.getIssue("73")).thenReturn(issue);
-        RuntimeException failure = conflict ? snapshotConflict() : new DataIntegrityViolationException("late write failure");
-        when(manager.saveNoteRevision(any(), any(), any(), any(), any(), any())).thenThrow(failure);
-
-        if (conflict) {
-            assertThat(action.issueNoteSaveJson()).isNull();
-            assertThat(response.getStatus()).isEqualTo(409);
-        } else {
-            assertThatThrownBy(() -> action.issueNoteSaveJson()).isSameAs(failure);
-        }
-
-        ArgumentCaptor<CaseManagementNote> submitted = ArgumentCaptor.forClass(CaseManagementNote.class);
-        verify(manager).saveNoteRevision(any(), submitted.capture(), any(), any(), any(), any());
-        assertThat(submitted.getValue().getId()).isNull();
-        assertThat(submitted.getValue().getIssues()).singleElement().satisfies(assigned -> {
-            assertThat(assigned.getId()).isNull();
-            assertThat(assigned.getIssue_id()).isEqualTo(73L);
-            assertThat(assigned.getProgram_id()).isEqualTo(10016);
-        });
-        verify(manager, never()).saveAndUpdateCaseIssues(any());
-        verifyNoInteractions(appointments, archives);
     }
 
     @ParameterizedTest
@@ -855,10 +747,10 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         when(manager.saveCppNoteRevision(any(), any(), any(), any(), any())).thenThrow(failure);
 
         if (conflict) {
-            assertThat(action.issueNoteSave()).isNull();
+            assertThat(action.issueNoteSave(request, response)).isNull();
             assertThat(response.getStatus()).isEqualTo(409);
         } else {
-            assertThatThrownBy(() -> action.issueNoteSave()).isSameAs(failure);
+            assertThatThrownBy(() -> action.issueNoteSave(request, response)).isSameAs(failure);
         }
 
         ArgumentCaptor<CaseManagementNote> draft = ArgumentCaptor.forClass(CaseManagementNote.class);
@@ -915,7 +807,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             return new CaseManagementNoteSaveResult(saved, "Committed chart text");
         });
 
-        assertThat(action.issueNoteSave()).isNull();
+        assertThat(action.issueNoteSave(request, response)).isNull();
         logActionMock.verify(() -> LogAction.addLog(eq("999998"), anyString(), anyString(), eq("600"),
                 anyString(), eq("101"), anyString()));
         // The audit row describes the saved revision; the CPP text and the issue stay in the chart.
@@ -941,7 +833,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         doThrow(new io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException())
                 .when(manager).saveWithOwnedNoteLock(any(), any(), any());
 
-        assertThat(action.issueNoteSave()).isEqualTo("windowCloseError");
+        assertThat(action.issueNoteSave(request, response)).isEqualTo("casemgmt/closeWithError");
 
         verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
         verify(manager, never()).getEditors(any(CaseManagementNote.class));
@@ -949,29 +841,6 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         logActionMock.verify(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(), anyString(),
                 anyString(), anyString()), never());
         assertThat(request.getSession().getAttribute(ChartSessionKeys.lastSavedNoteText("101"))).isEqualTo("Previous chart text");
-    }
-
-    @Test
-    void shouldStoreNothing_whenTheJsonCppSaveLosesItsLockInsideTheSaveTransaction() throws Exception {
-        request.setParameter("demographic_no", "101");
-        request.setParameter("noteId", "501");
-        request.setParameter("value", "JSON draft");
-        note.setRevision("1");
-        createAndRegisterMock(ProgramProviderDAO.class);
-        createAndRegisterMock(ProviderDefaultProgramDao.class);
-        createAndRegisterMock(ProgramAccessDAO.class);
-        createAndRegisterMock(SecroleDao.class);
-        createAndRegisterMock(RoleProgramAccessDAO.class);
-        createAndRegisterMock(AdmissionDao.class);
-        doThrow(new io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException())
-                .when(manager).saveWithOwnedNoteLock(any(), any(), any());
-
-        assertThat(action.issueNoteSaveJson()).isNull();
-
-        verify(manager).saveWithOwnedNoteLock(same(lock), any(), any());
-        verify(manager, never()).saveNoteRevision(any(), any(), any(), any(), any(), any());
-        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
-        assertThat(note.getNote()).isEqualTo("Original");
     }
 
     @ParameterizedTest
@@ -990,7 +859,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         when(programs.getProgramBeans("999998", null)).thenReturn(List.of(
                 new LabelValueBean("Authenticated default", "11"), new LabelValueBean("Other program", "22")));
         when(programs.getDefaultProgramId("999998")).thenReturn(11);
-        WebApplicationContext context = action.getSpringContext();
+        WebApplicationContext context = mock(WebApplicationContext.class);
         when(context.getBean("ectProgramManager")).thenReturn(programs);
         request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
         when(manager.hasAccessRight("note-read-only", "access", "999998", "101", "0")).thenReturn(readOnly);
@@ -1015,7 +884,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         });
         clearInvocations(manager, locks);
 
-        assertThat(action.issueNoteSave()).isEqualTo(readOnly ? "none" : null);
+        assertThat(action.issueNoteSave(request, response)).isEqualTo(readOnly ? null : null);
 
         assertThat(response.getStatus()).isEqualTo(readOnly ? 403 : 200);
         verify(manager).hasAccessRight("note-read-only", "access", "999998", "101", "0");
@@ -1058,7 +927,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         when(manager.saveCppNoteRevision(any(), any(), any(), any(), any()))
                 .thenReturn(new CaseManagementNoteSaveResult(saved, "Committed chart text"));
 
-        assertThat(action.issueNoteSave()).isNull();
+        assertThat(action.issueNoteSave(request, response)).isNull();
 
         verify(manager).saveCppNoteRevision(any(), any(), eq("Previous chart text"), any(), any());
         assertThat(request.getSession().getAttribute(ChartSessionKeys.lastSavedNoteText("101"))).isEqualTo("Committed chart text");
@@ -1084,7 +953,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     private List<CaseManagementNoteExt> submittedCppExtensions() {
         RuntimeException failure = new DataIntegrityViolationException("stop after capture");
         when(manager.saveCppNoteRevision(any(), any(), any(), any(), any())).thenThrow(failure);
-        assertThatThrownBy(() -> action.issueNoteSave()).isSameAs(failure);
+        assertThatThrownBy(() -> action.issueNoteSave(request, response)).isSameAs(failure);
         ArgumentCaptor<List<CaseManagementNoteExt>> submitted = ArgumentCaptor.captor();
         verify(manager).saveCppNoteRevision(any(), any(), any(), any(), submitted.capture());
         return submitted.getValue();
@@ -1101,10 +970,29 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         var oldIssueList = form.getIssueCheckList();
         request.setParameter(field, typed);
 
-        assertThat(action.issueNoteSave()).isEqualTo("none");
+        assertThat(action.issueNoteSave(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getHeader("X-Carlos-Cpp-Date-Field")).isEqualTo(field);
+        verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
+        assertCppStateUnchanged(sibling, oldIssueList);
+    }
+
+    /** The answer to the save names this list, so nothing is stored when no address can hold it. */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"issue_code=SocHistory&title=Social\tHistory", "issue_code=SocHistory&title=Social History",
+            "issue_code=SocHistory#notes", "issue_code=SocHistory&title=Ant\u00e9c\u00e9dents",
+            "issue_code=SocHistory\r\nFAKE: 1"})
+    void shouldRefuseTheCppItem_whenItsListIsNoQuery(String list) throws Exception {
+        CaseManagementNote sibling = prepareCppSave();
+        var oldIssueList = form.getIssueCheckList();
+        request.removeParameter("reloadUrl");
+        if (list != null) request.setParameter("reloadUrl", list);
+
+        assertThat(action.issueNoteSave(request, response)).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(400);
         verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
         assertCppStateUnchanged(sibling, oldIssueList);
     }
@@ -1153,7 +1041,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         request.setParameter("resolutiondate", "");
         request.setParameter("proceduredate", "");
 
-        assertThat(action.issueNoteSave()).isNull();
+        assertThat(action.issueNoteSave(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(200);
         verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
@@ -1200,7 +1088,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         when(manager.saveCppNoteRevision(any(), any(), any(), any(), any())).thenAnswer(call ->
                 new CaseManagementNoteSaveResult(call.getArgument(0), "Committed chart text"));
 
-        assertThat(action.issueNoteSave()).isNull();
+        assertThat(action.issueNoteSave(request, response)).isNull();
 
         ArgumentCaptor<CaseManagementNote> draft = ArgumentCaptor.forClass(CaseManagementNote.class);
         ArgumentCaptor<Map<Long, Integer>> positions = ArgumentCaptor.captor();
@@ -1220,8 +1108,97 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         request.setParameter("ageatonset", "");
         request.setParameter("position", "0");
 
-        assertThat(action.issueNoteSave()).isNull();
+        assertThat(action.issueNoteSave(request, response)).isNull();
 
+        verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
+    }
+
+    /** The bare note number leads to no list, so it does not matter whether an address could hold this one. */
+    @Test
+    void shouldAnswerWithTheNoteNumber_whenTheListIsNoQuery() throws Exception {
+        prepareCppSave();
+        request.setParameter("reloadUrl", "issue_code=SocHistory&title=Social\tHistory");
+        request.setParameter("forward", "none");
+        when(manager.saveCppNoteRevision(any(), any(), any(), any(), any())).thenAnswer(call -> {
+            CaseManagementNote saved = call.<CaseManagementNote>getArgument(0).copyForRevision();
+            saved.setId(600L);
+            return new CaseManagementNoteSaveResult(saved, "Committed chart text");
+        });
+
+        assertThat(action.issueNoteSave(request, response)).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString().strip()).isEqualTo("600");
+    }
+
+    /** A caller that does not ask for the bare note number (forward=none) sees the list it came from again. */
+    @Test
+    void shouldReopenTheList_afterACppSaveWithoutForwardNone() throws Exception {
+        prepareCppSave();
+        String list = "demographicNo=101&issue_code=SocHistory&title=Social+History%2C+FAKE";
+        request.setParameter("reloadUrl", list);
+        when(manager.saveCppNoteRevision(any(), any(), any(), any(), any())).thenAnswer(call ->
+                new CaseManagementNoteSaveResult(call.getArgument(0), "Committed chart text"));
+
+        assertThat(action.issueNoteSave(request, response)).isEqualTo("redirect:/CaseManagementViewListNotes?" + list);
+
+        verify(manager).saveCppNoteRevision(any(), any(), any(), any(), any());
+        assertThat(response.getContentAsString()).isEmpty();
+    }
+
+    /** The code says which box the item belongs to; without it the item could only be stored in none of them. */
+    @ParameterizedTest
+    @ValueSource(strings = {"issue_code=", "issue_code", "issue_code=&title=Social+History", "demographicNo=101&issue_code="})
+    void shouldRefuseTheCppItem_whenItsListNamesNoIssue(String list) throws Exception {
+        prepareCppSave();
+        request.setParameter("reloadUrl", list);
+
+        assertThat(action.issueNoteSave(request, response)).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
+    }
+
+    /** The page always sends these. A request without them stores nothing, and is no fault of the application. */
+    @ParameterizedTest
+    @CsvSource({"position,", "position,FAKE", "position,99999999999", "noteId,", "noteId,FAKE", "noteId,-1"})
+    void shouldRefuseTheCppItem_whenItsNumbersCannotBeRead(String field, String value) throws Exception {
+        CaseManagementNote sibling = prepareCppSave();
+        var oldIssueList = form.getIssueCheckList();
+        request.removeParameter(field);
+        if (value != null) request.setParameter(field, value);
+
+        assertThat(action.issueNoteSave(request, response)).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
+        assertCppStateUnchanged(sibling, oldIssueList);
+    }
+
+    /** The issues of the chart have not changed when the field that says so is missing. */
+    @Test
+    void shouldStoreNothing_whenAnUnchangedCppItemDoesNotSayWhetherItsIssuesChanged() throws Exception {
+        prepareCppSave();
+        request.removeParameter("issueChange");
+        request.removeParameter("startdate");
+        request.removeParameter("ageatonset");
+        note.setNote("CPP draft");
+        note.setPosition(1);
+
+        assertThat(action.issueNoteSave(request, response)).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldRefuseTheCppItem_whenSessionFormIsMissing() throws Exception {
+        prepareCppSave();
+        request.getSession().removeAttribute(ChartProgramContext.formKey(request, "101"));
+
+        assertThat(action.issueNoteSave(request, response)).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(400);
         verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
     }
 
@@ -1241,7 +1218,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         request.setParameter("ageatonset", "44");
         request.getSession().setAttribute(ChartSessionKeys.lastSavedNoteText("101"), "Previous chart text");
         CaseManagementNoteExtDAO extensions = mock(CaseManagementNoteExtDAO.class);
-        injectDependency(action, "caseManagementNoteExtDao", extensions);
+        registerMock(CaseManagementNoteExtDAO.class, extensions);
         Issue issue = new Issue();
         issue.setId(73L);
         issue.setCode("SocHistory");
@@ -1270,8 +1247,8 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         issue.setRole("doctor");
         CaseManagementIssueDAO patientIssues = mock(CaseManagementIssueDAO.class);
         IssueDAO issues = mock(IssueDAO.class);
-        injectDependency(action, "caseManagementIssueDao", patientIssues);
-        injectDependency(action, "issueDao", issues);
+        registerMock(CaseManagementIssueDAO.class, patientIssues);
+        registerMock(IssueDAO.class, issues);
         when(issues.findIssueByCode("TEST73")).thenReturn(issue);
         CaseManagementIssue existing = new CaseManagementIssue();
         existing.setId(74L);
@@ -1315,7 +1292,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         }).when(manager).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
 
-        assertThat(action.saveAndExit()).isEqualTo("windowCloseError");
+        assertThat(action.saveAndExit(request, response)).isEqualTo("casemgmt/closeWithError");
         assertThat(response.getStatus()).isEqualTo(409);
         if ("existing".equals(kind)) {
             assertThat(existing.getId()).isEqualTo(74L);
@@ -1332,32 +1309,17 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"missing", "different patient"})
-    void shouldRejectJsonSaveBeforeMutatingNote_whenNoteDoesNotBelongToLockedChart(String kind) {
-        request.setParameter("demographic_no", "101");
-        request.setParameter("noteId", "501");
-        request.setParameter("value", "Attempted edit");
-        request.setParameter("sign", "true");
-        if ("missing".equals(kind)) when(manager.getNote("501")).thenReturn(null);
-        else note.setDemographic_no("102");
-        assertThatThrownBy(() -> action.issueNoteSaveJson()).isInstanceOf(SecurityException.class);
-        assertThat(note.getNote()).isEqualTo("Original");
-        assertThat(note.isSigned()).isFalse();
-        verify(manager, never()).saveNoteRevision(any(), any(), any(), any(), any(), any());
-    }
-
-    @ParameterizedTest
     @ValueSource(strings = {"save", "saveAndExit"})
     void shouldRefuseStaleFullForm_beforeChangingAnotherWindowsSelectedNote(String operation) throws Exception {
         String draft = "Window A clinical draft\n  Preserve exact spacing ";
         request.setParameter("caseNote_note", draft);
-        doReturn(draft).when(action).getCaseNote_note();
         note.setId(502L);
         note.setUuid(UUID.randomUUID().toString());
         note.setNote("Window B existing note");
         lock.setNoteId(502L);
 
-        assertThat("save".equals(operation) ? action.save() : action.saveAndExit()).isEqualTo("windowCloseError");
+        assertThat("save".equals(operation) ? action.save(request, response) : action.saveAndExit(request, response))
+                .isEqualTo("casemgmt/closeWithError");
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(request.getAttribute("unsavedNoteText")).isEqualTo(draft);
@@ -1373,14 +1335,12 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"staleSelection", "expiredLock", "ajaxStaleSelection"})
     void shouldRetainIssueDeletionDraft_beforeAnyMutationOfAnotherWindowsEditor(String scenario) throws Exception {
-        var permissions = (io.github.carlos_emr.carlos.managers.SecurityInfoManager)
-                org.springframework.test.util.ReflectionTestUtils.getField(action, "securityInfoManager");
+        var permissions = security;
         var login = LoggedInInfo.getLoggedInInfoFromSession(request);
         when(permissions.hasPrivilege(login, "_demographic", "r", "101")).thenReturn(true);
         when(permissions.hasPrivilege(login, "_casemgmt.issues", "w", "101")).thenReturn(true);
         String draft = "Window A issue-deletion draft\n  Exact spacing ";
         request.setParameter("caseNote_note", draft);
-        doReturn(draft).when(action).getCaseNote_note();
         note.setId(502L);
         note.setNote("Window B existing note");
         lock.setNoteId(502L);
@@ -1392,14 +1352,17 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         when(manager.canWriteIssue(eq(login), same(issue), eq(7))).thenReturn(true);
         var issues = mock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO.class);
         when(issues.findById(71L)).thenReturn(issue);
-        injectDependency(action, "caseManagementIssueDao", issues);
+        registerMock(CaseManagementIssueDAO.class, issues);
         var checkbox = new CheckBoxBean();
         checkbox.setIssue(issue);
         form.getIssueCheckList().add(checkbox);
         var originalIssues = form.getIssueCheckList();
-        request.setParameter("caseIssueId", "71");
+        request.setParameter("caseIssueId", "71:0");
 
-        assertThat(action.issueDelete()).isEqualTo("ajaxStaleSelection".equals(scenario) ? "none" : "windowCloseError");
+        CaseManagementIssueController issueController = newController(
+                CaseManagementIssueController.class, manager, security, locks, issues);
+        assertThat(issueController.issueDelete(request, response))
+                .isEqualTo("ajaxStaleSelection".equals(scenario) ? null : "casemgmt/closeWithError");
 
         assertThat(response.getStatus()).isEqualTo(409);
         if (!"ajaxStaleSelection".equals(scenario)) assertThat(request.getAttribute("unsavedNoteText")).isEqualTo(draft);
@@ -1409,6 +1372,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         verify(issues, times("expiredLock".equals(scenario) ? 0 : 1)).findById(71L);
         verify(manager, times("expiredLock".equals(scenario) ? 0 : 1)).canWriteIssue(eq(login), same(issue), eq(7));
         verify(manager, never()).deleteIssueById(any());
+        verify(manager, never()).deleteUnusedIssue(any());
         verify(manager, never()).removeIssueFromCPP(any(), any());
         verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any(), any());
@@ -1422,7 +1386,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         if (identity == null) request.removeParameter("noteId");
         else request.setParameter("noteId", identity);
 
-        assertThat(action.save()).isEqualTo("windowCloseError");
+        assertThat(action.save(request, response)).isEqualTo("casemgmt/closeWithError");
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(request.getAttribute("unsavedNoteText")).isEqualTo("Unsaved draft");
@@ -1444,7 +1408,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         stored.setLockAcquired(new java.util.Date());
         when(locks.find(10L)).thenReturn(stored);
 
-        assertThat(action.save()).isEqualTo("windowCloseError");
+        assertThat(action.save(request, response)).isEqualTo("casemgmt/closeWithError");
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isEqualTo("true");
@@ -1472,7 +1436,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             return saved;
         });
 
-        assertThat(action.saveAndExit()).isEqualTo("refused".equals(outcome) ? "windowCloseError" : "windowClose");
+        assertThat(action.saveAndExit(request, response)).isEqualTo("refused".equals(outcome) ? "casemgmt/closeWithError" : "casemgmt/close");
 
         assertThat(request.getSession().getAttribute(ChartProgramContext.formKey(request, "101"))).isSameAs(kept ? form : null);
     }
@@ -1484,9 +1448,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     private String signAndSaveForm(boolean releaseEditor) throws Exception {
         String token = FormSubmissionGuard.issue(request.getSession(), FormSubmissionGuard.Scope.CHART_NOTE_EXIT, "101");
         form.setPageId(EDITOR);
-        request.setParameter("method", "saveAndExit");
         request.setParameter("caseNote_note", TYPED);
-        doAnswer(call -> action.request.getParameter("caseNote_note")).when(action).getCaseNote_note();
         request.setParameter("sign", "on");
         request.setParameter("renderedIssueIdentity", "");
         request.setParameter("encounterDraftEditor", EDITOR + ".1");
@@ -1517,10 +1479,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         changes.forEach(next::setParameter);
         request = next;
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
-        action.setCaseNote(new CaseManagementNote());
-        return action.saveAndExit();
+        return action.saveAndExit(request, response);
     }
 
     private void verifyFencedSaves(int count) throws Exception {
@@ -1553,9 +1512,9 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
                     any(), any(), any(), any(), any(), any(), any());
         }
         if ("list".equals(leaveTo)) request.setParameter("chain", "list");
-        String first = action.saveAndExit();
+        String first = action.saveAndExit(request, response);
         String firstRedirect = response.getRedirectedUrl();
-        assertThat(first).isEqualTo("window".equals(leaveTo) ? "windowClose" : "none");
+        assertThat(first).isEqualTo("window".equals(leaveTo) ? "casemgmt/close" : null);
 
         // An autosave can answer, and another window close, between the two clicks.
         String second = sendAgain(Map.of("encounterDraftId", "41", "CSRF-TOKEN", "FAKE-rotated"));
@@ -1563,7 +1522,9 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(second).isEqualTo(first);
         assertThat(response.getStatus()).isEqualTo("window".equals(leaveTo) ? 200 : 302);
         assertThat(response.getRedirectedUrl()).isEqualTo(firstRedirect);
-        if ("billing".equals(leaveTo)) assertThat(firstRedirect).contains("appointment_no=42", "&dxCode=250");
+        if ("billing".equals(leaveTo)) {
+            assertThat(firstRedirect).contains("appointment_no=42", "&dxCode=250", "&status=t&").doesNotContain("&amp;");
+        }
         verifyFencedSaves(1);
     }
 
@@ -1573,9 +1534,9 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             "observation_date,01-Dec-2026 10:00", "issueCheckList[0].checked,on"})
     void shouldShowTheTypedTextWithoutSaving_whenASecondClickCarriesSomethingElse(String field, String value) throws Exception {
         signAndSaveForm(true);
-        assertThat(action.saveAndExit()).isEqualTo("windowClose");
+        assertThat(action.saveAndExit(request, response)).isEqualTo("casemgmt/close");
 
-        assertThat(sendAgain(Map.of(field, value))).isEqualTo("windowCloseError");
+        assertThat(sendAgain(Map.of(field, value))).isEqualTo("casemgmt/closeWithError");
 
         assertTypedTextShown("caseNote_note".equals(field) ? value : TYPED);
         assertThat(request.getAttribute("formSubmissionMessageKey")).isEqualTo("global.formSubmission.unconfirmed");
@@ -1586,29 +1547,23 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldOpenBillingForTheStoredNote_whenBillFollowsSignAndSave() throws Exception {
         signAndSaveForm(true);
-        assertThat(action.saveAndExit()).isEqualTo("windowClose");
+        assertThat(action.saveAndExit(request, response)).isEqualTo("casemgmt/close");
 
-        assertThat(sendAgain(Map.of("toBill", "true"))).isEqualTo("none");
+        assertThat(sendAgain(Map.of("toBill", "true"))).isNull();
 
         assertThat(response.getRedirectedUrl()).startsWith("/billing?").contains("appointment_no=42");
         verifyFencedSaves(1);
     }
 
     @ParameterizedTest
-    @CsvSource({"true,windowClose", "false,windowCloseError"})
+    @CsvSource({"true,casemgmt/close", "false,casemgmt/closeWithError"})
     void shouldWaitForTheFirstSaveAndStoreOneNote_whenTheSecondClickArrivesDuringIt(boolean sameText, String answer) throws Exception {
         signAndSaveForm(true);
-        CaseManagementEntry2Action first = action;
+        CaseManagementEntryController first = action;
         var second = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<String>>();
         doAnswer(call -> {
             // The second request has an action of its own, as in the application.
-            action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
-            action.caseManagementMgr = manager;
-            injectDependency(action, "securityInfoManager",
-                    org.springframework.test.util.ReflectionTestUtils.getField(first, "securityInfoManager"));
-            injectDependency(action, "casemgmtNoteLockDao", locks);
-            doReturn("Note saved").when(action).getText("note.saved");
-            doNothing().when(action).addActionMessage(anyString());
+            action = newController(CaseManagementEntryController.class, manager, security, locks);
             second.set(java.util.concurrent.CompletableFuture.supplyAsync(() -> {
                 try {
                     return sendAgain(sameText ? Map.of() : Map.of("caseNote_note", "FAKE other text"));
@@ -1622,7 +1577,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         }).when(manager).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
 
-        assertThat(first.saveAndExit()).isEqualTo("windowClose");
+        assertThat(first.saveAndExit(request, response)).isEqualTo("casemgmt/close");
 
         assertThat(second.get().get(10, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(answer);
         if (sameText) assertThat(response.getStatus()).isEqualTo(200);
@@ -1643,10 +1598,10 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             Thread.currentThread().interrupt(); // ends the wait at once
         }
 
-        String answer = action.saveAndExit();
+        String answer = action.saveAndExit(request, response);
 
         assertThat(Thread.interrupted()).isEqualTo("inProgress".equals(reason));
-        assertThat(answer).isEqualTo("windowCloseError");
+        assertThat(answer).isEqualTo("casemgmt/closeWithError");
         assertTypedTextShown(TYPED);
         assertThat(request.getAttribute("formSubmissionMessageKey")).isEqualTo("global.formSubmission." + reason);
         verifyFencedSaves(0);
@@ -1656,7 +1611,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSaveTheNextEditorsNote_whenThePageHasAlreadySavedOne() throws Exception {
         signAndSaveForm(false);
-        assertThat(action.saveAndExit()).isEqualTo("windowClose");
+        assertThat(action.saveAndExit(request, response)).isEqualTo("casemgmt/close");
         note = note.copyForRevision();
         note.setId(502L);
         form.setCaseNote(note);
@@ -1665,7 +1620,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("casemgmtNoteLock101", lock);
 
         assertThat(sendAgain(Map.of("noteId", "502", "encounterDraftEditor", EDITOR + ".2",
-                "caseNote_note", "FAKE text of the next note"))).isEqualTo("windowClose");
+                "caseNote_note", "FAKE text of the next note"))).isEqualTo("casemgmt/close");
 
         assertThat(response.getStatus()).isEqualTo(200);
         verifyFencedSaves(2);
@@ -1675,7 +1630,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRememberOnlyADigestOfTheNote_afterSignAndSave() throws Exception {
         signAndSaveForm(true);
-        assertThat(action.saveAndExit()).isEqualTo("windowClose");
+        assertThat(action.saveAndExit(request, response)).isEqualTo("casemgmt/close");
 
         String kept = String.valueOf(request.getSession().getAttribute(FormSubmissionGuard.class.getName()));
 
@@ -1689,7 +1644,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         request.setParameter("caseNote_note", TYPED);
         request.getSession().removeAttribute(ChartProgramContext.formKey(request, "101"));
 
-        assertThat("save".equals(operation) ? action.save() : action.saveAndExit()).isEqualTo("windowCloseError");
+        assertThat("save".equals(operation) ? action.save(request, response) : action.saveAndExit(request, response)).isEqualTo("casemgmt/closeWithError");
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("noteInputRejected")).isEqualTo(Boolean.TRUE);
@@ -1716,7 +1671,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             return saved;
         });
 
-        if ("save".equals(operation)) action.save(); else action.saveAndExit();
+        if ("save".equals(operation)) action.save(request, response); else action.saveAndExit(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(form.getCaseNote().getId()).isEqualTo(600L);
@@ -1744,7 +1699,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             return saved;
         });
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("casemgmt/CaseManagementEntry");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(form.getCaseNote().getId()).isEqualTo(600L);
@@ -1769,9 +1724,64 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             return new CaseManagementManager.CompactSaveResult(saved, List.of());
         });
 
-        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(action.ajaxsave(request, response)).isEqualTo("casemgmt/noteIssueList");
         assertThat(form.isLockPending()).isFalse();
         assertThat(form.getCaseNote().getId()).isEqualTo(600L);
         verify(locks).persist(any(CasemgmtNoteLock.class));
+    }
+
+    @Test
+    void shouldDeduplicateRepeatedIssuesWithoutIndexError_whenAjaxSaveSubmitsDuplicateRows() throws Exception {
+        CaseManagementIssue existing = new CaseManagementIssue();
+        existing.setId(74L);
+        existing.setDemographic_no(101);
+        existing.setIssue_id(73L);
+        CaseManagementIssueDAO patientIssues = mock(CaseManagementIssueDAO.class);
+        when(patientIssues.findById(74L)).thenReturn(existing);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                org.springframework.test.util.ReflectionTestUtils.getField(action, "support"),
+                "caseManagementIssueDao", patientIssues);
+
+        CheckBoxBean first = new CheckBoxBean();
+        first.setIssue(existing);
+        CheckBoxBean second = new CheckBoxBean();
+        second.setIssue(existing);
+        form.setIssueCheckList(new ArrayList<>(List.of(first, second)));
+
+        request.setParameter("numIssues", "2");
+        request.setParameter("renderedIssueIdentity", "", "74:73", "74:73");
+        request.setParameter("issue0", "off");
+        request.setParameter("issue1", "on");
+
+        when(manager.saveCompactNoteRevision(any(), any(), anyList(), eq("7"))).thenAnswer(call -> {
+            CaseManagementNote submitted = call.getArgument(1);
+            List<CaseManagementIssue> submittedList = call.getArgument(2);
+            assertThat(submittedList).hasSize(1);
+            assertThat(submittedList.getFirst().getId()).isEqualTo(74L);
+            assertThat(submitted.getIssues()).hasSize(1);
+            assertThat(submitted.getIssues().iterator().next()).isSameAs(submittedList.getFirst());
+            CaseManagementNote saved = submitted.copyForRevision();
+            saved.setId(600L);
+            return new CaseManagementManager.CompactSaveResult(saved, submittedList);
+        });
+
+        assertThat(action.ajaxsave(request, response)).isEqualTo("casemgmt/noteIssueList");
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(form.getIssueCheckList()).singleElement().satisfies(entry -> {
+            assertThat(entry.getIssue().getId()).isEqualTo(74L);
+            assertThat(entry.getChecked()).isEqualTo("on");
+        });
+    }
+
+    @Test
+    void shouldReturn409WithIssuesChangedHeader_whenAjaxSaveHitsPatientIssuesChanged() throws Exception {
+        when(manager.saveCompactNoteRevision(any(), any(), anyList(), eq("7")))
+                .thenThrow(new PatientIssuesChangedException());
+
+        assertThat(action.ajaxsave(request, response)).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Issues-Changed")).isEqualTo("true");
+        assertDraftRetained("Original");
     }
 }

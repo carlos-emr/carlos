@@ -4,8 +4,8 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/displayDocumentDescriptionTemplate.jsp'), 'utf8');
-const source = jsp.slice(jsp.indexOf('function reportTemplateError('), jsp.indexOf('function adddocDescription('));
+const js = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/admin/displayDocumentDescriptionTemplate.js'), 'utf8');
+const source = js.slice(js.indexOf('function reportTemplateError('), js.indexOf('function adddocDescription('));
 function fixture({token = 'test-token', response = {ok: true, redirected: false, text: async () => '{"ok":true}'}} = {}) {
   const status = {textContent: ''};
   const calls = [];
@@ -18,7 +18,7 @@ test('document description request waits for CSRF initialization', async () => {
   const f = fixture();
   let ready;
   f.context.window.csrfTokenReady = new Promise(resolve => { ready = resolve; });
-  const result = f.context.templateRequest('/carlos/DocumentDescriptionTemplate', 'method=list');
+  const result = f.context.templateRequest('/carlos/DocumentDescriptionTemplateByDocType', 'doctype=lab');
   assert.equal(f.calls.length, 0);
   ready();
   assert.equal(await result, '{"ok":true}');
@@ -41,12 +41,12 @@ for (const response of [{ok: false, redirected: false}, {ok: true, redirected: t
 test('a successful overlapping read cannot hide a failed settings write', async () => {
   const f = fixture();
   let finishRead;
-  f.context.fetch = (_url, options) => options.body.includes('saveDocumentDescriptionTemplatePreference')
+  f.context.fetch = url => url.endsWith('SavePreference')
     ? Promise.resolve({ok: false, redirected: false})
     : new Promise(resolve => { finishRead = resolve; });
-  const write = f.context.templateRequest('/route', 'method=saveDocumentDescriptionTemplatePreference')
+  const write = f.context.templateRequest('/DocumentDescriptionTemplateSavePreference', 'defaultShortcut=User')
     .catch(f.context.reportTemplateError);
-  const read = f.context.templateRequest('/route', 'method=getDocumentDescriptionFromDocType');
+  const read = f.context.templateRequest('/DocumentDescriptionTemplateByDocType', 'doctype=lab');
   await write;
   assert.match(f.status.textContent, /failed.*may not have been saved/);
   finishRead({ok: true, redirected: false, text: async () => '[]'});

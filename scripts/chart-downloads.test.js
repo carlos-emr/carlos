@@ -21,7 +21,17 @@ test('the shared loading animation fits its display size and stays under 10 KiB'
     'eform/eformFloatingToolbar/eform_floating_toolbar.jspf']) {
     assert.match(read(page), /\/images\/spinner\.jpg" loading="lazy"/, page);
   }
-  assert.match(read('lab/CumulativeLabValues.jsp'), /\/images\/spinner\.jpg/);
+  const cumulativeJsp = read('lab/CumulativeLabValues.jsp');
+  assert.match(cumulativeJsp, /<carlos:script src="\/js\/lab\/cumulativeLabValues\.js"/);
+  assert.match(cumulativeJsp, /data-settings="\$\{carlos:forJsonAttribute\(page\.settings\)\}"/);
+  const cumulativeJs = fs.readFileSync(path.join(web, 'js/lab/cumulativeLabValues.js'), 'utf8');
+  assert.match(cumulativeJs, /spinner\.src = settings\.spinnerUrl/);
+  assert.match(cumulativeJs, /spinner\.width = 100;/);
+  assert.match(cumulativeJs, /spinner\.height = 77;/);
+  const cumulativeAssembler = fs.readFileSync(path.join(
+    __dirname, '../src/main/java/io/github/carlos_emr/carlos/lab/pageUtil/CumulativeLabValuesViewModelAssembler.java',
+  ), 'utf8');
+  assert.match(cumulativeAssembler, /ctx \+ "\/images\/spinner\.jpg"/);
 });
 
 test('one static chart script uses the current document’s messages and doctor settings', () => {
@@ -32,6 +42,7 @@ test('one static chart script uses the current document’s messages and doctor 
     sessionEndedNotSavedError: 'sessionEndedNotSavedText',
     cppDateError: 'cppDateErrorText',
     noteFieldsLoadError: 'noteFieldsLoadErrorText',
+    issuesChangedError: 'issuesChangedErrorText',
     groupNoteReplaceMsg: 'groupNoteReplaceText',
     facilitySelectionPendingNotSavedError: 'facilitySelectionPendingNotSavedText',
     noteSavingMessage: 'noteSavingLabel',

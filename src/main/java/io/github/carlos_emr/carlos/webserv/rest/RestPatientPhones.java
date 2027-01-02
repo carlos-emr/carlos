@@ -11,7 +11,6 @@ import io.github.carlos_emr.carlos.phone.PhoneFields;
 import io.github.carlos_emr.carlos.phone.PhoneWire;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
 
 import java.util.ArrayList;
@@ -182,7 +181,7 @@ final class RestPatientPhones {
     }
 
     /** Called after IDENTITY inserts and before this same transaction commits. */
-    void record() {
+    void record(PhoneOriginalDao phoneOriginalDao) {
         List<PhoneOriginalRow> rows = new ArrayList<>();
         for (var input : inputs) {
             var owner = owners.get(input);
@@ -192,6 +191,6 @@ final class RestPatientPhones {
             input.archive(rows, owner == null ? patient.getDemographicNo() : owner.getId(), actual, marked > 1);
         }
         if (notes != null) MachinePhoneInput.archiveNote(rows, notes.getId(), beforeNotes, notes.getValue(), inputs);
-        if (!rows.isEmpty()) SpringUtils.getBean(PhoneOriginalDao.class).save(rows, patient.getDemographicNo().toString());
+        if (!rows.isEmpty()) phoneOriginalDao.save(rows, patient.getDemographicNo().toString());
     }
 }

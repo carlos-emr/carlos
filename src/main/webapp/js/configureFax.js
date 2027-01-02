@@ -51,13 +51,10 @@
         $("#submit").click(function (e) {
             e.preventDefault();
 
-            var url = config.url + "?method=configure";
-            var data = $("#configFrm").serialize();
-
             $.ajax({
-                url: url,
+                url: $("#configFrm").attr("action"),
                 method: 'POST',
-                data: data,
+                data: $("#configFrm").serialize(),
                 dataType: "json",
                 success: originalAjaxSuccess,
                 error: function(jqXHR, textStatus, errorThrown) {
@@ -85,9 +82,7 @@
 
     // "Test SRFax connection": POSTs the form values as entered (nothing is saved) to a
     // read-only provider probe so a wrong account number/password is reported right away
-    // instead of surfacing later as a scheduler error. The form's hidden method=configure
-    // entry is dropped before appending method=testConnection: with two "method" values
-    // the server would read the first one and save instead of test.
+    // instead of surfacing later as a scheduler error.
     // A result is only meaningful for the exact credentials that were tested. Each click
     // takes a new sequence number; editing the account number or password bumps it and
     // hides the result, so a late callback for superseded values is dropped and a green
@@ -101,11 +96,6 @@
     }
 
     function testSrfaxConnection() {
-        var fields = $("#configFrm").serializeArray().filter(function (field) {
-            return field.name !== "method";
-        });
-        fields.push({ name: "method", value: "testConnection" });
-
         var seq = ++testConnectionSeq;
         var resultEl = $("#testConnectionResult");
         // Show the aria-live region before writing to it so screen readers announce the
@@ -115,9 +105,9 @@
         $("#testSrfaxConnectionBtn").prop("disabled", true);
 
         $.ajax({
-            url: config.url,
+            url: config.testUrl,
             method: 'POST',
-            data: $.param(fields),
+            data: $("#configFrm").serialize(),
             dataType: "json",
             success: function (data) {
                 if (seq !== testConnectionSeq) { return; } // credentials changed meanwhile
@@ -148,12 +138,11 @@
 
     function getFaxSchedularStatus() {
         $.ajax({
-            url: config.url,
-            method: 'POST',
-            data: 'method=getFaxSchedularStatus',
+            url: config.statusUrl,
+            dataType: 'json',
             success: function (data) {
                 $('#restartFaxSchedulerBtn').prop('disabled', data.isRunning);
-                $("#faxStatusDetails").text(data.faxSchedularStatus || config.unknown).css("color", data.isRunning ? "black" : "red");
+                $("#faxStatusDetails").text(data.faxSchedularStatus || data.message || config.unknown).css("color", data.isRunning ? "black" : "red");
 
                 var lastRunText = config.never;
                 if (data.lastSuccessfulRunEpochMs && data.lastSuccessfulRunEpochMs > 0) {
@@ -172,11 +161,14 @@
 
     function rebootFaxSchedular() {
         $.ajax({
-            url: config.url,
+            url: config.restartUrl,
             method: 'POST',
-            data: 'method=restartFaxScheduler',
+            dataType: 'json',
             success: function (data) {
-                console.log("Fax scheduler restarted successfully");
+                if (!data || data.success !== true) {
+                    $("#faxStatusDetails").text(config.restartFailed + " " + ((data && data.message) || "")).css("color", "red");
+                    return;
+                }
                 ShowSpin(true);
                 setTimeout(getFaxSchedularStatus, 3000);
             },
@@ -211,9 +203,7 @@
 
     function getPendingIncomingFaxes() {
         $.ajax({
-            url: config.url,
-            method: 'POST',
-            data: 'method=getPendingIncomingFaxes',
+            url: config.pendingUrl,
             dataType: 'json',
             success: showPendingIncomingFaxes,
             error: function() { showPendingIncomingFaxes(null); }

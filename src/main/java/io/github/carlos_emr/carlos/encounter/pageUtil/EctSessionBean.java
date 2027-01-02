@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.EChartDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
@@ -298,7 +299,7 @@ public class EctSessionBean implements java.io.Serializable {
 
     public String getTeam() {
         if (team == null) {
-            EctConProviderData providerData = new EctConProviderData();
+            EctConProviderData providerData = new EctConProviderData(SpringUtils.getBean(ProviderDao.class));
             team = providerData.getTeam(providerNo);
         }
         return team;

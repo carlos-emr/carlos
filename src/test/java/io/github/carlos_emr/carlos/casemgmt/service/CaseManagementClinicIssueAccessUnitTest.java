@@ -32,7 +32,7 @@ import static org.mockito.Mockito.when;
 
 @Tag("unit")
 class CaseManagementClinicIssueAccessUnitTest {
-    private final CaseManagementManagerImpl manager = new CaseManagementManagerImpl();
+    private final CaseManagementManagerImpl manager = spy(new CaseManagementManagerImpl());
     private final RoleProgramAccessDAO grants = mock(RoleProgramAccessDAO.class);
     private final ProgramProviderDAO memberships = mock(ProgramProviderDAO.class);
     private final ProgramManager programs = mock(ProgramManager.class);
@@ -106,16 +106,16 @@ class CaseManagementClinicIssueAccessUnitTest {
         try (var properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(settings);
             when(settings.isProgramsEnabled()).thenReturn(true);
-            var first = spy(issue("nurse"));
+            var first = issue("nurse");
             first.setId(11L);
-            var second = spy(issue("nurse"));
+            var second = issue("nurse");
             second.setId(12L);
-            doReturn(true).when(first).isWriteAccess("17", 3);
-            doReturn(false).when(first).isWriteAccess("17", 4);
+            doReturn(true).when(manager).hasIssueWriteAccess(first, "17", 3);
+            doReturn(false).when(manager).hasIssueWriteAccess(first, "17", 4);
             var issues = List.of(first, second);
             assertThat(manager.writableIssueIdsForDisplay(actor, 3, issues)).containsExactlyInAnyOrder(11L, 12L);
             assertThat(manager.writableIssueIdsForDisplay(actor, 4, issues)).isEmpty();
-            verify(second, never()).isWriteAccess("17", 3);
+            verify(manager, never()).hasIssueWriteAccess(second, "17", 3);
             verifyNoInteractions(grants);
         }
     }

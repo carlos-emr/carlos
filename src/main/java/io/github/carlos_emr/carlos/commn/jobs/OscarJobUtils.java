@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.ReflectionConstants;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.Trigger;
 import org.springframework.scheduling.TriggerContext;
@@ -137,41 +136,55 @@ public class OscarJobUtils {
         };
     }
 
-    public static void initializeJobExecutionFramework() throws Exception {
-        //SpringTaskScheduler
-        OscarJobDao oscarJobDao = SpringUtils.getBean(OscarJobDao.class);
-
-
+    /**
+     * Schedules all persisted jobs using the supplied DAO and scheduler collaborators.
+     *
+     * @param oscarJobDao OscarJobDao used to list jobs
+     * @param providerDao ProviderDao used to resolve each job's execution provider
+     * @param taskScheduler TaskScheduler used to schedule job triggers
+     * @throws Exception if loading jobs fails
+     */
+    public static void initializeJobExecutionFramework(
+            OscarJobDao oscarJobDao, ProviderDao providerDao, TaskScheduler taskScheduler) throws Exception {
         for (OscarJob job : oscarJobDao.findAll(0, OscarJobDao.MAX_LIST_RETURN_SIZE)) {
-            scheduleJob(job);
+            scheduleJob(job, providerDao, taskScheduler);
         }
-
     }
 
-    public static void resetJobExecutionFramework() throws Exception {
-        //SpringTaskScheduler
-        OscarJobDao oscarJobDao = SpringUtils.getBean(OscarJobDao.class);
-
-
+    /**
+     * Cancels currently tracked jobs and reschedules all persisted jobs.
+     *
+     * @param oscarJobDao OscarJobDao used to list jobs
+     * @param providerDao ProviderDao used to resolve each job's execution provider
+     * @param taskScheduler TaskScheduler used to schedule job triggers
+     * @throws Exception if loading jobs fails
+     */
+    public static void resetJobExecutionFramework(
+            OscarJobDao oscarJobDao, ProviderDao providerDao, TaskScheduler taskScheduler) throws Exception {
         for (Integer jobId : OscarJobExecutingManager.getFutures().keySet()) {
             cancelJob(jobId, false);
         }
 
-
         for (OscarJob job : oscarJobDao.findAll(0, OscarJobDao.MAX_LIST_RETURN_SIZE)) {
-            scheduleJob(job);
+            scheduleJob(job, providerDao, taskScheduler);
         }
-
     }
 
-
-    public static boolean scheduleJob(OscarJob job) {
+    /**
+     * Schedules or cancels the given job using the supplied provider DAO and task scheduler.
+     *
+     * @param job OscarJob job definition to schedule
+     * @param providerDao ProviderDao used to resolve the job's execution provider
+     * @param taskScheduler TaskScheduler used to schedule the job trigger
+     * @return boolean {@code true} if a future was registered, otherwise {@code false}
+     */
+    public static boolean scheduleJob(OscarJob job, ProviderDao providerDao, TaskScheduler taskScheduler) {
         synchronized (OscarJobExecutingManager.schedulingLock(job.getId())) {
             try {
                 // Keep cancellation, registration and publication together for this job ID.
                 return OscarJobExecutingManager.getFutures().compute(job.getId(), (id, current) -> {
                     cancelFuture(current, false);
-                    return registerJob(job);
+                    return registerJob(job, providerDao, taskScheduler);
                 }) != null;
             } finally {
                 OscarJobExecutingManager.purgeCompletedFutures();
@@ -195,7 +208,8 @@ public class OscarJobUtils {
     }
 
     @SuppressWarnings("unchecked")
-    private static ScheduledFuture<Object> registerJob(OscarJob job) {
+    private static ScheduledFuture<Object> registerJob(
+            OscarJob job, ProviderDao providerDao, TaskScheduler taskScheduler) {
         if (!job.isEnabled()) {
             return null;
         }
@@ -227,14 +241,13 @@ public class OscarJobUtils {
         security.setSecurityNo(0);
         oscarRunnableInstance.setLoggedInSecurity(security);
 
-        Provider provider = SpringUtils.getBean(ProviderDao.class).getProvider(job.getProviderNo());
+        Provider provider = providerDao.getProvider(job.getProviderNo());
         if (provider == null) {
             return null;
         }
         oscarRunnableInstance.setLoggedInProvider(provider);
         oscarRunnableInstance.setConfig(job.getConfig());
 
-        TaskScheduler taskScheduler = SpringUtils.getBean(TaskScheduler.class);
         ScheduledInvocation invocation = new ScheduledInvocation(job.getId(), oscarRunnableInstance, trigger);
         return (ScheduledFuture<Object>) taskScheduler.schedule(invocation, invocation);
     }

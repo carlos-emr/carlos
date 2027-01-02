@@ -28,27 +28,9 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + ","
-            + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-<%@page import="io.github.carlos_emr.carlos.web.admin.KeyManagerUIBean" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.PublicKey" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist" %>
-
+<carlos:scriptPolicy/>
 <%@include file="/WEB-INF/jsp/layouts/html_top.jspf" %>
 
 <h2 class="oscarBlueHeader">
@@ -57,7 +39,8 @@
 
 <br/>
 
-<input type="button" value="Create New Key" onclick="document.location='${carlos:forJavaScriptAttribute(pageContext.request.contextPath)}/admin/ViewKeygenCreateKey'"/>
+<input type="button" value="Create New Key" data-on-click="admin.openCreateKey"
+       data-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/ViewKeygenCreateKey"/>
 
 <br/>
 <hr/>
@@ -65,12 +48,7 @@
 <div class="oscarBlueForeground">Example eData / Lab Upload url</div>
 <%-- Shown on the origin the browser used: Tomcat's own view of the scheme, host and port is the front
      door's, which behind a port-forward is not the address anyone outside uses. --%>
-<div id="labUploadUrl" style="border:solid grey 1px;word-wrap:break-word;font-size:12px; width:95%"><carlos:encode value='${pageContext.request.contextPath}/lab/newLabUpload'/></div>
-<script>
-    (function (cell) {
-        cell.textContent = window.location.origin + cell.textContent.trim();
-    })(document.getElementById('labUploadUrl'));
-</script>
+<div id="labUploadUrl" data-start="admin.labUploadUrl" style="border:solid grey 1px;word-wrap:break-word;font-size:12px; width:95%"><carlos:encode value='${pageContext.request.contextPath}/lab/newLabUpload'/></div>
 <div style="font-size:12px">
     (This is the address your browser is using. If the uploading system reaches this server by another name or port, use that instead.)
 </div>
@@ -78,73 +56,25 @@
 <hr/>
 <br/>
 <div class="oscarBlueForeground">CARLOS Public Key (Base64 encoded)</div>
-<div style="border:solid grey 1px;word-wrap:break-word;font-size:12px; width:95%"><%=KeyManagerUIBean.getPublicOscarKeyEscaped()%>
-</div>
+<div style="border:solid grey 1px;word-wrap:break-word;font-size:12px; width:95%">${carlos:forHtmlContent(page.carlosPublicKey)}</div>
 <br/>
 <hr/>
 <br/>
 
-<script language="javascript">
-    function onSelectService() {
-        var selectKeyList = document.getElementById("selectKeyList");
-
-        if (selectKeyList.options.length <= 0) return;
-
-        jQuery.getJSON("<%=request.getContextPath()%>/admin/keygen/getPublicKey", {id: getSelectListValue(selectKeyList)},
-            function (xml) {
-                if (xml.success === false) {
-                    alert(xml.error);
-                    return;
-                }
-                var privateKeyField = document.getElementById("privateKey");
-                privateKeyField.textContent = xml.base64EncodedPrivateKey;
-
-                var selectProfessionalSpecialistList = document.getElementById("selectProfessionalSpecialistList");
-                selectProfessionalSpecialistList.selectedIndex = 0;
-
-                <%-- json anomalie where null is returned as 0 --%>
-                if (xml.matchingProfessionalSpecialistId != null && xml.matchingProfessionalSpecialistId != 0) {
-                    selectSelectListOption(selectProfessionalSpecialistList, xml.matchingProfessionalSpecialistId);
-                }
-            }
-        ).fail(function (xhr) {
-            if (xhr.responseJSON && xhr.responseJSON.error) {
-                alert(xhr.responseJSON.error);
-            }
-        });
-    }
-
-    function updateMatchingProcessionalSpecialist() {
-        var selectKeyList = document.getElementById("selectKeyList");
-        var selectProfessionalSpecialistList = document.getElementById("selectProfessionalSpecialistList");
-        jQuery.post("${carlos:forJavaScriptBlock(pageContext.request.contextPath)}/admin/ViewKeygenUpdateMatchingProfessionalSpecialist", {
-                serviceName: getSelectListValue(selectKeyList),
-                professionalSpecialistId: getSelectListValue(selectProfessionalSpecialistList)
-            },
-            function (xml) {
-                alert('Changes saved.');
-            }
-        );
-    }
-</script>
 <div class="oscarBlueForeground">Current Public Keys</div>
-<table style="border-collapse:collapse; width:95%; table-layout:fixed;word-wrap:break-word;font-size:12px">
+<table id="keyManagerTable"
+       data-start="admin.keyManager"
+       data-get-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/keygen/getPublicKey"
+       data-update-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/ViewKeygenUpdateMatchingProfessionalSpecialist"
+       style="border-collapse:collapse; width:95%; table-layout:fixed;word-wrap:break-word;font-size:12px">
     <tr style="border:solid grey 1px">
         <td class="oscarBlueHeader" style="width:13em">Service Name</td>
         <td>
-            <select id="selectKeyList" onchange="onSelectService()">
-                <%
-                    for (PublicKey publicKey : KeyManagerUIBean.getPublicKeys()) {
-                %>
-                <option value="<%=KeyManagerUIBean.getSericeNameEscaped(publicKey)%>"><%=KeyManagerUIBean.getSericeDisplayString(publicKey)%>
-                </option>
-                <%
-                    }
-                %>
+            <select id="selectKeyList" data-on-change="admin.selectKeyService">
+                <c:forEach items="${page.programs}" var="program">
+                <option value="${carlos:forHtmlAttribute(program.name)}">${carlos:forHtmlContent(program.name)} (${carlos:forHtmlContent(program.type)})</option>
+                </c:forEach>
             </select>
-            <script language="javascript">
-                onSelectService();
-            </script>
         </td>
     </tr>
     <tr style="border:solid grey 1px">
@@ -156,20 +86,17 @@
         <td>
             <select id="selectProfessionalSpecialistList">
                 <option value="">-- none --</option>
-                <%
-                    for (ProfessionalSpecialist professionalSpecialist : KeyManagerUIBean.getProfessionalSpecialists()) {
-                %>
-                <option value="<carlos:encode value='<%= String.valueOf(professionalSpecialist.getId()) %>' context="htmlAttribute"/>"><%=KeyManagerUIBean.getProfessionalSpecialistDisplayString(professionalSpecialist)%>
-                </option>
-                <%
-                    }
-                %>
+                <c:forEach items="${page.specialists}" var="specialist">
+                <option value="${carlos:forHtmlAttribute(specialist.number)}">${carlos:forHtmlContent(specialist.name)} (${carlos:forHtmlContent(specialist.number)})</option>
+                </c:forEach>
             </select>
             <input type="button" value="Update Matching Professional Specialist"
-                   onclick="updateMatchingProcessionalSpecialist()"/>
+                   data-on-click="admin.updateMatchingSpecialist"/>
         </td>
     </tr>
 </table>
 
+<carlos:script src="/js/carlosPage.js" defer="defer"/>
+<carlos:script src="/js/admin/keyManager.js" defer="defer"/>
 
 <%@include file="/WEB-INF/jsp/layouts/html_bottom.jspf" %>

@@ -28,82 +28,37 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-%>
-<%@ page import="java.nio.charset.StandardCharsets" %>
-<%@ page import="java.util.*, java.net.*, io.github.carlos_emr.*"
-         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicAccessoryDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.DemographicAccessory" %>
-<%
-    DemographicAccessoryDao demographicAccessoryDao = (DemographicAccessoryDao) SpringUtils.getBean(DemographicAccessoryDao.class);
-    java.util.ResourceBundle bundle = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
-%>
-<html>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <title><fmt:message key="provider.providersavedemographicaccessory.title"/></title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/provider/providerSaveDemographicAccessory.js" defer="defer"/>
 </head>
 <body>
 <center>
     <table border="0" cellspacing="0" cellpadding="0" width="90%">
         <tr bgcolor="#486ebd">
             <th align="CENTER"><font face="Helvetica" color="#FFFFFF">
-                <%= bundle.getString("provider.providersavedemographicaccessory.title") %></font></th>
+                <fmt:message key="provider.providersavedemographicaccessory.title"/></font></th>
         </tr>
     </table>
-    <%
-        String content = SxmlMisc.createXmlDataString(request, "xml_");
-
-        String[] param = new String[2];
-        param[0] = request.getParameter("demographic_no");
-        param[1] = content;
-
-        String[] param1 = new String[2];
-        param1[0] = content;
-        param1[1] = param[0];
-
-        long numRecord = 1, rowsAffected = 0;
-        numRecord = demographicAccessoryDao.findCount(Integer.parseInt(request.getParameter("demographic_no")));
-
-        if (numRecord == 0) {
-            DemographicAccessory da = new DemographicAccessory();
-            da.setDemographicNo(Integer.valueOf(param[0]));
-            da.setContent(content);
-            demographicAccessoryDao.persist(da);
-        } else {
-            DemographicAccessory da = demographicAccessoryDao.find(Integer.parseInt(param[0]));
-            da.setContent(content);
-            demographicAccessoryDao.merge(da);
-        }
-
-    %>
-    <p>
-    <h1><%= bundle.getString("provider.providersavedemographicaccessory.success") %></h1>
-    </p>
-    <script LANGUAGE="JavaScript">
-        //self.history.go(-1);return false;//this.location.reload();	//self.opener.refresh();
-        function dunescape(s) {
-            while (s.indexOf('+') > 0) {
-                s = s.replace('+', ' ');
-            }
-            return (unescape(s));
-        }
-
-        self.close();
-        self.opener.document.encounter.xml_Problem_List.value = dunescape("<%=URLEncoder.encode(request.getParameter("xml_Problem_List"), StandardCharsets.UTF_8)%>");
-        self.opener.document.encounter.xml_Medication.value = dunescape("<%=URLEncoder.encode(request.getParameter("xml_Medication"), StandardCharsets.UTF_8)%>");
-        self.opener.document.encounter.xml_Alert.value = dunescape("<%=URLEncoder.encode(request.getParameter("xml_Alert"), StandardCharsets.UTF_8)%>");
-        self.opener.document.encounter.xml_Family_Social_History.value = dunescape("<%=URLEncoder.encode(request.getParameter("xml_Family_Social_History"), StandardCharsets.UTF_8)%>");
-    </script>
-
-    <p></p>
+    <h1><fmt:message key="provider.providersavedemographicaccessory.success"/></h1>
+    <div data-start="provider.saveDemographicAccessory"
+         data-problem-list="${carlos:forHtmlAttribute(demographicAccessoryForm.xml_Problem_List[0])}"
+         data-medication="${carlos:forHtmlAttribute(demographicAccessoryForm.xml_Medication[0])}"
+         data-alert="${carlos:forHtmlAttribute(demographicAccessoryForm.xml_Alert[0])}"
+         data-family-social-history="${carlos:forHtmlAttribute(demographicAccessoryForm.xml_Family_Social_History[0])}"></div>
     <hr width="90%"/>
-    <form><input type="button" value="<%= bundle.getString("provider.providersavedemographicaccessory.closeWindow") %>"
-                 onClick="self.close()"></form>
+    <button type="button" data-on-click="close-window">
+        <fmt:message key="provider.providersavedemographicaccessory.closeWindow"/>
+    </button>
 </center>
 </body>
 </html>

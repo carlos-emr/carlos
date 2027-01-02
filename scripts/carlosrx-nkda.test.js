@@ -9,32 +9,43 @@ const vm = require('node:vm');
 
 const view = name => fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/carlosrx', name), 'utf8');
 const reaction = view('AddReaction2.jsp');
-const handler = view('../common/rxAllergySubmit.jspf').replace(/<%--[\s\S]*?--%>/g, '');
+const addReactionJs = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/rx/addReaction.js'), 'utf8');
+const allergyAssembler = fs.readFileSync(path.join(__dirname,
+    '../src/main/java/io/github/carlos_emr/carlos/prescript/web/RxAllergyPageViewModelAssembler.java'), 'utf8');
+const handler = fs.readFileSync(path.join(__dirname, '../src/main/webapp/share/javascript/rx-allergy-submit.js'), 'utf8');
 
 function editor({type = 0, nonDrug, editing = '', count = 1, conflict = false, consent = true} = {}) {
     const messages = [];
     const form = {
         elements: {type: {value: String(type)}, nonDrug: nonDrug == null ? undefined : {value: nonDrug},
             allergyToArchive: {value: editing}},
-        dataset: {editId: editing, nkdaId: count === 1 ? '77' : '0', nkdaCount: String(count), nkdaConflict: String(conflict)}
+        dataset: {editId: editing, nkdaId: count === 1 ? '77' : '0', nkdaCount: String(count), nkdaConflict: String(conflict),
+            nkdaConflictMessage: 'NKDA conflict', replaceNkdaMessage: 'Replace NKDA?'}
     };
-    const submit = vm.runInNewContext(handler + '\ndoSubmit', {
+    const win = {};
+    vm.runInNewContext(handler, {
+        window: win,
         alert: text => messages.push(text),
         confirm: text => { messages.push(text); return consent; }
     });
+    const submit = win.doSubmit;
     return {form, messages, save: () => submit(form), archiveId: () => form.elements.allergyToArchive.value};
 }
 
 test('CARLOS Rx checks active drug reactions before recording or reactivating NKDA', () => {
     const list = view('allergyRecords.jspf');
     const chooser = view('ChooseAllergy2.jsp');
-    assert.match(list, /CarlosRxAllergyStatus\.from\(records\)/);
-    assert.match(list, /value="NKDA".*!allergyStatus\.canRecordNkda\(null\)/);
-    assert.match(list, /archived && !allergyStatus\.canReactivate\(allergy\)/);
-    assert.match(chooser, /'0', '0', 'No Known Drug Allergies'/);
-    assert.match(chooser, /CarlosRxAllergyStatus\.from\(allergies\)\.canRecordNkda\(null\)/);
-    assert.match(reaction, /onsubmit="return doSubmit\(this\)"/);
-    assert.match(reaction, /data-nkda-conflict=".*!allergyStatus\.canRecordNkda\(editing/);
+    assert.match(allergyAssembler, /CarlosRxAllergyStatus\.from\(records\)/);
+    assert.match(allergyAssembler, /status\.canRecordNkda\(null\)/);
+    assert.match(allergyAssembler, /status\.canReactivate\(allergy\)/);
+    assert.match(list, /<c:when test="\$\{page\.canRecordNkda\}">[\s\S]*?value="NKDA"[\s\S]*?<c:otherwise>[\s\S]*?value="NKDA" disabled="disabled"/);
+    assert.match(list, /allergy\.archived and not allergy\.canReactivate/);
+    assert.match(chooser, /data-on-click="rx\.addCustomNkda"/);
+    assert.match(chooser, /page\.nkdaDisabled/);
+    assert.match(allergyAssembler, /CarlosRxAllergyStatus\.from\(sidebar\.entries\(\)\)\.canRecordNkda\(null\)/);
+    assert.match(addReactionJs, /document\.addEventListener\('submit'[\s\S]*?window\.doSubmit\(event\.target\)[\s\S]*?event\.preventDefault\(\)/);
+    assert.match(reaction, /data-nkda-conflict="\$\{page\.nkdaConflict \? 'true' : 'false'\}"/);
+    assert.match(allergyAssembler, /nkda && !allergyStatus\.canRecordNkda\(allergyToArchive\)/);
     const conflict = editor({count: 0, conflict: true});
     assert.equal(conflict.save(), false);
     assert.equal(conflict.messages.length, 1);
@@ -68,8 +79,9 @@ test('a retry with a non-drug reaction leaves NKDA active and preserves the orig
     assert.equal(custom.save(), true);
     assert.equal(custom.archiveId(), '');
     assert.equal(custom.messages.length, 1);
+    assert.match(allergyAssembler, /hiddenNonDrugOn = !showNonDrugSelect && Boolean\.TRUE\.equals\(nonDrug\)/);
     for (const page of [reaction, view('../rx/AddReaction2.jsp')]) {
-        assert.match(page, /else if \(Boolean\.TRUE\.equals\(nonDrug\)\)[^]*?<input type="hidden" name="nonDrug" value="on"/);
+        assert.match(page, /<c:when test="\$\{page\.hiddenNonDrugOn\}">\s*<input type="hidden" name="nonDrug" value="on"\/>/);
     }
     const edit = editor({editing: '85', type: 14, nonDrug: 'on'});
     assert.equal(edit.save(), true);
@@ -83,7 +95,8 @@ test('a retry with a non-drug reaction leaves NKDA active and preserves the orig
 });
 
 test('reaction-only amendments can retain an unknown classification on imported rows', () => {
-    assert.match(reaction, /editing && nonDrug == null && \("0".equals\(type\) \|\| "8".equals\(type\)\)[^%]*%>\s*<option value="unchanged">Keep unknown/);
+    assert.match(allergyAssembler, /keepUnknownOption = editing && nonDrug == null && \(type == 0 \|\| type == 8\)/);
+    assert.match(reaction, /<c:when test="\$\{page\.keepUnknownNonDrugOption\}">\s*<option value="unchanged">Keep unknown/);
     for (const type of [0, 8]) {
         const edit = editor({type, editing: '85', nonDrug: 'unchanged', count: 0});
         assert.equal(edit.save(), true);
@@ -94,9 +107,11 @@ test('reaction-only amendments can retain an unknown classification on imported 
 
 test('both reaction forms confirm a custom drug replacement only after classification', () => {
     for (const page of [reaction, view('../rx/AddReaction2.jsp')]) {
-        assert.match(page, /include file="\/WEB-INF\/jsp\/common\/rxAllergySubmit.jspf"/);
-        assert.match(page, /onsubmit="return doSubmit\(this\)"/);
-        assert.match(page, /data-nkda-id=.*localStatus.nkdaId/);
+        assert.match(page, /include file="\/WEB-INF\/jsp\/common\/rxAllergySubmit\.jspf"/);
+        assert.match(page, /\/js\/rx\/addReaction\.js/);
+        assert.match(page, /data-nkda-id="\$\{carlos:forHtmlAttribute\(page\.localNkdaId\)\}"/);
+        assert.match(page, /data-nkda-conflict-message="\$\{carlos:forHtmlAttribute\(nkdaConflict\)\}"/);
+        assert.match(page, /data-replace-nkda-message="\$\{carlos:forHtmlAttribute\(replaceNkda\)\}"/);
         assert.doesNotMatch(page, /allergyToArchive = nkdaId/);
     }
     const refused = editor({nonDrug: 'off', consent: false});
@@ -111,18 +126,22 @@ test('both reaction forms confirm a custom drug replacement only after classific
 });
 
 test('linked NKDA entries are reviewed on their own chart without retargeting the current form', () => {
+    assert.match(allergyAssembler, /filter\(entry -> entry\.getDemographicNo\(\) == ownerNo\)/);
+    assert.match(allergyAssembler, /localStatus\.nkdaCount\(\)/);
+    assert.match(allergyAssembler, /linked\.getDemographicNo\(\) != ownerNo && CarlosRxAllergyStatus\.isNkda\(linked\)/);
     for (const [form, records, route] of [
         [reaction, view('allergyRecords.jspf'), '/carlosrx/allergies'],
         [view('../rx/AddReaction2.jsp'), view('../rx/ShowAllergies2.jsp'), '/rx/showAllergy']
     ]) {
-        assert.match(form, /filter\(entry -> entry.getDemographicNo\(\) == ownerNo\)/);
-        assert.match(form, /data-nkda-count=.*localStatus.nkdaCount/);
-        assert.match(form, /linked.getDemographicNo\(\) != ownerNo && CarlosRxAllergyStatus.isNkda\(linked\)/);
-        assert.match(records, /if \(allergy.getDemographicNo\(\) != patient.getDemographicNo\(\)\) [^]*?else if \(canChangeAllergyStatus\)/);
+        assert.match(form, /data-nkda-count="\$\{carlos:forHtmlAttribute\(page\.localNkdaCount\)\}"/);
+        assert.match(records, /<c:when test="\$\{not allergy\.ownRecord\}">[\s\S]*?<c:when test="\$\{page\.canChangeAllergyStatus\}">/);
         for (const page of [form, records]) {
-            const link = page.split('\n').find(line => line.includes('carlosrx.reviewOwner'));
+            const lines = page.split('\n');
+            const idx = lines.findIndex(line => line.includes('carlosrx.reviewOwner'));
+            assert.ok(idx > 0);
+            const link = lines[idx - 1] + ' ' + lines[idx];
             assert.ok(link.includes(route + '?demographicNo='));
-            assert.match(link, /target="_blank".*(linked|allergy).getDemographicNo\(\)/);
+            assert.match(link, /target="_blank".*(ownerId|ownerDemographicNo)/);
             assert.doesNotMatch(link, /chartContext/);
         }
     }

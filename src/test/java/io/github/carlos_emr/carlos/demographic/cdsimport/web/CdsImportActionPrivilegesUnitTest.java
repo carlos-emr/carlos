@@ -22,8 +22,10 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportAccessService;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -37,39 +39,40 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 /** Action gates must remain effective when the finer application-service gate is mocked. */
 class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
     private final CdsWebService web =
             new CdsWebService(org.mockito.Mockito.mock(CdsImportAccessService.class));
+    private MockHttpServletRequest request;
+    private MockHttpServletResponse response;
 
     static Stream<Arguments> actions() {
-        return Stream.of(
-                Arguments.of(CdsUpload2Action.class, "POST", true),
-                Arguments.of(CdsImportControl2Action.class, "POST", true),
-                Arguments.of(SubmitCdsImport2Action.class, "POST", true),
-                Arguments.of(CdsImportStatus2Action.class, "GET", true),
-                Arguments.of(CdsImportDiagnostic2Action.class, "GET", true),
-                Arguments.of(CdsImportReport2Action.class, "GET", true),
-                Arguments.of(ViewCdsImport2Action.class, "GET", true),
-                Arguments.of(LegacyCdsImportLog2Action.class, "GET", true),
-                Arguments.of(ViewCdsSourceFields2Action.class, "GET", false),
-                Arguments.of(CdsSourceFieldContent2Action.class, "GET", false));
+        return Stream.concat(
+                Stream.of(CdsUploadController.class, CdsImportRunController.class)
+                        .flatMap(CdsImportActionPrivilegesUnitTest::handlers),
+                Stream.of(
+                        Arguments.of(ViewCdsSourceFieldsController.class, "show", false),
+                        Arguments.of(CdsSourceFieldContentController.class, "download", false)));
     }
 
-    @AfterEach
-    void clearContext() {
-        ActionContext.clear();
+    /** Every handler of an operator's controller, so that a new one cannot be forgotten here. */
+    private static Stream<Arguments> handlers(Class<?> type) {
+        var handlers = Arrays.stream(type.getDeclaredMethods())
+                .filter(method -> AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class))
+                .map(method -> Arguments.of(type, method.getName(), true)).toList();
+        assertThat(handlers).hasSizeGreaterThan(6);
+        return handlers.stream();
     }
 
     static Stream<Arguments> operatorGrants() {
@@ -85,14 +88,14 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @MethodSource("operatorGrants")
     void shouldAcceptEitherOperatorGrant_andRetainFinerAuthorization(
-            Class<? extends ActionSupport> type, String method, String grant) throws Exception {
+            Class<?> type, String handler, String grant) throws Exception {
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_demographic"), eq("w"), (String) isNull()))
                 .thenReturn(true);
         when(security.hasPrivilege(any(), eq(grant), eq("w"), (String) isNull())).thenReturn(true);
         List<Object> services = new ArrayList<>();
-        ActionSupport action = action(type, method, security, services);
-        action.execute();
+        Object action = action(type, security, services);
+        PageRequests.call(action, handler, request, response);
         var access =
                 services.stream()
                         .filter(
@@ -111,11 +114,11 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @MethodSource("actions")
     void shouldDenyMissingDemographicPrivilege_beforeCallingAnyService(
-            Class<? extends ActionSupport> type, String method, boolean operator) throws Exception {
+            Class<?> type, String handler, boolean operator) throws Exception {
         var security = mock(SecurityInfoManager.class);
         List<Object> services = new ArrayList<>();
-        ActionSupport action = action(type, method, security, services);
-        assertThatThrownBy(action::execute)
+        Object action = action(type, security, services);
+        assertThatThrownBy(() -> PageRequests.answer(action, handler, security, request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
         verifyNoInteractions(services.toArray());
@@ -124,36 +127,34 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @MethodSource("actions")
     void shouldRequireOperatorPrivilege_onlyForImportOperations(
-            Class<? extends ActionSupport> type, String method, boolean operator) throws Exception {
+            Class<?> type, String handler, boolean operator) throws Exception {
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(
                         any(), eq("_demographic"), eq(operator ? "w" : "r"), (String) isNull()))
                 .thenReturn(true);
         List<Object> services = new ArrayList<>();
-        ActionSupport action = action(type, method, security, services);
+        Object action = action(type, security, services);
         if (operator) {
-            assertThatThrownBy(action::execute)
+            assertThatThrownBy(() -> PageRequests.call(action, handler, request, response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_cds_import)");
             verifyNoInteractions(services.toArray());
         } else {
             // Source-field routes use the chart service's patient/category gate, not
             // import-operator access.
-            action.execute();
+            PageRequests.answer(action, handler, security, request, response);
             org.mockito.Mockito.verify(security)
                     .hasPrivilege(any(), eq("_demographic"), eq("r"), (String) isNull());
             org.mockito.Mockito.verifyNoMoreInteractions(security);
         }
     }
 
-    private ActionSupport action(
-            Class<? extends ActionSupport> type,
-            String method,
+    private Object action(
+            Class<?> type,
             SecurityInfoManager security,
             List<Object> services)
             throws Exception {
-        var request = new MockHttpServletRequest();
-        request.setMethod(method);
+        request = new MockHttpServletRequest();
         request.addParameter(
                 CdsWebService.API_VERSION_PARAMETER, Integer.toString(CdsWebService.API_VERSION));
         var actor = mock(LoggedInInfo.class);
@@ -163,10 +164,7 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
         request.getSession()
                 .setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", actor);
-        ActionContext.of()
-                .withServletRequest(request)
-                .withServletResponse(new MockHttpServletResponse())
-                .bind();
+        response = new MockHttpServletResponse();
         var constructor = type.getConstructors()[0];
         List<Object> arguments = new ArrayList<>();
         for (Class<?> dependency : constructor.getParameterTypes()) {
@@ -186,6 +184,6 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
                 arguments.add(service);
             }
         }
-        return (ActionSupport) constructor.newInstance(arguments.toArray());
+        return constructor.newInstance(arguments.toArray());
     }
 }

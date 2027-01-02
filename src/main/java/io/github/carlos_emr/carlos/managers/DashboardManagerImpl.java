@@ -32,13 +32,13 @@ import java.util.Date;
 import java.util.List;
 
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionContext;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.crypto.encrypt.BytesEncryptor;
 import org.springframework.security.crypto.encrypt.Encryptors;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DashboardDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.IndicatorTemplateDao;
 import io.github.carlos_emr.carlos.commn.model.Dashboard;
 import io.github.carlos_emr.carlos.commn.model.IndicatorTemplate;
@@ -50,7 +50,10 @@ import io.github.carlos_emr.carlos.dashboard.factory.DashboardBeanFactory;
 import io.github.carlos_emr.carlos.dashboard.factory.DrilldownBeanFactory;
 import io.github.carlos_emr.carlos.dashboard.factory.IndicatorBeanFactory;
 import io.github.carlos_emr.carlos.dashboard.handler.AbstractQueryHandler;
+import io.github.carlos_emr.carlos.dashboard.handler.DrilldownQueryHandler;
+import io.github.carlos_emr.carlos.dashboard.handler.ExcludeDemographicHandler;
 import io.github.carlos_emr.carlos.dashboard.handler.ExportQueryHandler;
+import io.github.carlos_emr.carlos.dashboard.handler.IndicatorQueryHandler;
 import io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateHandler;
 import io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateXML;
 import io.github.carlos_emr.carlos.integration.dashboard.model.Clinic;
@@ -60,9 +63,12 @@ import io.github.carlos_emr.carlos.report.data.QueryByExampleValidationException
 import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -89,6 +95,21 @@ public class DashboardManagerImpl implements DashboardManager {
 
     @Autowired
     ClinicDAO clinicDAO;
+
+    @Autowired
+    private ObjectProvider<ExportQueryHandler> exportQueryHandlerProvider;
+
+    @Autowired
+    private ObjectProvider<DrilldownQueryHandler> drilldownQueryHandlerProvider;
+
+    @Autowired
+    private ObjectProvider<IndicatorQueryHandler> indicatorQueryHandlerProvider;
+
+    @Autowired
+    private DemographicExtDao demographicExtDao;
+
+    @Autowired
+    private ReportCohortAccessResolver cohortAccessResolver;
 
     private static final String REQUESTED_PROVIDER_ATTRIBUTE =
             DashboardManagerImpl.class.getName() + ".requestedProviderNo.";
@@ -156,6 +177,25 @@ public class DashboardManagerImpl implements DashboardManager {
         return indicatorTemplates;
     }
 
+    @Override
+    public IndicatorTemplate findIndicatorOfMetricSet(LoggedInInfo loggedInInfo, String metricSetName, String metricLabel) {
+        boolean wholeChart = "null".equals(metricLabel);
+        List<IndicatorTemplate> library = getIndicatorLibrary(loggedInInfo, wholeChart);
+        if (library == null) {
+            throw new SecurityException("missing required sec object (_dashboardManager)");
+        }
+        for (IndicatorTemplate indicator : library) {
+            IndicatorTemplateHandler template = new IndicatorTemplateHandler(
+                    loggedInInfo, indicator.getTemplate().getBytes(),
+                    new ExcludeDemographicHandler(this, demographicExtDao));
+            if (metricSetName.equals(template.getSharedMetricSetName())
+                    && (wholeChart || metricLabel.equals(template.getIndicatorTemplateXML().getMetricLabel()))) {
+                return indicator;
+            }
+        }
+        return null;
+    }
+
     /**
      * Returns ALL available Dashboards.
      */
@@ -189,11 +229,13 @@ public class DashboardManagerImpl implements DashboardManager {
      * Add a new Dashboard entry or edit an old one.
      */
     @Override
+    @Transactional
     public boolean addDashboard(LoggedInInfo loggedInInfo, Dashboard dashboard) {
         return addDashboard(loggedInInfo, dashboard, null);
     }
 
     @Override
+    @Transactional
     public boolean addDashboard(LoggedInInfo loggedInInfo, Dashboard dashboard, String revision) {
         boolean success = Boolean.FALSE;
 
@@ -436,13 +478,13 @@ public class DashboardManagerImpl implements DashboardManager {
 
         if (dashboardId > 0) {
             dashboardEntity = dashboardDao.find(dashboardId);
-            List<IndicatorTemplate> indicatorTemplates = getIndicatorTemplatesByDashboardId(loggedInInfo, dashboardId);
-            dashboardEntity.setIndicators(indicatorTemplates);
         }
 
         if (dashboardEntity != null) {
+            dashboardEntity.setIndicators(getIndicatorTemplatesByDashboardId(loggedInInfo, dashboardId));
             // Add the indicators and panels.
-            dashboardBeanFactory = new DashboardBeanFactory(loggedInInfo, dashboardEntity);
+            dashboardBeanFactory = new DashboardBeanFactory(
+                    loggedInInfo, dashboardEntity, null, indicatorQueryHandlerProvider::getObject);
         }
 
         if (dashboardBeanFactory != null) {
@@ -503,9 +545,12 @@ public class DashboardManagerImpl implements DashboardManager {
         }
 
         IndicatorTemplate indicatorTemplate = getIndicatorTemplate(loggedInInfo, indicatorTemplateId);
-        IndicatorTemplateHandler templateHandler = new IndicatorTemplateHandler(loggedInInfo,
-                indicatorTemplate.getTemplate().getBytes());
-        indicatorTemplateXML = templateHandler.getIndicatorTemplateXML();
+        if (indicatorTemplate != null) {
+            indicatorTemplateXML = new IndicatorTemplateHandler(
+                    loggedInInfo, indicatorTemplate.getTemplate().getBytes(),
+                    new ExcludeDemographicHandler(this, demographicExtDao))
+                    .getIndicatorTemplateXML();
+        }
 
         if (indicatorTemplateXML != null) {
             LogAction.addLog(loggedInInfo, "DashboardManager.getIndicatorTemplateXML", null, null, null,
@@ -542,12 +587,12 @@ public class DashboardManagerImpl implements DashboardManager {
         }
 
         IndicatorTemplate indicatorTemplate = getIndicatorTemplate(loggedInInfo, indicatorTemplateId);
-        IndicatorTemplateHandler templateHandler = new IndicatorTemplateHandler(loggedInInfo,
-                indicatorTemplate.getTemplate().getBytes());
-        IndicatorTemplateXML indicatorTemplateXML = templateHandler.getIndicatorTemplateXML();
 
         if (indicatorTemplate != null) {
-            drilldownBeanFactory = new DrilldownBeanFactory(loggedInInfo, indicatorTemplate, providerNo, metricLabel);
+            drilldownBeanFactory = new DrilldownBeanFactory(
+                    loggedInInfo, indicatorTemplate, providerNo, metricLabel,
+                    drilldownQueryHandlerProvider.getObject(),
+                    new ExcludeDemographicHandler(this, demographicExtDao));
         }
 
         if (drilldownBeanFactory != null) {
@@ -594,7 +639,7 @@ public class DashboardManagerImpl implements DashboardManager {
             templateXML.setProviderNo(providerNo);
         }
 
-        ExportQueryHandler exportQueryHandler = SpringUtils.getBean(ExportQueryHandler.class);
+        ExportQueryHandler exportQueryHandler = exportQueryHandlerProvider.getObject();
         exportQueryHandler.setLoggedInInfo(loggedInInfo);
         exportQueryHandler.setParameters(templateXML.getDrilldownParameters(metricLabel));
         exportQueryHandler.setColumns(templateXML.getDrilldownExportColumns());
@@ -632,7 +677,7 @@ public class DashboardManagerImpl implements DashboardManager {
         // The id needs to be force set.
         if (indicatorTemplateXML != null) {
             indicatorTemplateXML.setId(indicatorId);
-            indicatorBeanFactory = new IndicatorBeanFactory(indicatorTemplateXML);
+            indicatorBeanFactory = new IndicatorBeanFactory(indicatorTemplateXML, indicatorQueryHandlerProvider.getObject());
         }
 
         if (indicatorBeanFactory != null) {
@@ -671,7 +716,7 @@ public class DashboardManagerImpl implements DashboardManager {
         if (indicatorTemplateXML != null) {
             indicatorTemplateXML.setProviderNo(providerNo);
             indicatorTemplateXML.setId(indicatorId);
-            indicatorBeanFactory = new IndicatorBeanFactory(indicatorTemplateXML);
+            indicatorBeanFactory = new IndicatorBeanFactory(indicatorTemplateXML, indicatorQueryHandlerProvider.getObject());
         }
 
         if (indicatorBeanFactory != null) {
@@ -824,7 +869,7 @@ public class DashboardManagerImpl implements DashboardManager {
             if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardChgUser", SecurityInfoManager.READ, null)) {
                 throw new SecurityException("missing required sec object (_dashboardChgUser)");
             }
-            if (ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
+            if (cohortAccessResolver
                     .resolveAllowedProviderNos(loggedInInfo).isPresent()) {
                 throw new SecurityException("missing required sec object (_site_access_privacy)");
             }
@@ -835,13 +880,10 @@ public class DashboardManagerImpl implements DashboardManager {
             if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardChgUser", SecurityInfoManager.READ, null)) {
                 throw new SecurityException("missing required sec object (_dashboardChgUser)");
             }
-            ProviderDao resolvedProviderDao = this.providerDao != null
-                    ? this.providerDao
-                    : SpringUtils.getBean(ProviderDao.class);
-            if (!resolvedProviderDao.providerExists(provider)) {
+            if (!this.providerDao.providerExists(provider)) {
                 throw new IllegalArgumentException("Unknown dashboard providerNo");
             }
-            if (!ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
+            if (!cohortAccessResolver
                     .isProviderInScope(loggedInInfo, provider)) {
                 throw new SecurityException("missing required sec object (_site_access_privacy)");
             }
@@ -850,8 +892,7 @@ public class DashboardManagerImpl implements DashboardManager {
     }
 
     private static HttpServletRequest dashboardRequest() {
-        ActionContext context = ActionContext.getContext();
-        return context == null ? null : context.getServletRequest();
+        return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes page ? page.getRequest() : null;
     }
 
 }

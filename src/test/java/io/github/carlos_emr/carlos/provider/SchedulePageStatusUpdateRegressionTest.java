@@ -25,8 +25,6 @@ package io.github.carlos_emr.carlos.provider;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -50,18 +48,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SchedulePageStatusUpdateRegressionTest {
 
     private static final Path SCHEDULE_PAGE_SCRIPT =
-            Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "schedulePage.js.jsp");
+            Path.of("src", "main", "webapp", "js", "provider", "schedulePage.js");
     private static final Path DAY_VIEW =
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "appointmentprovideradminday.jsp");
-    private static final Path ADD_STATUS =
-            Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "provideraddstatus.jsp");
-    private static final Path PROVIDER_CONTROL =
-            Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "providercontrol.jsp");
 
     private static final Pattern UPDATE_APPT_STATUS_FUNCTION = Pattern.compile(
             "function\\s+updateApptStatus\\s*\\(\\s*url\\s*\\)\\s*\\{", Pattern.DOTALL);
-    private static final Pattern AJAX_RESPONSE_BRANCH = Pattern.compile(
-            "if\\s*\\(\\s*ajaxRequest\\s*\\)\\s*\\{", Pattern.DOTALL);
     private static final Pattern USES_FETCH_POST = Pattern.compile(
             "fetch\\s*\\([^)]*?\\{[^}]*?method:\\s*['\"]post['\"]", Pattern.DOTALL);
     private static final Pattern SENDS_AJAX_HEADER = Pattern.compile(
@@ -106,78 +98,20 @@ class SchedulePageStatusUpdateRegressionTest {
             Pattern.DOTALL);
 
     private static final Pattern DAY_VIEW_USES_HELPER = Pattern.compile(
-            "onclick=\"return\\s+updateApptStatus\\('[^\"]*?displaymode=addstatus", Pattern.DOTALL);
+            "data-on-click=\"schedule\\.updateApptStatus\"", Pattern.DOTALL);
     private static final Pattern DAY_VIEW_SENDS_CURRENT_STATUS = Pattern.compile(
-            "currentstatus=<%=SafeEncode\\.forUriComponent\\(status\\)%>", Pattern.DOTALL);
+            "currentstatus=\"\\s*\\+\\s*SafeEncode\\.forUriComponent\\(status\\)", Pattern.DOTALL);
     private static final Pattern DAY_VIEW_STATUS_NOT_FULL_PAGE_POST = Pattern.compile(
-            "onclick=\"postViaForm\\('[^\"]*?displaymode=addstatus", Pattern.DOTALL);
+            "onclick=\"postViaForm\\('[^\"]*?/provider/AddStatus\\?", Pattern.DOTALL);
     private static final Pattern DAY_VIEW_STATUS_HAS_DOUBLE_DELIMITER = Pattern.compile(
             "day=<%=day%>&amp;<%=viewString%>");
-
-    // The shared predicate, not an exact header match. CSRFGuard's client script appends its own
-    // marker to whatever jQuery set, so the real header is "XMLHttpRequest, OWASP CSRFGuard
-    // Project"; an equals check classified this POST as a page request and left the reply as
-    // text/html for the response-decorating filters to append their script blocks to.
-    private static final Pattern ADD_STATUS_DETECTS_AJAX = Pattern.compile(
-            "RequestNegotiation\\.isAjax\\(\\s*request\\s*\\)", Pattern.DOTALL);
-    private static final Pattern ADD_STATUS_EXACT_HEADER_MATCH = Pattern.compile(
-            "\"XMLHttpRequest\"\\.equals(IgnoreCase)?\\(\\s*request\\.getHeader", Pattern.DOTALL);
-    private static final Pattern ADD_STATUS_RETURNS_URL_FOR_AJAX = Pattern.compile(
-            "out\\.print\\s*\\(\\s*displaypage\\s*\\)", Pattern.DOTALL);
-    // The last argument is the signed-in user: the service audits the committed change with that
-    // login's client address (an audit row written from the JSP could not be unit tested).
-    private static final Pattern ADD_STATUS_DELEGATES_ATOMIC_TRANSITION = Pattern.compile(
-            "appointmentStatusTransitionService\\.transition\\s*\\(\\s*appointmentNo\\s*,"
-                    + "\\s*providerNoParam\\s*,\\s*submittedCurrentStatus\\s*,"
-                    + "\\s*appointmentStatus\\s*,\\s*curUser_no\\s*,"
-                    + "[^;]*?LoggedInInfo\\.getLoggedInInfoFromSession\\(\\s*request\\s*\\)\\s*\\)",
-            Pattern.DOTALL);
-    private static final Pattern ADD_STATUS_MAPS_STALE_STATUS_TO_CONFLICT = Pattern.compile(
-            "Reason\\.STALE_STATUS\\s*\\).*?sendStatusError\\s*\\([^;]*SC_CONFLICT",
-            Pattern.DOTALL);
-    private static final Pattern ADD_STATUS_MAPS_MISSING_APPOINTMENT_TO_NOT_FOUND = Pattern.compile(
-            "Reason\\.APPOINTMENT_NOT_FOUND\\s*\\).*?sendStatusError\\s*\\([^;]*SC_NOT_FOUND",
-            Pattern.DOTALL);
-    private static final Pattern ADD_STATUS_HAS_DIRECT_PERSISTENCE_OR_EVENT = Pattern.compile(
-            "appointmentArchiveDao|appointmentDao\\.merge|appointmentStatusChanged");
-    private static final Pattern ADD_STATUS_AJAX_ERROR_SETS_STATUS = Pattern.compile(
-            "if\\s*\\(\\s*ajaxRequest\\s*\\).*?response\\.setStatus\\s*\\(\\s*status\\s*\\)",
-            Pattern.DOTALL);
-    private static final Pattern ADD_STATUS_EXPOSES_INCLUDED_ERROR_STATUS = Pattern.compile(
-            "request\\.setAttribute\\s*\\(\\s*\"providerAddStatusHttpStatus\"\\s*,\\s*status\\s*\\)",
-            Pattern.DOTALL);
-    private static final Pattern ADD_STATUS_EXPOSES_INCLUDED_REDIRECT = Pattern.compile(
-            "request\\.setAttribute\\s*\\(\\s*\"providerAddStatusRedirectTarget\"\\s*,"
-                    + "\\s*displaypage\\s*\\)",
-            Pattern.DOTALL);
-    private static final Pattern ADD_STATUS_AJAX_USES_PLAIN_TEXT = Pattern.compile(
-            "if\\s*\\(\\s*ajaxRequest\\s*\\).*?"
-                    + "response\\.setContentType\\s*\\(\\s*\"text/plain;charset=UTF-8\"\\s*\\)",
-            Pattern.DOTALL);
-    private static final Pattern PROVIDER_CONTROL_APPLIES_AJAX_STATUS = Pattern.compile(
-            "ajaxStatusRequest.*?request\\.getRequestDispatcher\\(includeTarget\\)\\.include"
-                    + ".*?request\\.getAttribute\\(\"providerAddStatusHttpStatus\"\\)"
-                    + ".*?response\\.sendError",
-            Pattern.DOTALL);
-    private static final Pattern PROVIDER_CONTROL_APPLIES_PLAIN_TEXT = Pattern.compile(
-            "ajaxStatusRequest.*?response\\.setContentType"
-                    + "\\(\"text/plain;charset=UTF-8\"\\)",
-            Pattern.DOTALL);
-    private static final Pattern PROVIDER_CONTROL_APPLIES_INCLUDED_REDIRECT = Pattern.compile(
-            "statusRequest.*?request\\.getRequestDispatcher\\(includeTarget\\)\\.include"
-                    + ".*?request\\.getAttribute\\(\"providerAddStatusRedirectTarget\"\\)"
-                    + ".*?response\\.sendRedirect",
-            Pattern.DOTALL);
 
     @Test
     @DisplayName("should update appointment status in place via AJAX helper")
     void shouldUpdateStatusInPlace_viaAjaxHelper() throws Exception {
         String script = Files.readString(SCHEDULE_PAGE_SCRIPT, StandardCharsets.UTF_8);
         String dayView = Files.readString(DAY_VIEW, StandardCharsets.UTF_8);
-        String addStatus = Files.readString(ADD_STATUS, StandardCharsets.UTF_8);
-        String providerControl = Files.readString(PROVIDER_CONTROL, StandardCharsets.UTF_8);
         String updateApptStatusBody = extractFunctionBody(script, UPDATE_APPT_STATUS_FUNCTION);
-        List<String> ajaxResponseBranches = extractBlockBodies(addStatus, AJAX_RESPONSE_BRANCH);
 
         // The in-place helper must exist and use a non-navigating AJAX POST.
         assertThat(matches(updateApptStatusBody, USES_FETCH_POST)).isTrue();
@@ -200,39 +134,19 @@ class SchedulePageStatusUpdateRegressionTest {
         // Failures must surface a localized error rather than silently failing.
         assertThat(matches(updateApptStatusBody, HAS_ERROR_HANDLER)).isTrue();
         // Malformed or legacy URLs with duplicate delimiters must not emit an
-        // empty form field, which Tomcat 11 rejects before the action runs.
+        // empty form field, which Tomcat 11 rejects before the page runs.
         assertThat(matches(updateApptStatusBody, SKIPS_EMPTY_QUERY_SEGMENTS)).isTrue();
         assertThat(script.split("if \\(!pairs\\[i\\]\\)", -1)).hasSize(3);
 
+        String dayViewAssembler = Files.readString(
+                Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "provider", "web",
+                        "ScheduleDayViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
         // The day-view status icon must call the in-place helper, not the full-page POST.
         assertThat(matches(dayView, DAY_VIEW_USES_HELPER)).isTrue();
-        assertThat(matches(dayView, DAY_VIEW_SENDS_CURRENT_STATUS)).isTrue();
+        assertThat(matches(dayViewAssembler, DAY_VIEW_SENDS_CURRENT_STATUS)).isTrue();
         assertThat(matches(dayView, DAY_VIEW_STATUS_NOT_FULL_PAGE_POST)).isFalse();
         assertThat(matches(dayView, DAY_VIEW_STATUS_HAS_DOUBLE_DELIMITER)).isFalse();
-
-        // The JSP must delegate the mutation to the atomic service instead of
-        // coordinating persistence or event publication itself.
-        assertThat(matches(addStatus, ADD_STATUS_DELEGATES_ATOMIC_TRANSITION)).isTrue();
-        assertThat(matches(addStatus, ADD_STATUS_MAPS_STALE_STATUS_TO_CONFLICT)).isTrue();
-        assertThat(matches(addStatus, ADD_STATUS_MAPS_MISSING_APPOINTMENT_TO_NOT_FOUND)).isTrue();
-        assertThat(matches(addStatus, ADD_STATUS_HAS_DIRECT_PERSISTENCE_OR_EVENT)).isFalse();
-
-        // The mutation JSP must return the refreshed URL on success. Failures
-        // are explicit HTTP errors mapped from the service exception above.
-        assertThat(matches(addStatus, ADD_STATUS_DETECTS_AJAX)).isTrue();
-        // and never by comparing the raw header again, in either JSP
-        assertThat(matches(addStatus, ADD_STATUS_EXACT_HEADER_MATCH)).isFalse();
-        assertThat(matches(providerControl, ADD_STATUS_DETECTS_AJAX)).isTrue();
-        assertThat(matches(providerControl, ADD_STATUS_EXACT_HEADER_MATCH)).isFalse();
-        assertThat(ajaxResponseBranches)
-                .anyMatch(branch -> matches(branch, ADD_STATUS_RETURNS_URL_FOR_AJAX));
-        assertThat(matches(addStatus, ADD_STATUS_AJAX_ERROR_SETS_STATUS)).isTrue();
-        assertThat(matches(addStatus, ADD_STATUS_EXPOSES_INCLUDED_ERROR_STATUS)).isTrue();
-        assertThat(matches(addStatus, ADD_STATUS_EXPOSES_INCLUDED_REDIRECT)).isTrue();
-        assertThat(matches(addStatus, ADD_STATUS_AJAX_USES_PLAIN_TEXT)).isTrue();
-        assertThat(matches(providerControl, PROVIDER_CONTROL_APPLIES_AJAX_STATUS)).isTrue();
-        assertThat(matches(providerControl, PROVIDER_CONTROL_APPLIES_PLAIN_TEXT)).isTrue();
-        assertThat(matches(providerControl, PROVIDER_CONTROL_APPLIES_INCLUDED_REDIRECT)).isTrue();
     }
 
     private static boolean matches(String source, Pattern pattern) {
@@ -246,15 +160,6 @@ class SchedulePageStatusUpdateRegressionTest {
                 .isTrue();
 
         return extractBracedBody(source, matcher.end() - 1);
-    }
-
-    private static List<String> extractBlockBodies(String source, Pattern blockPattern) {
-        Matcher matcher = blockPattern.matcher(source);
-        List<String> bodies = new ArrayList<>();
-        while (matcher.find()) {
-            bodies.add(extractBracedBody(source, matcher.end() - 1));
-        }
-        return bodies;
     }
 
     private static String extractBracedBody(String source, int openingBrace) {

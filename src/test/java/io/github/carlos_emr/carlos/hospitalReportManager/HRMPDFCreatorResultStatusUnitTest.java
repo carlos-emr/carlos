@@ -37,10 +37,15 @@ class HRMPDFCreatorResultStatusUnitTest extends CarlosUnitTestBase {
     private static final String SIGNED =
             "Signed by the responsible author and Released by health records";
 
+    private SecurityInfoManager security;
+    private HRMDocumentToDemographicDao links;
+
     @BeforeEach
     void registerAccessCollaborators() {
-        registerMock(SecurityInfoManager.class, mock(SecurityInfoManager.class));
-        registerMock(HRMDocumentToDemographicDao.class, mock(HRMDocumentToDemographicDao.class));
+        security = mock(SecurityInfoManager.class);
+        links = mock(HRMDocumentToDemographicDao.class);
+        registerMock(SecurityInfoManager.class, security);
+        registerMock(HRMDocumentToDemographicDao.class, links);
     }
 
     @ParameterizedTest(name = "status {0}")
@@ -77,7 +82,8 @@ class HRMPDFCreatorResultStatusUnitTest extends CarlosUnitTestBase {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try (var parser = mockStatic(HRMReportParser.class)) {
             parser.when(() -> HRMReportParser.parseReport(user, "synthetic-status.xml")).thenReturn(report);
-            new HRMPDFCreator(output, 7129, user).printPdf();
+            new HRMPDFCreator(output, 7129, user,
+                    new HRMPDFCreator.Collaborators(security, links, dao, null)).printPdf();
         }
         try (var pdf = Loader.loadPDF(output.toByteArray())) {
             return new PDFTextStripper().getText(pdf).replaceAll("\\s+", " ");

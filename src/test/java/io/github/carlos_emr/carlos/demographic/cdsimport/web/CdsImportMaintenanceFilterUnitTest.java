@@ -26,8 +26,10 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMainte
 import io.github.carlos_emr.carlos.utility.ClinicalStartupCoordinator;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.bind.annotation.RequestMapping;
 import jakarta.servlet.FilterChain;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -45,7 +47,7 @@ class CdsImportMaintenanceFilterUnitTest {
                 request.setContextPath("/carlos");
                 var response = new MockHttpServletResponse();
                 var chain = mock(FilterChain.class);
-                new CdsImportMaintenanceFilter(() -> service).doFilter(request, response, chain);
+                new CdsImportMaintenanceFilter(service).doFilter(request, response, chain);
                 verify(chain).doFilter(request, response);
             }
         }
@@ -55,7 +57,7 @@ class CdsImportMaintenanceFilterUnitTest {
             var request = new MockHttpServletRequest(method, "/status/SessionHeartbeat");
             var response = new MockHttpServletResponse();
             var chain = mock(FilterChain.class);
-            new CdsImportMaintenanceFilter(() -> service).doFilter(request, response, chain);
+            new CdsImportMaintenanceFilter(service).doFilter(request, response, chain);
             assertThat(response.getStatus()).isEqualTo(503);
             verifyNoInteractions(chain);
         }
@@ -68,7 +70,7 @@ class CdsImportMaintenanceFilterUnitTest {
                 }) {
             var response = new MockHttpServletResponse();
             var chain = mock(FilterChain.class);
-            new CdsImportMaintenanceFilter(() -> service)
+            new CdsImportMaintenanceFilter(service)
                     .doFilter(new MockHttpServletRequest("GET", path), response, chain);
             assertThat(response.getStatus()).isEqualTo(503);
             verifyNoInteractions(chain);
@@ -83,13 +85,13 @@ class CdsImportMaintenanceFilterUnitTest {
         request.getServletContext().setAttribute(ClinicalStartupCoordinator.ATTRIBUTE, startup);
         var response = new MockHttpServletResponse();
         FilterChain chain = mock(FilterChain.class);
-        new CdsImportMaintenanceFilter(() -> service).doFilter(request, response, chain);
+        new CdsImportMaintenanceFilter(service).doFilter(request, response, chain);
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(response.getContentAsString()).contains("startup initialization is pending");
         verifyNoInteractions(chain);
         when(startup.isReady()).thenReturn(true);
         response = new MockHttpServletResponse();
-        new CdsImportMaintenanceFilter(() -> service).doFilter(request, response, chain);
+        new CdsImportMaintenanceFilter(service).doFilter(request, response, chain);
         verify(chain).doFilter(request, response);
     }
 
@@ -102,13 +104,23 @@ class CdsImportMaintenanceFilterUnitTest {
                     "/login",
                     "/form/importUpload",
                     "/form/cdsImportStatus",
-                    "/form/cdsImportControl"
+                    "/form/cdsImportListPatients",
+                    "/form/cdsImportListDiagnostics",
+                    "/form/cdsImportCancel",
+                    "/form/cdsImportResume",
+                    "/form/cdsImportReview",
+                    "/form/cdsUploadList",
+                    "/form/cdsUploadAbandon",
+                    "/form/cdsExportStatus",
+                    "/form/cdsExportHistory",
+                    "/form/cdsExportCancel",
+                    "/form/cdsExportResume"
                 }) {
             var request = new MockHttpServletRequest("GET", path);
             request.getServletContext().setAttribute(ClinicalStartupCoordinator.ATTRIBUTE, startup);
             var response = new MockHttpServletResponse();
             FilterChain chain = mock(FilterChain.class);
-            new CdsImportMaintenanceFilter(() -> service).doFilter(request, response, chain);
+            new CdsImportMaintenanceFilter(service).doFilter(request, response, chain);
             verify(chain).doFilter(request, response);
         }
         verifyNoInteractions(service, startup);
@@ -131,7 +143,7 @@ class CdsImportMaintenanceFilterUnitTest {
                 request.setContextPath("/carlos");
                 var response = new MockHttpServletResponse();
                 FilterChain chain = mock(FilterChain.class);
-                new CdsImportMaintenanceFilter(() -> service).doFilter(request, response, chain);
+                new CdsImportMaintenanceFilter(service).doFilter(request, response, chain);
                 verify(chain).doFilter(request, response);
             }
         }
@@ -160,7 +172,7 @@ class CdsImportMaintenanceFilterUnitTest {
             var request = new MockHttpServletRequest("GET", path);
             var response = new MockHttpServletResponse();
             FilterChain chain = mock(FilterChain.class);
-            new CdsImportMaintenanceFilter(() -> service).doFilter(request, response, chain);
+            new CdsImportMaintenanceFilter(service).doFilter(request, response, chain);
             assertThat(response.getStatus()).as(path).isEqualTo(503);
             verifyNoInteractions(chain);
         }
@@ -183,7 +195,7 @@ class CdsImportMaintenanceFilterUnitTest {
                 var request = new MockHttpServletRequest(method, path);
                 var response = new MockHttpServletResponse();
                 FilterChain chain = mock(FilterChain.class);
-                new CdsImportMaintenanceFilter(() -> service).doFilter(request, response, chain);
+                new CdsImportMaintenanceFilter(service).doFilter(request, response, chain);
                 assertThat(response.getStatus()).as(method + " " + path).isEqualTo(503);
                 verifyNoInteractions(chain);
             }
@@ -199,7 +211,7 @@ class CdsImportMaintenanceFilterUnitTest {
                     new String[] {
                         "/demographic/demographiccontrol",
                         "/ws/PreventionService",
-                        "/Download",
+                        "/servlet/BackupDownload",
                         "/EFormViewForPdfGenerationServlet",
                         "/provider/providercontrol"
                     }) {
@@ -207,7 +219,7 @@ class CdsImportMaintenanceFilterUnitTest {
                 request.setContextPath(context);
                 var response = new MockHttpServletResponse();
                 FilterChain chain = mock(FilterChain.class);
-                new CdsImportMaintenanceFilter(() -> service).doFilter(request, response, chain);
+                new CdsImportMaintenanceFilter(service).doFilter(request, response, chain);
                 assertThat(response.getStatus()).isEqualTo(503);
                 assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
                 assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -243,7 +255,7 @@ class CdsImportMaintenanceFilterUnitTest {
             var request = new MockHttpServletRequest("GET", path);
             var response = new MockHttpServletResponse();
             FilterChain chain = mock(FilterChain.class);
-            new CdsImportMaintenanceFilter(() -> service).doFilter(request, response, chain);
+            new CdsImportMaintenanceFilter(service).doFilter(request, response, chain);
             verify(chain).doFilter(request, response);
         }
         assertThat(CdsImportMaintenanceFilter.allowed("/css/../demographic/view")).isFalse();
@@ -254,12 +266,23 @@ class CdsImportMaintenanceFilterUnitTest {
     }
 
     @Test
+    void shouldAdmitTheWholeProtocolOfTheImporter_duringMaintenance() throws Exception {
+        for (Class<?> pages : new Class<?>[] {CdsUploadController.class, CdsImportRunController.class}) {
+            for (var handler : pages.getDeclaredMethods()) {
+                var mapping = AnnotatedElementUtils.findMergedAnnotation(handler, RequestMapping.class);
+                if (mapping == null) continue;
+                assertThat(mapping.path()).isNotEmpty().allMatch(CdsImportMaintenanceFilter::allowed);
+            }
+        }
+    }
+
+    @Test
     void shouldKeepOrdinaryClinicalRoutesUnchanged_whenNoWindowOrHoldExists() throws Exception {
         CdsImportMaintenanceService service = mock(CdsImportMaintenanceService.class);
         var request = new MockHttpServletRequest("POST", "/demographic/add");
         var response = new MockHttpServletResponse();
         FilterChain chain = mock(FilterChain.class);
-        new CdsImportMaintenanceFilter(() -> service).doFilter(request, response, chain);
+        new CdsImportMaintenanceFilter(service).doFilter(request, response, chain);
         verify(chain).doFilter(request, response);
     }
 }

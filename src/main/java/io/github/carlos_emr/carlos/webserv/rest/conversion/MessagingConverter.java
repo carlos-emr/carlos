@@ -39,16 +39,20 @@ import io.github.carlos_emr.carlos.commn.model.MessageList;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.commn.model.MsgDemoMap;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.MessageTo1;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
 public class MessagingConverter extends AbstractConverter<MessageList, MessageTo1> {
 
 
-    //private ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
+    @Autowired
     private MessageTblDao messageTblDao;
+    @Autowired
+    private MsgDemoMapDao msgDemoMapDao;
+    @Autowired
+    private DemographicDao demographicDao;
 
     @Override
     public MessageList getAsDomainObject(LoggedInInfo loggedInInfo, MessageTo1 t) throws ConversionException {
@@ -59,14 +63,9 @@ public class MessagingConverter extends AbstractConverter<MessageList, MessageTo
 
     @Override
     public MessageTo1 getAsTransferObject(LoggedInInfo loggedInInfo, MessageList t) throws ConversionException {
-
-        messageTblDao = SpringUtils.getBean(MessageTblDao.class);
         MessageTbl msg = messageTblDao.find((int) t.getMessage());
 
-        MsgDemoMapDao msgDemoMapDao = SpringUtils.getBean(MsgDemoMapDao.class);
         List<MsgDemoMap> demos = msgDemoMapDao.findByMessageId((int) t.getMessage());
-
-        DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
 
         if (msg == null) {
             return null;

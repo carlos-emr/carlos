@@ -38,15 +38,28 @@ import io.github.carlos_emr.carlos.commn.merge.MergedDemographicTemplate;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.medication.AllergyAlerts;
 import io.github.carlos_emr.carlos.allergy.dto.AllergyListItemDTO;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
 @Repository("AllergyDao")
 public class AllergyMergedDemographicDaoImpl extends AllergyDaoImpl implements AllergyMergedDemographicDao {
 
+    private DemographicDao demographicDao;
+
+    /**
+     * Injects the demographic DAO used to resolve merged patient records.
+     *
+     * @param demographicDao DemographicDao used for merge lookups
+     */
+    @Autowired
+    public void setDemographicDao(DemographicDao demographicDao) {
+        this.demographicDao = demographicDao;
+    }
+
     @Override
     public List<Allergy> findAllergies(final Integer demographic_no) {
         List<Allergy> result = super.findAllergies(demographic_no);
-        MergedDemographicTemplate<Allergy> template = new MergedDemographicTemplate<Allergy>() {
+        MergedDemographicTemplate<Allergy> template = new MergedDemographicTemplate<Allergy>(demographicDao) {
             @Override
             public List<Allergy> findById(Integer demographic_no) {
                 return AllergyMergedDemographicDaoImpl.super.findAllergies(demographic_no);
@@ -60,7 +73,7 @@ public class AllergyMergedDemographicDaoImpl extends AllergyDaoImpl implements A
     @Override
     public List<Allergy> findActiveAllergies(final Integer demographic_no) {
         List<Allergy> result = super.findActiveAllergies(demographic_no);
-        MergedDemographicTemplate<Allergy> template = new MergedDemographicTemplate<Allergy>() {
+        MergedDemographicTemplate<Allergy> template = new MergedDemographicTemplate<Allergy>(demographicDao) {
             @Override
             public List<Allergy> findById(Integer demographic_no) {
                 return AllergyMergedDemographicDaoImpl.super.findActiveAllergies(demographic_no);
@@ -75,7 +88,7 @@ public class AllergyMergedDemographicDaoImpl extends AllergyDaoImpl implements A
     @Override
     public List<Allergy> findActiveAllergiesOrderByDescription(final Integer demographic_no) {
         List<Allergy> result = super.findActiveAllergiesOrderByDescription(demographic_no);
-        MergedDemographicTemplate<Allergy> template = new MergedDemographicTemplate<Allergy>() {
+        MergedDemographicTemplate<Allergy> template = new MergedDemographicTemplate<Allergy>(demographicDao) {
             @Override
             public List<Allergy> findById(Integer demographic_no) {
                 return AllergyMergedDemographicDaoImpl.super.findActiveAllergiesOrderByDescription(demographic_no);
@@ -88,7 +101,7 @@ public class AllergyMergedDemographicDaoImpl extends AllergyDaoImpl implements A
     public List<Allergy> findByDemographicIdUpdatedAfterDate(final Integer demographicId,
                                                              final Date updatedAfterThisDate) {
         List<Allergy> result = super.findByDemographicIdUpdatedAfterDate(demographicId, updatedAfterThisDate);
-        MergedDemographicTemplate<Allergy> template = new MergedDemographicTemplate<Allergy>() {
+        MergedDemographicTemplate<Allergy> template = new MergedDemographicTemplate<Allergy>(demographicDao) {
             @Override
             public List<Allergy> findById(Integer demographic_no) {
                 return AllergyMergedDemographicDaoImpl.super.findByDemographicIdUpdatedAfterDate(demographic_no,
@@ -107,7 +120,7 @@ public class AllergyMergedDemographicDaoImpl extends AllergyDaoImpl implements A
     @Override
     public List<AllergyListItemDTO> findAllergyDTOsByDemographicNo(Integer demographicNo) {
         List<AllergyListItemDTO> result = super.findAllergyDTOsByDemographicNo(demographicNo);
-        MergedDemographicTemplate<AllergyListItemDTO> template = new MergedDemographicTemplate<AllergyListItemDTO>() {
+        MergedDemographicTemplate<AllergyListItemDTO> template = new MergedDemographicTemplate<AllergyListItemDTO>(demographicDao) {
             @Override
             protected List<AllergyListItemDTO> findById(Integer demographic_no) {
                 return AllergyMergedDemographicDaoImpl.super.findAllergyDTOsByDemographicNo(demographic_no);

@@ -28,77 +28,33 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    ScheduleConfig.jsp - Configure Immunization Schedule Templates
 
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_eChart" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_eChart");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.immunization.data.*, io.github.carlos_emr.carlos.demographic.data.*" %>
-<%@ page import="java.util.*, org.w3c.dom.*" %>
-<%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.immunization.data.EctImmConfigData" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
+    Model: page (CarlosImmunizationScheduleConfigViewModel), assembled by
+    ImmunizationScheduleViewModelAssembler via ImmunizationScheduleController.
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    // The patient this request names (the schedule's Configure button or its loadConfig redirect),
-    // never the login-wide EctSessionBean, which follows whichever chart was entered last in any
-    // window, so a template chosen here could be added to the other patient's schedule (#4673).
-    String demoNo;
-    try {
-        demoNo = EncounterPatientContext.requireDemographicNo(request);
-    } catch (IllegalArgumentException invalidPatient) {
-        response.sendError(HttpServletResponse.SC_BAD_REQUEST, invalidPatient.getMessage());
-        return;
-    }
-    // The record itself, as the template save (saveConfig) checks it: a patient this user is
-    // excluded from is neither shown nor offered a template.
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    if (!SpringUtils.getBean(SecurityInfoManager.class).isAllowedAccessToPatientRecord(loggedInInfo, Integer.valueOf(demoNo))) {
-        response.sendRedirect(request.getContextPath() + "/securityError?type=_demographic");
-        return;
-    }
-    // Reading the record checks _demographic read for this patient.
-    Demographic demographic = new DemographicData().getDemographic(loggedInInfo, demoNo);
-    if (demographic == null) {
-        response.sendError(HttpServletResponse.SC_NOT_FOUND);
-        return;
-    }
-    String last_name = demographic.getLastName();
-    String first_name = demographic.getFirstName();
-    String sex = demographic.getSex();
-    String age = demographic.getAge();
-%>
-
-
-<link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
-<html>
+<carlos:scriptPolicy/>
+<fmt:message key="encounter.immunization.ScheduleConfig.addTemplate" var="addTemplateLabel"/>
+<fmt:message key="global.btnCancel" var="btnCancelLabel"/>
+<fmt:message key="encounter.immunization.ScheduleConfig.createTemplate" var="createTemplateLabel"/>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
 <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <meta charset="UTF-8"/>
+    <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
     <title><fmt:message key="encounter.immunization.ScheduleConfig.title"/></title>
+    <carlos:stylesheet href="/css/encounterStyles.css"/>
+    <carlos:stylesheet href="/css/encounter/immunization.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/encounter/carlosImmunizationSchedule.js" defer="defer"/>
 </head>
-<body class="BodyStyle" vlink="#0000FF">
-<!--  -->
+<body class="BodyStyle">
 <table class="MainTable" id="scrollNumber1" name="encounterTable">
     <tr class="MainTableTopRow">
         <td class="MainTableTopRowLeftColumn">
@@ -107,68 +63,47 @@
         <td class="MainTableTopRowRightColumn">
             <table class="TopStatusBar">
                 <tr>
-                    <td class="Header"
-                        style="padding-left:2px;padding-right:2px;border-right:2px solid #003399;text-align:left;font-size:80%;font-weight:bold;width:100%;"
-                        NOWRAP>
-                        <carlos:encode value='<%= last_name %>' context="html"/>, <carlos:encode value='<%= first_name %>' context="html"/> <carlos:encode value='<%= sex %>' context="html"/> <carlos:encode value='<%= age %>' context="html"/>
+                    <td class="Header imm-header-cell">
+                        ${carlos:forHtmlContent(page.patientLastName())}, ${carlos:forHtmlContent(page.patientFirstName())} ${carlos:forHtmlContent(page.patientSex())} ${carlos:forHtmlContent(page.patientAge())}
                     </td>
-                    <td>
-                    </td>
-                    <td style="text-align:right" NOWRAP>
-                        <a href="javascript:history.go(-1);"><fmt:message key="global.btnBack"/></a> | <a
-                            href="javascript:window.close();"><fmt:message key="global.btnClose"/></a> |
+                    <td></td>
+                    <td class="imm-text-right-nowrap">
+                        <a href="#" data-on-click="encounter.immunization.back"><fmt:message key="global.btnBack"/></a> |
+                        <a href="#" data-on-click="encounter.immunization.close"><fmt:message key="global.btnClose"/></a> |
                     </td>
                 </tr>
             </table>
         </td>
     </tr>
     <tr>
-        <td class="MainTableLeftColumn">
-        </td>
+        <td class="MainTableLeftColumn"></td>
         <td class="MainTableRightColumn">
-            <%--
-            String sCfg = new EctImmConfigData().getImmunizationConfig();
-            Document cfgDoc = UtilXML.parseXML(sCfg);
-            Element cfgRoot = cfgDoc.getDocumentElement();
-            NodeList cfgSets = cfgRoot.getElementsByTagName("immunizationSet");
-            --%> <%
-            Vector cfgSet = new EctImmConfigData().getImmunizationConfigName();
-            Vector cfgId = new EctImmConfigData().getImmunizationConfigId();
-        %>
-            <form action="${pageContext.request.contextPath}/encounter/immunization/saveConfig" method="post">
-                <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demoNo %>' context="htmlAttribute"/>">
-                <input type="hidden" name="xmlDoc" value="<%--= UtilMisc.encode64(UtilXML.toXML(cfgDoc)) --%>"/>
-
-                <%
-                    //for(int i=0; i<cfgSets.getLength(); i++) {    Element cfgSet = (Element)cfgSets.item(i);
-                    for (int i = 0; i < cfgSet.size(); i++) {
-// cfgSet.getAttribute("name")
-                %>
-                <div style="font-weight: bold"><input type="checkbox"
-                                                      name="chkSet<%--=i--%>"
-                                                      value="<carlos:encode value='<%= String.valueOf(cfgId.get(i)) %>' context="htmlAttribute"/>"/> <carlos:encode value='<%= (String) cfgSet.get(i) %>' context="html"/>;
-                </div>
-                <%
-                    }
-                %>
-                <br>
-                <table width="80%">
+            <form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/immunization/saveConfig" method="post">
+                <input type="hidden" name="demographic_no" value="${carlos:forHtmlAttribute(page.demoNo())}"/>
+                <c:forEach var="opt" items="${page.options()}">
+                    <div class="imm-set-title-bold">
+                        <input type="checkbox" name="chkSet" value="${carlos:forHtmlAttribute(opt.id())}"/>
+                        ${carlos:forHtmlContent(opt.name())}
+                    </div>
+                </c:forEach>
+                <br/>
+                <table class="imm-config-table-width">
                     <tr>
                         <td>
-                            <input type="submit" name="submit"
-                                    value="<fmt:message key="encounter.immunization.ScheduleConfig.addTemplate"/>" />
-                                         <c:set var="__enc_1"><carlos:encode value='<%= demoNo %>' context="uriComponent"/></c:set>
-                      <input type="button" value='<fmt:message key="global.btnCancel"/>'
-                                   onclick="javascript:location.href='loadSchedule?demographic_no=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>';"/>
+                            <input type="submit" name="submit" value="${carlos:forHtmlAttribute(addTemplateLabel)}"/>
+                            <input type="button" value="${carlos:forHtmlAttribute(btnCancelLabel)}"
+                                   data-on-click="encounter.immunization.navigate"
+                                   data-target-url="${carlos:forHtmlAttribute(page.cancelUrl())}"/>
                         </td>
-                        <td align="right">
-                            <input type="button"
-                                   value='<fmt:message key="encounter.immunization.ScheduleConfig.createTemplate"/>'
-                                   onclick="javascript:location.href='config/initConfig';"/>
+                        <td class="imm-align-right">
+                            <input type="button" value="${carlos:forHtmlAttribute(createTemplateLabel)}"
+                                   data-on-click="encounter.immunization.navigate"
+                                   data-target-url="${carlos:forHtmlAttribute(page.createTemplateUrl())}"/>
                         </td>
                     </tr>
                 </table>
-            </form></td>
+            </form>
+        </td>
     </tr>
     <tr>
         <td class="MainTableBottomRowLeftColumn"></td>

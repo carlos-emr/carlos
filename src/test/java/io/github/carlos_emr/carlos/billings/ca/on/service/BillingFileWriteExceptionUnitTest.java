@@ -38,8 +38,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>The class is short, but it has six throw sites in
  * {@code OhipClaimFileService} / {@code OhipClaimExtractService} and is wired
- * to the {@code billingFileWriteError} struts result via
- * {@code <global-exception-mappings>} in {@code struts-billing.xml}. A
+ * to the page {@code billingFileWriteError.jsp} for every Ontario billing
+ * controller (see {@code OntarioBillingRoutesTest}). A
  * regression that demoted the throw to a swallow, or changed the parent class
  * away from {@link RuntimeException} (breaking the in-flight transaction
  * roll-back), would otherwise pass CI silently.</p>

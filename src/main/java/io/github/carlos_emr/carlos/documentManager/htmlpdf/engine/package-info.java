@@ -46,8 +46,8 @@
  * imported here (the {@code dto} package may be named in prose, never in code), so the dependency
  * graph stays acyclic: {@code service} and {@code support} use {@code engine}, never the reverse.
  * Outside the module the package may use the JDK, ImageIO with the TwelveMonkeys metadata classes,
- * Flying Saucer, OpenPDF and CARLOS's logging utility. It imports no {@code jakarta.servlet}, Struts,
- * DAO, manager or legacy facade type.</p>
+ * Flying Saucer, OpenPDF and CARLOS's logging utility. It imports no {@code jakarta.servlet}, Spring
+ * MVC, DAO, manager or legacy facade type.</p>
  *
  * <h2>Lifecycle</h2>
  *

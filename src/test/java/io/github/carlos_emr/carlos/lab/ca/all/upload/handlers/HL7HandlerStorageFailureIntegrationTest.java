@@ -128,9 +128,28 @@ class HL7HandlerStorageFailureIntegrationTest extends CarlosTestBase {
         FileUploadCheck.StoreOutcome outcome;
         try (LogCapture handlerLog = LogCapture.forLogger(HL7Handler.class);
              LogCapture hibernateCore = HibernateSessionAssertions.capture()) {
+            var uploader = new io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader(
+                    applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class),
+                    applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
+                    applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.RecycleBinDao.class),
+                    applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class),
+                    applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class),
+                    applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao.class),
+                    applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class),
+                    applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class),
+                    applicationContext.getBean(io.github.carlos_emr.carlos.managers.DemographicManager.class),
+                    applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao.class),
+                    applicationContext.getBean(io.github.carlos_emr.carlos.lab.service.MrpRoutingService.class),
+                    applicationContext.getBean(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class),
+                    applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao.class),
+                    transactions,
+                    new io.github.carlos_emr.carlos.utility.OscarAuditLogger(
+                            applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.OscarLogDao.class)));
             outcome = FileUploadCheck.storeSavedFileIfNew(saved, documentDir.toFile(), "hl7-probe-4436", "999998",
+                    applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class),
+                    transactions,
                     checksumId -> new HL7Handler().parse(AuthUtils.initLoginContext(), "synthetic",
-                            saved.getPath(), checksumId, "127.0.0.1") != null);
+                            saved.getPath(), checksumId, "127.0.0.1", uploader, null, null) != null);
 
             assertThat(HibernateSessionAssertions.in(hibernateCore))
                     .as("no Hibernate HHH000099 assertion may replace the real failure").isEmpty();

@@ -5,16 +5,23 @@
 package io.github.carlos_emr.carlos.appointment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentCardSaveService;
+import io.github.carlos_emr.carlos.appointment.web.AppointmentCardController;
+import io.github.carlos_emr.carlos.appointment.web.AppointmentCardViewModelAssembler;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspAccountRights;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.awt.image.BufferedImage;
@@ -26,7 +33,6 @@ import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.web.context.WebApplicationContext;
 
 @Tag("integration")
 @Tag("appointment")
@@ -49,14 +55,15 @@ class AppointmentCardLogoJspIntegrationTest {
         ClinicDAO clinics = mock(ClinicDAO.class);
         when(clinics.getClinic()).thenReturn(clinic);
         JspAccountRights account = new JspAccountRights();
-        account.hold(object -> "_appointment".equals(object) ? "r" : null);
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), eq("_appointment"), eq("r"), nullable(String.class))).thenReturn(true);
         CarlosProperties settings = CarlosProperties.getInstance();
         Object previous = settings.remove(LOGO);
-        try (var server = account.register(JspRenderServer.builder(directory)).jsp(CARD)
-                .bean(OscarAppointmentDao.class, appointments)
-                .bean(ClinicDAO.class, clinics)
-                .bean(ProviderDao.class, mock(ProviderDao.class))
-                .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
+        AppointmentCardViewModelAssembler assembler = new AppointmentCardViewModelAssembler(
+                mock(ProviderDao.class), clinics, mock(UserPropertyDAO.class));
+        try (var server = JspRenderServer.builder(directory).jsp(CARD).grantRole("doctor", "r", rights)
+                .controller(AppointmentCardController.class, () -> new AppointmentCardController(
+                        appointments, assembler, mock(AppointmentCardSaveService.class)))
                 .start()) {
             Element plain = contactRow(server, account);
             assertThat(plain.select("img")).isEmpty();
@@ -69,7 +76,7 @@ class AppointmentCardLogoJspIntegrationTest {
             Element branded = contactRow(server, account);
             assertThat(branded.children()).hasSize(2);
             assertThat(branded.child(0).select("img").eachAttr("src"))
-                    .containsExactly(JspRenderServer.CONTEXT_PATH + "/imageRenderingServlet?source=clinic_logo");
+                    .containsExactly(JspRenderServer.CONTEXT_PATH + "/appointment/ClinicLogo");
         } finally {
             if (previous == null) settings.remove(LOGO);
             else settings.put(LOGO, previous);
@@ -77,11 +84,8 @@ class AppointmentCardLogoJspIntegrationTest {
     }
 
     private static Element contactRow(JspRenderServer server, JspAccountRights account) throws Exception {
-        var card = server.request(CARD).parameter("appointment_no", "1").render(request -> {
-            account.signIn(request);
-            request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE,
-                    mock(WebApplicationContext.class));
-        }).assertOk().document();
+        var card = server.open("/appointment/appointmentviewrecordcard").parameter("appointment_no", "1")
+                .render(account::signIn).assertOk().document();
         Element row = card.expectFirst("table table tr");
         assertThat(row.text()).contains("1 Example Lane", "613-555-0144");
         return row;

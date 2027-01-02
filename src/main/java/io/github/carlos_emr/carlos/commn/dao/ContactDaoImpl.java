@@ -140,6 +140,7 @@ public class ContactDaoImpl extends AbstractDaoImpl<Contact> implements ContactD
         
         if (validatedSearchMode.equals("search_name")) {
             String[] temp = keyword.split("\\,\\p{Space}*");
+            if (temp.length == 0) return List.of(); // commas without a name
             if (temp.length > 1) {
                 where.append("c.lastName like ?1 and c.firstName like ?2");
                 paramList.add(temp[0] + "%");
@@ -247,6 +248,12 @@ public class ContactDaoImpl extends AbstractDaoImpl<Contact> implements ContactD
         }
 
         return validatedOrderBy.length() > 0 ? validatedOrderBy.toString() : "c.lastName, c.firstName";
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public <T extends Contact> T findForUpdate(Class<T> kind, int id) {
+        return entityManager.find(kind, id, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
     }
 
     @Override

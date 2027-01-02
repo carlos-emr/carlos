@@ -34,9 +34,9 @@ import jakarta.servlet.http.HttpServletResponseWrapper;
 
 /**
  * Applies one opener policy to every application response, including static
- * pages, redirects, action forwards and errors. A popup loses its opener when
- * one navigation hop differs from its originating page's policy, so a Struts
- * result interceptor cannot own this header.
+ * pages, redirects, forwards and errors. A popup loses its opener when
+ * one navigation hop differs from its originating page's policy, so the header
+ * belongs to a filter that sees every response, not to the pages.
  *
  * <p>The policy is {@code same-origin} everywhere except one page: the Shared Outcomes
  * dashboard launcher ({@value #SHARED_OUTCOMES_LAUNCHER_PATH}, issue #5335). That page opens the
@@ -59,7 +59,7 @@ public final class CrossOriginOpenerPolicyFilter implements Filter {
     static final String POLICY = "same-origin";
     /** Opener policy of the Shared Outcomes launcher, the only page that must keep a cross-origin popup. */
     static final String POPUP_POLICY = "same-origin-allow-popups";
-    /** Application-relative path of the Shared Outcomes launcher action (struts-form.xml). */
+    /** Application-relative path of the Shared Outcomes launcher. */
     static final String SHARED_OUTCOMES_LAUNCHER_PATH = "/web/dashboard/display/sharedOutcomesDashboard";
 
     @Override
@@ -81,7 +81,7 @@ public final class CrossOriginOpenerPolicyFilter implements Filter {
     }
 
     /**
-     * The policy for the page the user asked for. A forward (action to JSP) or an error dispatch
+     * The policy for the page the user asked for. A forward (controller to JSP) or an error dispatch
      * sees the internal target, so the original request URI is read from the dispatch attributes;
      * otherwise the launcher's JSP would be served {@code same-origin} and the exception lost.
      */
@@ -99,7 +99,7 @@ public final class CrossOriginOpenerPolicyFilter implements Filter {
         return POLICY;
     }
 
-    /** Preserve the header when a download/action clears its response before writing. */
+    /** Preserve the header when a download clears its response before writing. */
     private static final class PolicyResponse extends HttpServletResponseWrapper {
         private final String policy;
 

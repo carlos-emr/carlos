@@ -24,24 +24,16 @@
 package io.github.carlos_emr.carlos.admin.service;
 
 import java.util.List;
-import java.util.Locale;
 
-import jakarta.servlet.http.HttpServletRequest;
-
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService.Outcome;
 import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService.PrivilegeGrant;
-import io.github.carlos_emr.carlos.admin.web.ProviderPrivilege2Action;
+import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService.PrivilegeRow;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
@@ -52,25 +44,20 @@ import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Security and workflow unit tests for {@link ProviderPrivilegeService} and
- * {@link ProviderPrivilege2Action} (AUTH20-CRIT-02 / #6602).
+ * Security and workflow unit tests for {@link ProviderPrivilegeService} (AUTH20-CRIT-02 / #6602).
  *
  * @since 2026-12-06
  */
@@ -78,7 +65,7 @@ import static org.mockito.Mockito.when;
 @Tag("service")
 @Tag("security")
 @Tag("admin")
-@DisplayName("ProviderPrivilegeService and ProviderPrivilege2Action security")
+@DisplayName("ProviderPrivilegeService security")
 class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
 
     private SecObjPrivilegeDao secObjPrivilegeDao;
@@ -87,14 +74,8 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
     private UserAdminTargetValidator targetValidator;
     private SecUserRoleDao roleAssignments;
     private SmartGrantRevocationCollaborator smartRevocation;
-    private SecurityInfoManager securityInfoManager;
     private LoggedInInfo actor;
     private ProviderPrivilegeService service;
-
-    private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletCtx;
-    private MockedStatic<LoggedInInfo> loggedInInfoStatic;
 
     @BeforeEach
     void setUp() {
@@ -102,7 +83,6 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         secRoleDao = mock(SecRoleDao.class);
         recycleBinDao = mock(RecycleBinDao.class);
         targetValidator = mock(UserAdminTargetValidator.class);
-        securityInfoManager = mock(SecurityInfoManager.class);
         actor = mock(LoggedInInfo.class);
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
 
@@ -110,61 +90,29 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         smartRevocation = mock(SmartGrantRevocationCollaborator.class);
         service = new ProviderPrivilegeService(secObjPrivilegeDao, secRoleDao, recycleBinDao, targetValidator,
                 roleAssignments, smartRevocation);
-
-        request = new MockHttpServletRequest("POST", "/admin/ProviderPrivilege");
-        request.setRemoteAddr("192.0.2.50");
-        response = new MockHttpServletResponse();
-        servletCtx = mockStatic(ServletActionContext.class);
-        servletCtx.when(ServletActionContext::getRequest).thenReturn(request);
-        servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
-        loggedInInfoStatic = mockStatic(LoggedInInfo.class);
-        loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(actor);
-    }
-
-    @AfterEach
-    void tearDown() {
-        loggedInInfoStatic.close();
-        servletCtx.close();
     }
 
     @Test
-    @DisplayName("should refuse delegated _admin.userAdmin w caller attempting to grant _admin via ProviderPrivilege2Action")
+    @DisplayName("should refuse a delegated _admin.userAdmin w caller who grants _admin")
     void shouldRefuseDelegatedUserAdmin_whenGrantingAdminPrivilege() {
-        when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(false);
-        when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "w", null)).thenReturn(true);
         when(targetValidator.isFullAdmin(actor)).thenReturn(false);
 
-        request.setParameter("submit", "Add");
-        request.setParameter("roleUserGroup", "doctor");
-        request.setParameter("object$_admin", "1");
-        request.setParameter("privilege$_admin$x", "1");
-        request.setParameter("priority$_admin", "0");
-
-        ProviderPrivilege2Action action = new ProviderPrivilege2Action(securityInfoManager, service);
-
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> service.addPrivileges(actor, "doctor", List.of(new PrivilegeGrant("_admin", "x", "0")),
+                "192.0.2.50"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
         verifyNoInteractions(secObjPrivilegeDao, recycleBinDao);
     }
 
     @Test
-    @DisplayName("should refuse delegated _admin.userAdmin w caller attempting to modify admin role privileges")
+    @DisplayName("should refuse a delegated _admin.userAdmin w caller who changes the rights of the admin role")
     void shouldRefuseDelegatedUserAdmin_whenUpdatingAdminRolePrivilege() {
-        when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(false);
-        when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "w", null)).thenReturn(true);
         when(targetValidator.isFullAdmin(actor)).thenReturn(false);
 
-        request.setParameter("buttonUpdate", "Update");
-        request.setParameter("roleUserGroup", "admin");
-        request.setParameter("objectName", "_admin");
-        request.setParameter("privilegex", "1");
-        request.setParameter("priority", "0");
-
-        ProviderPrivilege2Action action = new ProviderPrivilege2Action(securityInfoManager, service);
-
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> service.updatePrivilege(actor, "admin", "_admin", "x", "0", "192.0.2.50"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin)");
+        assertThatThrownBy(() -> service.deletePrivilege(actor, "admin", "_admin", "192.0.2.50"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
         verifyNoInteractions(secObjPrivilegeDao, recycleBinDao);
@@ -178,7 +126,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         when(targetValidator.isProtectedSecurityObject("_site_access_privacy")).thenReturn(true);
 
         assertThatThrownBy(() -> service.deletePrivilege(
-                actor, "doctor", "_site_access_privacy", "192.0.2.50", Locale.ENGLISH))
+                actor, "doctor", "_site_access_privacy", "192.0.2.50"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
         verifyNoInteractions(secObjPrivilegeDao, recycleBinDao);
@@ -199,8 +147,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
                 actor,
                 "doctor",
                 List.of(new PrivilegeGrant("_demographic", "x", "0")),
-                "192.0.2.50",
-                Locale.ENGLISH))
+                "192.0.2.50"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
         verify(secObjPrivilegeDao, never()).persist(any());
@@ -217,34 +164,27 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         when(targetValidator.mayAdministerProvider(actor, "300")).thenReturn(false);
 
         assertThatThrownBy(() -> service.updatePrivilege(
-                actor, "300", "_demographic", "r", "0", "192.0.2.50", Locale.ENGLISH))
+                actor, "300", "_demographic", "r", "0", "192.0.2.50"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
         verifyNoInteractions(secObjPrivilegeDao, recycleBinDao);
     }
 
     @Test
-    @DisplayName("should persist, update with recycle bin, and delete privileges for super-admin via action")
-    void shouldExecuteAddUpdateAndDelete_forSuperAdmin() throws Exception {
-        when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
+    @DisplayName("should persist, update with recycle bin, and delete privileges for super-admin")
+    void shouldExecuteAddUpdateAndDelete_forSuperAdmin() {
         when(targetValidator.isFullAdmin(actor)).thenReturn(true);
         when(targetValidator.isSuperAdmin(actor)).thenReturn(true);
 
         // Add
-        request.setParameter("submit", "Add");
-        request.setParameter("roleUserGroup", "doctor");
-        request.setParameter("object$_demographic", "1");
-        request.setParameter("privilege$_demographic$r", "1");
-        request.setParameter("priority$_demographic", "1");
-        ProviderPrivilege2Action addAction = new ProviderPrivilege2Action(securityInfoManager, service);
-        assertThat(addAction.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(service.addPrivileges(actor, "doctor", List.of(new PrivilegeGrant("_demographic", "r", "1")), "192.0.2.50")
+                .rows()).containsExactly(new PrivilegeRow("doctor", "_demographic", "r", Outcome.ADDED));
         ArgumentCaptor<SecObjPrivilege> added = ArgumentCaptor.forClass(SecObjPrivilege.class);
         verify(secObjPrivilegeDao).persist(added.capture());
         assertThat(added.getValue().getId().getRoleUserGroup()).isEqualTo("doctor");
         assertThat(added.getValue().getId().getObjectName()).isEqualTo("_demographic");
         assertThat(added.getValue().getPrivilege()).isEqualTo("r");
         assertThat(added.getValue().getPriority()).isEqualTo(1);
-        assertThat(request.getAttribute(ProviderPrivilege2Action.MESSAGE_ATTRIBUTE)).asString().isNotEmpty();
 
         // Update
         SecObjPrivilege existing = new SecObjPrivilege();
@@ -254,26 +194,15 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         existing.setProviderNo("999998");
         when(secObjPrivilegeDao.find(new SecObjPrivilegePrimaryKey("doctor", "_demographic"))).thenReturn(existing);
 
-        request.removeAllParameters();
-        request.setParameter("buttonUpdate", "Update");
-        request.setParameter("roleUserGroup", "doctor");
-        request.setParameter("objectName", "_demographic");
-        request.setParameter("privileger", "1");
-        request.setParameter("privilegew", "1");
-        request.setParameter("priority", "2");
-        ProviderPrivilege2Action updateAction = new ProviderPrivilege2Action(securityInfoManager, service);
-        assertThat(updateAction.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(service.updatePrivilege(actor, "doctor", "_demographic", "rw", "2", "192.0.2.50").rows())
+                .containsExactly(new PrivilegeRow("doctor", "_demographic", "rw", Outcome.UPDATED));
         verify(recycleBinDao).persist(any(RecycleBin.class));
         verify(secObjPrivilegeDao).merge(existing);
         assertThat(existing.getPriority()).isEqualTo(2);
 
         // Delete
-        request.removeAllParameters();
-        request.setParameter("submit", "Delete");
-        request.setParameter("roleUserGroup", "doctor");
-        request.setParameter("objectName", "_demographic");
-        ProviderPrivilege2Action deleteAction = new ProviderPrivilege2Action(securityInfoManager, service);
-        assertThat(deleteAction.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(service.deletePrivilege(actor, "doctor", "_demographic", "192.0.2.50").rows())
+                .containsExactly(new PrivilegeRow("doctor", "_demographic", "rw", Outcome.DELETED));
         verify(secObjPrivilegeDao).remove(existing.getId());
         verify(smartRevocation, org.mockito.Mockito.times(3))
                 .revokeByProviderNos(List.of("doctor"), "PROVIDER_OR_ROLE_CHANGED");
@@ -291,18 +220,18 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         existing.setProviderNo("999997");
         when(secObjPrivilegeDao.find(existing.getId())).thenReturn(existing);
 
-        var unchanged = service.updatePrivilege(actor, "_all", "_edoc", "r", "", "192.0.2.50", Locale.ENGLISH);
+        var unchanged = service.updatePrivilege(actor, "_all", "_edoc", "r", "", "192.0.2.50");
 
         assertThat(unchanged.changed()).isFalse();
-        assertThat(unchanged.message()).contains("_all/_edoc/r");
+        assertThat(unchanged.rows()).containsExactly(new PrivilegeRow("_all", "_edoc", "r", Outcome.UPDATED));
         assertThat(existing.getProviderNo()).isEqualTo("999997");
         verify(secObjPrivilegeDao, never()).merge(any());
         verifyNoInteractions(recycleBinDao, roleAssignments, smartRevocation);
 
-        var updated = service.updatePrivilege(actor, "_all", "_edoc", "r", "1", "192.0.2.50", Locale.ENGLISH);
+        var updated = service.updatePrivilege(actor, "_all", "_edoc", "r", "1", "192.0.2.50");
 
         assertThat(updated.changed()).isTrue();
-        assertThat(updated.message()).isEqualTo(unchanged.message());
+        assertThat(updated.rows()).isEqualTo(unchanged.rows());
         assertThat(existing.getPriority()).isEqualTo(1);
         verify(recycleBinDao).persist(any(RecycleBin.class));
         verify(secObjPrivilegeDao).merge(existing);
@@ -330,7 +259,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
                 .thenReturn(java.util.Arrays.asList(another, active, inactive, active, null, blank));
 
         service.addPrivileges(actor, " doctor ", List.of(new PrivilegeGrant("_edoc", "r", "0")),
-                "192.0.2.50", Locale.ENGLISH);
+                "192.0.2.50");
 
         verify(smartRevocation).revokeByProviderNos(List.of("101", "103", "doctor"), "PROVIDER_OR_ROLE_CHANGED");
         org.mockito.Mockito.verifyNoMoreInteractions(smartRevocation);
@@ -348,7 +277,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
                 new PrivilegeGrant("_edoc$12345", "r", "0"),
                 new PrivilegeGrant("_demographic$54321", "r", "0"),
                 new PrivilegeGrant("_eChart$1000000000", "r", "0"),
-                new PrivilegeGrant("_edoc$2147483647", "r", "0")), "192.0.2.50", Locale.ENGLISH);
+                new PrivilegeGrant("_edoc$2147483647", "r", "0")), "192.0.2.50");
 
         verify(smartRevocation).revokeByDemographicNo(12345, "PATIENT_LOCKOUT_CHANGED");
         verify(smartRevocation).revokeByDemographicNo(54321, "PATIENT_LOCKOUT_CHANGED");
@@ -364,7 +293,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         when(targetValidator.isFullAdmin(actor)).thenReturn(true);
         when(targetValidator.isSuperAdmin(actor)).thenReturn(true);
         service.addPrivileges(actor, "_ALL", List.of(new PrivilegeGrant("_demographic$12345", "r", "0"),
-                new PrivilegeGrant("_edoc", "r", "0")), "192.0.2.50", Locale.ENGLISH);
+                new PrivilegeGrant("_edoc", "r", "0")), "192.0.2.50");
         verify(smartRevocation).revokeAll("GLOBAL_PRIVILEGE_CHANGED");
         org.mockito.Mockito.verifyNoMoreInteractions(smartRevocation);
         verifyNoInteractions(roleAssignments);
@@ -377,7 +306,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         when(targetValidator.isSuperAdmin(actor)).thenReturn(true);
         for (String object : List.of("_edoc$", "_edoc$0", "_edoc$invalid", "_edoc$2147483648", "_edoc$0123")) {
             service.addPrivileges(actor, "_all", List.of(new PrivilegeGrant(object, "r", "0")),
-                    "192.0.2.50", Locale.ENGLISH);
+                    "192.0.2.50");
         }
         verify(smartRevocation, org.mockito.Mockito.times(5)).revokeAll("GLOBAL_PRIVILEGE_CHANGED");
         org.mockito.Mockito.verifyNoMoreInteractions(smartRevocation);
@@ -391,7 +320,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         when(roleAssignments.getSecUserRolesByRoleName("doctor")).thenThrow(new IllegalStateException("roles"));
 
         assertThatThrownBy(() -> service.addPrivileges(actor, "doctor",
-                List.of(new PrivilegeGrant("_edoc", "r", "0")), "192.0.2.50", Locale.ENGLISH))
+                List.of(new PrivilegeGrant("_edoc", "r", "0")), "192.0.2.50"))
                 .isInstanceOf(IllegalStateException.class).hasMessage("roles");
         verifyNoInteractions(smartRevocation);
     }
@@ -414,7 +343,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         when(secObjPrivilegeDao.find(denyRow.getId())).thenReturn(denyRow);
 
         assertThatThrownBy(() -> service.deletePrivilege(
-                actor, "doctor", "_demographic", "192.0.2.50", Locale.ENGLISH))
+                actor, "doctor", "_demographic", "192.0.2.50"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
         verify(secObjPrivilegeDao, never()).remove(any());
@@ -444,11 +373,11 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         when(secObjPrivilegeDao.find(denyRow.getId())).thenReturn(denyRow);
 
         assertThatThrownBy(() -> service.updatePrivilege(
-                actor, "doctor", "_demographic", "r", "0", "192.0.2.50", Locale.ENGLISH))
+                actor, "doctor", "_demographic", "r", "0", "192.0.2.50"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
         assertThatThrownBy(() -> service.updatePrivilege(
-                actor, "doctor", "_demographic", "o", "5", "192.0.2.50", Locale.ENGLISH))
+                actor, "doctor", "_demographic", "o", "5", "192.0.2.50"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
         verify(secObjPrivilegeDao, never()).merge(any());
@@ -461,7 +390,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         when(secObjPrivilegeDao.find(writeRow.getId())).thenReturn(writeRow);
 
         assertThatThrownBy(() -> service.deletePrivilege(
-                actor, "doctor", "_demographic", "192.0.2.50", Locale.ENGLISH))
+                actor, "doctor", "_demographic", "192.0.2.50"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
         verify(secObjPrivilegeDao, never()).remove(any());
@@ -479,7 +408,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         when(secRoleDao.findByName("doctor")).thenReturn(mock(SecRole.class));
 
         assertThatThrownBy(() -> service.addPrivileges(
-                actor, "doctor", List.of(new PrivilegeGrant("_demographic", "r", "0")), "192.0.2.50", Locale.ENGLISH))
+                actor, "doctor", List.of(new PrivilegeGrant("_demographic", "r", "0")), "192.0.2.50"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
         verifyNoInteractions(secObjPrivilegeDao, recycleBinDao);
@@ -492,12 +421,13 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         when(targetValidator.isSuperAdmin(actor)).thenReturn(true);
         SecObjPrivilege existing = new SecObjPrivilege();
         existing.setId(new SecObjPrivilegePrimaryKey("doctor", "_demographic"));
+        existing.setPrivilege("w");
         when(secObjPrivilegeDao.find(existing.getId())).thenReturn(existing);
 
-        assertThat(service.addPrivileges(actor, "doctor", null, "192.0.2.50", null).changed()).isFalse();
-        assertThat(service.addPrivileges(actor, "doctor", List.of(), "192.0.2.50", null).changed()).isFalse();
+        assertThat(service.addPrivileges(actor, "doctor", null, "192.0.2.50").changed()).isFalse();
+        assertThat(service.addPrivileges(actor, "doctor", List.of(), "192.0.2.50").changed()).isFalse();
         var duplicate = service.addPrivileges(actor, "doctor",
-                List.of(new PrivilegeGrant("_demographic", "r", "0")), "192.0.2.50", null);
+                List.of(new PrivilegeGrant("_demographic", "r", "0")), "192.0.2.50");
         assertThat(duplicate.changed()).isFalse();
         verifyNoInteractions(roleAssignments, smartRevocation);
 
@@ -511,11 +441,12 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
                         new PrivilegeGrant("_demographic", "r", "invalid"),
                         new PrivilegeGrant("_billing", "r", "0"),
                         new PrivilegeGrant("_billing", "r", "")),
-                "192.0.2.50",
-                null);
+                "192.0.2.50");
 
         verify(secObjPrivilegeDao, org.mockito.Mockito.times(1)).persist(any());
-        assertThat(result.message()).contains("doctor").contains("_demographic").doesNotContain("PRIMARY");
+        assertThat(result.rows()).containsExactly(new PrivilegeRow("doctor", "_demographic", "r", Outcome.NOT_ADDED),
+                new PrivilegeRow("doctor", "_billing", "r", Outcome.ADDED),
+                new PrivilegeRow("doctor", "_billing", "r", Outcome.NOT_ADDED));
         // One new row (_billing) was written alongside the refused duplicates.
         assertThat(result.changed()).isTrue();
         verify(smartRevocation).revokeByProviderNos(List.of("doctor"), "PROVIDER_OR_ROLE_CHANGED");
@@ -529,78 +460,17 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         when(secObjPrivilegeDao.find(paddedRow.getId())).thenReturn(paddedRow);
 
         ProviderPrivilegeService.PrivilegeWriteResult updated =
-                service.updatePrivilege(actor, " doctor", "_demographic", "rw", "1", "192.0.2.50", Locale.ENGLISH);
-        assertThat(updated.message()).contains("doctor");
+                service.updatePrivilege(actor, " doctor", "_demographic", "rw", "1", "192.0.2.50");
+        assertThat(updated.rows()).containsExactly(new PrivilegeRow("doctor", "_demographic", "rw", Outcome.UPDATED));
         assertThat(updated.changed()).isTrue();
         verify(secObjPrivilegeDao).merge(paddedRow);
 
         // Fallback to trimmed key when exact padded key is not stored
         when(secObjPrivilegeDao.find(new SecObjPrivilegePrimaryKey("doctor ", "_demographic"))).thenReturn(null);
         ProviderPrivilegeService.PrivilegeWriteResult deleted =
-                service.deletePrivilege(actor, "doctor ", "_demographic", "192.0.2.50", Locale.ENGLISH);
-        assertThat(deleted.message()).contains("doctor");
+                service.deletePrivilege(actor, "doctor ", "_demographic", "192.0.2.50");
+        assertThat(deleted.rows()).containsExactly(new PrivilegeRow("doctor", "_demographic", "w", Outcome.DELETED));
         assertThat(deleted.changed()).isTrue();
         verify(secObjPrivilegeDao).remove(existing.getId());
-    }
-
-    @Test
-    @DisplayName("should handle localized submit labels, roleUserGroup1 fallback, custom object$Name1, and unrecognized actions in ProviderPrivilege2Action")
-    void shouldHandleLocalizedAndCustomParameters_inProviderPrivilege2Action() throws Exception {
-        when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
-        when(targetValidator.isFullAdmin(actor)).thenReturn(true);
-        when(targetValidator.isSuperAdmin(actor)).thenReturn(true);
-
-        // Localized French Add with roleUserGroup1 fallback, blank object$Name1, and non-blank custom object$Name1
-        request.addPreferredLocale(Locale.FRENCH);
-        request.setParameter("submit", "Ajouter");
-        request.setParameter("roleUserGroup", "");
-        request.setParameter("roleUserGroup1", "200");
-        request.setParameter("object$Name1", "_customObj");
-        request.setParameter("privilege$Name1$r", "1");
-        request.setParameter("priority$Name1", "0");
-        ProviderPrivilege2Action frenchAdd = new ProviderPrivilege2Action(securityInfoManager, service);
-        assertThat(frenchAdd.execute()).isEqualTo(ActionSupport.SUCCESS);
-        verify(secObjPrivilegeDao).persist(any(SecObjPrivilege.class));
-
-        // Blank custom object$Name1 skipped
-        request.removeAllParameters();
-        request.setParameter("submit", "Add");
-        request.setParameter("roleUserGroup", "doctor");
-        request.setParameter("object$Name1", "   ");
-        assertThat(new ProviderPrivilege2Action(securityInfoManager, service).execute()).isEqualTo(ActionSupport.SUCCESS);
-
-        // Localized French Delete
-        request.removeAllParameters();
-        request.addPreferredLocale(Locale.FRENCH);
-        request.setParameter("submit", "Supprimer");
-        request.setParameter("roleUserGroup", "doctor");
-        request.setParameter("objectName", "_demographic");
-        assertThat(new ProviderPrivilege2Action(securityInfoManager, service).execute()).isEqualTo(ActionSupport.SUCCESS);
-
-        // Empty buttonUpdate with null submit -> dispatchWrite returns ""
-        request.removeAllParameters();
-        request.setParameter("buttonUpdate", "");
-        assertThat(new ProviderPrivilege2Action(securityInfoManager, service).execute()).isEqualTo(ActionSupport.SUCCESS);
-
-        // Unrecognized submit label -> dispatchWrite returns ""
-        request.removeAllParameters();
-        request.setParameter("submit", "UnknownAction");
-        assertThat(new ProviderPrivilege2Action(securityInfoManager, service).execute()).isEqualTo(ActionSupport.SUCCESS);
-
-        // Null locale and null parameterNames from servlet request
-        HttpServletRequest nullMetaReq = mock(HttpServletRequest.class);
-        when(nullMetaReq.getMethod()).thenReturn("POST");
-        when(nullMetaReq.getLocale()).thenReturn(null);
-        when(nullMetaReq.getRemoteAddr()).thenReturn("192.0.2.50");
-        when(nullMetaReq.getParameter("submit")).thenReturn("Add");
-        when(nullMetaReq.getParameter("roleUserGroup")).thenReturn("doctor");
-        when(nullMetaReq.getParameterNames()).thenReturn(null);
-        servletCtx.when(ServletActionContext::getRequest).thenReturn(nullMetaReq);
-        assertThat(new ProviderPrivilege2Action(securityInfoManager, service).execute()).isEqualTo(ActionSupport.SUCCESS);
-
-        when(nullMetaReq.getParameter("buttonUpdate")).thenReturn("Update");
-        when(nullMetaReq.getParameter("objectName")).thenReturn("_demographic");
-        when(nullMetaReq.getParameter("priority")).thenReturn("0");
-        assertThat(new ProviderPrivilege2Action(securityInfoManager, service).execute()).isEqualTo(ActionSupport.SUCCESS);
     }
 }

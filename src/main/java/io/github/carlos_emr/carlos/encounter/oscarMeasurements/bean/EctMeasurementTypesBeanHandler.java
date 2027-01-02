@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean;
 
-import java.util.List;
 import java.util.ResourceBundle;
 import java.util.Vector;
 
@@ -38,65 +37,37 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
-import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.Validations;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeLoader;
 
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
 public class EctMeasurementTypesBeanHandler {
 
-    Vector measurementTypeVector = new Vector();
+    Vector<EctMeasurementTypesBean> measurementTypeVector = new Vector<>();
     Vector measuringInstrcVector = new Vector();
     Vector measuringInstrcHdVector = new Vector();
     Vector measuringInstrcVectorVector = new Vector();
     Vector typeVector = new Vector();
     Vector measurementsDataVector = new Vector();
 
-    public EctMeasurementTypesBeanHandler() {
-        init();
+    /** All types of the clinic, as {@link MeasurementTypeLoader#all} gives them. */
+    public EctMeasurementTypesBeanHandler(MeasurementTypeLoader loader) {
+        measurementTypeVector.addAll(loader.all());
     }
 
-    public EctMeasurementTypesBeanHandler(String groupName, String demo) {
-        init(groupName, demo);
+    public EctMeasurementTypesBeanHandler(MeasurementGroupDao mgDao, MeasurementTypeDao mtDao,
+                                            MeasurementDao msDao, ProviderDao prDao,
+                                            String groupName, String demo) {
+        init(mgDao, mtDao, msDao, prDao, groupName, demo);
     }
 
-    public boolean init() {
-        MeasurementTypeDao dao = SpringUtils.getBean(MeasurementTypeDao.class);
-        ValidationsDao valDao = SpringUtils.getBean(ValidationsDao.class);
-
-        boolean orderById = "true".equals(CarlosProperties.getInstance().getProperty("oscarMeasurements.orderGroupById", "false"));
-
-        List<MeasurementType> types = (orderById) ? dao.findAllOrderById() : dao.findAllOrderByName();
-
-        for (MeasurementType mt : types) {
-            String validation = mt.getValidation();
-            if (validation == null || validation.isEmpty()) {
-                continue;
-            }
-
-            Validations val = valDao.find(ConversionUtils.fromIntString(validation));
-            if (val != null) {
-                EctMeasurementTypesBean measurementTypes = new EctMeasurementTypesBean(
-                        mt.getId(), mt.getType(), mt.getTypeDisplayName(),
-                        mt.getTypeDescription(), mt.getMeasuringInstruction(),
-                        val.getName());
-                measurementTypeVector.add(measurementTypes);
-            }
-        }
-        return true;
-    }
-
-    public boolean init(String groupName, String demo) {
-        MeasurementGroupDao mgDao = SpringUtils.getBean(MeasurementGroupDao.class);
-        MeasurementTypeDao mtDao = SpringUtils.getBean(MeasurementTypeDao.class);
-        MeasurementDao msDao = SpringUtils.getBean(MeasurementDao.class);
-        ProviderDao prDao = SpringUtils.getBean(ProviderDao.class);
+    public boolean init(MeasurementGroupDao mgDao, MeasurementTypeDao mtDao,
+                        MeasurementDao msDao, ProviderDao prDao,
+                        String groupName, String demo) {
 
         for (MeasurementGroup mg : mgDao.findByName(groupName)) {
             String typeDisplayName = mg.getTypeDisplayName();
@@ -173,7 +144,7 @@ public class EctMeasurementTypesBeanHandler {
         return true;
     }
 
-    public Vector getMeasurementTypeVector() {
+    public Vector<EctMeasurementTypesBean> getMeasurementTypeVector() {
         return measurementTypeVector;
     }
 

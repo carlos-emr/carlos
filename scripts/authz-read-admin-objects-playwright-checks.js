@@ -23,8 +23,8 @@
  *     (holds _admin.fieldnote only) is refused;
  *   - encounter/oscarMeasurements/View* configuration pages sit behind the chart gate (_eChart r),
  *     so a nurse, who holds neither _admin nor _admin.measurements, opens them although their
- *     Setup* siblings answer 403;
- *   - billing/CA/ON/BillingONPayment (Payment Received report) checks _tasks r.
+ *     Setup* siblings answer 403.
+ * billing/CA/ON/BillingONPayment (Payment Received report) asks for the rights of its menu entry, so it is refused.
  *
  * Fixtures: three throwaway logins (own provider rows); nothing else. Reads only; removed and
  * verified by authzReadFixture.cleanup().
@@ -37,8 +37,6 @@ const { probe, classify, refusedByApp, refusedHead, urlFor, signIn, ledger } = r
 const FIELD_NOTE = ['eform/fieldNoteReport/fieldnotereport', 'eform/fieldNoteReport/fieldnotereportdetail?residentId=0&residentName=x&date_start=2026-01-01&date_end=2026-12-31',
   'eform/fieldNoteReport/fieldnoteselect'];
 const MEASUREMENT_DOORS = ['encounter/oscarMeasurements/ViewViewMeasurementMap', 'encounter/oscarMeasurements/ViewCustomization',
-  'encounter/oscarMeasurements/ViewDisplayMeasurementTypes', 'encounter/oscarMeasurements/ViewDisplayMeasurementStyleSheet',
-  'encounter/oscarMeasurements/ViewEditMeasurementGroup', 'encounter/oscarMeasurements/ViewSelectMeasurementGroup',
   'encounter/oscarMeasurements/ViewNewMeasurementMap', 'encounter/oscarMeasurements/ViewRemapMeasurementMap'];
 const MEASUREMENT_SETUP = ['encounter/oscarMeasurements/SetupDisplayMeasurementTypes',
   'encounter/oscarMeasurements/SetupDisplayMeasurementStyleSheet', 'encounter/oscarMeasurements/SetupGroupList'];
@@ -56,7 +54,7 @@ async function workflow(s) {
   // pinning steps let them through and the LAST step lists them (a deliberate refusal is a 403).
   const errorGates = [];
   // Login/route pairs the role matrix authorizes, so they are not pinned as refusals: the seeded doctor role holds
-  // _admin.flowsheet r, which ViewAdmin2Action and the Administration index gate both accept (Manage Flowsheets
+  // _admin.flowsheet r, which AdministrationController accepts for both of its pages (Manage Flowsheets
   // opens read-only for it, #4623).
   const authorized = new Set();
   const get = (who, route) => probe(who === 'full' ? s.context : sessions[who].context, urlFor(config, route));

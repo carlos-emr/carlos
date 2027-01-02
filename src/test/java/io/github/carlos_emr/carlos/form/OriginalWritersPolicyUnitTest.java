@@ -44,9 +44,7 @@ class OriginalWritersPolicyUnitTest {
     private static final Map<String, String> REVIEWED = Map.of(
             "commn/dao/forms/Rourke2017Dao.java", "locks and checks the chart in LegacyRourkeRevision before saving",
             "form/ClinicalFormService.java", "only persists through ClinicalFormDao, which checks the mapped table",
-            "form/pageUtil/ShownEncounterForms.java", "changes the list of forms",
-            "form/pageUtil/FrmSelect2Action.java", "changes the list of forms",
-            "form/pageUtil/FrmForm2Action.java", "writes measurements; its form goes through FrmRecordHelp",
+            "form/service/EncounterFormMenuPersister.java", "changes the list of forms",
             "commn/dao/forms/RehabStudyFormDao.java", "is called by RehabStudyFormService, which asks",
             "billings/ca/bc/pageUtil/WCBForm.java", "fills an empty page");
 
@@ -55,7 +53,7 @@ class OriginalWritersPolicyUnitTest {
         var writers = new TreeSet<String>();
         assertThat(Files.readString(SOURCES.resolve("form/Rourke2009ChoiceHistory.java"))).contains(".requireWritable(");
         assertThat(Files.readString(SOURCES.resolve("commn/dao/forms/Rourke2017Dao.java"))).contains("LegacyRourkeRevision.lock2017(");
-        for (String directory : new String[] {"form", "commn/dao/forms", "billings/ca/bc/pageUtil"}) {
+        for (String directory : new String[] {"form", "commn/dao/forms", "billings/ca/bc/pageUtil", "billings/ca/bc/wcb"}) {
             try (var files = Files.walk(SOURCES.resolve(directory))) {
                 for (Path file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
                     String name = SOURCES.relativize(file).toString().replace('\\', '/');

@@ -84,12 +84,11 @@ async function checkPatientSearchPrivacy(session, program) {
 
   for (const kind of ['appointment', 'report']) {
     await session.step(`${kind} picker paging and selection keep patient details in POST bodies`, async () => {
-      const route = kind === 'appointment' ? '/demographic/DemographicSearch'
+      const route = kind === 'appointment' ? '/demographic/DemographicSearchChoosePatient'
         : '/demographic/ViewDemographicSearch2ReportResults';
       // Protocol setup for the legacy callers; each subsequent transition uses the rendered UI.
       const url = new URL(h.appUrl(session.config.baseUrl, route));
-      url.search = new URLSearchParams({ keyword, search_mode: 'search_name',
-        displaymode: 'Search ', ptstatus: 'active',
+      url.search = new URLSearchParams({ keyword, search_mode: 'search_name', ptstatus: 'active',
         originalpage: new URL(h.appUrl(session.config.baseUrl,
           '/demographic/ViewDemographicAddARecordHtm')).pathname }).toString();
       await search.goto(url.href, { waitUntil: 'load' });
@@ -159,8 +158,8 @@ async function checkPatientSearchPrivacy(session, program) {
   await session.step('merged search sorts before paging and preserves its scope using POST', async () => {
     await merge.locator('input[name="search_mode"][value="search_name"]').check();
     await merge.locator('form[name="titlesearch"] input[name="keyword"]').fill(keyword);
-    const state = { keyword, dboperation: 'demographic_search_merged' };
-    await submitSearch(session, merge, 'form[name="titlesearch"] button[name="dboperation"]',
+    const state = { keyword, mergedOnly: 'true' };
+    await submitSearch(session, merge, 'form[name="titlesearch"] button[name="mergedOnly"]',
       '/admin/DemographicMergeRecord', state);
     await submitSearch(session, merge, 'button[form="search-sort"][value="first_name"]',
       '/admin/DemographicMergeRecord', { ...state, orderby: 'first_name', limit1: 0 });
@@ -183,7 +182,7 @@ async function checkPatientSearchPrivacy(session, program) {
     const dialogPage = typeof merge.page === 'function' ? merge.page() : merge;
     const dialogs = await h.withExpectedDialogs(dialogPage, async () => {
       await submitSearch(session, merge, 'input[onclick="UnMerge()"]',
-        '/admin/MergeRecords', { records: selected, mergeAction: 'unmerge' });
+        '/admin/UnmergePatientRecords', { records: selected });
       h.assert(new URL(merge.url()).pathname.endsWith('/admin/DemographicMergeRecord'),
         'Unmerge did not return through the search controller');
       h.assert(new URL(merge.url()).searchParams.get('outcome') === 'successUnMerge',
@@ -202,8 +201,8 @@ async function checkPatientSearchPrivacy(session, program) {
   if (process.env.EXPECT_PROGRAM_DOMAIN_RESTRICTION !== undefined) {
     await session.step('merged results obey the configured program domain after admission removal', async () => {
       sql.execute(`DELETE FROM admission WHERE program_id=${program} AND client_id IN (${owned().join(',')})`);
-      await submitSearch(session, merge, 'form[name="titlesearch"] button[name="dboperation"]',
-        '/admin/DemographicMergeRecord', { keyword, dboperation: 'demographic_search_merged' });
+      await submitSearch(session, merge, 'form[name="titlesearch"] button[name="mergedOnly"]',
+        '/admin/DemographicMergeRecord', { keyword, mergedOnly: 'true' });
       const expected = process.env.EXPECT_PROGRAM_DOMAIN_RESTRICTION === 'true' ? 0 : 10;
       h.assert(await merge.locator('input[name="records"]').count() === expected,
         'Merged search did not enforce the configured program domain');

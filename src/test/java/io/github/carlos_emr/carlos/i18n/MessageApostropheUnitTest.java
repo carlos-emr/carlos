@@ -35,7 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * How an apostrophe is written in a message depends on the code that shows the message, not on the message.
  *
  * <p>{@code fmt:message} without {@code fmt:param} shows the text as typed, so a doubled apostrophe stays doubled.
- * {@code fmt:message} with {@code fmt:param}, Struts {@code getText} (with or without arguments) and
+ * {@code fmt:message} with {@code fmt:param}, {@code PageMessages} and {@code getText} (with or without arguments) and
  * {@code MessageFormat} read a single apostrophe as the start of quoted text: it disappears and every value after it
  * is shown as {@code {0}}. The test therefore reads the callers and holds each message to the rule of its caller.</p>
  */
@@ -50,17 +50,28 @@ class MessageApostropheUnitTest {
     private static final Pattern FORMATTING_CALL = Pattern.compile(
             "(?:\\bgetText|\\bMessageFormat\\.format|new (?:java\\.text\\.)?MessageFormat|\\baddValidationError"
                     + "|new ValidationFailure)\\(");
-    private static final Pattern STRING_LITERAL = Pattern.compile("\"([\\w.\\-]+)\"");
+    /** A call of {@code PageMessages}. The key is its first argument, that of {@code addFieldError} its second. */
+    private static final Pattern PAGE_MESSAGES_CALL =
+            Pattern.compile("\\b(?:m|\\w*M)essages\\.(?:text|addError|addNote|(addFieldError))\\(");
+    static final Pattern STRING_LITERAL = Pattern.compile("\"([\\w.\\-]+)\"");
 
     /** Keys the scan cannot see because the caller holds them in a variable. */
     private static final Set<String> FORMATTED_THROUGH_A_VARIABLE = Set.of("errors.billing.ca.on.database",
-            "error.billingReport.invalidPatientName", "error.billingReport.notSelectivePatientName");
+            "error.billingReport.invalidPatientName", "error.billingReport.notSelectivePatientName",
+            "admin.providerrole.msgAdded", "admin.providerrole.msgNotAdded", "admin.providerrole.msgUpdated",
+            "admin.providerrole.msgNotUpdated", "admin.providerrole.msgDeleted", "admin.providerrole.msgNotDeleted",
+            "admin.providerPrivilege.msgAdded", "admin.providerPrivilege.msgUpdated", "admin.providerPrivilege.msgUpdateFailed",
+            "admin.providerPrivilege.msgDeleted", "admin.providerPrivilege.msgDeleteFailed",
+            "admin.manageFlowsheets.msgFileName", "admin.manageFlowsheets.msgInvalid", "admin.manageFlowsheets.msgUnverified",
+            "admin.manageFlowsheets.msgPending", "admin.manageFlowsheets.msgUploadFailed", "admin.manageFlowsheets.msgChangeFailed");
     private static final Set<String> SHOWN_AS_TYPED_THROUGH_A_VARIABLE = Set.of(
             "oscarMDS.patientSearch.errorInvalidDate", "oscarMDS.patientSearch.errorDatabase",
-            "oscarMDS.patientSearch.errorInvalidParams");
+            "oscarMDS.patientSearch.errorInvalidParams",
+            "provider.appointmentProviderAdminDay.confirmOnCall");
 
     private static final Set<String> SHOWN_AS_TYPED = new TreeSet<>(SHOWN_AS_TYPED_THROUGH_A_VARIABLE);
     private static final Set<String> FORMATTED = new TreeSet<>(FORMATTED_THROUGH_A_VARIABLE);
+    private static final Set<String> GIVEN_TO_PAGE_MESSAGES = new TreeSet<>();
 
     @BeforeAll
     static void readTheCallers() throws IOException {
@@ -74,7 +85,7 @@ class MessageApostropheUnitTest {
         }
     }
 
-    private static List<Path> files(String root, String... suffixes) throws IOException {
+    static List<Path> files(String root, String... suffixes) throws IOException {
         try (Stream<Path> files = Files.walk(Path.of(root))) {
             return files.filter(file -> Stream.of(suffixes).anyMatch(file.toString()::endsWith)).toList();
         }
@@ -93,15 +104,26 @@ class MessageApostropheUnitTest {
         }
     }
 
-    /** The key is a literal in the first argument; a condition there can name two keys. */
     private static void readFormattingCalls(String source) {
         Matcher call = FORMATTING_CALL.matcher(source);
         while (call.find()) {
-            Matcher literal = STRING_LITERAL.matcher(firstArgument(source, call.end()));
-            while (literal.find()) {
-                FORMATTED.add(literal.group(1));
-            }
+            readKeys(firstArgument(source, call.end()));
         }
+        Matcher message = PAGE_MESSAGES_CALL.matcher(source);
+        while (message.find()) {
+            String key = firstArgument(source, message.end());
+            if (message.group(1) != null) {
+                key = firstArgument(source, message.end() + key.length() + 1);
+            }
+            GIVEN_TO_PAGE_MESSAGES.addAll(readKeys(key));
+        }
+    }
+
+    /** The key is a literal in the argument; a condition there can name two keys. */
+    private static List<String> readKeys(String argument) {
+        List<String> keys = STRING_LITERAL.matcher(argument).results().map(literal -> literal.group(1)).toList();
+        FORMATTED.addAll(keys);
+        return keys;
     }
 
     private static String firstArgument(String source, int start) {
@@ -128,7 +150,7 @@ class MessageApostropheUnitTest {
         return "";
     }
 
-    private static Properties messages(String language) throws IOException {
+    static Properties messages(String language) throws IOException {
         Properties messages = new Properties();
         try (InputStream in = Files.newInputStream(
                 Path.of("src/main/resources/oscarResources_" + language + ".properties"))) {
@@ -155,10 +177,23 @@ class MessageApostropheUnitTest {
         assertThat(SHOWN_AS_TYPED).contains("smart.denied.msgPaused", "admin.jobs.saveUnconfirmed",
                 "provider.appointmentProviderAdminDay.confirmOnCall");
         assertThat(FORMATTED).contains("errors.range", "admin.providerrole.msgNotUpdated",
-                "admin.providerPrivilege.msgDeleteFailed", "eform.submitUnavailable", "appointment.type.oper.error",
+                "admin.providerPrivilege.msgDeleteFailed", "eform.submitUnavailable", "appointment.type.notfound.error",
                 "encounter.oscarConsultationRequest.config.AddInstitution.msgInstitutionAdded",
                 "oscarReport.CDMReport.msgNbOfPatientsIs");
         assertThat(FORMATTED).doesNotContain("smart.denied.msgPaused");
+    }
+
+    /** A missing text shows its key: a wrong blood pressure was answered with "error.bloodPressure". */
+    @Test
+    @DisplayName("every key a controller names has a text")
+    void shouldFindAText_forEveryKeyGivenToPageMessages() throws IOException {
+        Properties texts = messages("en");
+        try (InputStream in = Files.newInputStream(Path.of("src/main/resources/MessageResources_mcedt.properties"))) {
+            texts.load(in);
+        }
+
+        assertThat(GIVEN_TO_PAGE_MESSAGES).hasSizeGreaterThan(120);
+        assertThat(texts.stringPropertyNames()).containsAll(GIVEN_TO_PAGE_MESSAGES);
     }
 
     @ParameterizedTest
@@ -202,8 +237,8 @@ class MessageApostropheUnitTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "fr|errors.range|<li>Taille ne se retrouve pas dans l'\u00e9tendue 50 \u00e0 250</li>",
-            "fr|errors.codeNotFound|<li>Taille n'est pas code 50 valide</li>",
+            "fr|errors.range|Taille ne se retrouve pas dans l'\u00e9tendue 50 \u00e0 250",
+            "fr|errors.codeNotFound|Taille n'est pas code 50 valide",
             "fr|admin.providerrole.msgNotAdded|Le r\u00f4le Taille n'est PAS ajout\u00e9. (50)",
             "fr|encounter.oscarConsultationRequest.config.AddInstitution.msgInstitutionAdded"
                     + "|L'\u00e9tablissement Taille a \u00e9t\u00e9 enregistr\u00e9."
