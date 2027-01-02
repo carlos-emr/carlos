@@ -43,9 +43,15 @@ def reduce(trace, batches, output):
                 batch = json.loads(line)
                 group = batch.pop('rows')
                 for row in group:
+                    row['actor'] = row.pop('provider')
+                    lines = requests.pop(row['id'], [])
+                    if len(lines) != row['requests']:
+                        raise ValueError(f"Trace count mismatch for open {row['id']}")
                     panels = row.pop('panels')
+                    if len(panels) != 25 or row['errors']:
+                        raise ValueError(f"Incomplete open {row['id']}")
                     rows.append(dict(**batch, clients=len(group), **row,
-                                     **profile(requests.pop(row['id'])), **dict(sorted(panels.items()))))
+                                     **profile(lines), **dict(sorted(panels.items()))))
     with open(output, 'w', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=rows[0], lineterminator='\n')
         writer.writeheader()
