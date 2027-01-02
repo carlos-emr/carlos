@@ -70,7 +70,7 @@ path = "SECURITY.md"
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
 
-# The synthetic chart-warming experiment from #7916 includes its recorded results.
+# Synthetic chart experiments (#7916 and #7865), including their recorded results.
 [[annotations]]
 path = [
   "analysis/chart-warming/DESIGN.md",
@@ -81,6 +81,7 @@ path = [
   "analysis/chart-warming/results.csv",
   "analysis/chart-warming/run.sh",
   "analysis/chart-warming/summarize.py",
+  "analysis/echart-sidebar/*",
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
