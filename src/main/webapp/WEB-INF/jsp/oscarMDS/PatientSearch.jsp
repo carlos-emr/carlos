@@ -163,10 +163,10 @@
 
         try {
             ProviderNameResolver providerNames = ProviderNameResolver.forPage(request);
-            var choices = SpringUtils.getBean(DemographicDao.class)
+            java.util.List<DemographicDao.LabPatientChoice> choices = SpringUtils.getBean(DemographicDao.class)
                     .findLabPatientChoices(p_searchMode, p_keyword, safeOrderby.substring("order by ".length()), parsedLimit1, parsedLimit2);
             fetched = choices.size();
-            var readablePatients = io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver.fromSpring()
+            java.util.Set<Integer> readablePatients = io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver.fromSpring()
                     .filterAllowedDemographics(io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
                             choices.stream().map(choice -> Integer.valueOf(choice.id())).toList());
             for (DemographicDao.LabPatientChoice patient : choices) {

@@ -213,7 +213,7 @@
 
                     ProviderNameResolver providerNames = ProviderNameResolver.forPage(request);
                     fetched = demoList.size();
-                    var allowedPatients = io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver.fromSpring()
+                    java.util.Set<Integer> allowedPatients = io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver.fromSpring()
                             .filterAllowedDemographics(io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
                                     demoList.stream().map(Demographic::getDemographicNo).toList());
                     for (Demographic demo : demoList) {

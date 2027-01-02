@@ -115,7 +115,7 @@
         response.sendError(403);
         return;
     }
-    var recentPatients = new java.util.LinkedHashSet<Integer>();
+    java.util.Set<Integer> recentPatients = new java.util.LinkedHashSet<Integer>();
     for (Object recent : LastPatientsBean) {
         String id = String.valueOf(recent);
         if (io.github.carlos_emr.carlos.utility.PatientRecordAccess.canonicalizePositiveDemographicNo(id) != null) {
@@ -125,7 +125,7 @@
     if (io.github.carlos_emr.carlos.utility.PatientRecordAccess.canonicalizePositiveDemographicNo(ptid) != null) {
         recentPatients.add(Integer.valueOf(ptid));
     }
-    var permittedPatients = io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver.withSecurityManager(queueSecurity)
+    java.util.Set<Integer> permittedPatients = io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver.withSecurityManager(queueSecurity)
             .filterAllowedDemographics(queueLogin, recentPatients);
     if (maySearchPatients && io.github.carlos_emr.carlos.utility.PatientRecordAccess.canonicalizePositiveDemographicNo(ptid) != null
             && permittedPatients.contains(Integer.valueOf(ptid))) {
