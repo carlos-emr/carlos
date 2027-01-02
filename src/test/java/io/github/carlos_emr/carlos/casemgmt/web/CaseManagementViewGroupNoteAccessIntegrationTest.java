@@ -115,7 +115,8 @@ class CaseManagementViewGroupNoteAccessIntegrationTest extends CaseManagementNot
         Secrole reporter = new Secrole();
         reporter.setRoleName("doctor");
         when(reporters.getRole("1")).thenReturn(reporter);
-        loader = newController(GroupNoteLoader.class, groups, caseManagementNoteDAO, assignments, reporters);
+        loader = newController(GroupNoteLoader.class, groups, caseManagementNoteDAO, assignments, reporters,
+                mock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class));
         action = newController(ChartNotesPageController.class, manager, security, loader);
     }
 

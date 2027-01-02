@@ -94,19 +94,22 @@ public class FlowSheetCustomController {
     private final SecurityInfoManager securityInfoManager;
     private final PatientHeaderViewModelAssembler patientHeaders;
     private final CarlosEditFlowsheetViewModelAssembler editFlowsheetViewModels;
+    private final EctMeasurementTypeBeanHandler measurementTypeBeanHandler;
 
     public FlowSheetCustomController(FlowSheetCustomizationPersister changes,
                                      FlowSheetCustomizationDao flowSheetCustomizationDao,
                                      FlowSheetCustomizationService scopes,
                                      SecurityInfoManager securityInfoManager,
                                      PatientHeaderViewModelAssembler patientHeaders,
-                                     CarlosEditFlowsheetViewModelAssembler editFlowsheetViewModels) {
+                                     CarlosEditFlowsheetViewModelAssembler editFlowsheetViewModels,
+                                     EctMeasurementTypeBeanHandler measurementTypeBeanHandler) {
         this.changes = changes;
         this.flowSheetCustomizationDao = flowSheetCustomizationDao;
         this.scopes = scopes;
         this.securityInfoManager = securityInfoManager;
         this.patientHeaders = patientHeaders;
         this.editFlowsheetViewModels = editFlowsheetViewModels;
+        this.measurementTypeBeanHandler = measurementTypeBeanHandler;
     }
 
     /**
@@ -126,7 +129,7 @@ public class FlowSheetCustomController {
             return refused(request, user, model, form.flowsheet(), "Measurement is required to save a flowsheet customization.", form.patient());
         }
         // An item whose type the clinic does not have can be neither shown nor entered.
-        if (new EctMeasurementTypeBeanHandler().getMeasurementType(measurement) == null) {
+        if (measurementTypeBeanHandler.getMeasurementType(measurement) == null) {
             return refused(request, user, model, form.flowsheet(), messages.text("flowsheet.chooseMeasurement"), form.patient());
         }
         List<String> measurements = flowsheet(target).getMeasurementList();

@@ -60,7 +60,6 @@ import java.util.Set;
 import java.util.Vector;
 import java.util.function.Function;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -70,7 +69,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedConstruction;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -121,7 +119,6 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
     private FlowsheetDao settings;
     private Path builtIn;
     private MeasurementTypeImportService measurementTypeImportService;
-    private MockedConstruction<EctMeasurementTypeBeanHandler> measurementTypeLookups;
 
     @BeforeEach
     void setUpClinic() throws Exception {
@@ -148,14 +145,9 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
         configuration.setMeasurementTypeImportService(measurementTypeImportService);
         configuration.setFlowsheetConfigPersistenceService(
                 new FlowsheetConfigPersistenceService(settings, measurementTypeImportService));
+        configuration.setMeasurementTypeBeanHandler(mock(EctMeasurementTypeBeanHandler.class));
         registerMock(FlowsheetDao.class, settings);
         registerMock(FlowSheetUserCreatedDao.class, customRows);
-        measurementTypeLookups = mockConstruction(EctMeasurementTypeBeanHandler.class);
-    }
-
-    @AfterEach
-    void closeConstructionMocks() {
-        measurementTypeLookups.close();
     }
 
     @ParameterizedTest

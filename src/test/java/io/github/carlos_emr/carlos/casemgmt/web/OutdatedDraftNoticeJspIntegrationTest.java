@@ -207,7 +207,7 @@ class OutdatedDraftNoticeJspIntegrationTest {
             SelectedRoleAccess selectedRoles = mock(SelectedRoleAccess.class);
             when(selectedRoles.allows(any(), eq("doctor"), any(), eq("_casemgmt.notes"),
                     eq(SecurityInfoManager.UPDATE))).thenReturn(true);
-            request.setAttribute("page", CaseManagementEntryViewModel.assemble(request, login, selectedRoles));
+            request.setAttribute("page", CaseManagementEntryViewModel.assemble(request, login, selectedRoles, null));
         } else {
             ChartNotesPatient patient = new ChartNotesPatient(Integer.parseInt(PATIENT), null, null);
             request.setAttribute("page", ChartNotesViewModel.assemble(

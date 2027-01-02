@@ -86,6 +86,9 @@ class UpdateFlowsheetJspIntegrationTest {
     private final FlowSheetCustomizationService customizationService = mock(FlowSheetCustomizationService.class);
     private final DemographicDao patients = mock(DemographicDao.class);
     private final DemographicManager demographicManager = mock(DemographicManager.class);
+    private final MeasurementTypeDao measurementTypeDao = mock(MeasurementTypeDao.class);
+    private final ValidationsDao validationsDao = mock(ValidationsDao.class);
+    private final MeasurementTypeLoader measurementTypeLoader = mock(MeasurementTypeLoader.class);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private MeasurementTemplateFlowSheetConfig previousConfiguration;
     private JspRenderServer server;
@@ -111,9 +114,9 @@ class UpdateFlowsheetJspIntegrationTest {
                 .bean(FlowSheetUserCreatedDao.class, mock(FlowSheetUserCreatedDao.class))
                 .bean(FlowSheetDxDao.class, mock(FlowSheetDxDao.class))
                 .bean(FlowsheetDao.class, settings)
-                .bean(MeasurementTypeDao.class, mock(MeasurementTypeDao.class))
-                .bean(ValidationsDao.class, mock(ValidationsDao.class))
-                .bean(MeasurementTypeLoader.class, mock(MeasurementTypeLoader.class))
+                .bean(MeasurementTypeDao.class, measurementTypeDao)
+                .bean(ValidationsDao.class, validationsDao)
+                .bean(MeasurementTypeLoader.class, measurementTypeLoader)
                 .bean(DemographicDao.class, patients)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
                 .bean(DemographicManager.class, demographicManager)
@@ -339,6 +342,10 @@ class UpdateFlowsheetJspIntegrationTest {
         configuration.setMeasurementTypeImportService(importService);
         configuration.setFlowsheetConfigPersistenceService(
                 new io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.FlowsheetConfigPersistenceService(settings, importService));
+        configuration.setMeasurementTypeBeanHandler(
+                new io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler(
+                        measurementTypeDao, validationsDao));
+        configuration.setValidationsDao(validationsDao);
         configuration.setFlowSheets(List.of(flowsheet.toFile()));
         MeasurementTemplateFlowSheetConfig.INSTANCE.set(configuration);
         // Loaded here and not by the first page: compiled rules are kept for the whole JVM, and rules compiled
@@ -368,7 +375,7 @@ class UpdateFlowsheetJspIntegrationTest {
         var updateAssembler = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil
                 .CarlosUpdateFlowsheetViewModelAssembler(demographicManager);
         var editAssembler = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil
-                .CarlosEditFlowsheetViewModelAssembler(customizationService, patients);
+                .CarlosEditFlowsheetViewModelAssembler(customizationService, patients, measurementTypeLoader);
         return request.parameter("flowsheet", flowsheet).parameter("measurement", item).render(page -> {
             page.getSession().setAttribute("user", PROVIDER);
             page.getSession().setAttribute("userrole", "doctor");
@@ -424,7 +431,9 @@ class UpdateFlowsheetJspIntegrationTest {
         var persister = new io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationPersister(stored, service);
         var patientHeaders = mock(io.github.carlos_emr.carlos.demographic.PatientHeaderViewModelAssembler.class);
         try (PageServletFixture pages = PageServletFixture.with(security, FlowSheetCustomController.class,
-                () -> new FlowSheetCustomController(persister, stored, service, security, patientHeaders, editAssembler))) {
+                () -> new FlowSheetCustomController(persister, stored, service, security, patientHeaders, editAssembler,
+                        new io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler(
+                                measurementTypeDao, validationsDao)))) {
             MockHttpServletRequest request = pages.signedIn("POST", CHANGE);
             for (var entry : page.expectForm("form[action$=" + CHANGE + "]").formData()) {
                 request.addParameter(entry.key(), entry.value());

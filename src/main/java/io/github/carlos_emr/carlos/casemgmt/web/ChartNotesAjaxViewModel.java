@@ -177,6 +177,7 @@ public record ChartNotesAjaxViewModel(
      * @param programDao         ProgramDao program lookup
      * @param linkLoader         ChartNoteLinkLoader target lookup for document/email entries
      * @param displayPreferences EchartDisplayPreferenceResolver markdown preference check
+     * @param groupNoteCopies    GroupNoteCopies group note copy lookup service
      * @return ChartNotesAjaxViewModel immutable batch model
      */
     @SuppressWarnings("java:S107")
@@ -191,7 +192,8 @@ public record ChartNotesAjaxViewModel(
             SystemPreferencesDao clinicPrefsDao,
             ProgramDao programDao,
             ChartNoteLinkLoader linkLoader,
-            EchartDisplayPreferenceResolver displayPreferences) {
+            EchartDisplayPreferenceResolver displayPreferences,
+            GroupNoteCopies groupNoteCopies) {
         if (notesToDisplay == null) {
             MiscUtils.getLogger().error(
                     "notesToDisplay request attribute missing — upstream action misconfigured");
@@ -235,7 +237,7 @@ public record ChartNotesAjaxViewModel(
             request.setAttribute("caseManagementEntryForm", cform);
         }
         NoteIssueListViewModel sharedIssueList = NoteIssueListViewModel.assemble(
-                request, loggedInInfo, cform, clinicPrefsDao, programDao);
+                request, loggedInInfo, cform, clinicPrefsDao, programDao, groupNoteCopies);
 
         int offset = parseOffset(request.getParameter("offset"));
         int maxId = 0;

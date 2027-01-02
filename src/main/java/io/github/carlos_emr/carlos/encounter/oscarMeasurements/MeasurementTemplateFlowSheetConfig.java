@@ -52,6 +52,7 @@ import org.kie.api.KieBase;
 import org.xml.sax.SAXParseException;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
+import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
 import io.github.carlos_emr.carlos.commn.model.Flowsheet;
@@ -226,6 +227,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     private FlowSheetUserCreatedDao flowSheetUserCreatedDao;
     private MeasurementTypeImportService measurementTypeImportService;
     private FlowsheetConfigPersistenceService flowsheetConfigPersistenceService;
+    private EctMeasurementTypeBeanHandler measurementTypeBeanHandler;
+    private ValidationsDao validationsDao;
 
     /** Spring registers the configuration before loading the first snapshot. */
     static final AtomicReference<MeasurementTemplateFlowSheetConfig> INSTANCE = new AtomicReference<>();
@@ -265,6 +268,24 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     public void setFlowsheetConfigPersistenceService(
             FlowsheetConfigPersistenceService flowsheetConfigPersistenceService) {
         this.flowsheetConfigPersistenceService = flowsheetConfigPersistenceService;
+    }
+
+    /**
+     * Injects the handler used to look up measurement type definitions when exporting flowsheets.
+     *
+     * @param measurementTypeBeanHandler EctMeasurementTypeBeanHandler the measurement type handler bean
+     */
+    public void setMeasurementTypeBeanHandler(EctMeasurementTypeBeanHandler measurementTypeBeanHandler) {
+        this.measurementTypeBeanHandler = measurementTypeBeanHandler;
+    }
+
+    /**
+     * Injects the DAO used to look up validation rules when exporting measurement types.
+     *
+     * @param validationsDao ValidationsDao the validations DAO bean
+     */
+    public void setValidationsDao(ValidationsDao validationsDao) {
+        this.validationsDao = validationsDao;
     }
 
     /**
@@ -2028,7 +2049,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
     private XmlElement exportFlowsheet(MeasurementFlowSheet mFlowsheet, boolean includeMeasurementDefinitions) {
         EctMeasurementTypeBeanHandler mType = includeMeasurementDefinitions
-                ? new EctMeasurementTypeBeanHandler()
+                ? measurementTypeBeanHandler
                 : null;
         XmlElement va = new XmlElement("flowsheet");
 
@@ -2076,7 +2097,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                     EctMeasurementTypesBean measurementTypesBean = mType.getMeasurementType(mstring);
                     // Include the measurement type definition for self-contained export
                     if (measurementTypesBean != null) {
-                        ExportMeasurementType emt = new ExportMeasurementType();
+                        ExportMeasurementType emt = new ExportMeasurementType(validationsDao);
                         XmlElement export = emt.exportElement(measurementTypesBean);
                         va.addContent(export);
                     } else {

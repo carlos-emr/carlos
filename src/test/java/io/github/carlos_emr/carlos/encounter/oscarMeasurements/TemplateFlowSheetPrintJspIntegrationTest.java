@@ -90,6 +90,8 @@ class TemplateFlowSheetPrintJspIntegrationTest {
     private final PartialDateDao partialDates = mock(PartialDateDao.class);
     private final FlowSheetCustomizationDao sheetCustomizations = mock(FlowSheetCustomizationDao.class);
     private final FlowSheetDrugDao sheetDrugs = mock(FlowSheetDrugDao.class);
+    private final MeasurementTypeDao types = mock(MeasurementTypeDao.class);
+    private final ValidationsDao validations = mock(ValidationsDao.class);
     private DemographicManager patients;
     private MeasurementTemplateFlowSheetConfig previousConfiguration;
     private Object previousCatalogue;
@@ -108,7 +110,6 @@ class TemplateFlowSheetPrintJspIntegrationTest {
 
     @BeforeEach
     void startClinic() throws Exception {
-        MeasurementTypeDao types = mock(MeasurementTypeDao.class);
         when(types.findAll()).thenReturn(List.of(type(1, "A1C")));
         MeasurementDao measurements = mock(MeasurementDao.class);
         when(measurements.findByType(PATIENT, "A1C")).thenReturn(List.of(
@@ -150,7 +151,7 @@ class TemplateFlowSheetPrintJspIntegrationTest {
                 .bean(MeasurementTypeDao.class, types)
                 .bean(MeasurementDao.class, measurements)
                 .bean(MeasurementsExtDao.class, mock(MeasurementsExtDao.class))
-                .bean(ValidationsDao.class, mock(ValidationsDao.class))
+                .bean(ValidationsDao.class, validations)
                 .bean(ProviderDao.class, mock(ProviderDao.class))
                 .bean(PreventionDao.class, preventions)
                 .bean(PreventionExtDao.class, mock(PreventionExtDao.class))
@@ -390,7 +391,9 @@ class TemplateFlowSheetPrintJspIntegrationTest {
         LoggedInInfo user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn(PROVIDER);
         var assembler = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil
-                .CarlosTemplateFlowsheetPrintViewModelAssembler(sheetDrugs, patients);
+                .CarlosTemplateFlowsheetPrintViewModelAssembler(sheetDrugs, patients,
+                        new io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler(
+                                types, validations));
         return request.render(page -> {
             page.getSession().setAttribute("user", PROVIDER);
             page.getSession().setAttribute("userrole", "doctor");

@@ -144,6 +144,7 @@ public class CaseManagementEntrySupport {
     private final ChartNoteAccessValidator noteAccess;
     private final SelectedRoleAccess selectedRoles;
     private final ProgramDao programDao;
+    private final GroupNoteCopies groupNoteCopies;
 
     /**
      * Creates the shared note entry support service.
@@ -165,6 +166,7 @@ public class CaseManagementEntrySupport {
      * @param noteAccess ChartNoteAccessValidator per-note read authorization
      * @param selectedRoles SelectedRoleAccess session-selected role checks
      * @param programDao ProgramDao program lookup for encounter-time settings
+     * @param groupNoteCopies GroupNoteCopies group note copy lookup service
      */
     @SuppressWarnings("java:S107")
     public CaseManagementEntrySupport(CaseManagementManager caseManagementMgr,
@@ -183,7 +185,8 @@ public class CaseManagementEntrySupport {
                                       GroupNoteReplacementService groupNoteReplacementService,
                                       ChartNoteAccessValidator noteAccess,
                                       SelectedRoleAccess selectedRoles,
-                                      ProgramDao programDao) {
+                                      ProgramDao programDao,
+                                      GroupNoteCopies groupNoteCopies) {
         this.caseManagementMgr = caseManagementMgr;
         this.caseManagementIssueDao = caseManagementIssueDao;
         this.caseManagementNoteDao = caseManagementNoteDao;
@@ -201,6 +204,7 @@ public class CaseManagementEntrySupport {
         this.noteAccess = noteAccess;
         this.selectedRoles = selectedRoles;
         this.programDao = programDao;
+        this.groupNoteCopies = groupNoteCopies;
     }
 
     CaseManagementManager caseManagementMgr() {
@@ -576,14 +580,15 @@ public class CaseManagementEntrySupport {
     /** Publishes the classic note editor model and returns its view name. */
     String publishEditor(HttpServletRequest request) {
         request.setAttribute("page", CaseManagementEntryViewModel.assemble(
-                request, LoggedInInfo.getLoggedInInfoFromSession(request), selectedRoles));
+                request, LoggedInInfo.getLoggedInInfoFromSession(request), selectedRoles, groupNoteCopies));
         return "casemgmt/CaseManagementEntry";
     }
 
     /** Publishes the note issue list fragment model and returns its view name. */
     String publishIssueList(HttpServletRequest request, CaseManagementEntryFormBean form) {
         request.setAttribute(NoteIssueListViewModel.ATTRIBUTE, NoteIssueListViewModel.assemble(
-                request, LoggedInInfo.getLoggedInInfoFromSession(request), form, systemPreferencesDao, programDao));
+                request, LoggedInInfo.getLoggedInInfoFromSession(request), form, systemPreferencesDao, programDao,
+                groupNoteCopies));
         return "casemgmt/noteIssueList";
     }
 

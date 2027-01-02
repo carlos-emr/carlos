@@ -194,7 +194,7 @@ class FlowsheetPagesJspIntegrationTest {
                 .jsp(FLOWSHEET, HEALTH_TRACKER, ADD_MEASUREMENT, MANAGE_FLOWSHEETS, OLDER_CHART_LINKS)
                 .controller(ManageFlowsheetsController.class,
                         () -> new ManageFlowsheetsController(new ManagedFlowsheetLoader(), rights()))
-                // It keeps the date DAO of its first use in a static field.
+                // dxResearchBeanHandler fetches DxresearchDAO and PartialDateDao per init call.
                 .isolateClass(dxResearchBean.class).isolateClass(dxResearchBeanHandler.class)
                 .bean(PartialDateDao.class, mock(PartialDateDao.class))
                 .bean(SecurityInfoManager.class, rights())
@@ -245,7 +245,8 @@ class FlowsheetPagesJspIntegrationTest {
         when(user.getLoggedInProviderNo()).thenReturn(PROVIDER);
 
         var assembler = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosHealthTrackerViewModelAssembler(
-                rights(), types, validations, mock(DemographicManager.class));
+                rights(), types, validations, mock(DemographicManager.class),
+                new io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler(types, validations));
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> assembler.assemble(request, user, null, null, java.util.Map.of()))
                 .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
@@ -615,7 +616,10 @@ class FlowsheetPagesJspIntegrationTest {
                 io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class),
                 io.github.carlos_emr.carlos.utility.SpringUtils.getBean(MeasurementTypeDao.class),
                 io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ValidationsDao.class),
-                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(DemographicManager.class))
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(DemographicManager.class),
+                new io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler(
+                        io.github.carlos_emr.carlos.utility.SpringUtils.getBean(MeasurementTypeDao.class),
+                        io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ValidationsDao.class)))
                 .assemble(request, user, mFlowsheet, templateConfig, systemFlowsheets);
     }
 
@@ -635,7 +639,10 @@ class FlowsheetPagesJspIntegrationTest {
                 io.github.carlos_emr.carlos.utility.SpringUtils.getBean(FlowSheetDxDao.class),
                 mock(io.github.carlos_emr.carlos.commn.dao.DrugReasonDao.class),
                 io.github.carlos_emr.carlos.utility.SpringUtils.getBean(DrugDao.class),
-                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(DemographicManager.class))
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(DemographicManager.class),
+                new io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler(
+                        io.github.carlos_emr.carlos.utility.SpringUtils.getBean(MeasurementTypeDao.class),
+                        io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ValidationsDao.class)))
                 .assemble(request, user, mFlowsheet);
     }
 
@@ -649,7 +656,10 @@ class FlowsheetPagesJspIntegrationTest {
                     .getFlowSheet(templateName, user.getLoggedInProviderNo(), Integer.parseInt(PATIENT));
         }
         return new io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil
-                .CarlosAddMeasurementDataViewModelAssembler(patients)
+                .CarlosAddMeasurementDataViewModelAssembler(patients,
+                        new io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler(
+                                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(MeasurementTypeDao.class),
+                                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ValidationsDao.class)))
                 .assemble(request, user, request.getLocale(), mFlowsheet);
     }
 

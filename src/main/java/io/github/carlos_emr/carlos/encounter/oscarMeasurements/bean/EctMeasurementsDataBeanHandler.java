@@ -287,13 +287,12 @@ public class EctMeasurementsDataBeanHandler {
     public record EntryForm(List<EntryRow> rows, List<String> unavailable) { }
 
     /** Resolve each row independently so one failed lookup cannot disable Add All. */
-    public static EntryForm getEntryForm(String[] codes) {
+    public static EntryForm getEntryForm(String[] codes, EctMeasurementTypeBeanHandler types) {
         if (codes == null || codes.length == 0) {
             return new EntryForm(List.of(), List.of());
         }
         List<EntryRow> rows = new ArrayList<>();
         List<String> unavailable = new ArrayList<>();
-        EctMeasurementTypeBeanHandler types = new EctMeasurementTypeBeanHandler();
         ValidationsDao validations = SpringUtils.getBean(ValidationsDao.class);
         for (int i = 0; i < codes.length; i++) {
             var entry = types.getEntryType(codes[i]);

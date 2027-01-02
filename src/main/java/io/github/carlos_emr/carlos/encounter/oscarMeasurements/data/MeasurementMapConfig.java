@@ -40,23 +40,31 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.data;
 
 import java.util.*;
 
+import org.springframework.stereotype.Component;
+
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.RecycleBin;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * @author wrighd
  */
+@Component
 public class MeasurementMapConfig {
 
-    private final MeasurementMapDao measurementMapDao = SpringUtils.getBean(MeasurementMapDao.class);
-    private final MeasurementsExtDao measurementsExtDao = SpringUtils.getBean(MeasurementsExtDao.class);
+    private final MeasurementMapDao measurementMapDao;
+    private final MeasurementsExtDao measurementsExtDao;
+    private final RecycleBinDao recycleBinDao;
 
-    public MeasurementMapConfig() {
+    public MeasurementMapConfig(MeasurementMapDao measurementMapDao,
+                                MeasurementsExtDao measurementsExtDao,
+                                RecycleBinDao recycleBinDao) {
+        this.measurementMapDao = measurementMapDao;
+        this.measurementsExtDao = measurementsExtDao;
+        this.recycleBinDao = recycleBinDao;
     }
 
     public List<String> getLabTypes() {
@@ -202,7 +210,6 @@ public class MeasurementMapConfig {
             rb.setKeyword(String.valueOf(id));
             rb.setTableContent("<id>" + id + "</id><ident_code>" + ident_code + "</ident_code><loinc_code>" + loinc_code + "</loinc_code><name>" + name + "</name><lab_type>" + lab_type + "</lab_type>");
 
-            RecycleBinDao recycleBinDao = SpringUtils.getBean(RecycleBinDao.class);
             recycleBinDao.persist(rb);
         }
     }

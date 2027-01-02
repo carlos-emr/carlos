@@ -51,13 +51,9 @@ public class HealthTrackerSubmissionParser {
      * @param measurementTypes lookup for {@code measurementType} rows; injected so
      *        tests can supply a stub instead of hitting the database
      */
+    @Autowired
     public HealthTrackerSubmissionParser(EctMeasurementTypeBeanHandler measurementTypes) {
         this.measurementTypes = measurementTypes;
-    }
-
-    @Autowired
-    public HealthTrackerSubmissionParser() {
-        this(new EctMeasurementTypeBeanHandler());
     }
 
     /**

@@ -6,8 +6,10 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
 import io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString;
 import io.github.carlos_emr.carlos.documentManager.DocumentListAccess;
@@ -23,6 +25,8 @@ import java.util.Collections;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import org.springframework.stereotype.Service;
 
 /**
@@ -42,6 +46,7 @@ public class NoteBrowserViewModelAssembler {
     private final SecurityInfoManager securityInfoManager;
     private final QueueDao queueDao;
     private final CaseManagementManager caseManagementManager;
+    private final CaseManagementIssueNotesDao issueNotes;
 
     /**
      * Creates the assembler with its required security and data services.
@@ -49,13 +54,16 @@ public class NoteBrowserViewModelAssembler {
      * @param securityInfoManager   SecurityInfoManager used for patient and document read filtering
      * @param queueDao              QueueDao supplying inbox queues for document refiling
      * @param caseManagementManager CaseManagementManager supplying encounter notes for the patient
+     * @param issueNotes            CaseManagementIssueNotesDao batch-loading note issue associations
      */
     public NoteBrowserViewModelAssembler(SecurityInfoManager securityInfoManager,
             QueueDao queueDao,
-            CaseManagementManager caseManagementManager) {
+            CaseManagementManager caseManagementManager,
+            CaseManagementIssueNotesDao issueNotes) {
         this.securityInfoManager = securityInfoManager;
         this.queueDao = queueDao;
         this.caseManagementManager = caseManagementManager;
+        this.issueNotes = issueNotes;
     }
 
     /**
@@ -188,9 +196,18 @@ public class NoteBrowserViewModelAssembler {
             String demographicId,
             Locale locale) {
         List<CaseManagementNote> notes = caseManagementManager.getNotes(demographicId);
+        List<Integer> noteIds = notes.stream()
+                .map(CaseManagementNote::getId)
+                .filter(Objects::nonNull)
+                .map(Long::intValue)
+                .toList();
+        Map<Integer, List<CaseManagementIssue>> issuesByNoteId = noteIds.isEmpty()
+                ? Map.of() : issueNotes.getNoteIssuesByNoteIds(noteIds);
         List<NoteDisplay> notesToDisplay = new ArrayList<>(notes.size());
         for (CaseManagementNote noteTemp : notes) {
-            notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, noteTemp));
+            List<CaseManagementIssue> issues = noteTemp.getId() == null
+                    ? List.of() : issuesByNoteId.getOrDefault(noteTemp.getId().intValue(), List.of());
+            notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, noteTemp, issues));
         }
         notesToDisplay.sort(NoteDisplay.noteObservationDateComparator);
 

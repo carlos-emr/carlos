@@ -118,8 +118,8 @@ class MeasurementTypesSnapshotUnitTest {
             var sheet = new MeasurementFlowSheet();
             sheet.addListItem(new FlowSheetItem(Map.of("measurement_type", "WT")));
             sheet.addListItem(new FlowSheetItem(Map.of("prevention_type", "Flu")));
-            assertThat(sheet.getDisplayedMeasurementList(new MeasurementInfo())).containsExactly("WT", "Flu");
-            var handler = new EctMeasurementTypeBeanHandler();
+            var handler = new EctMeasurementTypeBeanHandler(types, validations);
+            assertThat(sheet.getDisplayedMeasurementList(new MeasurementInfo(), handler)).containsExactly("WT", "Flu");
             assertThat(handler.getMeasurementType("WT").getValidationName()).isEqualTo("numeric");
             assertThat(handler.getMeasurementType("UNKNOWN")).isNull();
             verify(validations).findAll();
@@ -142,7 +142,7 @@ class MeasurementTypesSnapshotUnitTest {
         try (var spring = beans(types)) {
             spring.when(() -> SpringUtils.getBean(ValidationsDao.class)).thenReturn(rules);
             registry.reInit();
-            var handler = new EctMeasurementTypeBeanHandler();
+            var handler = new EctMeasurementTypeBeanHandler(types, rules);
             assertThat(handler.getEntryType("OLD").type()).isNull();
             assertThat(handler.getMeasurementType("OLD")).isNull();
             assertThat(registry.getById("101")).isNotNull();
@@ -168,7 +168,7 @@ class MeasurementTypesSnapshotUnitTest {
         when(types.findByType("OLD")).thenReturn(List.of(replacement));
         try (var _ = beans(types)) {
             registry.reInit();
-            var handler = new EctMeasurementTypeBeanHandler();
+            var handler = new EctMeasurementTypeBeanHandler(types, mock(ValidationsDao.class));
             assertThat(handler.getMeasurementType("OLD").getId()).isEqualTo(202);
             assertThat(registry.isStale()).isTrue();
             verify(types).findAll();
@@ -196,7 +196,7 @@ class MeasurementTypesSnapshotUnitTest {
         try (var spring = mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(MeasurementTypeDao.class)).thenReturn(types);
             spring.when(() -> SpringUtils.getBean(ValidationsDao.class)).thenReturn(validations);
-            var handler = new EctMeasurementTypeBeanHandler();
+            var handler = new EctMeasurementTypeBeanHandler(types, validations);
             registry.reInit();
             assertThat(handler.getMeasurementType("NEW")).isNotNull();
             assertThat(registry.getById("202")).isNull();
@@ -226,11 +226,11 @@ class MeasurementTypesSnapshotUnitTest {
             var sheet = new MeasurementFlowSheet();
             sheet.addListItem(new FlowSheetItem(Map.of("measurement_type", "WT")));
             sheet.addListItem(new FlowSheetItem(Map.of("prevention_type", "Flu")));
-            assertThat(sheet.getDisplayedItems(new MeasurementInfo())).containsExactly(
+            var handler = new EctMeasurementTypeBeanHandler(types, rules);
+            assertThat(sheet.getDisplayedItems(new MeasurementInfo(), handler)).containsExactly(
                     new MeasurementFlowSheet.DisplayedItem("WT", "Weight"),
                     new MeasurementFlowSheet.DisplayedItem("Flu", "Flu"));
             verify(rules, never()).find(Integer.valueOf(1));
-            var handler = new EctMeasurementTypeBeanHandler();
             assertThat(handler.getEntryType("WT")).isEqualTo(new EctMeasurementTypeBeanHandler.EntryType(null, true));
             assertThat(handler.getEntryType("UNKNOWN")).isEqualTo(new EctMeasurementTypeBeanHandler.EntryType(null, false));
             assertThatThrownBy(() -> handler.getMeasurementType("WT")).isSameAs(timeout);
@@ -256,7 +256,7 @@ class MeasurementTypesSnapshotUnitTest {
         when(rules.findAll()).thenThrow(new IllegalStateException("FAKE bulk query failed")).thenReturn(List.of());
         try (var spring = beans(types)) {
             spring.when(() -> SpringUtils.getBean(ValidationsDao.class)).thenReturn(rules);
-            var handler = new EctMeasurementTypeBeanHandler();
+            var handler = new EctMeasurementTypeBeanHandler(types, rules);
             assertThat(handler.getMeasurementType("FEET").getMeasuringInstrc()).isEqualTo("infection");
 
             MeasurementTypes.getInstance().reInit();
@@ -288,7 +288,7 @@ class MeasurementTypesSnapshotUnitTest {
                 try (var spring = beans(types)) {
                     spring.when(() -> SpringUtils.getBean(ValidationsDao.class)).thenReturn(rules);
                     second.set(Thread.currentThread());
-                    return new EctMeasurementTypeBeanHandler().getMeasurementDisplayName("WT");
+                    return new EctMeasurementTypeBeanHandler(types, rules).getMeasurementDisplayName("WT");
                 }
             };
             var first = pool.submit(lookup);

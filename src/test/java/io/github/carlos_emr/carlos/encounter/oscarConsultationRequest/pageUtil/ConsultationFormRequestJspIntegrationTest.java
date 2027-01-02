@@ -109,6 +109,7 @@ class ConsultationFormRequestJspIntegrationTest {
     static Path directory;
     private static JspRenderServer server;
     private static ConsultationFormValuesLoader formValues;
+    private static ConsultationRequestDetailsFactory detailsFactory;
     private static CarlosConsultationFormRequestViewModelAssembler assembler;
     /** What the snapshot loader finds; null for a new request. */
     private static ConsultationRequest stored;
@@ -127,9 +128,27 @@ class ConsultationFormRequestJspIntegrationTest {
         when(snapshots.load(any(), anyString(), nullable(String.class), nullable(EctConsultationFormRequest2Form.class), any()))
                 .thenAnswer(call -> snapshot(call.getArgument(0)));
         ConsultationRequestDao consultationRequestDao = mock(ConsultationRequestDao.class);
+        ConsultationRequestExtDao consultationRequestExtDao = mock(ConsultationRequestExtDao.class);
         ConsultationServiceDao consultationServiceDao = mock(ConsultationServiceDao.class);
+        ContactDao contactDao = mock(ContactDao.class);
         ContactSpecialtyDao contactSpecialtyDao = mock(ContactSpecialtyDao.class);
+        FaxClientLogDao faxClientLogDao = mock(FaxClientLogDao.class);
+        ProfessionalSpecialistDao professionalSpecialistDao = mock(ProfessionalSpecialistDao.class);
         ConsultationSignatureService consultationSignatureService = mock(ConsultationSignatureService.class);
+        detailsFactory = new ConsultationRequestDetailsFactory(
+                consultationRequestDao,
+                consultationRequestExtDao,
+                consultationServiceDao,
+                PATIENTS,
+                contactDao,
+                faxClientLogDao,
+                PROVIDERS,
+                mock(io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao.class),
+                LISTS,
+                security,
+                professionalSpecialistDao,
+                CLINICS,
+                contactSpecialtyDao);
         assembler = new CarlosConsultationFormRequestViewModelAssembler(
                 snapshots,
                 consultationRequestDao,
@@ -162,15 +181,15 @@ class ConsultationFormRequestJspIntegrationTest {
                 .bean(ProgramDao.class, PROGRAMS)
                 .bean(LookupListManager.class, LISTS)
                 .bean(ConsultationRequestDao.class, consultationRequestDao)
-                .bean(ConsultationRequestExtDao.class, mock(ConsultationRequestExtDao.class))
+                .bean(ConsultationRequestExtDao.class, consultationRequestExtDao)
                 .bean(ConsultationServiceDao.class, consultationServiceDao)
                 .bean(ConsultationSignatureService.class, consultationSignatureService)
-                .bean(ContactDao.class, mock(ContactDao.class))
+                .bean(ContactDao.class, contactDao)
                 .bean(ContactSpecialtyDao.class, contactSpecialtyDao)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
-                .bean(FaxClientLogDao.class, mock(FaxClientLogDao.class))
+                .bean(FaxClientLogDao.class, faxClientLogDao)
                 .bean(FaxConfigDao.class, FAX_ACCOUNTS)
-                .bean(ProfessionalSpecialistDao.class, mock(ProfessionalSpecialistDao.class))
+                .bean(ProfessionalSpecialistDao.class, professionalSpecialistDao)
                 .bean(ServiceSpecialistsDao.class, mock(ServiceSpecialistsDao.class))
                 .start();
     }
@@ -183,7 +202,7 @@ class ConsultationFormRequestJspIntegrationTest {
     }
 
     private static ConsultationEditSnapshotLoader.Snapshot snapshot(LoggedInInfo info) {
-        var details = new EctConsultationFormRequestUtil();
+        var details = detailsFactory.create();
         details.loadStoredRequest(info, Integer.toString(REQUEST), stored, List.of());
         details.editVersion = "FAKE-version";
         var form = new EctConsultationFormRequest2Form();

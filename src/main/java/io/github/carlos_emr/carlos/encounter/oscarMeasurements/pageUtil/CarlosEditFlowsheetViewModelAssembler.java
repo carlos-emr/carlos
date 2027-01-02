@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosEd
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosEditFlowsheetViewModel.MeasurementRow;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosEditFlowsheetViewModel.MeasurementTypeOption;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosEditFlowsheetViewModel.Settings;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeLoader;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
@@ -68,18 +69,22 @@ public class CarlosEditFlowsheetViewModelAssembler {
 
     private final FlowSheetCustomizationService customizationService;
     private final DemographicDao demographicDao;
+    private final MeasurementTypeLoader measurementTypeLoader;
 
     /**
      * Creates the flowsheet editor view model assembler.
      *
-     * @param customizationService FlowSheetCustomizationService for scope hierarchy checks
-     * @param demographicDao       DemographicDao for loading patient banner details
+     * @param customizationService  FlowSheetCustomizationService for scope hierarchy checks
+     * @param demographicDao        DemographicDao for loading patient banner details
+     * @param measurementTypeLoader MeasurementTypeLoader for loading clinic measurement types
      */
     public CarlosEditFlowsheetViewModelAssembler(
             FlowSheetCustomizationService customizationService,
-            DemographicDao demographicDao) {
+            DemographicDao demographicDao,
+            MeasurementTypeLoader measurementTypeLoader) {
         this.customizationService = customizationService;
         this.demographicDao = demographicDao;
+        this.measurementTypeLoader = measurementTypeLoader;
     }
 
     /**
@@ -306,8 +311,8 @@ public class CarlosEditFlowsheetViewModelAssembler {
         return rows;
     }
 
-    private static List<MeasurementTypeOption> buildMeasurementTypes() {
-        EctMeasurementTypesBeanHandler handler = new EctMeasurementTypesBeanHandler();
+    private List<MeasurementTypeOption> buildMeasurementTypes() {
+        EctMeasurementTypesBeanHandler handler = new EctMeasurementTypesBeanHandler(measurementTypeLoader);
         Vector<EctMeasurementTypesBean> vec = handler.getMeasurementTypeVector();
         List<MeasurementTypeOption> options = new ArrayList<>(vec.size());
         for (EctMeasurementTypesBean bean : vec) {

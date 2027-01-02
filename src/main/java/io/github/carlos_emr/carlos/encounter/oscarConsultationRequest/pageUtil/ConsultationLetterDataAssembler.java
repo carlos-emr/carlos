@@ -101,6 +101,7 @@ public final class ConsultationLetterDataAssembler {
      * @param demographicManager      DemographicManager used for MRP fallback lookup
      * @param digitalSignatureManager DigitalSignatureManager used for fail-closed signature verification
      * @param lookupListManager       LookupListManager used for unsaved appointment-instruction labels
+     * @param detailsFactory          ConsultationRequestDetailsFactory creating request-scoped form loaders
      */
     public record Dependencies(
             ProgramDao programDao,
@@ -108,7 +109,8 @@ public final class ConsultationLetterDataAssembler {
             ProviderDao providerDao,
             DemographicManager demographicManager,
             DigitalSignatureManager digitalSignatureManager,
-            LookupListManager lookupListManager) {
+            LookupListManager lookupListManager,
+            ConsultationRequestDetailsFactory detailsFactory) {
     }
 
     /**
@@ -126,8 +128,11 @@ public final class ConsultationLetterDataAssembler {
         if (request == null) {
             throw new DocumentException("Consultation request context is required");
         }
+        if (dependencies == null || dependencies.detailsFactory() == null) {
+            throw new DocumentException("Consultation details factory is required");
+        }
         String reqId = resolveRequestId(request);
-        EctConsultationFormRequestUtil form = new EctConsultationFormRequestUtil();
+        EctConsultationFormRequestUtil form = dependencies.detailsFactory().create();
         form.estRequestFromId(loggedInInfo, reqId);
 
         LookupListManager lookupListManager = dependencies == null ? null : dependencies.lookupListManager();

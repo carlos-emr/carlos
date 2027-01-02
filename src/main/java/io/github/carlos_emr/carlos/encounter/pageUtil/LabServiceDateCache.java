@@ -31,7 +31,6 @@ import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Spring-managed bounded cache for parsed HL7 lab service dates resolved by
@@ -62,17 +61,9 @@ public class LabServiceDateCache {
         this.messages = messages;
     }
 
-    static LabServiceDateCache resolve() {
-        try {
-            return SpringUtils.getBean(LabServiceDateCache.class);
-        } catch (RuntimeException failure) {
-            logger.warn("Lab date cache unavailable, loading individual reports: {}", LogSafe.exceptionTrace(failure));
-            return null;
-        }
-    }
-
     /** Resolve only visible HL7 rows. A numeric ID in another source can name an unrelated report. */
-    public static Function<LabResultData, Date> forDisplay(List<LabResultData> visible,
+    public static Function<LabResultData, Date> forDisplay(LabServiceDateCache service,
+                                                           List<LabResultData> visible,
                                                            Function<LabResultData, Date> individual) {
         Map<LabResultData, Integer> ids = new LinkedHashMap<>();
         for (LabResultData lab : visible) {
@@ -82,7 +73,6 @@ public class LabServiceDateCache {
             }
         }
         if (ids.isEmpty()) return LabResultData::getDateObj;
-        LabServiceDateCache service = resolve();
         if (service == null) return individual;
         Map<Integer, Long> resolved = service.loadDates(new LinkedHashSet<>(ids.values()));
         return lab -> {
@@ -90,6 +80,12 @@ public class LabServiceDateCache {
             Long millis = id == null ? null : resolved.get(id);
             return millis == null ? lab.getDateObj() : new Date(millis);
         };
+    }
+
+    /** Instance convenience delegating to {@link #forDisplay(LabServiceDateCache, List, Function)}. */
+    public Function<LabResultData, Date> forDisplay(List<LabResultData> visible,
+                                                    Function<LabResultData, Date> individual) {
+        return forDisplay(this, visible, individual);
     }
 
     private static Integer numericId(String segmentId) {

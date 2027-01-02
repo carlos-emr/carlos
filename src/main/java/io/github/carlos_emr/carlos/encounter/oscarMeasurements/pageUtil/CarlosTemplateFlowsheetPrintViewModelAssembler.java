@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.commn.model.FlowSheetDrug;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowSheetItem;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosTemplateFlowsheetPrintViewModel.DrugEntry;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosTemplateFlowsheetPrintViewModel.DrugRow;
@@ -75,18 +76,22 @@ public class CarlosTemplateFlowsheetPrintViewModelAssembler {
 
     private final FlowSheetDrugDao flowSheetDrugDao;
     private final DemographicManager demographicManager;
+    private final EctMeasurementTypeBeanHandler measurementTypeBeanHandler;
 
     /**
      * Creates the flowsheet print view model assembler.
      *
-     * @param flowSheetDrugDao   FlowSheetDrugDao for ATC drug items attached to the flowsheet
-     * @param demographicManager DemographicManager for formatting the patient name and age label
+     * @param flowSheetDrugDao           FlowSheetDrugDao for ATC drug items attached to the flowsheet
+     * @param demographicManager         DemographicManager for formatting the patient name and age label
+     * @param measurementTypeBeanHandler EctMeasurementTypeBeanHandler for resolving displayed measurement labels
      */
     public CarlosTemplateFlowsheetPrintViewModelAssembler(
             FlowSheetDrugDao flowSheetDrugDao,
-            DemographicManager demographicManager) {
+            DemographicManager demographicManager,
+            EctMeasurementTypeBeanHandler measurementTypeBeanHandler) {
         this.flowSheetDrugDao = flowSheetDrugDao;
         this.demographicManager = demographicManager;
+        this.measurementTypeBeanHandler = measurementTypeBeanHandler;
     }
 
     /**
@@ -136,7 +141,7 @@ public class CarlosTemplateFlowsheetPrintViewModelAssembler {
         } catch (Exception ignored) {
             // Preserve legacy behavior when decision support rules fail to evaluate.
         }
-        List<MeasurementFlowSheet.DisplayedItem> measurements = mFlowsheet.getDisplayedItems(mi);
+        List<MeasurementFlowSheet.DisplayedItem> measurements = mFlowsheet.getDisplayedItems(mi, measurementTypeBeanHandler);
 
         List<String> comments = new ArrayList<>();
         List<ItemRow> itemRows = buildItemRows(

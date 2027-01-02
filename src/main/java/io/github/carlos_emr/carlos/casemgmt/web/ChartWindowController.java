@@ -65,6 +65,7 @@ public class ChartWindowController {
     private final EchartCalculatorResolver calculatorResolver;
     private final EchartDisplayPreferenceResolver preferenceResolver;
     private final SystemPreferencesDao systemPreferencesDao;
+    private final GroupNoteCopies groupNoteCopies;
 
     /**
      * Creates the controller with patient access checking, security evaluation, and view model helpers.
@@ -78,6 +79,7 @@ public class ChartWindowController {
      * @param calculatorResolver   EchartCalculatorResolver enabled calculator resolver
      * @param preferenceResolver   EchartDisplayPreferenceResolver viewer display settings
      * @param systemPreferencesDao SystemPreferencesDao clinic preference lookups
+     * @param groupNoteCopies      GroupNoteCopies group note copy lookup service
      */
     @SuppressWarnings("java:S107")
     public ChartWindowController(NamedPatientAccess patients,
@@ -88,7 +90,8 @@ public class ChartWindowController {
             ProgramManager2 programManager2,
             EchartCalculatorResolver calculatorResolver,
             EchartDisplayPreferenceResolver preferenceResolver,
-            SystemPreferencesDao systemPreferencesDao) {
+            SystemPreferencesDao systemPreferencesDao,
+            GroupNoteCopies groupNoteCopies) {
         this.patients = patients;
         this.securityInfoManager = securityInfoManager;
         this.noteBrowserAssembler = noteBrowserAssembler;
@@ -98,12 +101,13 @@ public class ChartWindowController {
         this.calculatorResolver = calculatorResolver;
         this.preferenceResolver = preferenceResolver;
         this.systemPreferencesDao = systemPreferencesDao;
+        this.groupNoteCopies = groupNoteCopies;
     }
 
     @GetMapping("/casemgmt/ViewCaseManagementEntry")
     public String entry(HttpServletRequest request, LoggedInInfo user, Model model) {
         if (patients.require(request, user) == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        model.addAttribute("page", CaseManagementEntryViewModel.assemble(request, user, selectedRoles));
+        model.addAttribute("page", CaseManagementEntryViewModel.assemble(request, user, selectedRoles, groupNoteCopies));
         return "casemgmt/CaseManagementEntry";
     }
 

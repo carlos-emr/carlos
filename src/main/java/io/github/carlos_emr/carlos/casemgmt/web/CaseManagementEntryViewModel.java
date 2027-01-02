@@ -143,15 +143,17 @@ public record CaseManagementEntryViewModel(
     /**
      * Assembles the classic note editor page model from the current request and session editor state.
      *
-     * @param request       HttpServletRequest current request
-     * @param loggedInInfo  LoggedInInfo authenticated viewer
-     * @param selectedRoles SelectedRoleAccess session-selected role checker
+     * @param request         HttpServletRequest current request
+     * @param loggedInInfo    LoggedInInfo authenticated viewer
+     * @param selectedRoles   SelectedRoleAccess session-selected role checker
+     * @param groupNoteCopies GroupNoteCopies group note copy lookup service
      * @return CaseManagementEntryViewModel immutable page model
      */
     public static CaseManagementEntryViewModel assemble(
             HttpServletRequest request,
             LoggedInInfo loggedInInfo,
-            SelectedRoleAccess selectedRoles) {
+            SelectedRoleAccess selectedRoles,
+            GroupNoteCopies groupNoteCopies) {
         HttpSession session = request.getSession(false);
         String userRole = session == null ? null : (String) session.getAttribute("userrole");
         String user = session == null ? null : (String) session.getAttribute("user");
@@ -201,8 +203,8 @@ public record CaseManagementEntryViewModel(
         boolean showResolved = Boolean.parseBoolean(request.getParameter("showResolved"));
         boolean newNote = "true".equalsIgnoreCase(Objects.toString(request.getAttribute("newNote"), ""));
         boolean issueChanged = "true".equalsIgnoreCase(Objects.toString(request.getAttribute("issueStatusChanged"), ""));
-        int groupNoteCharts = form == null ? 0
-                : GroupNoteCopies.chartsToAskAbout(loggedInInfo, form.getCaseNote(), programId);
+        int groupNoteCharts = form == null || groupNoteCopies == null ? 0
+                : groupNoteCopies.chartsToAskAbout(loggedInInfo, form.getCaseNote(), programId);
 
         String submissionToken = session == null ? ""
                 : FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.CHART_NOTE_EXIT, demographicNo);

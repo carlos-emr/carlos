@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowSheetItem;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosTemplateFlowsheetViewModel.AllergyEntry;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosTemplateFlowsheetViewModel.AssociatedRxGroup;
@@ -111,19 +112,22 @@ public class CarlosTemplateFlowsheetViewModelAssembler {
     private final DrugReasonDao drugReasonDao;
     private final DrugDao drugDao;
     private final DemographicManager demographicManager;
+    private final EctMeasurementTypeBeanHandler measurementTypeBeanHandler;
 
     public CarlosTemplateFlowsheetViewModelAssembler(SecurityInfoManager securityInfoManager,
                                                      FlowSheetDrugDao flowSheetDrugDao,
                                                      FlowSheetDxDao flowSheetDxDao,
                                                      DrugReasonDao drugReasonDao,
                                                      @Qualifier("drugDao") DrugDao drugDao,
-                                                     DemographicManager demographicManager) {
+                                                     DemographicManager demographicManager,
+                                                     EctMeasurementTypeBeanHandler measurementTypeBeanHandler) {
         this.securityInfoManager = securityInfoManager;
         this.flowSheetDrugDao = flowSheetDrugDao;
         this.flowSheetDxDao = flowSheetDxDao;
         this.drugReasonDao = drugReasonDao;
         this.drugDao = drugDao;
         this.demographicManager = demographicManager;
+        this.measurementTypeBeanHandler = measurementTypeBeanHandler;
     }
 
     /**
@@ -209,7 +213,7 @@ public class CarlosTemplateFlowsheetViewModelAssembler {
             logger.error("Error getting messages for flowsheet ", e);
         }
 
-        List<MeasurementFlowSheet.DisplayedItem> measurements = mFlowsheet.getDisplayedItems(mi);
+        List<MeasurementFlowSheet.DisplayedItem> measurements = mFlowsheet.getDisplayedItems(mi, measurementTypeBeanHandler);
         ArrayList recList = mi.getList();
         mFlowsheet.sortToCurrentOrder(recList);
 

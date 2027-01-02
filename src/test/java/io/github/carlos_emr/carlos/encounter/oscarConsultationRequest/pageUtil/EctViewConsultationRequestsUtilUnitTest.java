@@ -132,7 +132,7 @@ class EctViewConsultationRequestsUtilUnitTest extends CarlosUnitTestBase {
         registerMock(ConsultationRequestExtDao.class, extensions);
         registerMock(DemographicManager.class, demographics);
         registerMock(ProviderDao.class, providers);
-        util = new EctViewConsultationRequestsUtil();
+        util = new EctViewConsultationRequestsUtil(requests, demographics, providers, extensions);
     }
 
     private ConsultationListFilterDto filter() {
@@ -385,7 +385,7 @@ class EctViewConsultationRequestsUtilUnitTest extends CarlosUnitTestBase {
         var manager = new io.github.carlos_emr.carlos.managers.DemographicManagerImpl();
         injectDependency(manager, "securityInfoManager", security);
         injectDependency(manager, "demographicDao", patients);
-        registerMock(DemographicManager.class, manager);
+        util = new EctViewConsultationRequestsUtil(requests, manager, providers, extensions);
         // Patient 42 is restricted for this user; 41 and 43 are readable.
         when(security.hasDemographicReadPrivileges(any(), any()))
                 .thenAnswer(call -> !((Collection<?>) call.getArgument(1)).contains(42));

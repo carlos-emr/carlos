@@ -126,6 +126,8 @@ public class ConsultationPacketAssemblerService {
     @Autowired
     private LookupListManager lookupListManager;
     @Autowired
+    private ConsultationRequestDetailsFactory consultationRequestDetailsFactory;
+    @Autowired
     private Hl7TextMessageDao hl7TextMessageDao;
     @Autowired
     private HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
@@ -212,7 +214,7 @@ public class ConsultationPacketAssemblerService {
             ByteArrayOutputStream letterBuffer = new ByteArrayOutputStream();
             new ConsultationPDFCreator(request, letterBuffer, new ConsultationLetterDataAssembler.Dependencies(
                     programDao, clinicDao, providerDao, demographicManager, digitalSignatureManager,
-                    lookupListManager)).printPdf(loggedInInfo);
+                    lookupListManager, consultationRequestDetailsFactory)).printPdf(loggedInInfo);
             addBytePart(letterBuffer.toByteArray(), pdfParts, openedStreams);
 
             // Load and ownership-filter attachments

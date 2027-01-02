@@ -150,11 +150,12 @@ public record NoteIssueListViewModel(
     /**
      * Assembles the issue-list fragment model from the request and editor form bean.
      *
-     * @param request        HttpServletRequest current request
-     * @param loggedInInfo   LoggedInInfo authenticated viewer
-     * @param form           CaseManagementEntryFormBean request or session editor bean
-     * @param clinicPrefsDao SystemPreferencesDao clinic preference store
-     * @param programDao     ProgramDao program lookup for encounter-time toggle
+     * @param request         HttpServletRequest current request
+     * @param loggedInInfo    LoggedInInfo authenticated viewer
+     * @param form            CaseManagementEntryFormBean request or session editor bean
+     * @param clinicPrefsDao  SystemPreferencesDao clinic preference store
+     * @param programDao      ProgramDao program lookup for encounter-time toggle
+     * @param groupNoteCopies GroupNoteCopies group note copy lookup service
      * @return NoteIssueListViewModel immutable fragment model
      */
     public static NoteIssueListViewModel assemble(
@@ -162,7 +163,8 @@ public record NoteIssueListViewModel(
             LoggedInInfo loggedInInfo,
             CaseManagementEntryFormBean form,
             SystemPreferencesDao clinicPrefsDao,
-            ProgramDao programDao) {
+            ProgramDao programDao,
+            GroupNoteCopies groupNoteCopies) {
         CaseManagementEntryFormBean effective = form;
         if (effective == null && request != null) {
             Object reqAttr = request.getAttribute("caseManagementEntryForm");
@@ -220,8 +222,8 @@ public record NoteIssueListViewModel(
         }
         boolean showEncounterTime = clinicEncounterTimeEnabled
                 || (currentProgram != null && Boolean.TRUE.equals(currentProgram.getEnableEncounterTime()));
-        int groupNoteCharts = clinicGroupNotesEnabled && effective != null && loggedInInfo != null
-                ? GroupNoteCopies.chartsToAskAbout(loggedInInfo, note, programId) : 0;
+        int groupNoteCharts = clinicGroupNotesEnabled && effective != null && loggedInInfo != null && groupNoteCopies != null
+                ? groupNoteCopies.chartsToAskAbout(loggedInInfo, note, programId) : 0;
 
         List<String> renderedIdentities = new ArrayList<>();
         List<IssueRow> resolved = new ArrayList<>();

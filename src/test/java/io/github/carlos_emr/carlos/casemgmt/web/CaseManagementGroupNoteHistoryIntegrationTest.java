@@ -170,7 +170,8 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
         Secrole reporter = new Secrole();
         reporter.setRoleName("doctor");
         when(reporters.getRole("1")).thenReturn(reporter);
-        GroupNoteLoader loader = newController(GroupNoteLoader.class, held, groups, caseManagementNoteDAO, reporters);
+        GroupNoteLoader loader = newController(GroupNoteLoader.class, held, groups, caseManagementNoteDAO, reporters,
+                mock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class));
         LoggedInInfo user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         SystemPreferencesDao sysPrefs = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SystemPreferencesDao.class);

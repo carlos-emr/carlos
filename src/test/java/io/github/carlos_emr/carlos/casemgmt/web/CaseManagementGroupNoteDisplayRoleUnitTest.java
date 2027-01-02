@@ -62,7 +62,8 @@ class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.setField(roleDao, "entityManager", storedRoles);
         RolesManagerImpl reporters = new RolesManagerImpl();
         reporters.setSecroleDao(roleDao);
-        loader = newController(GroupNoteLoader.class, heldRoles, notes, groups, reporters);
+        loader = newController(GroupNoteLoader.class, heldRoles, notes, groups, reporters,
+                mock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class));
         user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("4249");
         SystemPreferencesDao sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);

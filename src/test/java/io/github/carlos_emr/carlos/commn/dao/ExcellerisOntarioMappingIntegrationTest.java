@@ -17,6 +17,7 @@ class ExcellerisOntarioMappingIntegrationTest extends CarlosTestBase {
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
     @Autowired private MeasurementMapDao maps;
     @Autowired private MeasurementsExtDao extensions;
+    @Autowired private RecycleBinDao recycleBinDao;
 
     @Test
     void shouldPreferTheOntarioMapping_overCanonicalLoincWhileIsolatingLocalCodes() {
@@ -104,12 +105,12 @@ class ExcellerisOntarioMappingIntegrationTest extends CarlosTestBase {
         target("QCAN", canonical);
         assertThat(maps.findOntarioFlowsheet(canonical, null, true)).isNotEmpty();
         assertThat(maps.findOntarioFlowsheet(canonical, null, false)).isEmpty();
-        assertThat(new io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig().getUnmappedMeasurements())
+        assertThat(new io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig(maps, extensions, recycleBinDao).getUnmappedMeasurements())
                 .filteredOn(code -> "ExcellerisON".equals(code.type()))
                 .extracting(code -> code.identifier()).contains(canonical, "QA-ONLY");
         // Once the clinic maps it, it is no longer offered.
         map("ExcellerisON", canonical, canonical, "QA, result");
-        assertThat(new io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig().getUnmappedMeasurements())
+        assertThat(new io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig(maps, extensions, recycleBinDao).getUnmappedMeasurements())
                 .filteredOn(code -> "ExcellerisON".equals(code.type()))
                 .extracting(code -> code.identifier()).contains("QA-ONLY").doesNotContain(canonical);
     }

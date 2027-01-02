@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
+import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
@@ -79,11 +80,14 @@ public class ChartNotesPageController {
     private final SystemPreferencesDao systemPreferencesDao;
     private final ProgramDao programDao;
     private final ChartNoteLinkLoader linkLoader;
+    private final GroupNoteCopies groupNoteCopies;
+    private final CaseManagementIssueNotesDao issueNotes;
 
     @SuppressWarnings("java:S107")
     public ChartNotesPageController(CaseManagementManager caseManagement, NoteService notes, GroupNoteLoader groupNotes,
             SecurityInfoManager security, EchartDisplayPreferenceResolver displayPreferences,
-            SystemPreferencesDao systemPreferencesDao, ProgramDao programDao, ChartNoteLinkLoader linkLoader) {
+            SystemPreferencesDao systemPreferencesDao, ProgramDao programDao, ChartNoteLinkLoader linkLoader,
+            GroupNoteCopies groupNoteCopies, CaseManagementIssueNotesDao issueNotes) {
         this.caseManagement = caseManagement;
         this.notes = notes;
         this.groupNotes = groupNotes;
@@ -92,6 +96,8 @@ public class ChartNotesPageController {
         this.systemPreferencesDao = systemPreferencesDao;
         this.programDao = programDao;
         this.linkLoader = linkLoader;
+        this.groupNoteCopies = groupNoteCopies;
+        this.issueNotes = issueNotes;
     }
 
     /** The next notes of the chart, newest first unless the user has chosen another order. */
@@ -126,7 +132,8 @@ public class ChartNotesPageController {
         model.addAttribute(UserProperty.STALE_FORMAT, staleFormatProp);
         model.addAttribute("page", ChartNotesAjaxViewModel.assemble(
                 request, user, patient, found.getNotes(), found.isMoreNotes(),
-                staleDateProp, staleFormatProp, systemPreferencesDao, programDao, linkLoader, displayPreferences));
+                staleDateProp, staleFormatProp, systemPreferencesDao, programDao, linkLoader, displayPreferences,
+                groupNoteCopies));
         return "casemgmt/ChartNotesAjax";
     }
 
@@ -258,7 +265,8 @@ public class ChartNotesPageController {
     private boolean showsFormatting(LoggedInInfo user, CaseManagementNote note) {
         // The property of the clinic comes first: while it is off, no issue is read.
         return NoteMarkdown.isClinicEnabled() && displayPreferences.isNoteFormattingShown(user.getLoggedInProviderNo())
-                && new NoteDisplayLocal(user, note).isTypedEncounterNote();
+                && new NoteDisplayLocal(user, note, note.getId() == null ? List.of()
+                        : issueNotes.getNoteIssues(note.getId().intValue())).isTypedEncounterNote();
     }
 
     /** The patient of the request, if the user may read the chart and its notes. */

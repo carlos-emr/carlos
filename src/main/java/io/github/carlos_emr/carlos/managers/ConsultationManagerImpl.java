@@ -115,6 +115,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationLetterDataAssembler;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationPDFCreator;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationRequestDetailsFactory;
 
 /**
  * Spring-managed implementation of the {@link ConsultationManager} interface.
@@ -182,6 +183,8 @@ public class ConsultationManagerImpl implements ConsultationManager {
     private DigitalSignatureManager digitalSignatureManager;
     @Autowired
     private LookupListManager lookupListManager;
+    @Autowired
+    private ConsultationRequestDetailsFactory consultationRequestDetailsFactory;
     private AttachmentOwnershipService attachmentOwnershipService;
 
     // Preserve the legacy no-argument construction used by older callers and tests.
@@ -856,7 +859,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
                     request, outputStream,
                     new ConsultationLetterDataAssembler.Dependencies(
                             programDao, clinicDao, providerDao, demographicManager,
-                            digitalSignatureManager, lookupListManager));
+                            digitalSignatureManager, lookupListManager, consultationRequestDetailsFactory));
             consultationPDFCreator.printPdf(loggedInInfo);
             path = nioFileManager.saveTempFile("temporaryPDF" + new Date().getTime(), outputStream);
         } catch (IOException | DocumentException e) {

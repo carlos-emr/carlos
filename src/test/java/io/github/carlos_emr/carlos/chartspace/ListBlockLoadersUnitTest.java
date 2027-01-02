@@ -244,7 +244,7 @@ class ListBlockLoadersUnitTest {
 
         private EctViewConsultationRequestsUtil requests(List<String> ids, List<String> services, List<String> specialists,
                                                          List<String> dates, List<String> statuses) {
-            EctViewConsultationRequestsUtil util = new EctViewConsultationRequestsUtil();
+            EctViewConsultationRequestsUtil util = new EctViewConsultationRequestsUtil(null, null, null, null);
             util.ids = ids;
             util.service = services;
             util.vSpecialist = specialists;
