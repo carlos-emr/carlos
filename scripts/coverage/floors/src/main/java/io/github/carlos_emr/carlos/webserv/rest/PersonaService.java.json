@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/PersonaService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 223,
+    "executableLines": 233,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "e7c28019264282c50886a83001be33a3e4248fd9"
+    "sourceBlob": "1efe8cd0ff5cfd68bdadd1439d3ed758502eaf07"
   },
-  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
+  "evidenceSha256": "db313022baaea0c499419a50a765400258d7a783fe0c9799b367b4df3eb12404"
 }

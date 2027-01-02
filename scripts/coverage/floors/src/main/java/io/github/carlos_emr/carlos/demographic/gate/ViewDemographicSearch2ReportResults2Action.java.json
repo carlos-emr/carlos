@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/gate/ViewDemographicSearch2ReportResults2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 7,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "0c55e2edd5f91334048e9eb927e92c42eff79d1d"
+    "executableLines": 9,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "75575359712197598837838fa7eadc0bc96427c7"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "db313022baaea0c499419a50a765400258d7a783fe0c9799b367b4df3eb12404"
 }

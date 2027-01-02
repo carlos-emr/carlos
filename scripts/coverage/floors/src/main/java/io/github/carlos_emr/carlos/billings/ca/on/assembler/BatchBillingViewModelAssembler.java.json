@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BatchBillingViewModelAssembler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 109,
+    "executableLines": 114,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "22bb3f94204de69b52c76fc898415a6ad18bb9d4"
+    "sourceBlob": "693e918a38fce214ebba9c838a430778492e54d9"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "db313022baaea0c499419a50a765400258d7a783fe0c9799b367b4df3eb12404"
 }

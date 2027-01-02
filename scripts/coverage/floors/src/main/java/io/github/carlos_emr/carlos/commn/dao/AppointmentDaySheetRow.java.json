@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/AppointmentDaySheetRow.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 8,
+    "executableLines": 12,
     "lines": 100.0,
-    "instructions": 98.34254143646409,
-    "branches": 83.33333333333333,
-    "sourceBlob": "6166648d0a23a7b0c6d1a8a4a232adeb9b62ba2c"
+    "instructions": 100.0,
+    "branches": 91.66666666666667,
+    "sourceBlob": "452552601273df589aca79e0badd5b7fc1f56d44"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "db313022baaea0c499419a50a765400258d7a783fe0c9799b367b4df3eb12404"
 }

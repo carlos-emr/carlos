@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/TicklerManagerImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 360,
+    "executableLines": 383,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "64ec3575e2bb3af783c7a6d97451d92a71edb493"
+    "sourceBlob": "22f0f95f09f89c027595e8932ffe76740b82ba27"
   },
-  "evidenceSha256": "7e780ba30b1d5313dfba520bbc4475ef98720ad3981e121523285bb252c704d1"
+  "evidenceSha256": "db313022baaea0c499419a50a765400258d7a783fe0c9799b367b4df3eb12404"
 }

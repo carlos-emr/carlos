@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/DxRegistedPTInfo.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 26,
-    "lines": 92.31,
-    "instructions": 95.83,
+    "executableLines": 29,
+    "lines": 93.10344827586206,
+    "instructions": 96.20253164556962,
     "branches": 100.0,
-    "sourceBlob": "2415a78b26c304540ff7f21451556e331e66c9a6"
+    "sourceBlob": "374cb902948f298b8c870f60f8eb77a013ad2b93"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "db313022baaea0c499419a50a765400258d7a783fe0c9799b367b4df3eb12404"
 }

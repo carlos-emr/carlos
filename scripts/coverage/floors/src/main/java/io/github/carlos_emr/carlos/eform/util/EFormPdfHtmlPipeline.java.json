@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfHtmlPipeline.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 66,
-    "lines": 83.58208955223881,
+    "executableLines": 95,
+    "lines": 86.3157894736842,
     "instructions": 85.76779026217228,
     "branches": 84.21052631578948,
-    "sourceBlob": "7078f372c16d056da5060477ced2f494a0a22cb1"
+    "sourceBlob": "8019ab99e827f9c4ba81bfb9097394ad120fb923"
   },
-  "evidenceSha256": "abc59f62f6b9b8f1f872a9bb1ccd6707d7f0bff254014536211eb0e80e2a6fb9"
+  "evidenceSha256": "db313022baaea0c499419a50a765400258d7a783fe0c9799b367b4df3eb12404"
 }

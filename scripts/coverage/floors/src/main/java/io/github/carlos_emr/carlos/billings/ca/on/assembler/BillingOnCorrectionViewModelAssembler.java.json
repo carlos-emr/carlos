@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnCorrectionViewModelAssembler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 179,
+    "executableLines": 181,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "1877b502991e5e178b42f353539b99909374c868"
+    "sourceBlob": "7ba32865a86584297b2b30f797ff8fcdfdbb0223"
   },
-  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
+  "evidenceSha256": "db313022baaea0c499419a50a765400258d7a783fe0c9799b367b4df3eb12404"
 }

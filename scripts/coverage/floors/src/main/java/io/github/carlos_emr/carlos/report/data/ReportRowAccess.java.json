@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/data/ReportRowAccess.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 15,
+    "lines": 93.33333333333333,
+    "instructions": 95.65217391304348,
+    "branches": 67.85714285714286,
+    "sourceBlob": "d5420f0750771e0bf60d6a9de3164f72e4aad8fd"
+  },
+  "evidenceSha256": "db313022baaea0c499419a50a765400258d7a783fe0c9799b367b4df3eb12404"
+}

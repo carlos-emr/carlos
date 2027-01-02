@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/service/UserAdminTargetValidator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 295,
+    "executableLines": 330,
     "lines": 94.72,
     "instructions": 97.74266365688487,
     "branches": 86.84210526315789,
-    "sourceBlob": "c173b8ddb554c0cd8e7c7a66f2fd64f4e3ff5768"
+    "sourceBlob": "728855295d68d5becdfd68fd0f3bcb744f459004"
   },
-  "evidenceSha256": "5b8130d106f7e0df2272c19367b04f05bb15b34ededbaa308f90e44b9ce19242"
+  "evidenceSha256": "db313022baaea0c499419a50a765400258d7a783fe0c9799b367b4df3eb12404"
 }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prevention/gate/AbstractPreventionGate2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 18,
+    "executableLines": 20,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "96455a5fa0dcca1206ec653d12393612535931ca"
+    "sourceBlob": "2f0b9b675c3f859be82045bf581c4e7e9056b058"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "db313022baaea0c499419a50a765400258d7a783fe0c9799b367b4df3eb12404"
 }
