@@ -1800,7 +1800,7 @@
         "CdsExportDataSummaryMariaDbIntegrationTest": 8,
         "CdsExportHospitalReportReadMariaDbIntegrationTest": 6,
         "BillingOnFormInpatientMariaDbIntegrationTest": 3,
-        "JdbcConnectorMariaDbIntegrationTest": 27
+        "JdbcConnectorMariaDbIntegrationTest": 28
       },
       "requireCoverage": true,
       "routedSkips": {
@@ -3059,6 +3059,10 @@
             },
             {
               "name": "shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepConvertedNullsLocal_whenResultSetsUseDifferentZeroDatePolicies",
               "container": ""
             },
             {
@@ -9970,7 +9974,7 @@
         "RxCorrectionSaveRollbackIntegrationTest": 2,
         "ConsultationListProjectionIntegrationTest": 17,
         "DemographicMergeMariaDbIntegrationTest": 9,
-        "JdbcConnectorMariaDbIntegrationTest": 51,
+        "JdbcConnectorMariaDbIntegrationTest": 52,
         "BilledProviderReportDaoIntegrationTest": 2,
         "MariaDbDaoHarnessIntegrationTest": 1,
         "MeasurementDaoIntegrationTest": 1,
