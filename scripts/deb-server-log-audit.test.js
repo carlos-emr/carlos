@@ -384,20 +384,26 @@ test('only exact disposable fault routes and their fixture stack are explained',
   const route=`/carlos/__test-error-${token}.jsp`;
   // The route token and the fixture frame make these rules exact, so they must not depend on where
   // ResponseSanitizationFilter's log calls sit: #6905 moved them from 460/349 to 465/354.
-  let bodyLine=460, thrownLine=349;
+  let bodyLine=460, thrownLine=349, dbLine=87;
   const body=uri=>`2026-11-07 04:40:11,000 ERROR utility.ResponseSanitizationFilter (ResponseSanitizationFilter.java:${bodyLine}) - Sanitizing body [uri=${uri}]`;
   const thrown=(logger,uri,frame)=>[
-    `2026-11-07 04:40:11,001 ERROR utility.${logger} (${logger}.java:${logger==='DbConnectionFilter'?87:thrownLine}) - Unexpected error ${uri?`[uri=${uri}]`:''}`,
+    `2026-11-07 04:40:11,001 ERROR utility.${logger} (${logger}.java:${logger==='DbConnectionFilter'?dbLine:thrownLine}) - Unexpected error ${uri?`[uri=${uri}]`:''}`,
     'jakarta.servlet.ServletException: FAKE-private-error-5794',
     `\tat ${frame}(ErrorSanitizationFaultServlet.java:28)`,
   ];
   const fixture='carlostest5794.ErrorSanitizationFaultServlet.doGet';
-  for(const [b,th] of [[460,349],[465,354]]) {
-    bodyLine=b; thrownLine=th;
+  for(const [b,th,db] of [[460,349,87],[465,354,87],[472,361,88]]) {
+    bodyLine=b; thrownLine=th; dbLine=db;
     const good=audit(t,[body(route),body(`/carlos/ws/rs/__test-error-${token}`),
       ...thrown('ResponseSanitizationFilter',route,fixture),...thrown('DbConnectionFilter','',fixture)],{baseline});
     assert.equal(good.status,0,`lines ${b}/${th}: ${good.out}`);
   }
+  const wrapped = thrown('ResponseSanitizationFilter',route,fixture);
+  wrapped.splice(2, 0,
+    '\tat io.github.carlos_emr.carlos.app.CarlosMonitoringFilter.lambda$doFilter$0(CarlosMonitoringFilter.java:108)',
+    'Caused by: jakarta.servlet.ServletException: FAKE-private-error-5794');
+  assert.equal(audit(t, wrapped, {baseline}).status, 0);
+  assert.equal(audit(t, wrapped.slice(0, -1), {baseline}).status, 1);
   for(const uri of ['/carlos/ordinary',route.replace(token,'A'.repeat(32)),route+'extra']) {
     const bad=audit(t,[body(uri)],{baseline});assert.equal(bad.status,1,bad.out);
   }

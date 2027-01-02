@@ -1109,10 +1109,11 @@ it does not approve omitted content to obtain a PDF.
 > before the first check and reports each table that has more rows after the last (`rows added`,
 > which is how a table with no marker column such as `form_boolean_value`, `formRourke2020`,
 > `providerLabRoutingLock`, `patientLabRouting` or `measurementsExt` is covered) and each that has
-> fewer (`rows removed`: a check deleted rows it did not own). Only tables that grow on every run by
-> design (`log`, `hash_audit`, listed with their reasons in `scripts/lib/residue-audit.js`) are exempt
-> from `rows added`, and the audit says how many rows they gained; nothing is exempt from `rows
-> removed`. The count is net, so a delete and an insert in one table cancel out. It prints
+> fewer (`rows removed`: a check deleted rows it did not own). The audit reports growth in `log`, `hash_audit` and
+> `oneid_security_audit` separately because they record the actions performed during the test.
+> For example, a password reset leaves a ONE ID lifecycle event. Cleanup removes the temporary
+> account’s `oneid_security_epoch` row while the account still owns its security number.
+> Any decrease in the row count, including in audit tables, fails the check. The count is net, so a delete and an insert in one table cancel out. It prints
 > `residue: <table> <count>` (never a row; `<count> (rows added)` or `<count> (rows removed)` for the
 > row-count diff) and exits non-zero, or `residue audit: no residue`. A run that cannot take its
 > baseline stops before any check starts. **The install must be used by the audited run alone**: another

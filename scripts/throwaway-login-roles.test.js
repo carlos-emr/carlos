@@ -14,6 +14,7 @@ function fixture({occupiedBillingCenter=false}={}) {
       if (query.startsWith('SELECT (SELECT COUNT')) return occupiedBillingCenter&&query.includes('FROM providerbillcenter WHERE')?'1':'0';
       if (query.startsWith('SELECT COUNT(*) FROM security WHERE user_name=')) return query.includes("'source-login'") ? '1' : '0';
       if (query.startsWith('SELECT COUNT(*) FROM security WHERE provider_no=')) return '0';
+      if (query.startsWith('SELECT COUNT(*) FROM information_schema.tables')) return '1';
       if (query.startsWith('SELECT COUNT(*) FROM provider')) return '1';
       if (query.startsWith('INSERT INTO security')) return '501';
       if (query.startsWith('SELECT password FROM security')) return 'fixture-hash';
@@ -129,4 +130,17 @@ test('legacy intake rejects a matching URL with a blank or error landing', async
   await assert.rejects(assertScheduleLanding(scheduleLanding(''), '850001'), /did not render the expected provider/);
   await assert.rejects(assertScheduleLanding(scheduleLanding('<title>Error Page</title>', '850001'), '850001'),
     /displayed an application error/);
+});
+
+test('password reset cleanup removes only the owned ONE ID epoch and keeps the lifecycle audit', () => {
+  const {login, statements} = fixture();
+  login.create();
+  statements.length = 0;
+  login.cleanup();
+  const cleanup = statements.find(query => query.includes('DELETE FROM security '));
+  assert.match(cleanup, /DELETE epoch FROM oneid_security_epoch epoch JOIN security s ON s.security_no=epoch.security_no/);
+  assert.ok(cleanup.includes(`WHERE s.security_no=501 AND s.user_name='${login.username}' AND s.provider_no='${login.providerNo}'`));
+  assert.ok(cleanup.indexOf('DELETE epoch') < cleanup.indexOf('DELETE FROM security '));
+  assert.doesNotMatch(cleanup, /oneid_security_audit/);
+  assert.ok(statements.some(query => query.includes('COUNT(*) FROM oneid_security_epoch WHERE security_no=501')));
 });

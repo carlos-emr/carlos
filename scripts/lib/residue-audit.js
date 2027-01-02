@@ -114,7 +114,7 @@ const STATE_TABLES = Object.freeze([
 const PROPERTY_TABLE = Object.freeze({ table: 'property', key: 'id' });
 
 /**
- * Tables that gain rows on every run by design, and so are left out of the row-count diff's "rows added". Each entry says why;
+ * Tables that gain rows as the application records user actions, and so are left out of the row-count diff's "rows added". Each entry says why;
  * add one only when the growth is the application's own record of the run and no check can be expected to remove it. Growth
  * anywhere else is a check that did not clean up (or an application write the check did not know about), and is reported.
  * There is deliberately no such list for "rows removed": no table shrinks on its own on this install.
@@ -122,6 +122,7 @@ const PROPERTY_TABLE = Object.freeze({ table: 'property', key: 'id' });
 const ROW_GROWTH_ALLOWED = Object.freeze([
   Object.freeze({ table: 'log', reason: 'the audit trail: every page a check opens appends a row, and the application never removes one' }),
   Object.freeze({ table: 'hash_audit', reason: 'the signed-note integrity log: signing an encounter note appends a hash, and deleting the note leaves it' }),
+  Object.freeze({ table: 'oneid_security_audit', reason: 'ONE ID records password changes in the lifecycle audit even after a temporary login is removed' }),
 ]);
 
 /** Marks a residue entry that comes from the row-count diff (rows added to a table) rather than a marker or a state difference. */
