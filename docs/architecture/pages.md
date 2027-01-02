@@ -343,10 +343,21 @@ name of a finished page in the scripts that the page links.
 | `onclick="window.close()"` | `data-on-click="close-window"` |
 | `onclick="window.print()"` | `data-on-click="print-page"` |
 | `onclick="history.back()"` | `data-on-click="go-back"` |
+| `onclick="return confirm('…')"` | `data-on-click="confirm-click" data-confirm="…"` |
+| `onclick="location.href='…'"` (same-origin `http:`/`https:` only) | `data-on-click="navigate" data-href="…"` (also accepts `data-url`) |
+| `onclick` that refreshes the opener and closes | `data-on-click="close-and-refresh"`. Calls `opener.refresh()` if present, or `opener.location.reload()` with `data-opener-action="reload"` |
+| `onsubmit="return confirm('…')"` | `data-on-submit="confirm-submit" data-confirm="…"` on the `<form>` |
+| `onchange="this.form.submit()"` | `data-on-change="submit-form"` (add `data-require-value="true"` to skip empty values) |
 | `onclick="window.open('…', 'labs', 'width=900,height=700')"` | `<a href="…" data-on-click="open-window" data-window="labs" data-window-size="900x700">`. With `rel="noopener"` the window gets no hold of the page |
 | `onload="document.forms[0].keyword.focus()"` | `data-start="focus"` on the field |
 | The same with `select()` | `data-start="focus-and-select"`. The first key then replaces the text |
+| `onload` that focuses and closes the window | `data-start="auto-close"` (optional non-negative integer `data-delay-ms`) |
+| `onload` that prints at once (without waiting for pictures) | `data-start="auto-print"` |
+| `onload` that goes back in history | `data-start="auto-back"` |
+| `onload` that refreshes the opener and closes | `data-start="auto-close-and-refresh"` (`data-opener-action="reload"` calls `opener.location.reload()` instead of `opener.refresh()`) |
+| `onload="window.focus()"` | `data-start="window-focus"` |
 | `$('#t').DataTable({…})` | `data-start="data-table"`, see [Tables](#tables) |
+| `flatpickr(field, {dateFormat: 'Y-m-d', allowInput: true})` | `data-start="date-picker"` (optional `data-date-format` and `data-allow-input="false"`). The page links `/js/datePicker.js` |
 | A code block that loops over controls to bind them | The attribute on each control |
 | `form.onsubmit()`, `button.onclick()` called by a script | `form.requestSubmit()`, `button.click()` |
 
@@ -366,7 +377,7 @@ itself, while an old `on…` attribute ran before them. That matters for a form 
 
 | Table | What it has |
 | --- | --- |
-| Sorted and searched with DataTables | `data-start="data-table"` and the options as attributes: `data-page-length="25"`, `data-order="[]"`, `data-language`. The page links `/js/dataTable.js` |
+| Sorted and searched with DataTables | `data-start="data-table"` and the options as attributes: `data-page-length="25"`, `data-order="[]"`, `data-language` or `data-language-url`. The page links `/js/dataTable.js` |
 | Sorted and cut into pages as displaytag did it | `/js/carlos-tables.js` and `common/carlosTableAssets.jspf`, without a library |
 | So long that the server gives one page of it at a time | `WEB-INF/jspf/server-table-page.jspf` |
 

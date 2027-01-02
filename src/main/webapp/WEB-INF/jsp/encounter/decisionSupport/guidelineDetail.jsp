@@ -51,7 +51,6 @@
     <title>GuidelineList</title>
     <carlos:stylesheet href="/encounter/decisionSupport/decisionSupport.css"/>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
-    <carlos:script src="/js/encounter/carlosGuidelineDetail.js" defer="defer"/>
 </head>
 <body>
 <div style="font-size: 16px; font-weight: bold;"><fmt:message key="encounter.guidelinedetail.guidelineassessment"/> ${carlos:forHtml(page.patientName)}</div>
@@ -115,7 +114,7 @@ Conditions:
     </c:forEach>
 </table>
 <button type="button"
-        data-on-click="encounter.guideline-list"
+        data-on-click="navigate"
         data-url="${pageContext.request.contextPath}${carlos:forHtmlAttribute(page.guidelineListUrl)}">${carlos:forHtml(btnListGuidelines)}</button>
 </body>
 </html>

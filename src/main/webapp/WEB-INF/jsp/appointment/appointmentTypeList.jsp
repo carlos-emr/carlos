@@ -68,7 +68,6 @@
         <fmt:message key="appointment.appointmentTypeList.title"/>
     </title>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
-    <carlos:script src="/js/appointment/appointmentTypeList.js" defer="defer"/>
     <style>
         .inline-action { display: inline; }
         .link-button { background: none; border: 0; color: #0000EE; cursor: pointer; padding: 0; text-decoration: underline; }
@@ -256,7 +255,7 @@
                             <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/appointment/appointmentTypeEdit?no=${carlos:forUriComponent(type.id)}"><fmt:message key="global.btnEdit"/></a>
                             &nbsp;&nbsp;
                             <form class="inline-action delete-appointment-type" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/appointment/appointmentTypeDelete" method="post"
-                                  data-on-submit="appointmentTypeList.confirmDelete" data-confirm-text="${carlos:forHtmlAttribute(msgDeleteConfirm)}">
+                                  data-on-submit="confirm-submit" data-confirm="${carlos:forHtmlAttribute(msgDeleteConfirm)}">
                                 <input type="hidden" name="no" value="${carlos:forHtmlAttribute(type.id)}"/>
                                 <button class="link-button" type="submit"><fmt:message key="global.btnDelete"/></button>
                             </form>

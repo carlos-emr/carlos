@@ -44,7 +44,6 @@
     <carlos:stylesheet href="/css/carlosPage.css"/>
     <carlos:stylesheet href="/css/prevention/review.css"/>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
-    <carlos:script src="/js/prevention/review.js" defer="defer"/>
 </head>
 <body class="BodyStyle prevention-review-body">
 <%@ include file="flowsheetCompletion.jspf" %>
@@ -367,7 +366,7 @@
                 <input type="submit" value="Submit" ${page.submitDisabled ? 'disabled="disabled"' : ''}/>
                 &nbsp;&nbsp;
                 <input type="button" value="Edit Prevention"
-                       data-on-click="prevention.edit"
+                       data-on-click="navigate"
                        data-url="${pageContext.request.contextPath}${carlos:forHtmlAttribute(page.editPreventionUrl)}"/>
                 &nbsp;&nbsp;
                 <input type="button" value="Cancel" data-on-click="close-window"/>

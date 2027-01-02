@@ -56,7 +56,7 @@ class DhirReviewJspBrowserIntegrationTest {
                 Path web=Files.createDirectories(directory.resolve("web"));
                 for (String file : List.of("WEB-INF/jsp/prevention/review.jsp", "WEB-INF/jsp/prevention/flowsheetCompletion.jspf",
                         "WEB-INF/carlos-tag.tld", "share/css/OscarStandardLayout.css", "css/carlosPage.css",
-                        "css/prevention/review.css", "js/carlosPage.js", "js/prevention/review.js",
+                        "css/prevention/review.css", "js/carlosPage.js",
                         "js/prevention/flowsheetCompletion.js")) {
                     copy(Path.of("src/main/webapp").resolve(file), web.resolve(file));
                 }

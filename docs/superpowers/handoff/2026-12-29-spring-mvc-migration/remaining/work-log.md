@@ -432,5 +432,12 @@ Next: push + DCO + PR draft body update, then immediately launch 12 strictly dis
 - Repurposed `scripts/inbox-classic-list-browser-checks.js` in place (without editing `.github/workflows/script-regressions.yml` or `test_ci_browser_fixtures.py` count `30`) to verify in Chromium that the retired classic-inbox files stay removed and `oscarMDS/Search.jsp` submits to `/web/inboxhub/Inboxhub` (`2/2 PASS`, `test_ci_browser_fixtures.py` `8/8 OK`, `docs/testing/release-2026.08-ci-browser-fixtures.json` updated).
 - Documented the 3-file lockstep owner `.github/` removal patch in `remaining/owner-decisions.md`, closed `isNewONbilling=false` across `owner-decisions.md`/`billing-on.md`/`documents.md`/`docs/spring-mvc-migration.md`, noted orphaned `ViewGenRASummary`/`ViewGenRASummaryDetail`, and deleted `remaining/handoff-onbilling-inbox.md`.
 
+## 2027-01-02 — Merged declarative JS helpers and 30 collapsed micro-JS files (`4e3cb027f`)
+
+- Merged `claude/fervent-wozniak-c3t9dk-micro-js` (`4e3cb027f`; `0` conflicts; `83` files changed, `+589 / -1,149`).
+- Verified `7/7` static `.html` SHA-384 SRI hashes for `js/carlosPage.js` (`sha384-+NpCrBMBL6UwSGksZ+Hi3e9LzNAa+ZgDc8UE8cFZ8u0PrQD/p0GFF2m281uJz33W`).
+- Kept `remaining/handoff-micro-js.md` for the post-merge deferred sweep across `billing/`, `rx/`, `mcedt/`, `mds/`, `inboxhub/`, and `form/`.
+
+
 
 

@@ -31,7 +31,6 @@
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <carlos:script src="/js/carlosPage.js" defer="defer"/>
-<carlos:script src="/js/casemgmt/windowActions.js" defer="defer"/>
 
 <h3 style="color: red">Access Denied</h3>
 
@@ -43,4 +42,4 @@
 <p>Please talk to your administrator about getting the proper
     access.</p>
 
-<input type="button" value="Close Window" data-on-click="casemgmt.closeWindow"/>
+<input type="button" value="Close Window" data-on-click="close-window"/>

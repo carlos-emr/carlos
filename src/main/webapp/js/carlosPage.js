@@ -275,10 +275,49 @@
         return true;
     }
 
+    function closeAndRefresh(control) {
+        const from = opener();
+        if (from) {
+            try {
+                if (control.dataset.openerAction === 'reload') {
+                    from.location.reload();
+                } else if (typeof from.refresh === 'function') {
+                    from.refresh();
+                }
+            } catch {
+                // Opener may be unavailable or cross-origin.
+            }
+        }
+        window.close();
+    }
+
     on('click', {
         'close-window': () => window.close(),
         'print-page': () => window.print(),
         'go-back': () => window.history.back(),
+        'confirm-click': (control, event) => {
+            const message = control.dataset.confirm;
+            if (message && !window.confirm(message)) {
+                event.preventDefault();
+            }
+        },
+        'navigate': (control, event) => {
+            if (event.defaultPrevented) return;
+            const target = (control.dataset.href || control.dataset.url || '').trim();
+            if (!target || target.startsWith('//')) return;
+            let url;
+            try {
+                url = new URL(target, window.location.origin);
+            } catch {
+                return;
+            }
+            if (url.origin !== window.location.origin || (url.protocol !== 'http:' && url.protocol !== 'https:')) {
+                return;
+            }
+            event.preventDefault();
+            window.location.assign(url.href);
+        },
+        'close-and-refresh': (control) => closeAndRefresh(control),
         // <a href="..." data-on-click="open-window" data-window="labs" data-window-size="900x700">: width x height. With
         // rel="noopener" the window gets no hold of this page.
         'open-window': (link, event) => {
@@ -293,12 +332,45 @@
         }
     });
 
+    on('submit', {
+        'confirm-submit': (form, event) => {
+            const message = form.dataset.confirm;
+            if (message && !window.confirm(message)) {
+                event.preventDefault();
+            }
+        }
+    });
+
+    on('change', {
+        'submit-form': (control) => {
+            if (!control.form) return;
+            if (control.dataset.requireValue === 'true' && !control.value) return;
+            control.form.submit();
+        }
+    });
+
     // <input data-start="focus">: the field that the user fills in first.
     start('focus', (field) => field.focus());
     start('focus-and-select', (field) => {
         field.focus();
         field.select();
     });
+    start('auto-close', (element) => {
+        const delay = element.dataset.delayMs;
+        if (delay !== undefined && /^\d+$/.test(delay)) {
+            window.setTimeout(() => {
+                window.focus();
+                window.close();
+            }, Number.parseInt(delay, 10));
+        } else {
+            window.focus();
+            window.close();
+        }
+    });
+    start('auto-print', () => window.print());
+    start('auto-back', () => window.history.back());
+    start('auto-close-and-refresh', (element) => closeAndRefresh(element));
+    start('window-focus', () => window.focus());
 
     if (!isRead) {
         document.addEventListener('DOMContentLoaded', () => {

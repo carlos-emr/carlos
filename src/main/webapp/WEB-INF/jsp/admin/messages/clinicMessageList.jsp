@@ -43,7 +43,6 @@
     <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     <carlos:stylesheet href="/css/admin/clinicMessages.css"/>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
-    <carlos:script src="/js/admin/clinicMessages.js" defer="defer"/>
 </head>
 <body class="bg-light">
 <div class="container-fluid py-3">
@@ -142,8 +141,8 @@
                                             </form>
                                         </c:if>
                                         <form action="${pageContext.request.contextPath}/ClinicMessageDelete" method="post" class="d-inline"
-                                              data-on-submit="admin.clinicMessages.confirmDelete"
-                                              data-confirm-message="Delete this clinic message?">
+                                              data-on-submit="confirm-submit"
+                                              data-confirm="Delete this clinic message?">
                                             <input type="hidden" name="id" value="${carlos:forHtmlAttribute(item.id)}"/>
                                             <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
                                         </form>

@@ -45,11 +45,10 @@
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
-    <carlos:script src="/js/waitinglist/removeFromWaitingListResult.js" defer="defer"/>
     <title><fmt:message key='oscarwaitinglist.removeFromWaitingListResult.title'/></title>
 </head>
 <body>
-<table data-start="waitinglist.removed">
+<table data-start="auto-close-and-refresh" data-opener-action="reload">
     <tr>
         <td><fmt:message key='oscarwaitinglist.removeFromWaitingListResult.update'/></td>
     </tr>

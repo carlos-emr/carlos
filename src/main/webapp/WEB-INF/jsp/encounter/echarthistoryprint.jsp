@@ -55,9 +55,8 @@
         <carlos:stylesheet href="/encounter/encounterPrintStyles.css"/>
         <carlos:stylesheet href="/css/encounter/encounterPrint.css"/>
         <carlos:script src="/js/carlosPage.js" defer="defer"/>
-        <carlos:script src="/js/encounter/carlosEchartHistoryPrint.js" defer="defer"/>
     </head>
-    <body class="encounter-print-body" data-start="encounter.history-print">
+    <body class="encounter-print-body">
     <c:if test="${not empty actionErrors}">
         <div class="action-errors">
             <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>

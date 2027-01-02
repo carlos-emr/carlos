@@ -40,7 +40,6 @@
     <carlos:stylesheet href="/css/receptionistapptstyle.css"/>
     <carlos:script src="/js/global.js" defer="defer"/>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
-    <carlos:script src="/js/report/reportonbilledvisitprovider.js" defer="defer"/>
     <style>
         body {
             margin: 0;
@@ -117,7 +116,7 @@
     </style>
 </head>
 <body>
-<fieldset class="role-fieldset" data-start="report.providerRoles" <c:if test="${not page.canManage}">disabled</c:if>>
+<fieldset class="role-fieldset" data-start="window-focus" <c:if test="${not page.canManage}">disabled</c:if>>
     <table class="role-banner" role="presentation">
         <tr>
             <th><fmt:message key="report.reportonbilledvisitprovider.header.providerList"/></th>

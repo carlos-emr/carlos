@@ -559,5 +559,13 @@ Merged from `claude/fervent-wozniak-c3t9dk-onbilling-inbox` (`478d334fd`):
 - **Classic inbox list shell retired:** deleted `WEB-INF/jsp/oscarMDS/{Index,Page,Splitclose}.jsp`, `js/mds/{inboxIndex,inboxPage}.js`, `DocumentInboxController`, 7 `documentManager/inbox/` classes, `<carlos:inboxItem>`, and 3 classic-only Java tests. Extracted `inboxhub/display/InboxListFlagsLoader` from `InboxViewModelAssembler`, and repointed `oscarMDS/Search.jsp` to `POST /web/inboxhub/Inboxhub` with `LegacyLabSearchParams` mapping in `InboxhubController`. Kept InboxHub, all 13 shared `WEB-INF/jsp/oscarMDS/` dialogs/viewers, `mds/data/GroupedReports.java`, `QueuedDocuments*`, `InboxPatientLinkController`, `oscarMDSIndex.js`, `inboxContext.js`, `closeWindow.js`, and `search.js` intact.
 - **CI browser fixture & coverage floors:** kept `.github/` untouched and repurposed `scripts/inbox-classic-list-browser-checks.js` to verify in Chromium that the retired classic-inbox files stay absent and `oscarMDS/Search.jsp` submits to `/web/inboxhub/Inboxhub` (`release-2026.08-ci-browser-fixtures.json` updated, count remains `30`); kept all 7 `kind: "remove"` coverage floor tombstones from Helper B.
 
+## Declarative JS helpers and micro-JS consolidation
+
+Merged from `claude/fervent-wozniak-c3t9dk-micro-js` (`4e3cb027f`; 83 files changed, `+589 / -1,149`):
+
+- Extended `js/carlosPage.js` (`confirm-click`, `navigate` with trimmed same-origin `http:`/`https:` validation rejecting `//`, `close-and-refresh`, `confirm-submit`, `submit-form`, `auto-close`, `auto-print`, `auto-back`, `auto-close-and-refresh`, `window-focus`), hardened `js/dataTable.js` (availability guard + `data-language-url`), added `js/datePicker.js` (`AGPL-3.0-or-later`), documented them in `docs/architecture/pages.md`, and refreshed SHA-384 SRI hashes across all 7 static `.html` files loading `carlosPage.js`.
+- Collapsed **30** pure-boilerplate micro-JS files (`1,035` lines deleted) across owned directories onto those declarative helpers. `remaining/handoff-micro-js.md` tracks the 89 deferred `<= 45`-line candidates (`billing/`, `rx/`, `mcedt/`, `mds/`, `inboxhub/`, `form/`) and 6 test-pinned owned candidates for post-merge cleanup.
+
+
 
 

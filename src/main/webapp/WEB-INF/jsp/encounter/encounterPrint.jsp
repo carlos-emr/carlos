@@ -55,9 +55,8 @@
         <carlos:stylesheet href="/encounter/encounterPrintStyles.css"/>
         <carlos:stylesheet href="/css/encounter/encounterPrint.css"/>
         <carlos:script src="/js/carlosPage.js" defer="defer"/>
-        <carlos:script src="/js/encounter/carlosEncounterPrint.js" defer="defer"/>
     </head>
-    <body class="encounter-print-body" data-start="encounter.print-window">
+    <body class="encounter-print-body" data-start="window-focus">
 
     <c:if test="${not empty actionErrors}">
         <div class="action-errors">

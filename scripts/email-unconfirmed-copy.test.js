@@ -14,7 +14,6 @@ const vm = require('node:vm');
 const COMPOSE = path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/email/emailCompose.jsp');
 const COMPOSE_JS = path.join(__dirname, '../src/main/webapp/js/email/emailCompose.js');
 const CANCELLED = path.join(path.dirname(COMPOSE), 'emailCancelled.jsp');
-const CANCELLED_JS = path.join(path.dirname(COMPOSE_JS), 'emailCancelled.js');
 const CARLOS_PAGE_JS = path.join(__dirname, '../src/main/webapp/js/carlosPage.js');
 const [SEND, CANCEL] = ['${ctx}/email/SendEmail', '${ctx}/email/CancelEmail'];
 
@@ -154,18 +153,33 @@ test('Cancel posts the key of the window and its eForm, each once and never swit
 test('the reply to Cancel closes the window', () => {
   const page = fs.readFileSync(CANCELLED, 'utf8');
   assert.match(page, /<carlos:script\s+src="\/js\/carlosPage\.js"/);
-  assert.match(page, /<carlos:script\s+src="\/js\/email\/emailCancelled\.js"/);
   const startMatch = page.match(/<body\b[^>]*\sdata-start="([^"]+)"/);
   assert.ok(startMatch, 'emailCancelled.jsp body must declare data-start');
-  const starters = {};
+  const listeners = {};
+  let focused = false;
   let closed = false;
+  class FakeElement {
+    hasAttribute(name) { return name === 'data-start'; }
+  }
+  const body = Object.assign(new FakeElement(), {dataset: {start: startMatch[1]}});
   const context = {
-    carlosPage: {start: (name, starter) => { starters[name] = starter; }},
-    window: {close() { closed = true; }},
+    Element: FakeElement,
+    document: {
+      readyState: 'loading',
+      addEventListener: (type, fn) => { listeners[type] = fn; },
+      querySelectorAll: selector => (selector === '[data-start]' ? [body] : []),
+    },
+    performance: {getEntriesByType: () => []},
+    console,
+    setTimeout: () => 0,
+    focus() { focused = true; },
+    close() { closed = true; },
   };
-  vm.runInNewContext(fs.readFileSync(CANCELLED_JS, 'utf8'), context, {filename: CANCELLED_JS});
-  assert.equal(typeof starters[startMatch[1]], 'function');
-  starters[startMatch[1]]();
+  context.window = context;
+  vm.runInNewContext(fs.readFileSync(CARLOS_PAGE_JS, 'utf8'), context, {filename: CARLOS_PAGE_JS});
+  assert.equal(typeof listeners.DOMContentLoaded, 'function');
+  listeners.DOMContentLoaded();
+  assert.equal(focused, true);
   assert.equal(closed, true);
 });
 

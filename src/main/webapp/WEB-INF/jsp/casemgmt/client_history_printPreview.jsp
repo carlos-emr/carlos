@@ -30,7 +30,6 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <carlos:script src="/js/carlosPage.js" defer="defer"/>
-<carlos:script src="/js/casemgmt/windowActions.js" defer="defer"/>
 <style type="text/css" media="print">
     .header {
         display: none;
@@ -107,8 +106,8 @@
 </table>
 <table class="header">
     <tr>
-        <td><input type="button" value="Print" data-on-click="casemgmt.printWindow"/>
-            <input type="button" value="Close" data-on-click="casemgmt.closeWindow"/></td>
+        <td><input type="button" value="Print" data-on-click="print-page"/>
+            <input type="button" value="Close" data-on-click="close-window"/></td>
     </tr>
 </table>
 

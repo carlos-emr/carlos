@@ -40,13 +40,12 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>Group Note - Select Clients</title>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
-    <carlos:script src="/js/casemgmt/groupNoteSelect.js" defer="defer"/>
 </head>
 <body>
 <c:choose>
     <c:when test="${groupNoteUnsaved}">
         <h4>In order to use this page, you must first save this note and then click on edit for this note then click on group icon to select client members of this group. Please try again.</h4>
-        <input type="button" data-on-click="casemgmt.closeWindow" value="Close Window"/>
+        <input type="button" data-on-click="close-window" value="Close Window"/>
     </c:when>
     <c:otherwise>
         <c:if test="${not empty groupNoteCurrentMembers}">
@@ -64,9 +63,8 @@
         <h5>Select clients for group note</h5>
         <p><fmt:message key="encounter.groupNote.selectHint.msg"/></p>
         <form action="${pageContext.request.contextPath}/casemgmt/SaveGroupNoteSelection" method="post"
-              data-on-submit="casemgmt.confirmGroupNote"
-              data-has-current="${not empty groupNoteCurrentMembers ? 'true' : 'false'}"
-              data-confirm-message="This will replace all previously associated clients for this group note.">
+              data-on-submit="confirm-submit"
+              data-confirm="${not empty groupNoteCurrentMembers ? 'This will replace all previously associated clients for this group note.' : ''}">
             <c:if test="${not empty groupNoteContext}">
                 <input type="hidden" name="chartContext" value="${carlos:forHtmlAttribute(groupNoteContext)}"/>
             </c:if>
@@ -81,7 +79,7 @@
                     </tr>
                 </c:forEach>
             </table>
-            <input type="button" value="cancel" data-on-click="casemgmt.closeWindow"/>
+            <input type="button" value="cancel" data-on-click="close-window"/>
             <input type="submit" value="Enter note into selected clients"/>
         </form>
     </c:otherwise>

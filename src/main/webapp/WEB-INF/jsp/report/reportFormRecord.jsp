@@ -36,13 +36,12 @@
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <carlos:script src="/js/global.js" defer="defer"/>
         <carlos:script src="/js/carlosPage.js" defer="defer"/>
-        <carlos:script src="/js/report/reportPopup.js" defer="defer"/>
         <carlos:script src="/js/report/reportFormRecord.js" defer="defer"/>
         <title><c:if test="${deletedReports}"><fmt:message key="report.reportList.deleted"/> </c:if><fmt:message key="report.reportList.title"/></title>
         <carlos:stylesheet href="/web.css"/>
         <carlos:stylesheet href="/css/report/reportFormRecord.css"/>
     </head>
-    <body bgcolor="ivory" topmargin="0" leftmargin="0" rightmargin="0" data-start="report.popup">
+    <body bgcolor="ivory" topmargin="0" leftmargin="0" rightmargin="0" data-start="window-focus">
     <fmt:message key="report.reportList.confirm${deletedReports ? 'Restore' : 'Delete'}" var="confirmQuestion"/>
     <fmt:message key="report.reportList.validName" var="validNameMessage"/>
     <fmt:message key="report.reportList.${deletedReports ? 'btnRestore' : 'btnDelete'}" var="rowActionLabel"/>

@@ -54,10 +54,9 @@
     <carlos:stylesheet href="/css/messenger/messengerCommon.css"/>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
     <carlos:script src="/js/messenger/messengerCommon.js" defer="defer"/>
-    <carlos:script src="/js/messenger/displayDemographicMessages.js" defer="defer"/>
 </head>
 <body class="BodyStyle links-stay-blue">
-<div data-start="messenger.displayDemographicMessages">
+<div data-start="window-focus">
     <table class="MainTable" id="scrollNumber1" role="presentation">
         <tr class="MainTableTopRow">
             <td class="MainTableTopRowLeftColumn"><fmt:message key="messenger.DisplayMessages.msgMessenger"/></td>
@@ -162,7 +161,7 @@
                                 <table class="msg-demo-table" role="presentation">
                                     <tr>
                                         <td>
-                                            <input type="button" value="Unlink Messages" data-on-click="messenger.unlink"/>
+                                            <input type="submit" value="Unlink Messages"/>
                                         </td>
                                         <c:if test="${not empty page.allMessagesUrl}">
                                             <td class="msg-demo-spacer"></td>

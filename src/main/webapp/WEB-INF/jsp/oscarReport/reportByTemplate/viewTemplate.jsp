@@ -42,7 +42,6 @@
         <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
         <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
         <carlos:script src="/js/carlosPage.js" defer="defer"/>
-        <carlos:script src="/js/report/reportTemplateView.js" defer="defer"/>
     </head>
 
     <body class="rbt-page">
@@ -63,7 +62,7 @@
         <%-- Template changes require _admin or _admin.reporting write. --%>
         <c:if test="${rbtCanAuthor}">
             <input type="button" class="btn btn-primary" value="Edit"
-                   data-on-click="rbt.view.navigate"
+                   data-on-click="navigate"
                    data-href="${ctx}/oscarReport/reportByTemplate/ViewAddEditTemplate?templateid=${carlos:forUriComponent(templateDetail.templateId)}&amp;opentext=1"/>
         </c:if>
     </div>

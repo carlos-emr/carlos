@@ -536,3 +536,251 @@ test('a table is sorted and searched with the options and texts from its attribu
   assert.equal(await page.textContent('#t tbody'), 'Aucune ligne');
   assert.deepEqual(problems, []);
 });
+
+test('confirm-click asks before continuing and stops only when cancelled', async () => {
+  await open(`<button id="ask" type="button" data-on-click="confirm-click" data-confirm="FAKE confirm?">Go</button>
+    <button id="plain" type="button" data-on-click="confirm-click">Plain</button>`,
+    `window.asked = [];
+     window.answer = true;
+     window.confirm = (msg) => { asked.push(msg); return window.answer; };
+     window.events = [];
+     document.addEventListener('click', (e) => {
+       if (e.target.tagName === 'BUTTON') events.push([e.target.id, e.defaultPrevented]);
+     });`);
+  await page.click('#ask');
+  await page.evaluate(() => { window.answer = false; });
+  await page.click('#ask');
+  await page.click('#plain');
+  assert.deepEqual(await page.evaluate(() => window.asked), ['FAKE confirm?', 'FAKE confirm?']);
+  assert.deepEqual(await page.evaluate(() => window.events), [['ask', false], ['ask', true], ['plain', false]]);
+  assert.deepEqual(problems, []);
+});
+
+test('confirm-submit stops submission when cancelled and submits when accepted or unconfigured', async () => {
+  answers.set('/submitted?', html('<p id="done">ok</p>'));
+  await open(`<form id="f1" action="/submitted" method="get" data-on-submit="confirm-submit" data-confirm="FAKE save?"><button id="s1" type="submit">Save</button></form>
+    <form id="f2" action="/submitted" method="get" data-on-submit="confirm-submit"><button id="s2" type="submit">Plain</button></form>`,
+    `window.asked = []; window.answer = false; window.confirm = (msg) => { asked.push(msg); return window.answer; };`);
+  await page.click('#s1');
+  assert.equal(page.url(), base + '/page');
+  assert.deepEqual(await page.evaluate(() => window.asked), ['FAKE save?']);
+  await page.evaluate(() => { window.answer = true; });
+  await Promise.all([page.waitForURL(base + '/submitted*'), page.click('#s1')]);
+  assert.equal(await page.textContent('#done'), 'ok');
+
+  await open(`<form id="f2" action="/submitted" method="get" data-on-submit="confirm-submit"><button id="s2" type="submit">Plain</button></form>`,
+    `window.asked = []; window.confirm = (msg) => { asked.push(msg); return false; };`);
+  await Promise.all([page.waitForURL(base + '/submitted*'), page.click('#s2')]);
+  assert.equal(await page.textContent('#done'), 'ok');
+  assert.deepEqual(problems, []);
+});
+
+test('navigate follows same-origin data-href and data-url and prefers data-href', async () => {
+  answers.set('/dest-a', html('<p id="here">A</p>'));
+  answers.set('/dest-b', html('<p id="here">B</p>'));
+  await open('<button id="go" type="button" data-on-click="navigate" data-href="/dest-a" data-url="/dest-b">Go</button>');
+  await Promise.all([page.waitForURL(base + '/dest-a'), page.click('#go')]);
+  assert.equal(await page.textContent('#here'), 'A');
+
+  await open('<button id="go" type="button" data-on-click="navigate" data-url="/dest-b">Go</button>');
+  await Promise.all([page.waitForURL(base + '/dest-b'), page.click('#go')]);
+  assert.equal(await page.textContent('#here'), 'B');
+  assert.deepEqual(problems, []);
+});
+
+test('navigate rejects javascript, data, protocol-relative, cross-origin, malformed, and empty targets', async () => {
+  const badTargets = [
+    ['js', 'javascript:window.bad=1'],
+    ['data', 'data:text/html,<script>window.bad=1</script>'],
+    ['proto-rel', '//evil.example/x'],
+    ['same-origin-proto-rel', '//' + new URL(base).host + '/dest-a'],
+    ['cross-origin', 'https://evil.example/x'],
+    ['malformed', 'http://[::1'],
+    ['whitespace', '   '],
+    ['empty', ''],
+  ];
+  const buttons = badTargets.map(([id, target]) =>
+    `<button id="${id}" type="button" data-on-click="navigate" data-href="${target.replaceAll('"', '&quot;')}">${id}</button>`).join('');
+  await open(buttons);
+  for (const [id] of badTargets) {
+    await page.click('#' + id);
+    assert.equal(page.url(), base + '/page', id);
+  }
+  assert.equal(await page.evaluate(() => Boolean(window.bad)), false);
+  assert.deepEqual(problems, []);
+});
+
+test('submit-form submits enclosing form on change and honors data-require-value', async () => {
+  answers.set('/submitted?req=v1', html('<p id="done">submitted</p>'));
+  answers.set('/submitted?any=', html('<p id="done">submitted</p>'));
+  await open(`<form action="/submitted" method="get">
+      <select id="req" name="req" data-on-change="submit-form" data-require-value="true">
+        <option value="v1">One</option>
+        <option value="">Empty</option>
+      </select>
+    </form>
+    <select id="orphan" data-on-change="submit-form"><option value="a">A</option><option value="b">B</option></select>`);
+  await page.selectOption('#orphan', 'b');
+  await page.selectOption('#req', '');
+  assert.equal(page.url(), base + '/page');
+  await Promise.all([page.waitForURL(base + '/submitted?req=v1'), page.selectOption('#req', 'v1')]);
+  assert.equal(await page.textContent('#done'), 'submitted');
+
+  await open(`<form action="/submitted" method="get">
+      <select id="any" name="any" data-on-change="submit-form">
+        <option value="v1">One</option>
+        <option value="">Empty</option>
+      </select>
+    </form>`);
+  await Promise.all([page.waitForURL(base + '/submitted?any='), page.selectOption('#any', '')]);
+  assert.equal(await page.textContent('#done'), 'submitted');
+  assert.deepEqual(problems, []);
+});
+
+test('close-and-refresh calls opener.refresh by default, handles missing refresh, reloads on request, and ignores cross-origin opener', async () => {
+  answers.set('/child-refresh', html('<button id="done" type="button" data-on-click="close-and-refresh">Done</button>'));
+  answers.set('/child-reload', html('<button id="done" type="button" data-on-click="close-and-refresh" data-opener-action="reload">Done</button>'));
+
+  await open('<a id="open" href="/child-refresh" data-on-click="open-window">Open</a>',
+    `window.refresh = () => seen.push('refreshed');`);
+  let [child] = await Promise.all([page.waitForEvent('popup'), page.click('#open')]);
+  await child.waitForLoadState();
+  await Promise.all([child.waitForEvent('close'), child.click('#done')]);
+  assert.deepEqual(await seen(), ['refreshed']);
+
+  await open('<a id="open" href="/child-refresh" data-on-click="open-window">Open</a>');
+  [child] = await Promise.all([page.waitForEvent('popup'), page.click('#open')]);
+  await child.waitForLoadState();
+  await Promise.all([child.waitForEvent('close'), child.click('#done')]);
+  assert.deepEqual(problems, []);
+
+  await open('<a id="open" href="/child-reload" data-on-click="open-window">Open</a>');
+  await page.evaluate(() => { window.__reloadSentinel = true; });
+  const beforeReload = asked.filter((url) => url === '/page').length;
+  [child] = await Promise.all([page.waitForEvent('popup'), page.click('#open')]);
+  await child.waitForLoadState();
+  await Promise.all([child.waitForEvent('close'), child.click('#done')]);
+  await page.waitForFunction(() => window.__reloadSentinel === undefined);
+  await page.waitForLoadState('load');
+  assert.ok(asked.filter((url) => url === '/page').length >= beforeReload + 1);
+
+  await open('<a id="open" href="/child-reload" data-on-click="open-window">Open</a>');
+  [child] = await Promise.all([page.waitForEvent('popup'), page.click('#open')]);
+  await child.waitForLoadState();
+  await page.goto(base.replace('127.0.0.1', 'localhost') + '/page');
+  await Promise.all([child.waitForEvent('close'), child.click('#done')]);
+  assert.deepEqual(problems, []);
+});
+
+test('auto-close-and-refresh refreshes or reloads opener and closes automatically', async () => {
+  answers.set('/auto-refresh', html('<div data-start="auto-close-and-refresh"></div>'));
+  answers.set('/auto-reload', html('<div data-start="auto-close-and-refresh" data-opener-action="reload"></div>'));
+
+  await open('<a id="open" href="/auto-refresh" data-on-click="open-window">Open</a>',
+    `window.refresh = () => seen.push('auto-refreshed');`);
+  let [child] = await Promise.all([page.waitForEvent('popup'), page.click('#open')]);
+  if (!child.isClosed()) await child.waitForEvent('close');
+  assert.deepEqual(await seen(), ['auto-refreshed']);
+
+  await open('<a id="open" href="/auto-reload" data-on-click="open-window">Open</a>');
+  await page.evaluate(() => { window.__reloadSentinel = true; });
+  const beforeReload = asked.filter((url) => url === '/page').length;
+  [child] = await Promise.all([page.waitForEvent('popup'), page.click('#open')]);
+  if (!child.isClosed()) await child.waitForEvent('close');
+  await page.waitForFunction(() => window.__reloadSentinel === undefined);
+  await page.waitForLoadState('load');
+  assert.ok(asked.filter((url) => url === '/page').length >= beforeReload + 1);
+
+  answers.set('/auto-cross', html('<div data-start="auto-close-and-refresh"></div>'));
+  await page.goto(base.replace('127.0.0.1', 'localhost') + '/page');
+  await open('<a id="open" href="/auto-cross" data-on-click="open-window">Open</a>');
+  [child] = await Promise.all([page.waitForEvent('popup'), page.click('#open')]);
+  if (!child.isClosed()) await child.waitForEvent('close');
+  assert.deepEqual(problems, []);
+});
+
+test('auto-close closes immediately, delays for valid data-delay-ms, and falls back for invalid delay', async () => {
+  answers.set('/close-now', html('<div data-start="auto-close"></div>'));
+  answers.set('/close-delay', html('<div data-start="auto-close" data-delay-ms="150"></div>'));
+  answers.set('/close-neg', html('<div data-start="auto-close" data-delay-ms="-5"></div>'));
+  answers.set('/close-abc', html('<div data-start="auto-close" data-delay-ms="abc"></div>'));
+  await open(`<a id="now" href="/close-now" data-on-click="open-window">now</a>
+    <a id="delay" href="/close-delay" data-on-click="open-window">delay</a>
+    <a id="neg" href="/close-neg" data-on-click="open-window">neg</a>
+    <a id="abc" href="/close-abc" data-on-click="open-window">abc</a>`);
+
+  for (const id of ['now', 'neg', 'abc']) {
+    const [child] = await Promise.all([page.waitForEvent('popup'), page.click('#' + id)]);
+    if (!child.isClosed()) await child.waitForEvent('close');
+  }
+  const startedAt = Date.now();
+  const [delayed] = await Promise.all([page.waitForEvent('popup'), page.click('#delay')]);
+  if (!delayed.isClosed()) await delayed.waitForEvent('close');
+  assert.ok(Date.now() - startedAt >= 120, 'expected delayed close to wait at least ~150ms');
+  assert.deepEqual(problems, []);
+});
+
+test('auto-print, auto-back, and window-focus run on startup', async () => {
+  answers.set('/print-spy.js', `'use strict'; window.prints = 0; window.focuses = 0;
+    window.print = () => { window.prints += 1; };
+    window.focus = () => { window.focuses += 1; };`);
+  answers.set('/print', `<!DOCTYPE html><html><head><script src="/print-spy.js"></script><script src="/carlosPage.js"></script></head>
+    <body data-start="auto-print"><div data-start="window-focus"></div></body></html>`);
+  await page.goto(base + '/print');
+  assert.deepEqual(await page.evaluate(() => [window.prints, window.focuses]), [1, 1]);
+
+  answers.set('/first', html('<a id="next" href="/second">Next</a>'));
+  answers.set('/second', html('<div data-start="auto-back"></div>'));
+  await page.goto(base + '/first');
+  await page.click('#next');
+  await page.waitForURL(base + '/first');
+  assert.deepEqual(problems, []);
+});
+
+test('dataTable.js honors data-language-url alongside native attributes and guards missing jQuery', async () => {
+  const library = 'library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js';
+  answers.set('/jquery.js', webapp('library/jquery/jquery-3.7.1.min.js'));
+  answers.set('/tables.js', webapp(library));
+  answers.set('/dataTable.js', webapp('js/dataTable.js'));
+  answers.set('/fr.json', '{"zeroRecords": "Aucune ligne"}');
+  answers.set('/page', html(`<table id="t" data-start="data-table" data-searching="false" data-length-menu='[[10,25,-1],[10,25,"All"]]' data-language-url="/fr.json">
+    <thead><tr><th>Name</th></tr></thead><tbody></tbody></table>`,
+    ['jquery', 'tables', 'dataTable'].map((name) => `<script defer src="/${name}.js"></script>`).join('')));
+  await page.goto(base + '/page');
+  await page.waitForSelector('#t_length select');
+  assert.equal(await page.locator('#t_filter').count(), 0);
+  assert.equal(await page.locator('#t_length option').last().textContent(), 'All');
+  assert.equal(await page.textContent('#t tbody'), 'Aucune ligne');
+
+  answers.set('/no-jq', html('<table data-start="data-table"><thead><tr><th>A</th></tr></thead><tbody></tbody></table>',
+    '<script defer src="/dataTable.js"></script>'));
+  await page.goto(base + '/no-jq');
+  answers.set('/no-dt', html('<table data-start="data-table"><thead><tr><th>A</th></tr></thead><tbody></tbody></table>',
+    '<script defer src="/jquery.js"></script><script defer src="/dataTable.js"></script>'));
+  await page.goto(base + '/no-dt');
+  assert.deepEqual(problems, []);
+});
+
+test('datePicker.js initializes flatpickr with defaults, custom options, and missing-library guard', async () => {
+  answers.set('/flatpickr.js', webapp('library/flatpickr/flatpickr.min.js'));
+  answers.set('/datePicker.js', webapp('js/datePicker.js'));
+  answers.set('/page', html(`<input id="d1" type="text" data-start="date-picker">
+    <input id="d2" type="text" data-start="date-picker" data-date-format="Y/m/d" data-allow-input="false">`,
+    '<script defer src="/flatpickr.js"></script><script defer src="/datePicker.js"></script>'));
+  await page.goto(base + '/page');
+  const config = await page.evaluate(() => {
+    const first = document.getElementById('d1')._flatpickr;
+    const second = document.getElementById('d2')._flatpickr;
+    return [
+      [Boolean(first), first.config.dateFormat, first.config.allowInput],
+      [Boolean(second), second.config.dateFormat, second.config.allowInput],
+    ];
+  });
+  assert.deepEqual(config, [[true, 'Y-m-d', true], [true, 'Y/m/d', false]]);
+
+  answers.set('/no-fp', html('<input id="d1" type="text" data-start="date-picker">',
+    '<script defer src="/datePicker.js"></script>'));
+  await page.goto(base + '/no-fp');
+  assert.deepEqual(problems, []);
+});
+

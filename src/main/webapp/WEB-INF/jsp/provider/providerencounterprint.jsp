@@ -41,13 +41,12 @@
     <title><fmt:message key="provider.providerencounterprint.title"/></title>
     <carlos:stylesheet href="/css/carlosPage.css"/>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
-    <carlos:script src="/js/provider/providerEncounterPrint.js" defer="defer"/>
     <style>
         body { margin: 0; }
     </style>
 </head>
 <body>
-<div class="align-center" data-start="provider.encounterPrint">
+<div class="align-center" data-start="window-focus">
     <table role="presentation" style="border: 0; width: 100%;">
         <tr>
             <td>

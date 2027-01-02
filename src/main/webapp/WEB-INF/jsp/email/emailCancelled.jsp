@@ -14,9 +14,8 @@
     <meta charset="UTF-8">
     <title><fmt:message key="email.compose.title"/></title>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
-    <carlos:script src="/js/email/emailCancelled.js" defer="defer"/>
 </head>
-<body data-start="email.cancelled">
+<body data-start="auto-close">
     <button type="button" data-on-click="close-window">
         <fmt:message key="global.btnClose"/>
     </button>

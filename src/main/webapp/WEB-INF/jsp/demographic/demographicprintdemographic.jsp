@@ -47,7 +47,6 @@
     <carlos:stylesheet href="/css/demographic/demographicprintdemographic.css"/>
     <carlos:script src="/js/global.js" defer="defer"/>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
-    <carlos:script src="/js/demographic/demographicprintdemographic.js" defer="defer"/>
 </head>
 <body class="print-label-sheet">
 <c:forEach items="${page.blocks}" var="block">
@@ -100,8 +99,8 @@
     </div>
 </c:forEach>
 <div class="print-controls">
-    <input type="button" value="${carlos:forHtmlAttribute(printLabel)}" data-on-click="label-print.print"/>
-    <input type="button" value="${carlos:forHtmlAttribute(backLabel)}" data-on-click="label-print.back"/>
+    <input type="button" value="${carlos:forHtmlAttribute(printLabel)}" data-on-click="print-page"/>
+    <input type="button" value="${carlos:forHtmlAttribute(backLabel)}" data-on-click="go-back"/>
 </div>
 </body>
 </html>

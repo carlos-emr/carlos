@@ -42,7 +42,6 @@
     <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     <carlos:stylesheet href="/css/demographic/update-conflict.css"/>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
-    <carlos:script src="/js/demographic/update-conflict.js" defer="defer"/>
     <title><fmt:message key="demographic.editConflict.title"/></title>
 </head>
 <body class="p-4">
@@ -90,8 +89,8 @@
     </a>
     <form method="post" id="saveMyEntries" class="m-0"
           action="${pageContext.request.contextPath}/demographic/DemographicUpdate"
-          data-on-submit="demographic-conflict.confirm"
-          data-confirm-message="${carlos:forHtmlAttribute(confirmSaveMine)}">
+          data-on-submit="confirm-submit"
+          data-confirm="${carlos:forHtmlAttribute(confirmSaveMine)}">
         <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
         <c:forEach var="entry" items="${conflictDraft}">
             <input type="hidden" name="<carlos:encode value='${entry[0]}' context='htmlAttribute'/>"
