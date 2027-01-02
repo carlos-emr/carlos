@@ -154,15 +154,17 @@ public class EFormPDFServlet extends HttpServlet {
         PatientRecordAccess.requireCanonicalOrGeneral(
                 securityInfoManager, loggedInInfo, req.getParameter("demographic_no"), "_eform", "r");
 
+        String multiple = req.getParameter("multiple");
+        int documents;
         try {
-            int documents = boundedCount(req.getParameter("multiple"), 20);
+            documents = boundedCount(multiple, 20);
             int pages = 0;
             for (int i = 0; i < documents; i++) {
                 pages += boundedCount(req.getParameter("__numPages" + (i == 0 ? "" : i)), 100);
                 if (pages > 100) throw new IllegalArgumentException();
             }
-        } catch (IllegalArgumentException invalid) {
-            res.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid PDF page count");
+        } catch (IllegalArgumentException _) {
+            rejectInvalidPageCount(res);
             return;
         }
 
@@ -173,9 +175,9 @@ public class EFormPDFServlet extends HttpServlet {
 
         try {
 
-            if (req.getParameter("multiple") != null) {
+            if (multiple != null) {
                 ArrayList<Object> files = new ArrayList<Object>();
-                for (int x = 0; x < boundedCount(req.getParameter("multiple"), 20); x++) {
+                for (int x = 0; x < documents; x++) {
                     baosPDF = generatePDFDocumentBytes(req, this.getServletContext(), x);
                     tmpFile = PathValidationUtils.createSecureTempFile(PathValidationUtils.validateGeneratedFileName("formpdf"), ".pdf");
                     try (FileOutputStream fos = new FileOutputStream(PathValidationUtils.resolveTrustedPath(tmpFile))) {
@@ -956,6 +958,15 @@ public class EFormPDFServlet extends HttpServlet {
                 cb.circle((origX + Float.parseFloat(temp.toString())), (height - origY + Float.parseFloat(tempValue)), 1.5f);
                 cb.stroke();
             }
+        }
+    }
+
+    private void rejectInvalidPageCount(HttpServletResponse response) {
+        if (response.isCommitted()) return;
+        try {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid PDF page count");
+        } catch (IOException ioe) {
+            log.warn("Unable to send 400 for an invalid eForm page count: {}", LogSafe.exceptionTrace(ioe));
         }
     }
 

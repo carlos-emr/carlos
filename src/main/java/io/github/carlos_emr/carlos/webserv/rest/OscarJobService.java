@@ -30,6 +30,8 @@ package io.github.carlos_emr.carlos.webserv.rest;
 
 import org.springframework.scheduling.support.CronExpression;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Date;
 import java.util.List;
 
@@ -150,7 +152,7 @@ public class OscarJobService extends AbstractServiceImpl {
                 try {
                     CronTrigger trigger = new CronTrigger(result.getCronExpression());
                     to.setNextPlannedExecutionDate(trigger.nextExecutionTime(new SimpleTriggerContext()));
-                } catch (IllegalArgumentException invalid) {
+                } catch (IllegalArgumentException _) {
                     logger.warn("Invalid schedule for job {}", result.getId());
                 }
             }
@@ -335,10 +337,10 @@ public class OscarJobService extends AbstractServiceImpl {
         OscarJob job = requireStoredJob(jobId);
         String expression = String.join(" ", parts);
         try {
-            if (CronExpression.parse(expression).next(java.time.LocalDateTime.now()) == null) {
+            if (CronExpression.parse(expression).next(LocalDateTime.now(ZoneId.systemDefault())) == null) {
                 throw new RestBadRequestException();
             }
-        } catch (IllegalArgumentException invalidSchedule) {
+        } catch (IllegalArgumentException _) {
             throw new RestBadRequestException();
         }
         job.setCronExpression(expression);

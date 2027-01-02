@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.report.pageUtil.RptDemographicReport2Form;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
+import java.security.SecureRandom;
 import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -50,6 +51,7 @@ import java.util.Set;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class RptDemographicQuery2Builder {
+    private static final SecureRandom SAMPLE_RANDOM = new SecureRandom();
 
     int theWhereFlag;
     int theFirstFlag;
@@ -388,7 +390,7 @@ public class RptDemographicQuery2Builder {
                 String column = demoCols.getColumnName(orderBy);
                 if ("rand()".equalsIgnoreCase(column)) {
                     // Each page must see the same permutation even when the query plan changes.
-                    params.put("sampleSeed", java.util.concurrent.ThreadLocalRandom.current().nextLong());
+                    params.put("sampleSeed", SAMPLE_RANDOM.nextLong());
                     stringBuffer.append(" order by crc32(concat(:sampleSeed, '-', d.demographic_no)) ");
                 } else {
                     stringBuffer.append(" order by ").append(column).append(' ');

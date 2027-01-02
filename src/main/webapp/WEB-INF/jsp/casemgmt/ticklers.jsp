@@ -122,7 +122,7 @@
         </td>
         <td style="<%=style%>"><carlos:encode value='<%= status %>' context="html"/>
         </td>
-        <td style="<%=style%>" align="left">${carlos:forHtml(tickler.message)}</td>
+        <td style="<%=style%>text-align: left;">${carlos:forHtml(tickler.message)}</td>
     </tr>
     </c:forEach>
     </tr>

@@ -149,6 +149,55 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseExcessivePages_whenMultipleDocumentsExceedTotalLimit() throws Exception {
+        allowRead("123");
+        var request = templateRequest("consult");
+        request.setParameter("multiple", "2");
+        request.setParameter("__numPages", "100");
+        request.setParameter("__numPages1", "1");
+        var response = new MockHttpServletResponse();
+
+        postAsProvider(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getErrorMessage()).isEqualTo("Invalid PDF page count");
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    void shouldStopRendering_whenClientDisconnectsDuringPageCountRefusal() throws Exception {
+        allowRead("123");
+        var request = templateRequest("consult");
+        request.setParameter("multiple", "21");
+        var response = new MockHttpServletResponse() {
+            @Override
+            public void sendError(int status, String errorMessage) throws IOException {
+                super.sendError(status, errorMessage);
+                throw new IOException("FAKE client disconnect");
+            }
+        };
+
+        postAsProvider(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    void shouldPreserveCommittedResponse_whenPageCountIsInvalid() throws Exception {
+        allowRead("123");
+        var request = templateRequest("consult");
+        request.setParameter("__numPages", "invalid");
+        var response = new MockHttpServletResponse();
+        response.setCommitted(true);
+
+        postAsProvider(request, response);
+
+        assertThat(response.getErrorMessage()).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
     @DisplayName("should render the named template from the eForm image directory")
     void shouldRenderTemplate_whenNameIsSingleComponent() throws Exception {
         imageDirectoryWithTemplate("consult");

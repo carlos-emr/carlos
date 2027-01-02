@@ -370,13 +370,11 @@
                             <td bgcolor='<%=bgcolor
 .toString()%>'><a href="#"
                                                                      onclick="popupPage(260,720,'${pageContext.request.contextPath}/schedule/DatePopup?provider_no=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>&year=<%=year%>&month=<%=month%>&day=<%=dateGrid[i][j]%>&bFirstDisp=1')">
-                                <font color="red"><%= dateGrid[i][j] %>
-                                </font> <font size="-3"
-                                              color="blue"><%=SafeEncode.forHtml(strHolidayName.toString())%>
-                            </font> <br>
-                                <font size="-2">&nbsp;<%=SafeEncode.forHtml(strHour.toString())%> <br>
+                                <span style="color: red"><%= dateGrid[i][j] %></span>
+                                <span style="font-size: x-small; color: blue"><%=SafeEncode.forHtml(strHolidayName.toString())%></span> <br>
+                                <span style="font-size: x-small">&nbsp;<%=SafeEncode.forHtml(strHour.toString())%> <br>
                                     &nbsp;<%=bMultisites ? getSiteHTML(strReason.toString(), sites) : SafeEncode.forHtml(strReason.toString())%>
-                                </font></a></td>
+                                </span></a></td>
                             <%
                                         }
                                     }
