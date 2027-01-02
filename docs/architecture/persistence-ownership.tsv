@@ -21,10 +21,10 @@ bed_type		0		-
 bill_recipients	BillRecipients	2		-
 billactivity	BillActivity	7		-
 billcenter	BillCenter	1		-
-billing	Billing	34		bulk:update:billings/ca/bc/data/BillingmasterDAO#markBcBillBilled
+billing	Billing	35		bulk:update:billings/ca/bc/data/BillingmasterDAO#markBcBillBilled
 billing_cdm_service_codes	BillingCdmServiceCodes	1		-
 billing_filename_import	BillingFilenameImport	3		-
-billing_history	BillingHistory	4	billing/CA/BC/dao/BillingHistoryDao#lockPaymentTotalsByBillingMasterNos	-
+billing_history	BillingHistory	5	billing/CA/BC/dao/BillingHistoryDao#lockPaymentTotalsByBillingMasterNos	-
 billing_msp_servicecode_times		1		-
 billing_on_3rdpartyaddress	Billing3rdPartyAddress	3		-
 billing_on_cheader1	BillingONCHeader1	34	commn/dao/BillingONCHeader1DaoImpl#findForUpdate commn/dao/BillingONCHeader1DaoImpl#findForUpdateByAppointmentNo	sql:update:commn/dao/SiteDaoImpl#save
@@ -51,7 +51,7 @@ billing_trayfees	BillingTrayFee	2		-
 billingdetail	BillingDetail	4		-
 billinginr	BillingInr	2	billing/CA/dao/BillingInrDaoImpl#findForUpdate	-
 billinglocation		1		-
-billingmaster	Billingmaster	25		bulk:update:billings/ca/bc/data/BillingmasterDAO#markBcMasterBilled bulk:update:billings/ca/bc/data/BillingmasterDAO#markListAsBilled bulk:update:billings/ca/bc/data/BillingmasterDAO#updateInvoiceUnits
+billingmaster	Billingmaster	26		bulk:update:billings/ca/bc/data/BillingmasterDAO#markBcMasterBilled bulk:update:billings/ca/bc/data/BillingmasterDAO#markListAsBilled bulk:update:billings/ca/bc/data/BillingmasterDAO#updateBillingUnitForBillingNumber
 billingnote	BillingNotes	2		-
 billingperclimit	BillingPercLimit	3		-
 billingreferral	Billingreferral	6		-
