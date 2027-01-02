@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a0819605ca7f3f60d3d3d5d58b5fc2659ca1b0e9",
+  "comparisonSha256": "e2d62fecbdcef6a3b9fa8f417890b65f47df7c5e132f63c065c40b0b8b566d19",
+  "baselineCommit": "f235e21624681f3b20a86c44d490670335d902e4",
+  "baselineSourceTree": "a0819605ca7f3f60d3d3d5d58b5fc2659ca1b0e9",
+  "baselineReportSha256": "0b5b1b30276320ef447cf212e65e5f830d5c1b0d25c60867941f661a03ee84bb",
+  "baselineLane": "Focused Java 25 lab, JSP, PDF, archive and CDS export tests. Surefire 3.5.6, 1636 passed in 43 suites, 0 failed, 0 skipped. JaCoCo 0.8.16. Existing coverage thresholds retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/LabPDFCreator.java": {
+      "executableLines": 754,
+      "lines": 89.52254641909815,
+      "instructions": 89.18072289156626,
+      "branches": 78.3289817232376,
+      "sourceBlob": "22705d391110b38ccc8e713bcc37a5c01211dfb5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/MEDITECHHandler.java": {
+      "executableLines": 446,
+      "lines": 71.74887892376681,
+      "instructions": 78.12781278127812,
+      "branches": 79.56521739130434,
+      "sourceBlob": "66c776f7657517bbdab5c64e22acf84a5b74b61f"
+    }
+  }
+}
