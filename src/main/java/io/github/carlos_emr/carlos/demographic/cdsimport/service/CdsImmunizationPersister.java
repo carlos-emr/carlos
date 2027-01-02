@@ -23,10 +23,8 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
 
-import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
-import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PreventionExt;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImmunizationDto;
@@ -48,7 +46,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class CdsImmunizationPersister {
     private final PreventionDao preventions;
     private final PreventionExtDao extensions;
-    private final PartialDateDao dates;
     private final CdsClinicalNormalizationService normalization;
     private final ZoneId clinicZone;
     private final String preventionItems;
@@ -58,28 +55,27 @@ public class CdsImmunizationPersister {
             new java.util.concurrent.atomic.AtomicReference<>();
 
     public CdsImmunizationPersister(PreventionDao preventions, PreventionExtDao extensions,
-            PartialDateDao dates, CdsClinicalNormalizationService normalization,
+            CdsClinicalNormalizationService normalization,
             String clinicZone) {
-        this(preventions, extensions, dates, normalization, clinicZone,
+        this(preventions, extensions, normalization, clinicZone,
                 "classpath:oscar/prevention/PreventionItems.xml");
     }
 
     public CdsImmunizationPersister(PreventionDao preventions, PreventionExtDao extensions,
-            PartialDateDao dates, CdsClinicalNormalizationService normalization,
+            CdsClinicalNormalizationService normalization,
             String clinicZone, String preventionItems) {
-        this(preventions, extensions, dates, normalization, clinicZone, preventionItems, null, null);
+        this(preventions, extensions, normalization, clinicZone, preventionItems, null, null);
     }
 
     @Autowired
     public CdsImmunizationPersister(PreventionDao preventions, PreventionExtDao extensions,
-            PartialDateDao dates, CdsClinicalNormalizationService normalization,
+            CdsClinicalNormalizationService normalization,
             @Value("${cds.import.clinicalZone:}") String clinicZone,
             @Value("${PREVENTION_ITEMS:classpath:oscar/prevention/PreventionItems.xml}") String preventionItems,
             io.github.carlos_emr.carlos.commn.dao.CVCMappingDao cvcMappings,
             io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao cvcImmunizations) {
         this.preventions = preventions;
         this.extensions = extensions;
-        this.dates = dates;
         this.normalization = normalization;
         this.clinicZone = clinicZone == null || clinicZone.isBlank() ? null : ZoneId.of(clinicZone);
         this.preventionItems = Objects.requireNonNull(preventionItems);
@@ -99,24 +95,16 @@ public class CdsImmunizationPersister {
         Prevention prevention = candidate(demographicNo, auditProviderNo, source);
         preventions.persist(prevention);
         preventions.flush();
-        // Every row written is returned, so the unit's receipt names these rows and no other
-        // extension or date row that happens to carry the same prevention id (neither table has
-        // a foreign key). The receipt keeps its order: the prevention, its extensions, its date.
+        // Receipt only the rows this unit creates. A partial source date uses the first
+        // day as an editable full date. Its precision lives in comments and provenance.
         Map<String, String> written = new java.util.LinkedHashMap<>();
         written.put("preventions", String.valueOf(prevention.getId()));
-        String date = null;
-        if (source.date().legacyPartialFormat() != null) {
-            PartialDate partial = new PartialDate(PartialDate.PREVENTION, prevention.getId(),
-                    PartialDate.PREVENTION_PREVENTIONDATE, source.date().legacyPartialFormat());
-            dates.persist(partial);
-            date = written(partial.getId());
-        }
         extra(prevention.getId(), "manufacture", source.manufacturer(), written);
         extra(prevention.getId(), "lot", source.lot(), written);
         extra(prevention.getId(), "route", source.route(), written);
         extra(prevention.getId(), "location", source.site(), written);
         extra(prevention.getId(), "dose", source.dose(), written);
-        extra(prevention.getId(), "comments", source.notes(), written);
+        extra(prevention.getId(), "comments", CdsPreventionDateNote.append(source.notes(), source.date()), written);
         extra(prevention.getId(), "instructions", source.instructions(), written);
         extra(prevention.getId(), "cdsDateOriginal", source.date().original(), written);
         extra(prevention.getId(), "cdsDatePrecision", source.date().precision().name(), written);
@@ -127,7 +115,6 @@ public class CdsImmunizationPersister {
         // The free-text "Other" provider restored from a CARLOS sender's carrier (#6198), saved
         // as the prevention form saves it.
         extra(prevention.getId(), "providerName", source.providerName(), written);
-        if (date != null) written.put("partial_date#date", date);
         return written;
     }
 

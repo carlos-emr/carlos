@@ -147,7 +147,7 @@ runtime can independently import a fresh copy of the versioned all-categories
 corpus through `scripts/ci/run-cds-container-engine.py --expect-all-categories`.
 Prepare that distinct synthetic source before freezing the source mount. This
 second gate verifies the exact category occurrence set, native projections for
-all seven notes, medication, allergy, partial prevention, appointments,
+all seven notes, medication, allergy, year-only prevention with a January 1 placeholder and comment, appointments,
 measurements, both documents, physician/referrer/contact/pharmacy associations
 and the private-note-safe laboratory mirror with its original timestamp offset.
 It compares all sixteen native table counts against the pre-import baseline and

@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import io.github.carlos_emr.carlos.commn.dao.*;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportImmunizationFieldReconcilerUnitTest;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
@@ -39,7 +40,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -125,7 +128,7 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
 
             var normalization = new CdsClinicalNormalizationService(new CdsFieldParser());
             var writer = new CdsImmunizationPersister(
-                    preventions, extensions, dates, normalization, ZoneId.systemDefault().getId(),
+                    preventions, extensions, normalization, ZoneId.systemDefault().getId(),
                     configured.toString(), mappings, vaccines);
             var source = normalization.immunization(CdsClinicalFixture.record(
                     directory, "Immunizations", Map.of("ImmunizationName", "Synthetic vaccine",
@@ -133,7 +136,7 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
             assertThat(source.nativeType()).isNull();
             writer.validate(source);
             var receipt = writer.write(974235, "999998", source);
-            assertThat(receipt).containsKey("partial_date#date");
+            assertThat(receipt).containsKey("preventionsExt#comments").doesNotContainKey("partial_date#date");
             entityManager.flush();
             entityManager.clear();
 
@@ -145,6 +148,54 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
             var display = PreventionDisplayConfig.getInstance();
             assertThat(display.getPrevention(stored.getPreventionType())).containsEntry("name", expected);
             assertThat(display.getPreventions()).extracting(item -> item.get("name")).containsOnlyOnce(expected);
+        }
+    }
+
+    private static final String YEAR_NOTE =
+            "Imported date was year-only: 2019. January 1 is a placeholder; the exact date is unknown.";
+    private static final String MONTH_NOTE =
+            "Imported date was year and month only: 2019-05. The first day of the month is a placeholder;"
+                    + " the exact date is unknown.";
+
+    static java.util.stream.Stream<Arguments> preventionDates() {
+        String annotated = "Source notes\n" + YEAR_NOTE;
+        return java.util.stream.Stream.of(
+                Arguments.of("YearOnly", "2019", "YEAR", "2019-01-01", "Source notes", annotated),
+                Arguments.of("YearOnly", "2019", "YEAR", "2019-01-01", annotated, annotated),
+                Arguments.of("YearOnly", "2019", "YEAR", "2019-01-01", "", YEAR_NOTE),
+                Arguments.of("YearMonth", "2019-05", "MONTH", "2019-05-01", null, MONTH_NOTE),
+                Arguments.of("FullDate", "2019-01-01", "FULL_DATE", "2019-01-01", "Source notes", "Source notes"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("preventionDates")
+    void shouldOpenWithAnEditableDateAndOneNote_whenTheSourceGivesOnlyAYearOrMonth(
+            String branch, String original, String precision, String day, String notes, String expected)
+            throws Exception {
+        try (var _ = new NativeCatalogueScope(true); var _ = new PreventionReaderScope()) {
+            var normalization = new CdsClinicalNormalizationService(new CdsFieldParser());
+            var writer = new CdsImmunizationPersister(
+                    preventions, extensions, normalization, ZoneId.systemDefault().getId());
+            var fields = new LinkedHashMap<>(Map.of(
+                    "ImmunizationName", "Synthetic vaccine", "ImmunizationType", "Td",
+                    "Date/" + branch, original, "RefusedFlag/ynIndicatorsimple", "N"));
+            if (notes != null) fields.put("Notes", notes);
+            var immunization = CdsClinicalFixture.record(directory, "Immunizations", fields);
+            var receipt = writer.write(974235, "999998", immunization);
+            assertThat(receipt).containsKey("preventionsExt#comments").doesNotContainKey("partial_date#date");
+            entityManager.flush();
+            entityManager.clear();
+
+            String id = receipt.get("preventions");
+            assertThat(dates.getFormat(PartialDate.PREVENTION, Integer.valueOf(id),
+                    PartialDate.PREVENTION_PREVENTIONDATE)).isNull();
+            assertThat(PreventionData.getPreventionById(id))
+                    .containsEntry("cds_imported", true)
+                    .containsEntry("preventionDate", day + " 00:00");
+            assertThat(extensions.getPreventionExt(Integer.valueOf(id)))
+                    .containsEntry("cdsDateOriginal", original)
+                    .containsEntry("cdsDatePrecision", precision)
+                    .containsEntry("comments", expected);
         }
     }
 
@@ -186,7 +237,6 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
                 new CdsImmunizationPersister(
                         preventions,
                         extensions,
-                        dates,
                         normalization,
                         ZoneId.systemDefault().getId(),
                         "classpath:oscar/prevention/PreventionItems.xml",
@@ -227,7 +277,7 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
         try (var _ = new NativeCatalogueScope(true); var _ = new PreventionReaderScope()) {
             var normalization = new CdsClinicalNormalizationService(new CdsFieldParser());
             var writer = new CdsImmunizationPersister(
-                    preventions, extensions, dates, normalization, ZoneId.systemDefault().getId(),
+                    preventions, extensions, normalization, ZoneId.systemDefault().getId(),
                     "classpath:oscar/prevention/PreventionItems.xml", mappings, vaccines);
             // Rotavirus is a CDS type the shipped prevention list does not know.
             var source = normalization.immunization(CdsClinicalFixture.record(

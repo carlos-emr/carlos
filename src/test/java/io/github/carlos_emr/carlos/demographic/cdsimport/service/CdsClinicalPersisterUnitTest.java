@@ -528,7 +528,6 @@ class CdsClinicalPersisterUnitTest {
                 new CdsImmunizationPersister(
                         mock(PreventionDao.class),
                         mock(PreventionExtDao.class),
-                        dates,
                         normalization,
                         "America/Toronto");
         for (String[] choice :
@@ -581,7 +580,6 @@ class CdsClinicalPersisterUnitTest {
                 () -> new CdsImmunizationPersister(
                         mock(PreventionDao.class),
                         mock(PreventionExtDao.class),
-                        dates,
                         normalization,
                         "America/Toronto",
                         configured.toString(),
@@ -645,7 +643,7 @@ class CdsClinicalPersisterUnitTest {
                 Map.of("ImmunizationName", "Source brand", "ImmunizationType", sourceType,
                         "RefusedFlag/ynIndicatorsimple", "N")));
         var writer = new CdsImmunizationPersister(mock(PreventionDao.class), mock(PreventionExtDao.class),
-                dates, normalization, "America/Toronto", configured.toString(), mappings, vaccines);
+                normalization, "America/Toronto", configured.toString(), mappings, vaccines);
         assertThat(writer.candidate(42, "999998", source).getPreventionType()).isEqualTo(expected);
     }
 
@@ -677,7 +675,6 @@ class CdsClinicalPersisterUnitTest {
                 new CdsImmunizationPersister(
                         mock(PreventionDao.class),
                         mock(PreventionExtDao.class),
-                        dates,
                         normalization,
                         "America/Toronto",
                         configured.toString(),
@@ -719,7 +716,6 @@ class CdsClinicalPersisterUnitTest {
                 new CdsImmunizationPersister(
                         mock(PreventionDao.class),
                         mock(PreventionExtDao.class),
-                        dates,
                         normalization,
                         "America/Toronto",
                         configured.toString());
@@ -762,7 +758,7 @@ class CdsClinicalPersisterUnitTest {
                 .when(extensions)
                 .persist(any());
         var writer =
-                new CdsImmunizationPersister(preventions, extensions, dates, normalization, "");
+                new CdsImmunizationPersister(preventions, extensions, normalization, "");
         TransactionSynchronizationManager.setActualTransactionActive(true);
         var written = writer.write(42, "999998", source);
         // The receipt is given every row the unit wrote: the prevention, then its extensions.
@@ -801,7 +797,6 @@ class CdsClinicalPersisterUnitTest {
                             new CdsImmunizationPersister(
                                     preventions,
                                     extensions,
-                                    dates,
                                     normalization,
                                     "America/Toronto");
                     var service =
@@ -885,7 +880,6 @@ class CdsClinicalPersisterUnitTest {
                             new CdsImmunizationPersister(
                                     preventions,
                                     extensions,
-                                    dates,
                                     normalization,
                                     "America/Toronto");
                     var source =
@@ -927,7 +921,6 @@ class CdsClinicalPersisterUnitTest {
                             new CdsImmunizationPersister(
                                     preventions,
                                     extensions,
-                                    dates,
                                     normalization,
                                     "America/Toronto");
                     String lexical = "2020-12-31T23:59:59.999999-05:00";
@@ -965,6 +958,12 @@ class CdsClinicalPersisterUnitTest {
                 () -> {
                     for (String[] choice :
                             java.util.List.of(
+                                    new String[] {
+                                        "YearOnly", "2019", "CDS_IMMUNIZATION_DATE_PLACEHOLDER"
+                                    },
+                                    new String[] {
+                                        "YearMonth", "2019-05", "CDS_IMMUNIZATION_DATE_PLACEHOLDER"
+                                    },
                                     new String[] {
                                         "FullDate",
                                         "1500-01-01",
@@ -1013,7 +1012,6 @@ class CdsClinicalPersisterUnitTest {
                                 new CdsImmunizationPersister(
                                         preventions,
                                         extensions,
-                                        dates,
                                         normalization,
                                         "America/Toronto");
                         var preparation = mock(CdsNativePreparationService.class);

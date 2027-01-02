@@ -550,14 +550,16 @@ public final class CdsCliEngineFixture {
                 "nativeYearPreventions",
                 count(
                         connection,
-                        "SELECT COUNT(*) FROM preventions p WHERE p.prevention_date IS NOT NULL AND"
+                        "SELECT COUNT(*) FROM preventions p WHERE DATE(p.prevention_date)='2020-01-01' AND"
                             + " p.refused='0' AND p.never='0' AND p.deleted='0' AND"
                             + " p.provider_no='' AND EXISTS(SELECT 1 FROM cds_import_patient i"
                             + " WHERE i.run_id=? AND i.target_demographic_no=p.demographic_no) AND"
                             + " (SELECT COUNT(*) FROM partial_date t WHERE t.table_name=4 AND"
-                            + " t.table_id=p.id AND t.field_name=7)=1 AND EXISTS(SELECT 1 FROM"
-                            + " partial_date t WHERE t.table_name=4 AND t.table_id=p.id AND"
-                            + " t.field_name=7 AND t.format='YYYY') AND EXISTS(SELECT 1 FROM"
+                            + " t.table_id=p.id AND t.field_name=7)=0 AND (SELECT COUNT(*) FROM"
+                            + " preventionsExt e WHERE e.prevention_id=p.id AND e.keyval='comments'"
+                            + " AND e.val=CONCAT('Year precision retained', CHAR(10),"
+                            + " 'Imported date was year-only: 2020. January 1 is a placeholder;"
+                            + " the exact date is unknown.'))=1 AND EXISTS(SELECT 1 FROM"
                             + " preventionsExt e WHERE e.prevention_id=p.id AND"
                             + " e.keyval='cdsDatePrecision' AND e.val='YEAR') AND EXISTS(SELECT 1"
                             + " FROM preventionsExt e WHERE e.prevention_id=p.id AND"

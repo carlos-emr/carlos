@@ -53,6 +53,20 @@ Use the durable run ID and all four protected report kinds. Reconcile source pat
 
 Source values that require review remain attributable and visible. Original XML, precision, restrictions and provenance are not replaced by a convenient native default. Acknowledging a message does not resolve a blocking clinical interpretation.
 
+## Prevention dates
+
+For a CDS immunization dated only `2019`, the Date box opens with `2019-01-01`. The
+importer appends this line once after the source Notes.
+
+> Imported date was year-only: 2019. January 1 is a placeholder; the exact date is unknown.
+
+A year and month such as `2019-05` uses `2019-05-01` and a matching first-day notice.
+Both keep `cdsDateOriginal` and `cdsDatePrecision` (`YEAR` or `MONTH`) without writing
+`partial_date`. The stored day counts as a full date for reminders and dose calculations.
+Review the comments before relying on an interval. Genuine full dates, unknown dates,
+allergies and existing records keep their prior behaviour. See the
+[prevention date contract](cds-prevention-date-contract.md) for reader and re-export details.
+
 ## Recognised CARLOS residual markers
 
 The coordinated [export implementation](cds-export.md) writes versioned `ResidualInfo` fields
@@ -83,7 +97,7 @@ are added only after seal verification).
 | `CARLOS.History.NarrativeText.v1` | string | PersonalHistory | Not interpreted: the exporter's whitespace-collapsed copy of the narrative (and Social History dates) for other EMRs. The narrative is restored from `CARLOS.History.Narrative.v1` only; the copy is retained as protected source data and never imported as a second value. |
 | `CARLOS.Medication.Source.v1` | string (JSON) | Medications | Restores the native quantity unit and as-needed flag (#6198) when the standard Quantity and Frequency/TreatmentType agree with it, and the stored strength text of a record with no Strength when DrugDescription proves it; refused when malformed, duplicated or contradicted. The rest stays protected source. |
 | `CARLOS.Prevention.Source.v1` | string (JSON) | Immunizations | Restores the free-text "Other" administering provider, the reminder date (#6198) and the sender's own prevention type when the carrier's status matches RefusedFlag; refused when malformed or duplicated. The rest stays protected source. |
-| `CARLOS.Prevention.Source.v1` | string (JSON) | PastHealth | Not interpreted: retained as protected source data like any other residual. |
+| `CARLOS.Prevention.Source.v1` | string (JSON) | PastHealth | Identifies a screening filed in medical history. If its ProcedureDate supplies only a year or month, the chart item carries the same date notice. The JSON remains protected source data. |
 | `CARLOS.Appointment.Source.v1` | string (JSON) | NewCategory `CARLOS.NativeAppointment.v1` | Read for the Appointments element it names (see "CARLOS appointment source record"): restores the exact stored end, the complete notes and the scheduler context once the record proves itself; otherwise reported and not used. Always also retained as protected source data. |
 | `CARLOS.Issues.v1` | string (JSON) | NewCategory `CARLOS.NativeIssues.v1` | One note-free system marker per record. Restores the patient issue's flags, type and change time; binds its code to a unique compatible receiving catalogue entry and maps a restricted program to the selected receiving program. No note is created. Malformed carriers or unresolved mappings refuse the patient explicitly. `CARLOS.NativeIssues.Source.v1` preserves earlier payloads as source only and never restores a marker. |
 

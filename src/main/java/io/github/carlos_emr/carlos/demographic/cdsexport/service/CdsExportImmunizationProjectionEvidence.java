@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport;
 import io.github.carlos_emr.carlos.demographic.cds.contract.*;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImmunizationDto;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsPreventionDateNote;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.*;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -38,6 +39,11 @@ final class CdsExportImmunizationProjectionEvidence {
     private CdsExportImmunizationProjectionEvidence() {}
 
     static Map<String, String> expectedExtensions(CdsImmunizationDto value) throws IOException {
+        return expectedExtensions(value, false);
+    }
+
+    static Map<String, String> expectedExtensions(CdsImmunizationDto value, boolean legacyPartial)
+            throws IOException {
         Objects.requireNonNull(value);
         new CdsExportPreparedTemporalMapper().map(value.date(), true);
         var result = new LinkedHashMap<String, String>();
@@ -46,7 +52,8 @@ final class CdsExportImmunizationProjectionEvidence {
         result.put("route", value.route());
         result.put("location", value.site());
         result.put("dose", value.dose());
-        result.put("comments", value.notes());
+        result.put("comments", legacyPartial ? value.notes()
+                : CdsPreventionDateNote.append(value.notes(), value.date()));
         result.put("instructions", value.instructions());
         result.put("cdsDateOriginal", value.date().original());
         result.put("cdsDatePrecision", value.date().precision().name());

@@ -72,7 +72,7 @@ document and 12 MiB envelope, protocols 3 and 4) still open.
 
 A receipt names exactly the rows its unit wrote. Each writer returns the id of every row it
 inserted, its date, extension and issue-link rows included (a prescription's or allergy's
-`partial_date` rows, a vaccine's `preventionsExt` and `partial_date` rows, a note's
+`partial_date` rows, a vaccine's `preventionsExt` rows (including the date notice when applicable), a note's
 `casemgmt_issue_notes` link), and the receipt digests those rows and no others. Nothing is found by
 key: `partial_date` and `preventionsExt` have no foreign key, so a row another writer left for a
 reused id would otherwise be named as the import's own (and, past 64 such rows, used to stop the

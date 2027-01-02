@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsPreventionDateNote.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 8,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "e8b9c64bc4ecf3d4212020e80c8805b5ae45fd7f"
+  },
+  "evidenceSha256": "fa1447cd0de646217477d5dbcd97d984701caa91e86b53ed0994c5d9c27c4fb5"
+}

@@ -37,6 +37,7 @@ import java.util.*;
  * remain review cases. Unknown native/source fields still need their independent carriers.
  */
 public final class CdsExportImmunizationFieldReconciler {
+    private static final String COMMENTS_KEY = "comments";
     private final java.time.ZoneId zone;
 
     public CdsExportImmunizationFieldReconciler() {
@@ -76,7 +77,7 @@ public final class CdsExportImmunizationFieldReconciler {
         DATE("Date", "cdsDateOriginal", "cdsDatePrecision"),
         REFUSED("RefusedFlag"),
         INSTRUCTIONS("Instructions", "instructions"),
-        NOTES("Notes", "comments");
+        NOTES("Notes", COMMENTS_KEY);
         final String path;
         final Set<String> keys;
 
@@ -171,7 +172,16 @@ public final class CdsExportImmunizationFieldReconciler {
                                 entry.getValue().destination(),
                                 "IMPORTED_OCCURRENCE_HAS_NO_NATIVE_RESIDUAL"));
         var old = new CdsExportPreparedImmunizationMapper().map(prepared);
-        var expected = CdsExportImmunizationProjectionEvidence.expectedExtensions(prepared);
+        // The sealed receipt selects the import recipe, never today's editable rows. Older
+        // imports wrote partial_date and unmodified Notes. First-day imports wrote the note
+        // into comments instead. Both must prove the original native projection.
+        var oldDates =
+                prior.entrySet().stream()
+                        .filter(entry -> entry.getKey().startsWith("partial_date/"))
+                        .map(Map.Entry::getValue)
+                        .toList();
+        var expected = CdsExportImmunizationProjectionEvidence.expectedExtensions(
+                prepared, !oldDates.isEmpty());
         var originalByKey = originalExtensions(prior, expected, fields);
         var root = prior.get(key("preventions", nativeId));
         if (root == null) scope();
@@ -252,12 +262,12 @@ public final class CdsExportImmunizationFieldReconciler {
                                                 .HISTORIC_ZONE_REQUIRED
                                 && CdsExportImmunizationProjectionEvidence.matches(
                                         root.baseline(), "prevention_date", date.nativeAnchor());
-                var oldDates =
-                        prior.entrySet().stream()
-                                .filter(entry -> entry.getKey().startsWith("partial_date/"))
-                                .map(Map.Entry::getValue)
-                                .toList();
-                proved &= oldDates.size() == (date.partialFormat() == null ? 0 : 1);
+                if (date.partialFormat() != null && oldDates.isEmpty()) {
+                    var comments = originalByKey.get(COMMENTS_KEY);
+                    proved &= comments != null
+                            && CdsExportImmunizationProjectionEvidence.matches(
+                                    comments.baseline(), "val", expected.get(COMMENTS_KEY));
+                } else proved &= oldDates.size() == (date.partialFormat() == null ? 0 : 1);
                 for (var previous : oldDates)
                     proved &=
                             CdsExportImmunizationProjectionEvidence.matches(

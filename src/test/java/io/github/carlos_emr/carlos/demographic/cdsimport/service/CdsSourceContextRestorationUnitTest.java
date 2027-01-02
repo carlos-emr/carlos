@@ -759,7 +759,7 @@ class CdsSourceContextRestorationUnitTest {
                 .persist(any());
         var writer =
                 new CdsImmunizationPersister(
-                        preventions, extensions, mock(PartialDateDao.class), normalization, "");
+                        preventions, extensions, normalization, "");
         TransactionSynchronizationManager.setActualTransactionActive(true);
         writer.write(42, "999998", value);
         var saved = ArgumentCaptor.forClass(Prevention.class);
@@ -793,7 +793,6 @@ class CdsSourceContextRestorationUnitTest {
                 new CdsImmunizationPersister(
                         mock(PreventionDao.class),
                         mock(PreventionExtDao.class),
-                        mock(PartialDateDao.class),
                         normalization,
                         "");
         assertThat(writer.candidate(42, "999998", value).getPreventionType())
@@ -827,7 +826,6 @@ class CdsSourceContextRestorationUnitTest {
                 new CdsImmunizationPersister(
                                 mock(PreventionDao.class),
                                 mock(PreventionExtDao.class),
-                                mock(PartialDateDao.class),
                                 normalization,
                                 "")
                         .candidate(42, "999998", value);

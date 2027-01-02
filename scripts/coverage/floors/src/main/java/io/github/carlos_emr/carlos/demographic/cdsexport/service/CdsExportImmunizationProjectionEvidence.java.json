@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImmunizationProjectionEvidence.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 71,
-    "lines": 94.37,
-    "instructions": 96.2,
-    "branches": 74.14,
-    "sourceBlob": "d71da66fa7ff9a26251102748ba55bfa5d28ede0"
+    "executableLines": 73,
+    "lines": 94.52054794520548,
+    "instructions": 96.32768361581921,
+    "branches": 75.0,
+    "sourceBlob": "d9ccd56bb5cafff31c993a134010403b4d3cbce8"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "fa1447cd0de646217477d5dbcd97d984701caa91e86b53ed0994c5d9c27c4fb5"
 }

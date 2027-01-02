@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // prevention-partial-date: preventions whose date is known only to the year, or the year and month,
-// as a CDS import stores them (PreventionData.setPreventionDate: preventions.prevention_date is the
+// as older CDS imports stored them (PreventionData.setPreventionDate: preventions.prevention_date is the
 // first day of the period, and partial_date table 4 / field 7 holds YYYY or YYYY-MM).
 // CARLOS does not take year-only prevention dates from the web form: its Date is a required
 // <input type="date"> (AddPreventionData.jsp), which cannot hold "2019", so a year-only record must be
@@ -15,11 +15,12 @@
 //   4. the year-only prevention ▸ change only its comment ▸ Save: the empty, required Date box refuses
 //      the save and nothing changes; then type the full date 2019-03-12 in the same editor ▸ Save: it is
 //      saved as that day with the comment, and no active prevention keeps a year-only date.
+//   5. a new CDS year-only import opens with January 1 and saves a comment-only edit.
 // echart-prevention-row-links posts the edit form's fields directly; prevention-lifecycle covers edits
 // with full dates.
 // Fixtures: the owned FAKE- patient, two Inf preventions seeded by SQL with their partial_date rows and
-// one with a full date. Cleanup deletes the patient's preventions, their ext rows and their partial_date rows, and
-// asserts none remain.
+// two with full dates (including a CDS placeholder). Cleanup deletes the patient's preventions,
+// their ext rows and their partial_date rows, and asserts none remain.
 const { assert, sqlString } = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 
@@ -35,23 +36,19 @@ async function workflow(s) {
       DELETE FROM preventions WHERE demographic_no=${patient}`);
     assert(sql.value(`SELECT COUNT(*) FROM preventions WHERE demographic_no=${patient}`) === '0', 'Owned preventions were not removed');
   });
-  const seed = (date, format) => {
+  const seed = (date, format, clinician = provider) => {
     const id = sql.value(`INSERT INTO preventions(demographic_no,creation_date,prevention_date,provider_no,prevention_type,
         deleted,refused,never,creator,lastUpdateDate)
-      VALUES(${patient},NOW(),${sqlString(`${date} 00:00:00`)},${sqlString(provider)},'Inf','0','0','0',${sqlString(provider)},NOW());
+      VALUES(${patient},NOW(),${sqlString(`${date} 00:00:00`)},${sqlString(clinician)},'Inf','0','0','0',${sqlString(provider)},NOW());
       SELECT LAST_INSERT_ID()`);
     assert(/^[1-9]\d*$/.test(id || ''), `The ${format} prevention fixture was not created`);
-    sql.execute(`INSERT INTO partial_date (table_name,table_id,field_name,format)
+    if (format) sql.execute(`INSERT INTO partial_date (table_name,table_id,field_name,format)
       VALUES (${PREVENTION},${id},${PREVENTION_DATE},${sqlString(format)})`);
     return id;
   };
   const yearOnly = seed('2019-01-01', 'YYYY');
   const yearMonth = seed('2019-05-01', 'YYYY-MM');
-  const fullDate = sql.value(`INSERT INTO preventions(demographic_no,creation_date,prevention_date,provider_no,prevention_type,
-      deleted,refused,never,creator,lastUpdateDate)
-    VALUES(${patient},NOW(),'2019-06-15 00:00:00',${sqlString(provider)},'Inf','0','0','0',${sqlString(provider)},NOW());
-    SELECT LAST_INSERT_ID()`);
-  assert(/^[1-9]\d*$/.test(fullDate || ''), 'The full-date prevention fixture was not created');
+  const fullDate = seed('2019-06-15', null);
   /** The active preventions of the patient, as `date|format|comments`. */
   const active = () => sql.rows(`SELECT CONCAT(DATE(p.prevention_date),'|',IFNULL(pd.format,'full'),'|',IFNULL(x.val,''))
     FROM preventions p
@@ -161,6 +158,26 @@ async function workflow(s) {
       await tooltip.waitFor({ state: 'visible' });
       assert((await tooltip.innerText()).split('\n').includes(comment), 'The tooltip changed the saved comment');
     }
+  });
+
+  await s.step('a CDS first-day placeholder accepts a comment-only edit', async () => {
+    // Match the importer, including an empty administering provider and no partial_date.
+    const id = seed('2019-01-01', null, '');
+    const comments = 'Source notes\nImported date was year-only: 2019. January 1 is a placeholder; the exact date is unknown.';
+    sql.execute(`INSERT INTO preventionsExt (prevention_id,keyval,val) VALUES
+      (${id},'cdsName','FAKE vaccine'),(${id},'cdsDatePrecision','YEAR'),
+      (${id},'cdsDateOriginal','2019'),(${id},'comments',${sqlString(comments)})`);
+    await index.reload({ waitUntil: 'load' });
+    const editor = await edit(id, 'prevention-editor-import');
+    assert(await editor.locator('#prevDate').inputValue() === '2019-01-01', 'The imported January 1 date is missing');
+    const field = editor.locator('[name="comments"]');
+    assert(await field.inputValue() === comments, 'The original notes and the date note should appear once');
+    const changed = `${comments}\n${marker}`;
+    await field.fill(changed);
+    assert(await save(editor), 'The comment-only edit was refused');
+    await expectValue(sql, `SELECT COUNT(*) FROM preventions WHERE id=${id} AND deleted='1'`, '1', 'The imported row was not replaced');
+    assert(active().some(row => row.replace(/\r\n/g, '\n') === `2019-01-01|full|${changed}`),
+      'The replacement did not preserve the date and edited comments');
   });
 }
 
