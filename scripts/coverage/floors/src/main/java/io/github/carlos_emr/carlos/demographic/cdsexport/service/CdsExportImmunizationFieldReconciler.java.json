@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImmunizationFieldReconciler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 353,
-    "lines": 92.7,
-    "instructions": 93.85,
-    "branches": 76.61016949152543,
-    "sourceBlob": "bf676bf03248e2405ad96df7ccb5d7201eef5907"
+    "executableLines": 359,
+    "lines": 92.75766016713092,
+    "instructions": 93.94426580921758,
+    "branches": 77.04918032786885,
+    "sourceBlob": "6d6cf88a009678c245341487ac1a5250bbd1d9f5"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "fa1447cd0de646217477d5dbcd97d984701caa91e86b53ed0994c5d9c27c4fb5"
 }

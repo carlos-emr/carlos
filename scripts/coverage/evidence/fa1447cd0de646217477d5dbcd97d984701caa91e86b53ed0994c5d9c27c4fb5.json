@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7fea9c144d6e2b2c8e3d939aeb05a59ad2116183",
+  "comparisonSha256": "4411820be4571f34aff9f6b72770767e975ce9468db3631e5e582b508610ed97",
+  "baselineCommit": "0bfd95bf24bb1238d165c1633807c1dfae0a9f4f",
+  "baselineSourceTree": "7fea9c144d6e2b2c8e3d939aeb05a59ad2116183",
+  "baselineReportSha256": "255a27c39b16f93a9c655c16f874ccc69bc2e4b294a152c5ed0e8c05cd2986fb",
+  "baselineLane": "PR #8060 for #7441, focused JDK 25 JaCoCo 0.8.16 unit, H2 and MariaDB 11.8.8 run with higher existing floors retained. mvn jacoco:prepare-agent compiler:compile compiler:testCompile surefire:test jacoco:report -Dtest=CdsHistory*UnitTest,CdsImport*UnitTest,CdsNative*UnitTest,CdsPreparedHistoryDefaultsUnitTest,CdsImmunization*Test,CdsHistoryProjectionIntegrationTest,CdsCoreProjectionUnitTest,CdsHistoryResidualReaderUnitTest,CdsClinicalPersisterUnitTest,CdsClinicalStorageMariaDbIntegrationTest,CdsSourceContextRestorationUnitTest,CdsExportImmunization*UnitTest,CdsExportScreeningMapperUnitTest,CdsSpecificationCrosswalkUnitTest,CdsClinicalNormalizationServiceUnitTest,CdsClinicalSyntheticDatesUnitTest,PreventionPrecisionRulesUnitTest,CdsContractCorpusUnitTest",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImmunizationFieldReconciler.java": {
+      "executableLines": 359,
+      "lines": 92.75766016713092,
+      "instructions": 93.94426580921758,
+      "branches": 77.04918032786885,
+      "sourceBlob": "6d6cf88a009678c245341487ac1a5250bbd1d9f5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImmunizationProjectionEvidence.java": {
+      "executableLines": 73,
+      "lines": 94.52054794520548,
+      "instructions": 96.32768361581921,
+      "branches": 75.0,
+      "sourceBlob": "d9ccd56bb5cafff31c993a134010403b4d3cbce8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsHistoryPersister.java": {
+      "executableLines": 374,
+      "lines": 90.64171122994652,
+      "instructions": 89.38486663037561,
+      "branches": 78.46715328467154,
+      "sourceBlob": "0cd0f6076471bf4fdee2bf669e13f31af53ef53d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsHistoryResidualReader.java": {
+      "executableLines": 88,
+      "lines": 94.31818181818181,
+      "instructions": 95.40481400437636,
+      "branches": 81.35593220338983,
+      "sourceBlob": "0e936cf1be0fc18e978b6b225fa8890b03144e93"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationPersister.java": {
+      "executableLines": 106,
+      "lines": 100.0,
+      "instructions": 94.65517241379311,
+      "branches": 84.61538461538461,
+      "sourceBlob": "5b4aedd153ff7f490413d7e0869874bfcba3b8b0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportNativeService.java": {
+      "executableLines": 237,
+      "lines": 42.19409282700422,
+      "instructions": 37.33221476510067,
+      "branches": 31.57894736842105,
+      "sourceBlob": "18819d02f2a1322791a36efd13b784106506824c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsPreventionDateNote.java": {
+      "executableLines": 8,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e8b9c64bc4ecf3d4212020e80c8805b5ae45fd7f"
+    }
+  }
+}

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsHistoryResidualReader.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 84,
-    "lines": 86.95652173913044,
-    "instructions": 89.77635782747603,
-    "branches": 78.37837837837837,
-    "sourceBlob": "7af7a95559a206e9541e188c222167493fcd6bb1"
+    "executableLines": 88,
+    "lines": 94.31818181818181,
+    "instructions": 95.40481400437636,
+    "branches": 81.35593220338983,
+    "sourceBlob": "0e936cf1be0fc18e978b6b225fa8890b03144e93"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "fa1447cd0de646217477d5dbcd97d984701caa91e86b53ed0994c5d9c27c4fb5"
 }
