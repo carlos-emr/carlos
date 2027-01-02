@@ -313,8 +313,7 @@ When converting a complete page (not just editing a small section):
 
 ## Related Documents
 
-- `docs/OSCAR_standard_layout_Example.html` — annotated example of the legacy OSCAR layout
-- `docs/CARLOS_bootstrap_layout_Example.html` — reference Bootstrap 5 equivalent
+- `docs/CARLOS_bootstrap_layout_Example.html` — reference Bootstrap 5 template
 - `docs/JSP-REFACTORING-GUIDE.md` — detailed JSP refactoring process (scriptlets, JSTL migration, phased approach)
 - `CLAUDE.md` → _OWASP Encoding — XSS Prevention_ section — encoding rules for all output contexts
 - `CLAUDE.md` → _Struts2 Migration Pattern ("2Action")_ section — backing Action class conventions
